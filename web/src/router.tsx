@@ -15,7 +15,7 @@ import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
 import { OverviewPage } from "@/routes/overview";
 import { ServicesPage } from "@/routes/services";
-import { LogsPage } from "@/routes/logs";
+import { LogsPage, validateLogsSearch } from "@/routes/logs";
 import { ConfigIndexPage } from "@/routes/config-index";
 import { JobsPage, JobPage } from "@/routes/jobs";
 import { AuditPage } from "@/routes/audit";
@@ -96,8 +96,7 @@ export function makeRouter(qc: QueryClient) {
         getParentRoute: () => app,
         path: "/logs",
         component: LogsPage,
-        validateSearch: (s: Record<string, unknown>): { unit?: string } =>
-          typeof s.unit === "string" ? { unit: s.unit } : {},
+        validateSearch: validateLogsSearch,
       }),
       route("/ims", IMSSetupPage),
       route("/subscribers", SubscribersPage),

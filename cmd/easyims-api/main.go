@@ -31,6 +31,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logging"
+	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secrets"
@@ -174,7 +175,8 @@ func run(cfgPath string) error {
 			known[u] = true
 		}
 	}
-	hub.SetStreamStarter(api.LogStreamStarter(agent, func(u string) bool { return known[u] }))
+	logSvc := logs.NewService(database, agent, store, auditLog, engine.Components, log)
+	hub.SetStreamStarter(api.LogStreamStarter(agent, func(u string) bool { return known[u] }, logSvc.StartStream))
 
 	setup, err := newSetupToken(ctx, cfg.StateDir, authSvc, log)
 	if err != nil {
@@ -185,13 +187,18 @@ func run(cfgPath string) error {
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent),
 		Config2:    engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		Logs: logSvc,
 	})
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 
 	var bg sync.WaitGroup
-	bg.Add(2)
+	bg.Add(3)
 	go func() { defer bg.Done(); engine.Watch(ctx, 20*time.Second) }()
+	// Log shipping runs here, reading the journal through the agent: the
+	// private keys stay in this process (decrypted from the secret store
+	// only when used) and the root agent never talks to remote servers.
+	go func() { defer bg.Done(); logSvc.Run(ctx) }()
 	go func() {
 		defer bg.Done()
 		t := time.NewTicker(10 * time.Minute)

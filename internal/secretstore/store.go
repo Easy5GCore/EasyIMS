@@ -99,3 +99,9 @@ func (s *Store) List(ctx context.Context) ([]Meta, error) {
 	}
 	return out, rows.Err()
 }
+
+// Delete removes a secret; deleting an unknown name is not an error.
+func (s *Store) Delete(ctx context.Context, name string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM secrets WHERE name = ?`, name)
+	return err
+}

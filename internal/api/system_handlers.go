@@ -252,9 +252,13 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	s.d.Hub.Serve(w, r, func(topic string) bool { return topicAllowed(p, topic) })
 }
 
-// LogStreamStarter streams journald for "logs:<unit>" topics.
-func LogStreamStarter(agent *agentapi.Client, allowed func(unit string) bool) ws.StreamStarter {
+// LogStreamStarter streams journald for "logs:<unit>" topics and, when
+// central is set, the central log for "logs:?<filter>" topics.
+func LogStreamStarter(agent *agentapi.Client, allowed func(unit string) bool, central ws.StreamStarter) ws.StreamStarter {
 	return func(ctx context.Context, topic string, emit func(ws.Event)) (func(), error) {
+		if central != nil && strings.HasPrefix(topic, "logs:?") {
+			return central(ctx, topic, emit)
+		}
 		unit, ok := strings.CutPrefix(topic, "logs:")
 		if !ok || !allowed(unit) {
 			return nil, errors.New("no stream for this topic")
