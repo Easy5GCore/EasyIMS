@@ -119,13 +119,17 @@ func (p *Provisioner) SaveDraft(ctx context.Context, s Site) error {
 type PreviewFile struct {
 	Path      string `json:"path"`
 	Component string `json:"component"`
-	Status    string `json:"status"` // new | changed | unchanged
-	Diff      string `json:"diff,omitempty"`
-	Added     int    `json:"added"`
-	Removed   int    `json:"removed"`
-	Language  string `json:"language"`
-	Original  string `json:"original"`
-	Modified  string `json:"modified"`
+	Status    string `json:"status"` // new | changed | unchanged | delete | conflict
+	// Edits says what happens to the admin's own edits: kept (the new
+	// configuration doesn't touch this file), merged, conflict, or overwrite.
+	Edits     string   `json:"edits,omitempty" required:"false"`
+	Conflicts []string `json:"conflicts,omitempty" required:"false"`
+	Diff      string   `json:"diff,omitempty"`
+	Added     int      `json:"added"`
+	Removed   int      `json:"removed"`
+	Language  string   `json:"language"`
+	Original  string   `json:"original"`
+	Modified  string   `json:"modified"`
 }
 
 // Preview is what a deployment would do.
@@ -271,9 +275,17 @@ func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets m
 }
 
 // Preview renders the site and compares it with the live files.
-func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool) (*Preview, error) {
+func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwrite []string) (*Preview, error) {
 	s.Normalize()
 	files, err := p.renderAll(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	ow := map[string]bool{}
+	for _, x := range overwrite {
+		ow[x] = true
+	}
+	edits, err := p.mergeEdits(ctx, files, ow)
 	if err != nil {
 		return nil, err
 	}
@@ -316,6 +328,13 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool) (*Prev
 				pf.Diff = udiff.Unified("live"+f.Path, "new"+f.Path, masked, f.Content)
 				pf.Added, pf.Removed = countDiff(pf.Diff)
 			}
+			if e, ok := edits[f.Path]; ok {
+				pf.Edits, pf.Conflicts = e.status, e.conflicts
+				if e.status == "conflict" {
+					pf.Status = "conflict"
+					out.Ready = false
+				}
+			}
 		}
 		if pf.Status == "new" {
 			pf.Added = strings.Count(f.Content, "\n")
@@ -329,6 +348,67 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool) (*Prev
 			return nil, err
 		}
 		out.Validation = p.validateRoles(ctx, files, secrets)
+	}
+	return out, nil
+}
+
+// editOutcome is what a deployment does with one file the admin may have edited.
+type editOutcome struct {
+	status    string // "" (no admin edits involved), kept, merged, conflict, overwrite
+	live      string
+	conflicts []string
+}
+
+// mergeEdits keeps the admin's own edits: for each file that differs from
+// what EasyIMS last rendered (its base revision), the admin's changes are
+// merged into the new rendering. Files whose rendering didn't change keep
+// the admin's version as is. Overlapping changes are conflicts unless the
+// path is in overwrite. f.Content is replaced by the outcome.
+func (p *Provisioner) mergeEdits(ctx context.Context, files []File, overwrite map[string]bool) (map[string]editOutcome, error) {
+	out := map[string]editOutcome{}
+	for i := range files {
+		f := &files[i]
+		if f.Delete {
+			continue
+		}
+		live, err := p.agent.ReadFile(ctx, f.Path)
+		if err != nil {
+			if agentapi.IsCode(err, "not_found") {
+				continue
+			}
+			return nil, fmt.Errorf("%s: %w", f.Path, err)
+		}
+		if !live.Exists {
+			continue
+		}
+		masked, _ := configengine.Mask(f.Component, f.Path, live.Content)
+		if masked == f.Content {
+			continue
+		}
+		base, ok, err := p.engine.LastBase(ctx, f.Component, f.Path)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || masked == base {
+			continue // no admin edits: the new rendering replaces the file
+		}
+		o := editOutcome{live: masked}
+		switch {
+		case overwrite[f.Path]:
+			o.status = "overwrite"
+		case f.Content == base:
+			o.status = "kept"
+			f.rendered, f.Content = f.Content, masked
+		default:
+			merged, conflicts := merge3(base, masked, f.Content)
+			if len(conflicts) > 0 {
+				o.status, o.conflicts = "conflict", conflicts
+			} else {
+				o.status = "merged"
+				f.rendered, f.Content = f.Content, merged
+			}
+		}
+		out[f.Path] = o
 	}
 	return out, nil
 }
@@ -356,7 +436,9 @@ func shaOf(s string) string {
 
 // DeployRequest starts a deployment.
 type DeployRequest struct {
-	Site      Site
+	Site Site
+	// Overwrite lists files where EasyIMS's rendering replaces the admin's conflicting edits.
+	Overwrite []string
 	ActorID   uint64
 	ActorName string
 	ActorIP   string
@@ -415,11 +497,37 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			if err != nil {
 				return err
 			}
+			ow := map[string]bool{}
+			for _, x := range req.Overwrite {
+				ow[x] = true
+			}
+			edits, err := p.mergeEdits(sc, files, ow)
+			if err != nil {
+				return err
+			}
+			var conflicted, kept []string
+			for path, e := range edits {
+				switch e.status {
+				case "conflict":
+					conflicted = append(conflicted, fmt.Sprintf("%s (%s)", path, strings.Join(e.conflicts, "; ")))
+				case "kept", "merged":
+					kept = append(kept, path)
+				}
+			}
+			if len(conflicted) > 0 {
+				sort.Strings(conflicted)
+				return fmt.Errorf("your edits conflict with the new configuration in %s; review them, or choose to replace them", strings.Join(conflicted, ", "))
+			}
+			keptNote := ""
+			if len(kept) > 0 {
+				sort.Strings(kept)
+				keptNote = "; kept your edits in " + strings.Join(kept, ", ")
+			}
 			secrets, err = p.secretsFor(sc, files, true)
 			if err != nil {
 				return err
 			}
-			sc.Detail(fmt.Sprintf("%d files", len(files)))
+			sc.Detail(fmt.Sprintf("%d files%s", len(files), keptNote))
 			return nil
 		}, nil),
 		step("Validate the configuration (kamailio -c, named-checkconf)", func(sc *jobs.StepContext) error {
@@ -513,6 +621,17 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			}
 			for _, f := range changedFiles {
 				if f.Delete {
+					continue
+				}
+				if f.rendered != "" {
+					// The file holds the admin's edits merged into the new rendering:
+					// the rendering is the next base, the merge is what was written.
+					if err := p.engine.RecordWrite(sc, f.Component, f.Path, f.rendered, "", configengine.SourceBase, req.ActorName, req.ActorID, "IMS setup (rendered)"); err != nil {
+						return err
+					}
+					if err := p.engine.RecordWrite(sc, f.Component, f.Path, f.Content, byPath[f.Path], configengine.SourceEasyIMS, req.ActorName, req.ActorID, "IMS setup, keeping your edits"); err != nil {
+						return err
+					}
 					continue
 				}
 				if err := p.engine.RecordWrite(sc, f.Component, f.Path, f.Content, byPath[f.Path], configengine.SourceBase, req.ActorName, req.ActorID, "IMS setup"); err != nil {

@@ -3006,7 +3006,16 @@
           "component": {
             "type": "string"
           },
+          "conflicts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "diff": {
+            "type": "string"
+          },
+          "edits": {
             "type": "string"
           },
           "language": {
@@ -6203,6 +6212,21 @@
     "/ims/deploy": {
       "post": {
         "operationId": "deployIMS",
+        "parameters": [
+          {
+            "description": "Files where the new configuration replaces your conflicting edits",
+            "explode": false,
+            "in": "query",
+            "name": "overwrite",
+            "schema": {
+              "description": "Files where the new configuration replaces your conflicting edits",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6367,6 +6391,19 @@
             "schema": {
               "description": "Also run kamailio -c on the rendered P-, I- and S-CSCF configuration",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Files where the new configuration replaces your conflicting edits",
+            "explode": false,
+            "in": "query",
+            "name": "overwrite",
+            "schema": {
+              "description": "Files where the new configuration replaces your conflicting edits",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           }
         ],

@@ -27,6 +27,9 @@ type File struct {
 	Unit bool `json:"unit,omitempty"`
 	// Delete removes the file if it exists.
 	Delete bool `json:"delete,omitempty"`
+	// rendered is EasyIMS's own rendering when Content holds a merge with
+	// the admin's edits; it becomes the next base.
+	rendered string
 }
 
 type mapping struct {

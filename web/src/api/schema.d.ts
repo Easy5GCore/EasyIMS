@@ -1955,7 +1955,9 @@ export interface components {
             /** Format: int64 */
             added: number;
             component: string;
+            conflicts?: string[];
             diff?: string;
+            edits?: string;
             language: string;
             modified: string;
             original: string;
@@ -3374,7 +3376,10 @@ export interface operations {
     };
     deployIMS: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Files where the new configuration replaces your conflicting edits */
+                overwrite?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3505,6 +3510,8 @@ export interface operations {
             query?: {
                 /** @description Also run kamailio -c on the rendered P-, I- and S-CSCF configuration */
                 validate?: boolean;
+                /** @description Files where the new configuration replaces your conflicting edits */
+                overwrite?: string[];
             };
             header?: never;
             path?: never;

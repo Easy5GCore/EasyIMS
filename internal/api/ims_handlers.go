@@ -132,21 +132,26 @@ func (s *Server) registerIMS() {
 		})
 
 	type previewInput struct {
-		Validate bool `query:"validate" doc:"Also run kamailio -c on the rendered P-, I- and S-CSCF configuration"`
-		Body     ims.Site
+		Validate  bool     `query:"validate" doc:"Also run kamailio -c on the rendered P-, I- and S-CSCF configuration"`
+		Overwrite []string `query:"overwrite" required:"false" doc:"Files where the new configuration replaces your conflicting edits"`
+		Body      ims.Site
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "previewIMSSite", Method: http.MethodPost, Path: "/ims/site/preview", Summary: "Render the configuration and compare it with the live files", Tags: tags},
 		func(ctx context.Context, in *previewInput) (*struct{ Body ims.Preview }, error) {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
-			p, err := prov.Preview(ctx, in.Body, in.Validate)
+			p, err := prov.Preview(ctx, in.Body, in.Validate, in.Overwrite)
 			if err != nil {
 				return nil, s.imsErr(err)
 			}
 			return &struct{ Body ims.Preview }{Body: *p}, nil
 		})
 
+	type deployInput struct {
+		Overwrite []string `query:"overwrite" required:"false" doc:"Files where the new configuration replaces your conflicting edits"`
+		Body      ims.Site
+	}
 	type deployOutput struct {
 		Body struct {
 			JobID uint64 `json:"job_id"`
@@ -154,7 +159,7 @@ func (s *Server) registerIMS() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "deployIMS", Method: http.MethodPost, Path: "/ims/deploy",
 		Summary: "Create databases, write all IMS configuration and start the services; restores the previous files on failure", Tags: tags, DefaultStatus: http.StatusAccepted},
-		func(ctx context.Context, in *siteBody) (*deployOutput, error) {
+		func(ctx context.Context, in *deployInput) (*deployOutput, error) {
 			p, err := require(ctx, auth.PermConfigWrite)
 			if err != nil {
 				return nil, err
@@ -162,7 +167,7 @@ func (s *Server) registerIMS() {
 			if err := prov.SaveDraft(ctx, in.Body); err != nil {
 				return nil, err
 			}
-			id, err := prov.Deploy(ctx, ims.DeployRequest{Site: in.Body, ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx)})
+			id, err := prov.Deploy(ctx, ims.DeployRequest{Site: in.Body, Overwrite: in.Overwrite, ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx)})
 			if err != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "ims.deploy", TargetType: "ims", Result: audit.ResultFailure, Error: err.Error()})
 				return nil, s.imsErr(err)

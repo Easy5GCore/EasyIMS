@@ -197,3 +197,22 @@ func (e *Engine) Changes(ctx context.Context, component string, limit int) ([]Ch
 	}
 	return out, rows.Err()
 }
+
+// LastBase returns the content EasyIMS last rendered for a file (its "base"
+// revision), used to tell the admin's own edits from EasyIMS's changes.
+func (e *Engine) LastBase(ctx context.Context, component, path string) (string, bool, error) {
+	var id uint64
+	err := e.db.QueryRowContext(ctx, `SELECT id FROM config_revisions WHERE component = ? AND path = ? AND source = ? ORDER BY id DESC LIMIT 1`,
+		component, path, SourceBase).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	r, err := e.GetRevision(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
+	return r.Content, true, nil
+}

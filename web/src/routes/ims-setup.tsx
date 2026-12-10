@@ -139,7 +139,13 @@ export function IMSSetupPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ims-site"] }),
   });
   const deploy = useMutation({
-    mutationFn: (s: Site) => unwrap(api.POST("/ims/deploy", { body: s })),
+    mutationFn: ({ s, overwrite }: { s: Site; overwrite: string[] }) =>
+      unwrap(
+        api.POST("/ims/deploy", {
+          params: { query: overwrite.length ? { overwrite } : {} },
+          body: s,
+        }),
+      ),
     onSuccess: (r) => {
       setJobId(r.job_id);
       setStep(5);
@@ -257,7 +263,7 @@ export function IMSSetupPage() {
               site={site}
               canDeploy={writable && missing.length === 0}
               deploying={deploy.isPending}
-              onDeploy={() => deploy.mutate(site)}
+              onDeploy={(overwrite) => deploy.mutate({ s: site, overwrite })}
             />
           )}
           {step === 5 && <DeployStep jobId={jobId} onBack={() => setStep(4)} />}
@@ -1129,7 +1135,16 @@ const statusTone = {
   new: "info",
   changed: "warn",
   unchanged: "neutral",
+  delete: "err",
+  conflict: "err",
 } as const;
+
+const editsLabel: Record<string, string> = {
+  kept: "your edits kept",
+  merged: "your edits merged in",
+  overwrite: "your edits replaced",
+  conflict: "conflicts with your edits",
+};
 
 function ReviewStep({
   site,
@@ -1140,20 +1155,26 @@ function ReviewStep({
   site: Site;
   canDeploy: boolean;
   deploying: boolean;
-  onDeploy: () => void;
+  onDeploy: (overwrite: string[]) => void;
 }) {
+  const [overwrite, setOverwrite] = useState<string[]>([]);
   const preview = useMutation({
     mutationFn: (s: Site) =>
       unwrap(
         api.POST("/ims/site/preview", {
-          params: { query: { validate: true } },
+          params: {
+            query: {
+              validate: true,
+              ...(overwrite.length ? { overwrite } : {}),
+            },
+          },
           body: s,
         }),
       ),
   });
   const [open, setOpen] = useState<PreviewFile>();
   const [confirm, setConfirm] = useState(false);
-  const key = JSON.stringify(site);
+  const key = JSON.stringify(site) + overwrite.join(",");
   useEffect(() => {
     preview.mutate(site);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1161,7 +1182,7 @@ function ReviewStep({
   const p: Preview | undefined = preview.data;
   const valid = p?.validation.every((v) => !v.error && v.result?.ok) ?? false;
   const counts = useMemo(() => {
-    const c = { new: 0, changed: 0, unchanged: 0 };
+    const c = { new: 0, changed: 0, unchanged: 0, delete: 0, conflict: 0 };
     p?.files.forEach((f) => (c[f.status as keyof typeof c] += 1));
     return c;
   }, [p]);
@@ -1216,7 +1237,7 @@ function ReviewStep({
           <Card>
             <CardHeader
               title="Files"
-              description={`${counts.new} new · ${counts.changed} changed · ${counts.unchanged} unchanged. Existing files are kept in the revision history and restored if the deployment fails.`}
+              description={`${counts.new} new · ${counts.changed} changed · ${counts.unchanged} unchanged${counts.conflict ? ` · ${counts.conflict} in conflict` : ""}. Your own edits to these files are kept and merged with the new configuration; existing files are kept in the revision history and restored if the deployment fails.`}
             />
             <Table>
               <thead>
@@ -1245,6 +1266,33 @@ function ReviewStep({
                       >
                         {f.status}
                       </Badge>
+                      {f.edits && (
+                        <span className="ml-2 text-xs text-fg-muted">
+                          {editsLabel[f.edits] ?? f.edits}
+                        </span>
+                      )}
+                      {f.status === "conflict" && (
+                        <div className="mt-1 space-y-1">
+                          {(f.conflicts ?? []).map((c) => (
+                            <div
+                              key={c}
+                              className="mono text-[11.5px] text-err"
+                            >
+                              {c}
+                            </div>
+                          ))}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOverwrite((o) => [...o, f.path]);
+                            }}
+                          >
+                            Replace my edits with the new version
+                          </Button>
+                        </div>
+                      )}
                     </Td>
                     <Td className="mono text-right text-[12px]">
                       {f.added > 0 && (
@@ -1313,7 +1361,7 @@ function ReviewStep({
             <Button
               onClick={() => {
                 setConfirm(false);
-                onDeploy();
+                onDeploy(overwrite);
               }}
             >
               Deploy
