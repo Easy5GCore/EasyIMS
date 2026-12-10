@@ -24,6 +24,15 @@ func main() {
 	serviceUser := flag.String("user", "easyims", "the user easyims-api runs as; it and root may connect")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	// Subcommands run by systemd units for the network transaction engine.
+	switch flag.Arg(0) {
+	case "net-rollback":
+		exitOn(agent.NetRollbackCommand(flag.Arg(1)))
+		return
+	case "net-guard":
+		exitOn(agent.NetGuardCommand())
+		return
+	}
 	if *showVersion {
 		fmt.Println(version.Version, version.Commit)
 		return
@@ -61,4 +70,11 @@ func run(cfgPath, serviceUser string) error {
 	defer stop()
 	log.Info("starting", "version", version.Version, "socket", cfg.Agent.Socket, "allowed_uids", uids)
 	return agent.New(log, uids).Serve(ctx, cfg.Agent.Socket, gid)
+}
+
+func exitOn(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "easyims-agent:", err)
+		os.Exit(1)
+	}
 }

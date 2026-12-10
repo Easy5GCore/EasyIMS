@@ -1,0 +1,15 @@
+[Unit]
+Description=EasyIMS network guard (reverts a network change that was not confirmed before a restart)
+Documentation=https://github.com/paulmataruso/EasyIMS
+DefaultDependencies=no
+After=local-fs.target
+Before=systemd-networkd.service network-pre.target
+Wants=network-pre.target
+ConditionPathExists=/var/lib/easyims/net/pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/easyims-agent net-guard
+
+[Install]
+WantedBy=sysinit.target

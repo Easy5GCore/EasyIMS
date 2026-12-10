@@ -465,6 +465,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Network model and live state */
+        get: operations["getNetwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a network model; it is reverted unless confirmed before the deadline */
+        post: operations["applyNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate a network model and show the file changes (no side effects) */
+        post: operations["previewNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent network changes, newest first */
+        get: operations["listNetworkTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/transactions/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep a pending network change */
+        post: operations["confirmNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/transactions/{id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revert a pending network change now */
+        post: operations["revertNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/open5gs/connection": {
         parameters: {
             query?: never;
@@ -888,6 +990,23 @@ export interface components {
             /** Format: int64 */
             prefix: number;
             up: boolean;
+        };
+        ApplyBodyBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ApplyBodyBody.json
+             */
+            readonly $schema?: string;
+            /** @description The preview's warnings were shown and accepted */
+            acknowledge: boolean;
+            model: components["schemas"]["NetworkModel"];
+            /**
+             * Format: int64
+             * @description Seconds to confirm before the change is reverted
+             * @default 120
+             */
+            timeout_sec: number;
         };
         ApplyInputBody: {
             /**
@@ -1371,6 +1490,210 @@ export interface components {
             address: string;
             name: string;
             zone: string;
+        };
+        NetAddr: {
+            cidr: string;
+            dynamic: boolean;
+            /** Format: int64 */
+            family: number;
+            scope: string;
+        };
+        NetLink: {
+            addresses: components["schemas"]["NetAddr"][];
+            /** Format: int64 */
+            index: number;
+            kind: string;
+            mac: string;
+            master: string;
+            /** Format: int64 */
+            mtu: number;
+            name: string;
+            oper_state: string;
+            parent: string;
+            perm_mac: string;
+            setup: string;
+            /** Format: int64 */
+            speed_mbps: number;
+            stats: components["schemas"]["NetStats"];
+            up: boolean;
+            /** Format: int64 */
+            vlan_id: number;
+        };
+        NetRoute: {
+            destination: string;
+            /** Format: int64 */
+            family: number;
+            gateway: string;
+            interface: string;
+            /** Format: int64 */
+            metric: number;
+            protocol: string;
+            scope: string;
+            source: string;
+            /** Format: int64 */
+            table: number;
+        };
+        NetStats: {
+            /** Format: int64 */
+            rx_bytes: number;
+            /** Format: int64 */
+            rx_dropped: number;
+            /** Format: int64 */
+            rx_errors: number;
+            /** Format: int64 */
+            rx_packets: number;
+            /** Format: int64 */
+            tx_bytes: number;
+            /** Format: int64 */
+            tx_dropped: number;
+            /** Format: int64 */
+            tx_errors: number;
+            /** Format: int64 */
+            tx_packets: number;
+        };
+        NetworkBinding: {
+            address: string;
+            used_by: string;
+        };
+        NetworkBondOpts: {
+            /** @enum {string} */
+            lacp_rate?: "slow" | "fast" | "";
+            /** Format: int64 */
+            mii_monitor_ms?: number;
+            mode: string;
+            primary?: string;
+            /** @enum {string} */
+            transmit_hash_policy?: "layer2" | "layer3+4" | "layer2+3" | "encap2+3" | "encap3+4" | "";
+        };
+        NetworkBridgeOpts: {
+            stp: boolean;
+        };
+        NetworkFileChange: {
+            after: string;
+            before: string;
+            name: string;
+            /** @enum {string} */
+            status: "added" | "changed" | "removed" | "unchanged";
+        };
+        NetworkInterface: {
+            /** @description Accept IPv6 router advertisements (SLAAC) */
+            accept_ra: boolean;
+            /** @description Static addresses in CIDR form */
+            addresses: string[];
+            bond?: components["schemas"]["NetworkBondOpts"];
+            bridge?: components["schemas"]["NetworkBridgeOpts"];
+            description?: string;
+            dhcp4: boolean;
+            dhcp6: boolean;
+            dns?: string[];
+            /** @description Search domains; prefix with ~ for routing-only */
+            domains?: string[];
+            enabled: boolean;
+            gateway4?: string;
+            gateway6?: string;
+            /** @enum {string} */
+            kind: "ethernet" | "dummy" | "vlan" | "bridge" | "bond";
+            /** @description Ethernet only: permanent MAC address that keeps this name */
+            mac?: string;
+            members?: string[];
+            /**
+             * Format: int64
+             * @description 0 keeps the default
+             */
+            mtu?: number;
+            /** @description Interface name (at most 15 characters) */
+            name: string;
+            parent?: string;
+            /** Format: int64 */
+            vlan_id?: number;
+        };
+        NetworkModel: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkModel.json
+             */
+            readonly $schema?: string;
+            interfaces: components["schemas"]["NetworkInterface"][];
+            routes: components["schemas"]["NetworkRoute"][];
+        };
+        NetworkPlan: {
+            delete: string[];
+            reconfigure: string[];
+        };
+        NetworkPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkPreview.json
+             */
+            readonly $schema?: string;
+            changed: boolean;
+            files: components["schemas"]["NetworkFileChange"][];
+            plan: components["schemas"]["NetworkPlan"];
+            /** @description Errors that block the change */
+            problems: string[];
+            takeover: boolean;
+            /** @description Risks that need acknowledging */
+            warnings: string[];
+        };
+        NetworkRoute: {
+            description?: string;
+            /** @description CIDR; 0.0.0.0/0 or ::/0 (or 'default') for a default route */
+            destination: string;
+            gateway?: string;
+            interface: string;
+            /** Format: int64 */
+            metric?: number;
+            /** @description Gateway is reachable without a matching subnet */
+            on_link?: boolean;
+            /**
+             * Format: int64
+             * @description 0 means the main table
+             */
+            table?: number;
+        };
+        NetworkState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkState.json
+             */
+            readonly $schema?: string;
+            bindings: components["schemas"]["NetworkBinding"][];
+            links: components["schemas"]["NetLink"][];
+            model: components["schemas"]["NetworkModel"];
+            netplan_files: string[];
+            /** @description EasyIMS has taken over the network configuration */
+            owned: boolean;
+            pending?: components["schemas"]["NetworkTx"];
+            routes: components["schemas"]["NetRoute"][];
+            /**
+             * @description Where the model came from
+             * @enum {string}
+             */
+            source: "easyims" | "netplan" | "live";
+            /** @description Settings found in netplan that EasyIMS does not carry over */
+            warnings: string[];
+        };
+        NetworkTx: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkTx.json
+             */
+            readonly $schema?: string;
+            created: string;
+            deadline: string;
+            errors?: string[];
+            finished?: string;
+            id: string;
+            links?: components["schemas"]["NetLink"][];
+            reason?: string;
+            /** @enum {string} */
+            status: "pending" | "committed" | "rolled_back" | "failed";
+            summary: string;
+            takeover: boolean;
         };
         OCS: {
             ip: string;
@@ -2839,6 +3162,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    applyNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyBodyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkTx"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetworkModel"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listNetworkTransactions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkTx"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    confirmNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkTx"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revertNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkTx"];
                 };
             };
             /** @description Error */

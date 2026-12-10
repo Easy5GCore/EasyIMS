@@ -24,6 +24,7 @@ import { ProfilePage } from "@/routes/profile";
 import { SecretsPage } from "@/routes/secrets";
 import { IMSSetupPage } from "@/routes/ims-setup";
 import { SubscribersPage } from "@/routes/subscribers";
+import { NetworkPage } from "@/routes/network";
 
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
@@ -97,6 +98,7 @@ export function makeRouter(qc: QueryClient) {
       }),
       route("/ims", IMSSetupPage),
       route("/subscribers", SubscribersPage),
+      route("/network", NetworkPage),
       route("/config", ConfigIndexPage),
       route("/config/$component", () => <ComponentPage />),
       route("/jobs", JobsPage),

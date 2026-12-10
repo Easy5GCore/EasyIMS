@@ -78,6 +78,11 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/units/status", s.handleUnits)
 	mux.HandleFunc("POST /v1/units/action", s.handleUnitAction)
 	mux.HandleFunc("GET /v1/journal", s.handleJournal)
+	mux.HandleFunc("GET /v1/net/state", s.handleNetState)
+	mux.HandleFunc("GET /v1/net/tx", s.handleNetTx)
+	mux.HandleFunc("POST /v1/net/apply", s.handleNetApply)
+	mux.HandleFunc("POST /v1/net/commit", s.handleNetCommit)
+	mux.HandleFunc("POST /v1/net/rollback", s.handleNetRollback)
 	mux.HandleFunc("POST /v1/db/provision", s.handleDBProvision)
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
 

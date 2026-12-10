@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 	"github.com/paulmataruso/easyims/internal/version"
@@ -48,6 +50,7 @@ type Deps struct {
 	IMS     *ims.Provisioner
 	// Subscribers manages HSS subscribers.
 	Subscribers *subscribers.Service
+	Network     *network.Service
 	Log         *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
@@ -150,6 +153,18 @@ func (s *Server) handler() http.Handler {
 			"bearer":  {Type: "http", Scheme: "bearer", Description: "API token (eims_...)"},
 		}
 		cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
+		// Types from the network package get a "Network" prefix so their
+		// short names (Model, Preview, State...) don't clash with others.
+		cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
+			name := huma.DefaultSchemaNamer(t, hint)
+			for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+				t = t.Elem()
+			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/network") {
+				return "Network" + name
+			}
+			return name
+		})
 		s.api = humachi.New(ar, cfg)
 
 		s.registerSetup()
@@ -162,6 +177,7 @@ func (s *Server) handler() http.Handler {
 		s.registerIMS()
 		s.registerSubscribers()
 		s.registerOpen5GS()
+		s.registerNetwork()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

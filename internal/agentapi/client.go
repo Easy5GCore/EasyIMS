@@ -181,3 +181,33 @@ func (c *Client) Prerequisites(ctx context.Context) ([]Prerequisite, error) {
 	err := c.do(ctx, "GET", "/v1/host/prerequisites", nil, &out)
 	return out.Items, err
 }
+
+// NetState returns the live network state.
+func (c *Client) NetState(ctx context.Context) (*NetState, error) {
+	var out NetState
+	return &out, c.do(ctx, "GET", "/v1/net/state", nil, &out)
+}
+
+// NetApply applies a network change; it rolls back unless committed in time.
+func (c *Client) NetApply(ctx context.Context, req NetApplyRequest) (*NetTx, error) {
+	var out NetTx
+	return &out, c.do(ctx, "POST", "/v1/net/apply", req, &out)
+}
+
+// NetCommit keeps a pending network change.
+func (c *Client) NetCommit(ctx context.Context, id string) (*NetTx, error) {
+	var out NetTx
+	return &out, c.do(ctx, "POST", "/v1/net/commit", map[string]string{"id": id}, &out)
+}
+
+// NetRollback reverts a pending network change now.
+func (c *Client) NetRollback(ctx context.Context, id string) (*NetTx, error) {
+	var out NetTx
+	return &out, c.do(ctx, "POST", "/v1/net/rollback", map[string]string{"id": id}, &out)
+}
+
+// NetTransactions lists recent network transactions, newest first.
+func (c *Client) NetTransactions(ctx context.Context) ([]NetTx, error) {
+	var out []NetTx
+	return out, c.do(ctx, "GET", "/v1/net/tx", nil, &out)
+}

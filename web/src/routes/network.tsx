@@ -1,0 +1,1722 @@
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  History,
+  MoreHorizontal,
+  Network,
+  Plus,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react";
+import { api, unwrap, type Schemas } from "@/lib/api";
+import { useCan } from "@/lib/auth";
+import { cn, fmtBytes, fmtTime } from "@/lib/utils";
+import { Page } from "@/components/layout/AppShell";
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CardHeader,
+  Dialog,
+  Dot,
+  Empty,
+  ErrorBox,
+  Field,
+  Input,
+  Menu,
+  MenuItem,
+  PageHeader,
+  Segmented,
+  Select,
+  Spinner,
+  Switch,
+  Table,
+  Td,
+  Th,
+  Textarea,
+} from "@/components/ui";
+
+const DiffViewer = lazy(() =>
+  import("@/components/monaco/editors").then((m) => ({
+    default: m.DiffViewer,
+  })),
+);
+
+type Model = Schemas["NetworkModel"];
+type Iface = Schemas["NetworkInterface"];
+type NRoute = Schemas["NetworkRoute"];
+type Link = Schemas["NetLink"];
+type State = Schemas["NetworkState"];
+type Tx = Schemas["NetworkTx"];
+type Preview = Schemas["NetworkPreview"];
+type Kind = Iface["kind"];
+
+const kindLabel: Record<Kind, string> = {
+  ethernet: "Ethernet",
+  dummy: "Dummy",
+  vlan: "VLAN",
+  bridge: "Bridge",
+  bond: "Bond",
+};
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const lines = (s: string) =>
+  s
+    .split(/[\n,]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+function blank(kind: Kind): Iface {
+  return {
+    name: "",
+    kind,
+    enabled: true,
+    dhcp4: false,
+    dhcp6: false,
+    accept_ra: kind === "ethernet",
+    addresses: [],
+    ...(kind === "bond"
+      ? { bond: { mode: "active-backup", mii_monitor_ms: 100 }, members: [] }
+      : {}),
+    ...(kind === "bridge" ? { bridge: { stp: false }, members: [] } : {}),
+  };
+}
+
+/** Per-link receive/transmit rates from successive samples. */
+function useRates(links: Link[] | undefined) {
+  const prev = useRef(new Map<string, { t: number; rx: number; tx: number }>());
+  const [rates, setRates] = useState<
+    Record<string, { rx: number; tx: number }>
+  >({});
+  useEffect(() => {
+    if (!links) return;
+    const now = Date.now();
+    const next: Record<string, { rx: number; tx: number }> = {};
+    for (const l of links) {
+      const p = prev.current.get(l.name);
+      if (p && now > p.t) {
+        const dt = (now - p.t) / 1000;
+        next[l.name] = {
+          rx: Math.max(0, (l.stats.rx_bytes - p.rx) / dt),
+          tx: Math.max(0, (l.stats.tx_bytes - p.tx) / dt),
+        };
+      }
+      prev.current.set(l.name, {
+        t: now,
+        rx: l.stats.rx_bytes,
+        tx: l.stats.tx_bytes,
+      });
+    }
+    if (Object.keys(next).length) setRates(next);
+  }, [links]);
+  return rates;
+}
+
+const rate = (b?: number) => (b === undefined ? "—" : `${fmtBytes(b)}/s`);
+
+export function NetworkPage() {
+  const can = useCan();
+  const writable = can("network.write");
+  const {
+    data: st,
+    error,
+    isLoading,
+  } = useQuery({
+    queryKey: ["network"],
+    queryFn: () => unwrap(api.GET("/network")),
+    refetchInterval: 3000,
+  });
+  const [draft, setDraft] = useState<Model | null>(null);
+  const [tab, setTab] = useState<"interfaces" | "routes" | "dns" | "history">(
+    "interfaces",
+  );
+  const [editing, setEditing] = useState<{
+    iface: Iface;
+    isNew: boolean;
+  } | null>(null);
+  const [routeEdit, setRouteEdit] = useState<{
+    route: NRoute;
+    index: number;
+  } | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const rates = useRates(st?.links);
+
+  const model = draft ?? st?.model;
+  const dirty =
+    !!draft && !!st && JSON.stringify(draft) !== JSON.stringify(st.model);
+  const change = (fn: (m: Model) => void) => {
+    if (!st) return;
+    const m = clone(draft ?? st.model);
+    fn(m);
+    setDraft(m);
+  };
+
+  if (isLoading) return <Spinner />;
+  if (error || !st || !model) return <ErrorBox error={error} />;
+
+  const live = new Map(st.links.map((l) => [l.name, l]));
+  const unmanaged = st.links.filter(
+    (l) =>
+      l.kind === "device" &&
+      l.name !== "lo" &&
+      !model.interfaces.some((i) => i.name === l.name) &&
+      !/^(docker|veth|virbr|br-)/.test(l.name),
+  );
+  const usedBy = (addr: string) =>
+    st.bindings
+      .filter((b) => b.address === addr.split("/")[0])
+      .map((b) => b.used_by);
+
+  return (
+    <Page wide>
+      <PageHeader
+        title="Network"
+        icon={<Network className="size-5" />}
+        description="Interfaces, addresses, routes and DNS for this host. Every change is checked, applied, and reverted automatically unless you confirm it still works."
+        actions={
+          writable &&
+          tab === "interfaces" && (
+            <Menu
+              trigger={
+                <Button variant="primary">
+                  <Plus className="size-4" /> Add interface
+                </Button>
+              }
+            >
+              {(["dummy", "vlan", "bridge", "bond"] as Kind[]).map((k) => (
+                <MenuItem
+                  key={k}
+                  onSelect={() => setEditing({ iface: blank(k), isNew: true })}
+                >
+                  {kindLabel[k]}
+                  <span className="ml-2 text-xs text-fg-subtle">
+                    {
+                      {
+                        dummy: "addresses for services to bind to",
+                        vlan: "tagged sub-interface",
+                        bridge: "layer-2 switch",
+                        bond: "link aggregation",
+                        ethernet: "",
+                      }[k]
+                    }
+                  </span>
+                </MenuItem>
+              ))}
+            </Menu>
+          )
+        }
+      />
+
+      {st.pending && (
+        <PendingTx
+          tx={st.pending}
+          writable={writable}
+          onDone={() => setDraft(null)}
+        />
+      )}
+
+      {!st.owned && (
+        <Callout
+          tone="warn"
+          title="EasyIMS doesn't manage this host's network yet"
+          className="mb-4"
+        >
+          <p>
+            The settings below were read from{" "}
+            {st.source === "netplan" ? "netplan" : "the running interfaces"}
+            {st.netplan_files.length > 0 && (
+              <>
+                {" "}
+                (<span className="mono">{st.netplan_files.join(", ")}</span>)
+              </>
+            )}
+            . Review them and apply to take over: EasyIMS then writes
+            systemd-networkd files, moves the netplan files aside and stops
+            cloud-init from changing the network. Nothing changes until you
+            confirm.
+          </p>
+          {st.warnings.length > 0 && (
+            <ul className="mt-2 list-disc pl-5">
+              {st.warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </Callout>
+      )}
+
+      {(dirty || (!st.owned && writable)) && !st.pending && (
+        <div className="sticky top-0 z-10 mb-4 flex items-center gap-3 rounded-md border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm">
+          <span className="flex-1">
+            {dirty
+              ? "You have changes that aren't applied yet."
+              : "Apply to let EasyIMS manage the network."}
+          </span>
+          {dirty && (
+            <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+              Discard
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setReviewing(true)}
+            disabled={!writable}
+          >
+            Review and apply
+          </Button>
+        </div>
+      )}
+
+      <div className="mb-4">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "interfaces", label: "Interfaces" },
+            { value: "routes", label: "Routes" },
+            { value: "dns", label: "DNS" },
+            { value: "history", label: "History" },
+          ]}
+        />
+      </div>
+
+      {tab === "interfaces" && (
+        <InterfacesTab
+          model={model}
+          live={live}
+          rates={rates}
+          unmanaged={unmanaged}
+          usedBy={usedBy}
+          writable={writable}
+          onEdit={(i) => setEditing({ iface: clone(i), isNew: false })}
+          onManage={(l) =>
+            setEditing({
+              iface: {
+                ...blank("ethernet"),
+                name: l.name,
+                mac: l.perm_mac || l.mac,
+              },
+              isNew: true,
+            })
+          }
+          onToggle={(name) =>
+            change((m) => {
+              const f = m.interfaces.find((x) => x.name === name);
+              if (f) f.enabled = !f.enabled;
+            })
+          }
+          onDelete={(name) =>
+            change((m) => {
+              m.interfaces = m.interfaces.filter((x) => x.name !== name);
+              m.routes = m.routes.filter((r) => r.interface !== name);
+              for (const f of m.interfaces) {
+                if (f.members) f.members = f.members.filter((x) => x !== name);
+              }
+            })
+          }
+        />
+      )}
+      {tab === "routes" && (
+        <RoutesTab
+          model={model}
+          st={st}
+          writable={writable}
+          onEdit={(route, index) =>
+            setRouteEdit({ route: clone(route), index })
+          }
+          onDelete={(index) => change((m) => void m.routes.splice(index, 1))}
+        />
+      )}
+      {tab === "dns" && (
+        <DNSTab
+          model={model}
+          writable={writable}
+          onEdit={(i) => setEditing({ iface: clone(i), isNew: false })}
+        />
+      )}
+      {tab === "history" && <HistoryTab />}
+
+      {editing && (
+        <InterfaceDialog
+          initial={editing.iface}
+          isNew={editing.isNew}
+          model={model}
+          live={live}
+          onClose={() => setEditing(null)}
+          onSave={(f, oldName) =>
+            change((m) => {
+              const i = m.interfaces.findIndex((x) => x.name === oldName);
+              if (i >= 0) m.interfaces[i] = f;
+              else m.interfaces.push(f);
+              if (oldName && oldName !== f.name) {
+                for (const r of m.routes)
+                  if (r.interface === oldName) r.interface = f.name;
+                for (const x of m.interfaces) {
+                  if (x.parent === oldName) x.parent = f.name;
+                  if (x.members)
+                    x.members = x.members.map((y) =>
+                      y === oldName ? f.name : y,
+                    );
+                }
+              }
+              // Membership lives on the bridge/bond: a port leaves any other master.
+              for (const mem of f.members ?? []) {
+                for (const x of m.interfaces) {
+                  if (x.name !== f.name && x.members?.includes(mem))
+                    x.members = x.members.filter((y) => y !== mem);
+                }
+              }
+            })
+          }
+        />
+      )}
+      {routeEdit && (
+        <RouteDialog
+          initial={routeEdit.route}
+          model={model}
+          onClose={() => setRouteEdit(null)}
+          onSave={(r) =>
+            change((m) => {
+              if (routeEdit.index >= 0) m.routes[routeEdit.index] = r;
+              else m.routes.push(r);
+            })
+          }
+        />
+      )}
+      {reviewing && (
+        <ReviewDialog
+          model={model}
+          onClose={() => setReviewing(false)}
+          onApplied={() => {
+            setReviewing(false);
+          }}
+        />
+      )}
+    </Page>
+  );
+}
+
+// ----- Interfaces -----
+
+function stateTone(l?: Link): "ok" | "warn" | "err" | "neutral" {
+  if (!l) return "neutral";
+  if (l.setup === "failed" || l.setup === "linger") return "err";
+  if (!l.up) return "neutral";
+  if (l.oper_state === "up" || l.oper_state === "unknown") return "ok";
+  return "warn";
+}
+
+function InterfacesTab({
+  model,
+  live,
+  rates,
+  unmanaged,
+  usedBy,
+  writable,
+  onEdit,
+  onManage,
+  onToggle,
+  onDelete,
+}: {
+  model: Model;
+  live: Map<string, Link>;
+  rates: Record<string, { rx: number; tx: number }>;
+  unmanaged: Link[];
+  usedBy: (addr: string) => string[];
+  writable: boolean;
+  onEdit: (i: Iface) => void;
+  onManage: (l: Link) => void;
+  onToggle: (name: string) => void;
+  onDelete: (name: string) => void;
+}) {
+  const master = (n: string) =>
+    model.interfaces.find((f) => f.members?.includes(n))?.name;
+  return (
+    <>
+      <Card>
+        <Table>
+          <thead>
+            <tr>
+              <Th>Interface</Th>
+              <Th>Type</Th>
+              <Th>State</Th>
+              <Th>Addresses</Th>
+              <Th>MTU</Th>
+              <Th className="text-right">Receive</Th>
+              <Th className="text-right">Send</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {model.interfaces.map((f) => {
+              const l = live.get(f.name);
+              const dyn = (l?.addresses ?? []).filter(
+                (a) =>
+                  a.dynamic &&
+                  a.scope === "global" &&
+                  !f.addresses.includes(a.cidr),
+              );
+              const m = master(f.name);
+              return (
+                <tr key={f.name} className="group">
+                  <Td>
+                    <button className="text-left" onClick={() => onEdit(f)}>
+                      <div className="mono font-medium text-fg hover:text-accent">
+                        {f.name}
+                      </div>
+                      {f.description && (
+                        <div className="text-xs text-fg-subtle">
+                          {f.description}
+                        </div>
+                      )}
+                    </button>
+                  </Td>
+                  <Td>
+                    <Badge>{kindLabel[f.kind]}</Badge>
+                    {f.kind === "vlan" && (
+                      <span className="ml-1.5 text-xs text-fg-muted">
+                        {f.vlan_id} on <span className="mono">{f.parent}</span>
+                      </span>
+                    )}
+                    {(f.kind === "bond" || f.kind === "bridge") && (
+                      <span className="ml-1.5 text-xs text-fg-muted mono">
+                        {(f.members ?? []).join(", ") || "no ports"}
+                      </span>
+                    )}
+                  </Td>
+                  <Td>
+                    <span className="inline-flex items-center gap-1.5 text-[13px]">
+                      <Dot tone={stateTone(l)} />
+                      {!f.enabled
+                        ? "disabled"
+                        : l
+                          ? `${l.oper_state}${l.setup && l.setup !== "configured" ? ` · ${l.setup}` : ""}`
+                          : "not created yet"}
+                    </span>
+                    {l && l.speed_mbps > 0 && (
+                      <div className="text-xs text-fg-subtle">
+                        {l.speed_mbps} Mb/s
+                      </div>
+                    )}
+                  </Td>
+                  <Td>
+                    {m ? (
+                      <span className="text-xs text-fg-muted">
+                        port of <span className="mono">{m}</span>
+                      </span>
+                    ) : (
+                      <div className="space-y-0.5">
+                        {f.addresses.map((a) => (
+                          <div key={a} className="mono text-[12.5px]">
+                            {a}
+                            {usedBy(a).length > 0 && (
+                              <span className="ml-1.5 font-sans text-[11px] text-accent">
+                                {usedBy(a).join(", ")}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                        {dyn.map((a) => (
+                          <div
+                            key={a.cidr}
+                            className="mono text-[12.5px] text-fg-muted"
+                          >
+                            {a.cidr}{" "}
+                            <span className="font-sans text-[11px]">
+                              (auto)
+                            </span>
+                          </div>
+                        ))}
+                        {(f.dhcp4 || f.dhcp6) && (
+                          <div className="text-xs text-fg-subtle">
+                            DHCP
+                            {f.dhcp4 && f.dhcp6
+                              ? "v4/v6"
+                              : f.dhcp4
+                                ? "v4"
+                                : "v6"}
+                          </div>
+                        )}
+                        {f.gateway4 && (
+                          <div className="text-xs text-fg-subtle">
+                            gateway {f.gateway4}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </Td>
+                  <Td className="text-[13px]">{f.mtu || l?.mtu || "—"}</Td>
+                  <Td className="text-right text-[13px] tabular-nums">
+                    {rate(rates[f.name]?.rx)}
+                  </Td>
+                  <Td className="text-right text-[13px] tabular-nums">
+                    {rate(rates[f.name]?.tx)}
+                  </Td>
+                  <Td className="w-8">
+                    {writable && (
+                      <Menu
+                        trigger={
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Actions for ${f.name}`}
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </Button>
+                        }
+                      >
+                        <MenuItem onSelect={() => onEdit(f)}>Edit</MenuItem>
+                        <MenuItem onSelect={() => onToggle(f.name)}>
+                          {f.enabled ? "Disable" : "Enable"}
+                        </MenuItem>
+                        <MenuItem danger onSelect={() => onDelete(f.name)}>
+                          {f.kind === "ethernet" ? "Stop managing" : "Delete"}
+                        </MenuItem>
+                      </Menu>
+                    )}
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </Card>
+      {unmanaged.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader
+            title="Other network ports"
+            description="Physical interfaces EasyIMS doesn't configure. Manage one to give it addresses or use it in a bond, bridge or VLAN."
+          />
+          <Table>
+            <tbody>
+              {unmanaged.map((l) => (
+                <tr key={l.name}>
+                  <Td className="mono">{l.name}</Td>
+                  <Td className="mono text-[12.5px] text-fg-muted">
+                    {l.perm_mac || l.mac}
+                  </Td>
+                  <Td className="text-[13px]">
+                    <Dot tone={stateTone(l)} /> {l.oper_state}
+                  </Td>
+                  <Td className="mono text-[12.5px]">
+                    {l.addresses.map((a) => a.cidr).join(", ")}
+                  </Td>
+                  <Td className="w-24 text-right">
+                    {writable && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onManage(l)}
+                      >
+                        Manage
+                      </Button>
+                    )}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function ListField({
+  label,
+  hint,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  hint?: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+  placeholder?: string;
+}) {
+  const [text, setText] = useState(value.join("\n"));
+  return (
+    <Field label={label} hint={hint}>
+      <Textarea
+        className="mono min-h-[68px] text-[12.5px]"
+        value={text}
+        placeholder={placeholder}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(lines(e.target.value));
+        }}
+      />
+    </Field>
+  );
+}
+
+function InterfaceDialog({
+  initial,
+  isNew,
+  model,
+  live,
+  onClose,
+  onSave,
+}: {
+  initial: Iface;
+  isNew: boolean;
+  model: Model;
+  live: Map<string, Link>;
+  onClose: () => void;
+  onSave: (f: Iface, oldName: string) => void;
+}) {
+  const [f, setF] = useState<Iface>(initial);
+  const set = (fn: (x: Iface) => void) =>
+    setF((cur) => {
+      const n = clone(cur);
+      fn(n);
+      return n;
+    });
+  const others = model.interfaces.filter((x) => x.name !== initial.name);
+  const masterOf = others.find((x) => x.members?.includes(f.name));
+  const portCandidates = others.filter(
+    (x) =>
+      (f.kind === "bond"
+        ? x.kind === "ethernet"
+        : x.kind !== "bridge" && x.kind !== "dummy") &&
+      x.addresses.length === 0 &&
+      !x.dhcp4 &&
+      !x.dhcp6,
+  );
+  const parents = others.filter(
+    (x) => x.kind === "ethernet" || x.kind === "bond" || x.kind === "bridge",
+  );
+  const l = live.get(initial.name);
+  const err = !/^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$/.test(f.name)
+    ? "A letter, then up to 14 letters, digits, '.', '_' or '-'"
+    : others.some((x) => x.name === f.name)
+      ? "Another interface has this name"
+      : undefined;
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={
+        isNew
+          ? `New ${kindLabel[f.kind].toLowerCase()} interface`
+          : `Edit ${initial.name}`
+      }
+      description="Changes are collected and applied together when you choose Review and apply."
+      wide
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!!err}
+            onClick={() => {
+              onSave(f, isNew ? "" : initial.name);
+              onClose();
+            }}
+          >
+            {isNew ? "Add" : "Save"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Name" error={f.name ? err : undefined}>
+            <Input
+              className="mono"
+              value={f.name}
+              disabled={f.kind === "ethernet" && !isNew}
+              placeholder={
+                {
+                  dummy: "ims0",
+                  vlan: "vlan100",
+                  bridge: "br0",
+                  bond: "bond0",
+                  ethernet: "eth0",
+                }[f.kind]
+              }
+              onChange={(e) =>
+                set((x) => void (x.name = e.target.value.trim()))
+              }
+            />
+          </Field>
+          <Field label="Description">
+            <Input
+              value={f.description ?? ""}
+              onChange={(e) =>
+                set((x) => void (x.description = e.target.value))
+              }
+            />
+          </Field>
+          <Field label="MTU" hint="Empty keeps the default">
+            <Input
+              type="number"
+              value={f.mtu || ""}
+              onChange={(e) =>
+                set((x) => void (x.mtu = parseInt(e.target.value, 10) || 0))
+              }
+            />
+          </Field>
+          <Field label="State">
+            <div className="pt-1">
+              <Switch
+                checked={f.enabled}
+                onCheckedChange={(v) => set((x) => void (x.enabled = v))}
+                label={f.enabled ? "Enabled" : "Disabled"}
+              />
+            </div>
+          </Field>
+          {f.kind === "ethernet" && (
+            <Field
+              label="Keep this name for MAC"
+              hint="Pins the name to the card, so it survives hardware changes"
+            >
+              <Input
+                className="mono"
+                value={f.mac ?? ""}
+                placeholder={l?.perm_mac || l?.mac}
+                onChange={(e) =>
+                  set((x) => void (x.mac = e.target.value.trim().toLowerCase()))
+                }
+              />
+            </Field>
+          )}
+          {f.kind === "vlan" && (
+            <>
+              <Field label="Parent interface">
+                <Select
+                  value={f.parent ?? ""}
+                  onChange={(e) => set((x) => void (x.parent = e.target.value))}
+                >
+                  <option value="">Choose…</option>
+                  {parents.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="VLAN ID">
+                <Input
+                  type="number"
+                  min={1}
+                  max={4094}
+                  value={f.vlan_id || ""}
+                  onChange={(e) =>
+                    set(
+                      (x) =>
+                        void (x.vlan_id = parseInt(e.target.value, 10) || 0),
+                    )
+                  }
+                />
+              </Field>
+            </>
+          )}
+        </div>
+
+        {(f.kind === "bond" || f.kind === "bridge") && (
+          <div className="space-y-3">
+            <Field
+              label="Ports"
+              hint={
+                portCandidates.length === 0
+                  ? "No free interfaces: an interface must have no addresses to become a port."
+                  : "Ports carry no addresses of their own."
+              }
+            >
+              <div className="flex flex-wrap gap-3 pt-1">
+                {portCandidates.map((p) => (
+                  <label
+                    key={p.name}
+                    className="inline-flex items-center gap-1.5 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={f.members?.includes(p.name) ?? false}
+                      onChange={(e) =>
+                        set((x) => {
+                          const s = new Set(x.members ?? []);
+                          if (e.target.checked) s.add(p.name);
+                          else s.delete(p.name);
+                          x.members = [...s];
+                        })
+                      }
+                    />
+                    <span className="mono">{p.name}</span>
+                  </label>
+                ))}
+              </div>
+            </Field>
+            {f.kind === "bridge" && (
+              <Switch
+                checked={f.bridge?.stp ?? false}
+                onCheckedChange={(v) =>
+                  set((x) => void (x.bridge = { stp: v }))
+                }
+                label="Spanning tree (STP)"
+              />
+            )}
+            {f.kind === "bond" && f.bond && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Mode">
+                  <Select
+                    value={f.bond.mode}
+                    onChange={(e) =>
+                      set((x) => void (x.bond!.mode = e.target.value))
+                    }
+                  >
+                    {[
+                      "active-backup",
+                      "802.3ad",
+                      "balance-rr",
+                      "balance-xor",
+                      "broadcast",
+                      "balance-tlb",
+                      "balance-alb",
+                    ].map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Link monitor interval (ms)">
+                  <Input
+                    type="number"
+                    value={f.bond.mii_monitor_ms ?? 0}
+                    onChange={(e) =>
+                      set(
+                        (x) =>
+                          void (x.bond!.mii_monitor_ms =
+                            parseInt(e.target.value, 10) || 0),
+                      )
+                    }
+                  />
+                </Field>
+                {f.bond.mode === "802.3ad" && (
+                  <Field label="LACP rate">
+                    <Select
+                      value={f.bond.lacp_rate ?? ""}
+                      onChange={(e) =>
+                        set(
+                          (x) =>
+                            void (x.bond!.lacp_rate = e.target.value as
+                              "slow" | "fast" | ""),
+                        )
+                      }
+                    >
+                      <option value="">default (slow)</option>
+                      <option value="slow">slow</option>
+                      <option value="fast">fast</option>
+                    </Select>
+                  </Field>
+                )}
+                <Field label="Transmit hash policy">
+                  <Select
+                    value={f.bond.transmit_hash_policy ?? ""}
+                    onChange={(e) =>
+                      set(
+                        (x) =>
+                          void (x.bond!.transmit_hash_policy = e.target
+                            .value as NonNullable<
+                            Iface["bond"]
+                          >["transmit_hash_policy"]),
+                      )
+                    }
+                  >
+                    <option value="">default (layer2)</option>
+                    {[
+                      "layer2",
+                      "layer2+3",
+                      "layer3+4",
+                      "encap2+3",
+                      "encap3+4",
+                    ].map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </Select>
+                </Field>
+                {f.bond.mode === "active-backup" && (
+                  <Field label="Primary port">
+                    <Select
+                      value={f.bond.primary ?? ""}
+                      onChange={(e) =>
+                        set((x) => void (x.bond!.primary = e.target.value))
+                      }
+                    >
+                      <option value="">none</option>
+                      {(f.members ?? []).map((m) => (
+                        <option key={m}>{m}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {masterOf ? (
+          <Callout tone="info">
+            {f.name} is a port of <span className="mono">{masterOf.name}</span>;
+            addresses belong on {masterOf.name}.
+          </Callout>
+        ) : (
+          <div className="space-y-4 border-t border-line pt-4">
+            <div className="flex flex-wrap gap-5">
+              <Switch
+                checked={f.dhcp4}
+                onCheckedChange={(v) => set((x) => void (x.dhcp4 = v))}
+                label="DHCPv4"
+              />
+              <Switch
+                checked={f.dhcp6}
+                onCheckedChange={(v) => set((x) => void (x.dhcp6 = v))}
+                label="DHCPv6"
+              />
+              <Switch
+                checked={f.accept_ra}
+                onCheckedChange={(v) => set((x) => void (x.accept_ra = v))}
+                label="IPv6 autoconfiguration (RA)"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ListField
+                label="Static addresses"
+                hint="One per line, with prefix length, e.g. 10.0.0.5/24 or 2001:db8::5/64"
+                value={f.addresses}
+                onChange={(v) => set((x) => void (x.addresses = v))}
+                placeholder={
+                  f.kind === "dummy" ? "10.250.0.1/32" : "192.0.2.10/24"
+                }
+              />
+              <div className="space-y-4">
+                <Field label="IPv4 default gateway">
+                  <Input
+                    className="mono"
+                    value={f.gateway4 ?? ""}
+                    onChange={(e) =>
+                      set((x) => void (x.gateway4 = e.target.value.trim()))
+                    }
+                  />
+                </Field>
+                <Field label="IPv6 default gateway">
+                  <Input
+                    className="mono"
+                    value={f.gateway6 ?? ""}
+                    onChange={(e) =>
+                      set((x) => void (x.gateway6 = e.target.value.trim()))
+                    }
+                  />
+                </Field>
+              </div>
+              <ListField
+                label="DNS servers"
+                hint="One per line"
+                value={f.dns ?? []}
+                onChange={(v) => set((x) => void (x.dns = v))}
+              />
+              <ListField
+                label="Search domains"
+                hint="One per line; ~example.org routes that domain's lookups here without searching it"
+                value={f.domains ?? []}
+                onChange={(v) => set((x) => void (x.domains = v))}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+// ----- Routes -----
+
+function RoutesTab({
+  model,
+  st,
+  writable,
+  onEdit,
+  onDelete,
+}: {
+  model: Model;
+  st: State;
+  writable: boolean;
+  onEdit: (r: NRoute, index: number) => void;
+  onDelete: (index: number) => void;
+}) {
+  const gateways = model.interfaces.flatMap((f) => [
+    ...(f.gateway4 ? [{ dst: "0.0.0.0/0", gw: f.gateway4, dev: f.name }] : []),
+    ...(f.gateway6 ? [{ dst: "::/0", gw: f.gateway6, dev: f.name }] : []),
+  ]);
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader
+          title="Static routes"
+          description="Routes EasyIMS configures. Default gateways are set on each interface."
+          actions={
+            writable && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  onEdit(
+                    {
+                      destination: "",
+                      interface: model.interfaces[0]?.name ?? "",
+                    },
+                    -1,
+                  )
+                }
+              >
+                <Plus className="size-4" /> Add route
+              </Button>
+            )
+          }
+        />
+        <Table>
+          <thead>
+            <tr>
+              <Th>Destination</Th>
+              <Th>Gateway</Th>
+              <Th>Interface</Th>
+              <Th>Metric</Th>
+              <Th>Table</Th>
+              <Th>Description</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {gateways.map((g) => (
+              <tr key={g.dst + g.dev}>
+                <Td className="mono">{g.dst}</Td>
+                <Td className="mono">{g.gw}</Td>
+                <Td className="mono">{g.dev}</Td>
+                <Td>—</Td>
+                <Td>main</Td>
+                <Td className="text-fg-muted">
+                  Default gateway (set on {g.dev})
+                </Td>
+                <Td />
+              </tr>
+            ))}
+            {model.routes.map((r, i) => (
+              <tr key={i}>
+                <Td className="mono">{r.destination}</Td>
+                <Td className="mono">{r.gateway || "—"}</Td>
+                <Td className="mono">{r.interface}</Td>
+                <Td>{r.metric || "—"}</Td>
+                <Td>{r.table || "main"}</Td>
+                <Td className="text-fg-muted">{r.description}</Td>
+                <Td className="w-20 text-right whitespace-nowrap">
+                  {writable && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onEdit(r, i)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Delete route"
+                        onClick={() => onDelete(i)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </>
+                  )}
+                </Td>
+              </tr>
+            ))}
+            {gateways.length + model.routes.length === 0 && (
+              <tr>
+                <Td colSpan={7} className="text-fg-muted">
+                  No static routes.
+                </Td>
+              </tr>
+            )}
+          </tbody>
+        </Table>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Routing table (live)"
+          description="What the kernel is using now, from every source."
+        />
+        <Table>
+          <thead>
+            <tr>
+              <Th>Destination</Th>
+              <Th>Gateway</Th>
+              <Th>Interface</Th>
+              <Th>Source</Th>
+              <Th>Metric</Th>
+              <Th>Table</Th>
+              <Th>Origin</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {st.routes.map((r, i) => (
+              <tr key={i}>
+                <Td className="mono text-[12.5px]">{r.destination}</Td>
+                <Td className="mono text-[12.5px]">{r.gateway || "—"}</Td>
+                <Td className="mono text-[12.5px]">{r.interface}</Td>
+                <Td className="mono text-[12.5px]">{r.source || "—"}</Td>
+                <Td>{r.metric}</Td>
+                <Td>{r.table === 254 ? "main" : r.table}</Td>
+                <Td>
+                  <Badge>{r.protocol}</Badge>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+    </div>
+  );
+}
+
+function RouteDialog({
+  initial,
+  model,
+  onClose,
+  onSave,
+}: {
+  initial: NRoute;
+  model: Model;
+  onClose: () => void;
+  onSave: (r: NRoute) => void;
+}) {
+  const [r, setR] = useState<NRoute>(initial);
+  const set = (fn: (x: NRoute) => void) =>
+    setR((cur) => {
+      const n = { ...cur };
+      fn(n);
+      return n;
+    });
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={initial.destination ? "Edit route" : "Add route"}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!r.destination || !r.interface}
+            onClick={() => {
+              onSave(r);
+              onClose();
+            }}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Destination"
+          hint="CIDR, e.g. 10.45.0.0/16 (a UE address pool)"
+        >
+          <Input
+            className="mono"
+            value={r.destination}
+            onChange={(e) =>
+              set((x) => void (x.destination = e.target.value.trim()))
+            }
+          />
+        </Field>
+        <Field label="Gateway" hint="Empty for a directly connected route">
+          <Input
+            className="mono"
+            value={r.gateway ?? ""}
+            onChange={(e) =>
+              set((x) => void (x.gateway = e.target.value.trim()))
+            }
+          />
+        </Field>
+        <Field label="Interface">
+          <Select
+            value={r.interface}
+            onChange={(e) => set((x) => void (x.interface = e.target.value))}
+          >
+            {model.interfaces.map((f) => (
+              <option key={f.name}>{f.name}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Metric" hint="Lower wins; empty for the default">
+          <Input
+            type="number"
+            value={r.metric || ""}
+            onChange={(e) =>
+              set((x) => void (x.metric = parseInt(e.target.value, 10) || 0))
+            }
+          />
+        </Field>
+        <Field label="Routing table" hint="Empty for main">
+          <Input
+            type="number"
+            value={r.table || ""}
+            onChange={(e) =>
+              set((x) => void (x.table = parseInt(e.target.value, 10) || 0))
+            }
+          />
+        </Field>
+        <Field label="Description">
+          <Input
+            value={r.description ?? ""}
+            onChange={(e) => set((x) => void (x.description = e.target.value))}
+          />
+        </Field>
+        <Switch
+          checked={r.on_link ?? false}
+          onCheckedChange={(v) => set((x) => void (x.on_link = v))}
+          label="Gateway is on-link (not in a local subnet)"
+        />
+      </div>
+    </Dialog>
+  );
+}
+
+// ----- DNS -----
+
+function DNSTab({
+  model,
+  writable,
+  onEdit,
+}: {
+  model: Model;
+  writable: boolean;
+  onEdit: (i: Iface) => void;
+}) {
+  return (
+    <Card>
+      <CardHeader
+        title="Upstream DNS"
+        description="Name servers and search domains learned per interface (systemd-resolved). The IMS and EPC zones are served by EasyIMS's own DNS server, set up in IMS setup."
+      />
+      <Table>
+        <thead>
+          <tr>
+            <Th>Interface</Th>
+            <Th>Name servers</Th>
+            <Th>Search domains</Th>
+            <Th />
+          </tr>
+        </thead>
+        <tbody>
+          {model.interfaces
+            .filter((f) => f.kind !== "dummy" || (f.dns?.length ?? 0) > 0)
+            .map((f) => (
+              <tr key={f.name}>
+                <Td className="mono">{f.name}</Td>
+                <Td className="mono text-[12.5px]">
+                  {(f.dns ?? []).join(", ") ||
+                    (f.dhcp4 || f.dhcp6 ? "from DHCP" : "—")}
+                </Td>
+                <Td className="mono text-[12.5px]">
+                  {(f.domains ?? []).join(" ") || "—"}
+                </Td>
+                <Td className="w-16 text-right">
+                  {writable && (
+                    <Button variant="ghost" size="sm" onClick={() => onEdit(f)}>
+                      Edit
+                    </Button>
+                  )}
+                </Td>
+              </tr>
+            ))}
+        </tbody>
+      </Table>
+    </Card>
+  );
+}
+
+// ----- History -----
+
+const txTone = {
+  pending: "info",
+  committed: "ok",
+  rolled_back: "warn",
+  failed: "err",
+} as const;
+const txLabel = {
+  pending: "waiting",
+  committed: "kept",
+  rolled_back: "reverted",
+  failed: "failed",
+} as const;
+
+function HistoryTab() {
+  const { data, error, isLoading } = useQuery({
+    queryKey: ["network-tx"],
+    queryFn: () => unwrap(api.GET("/network/transactions")),
+    refetchInterval: 10_000,
+  });
+  if (isLoading) return <Spinner />;
+  if (error) return <ErrorBox error={error} />;
+  if (!data?.length)
+    return (
+      <Empty
+        icon={<History className="size-5" />}
+        title="No network changes yet"
+      >
+        Every change EasyIMS makes is listed here.
+      </Empty>
+    );
+  return (
+    <Card>
+      <Table>
+        <thead>
+          <tr>
+            <Th>When</Th>
+            <Th>Change</Th>
+            <Th>Result</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((t) => (
+            <tr key={t.id}>
+              <Td className="whitespace-nowrap text-[13px]">
+                {fmtTime(t.created)}
+              </Td>
+              <Td className="text-[13px]">{t.summary}</Td>
+              <Td className="text-[13px]">
+                <Badge tone={txTone[t.status]}>{txLabel[t.status]}</Badge>
+                {t.reason && (
+                  <div className="mt-0.5 text-xs text-fg-muted">{t.reason}</div>
+                )}
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </Card>
+  );
+}
+
+// ----- Review, apply, confirm -----
+
+function ReviewDialog({
+  model,
+  onClose,
+  onApplied,
+}: {
+  model: Model;
+  onClose: () => void;
+  onApplied: () => void;
+}) {
+  const qc = useQueryClient();
+  const [ack, setAck] = useState(false);
+  const [timeout, setTimeout_] = useState(120);
+  const [diff, setDiff] = useState<Preview["files"][number] | null>(null);
+  const {
+    data: p,
+    error,
+    isLoading,
+  } = useQuery({
+    queryKey: ["network-preview", JSON.stringify(model)],
+    queryFn: () => unwrap(api.POST("/network/preview", { body: model })),
+  });
+  const apply = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/network/apply", {
+          body: { model, acknowledge: ack, timeout_sec: timeout },
+        }),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["network"] });
+      onApplied();
+    },
+  });
+  const blocked =
+    !p ||
+    p.problems.length > 0 ||
+    (p.warnings.length > 0 && !ack) ||
+    !p.changed;
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title="Review network changes"
+      description="EasyIMS applies the change, then waits for you to confirm that this page still works. Without confirmation it puts the previous settings back."
+      wide
+      footer={
+        <>
+          <span className="mr-auto flex items-center gap-2 text-[13px] text-fg-muted">
+            Revert unless confirmed within
+            <Select
+              className="w-24"
+              value={timeout}
+              onChange={(e) => setTimeout_(parseInt(e.target.value, 10))}
+            >
+              {[60, 120, 300, 600].map((s) => (
+                <option key={s} value={s}>
+                  {s / 60} min
+                </option>
+              ))}
+            </Select>
+          </span>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={blocked || apply.isPending}
+            onClick={() => apply.mutate()}
+          >
+            {apply.isPending ? "Applying…" : "Apply"}
+          </Button>
+        </>
+      }
+    >
+      {isLoading && <Spinner />}
+      {error && <ErrorBox error={error} />}
+      {apply.error && <ErrorBox error={apply.error} className="mb-3" />}
+      {p && (
+        <div className="space-y-4">
+          {p.problems.length > 0 && (
+            <Callout tone="err" title="Fix these first">
+              <ul className="list-disc pl-5">
+                {p.problems.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </Callout>
+          )}
+          {p.warnings.length > 0 && (
+            <Callout tone="warn" title="Check before applying">
+              <ul className="list-disc pl-5">
+                {p.warnings.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+              <label className="mt-2 inline-flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={ack}
+                  onChange={(e) => setAck(e.target.checked)}
+                />{" "}
+                I understand; apply anyway
+              </label>
+            </Callout>
+          )}
+          {p.takeover && (
+            <Callout tone="info">
+              This first change also takes over from netplan: its files are
+              moved aside and cloud-init stops managing the network.
+            </Callout>
+          )}
+          {!p.changed && p.problems.length === 0 && (
+            <Callout tone="info">Nothing would change.</Callout>
+          )}
+          {p.files.length > 0 && (
+            <div className="overflow-hidden rounded-md border border-line">
+              <Table>
+                <tbody>
+                  {p.files.map((f) => (
+                    <tr key={f.name}>
+                      <Td className="mono text-[12.5px]">
+                        /etc/systemd/network/{f.name}
+                      </Td>
+                      <Td>
+                        <Badge
+                          tone={
+                            f.status === "added"
+                              ? "ok"
+                              : f.status === "removed"
+                                ? "err"
+                                : f.status === "changed"
+                                  ? "warn"
+                                  : "neutral"
+                          }
+                        >
+                          {f.status}
+                        </Badge>
+                      </Td>
+                      <Td className="w-16 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setDiff(f)}
+                        >
+                          View
+                        </Button>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          )}
+          {(p.plan.delete.length > 0 || p.plan.reconfigure.length > 0) && (
+            <p className="text-[13px] text-fg-muted">
+              {p.plan.delete.length > 0 && (
+                <>
+                  Removed and recreated:{" "}
+                  <span className="mono">{p.plan.delete.join(", ")}</span>.{" "}
+                </>
+              )}
+              Reconfigured:{" "}
+              <span className="mono">{p.plan.reconfigure.join(", ")}</span>.
+            </p>
+          )}
+        </div>
+      )}
+      <Dialog
+        open={!!diff}
+        onOpenChange={(v) => !v && setDiff(null)}
+        title={diff?.name}
+        full
+      >
+        {diff && (
+          <div className="h-[70vh]">
+            <Suspense fallback={<Spinner />}>
+              <DiffViewer
+                original={diff.before}
+                modified={diff.after}
+                language="ini"
+                path={diff.name}
+              />
+            </Suspense>
+          </div>
+        )}
+      </Dialog>
+    </Dialog>
+  );
+}
+
+function PendingTx({
+  tx,
+  writable,
+  onDone,
+}: {
+  tx: Tx;
+  writable: boolean;
+  onDone: () => void;
+}) {
+  const qc = useQueryClient();
+  const deadline = useMemo(
+    () => new Date(tx.deadline).getTime(),
+    [tx.deadline],
+  );
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.round((deadline - now) / 1000));
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["network"] });
+    void qc.invalidateQueries({ queryKey: ["network-tx"] });
+    onDone();
+  };
+  const keep = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/network/transactions/{id}/confirm", {
+          params: { path: { id: tx.id } },
+        }),
+      ),
+    onSuccess: done,
+  });
+  const revert = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/network/transactions/{id}/revert", {
+          params: { path: { id: tx.id } },
+        }),
+      ),
+    onSuccess: done,
+  });
+  const failed = (tx.links ?? []).filter((l) => l.setup === "failed");
+  return (
+    <Dialog
+      open
+      onOpenChange={() => {}}
+      title="Keep these network settings?"
+      description={tx.summary}
+      footer={
+        writable && (
+          <>
+            <Button
+              variant="outline"
+              disabled={revert.isPending || keep.isPending}
+              onClick={() => revert.mutate()}
+            >
+              Revert now
+            </Button>
+            <Button
+              variant="primary"
+              disabled={keep.isPending || revert.isPending || left === 0}
+              onClick={() => keep.mutate()}
+            >
+              Keep changes
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-3 text-sm">
+        <div className="flex items-center gap-3">
+          <ShieldAlert className="size-8 text-warn" />
+          <p>
+            The change is applied. If this page still works, keep it. Otherwise
+            it is reverted automatically in{" "}
+            <span className="font-semibold tabular-nums">{left}s</span>.
+          </p>
+        </div>
+        {failed.length > 0 && (
+          <Callout tone="err" title="Some interfaces failed to configure">
+            <span className="mono">{failed.map((l) => l.name).join(", ")}</span>
+          </Callout>
+        )}
+        {(tx.errors ?? []).length > 0 && (
+          <Callout tone="warn" title="systemd-networkd reported">
+            <ul className="mono list-disc pl-5 text-[12px]">
+              {tx.errors!.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+          </Callout>
+        )}
+        {(tx.links ?? []).length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {tx
+              .links!.filter((l) => l.name !== "lo")
+              .map((l) => (
+                <span
+                  key={l.name}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded border border-line px-2 py-0.5 text-[12.5px]",
+                  )}
+                >
+                  <Dot tone={stateTone(l)} />
+                  <span className="mono">{l.name}</span>
+                  <span className="text-fg-muted">
+                    {l.setup || l.oper_state}
+                  </span>
+                </span>
+              ))}
+          </div>
+        )}
+        {keep.error && <ErrorBox error={keep.error} />}
+        {revert.error && <ErrorBox error={revert.error} />}
+      </div>
+    </Dialog>
+  );
+}

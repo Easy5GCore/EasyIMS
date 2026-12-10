@@ -238,6 +238,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       perm: "logs.read",
     },
     {
+      to: "/network",
+      label: "Network",
+      icon: <Network className="size-4" />,
+      perm: "network.read",
+    },
+    {
       to: "/ims",
       label: "IMS setup",
       icon: <Radio className="size-4" />,
@@ -248,13 +254,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Subscribers",
       icon: <UserRound className="size-4" />,
       perm: "subscribers.read",
-    },
-    {
-      to: "/config",
-      label: "Configuration",
-      icon: <FileCog className="size-4" />,
-      perm: "config.read",
-      exact: true,
     },
     {
       to: "/jobs",

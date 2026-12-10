@@ -1,0 +1,491 @@
+package network
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
+)
+
+const modelSetting = "network.model"
+
+// Agent is the part of the agent client the service uses.
+type Agent interface {
+	NetState(ctx context.Context) (*agentapi.NetState, error)
+	NetApply(ctx context.Context, req agentapi.NetApplyRequest) (*agentapi.NetTx, error)
+	NetCommit(ctx context.Context, id string) (*agentapi.NetTx, error)
+	NetRollback(ctx context.Context, id string) (*agentapi.NetTx, error)
+	NetTransactions(ctx context.Context) ([]agentapi.NetTx, error)
+}
+
+// Binding is an address a service listens on.
+type Binding struct {
+	Address string `json:"address"`
+	UsedBy  string `json:"used_by"`
+}
+
+// Service manages the host network.
+type Service struct {
+	db       *sql.DB
+	agent    Agent
+	audit    *audit.Logger
+	bindings func(ctx context.Context) []Binding
+}
+
+// NewService returns the network service. bindings reports the addresses
+// EasyIMS services listen on, so a change can't silently remove one.
+func NewService(db *sql.DB, agent Agent, al *audit.Logger, bindings func(ctx context.Context) []Binding) *Service {
+	return &Service{db: db, agent: agent, audit: al, bindings: bindings}
+}
+
+// State is everything the network pages show.
+type State struct {
+	Model    Model               `json:"model"`
+	Source   string              `json:"source" enum:"easyims,netplan,live" doc:"Where the model came from"`
+	Owned    bool                `json:"owned" doc:"EasyIMS has taken over the network configuration"`
+	Warnings []string            `json:"warnings" doc:"Settings found in netplan that EasyIMS does not carry over"`
+	Links    []agentapi.NetLink  `json:"links"`
+	Routes   []agentapi.NetRoute `json:"routes"`
+	Pending  *Tx                 `json:"pending,omitempty" required:"false"`
+	Bindings []Binding           `json:"bindings"`
+	Netplan  []string            `json:"netplan_files"`
+}
+
+// Tx is a network transaction as the UI sees it.
+type Tx struct {
+	ID       string             `json:"id"`
+	Status   string             `json:"status" enum:"pending,committed,rolled_back,failed"`
+	Reason   string             `json:"reason,omitempty" required:"false"`
+	Summary  string             `json:"summary"`
+	Takeover bool               `json:"takeover"`
+	Created  string             `json:"created"`
+	Deadline string             `json:"deadline"`
+	Finished string             `json:"finished,omitempty" required:"false"`
+	Links    []agentapi.NetLink `json:"links,omitempty" required:"false"`
+	Errors   []string           `json:"errors,omitempty" required:"false"`
+}
+
+type txMeta struct {
+	Model Model `json:"model"`
+}
+
+func toTx(t *agentapi.NetTx) *Tx {
+	if t == nil {
+		return nil
+	}
+	out := &Tx{ID: t.ID, Status: t.Status, Reason: t.Reason, Summary: t.Summary, Takeover: t.Takeover,
+		Created: t.Created.UTC().Format("2006-01-02T15:04:05Z"), Deadline: t.Deadline.UTC().Format("2006-01-02T15:04:05Z"),
+		Links: t.Links, Errors: t.Errors}
+	if !t.Finished.IsZero() {
+		out.Finished = t.Finished.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	return out
+}
+
+func (s *Service) saved(ctx context.Context) (*Model, error) {
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE name = ?`, modelSetting).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var m Model
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		return nil, err
+	}
+	m.Normalize()
+	return &m, nil
+}
+
+func (s *Service) save(ctx context.Context, m Model) error {
+	b, _ := json.Marshal(m)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)`, modelSetting, string(b))
+	return err
+}
+
+func liveForImport(st *agentapi.NetState) ([]LiveLink, map[string]string, map[string]string) {
+	var live []LiveLink
+	for _, l := range st.Links {
+		ll := LiveLink{Name: l.Name, Kind: l.Kind, PermMAC: l.PermMAC, MAC: l.MAC}
+		for _, a := range l.Addresses {
+			if !a.Dynamic && a.Scope == "global" {
+				ll.Static = append(ll.Static, a.CIDR)
+			}
+		}
+		live = append(live, ll)
+	}
+	gw4, gw6 := map[string]string{}, map[string]string{}
+	for _, r := range st.Routes {
+		if r.Table == 254 && r.Gateway != "" && (r.Destination == "0.0.0.0/0" || r.Destination == "::/0") && r.Protocol != "ra" && r.Protocol != "dhcp" {
+			if r.Family == 4 {
+				gw4[r.Interface] = r.Gateway
+			} else {
+				gw6[r.Interface] = r.Gateway
+			}
+		}
+	}
+	return live, gw4, gw6
+}
+
+// current returns the model in force and where it came from.
+func (s *Service) current(ctx context.Context, st *agentapi.NetState) (Model, string, []string, error) {
+	if m, err := s.saved(ctx); err != nil {
+		return Model{}, "", nil, err
+	} else if m != nil {
+		return *m, "easyims", []string{}, nil
+	}
+	live, gw4, gw6 := liveForImport(st)
+	if st.Netplan != "" {
+		m, warn, err := ImportNetplan(st.Netplan, live)
+		if err == nil {
+			if warn == nil {
+				warn = []string{}
+			}
+			return m, "netplan", warn, nil
+		}
+	}
+	return ImportLive(live, gw4, gw6), "live", []string{"No netplan configuration was found; the model was read from the running interfaces (DHCP settings can't be detected)."}, nil
+}
+
+// State returns the model and live state.
+func (s *Service) State(ctx context.Context) (*State, error) {
+	st, err := s.agent.NetState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, src, warn, err := s.current(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	out := &State{Model: m, Source: src, Owned: st.Owned, Warnings: warn, Links: st.Links, Routes: st.Routes,
+		Pending: toTx(st.Pending), Bindings: s.bindings(ctx), Netplan: st.NetplanFiles}
+	if out.Netplan == nil {
+		out.Netplan = []string{}
+	}
+	return out, nil
+}
+
+// FileChange is one file in a preview.
+type FileChange struct {
+	Name   string `json:"name"`
+	Status string `json:"status" enum:"added,changed,removed,unchanged"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// Preview is what applying a model would do.
+type Preview struct {
+	Problems []string     `json:"problems" doc:"Errors that block the change"`
+	Warnings []string     `json:"warnings" doc:"Risks that need acknowledging"`
+	Files    []FileChange `json:"files"`
+	Plan     Plan         `json:"plan"`
+	Takeover bool         `json:"takeover"`
+	Changed  bool         `json:"changed"`
+}
+
+// Admin identifies the browser's connection, for the lock-out check.
+type Admin struct {
+	ServerAddr string // the address the browser connected to
+	ClientAddr string
+}
+
+// Preview validates m and shows the resulting changes.
+func (s *Service) Preview(ctx context.Context, m Model, admin Admin) (*Preview, error) {
+	st, err := s.agent.NetState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.preview(ctx, st, m, admin)
+}
+
+func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, admin Admin) (*Preview, error) {
+	m.Normalize()
+	old, _, _, err := s.current(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	p := &Preview{Problems: m.Validate(), Warnings: []string{}, Takeover: !st.Owned, Files: []FileChange{}}
+	if p.Problems == nil {
+		p.Problems = []string{}
+	}
+	p.Warnings = append(p.Warnings, s.risks(ctx, st, old, m, admin)...)
+	if len(p.Problems) > 0 {
+		return p, nil
+	}
+	files := Render(m)
+	prev := map[string]string{}
+	for _, f := range st.ManagedFiles {
+		prev[f.Name] = f.Content
+	}
+	for _, f := range files {
+		before, had := prev[f.Name]
+		switch {
+		case !had:
+			p.Files = append(p.Files, FileChange{Name: f.Name, Status: "added", After: f.Content})
+		case before == f.Content:
+			p.Files = append(p.Files, FileChange{Name: f.Name, Status: "unchanged", Before: before, After: f.Content})
+		default:
+			p.Files = append(p.Files, FileChange{Name: f.Name, Status: "changed", Before: before, After: f.Content})
+		}
+	}
+	for name, before := range prev {
+		if !slices.ContainsFunc(files, func(f Rendered) bool { return f.Name == name }) {
+			p.Files = append(p.Files, FileChange{Name: name, Status: "removed", Before: before})
+		}
+	}
+	slices.SortFunc(p.Files, func(a, b FileChange) int { return strings.Compare(a.Name, b.Name) })
+	for _, f := range p.Files {
+		if f.Status != "unchanged" {
+			p.Changed = true
+		}
+	}
+	p.Plan = MakePlan(old, m)
+	if p.Takeover {
+		p.Changed = true
+	}
+	return p, nil
+}
+
+// risks are the lock-out and service-binding checks.
+func (s *Service) risks(ctx context.Context, st *agentapi.NetState, old, m Model, admin Admin) []string {
+	var w []string
+	has := func(a netip.Addr) (bool, bool) { // (assigned statically, on a DHCP link)
+		for _, f := range m.Interfaces {
+			if !f.Enabled {
+				continue
+			}
+			for _, c := range f.Addresses {
+				if p, err := netip.ParsePrefix(c); err == nil && p.Addr() == a {
+					return true, false
+				}
+			}
+		}
+		for _, l := range st.Links {
+			f := m.Find(l.Name)
+			if f == nil || !f.Enabled || !(f.DHCP4 || f.DHCP6 || f.AcceptRA) {
+				continue
+			}
+			for _, la := range l.Addresses {
+				if p, err := netip.ParsePrefix(la.CIDR); err == nil && p.Addr() == a && la.Dynamic {
+					return false, true
+				}
+			}
+		}
+		return false, false
+	}
+	if sa, err := netip.ParseAddr(admin.ServerAddr); err == nil && !sa.IsLoopback() {
+		sa = sa.Unmap()
+		static, dyn := has(sa)
+		if !static && !dyn {
+			w = append(w, fmt.Sprintf("You are connected to %s, which this change removes. Your browser will lose this page; if you can't confirm from the new address in time, the change is reverted.", sa))
+		}
+		if ca, err := netip.ParseAddr(admin.ClientAddr); err == nil && (static || dyn) {
+			ca = ca.Unmap()
+			if !reachable(m, ca) {
+				w = append(w, fmt.Sprintf("After this change there is no route back to your browser (%s). If you can't confirm in time, the change is reverted.", ca))
+			}
+		}
+	}
+	for _, b := range s.bindings(ctx) {
+		a, err := netip.ParseAddr(b.Address)
+		if err != nil || a.IsLoopback() || a.IsUnspecified() {
+			continue
+		}
+		if static, dyn := has(a); !static && !dyn {
+			w = append(w, fmt.Sprintf("%s listens on %s, which this change removes; it will stop working until its address is changed.", b.UsedBy, a))
+		}
+	}
+	for _, o := range old.Interfaces {
+		if m.Find(o.Name) == nil && o.Kind == KindEthernet {
+			w = append(w, fmt.Sprintf("%s will no longer be configured (it goes down at the next restart).", o.Name))
+		}
+	}
+	return w
+}
+
+// reachable reports whether a client address is on a connected subnet or covered by a route.
+func reachable(m Model, a netip.Addr) bool {
+	for _, f := range m.Interfaces {
+		if !f.Enabled {
+			continue
+		}
+		if f.DHCP4 && a.Is4() || (f.DHCP6 || f.AcceptRA) && a.Is6() {
+			return true // routes come from DHCP/RA
+		}
+		if onSubnet(f.Addresses, a) {
+			return true
+		}
+		if a.Is4() && f.Gateway4 != "" || a.Is6() && f.Gateway6 != "" {
+			return true
+		}
+	}
+	for _, r := range m.Routes {
+		if p, err := netip.ParsePrefix(r.Destination); err == nil && p.Contains(a) && (r.Table == 0 || r.Table == 254) {
+			return true
+		}
+	}
+	return false
+}
+
+// ApplyRequest applies a model.
+type ApplyRequest struct {
+	Model       Model
+	Acknowledge bool // the warnings were shown and accepted
+	TimeoutSec  int
+	Admin       Admin
+	Actor       audit.Actor
+}
+
+// ErrProblems means the model is invalid; ErrWarnings means risks weren't acknowledged.
+var (
+	ErrProblems = errors.New("the network configuration is not valid")
+	ErrWarnings = errors.New("the change has risks that must be acknowledged")
+	ErrNoChange = errors.New("nothing to change")
+)
+
+// Apply starts a network transaction. It is reverted automatically unless
+// Confirm is called before its deadline.
+func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, error) {
+	st, err := s.agent.NetState(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	p, err := s.preview(ctx, st, req.Model, req.Admin)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(p.Problems) > 0 {
+		return nil, p, ErrProblems
+	}
+	if len(p.Warnings) > 0 && !req.Acknowledge {
+		return nil, p, ErrWarnings
+	}
+	if !p.Changed {
+		return nil, p, ErrNoChange
+	}
+	req.Model.Normalize()
+	files := []agentapi.NetFile{}
+	for _, f := range Render(req.Model) {
+		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
+	}
+	meta, _ := json.Marshal(txMeta{Model: req.Model})
+	summary := summarize(p)
+	t, err := s.agent.NetApply(ctx, agentapi.NetApplyRequest{Files: files, Delete: p.Plan.Delete, Reconfigure: p.Plan.Reconfigure,
+		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Meta: string(meta), Summary: summary})
+	result := audit.ResultSuccess
+	errText := ""
+	if err != nil {
+		result, errText = audit.ResultFailure, err.Error()
+	}
+	id := ""
+	if t != nil {
+		id = t.ID
+	}
+	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: req.Actor, Action: "network.apply", TargetType: "network", TargetID: id,
+		Result: result, Error: errText, Details: map[string]any{"summary": summary, "takeover": p.Takeover, "warnings": p.Warnings}})
+	if err != nil {
+		return nil, p, err
+	}
+	return toTx(t), p, nil
+}
+
+func summarize(p *Preview) string {
+	var add, chg, del []string
+	for _, f := range p.Files {
+		switch f.Status {
+		case "added":
+			add = append(add, f.Name)
+		case "changed":
+			chg = append(chg, f.Name)
+		case "removed":
+			del = append(del, f.Name)
+		}
+	}
+	var parts []string
+	if p.Takeover {
+		parts = append(parts, "take over from netplan")
+	}
+	short := func(l []string) string {
+		for i, n := range l {
+			l[i] = strings.TrimPrefix(n, FilePrefix)
+		}
+		return strings.Join(l, ", ")
+	}
+	if len(add) > 0 {
+		parts = append(parts, "add "+short(add))
+	}
+	if len(chg) > 0 {
+		parts = append(parts, "change "+short(chg))
+	}
+	if len(del) > 0 {
+		parts = append(parts, "remove "+short(del))
+	}
+	if len(parts) == 0 {
+		return "no file changes"
+	}
+	return strings.Join(parts, "; ")
+}
+
+// Confirm keeps a pending change and makes its model the committed one.
+func (s *Service) Confirm(ctx context.Context, id string, actor audit.Actor) (*Tx, error) {
+	st, err := s.agent.NetState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if st.Pending == nil || st.Pending.ID != id {
+		return nil, fmt.Errorf("network change %s is not waiting for confirmation (it may have been reverted)", id)
+	}
+	var meta txMeta
+	if err := json.Unmarshal([]byte(st.Pending.Meta), &meta); err != nil {
+		return nil, fmt.Errorf("network change %s: %w", id, err)
+	}
+	t, err := s.agent.NetCommit(ctx, id)
+	result, errText := audit.ResultSuccess, ""
+	if err == nil {
+		err = s.save(ctx, meta.Model)
+	}
+	if err != nil {
+		result, errText = audit.ResultFailure, err.Error()
+	}
+	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: actor, Action: "network.confirm", TargetType: "network", TargetID: id, Result: result, Error: errText})
+	if err != nil {
+		return nil, err
+	}
+	return toTx(t), nil
+}
+
+// Revert rolls a pending change back now.
+func (s *Service) Revert(ctx context.Context, id string, actor audit.Actor) (*Tx, error) {
+	t, err := s.agent.NetRollback(ctx, id)
+	result, errText := audit.ResultSuccess, ""
+	if err != nil {
+		result, errText = audit.ResultFailure, err.Error()
+	}
+	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: actor, Action: "network.revert", TargetType: "network", TargetID: id, Result: result, Error: errText})
+	if err != nil {
+		return nil, err
+	}
+	return toTx(t), nil
+}
+
+// Transactions lists recent changes, newest first.
+func (s *Service) Transactions(ctx context.Context) ([]Tx, error) {
+	ts, err := s.agent.NetTransactions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Tx{}
+	for i := range ts {
+		out = append(out, *toTx(&ts[i]))
+	}
+	return out, nil
+}

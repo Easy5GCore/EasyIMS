@@ -31,6 +31,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logging"
+	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/subscribers"
@@ -109,6 +110,31 @@ func run(cfgPath string) error {
 	engine := configengine.New(database, agent, store, runner, auditLog, hub, log, configengine.DefaultComponents())
 	provisioner := ims.NewProvisioner(database, agent, store, runner, auditLog, engine, log)
 	subs := subscribers.New(store, log)
+	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) []network.Binding {
+		out := []network.Binding{}
+		if host, _, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+			out = append(out, network.Binding{Address: host, UsedBy: "The EasyIMS web UI"})
+		}
+		st, err := provisioner.Load(ctx)
+		if err != nil || !st.Deployed {
+			return out
+		}
+		site := st.Site
+		site.Normalize()
+		for _, b := range []network.Binding{
+			{Address: site.PCSCF.IP, UsedBy: "The P-CSCF"}, {Address: site.ICSCF.IP, UsedBy: "The I-CSCF"},
+			{Address: site.SCSCF.IP, UsedBy: "The S-CSCF"}, {Address: site.HSS.IP, UsedBy: "The HSS"},
+			{Address: site.Media.IP, UsedBy: "rtpengine (media)"},
+		} {
+			if b.Address != "" {
+				out = append(out, b)
+			}
+		}
+		for _, ip := range site.DNS.ServeIPs {
+			out = append(out, network.Binding{Address: ip, UsedBy: "The DNS server"})
+		}
+		return out
+	})
 
 	known := map[string]bool{"easyims-api.service": true, "easyims-agent.service": true}
 	for _, c := range engine.Components() {
@@ -124,7 +150,7 @@ func run(cfgPath string) error {
 	}
 
 	handler := api.New(api.Deps{
-		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs,
+		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	})
 

@@ -231,3 +231,102 @@ type Prerequisite struct {
 	Installed bool   `json:"installed"`
 	Detail    string `json:"detail,omitempty"`
 }
+
+// NetAddr is one address on a link.
+type NetAddr struct {
+	CIDR    string `json:"cidr"`
+	Family  int    `json:"family"`  // 4 or 6
+	Scope   string `json:"scope"`   // global, link, host
+	Dynamic bool   `json:"dynamic"` // from DHCP or SLAAC (has a lifetime)
+}
+
+// NetStats are a link's counters.
+type NetStats struct {
+	RxBytes   uint64 `json:"rx_bytes"`
+	TxBytes   uint64 `json:"tx_bytes"`
+	RxPackets uint64 `json:"rx_packets"`
+	TxPackets uint64 `json:"tx_packets"`
+	RxErrors  uint64 `json:"rx_errors"`
+	TxErrors  uint64 `json:"tx_errors"`
+	RxDropped uint64 `json:"rx_dropped"`
+	TxDropped uint64 `json:"tx_dropped"`
+}
+
+// NetLink is a live link.
+type NetLink struct {
+	Index     int       `json:"index"`
+	Name      string    `json:"name"`
+	Kind      string    `json:"kind"` // netlink type: device, dummy, vlan, bridge, bond, veth, ...
+	MAC       string    `json:"mac"`
+	PermMAC   string    `json:"perm_mac"`
+	MTU       int       `json:"mtu"`
+	Up        bool      `json:"up"`         // administratively up
+	OperState string    `json:"oper_state"` // kernel operstate
+	Master    string    `json:"master"`
+	Parent    string    `json:"parent"`
+	VLANID    int       `json:"vlan_id"`
+	Speed     int       `json:"speed_mbps"`
+	Setup     string    `json:"setup"` // networkd setup state: configured, unmanaged, failed, ...
+	Addresses []NetAddr `json:"addresses"`
+	Stats     NetStats  `json:"stats"`
+}
+
+// NetRoute is a live route.
+type NetRoute struct {
+	Destination string `json:"destination"`
+	Gateway     string `json:"gateway"`
+	Interface   string `json:"interface"`
+	Source      string `json:"source"`
+	Metric      int    `json:"metric"`
+	Table       int    `json:"table"`
+	Protocol    string `json:"protocol"`
+	Scope       string `json:"scope"`
+	Family      int    `json:"family"`
+}
+
+// NetState is the host's live network state.
+type NetState struct {
+	Links  []NetLink  `json:"links"`
+	Routes []NetRoute `json:"routes"`
+	// Netplan is `netplan get all` output while netplan is still in charge.
+	Netplan      string   `json:"netplan"`
+	NetplanFiles []string `json:"netplan_files"`
+	// Owned is true once EasyIMS has taken over the network configuration.
+	Owned bool `json:"owned"`
+	// ManagedFiles are the 05-easyims-* files present now.
+	ManagedFiles []NetFile `json:"managed_files"`
+	Pending      *NetTx    `json:"pending,omitempty"`
+}
+
+// NetFile is one networkd file, by base name.
+type NetFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// NetApplyRequest applies a network change with automatic rollback.
+type NetApplyRequest struct {
+	Files       []NetFile `json:"files"`       // the complete new set of 05-easyims-* files
+	Delete      []string  `json:"delete"`      // virtual links to delete first
+	Reconfigure []string  `json:"reconfigure"` // links to reconfigure
+	Takeover    bool      `json:"takeover"`    // move netplan aside on commit
+	TimeoutSec  int       `json:"timeout_sec"` // rollback deadline
+	Meta        string    `json:"meta"`        // opaque, kept with the transaction (the model)
+	Summary     string    `json:"summary"`
+}
+
+// NetTx is a network transaction.
+type NetTx struct {
+	ID       string    `json:"id"`
+	Status   string    `json:"status"` // pending, committed, rolled_back, failed
+	Reason   string    `json:"reason,omitempty"`
+	Summary  string    `json:"summary"`
+	Takeover bool      `json:"takeover"`
+	Created  time.Time `json:"created"`
+	Deadline time.Time `json:"deadline"`
+	Finished time.Time `json:"finished,omitzero"`
+	Meta     string    `json:"meta,omitempty"`
+	// Links are link states right after apply; Errors are networkd journal errors since apply.
+	Links  []NetLink `json:"links,omitempty"`
+	Errors []string  `json:"errors,omitempty"`
+}
