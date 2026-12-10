@@ -32,7 +32,8 @@ var validators = map[string]validator{
 		return []string{"kamailio", "-c", "-f", entry}, nil
 	},
 	"named-checkconf": func(entry string, _ []string) ([]string, error) {
-		return []string{"named-checkconf", entry}, nil
+		// -z also loads every zone the configuration names.
+		return []string{"named-checkconf", "-z", entry}, nil
 	},
 	"named-checkzone": func(entry string, args []string) ([]string, error) {
 		if len(args) != 1 || !zoneNameRe.MatchString(args[0]) {

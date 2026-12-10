@@ -424,6 +424,35 @@
         ],
         "type": "object"
       },
+      "DNS": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "bind",
+              "hosts"
+            ],
+            "type": "string"
+          },
+          "serve_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ttl": {
+            "description": "Record TTL in seconds",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "serve_ips",
+          "ttl"
+        ],
+        "type": "object"
+      },
       "DeployOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1813,13 +1842,17 @@
           "port": {
             "format": "int64",
             "type": "integer"
+          },
+          "realm": {
+            "type": "string"
           }
         },
         "required": [
           "enabled",
           "peer_fqdn",
           "peer_ip",
-          "port"
+          "port",
+          "realm"
         ],
         "type": "object"
       },
@@ -2195,6 +2228,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "dns": {
+            "$ref": "#/components/schemas/DNS"
+          },
           "domain": {
             "type": "string"
           },
@@ -2246,7 +2282,8 @@
           "media",
           "rx",
           "n5",
-          "smsc"
+          "smsc",
+          "dns"
         ],
         "type": "object"
       },

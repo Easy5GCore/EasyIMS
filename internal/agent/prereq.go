@@ -35,6 +35,7 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		file("rtpengine", "/usr/bin/rtpengine", "install rtpengine-daemon"),
 		file("mariadb", "/usr/bin/mariadb", "install mariadb-server"),
 		file("redis", "/usr/bin/redis-server", "install redis-server"),
+		file("bind", "/usr/sbin/named", "install bind9 (or choose /etc/hosts name resolution)"),
 		file("pyHSS", "/opt/pyhss/services/hssService.py", "pyHSS is not installed in /opt/pyhss"),
 		file("pyHSS runtime", "/opt/pyhss/.venv/bin/python", "the pyHSS virtualenv /opt/pyhss/.venv is missing"),
 		account("kamailio"),

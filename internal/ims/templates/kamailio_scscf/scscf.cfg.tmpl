@@ -17,7 +17,7 @@ alias=scscf.[[.Domain]]
 #!define WITH_AUTH
 // SMS over IMS: SIP MESSAGE is relayed to an external SMSC.
 [[if .SMSC.Enabled]]#!define ROUTE_SMS_TO_VECTORCORE[[else]]##!define ROUTE_SMS_TO_VECTORCORE[[end]]
-#!define VECTORCORE_SMSC_IP "[[.SMSC.IP]]"
+#!define VECTORCORE_SMSC_IP "smsc.[[.Domain]]"
 #!define VECTORCORE_SMSC_PORT "[[.SMSC.Port]]"
 #!define RO_FORCED_PEER "ocs.[[.EPCRealm]]"
 #!define RO_DESTINATION "ocs.[[.EPCRealm]]"

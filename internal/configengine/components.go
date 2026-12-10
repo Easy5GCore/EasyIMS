@@ -68,6 +68,14 @@ func DefaultComponents() []Component {
 			Units: []string{"redis-server.service"}, Apply: "restart",
 		},
 		{
+			Name: "dns", Title: "DNS (BIND)", Group: "host",
+			Root:  "/etc/bind",
+			Files: []string{"/etc/systemd/resolved.conf.d/easyims-dns.conf"},
+			Units: []string{"named.service"}, Apply: "reload",
+			Disruptive: "BIND reloads its zones; name lookups continue.",
+			Validator:  "named-checkconf", Entry: "named.conf",
+		},
+		{
 			Name: "hosts", Title: "Hosts file", Group: "host",
 			Files: []string{"/etc/hosts"},
 			Apply: "none",

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/paulmataruso/easyims/internal/configengine"
 )
@@ -62,5 +63,44 @@ func TestSpliceHosts(t *testing.T) {
 	}
 	if !strings.HasPrefix(once, in) {
 		t.Fatal("existing entries changed")
+	}
+}
+
+func TestZoneSerial(t *testing.T) {
+	s := testSite()
+	s.Normalize()
+	z := renderZone(s, s.Domain)
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	first := withSerial(z, "", now)
+	if !strings.Contains(first, "2026121001 ; serial") {
+		t.Fatalf("first serial:\n%s", first)
+	}
+	if again := withSerial(z, first, now); again != first {
+		t.Fatal("serial changed without a content change")
+	}
+	s.SCSCF.Port = 6070
+	bumped := withSerial(renderZone(s, s.Domain), first, now)
+	if !strings.Contains(bumped, "2026121002 ; serial") {
+		t.Fatalf("serial not bumped:\n%s", bumped)
+	}
+}
+
+func TestHostsModes(t *testing.T) {
+	s := testSite()
+	if b := HostsBlock(s); b != "" {
+		t.Fatalf("bind mode with all names in zones should need no hosts entries, got:\n%s", b)
+	}
+	s.Rx.PeerFQDN = "pcrf.localdomain"
+	if b := HostsBlock(s); !strings.Contains(b, "pcrf.localdomain") || strings.Contains(b, "pcscf.") {
+		t.Fatalf("bind mode should list only out-of-zone names, got:\n%s", b)
+	}
+	s.DNS.Mode = "hosts"
+	if b := HostsBlock(s); !strings.Contains(b, "hss.") {
+		t.Fatalf("hosts mode should list every name, got:\n%s", b)
+	}
+	in := "127.0.0.1 localhost\n"
+	with := SpliceHosts(in, HostsBlock(s))
+	if got := SpliceHosts(with, ""); got != in {
+		t.Fatalf("removing the block left:\n%q", got)
 	}
 }

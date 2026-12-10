@@ -25,6 +25,8 @@ type File struct {
 	Group     string `json:"group"`
 	// Unit marks systemd unit files (daemon-reload needed).
 	Unit bool `json:"unit,omitempty"`
+	// Delete removes the file if it exists.
+	Delete bool `json:"delete,omitempty"`
 }
 
 type mapping struct {
@@ -101,6 +103,7 @@ func Render(s Site) ([]File, error) {
 		out = append(out, File{Path: m.dst, Component: m.component, Content: content, Mode: m.mode, Owner: m.owner, Group: m.group,
 			Unit: strings.HasPrefix(m.dst, "/etc/systemd/system/")})
 	}
+	out = append(out, dnsFiles(s)...)
 	return out, nil
 }
 
@@ -110,30 +113,25 @@ const (
 	HostsEnd   = "# END EasyIMS managed block"
 )
 
-// HostsBlock returns the names the IMS roles resolve to (DNS-less mode).
+// HostsBlock returns the /etc/hosts entries: every IMS name in hosts
+// mode, and in BIND mode only names outside the managed zones (such as an
+// Open5GS PCRF called pcrf.localdomain). An empty block removes it.
 func HostsBlock(s Site) string {
 	s.Normalize()
-	var b strings.Builder
-	b.WriteString(HostsBegin + "\n")
-	line := func(ip, name string) {
-		if ip != "" {
-			fmt.Fprintf(&b, "%-15s %s\n", ip, name)
+	names := hostNames(s)
+	if s.DNS.Mode == "bind" {
+		names = outOfZone(s)
+	}
+	var lines []string
+	for _, h := range names {
+		if h.ip != "" {
+			lines = append(lines, fmt.Sprintf("%-15s %s", h.ip, h.fqdn))
 		}
 	}
-	line(s.PCSCF.IP, "pcscf."+s.Domain)
-	line(s.PCSCF.IP, s.Domain)
-	line(s.ICSCF.IP, "icscf."+s.Domain)
-	line(s.SCSCF.IP, "scscf."+s.Domain)
-	line(s.HSS.IP, "hss."+s.Domain)
-	if s.SMSC.Enabled {
-		line(s.SMSC.IP, "smsc."+s.Domain)
+	if len(lines) == 0 {
+		return ""
 	}
-	if s.Rx.Enabled && s.Rx.PeerIP != "" {
-		line(s.Rx.PeerIP, s.Rx.PeerFQDN)
-	}
-	line(s.PCSCF.IP, "ocs."+s.EPCRealm)
-	b.WriteString(HostsEnd + "\n")
-	return b.String()
+	return HostsBegin + "\n" + strings.Join(lines, "\n") + "\n" + HostsEnd + "\n"
 }
 
 // SpliceHosts replaces (or appends) the managed block in a hosts file.
@@ -145,7 +143,18 @@ func SpliceHosts(current, block string) string {
 		if end < len(current) && current[end] == '\n' {
 			end++
 		}
+		if block == "" {
+			// Drop the blank line SpliceHosts put before the block.
+			head := strings.TrimSuffix(current[:start], "\n")
+			if !strings.HasSuffix(head, "\n") && head != "" {
+				head += "\n"
+			}
+			return head + current[end:]
+		}
 		return current[:start] + block + current[end:]
+	}
+	if block == "" {
+		return current
 	}
 	if current != "" && !strings.HasSuffix(current, "\n") {
 		current += "\n"

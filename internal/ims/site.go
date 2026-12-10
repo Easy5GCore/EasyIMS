@@ -31,6 +31,21 @@ type Site struct {
 	Rx    Rx      `json:"rx"`
 	N5    N5      `json:"n5"`
 	SMSC  SMSC    `json:"smsc"`
+	DNS   DNS     `json:"dns"`
+}
+
+// DNS is how the IMS names (pcscf.<domain>, hss.<domain>, ...) resolve.
+// The configuration refers to names, not addresses, wherever the software
+// allows it.
+type DNS struct {
+	// Mode "bind" (default) serves the IMS and EPC zones from a local BIND
+	// server with A, SRV and NAPTR records, the 3GPP way; "hosts" writes the
+	// names into a managed block of /etc/hosts instead.
+	Mode string `json:"mode" enum:"bind,hosts"`
+	// ServeIPs are addresses, besides 127.0.0.1, on which BIND answers for
+	// the zones (for example so the packet core can use them).
+	ServeIPs []string `json:"serve_ips"`
+	TTL      int      `json:"ttl" doc:"Record TTL in seconds"`
 }
 
 // SIPRole is an internal SIP role's address.
@@ -84,6 +99,9 @@ type Rx struct {
 	PeerFQDN string `json:"peer_fqdn"`
 	PeerIP   string `json:"peer_ip" doc:"Address of the PCRF/DRA (written to /etc/hosts)"`
 	Port     int    `json:"port"`
+	// Realm is the PCRF's Diameter realm (Destination-Realm of Rx requests);
+	// defaults to the EPC realm. Open5GS's sample configuration uses "localdomain".
+	Realm string `json:"realm"`
 }
 
 // N5 is the HTTP/2 N5 interface to the PCF (5G QoS), via an SCP.
@@ -116,6 +134,7 @@ func Defaults() Site {
 		Rx:    Rx{Enabled: true, Port: 3868},
 		N5:    N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
 		SMSC:  SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
+		DNS:   DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
 	}
 }
 
@@ -138,6 +157,20 @@ func (s *Site) Normalize() {
 	if s.Rx.PeerFQDN == "" && s.EPCRealm != "" {
 		s.Rx.PeerFQDN = "pcrf." + s.EPCRealm
 	}
+	if s.DNS.Mode == "" {
+		s.DNS.Mode = "bind"
+	}
+	if s.DNS.ServeIPs == nil {
+		s.DNS.ServeIPs = []string{}
+	}
+	if s.DNS.TTL == 0 {
+		s.DNS.TTL = 3600
+	}
+	s.Rx.Realm = strings.ToLower(strings.TrimSpace(s.Rx.Realm))
+	if s.Rx.Realm == "" {
+		s.Rx.Realm = s.EPCRealm
+	}
+	s.Rx.PeerFQDN = strings.ToLower(strings.TrimSpace(s.Rx.PeerFQDN))
 	if s.Media.IP == "" {
 		s.Media.IP = s.PCSCF.IP
 	}
@@ -146,6 +179,8 @@ func (s *Site) Normalize() {
 var (
 	digitsRe = regexp.MustCompile(`^[0-9]+$`)
 	fqdnRe   = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
+	// realmRe also accepts single-label realms such as "localdomain".
+	realmRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
 )
 
 // Validate checks the site; every problem is reported.
@@ -225,6 +260,9 @@ func (s Site) Validate() error {
 		if !fqdnRe.MatchString(s.Rx.PeerFQDN) {
 			bad("Rx peer %q is not a valid host name", s.Rx.PeerFQDN)
 		}
+		if !realmRe.MatchString(s.Rx.Realm) {
+			bad("PCRF realm %q is not a valid realm", s.Rx.Realm)
+		}
 		ip("PCRF", s.Rx.PeerIP, true)
 		port("PCRF Diameter", s.Rx.Port)
 	}
@@ -236,6 +274,23 @@ func (s Site) Validate() error {
 	if s.SMSC.Enabled {
 		ip("SMSC", s.SMSC.IP, true)
 		port("SMSC", s.SMSC.Port)
+	}
+	switch s.DNS.Mode {
+	case "bind", "hosts":
+	default:
+		bad("DNS mode %q is not supported", s.DNS.Mode)
+	}
+	for _, a := range s.DNS.ServeIPs {
+		ip("DNS", a, true)
+		if a == "127.0.0.1" || a == "::1" {
+			bad("DNS always answers on %s; list only other addresses", a)
+		}
+	}
+	if s.DNS.TTL < 60 || s.DNS.TTL > 604800 {
+		bad("DNS TTL must be 60–604800 seconds")
+	}
+	if s.Domain == s.EPCRealm {
+		bad("the IMS domain and the EPC realm must differ")
 	}
 	if s.ASPortsClash() {
 		bad("two services use the same address and port")

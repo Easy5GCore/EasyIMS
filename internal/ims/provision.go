@@ -55,9 +55,17 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "hosts"}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts"}
 
-// StartOrder is the order services are started in (dependencies first).
+// startOrder is the order services are started in (dependencies first).
+func startOrder(s Site) []string {
+	if s.DNS.Mode == "bind" {
+		return append([]string{"named.service"}, StartOrder...)
+	}
+	return StartOrder
+}
+
+// StartOrder is the order the IMS services are started in.
 var StartOrder = []string{
 	"rtpengine-daemon.service",
 	"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service",
@@ -160,6 +168,21 @@ func (p *Provisioner) renderAll(ctx context.Context, s Site) ([]File, error) {
 		return nil, fmt.Errorf("read /etc/hosts: %w", err)
 	}
 	files = append(files, File{Path: "/etc/hosts", Component: "hosts", Content: SpliceHosts(hosts.Content, HostsBlock(s)), Mode: 0o644, Owner: "root", Group: "root"})
+	// Zone serials: keep the live one when nothing changed, else bump it.
+	for i, f := range files {
+		if !IsZoneFile(f.Path) {
+			continue
+		}
+		live, err := p.agent.ReadFile(ctx, f.Path)
+		if err != nil && !agentapi.IsCode(err, "not_found") {
+			return nil, err
+		}
+		lc := ""
+		if err == nil && live.Exists {
+			lc = live.Content
+		}
+		files[i].Content = withSerial(f.Content, lc, time.Now())
+	}
 	return files, nil
 }
 
@@ -228,6 +251,22 @@ func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets m
 		}
 		out = append(out, rv)
 	}
+	overlay := map[string]string{}
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, "/etc/bind/") && !f.Delete {
+			overlay[strings.TrimPrefix(f.Path, "/etc/bind/")] = f.Content
+		}
+	}
+	if len(overlay) > 0 {
+		rv := RoleValidation{Component: dnsComponentName}
+		res, err := p.agent.Validate(ctx, agentapi.ValidateRequest{Validator: "named-checkconf", Root: "/etc/bind", Entry: "named.conf", Overlay: overlay})
+		if err != nil {
+			rv.Error = err.Error()
+		} else {
+			rv.Result = res
+		}
+		out = append(out, rv)
+	}
 	return out
 }
 
@@ -238,7 +277,7 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool) (*Prev
 	if err != nil {
 		return nil, err
 	}
-	pre, err := p.agent.Prerequisites(ctx)
+	pre, err := p.prerequisitesFor(ctx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +293,18 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool) (*Prev
 		if err != nil && !agentapi.IsCode(err, "not_found") {
 			return nil, fmt.Errorf("%s: %w", f.Path, err)
 		}
-		if err != nil || !live.Exists {
+		exists := err == nil && live.Exists
+		if f.Delete {
+			if !exists {
+				continue
+			}
+			masked, _ := configengine.Mask(f.Component, f.Path, live.Content)
+			pf.Status, pf.Original, pf.Modified = "delete", masked, ""
+			pf.Removed = strings.Count(masked, "\n")
+			out.Files = append(out.Files, pf)
+			continue
+		}
+		if !exists {
 			pf.Status = "new"
 		} else {
 			masked, _ := configengine.Mask(f.Component, f.Path, live.Content)
@@ -336,6 +386,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 		secrets map[string]string
 		snaps   []snapshot
 		written []agentapi.FileInfo
+		changed = map[string]bool{}
 	)
 	actor := audit.Actor{Type: "user", ID: req.ActorID, Name: req.ActorName, IP: req.ActorIP}
 	step := func(name string, do func(*jobs.StepContext) error, undo func(*jobs.StepContext) error) jobs.Step {
@@ -343,7 +394,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	}
 	steps := []jobs.Step{
 		step("Check installed software", func(sc *jobs.StepContext) error {
-			pre, err := p.agent.Prerequisites(sc)
+			pre, err := p.prerequisitesFor(sc, s)
 			if err != nil {
 				return err
 			}
@@ -371,13 +422,13 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			sc.Detail(fmt.Sprintf("%d files", len(files)))
 			return nil
 		}, nil),
-		step("Validate the Kamailio configurations", func(sc *jobs.StepContext) error {
+		step("Validate the configuration (kamailio -c, named-checkconf)", func(sc *jobs.StepContext) error {
 			for _, rv := range p.validateRoles(sc, files, secrets) {
 				if rv.Error != "" {
 					return fmt.Errorf("%s: %s", rv.Component, rv.Error)
 				}
 				if !rv.Result.OK {
-					return fmt.Errorf("%s: kamailio -c failed: %s", rv.Component, firstLine(rv.Result.Output))
+					return fmt.Errorf("%s: %s failed: %s", rv.Component, rv.Result.Command, firstLine(rv.Result.Output))
 				}
 			}
 			return nil
@@ -411,8 +462,12 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 				cur[x.Path] = x
 			}
 			var items []agentapi.FileWrite
+			var changedFiles []File
 			for _, f := range files {
 				x := cur[f.Path]
+				if f.Delete && !x.Exists {
+					continue
+				}
 				sn := snapshot{path: f.Path, existed: x.Exists, sha: x.SHA256}
 				if x.Exists {
 					live, err := p.agent.ReadFile(sc, f.Path)
@@ -420,6 +475,9 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 						return err
 					}
 					masked, found := configengine.Mask(f.Component, f.Path, live.Content)
+					if !f.Delete && masked == f.Content {
+						continue // already as rendered
+					}
 					for n, v := range found {
 						if _, ok := secrets[n]; !ok {
 							secrets[n] = v // needed to restore the old file
@@ -432,8 +490,18 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 					}
 				}
 				snaps = append(snaps, sn)
+				changedFiles = append(changedFiles, f)
+				changed[f.Path] = true
+				if f.Delete {
+					items = append(items, agentapi.FileWrite{Path: f.Path, Delete: true, ExpectSHA256: x.SHA256})
+					continue
+				}
 				items = append(items, agentapi.FileWrite{Path: f.Path, Content: f.Content, Mode: f.Mode, Owner: f.Owner, Group: f.Group,
 					ExpectSHA256: x.SHA256, ExpectAbsent: !x.Exists})
+			}
+			if len(items) == 0 {
+				sc.Detail("all files already up to date")
+				return nil
 			}
 			written, err = p.agent.WriteFiles(sc, agentapi.FileWriteBatchRequest{Files: items, Secrets: secrets})
 			if err != nil {
@@ -443,12 +511,15 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			for _, w := range written {
 				byPath[w.Path] = w.SHA256
 			}
-			for _, f := range files {
+			for _, f := range changedFiles {
+				if f.Delete {
+					continue
+				}
 				if err := p.engine.RecordWrite(sc, f.Component, f.Path, f.Content, byPath[f.Path], configengine.SourceBase, req.ActorName, req.ActorID, "IMS setup"); err != nil {
 					return err
 				}
 			}
-			sc.Detail(fmt.Sprintf("%d files written", len(written)))
+			sc.Detail(fmt.Sprintf("%d files written", len(items)))
 			return nil
 		}, func(sc *jobs.StepContext) error {
 			cur := map[string]string{}
@@ -458,6 +529,9 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			var items []agentapi.FileWrite
 			for _, sn := range snaps {
 				it := agentapi.FileWrite{Path: sn.path, ExpectSHA256: cur[sn.path]}
+				if _, ok := cur[sn.path]; !ok && sn.existed {
+					it.ExpectAbsent = true // it was deleted
+				}
 				if sn.existed {
 					it.Content = sn.content
 				} else {
@@ -479,7 +553,13 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			return err
 		}, nil),
 		step("Start the IMS services", func(sc *jobs.StepContext) error {
-			for _, u := range StartOrder {
+			if changed[ResolvedDropIn] {
+				sc.Detail("restarting systemd-resolved")
+				if _, err := p.agent.UnitAction(sc, "systemd-resolved.service", "restart"); err != nil {
+					return fmt.Errorf("restart systemd-resolved: %w", err)
+				}
+			}
+			for _, u := range startOrder(s) {
 				sc.Detail("starting " + u)
 				if _, err := p.agent.UnitAction(sc, u, "enable"); err != nil {
 					return fmt.Errorf("enable %s: %w", u, err)
@@ -495,13 +575,17 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			return nil
 		}, func(sc *jobs.StepContext) error {
 			// Restart whatever existed before with the restored files.
-			for i := len(StartOrder) - 1; i >= 0; i-- {
-				_, _ = p.agent.UnitAction(sc, StartOrder[i], "restart")
+			if changed[ResolvedDropIn] {
+				_, _ = p.agent.UnitAction(sc, "systemd-resolved.service", "restart")
+			}
+			order := startOrder(s)
+			for i := len(order) - 1; i >= 0; i-- {
+				_, _ = p.agent.UnitAction(sc, order[i], "restart")
 			}
 			return nil
 		}),
 		step("Verify the services stay up", func(sc *jobs.StepContext) error {
-			return p.verify(sc, 15*time.Second)
+			return p.verify(sc, startOrder(s), 15*time.Second)
 		}, nil),
 		step("Save the site settings", func(sc *jobs.StepContext) error {
 			now := time.Now().UTC()
@@ -541,11 +625,11 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	return jobID, nil
 }
 
-func (p *Provisioner) verify(ctx context.Context, settle time.Duration) error {
+func (p *Provisioner) verify(ctx context.Context, units []string, settle time.Duration) error {
 	deadline := time.Now().Add(settle + 30*time.Second)
 	var stable time.Time
 	for {
-		us, err := p.agent.Units(ctx, StartOrder)
+		us, err := p.agent.Units(ctx, units)
 		if err != nil {
 			return err
 		}
@@ -612,9 +696,30 @@ func firstLine(s string) string {
 	return s
 }
 
-// Prerequisites passes through the agent's software checks.
+// Prerequisites returns the software checks for the saved site.
 func (p *Provisioner) Prerequisites(ctx context.Context) ([]agentapi.Prerequisite, error) {
-	return p.agent.Prerequisites(ctx)
+	st, err := p.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st.Site.Normalize()
+	return p.prerequisitesFor(ctx, st.Site)
+}
+
+// prerequisitesFor drops checks the site doesn't need (BIND in hosts mode).
+func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.Prerequisite, error) {
+	pre, err := p.agent.Prerequisites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := pre[:0]
+	for _, x := range pre {
+		if x.Name == "bind" && s.DNS.Mode != "bind" {
+			continue
+		}
+		out = append(out, x)
+	}
+	return out, nil
 }
 
 // ShaOf is exported for tests and callers comparing content.

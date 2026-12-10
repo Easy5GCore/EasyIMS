@@ -28,7 +28,7 @@ alias=pcscf.[[.Domain]]
 #!substdef "/CONTACT_DELETE_DELAY/120/g"
 #!subst "/NETWORKNAME/[[.Domain]]/g"
 #!subst "/HOSTNAME/pcscf.[[.Domain]]/g"
-#!subst "/PCRF_REALM/[[.EPCRealm]]/g"
+#!subst "/PCRF_REALM/[[.Rx.Realm]]/g"
 #!define DB_URL "mysql://pcscf:[[secret "pcscf" "/etc/kamailio_pcscf/pcscf.cfg" "url_pcscf"]]@127.0.0.1/pcscf"
 #!define SQLOPS_DBURL "pcscf=>mysql://pcscf:[[secret "pcscf" "/etc/kamailio_pcscf/pcscf.cfg" "url_pcscf"]]@127.0.0.1/pcscf"
 

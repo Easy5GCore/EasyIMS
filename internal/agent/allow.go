@@ -34,6 +34,7 @@ var allowedPathPrefixes = []string{
 	"/etc/chrony/",
 	"/etc/nftables.d/easyims.nft",
 	"/etc/systemd/network/",
+	"/etc/systemd/resolved.conf.d/easyims-dns.conf",
 	"/etc/systemd/system/",
 }
 
