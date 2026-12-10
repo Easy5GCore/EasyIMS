@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -55,6 +56,11 @@ type Server struct {
 	api huma.API
 }
 
+func init() {
+	// Responses always use [] rather than null for empty lists.
+	huma.DefaultArrayNullable = false
+}
+
 type ctxKey int
 
 const (
@@ -98,9 +104,20 @@ func require(ctx context.Context, perm auth.Permission) (*auth.Principal, error)
 	return p, nil
 }
 
+// OpenAPISpec returns the API's OpenAPI 3.1 document (no services needed).
+func OpenAPISpec() ([]byte, error) {
+	s := &Server{}
+	_ = s.handler()
+	return json.MarshalIndent(s.api.OpenAPI(), "", "  ")
+}
+
 // New builds the HTTP handler.
 func New(d Deps) http.Handler {
 	s := &Server{d: d}
+	return s.handler()
+}
+
+func (s *Server) handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(s.securityHeaders)

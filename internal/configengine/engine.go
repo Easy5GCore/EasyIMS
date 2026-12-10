@@ -73,8 +73,11 @@ type Engine struct {
 func New(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs.Runner, al *audit.Logger, hub *ws.Hub, log *slog.Logger, comps []Component) *Engine {
 	e := &Engine{db: db, agent: agent, secrets: st, jobs: runner, audit: al, hub: hub, log: log,
 		components: comps, byName: map[string]Component{}, rawSHA: map[string]string{}, applying: map[string]bool{}}
-	for _, c := range comps {
-		e.byName[c.Name] = c
+	for i := range comps {
+		if comps[i].Units == nil {
+			comps[i].Units = []string{}
+		}
+		e.byName[comps[i].Name] = comps[i]
 	}
 	return e
 }
@@ -261,9 +264,25 @@ func (e *Engine) File(ctx context.Context, name, path string) (*FileContent, err
 		if st, err := f.Parse(effective); err != nil {
 			out.ParseErr = err.Error()
 		} else {
+			var liveByKey map[string]cfgformat.Setting
+			if out.Draft != nil {
+				if ls, err := f.Parse(live); err == nil {
+					liveByKey = make(map[string]cfgformat.Setting, len(ls))
+					for _, x := range ls {
+						liveByKey[x.Key] = x
+					}
+				}
+			}
 			for i := range st {
 				if isPlaceholder(st[i].Value) {
 					st[i].Secret = true
+				}
+				if liveByKey != nil {
+					if l, ok := liveByKey[st[i].Key]; !ok {
+						st[i].New, st[i].Changed = true, true
+					} else if l.Value != st[i].Value || l.Enabled != st[i].Enabled {
+						st[i].Changed = true
+					}
 				}
 			}
 			out.Settings = st

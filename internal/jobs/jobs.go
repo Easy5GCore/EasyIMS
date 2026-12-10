@@ -391,6 +391,7 @@ func (r *Runner) List(ctx context.Context, kind string, limit int) ([]Job, error
 		if err := rows.Scan(&j.ID, &j.Kind, &j.Title, &j.Status, &j.Progress, &errStr, &j.CreatedAt, &st, &fi); err != nil {
 			return nil, err
 		}
+		j.Steps = []JobStep{}
 		j.Error = errStr.String
 		if st.Valid {
 			j.StartedAt = &st.Time

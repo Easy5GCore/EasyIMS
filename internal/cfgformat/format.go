@@ -40,6 +40,11 @@ type Setting struct {
 	Secret bool `json:"secret,omitempty"`
 	// Comment is an inline or preceding comment, if any.
 	Comment string `json:"comment,omitempty"`
+	// Changed marks settings whose draft value or state differs from the
+	// live file (set by the config engine).
+	Changed bool `json:"changed,omitempty"`
+	// New marks settings that exist only in the draft.
+	New bool `json:"new,omitempty"`
 }
 
 // Change sets a setting's value or enabled state.

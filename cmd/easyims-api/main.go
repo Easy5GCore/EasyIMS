@@ -40,9 +40,19 @@ import (
 func main() {
 	cfgPath := flag.String("config", "", "configuration file (default /etc/easyims/easyims.yaml or $EASYIMS_CONFIG)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	dumpSpec := flag.Bool("openapi", false, "print the OpenAPI document and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version, version.Commit)
+		return
+	}
+	if *dumpSpec {
+		b, err := api.OpenAPISpec()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "easyims-api:", err)
+			os.Exit(1)
+		}
+		os.Stdout.Write(append(b, '\n'))
 		return
 	}
 	if err := run(*cfgPath); err != nil {
