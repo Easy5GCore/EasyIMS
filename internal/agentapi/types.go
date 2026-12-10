@@ -357,3 +357,61 @@ type KamailioRPCRequest struct {
 type RtpengineRequest struct {
 	Command string `json:"command"`
 }
+
+// TimeState is the host's clock: chrony's state, EasyIMS's chrony files,
+// timezone and hostname.
+type TimeState struct {
+	Hostname       string        `json:"hostname"`
+	Timezone       string        `json:"timezone"`
+	Synchronized   bool          `json:"synchronized"`
+	ChronyActive   bool          `json:"chrony_active"`
+	UbuntuPools    bool          `json:"ubuntu_pools" doc:"Ubuntu's NTS pool file is in use"`
+	EasyIMSSources string        `json:"easyims_sources"`
+	EasyIMSConf    string        `json:"easyims_conf"`
+	Tracking       *TimeTracking `json:"tracking,omitempty"`
+	Sources        []TimeSource  `json:"sources"`
+}
+
+// TimeTracking is chronyc tracking.
+type TimeTracking struct {
+	RefID          string    `json:"ref_id"`
+	Reference      string    `json:"reference"`
+	Stratum        int       `json:"stratum"`
+	RefTime        time.Time `json:"ref_time,omitzero"`
+	Offset         float64   `json:"offset" doc:"Seconds the system clock is off (positive: fast)"`
+	RMSOffset      float64   `json:"rms_offset"`
+	Frequency      float64   `json:"frequency" doc:"ppm"`
+	Skew           float64   `json:"skew" doc:"ppm"`
+	RootDelay      float64   `json:"root_delay"`
+	RootDispersion float64   `json:"root_dispersion"`
+	UpdateInterval float64   `json:"update_interval"`
+	Leap           string    `json:"leap"`
+}
+
+// TimeSource is one chronyc sources line.
+type TimeSource struct {
+	Name    string  `json:"name"`
+	Address string  `json:"address"`
+	Mode    string  `json:"mode"`  // ^ server, = peer, # local clock
+	State   string  `json:"state"` // * selected, + combined, - not combined, ? unusable, x falseticker, ~ too variable
+	Stratum int     `json:"stratum"`
+	Poll    int     `json:"poll"`
+	Reach   string  `json:"reach"`
+	LastRx  int64   `json:"last_rx"`
+	Offset  float64 `json:"offset"`
+	Error   float64 `json:"error"`
+	NTS     bool    `json:"nts"`
+}
+
+// TimeApplyRequest replaces EasyIMS's chrony files.
+type TimeApplyRequest struct {
+	Sources     string `json:"sources"` // sources.d/easyims.sources
+	Conf        string `json:"conf"`    // conf.d/easyims.conf
+	UbuntuPools bool   `json:"ubuntu_pools"`
+}
+
+// HostSettingsRequest changes the timezone and/or hostname.
+type HostSettingsRequest struct {
+	Timezone string `json:"timezone,omitempty"`
+	Hostname string `json:"hostname,omitempty"`
+}

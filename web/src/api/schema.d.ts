@@ -963,6 +963,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the hostname and/or timezone */
+        put: operations["putHostSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Time sources, chrony's state, timezone and hostname */
+        get: operations["getHostTime"];
+        /** Set the time sources; chrony checks the configuration, restarts, and the previous one comes back if it fails */
+        put: operations["putHostTime"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/timezones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Timezones the host knows */
+        get: operations["listTimezones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/tls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The UI's TLS certificate and the appliance CA */
+        get: operations["getTLS"];
+        /** Install your own certificate and key (checked, then served immediately) */
+        put: operations["uploadTLS"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/tls/ca.pem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The appliance CA certificate, to install as trusted in browsers */
+        get: operations["downloadCA"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/tls/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the UI certificate with one from the appliance CA (served immediately, no restart) */
+        post: operations["issueTLS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tokens": {
         parameters: {
             query?: never;
@@ -1187,6 +1291,22 @@ export interface components {
             key_type: string;
             msisdns: string[];
             problem?: string;
+        };
+        CertInfo: {
+            /** Format: int64 */
+            chain_length: number;
+            dns_names: string[];
+            /** @description SHA-256 of the DER certificate */
+            fingerprint: string;
+            ips: string[];
+            issuer: string;
+            /** Format: date-time */
+            not_after: string;
+            /** Format: date-time */
+            not_before: string;
+            /** @enum {string} */
+            source: "internal-ca" | "self-signed" | "uploaded";
+            subject: string;
         };
         Change: {
             create?: boolean;
@@ -1517,6 +1637,16 @@ export interface components {
             functions: components["schemas"]["NFHealth"][];
             peers: components["schemas"]["DiameterPeer"][];
         };
+        HostInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostInBody.json
+             */
+            readonly $schema?: string;
+            hostname?: string;
+            timezone?: string;
+        };
         HostInfo: {
             agent_version: string;
             /** Format: int64 */
@@ -1546,6 +1676,16 @@ export interface components {
             mtu: number;
             name: string;
             up: boolean;
+        };
+        HostTime: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostTime.json
+             */
+            readonly $schema?: string;
+            settings: components["schemas"]["TimeSettings"];
+            state: components["schemas"]["TimeState"];
         };
         IMSRecord: {
             ifc_path: string | null;
@@ -1644,6 +1784,16 @@ export interface components {
             line?: number;
             message: string;
             severity: string;
+        };
+        IssueInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IssueInBody.json
+             */
+            readonly $schema?: string;
+            dns_names: string[];
+            ips: string[];
         };
         Job: {
             /**
@@ -2695,6 +2845,18 @@ export interface components {
             host?: components["schemas"]["HostInfo"];
             version: string;
         };
+        TLSState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TLSState.json
+             */
+            readonly $schema?: string;
+            ca: components["schemas"]["CertInfo"];
+            certificate: components["schemas"]["CertInfo"];
+            suggested_ips: string[];
+            suggested_names: string[];
+        };
         TOTPEnrollment: {
             /**
              * Format: uri
@@ -2709,6 +2871,89 @@ export interface components {
             name: string;
             /** @description Value for ifc_path / sh_template_path (pyHSS resolves it from /opt) */
             path: string;
+        };
+        TimeServer: {
+            host: string;
+            /** @description Authenticate with Network Time Security */
+            nts: boolean;
+            /** @description A DNS name for several servers */
+            pool: boolean;
+            prefer: boolean;
+        };
+        TimeSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TimeSettings.json
+             */
+            readonly $schema?: string;
+            allow: string[];
+            /** Format: int64 */
+            local_stratum: number;
+            servers: components["schemas"]["TimeServer"][];
+            ubuntu_pools: boolean;
+        };
+        TimeSource: {
+            address: string;
+            /** Format: double */
+            error: number;
+            /** Format: int64 */
+            last_rx: number;
+            mode: string;
+            name: string;
+            nts: boolean;
+            /** Format: double */
+            offset: number;
+            /** Format: int64 */
+            poll: number;
+            reach: string;
+            state: string;
+            /** Format: int64 */
+            stratum: number;
+        };
+        TimeState: {
+            chrony_active: boolean;
+            easyims_conf: string;
+            easyims_sources: string;
+            hostname: string;
+            sources: components["schemas"]["TimeSource"][];
+            synchronized: boolean;
+            timezone: string;
+            tracking?: components["schemas"]["TimeTracking"];
+            /** @description Ubuntu's NTS pool file is in use */
+            ubuntu_pools: boolean;
+        };
+        TimeTracking: {
+            /**
+             * Format: double
+             * @description ppm
+             */
+            frequency: number;
+            leap: string;
+            /**
+             * Format: double
+             * @description Seconds the system clock is off (positive: fast)
+             */
+            offset: number;
+            ref_id: string;
+            /** Format: date-time */
+            ref_time?: string;
+            reference: string;
+            /** Format: double */
+            rms_offset: number;
+            /** Format: double */
+            root_delay: number;
+            /** Format: double */
+            root_dispersion: number;
+            /**
+             * Format: double
+             * @description ppm
+             */
+            skew: number;
+            /** Format: int64 */
+            stratum: number;
+            /** Format: double */
+            update_interval: number;
         };
         TotpConfirmInputBody: {
             /**
@@ -2855,6 +3100,18 @@ export interface components {
             display_name?: string;
             roles?: string[];
             unlock?: boolean;
+        };
+        UploadInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UploadInBody.json
+             */
+            readonly $schema?: string;
+            /** @description PEM: the server certificate, then any intermediates */
+            certificate: string;
+            /** @description PEM private key; stored on the host only, never returned */
+            key: string;
         };
         User: {
             /**
@@ -4896,6 +5153,252 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putHostSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostTime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHostTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostTime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putHostTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostTime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listTimezones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTLS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TLSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    uploadTLS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TLSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    downloadCA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    issueTLS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TLSState"];
                 };
             };
             /** @description Error */

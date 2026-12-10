@@ -436,6 +436,65 @@
         ],
         "type": "object"
       },
+      "CertInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "chain_length": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dns_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fingerprint": {
+            "description": "SHA-256 of the DER certificate",
+            "type": "string"
+          },
+          "ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "internal-ca",
+              "self-signed",
+              "uploaded"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "issuer",
+          "dns_names",
+          "ips",
+          "not_before",
+          "not_after",
+          "fingerprint",
+          "source",
+          "chain_length"
+        ],
+        "type": "object"
+      },
       "Change": {
         "additionalProperties": false,
         "properties": {
@@ -1439,6 +1498,27 @@
         ],
         "type": "object"
       },
+      "HostInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "HostInfo": {
         "additionalProperties": false,
         "properties": {
@@ -1539,6 +1619,31 @@
           "loopback",
           "mtu",
           "addresses"
+        ],
+        "type": "object"
+      },
+      "HostTime": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostTime.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TimeSettings"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TimeState"
+          }
+        },
+        "required": [
+          "settings",
+          "state"
         ],
         "type": "object"
       },
@@ -1879,6 +1984,37 @@
           "file",
           "severity",
           "message"
+        ],
+        "type": "object"
+      },
+      "IssueInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IssueInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dns_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dns_names",
+          "ips"
         ],
         "type": "object"
       },
@@ -5283,6 +5419,45 @@
         ],
         "type": "object"
       },
+      "TLSState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TLSState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ca": {
+            "$ref": "#/components/schemas/CertInfo"
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/CertInfo"
+          },
+          "suggested_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "certificate",
+          "ca",
+          "suggested_names",
+          "suggested_ips"
+        ],
+        "type": "object"
+      },
       "TOTPEnrollment": {
         "additionalProperties": false,
         "properties": {
@@ -5322,6 +5497,245 @@
         "required": [
           "path",
           "name"
+        ],
+        "type": "object"
+      },
+      "TimeServer": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "nts": {
+            "description": "Authenticate with Network Time Security",
+            "type": "boolean"
+          },
+          "pool": {
+            "description": "A DNS name for several servers",
+            "type": "boolean"
+          },
+          "prefer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "host",
+          "pool",
+          "nts",
+          "prefer"
+        ],
+        "type": "object"
+      },
+      "TimeSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TimeSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "local_stratum": {
+            "format": "int64",
+            "maximum": 15,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/TimeServer"
+            },
+            "type": "array"
+          },
+          "ubuntu_pools": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ubuntu_pools",
+          "servers",
+          "allow",
+          "local_stratum"
+        ],
+        "type": "object"
+      },
+      "TimeSource": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "error": {
+            "format": "double",
+            "type": "number"
+          },
+          "last_rx": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nts": {
+            "type": "boolean"
+          },
+          "offset": {
+            "format": "double",
+            "type": "number"
+          },
+          "poll": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reach": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stratum": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "address",
+          "mode",
+          "state",
+          "stratum",
+          "poll",
+          "reach",
+          "last_rx",
+          "offset",
+          "error",
+          "nts"
+        ],
+        "type": "object"
+      },
+      "TimeState": {
+        "additionalProperties": false,
+        "properties": {
+          "chrony_active": {
+            "type": "boolean"
+          },
+          "easyims_conf": {
+            "type": "string"
+          },
+          "easyims_sources": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/TimeSource"
+            },
+            "type": "array"
+          },
+          "synchronized": {
+            "type": "boolean"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "tracking": {
+            "$ref": "#/components/schemas/TimeTracking"
+          },
+          "ubuntu_pools": {
+            "description": "Ubuntu's NTS pool file is in use",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hostname",
+          "timezone",
+          "synchronized",
+          "chrony_active",
+          "ubuntu_pools",
+          "easyims_sources",
+          "easyims_conf",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "TimeTracking": {
+        "additionalProperties": false,
+        "properties": {
+          "frequency": {
+            "description": "ppm",
+            "format": "double",
+            "type": "number"
+          },
+          "leap": {
+            "type": "string"
+          },
+          "offset": {
+            "description": "Seconds the system clock is off (positive: fast)",
+            "format": "double",
+            "type": "number"
+          },
+          "ref_id": {
+            "type": "string"
+          },
+          "ref_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "rms_offset": {
+            "format": "double",
+            "type": "number"
+          },
+          "root_delay": {
+            "format": "double",
+            "type": "number"
+          },
+          "root_dispersion": {
+            "format": "double",
+            "type": "number"
+          },
+          "skew": {
+            "description": "ppm",
+            "format": "double",
+            "type": "number"
+          },
+          "stratum": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "update_interval": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ref_id",
+          "reference",
+          "stratum",
+          "offset",
+          "rms_offset",
+          "frequency",
+          "skew",
+          "root_delay",
+          "root_dispersion",
+          "update_interval",
+          "leap"
         ],
         "type": "object"
       },
@@ -5669,6 +6083,33 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "UploadInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UploadInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "certificate": {
+            "description": "PEM: the server certificate, then any intermediates",
+            "type": "string"
+          },
+          "key": {
+            "description": "PEM private key; stored on the host only, never returned",
+            "type": "string"
+          }
+        },
+        "required": [
+          "certificate",
+          "key"
+        ],
         "type": "object"
       },
       "User": {
@@ -8501,6 +8942,286 @@
           }
         },
         "summary": "Version, host and health summary",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/system/host": {
+      "put": {
+        "operationId": "putHostSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change the hostname and/or timezone",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/system/time": {
+      "get": {
+        "operationId": "getHostTime",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Time sources, chrony's state, timezone and hostname",
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "putHostTime",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the time sources; chrony checks the configuration, restarts, and the previous one comes back if it fails",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/system/timezones": {
+      "get": {
+        "operationId": "listTimezones",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Timezones the host knows",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/system/tls": {
+      "get": {
+        "operationId": "getTLS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The UI's TLS certificate and the appliance CA",
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "uploadTLS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Install your own certificate and key (checked, then served immediately)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/system/tls/ca.pem": {
+      "get": {
+        "operationId": "downloadCA",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The appliance CA certificate, to install as trusted in browsers",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/system/tls/issue": {
+      "post": {
+        "operationId": "issueTLS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace the UI certificate with one from the appliance CA (served immediately, no restart)",
         "tags": [
           "system"
         ]

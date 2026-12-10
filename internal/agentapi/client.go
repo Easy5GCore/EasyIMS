@@ -223,3 +223,27 @@ func (c *Client) Rtpengine(ctx context.Context, command string) (json.RawMessage
 	var out json.RawMessage
 	return out, c.do(ctx, "POST", "/v1/ims/rtpengine", RtpengineRequest{Command: command}, &out)
 }
+
+// TimeState returns the host's clock state.
+func (c *Client) TimeState(ctx context.Context) (*TimeState, error) {
+	var out TimeState
+	return &out, c.do(ctx, "GET", "/v1/host/time", nil, &out)
+}
+
+// TimeApply replaces EasyIMS's chrony files and restarts chrony.
+func (c *Client) TimeApply(ctx context.Context, req TimeApplyRequest) (*TimeState, error) {
+	var out TimeState
+	return &out, c.do(ctx, "POST", "/v1/host/time", req, &out)
+}
+
+// Timezones lists the timezones the host knows.
+func (c *Client) Timezones(ctx context.Context) ([]string, error) {
+	var out []string
+	return out, c.do(ctx, "GET", "/v1/host/timezones", nil, &out)
+}
+
+// HostSettings changes the timezone and/or hostname.
+func (c *Client) HostSettings(ctx context.Context, req HostSettingsRequest) (*TimeState, error) {
+	var out TimeState
+	return &out, c.do(ctx, "POST", "/v1/host/settings", req, &out)
+}

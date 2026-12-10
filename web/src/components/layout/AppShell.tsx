@@ -22,6 +22,7 @@ import {
   Network,
   HeartPulse,
   RadioTower,
+  Settings2,
   X,
   UserRound,
 } from "lucide-react";
@@ -286,6 +287,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Users & access",
       icon: <Users className="size-4" />,
       perm: "users.manage",
+    },
+    {
+      to: "/system",
+      label: "System",
+      icon: <Settings2 className="size-4" />,
+      perm: "system.read",
     },
     {
       to: "/secrets",

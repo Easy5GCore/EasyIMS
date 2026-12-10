@@ -181,10 +181,52 @@ func run(cfgPath string) error {
 		return err
 	}
 
+	// The UI certificate: created self-signed on first start, then replaced
+	// from the GUI (appliance CA or upload) without a restart.
+	var tlsStore *tlsutil.Store
+	if !cfg.HTTP.Insecure {
+		host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
+		var ips []net.IP
+		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
+			ips = append(ips, ip)
+		}
+		created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
+		if err != nil {
+			return fmt.Errorf("tls: %w", err)
+		}
+		if created {
+			log.Info("created a self-signed TLS certificate", "cert", cfg.HTTP.TLSCert)
+		}
+		if tlsStore, err = tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey); err != nil {
+			return fmt.Errorf("tls: %w", err)
+		}
+		if renewed, err := tlsStore.RenewIfDue(); err != nil {
+			log.Warn("renewing the UI certificate failed", "err", err)
+		} else if renewed {
+			log.Info("renewed the UI certificate from the appliance CA")
+		}
+		go func() {
+			t := time.NewTicker(24 * time.Hour)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if renewed, err := tlsStore.RenewIfDue(); err != nil {
+						log.Warn("renewing the UI certificate failed", "err", err)
+					} else if renewed {
+						log.Info("renewed the UI certificate from the appliance CA")
+					}
+				}
+			}
+		}()
+	}
+
 	handler := api.New(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
-		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent),
-		Config2:    engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
+		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	})
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
@@ -226,21 +268,12 @@ func run(cfgPath string) error {
 			errCh <- srv.Serve(ln)
 			return
 		}
-		host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
-		var ips []net.IP
-		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() {
-			ips = append(ips, ip)
-		}
-		created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
-		if err != nil {
-			errCh <- fmt.Errorf("tls: %w", err)
+		if tlsStore == nil {
+			errCh <- errors.New("tls: no certificate store")
 			return
 		}
-		if created {
-			log.Info("created a self-signed TLS certificate", "cert", cfg.HTTP.TLSCert)
-		}
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-		errCh <- srv.ServeTLS(ln, cfg.HTTP.TLSCert, cfg.HTTP.TLSKey)
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+		errCh <- srv.ServeTLS(ln, "", "")
 	}()
 
 	select {
