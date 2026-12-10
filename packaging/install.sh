@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# EasyIMS installer.
+#
+# Installs and bootstraps the whole appliance on a fresh Ubuntu 26.04 host:
+#   - the IMS software: Kamailio (P/I/S-CSCF), rtpengine and pyHSS;
+#   - the host services it relies on: MariaDB, Redis, BIND, chrony, nftables;
+#   - EasyIMS itself: the API and web UI, the privileged agent, the network
+#     guard and the firewall unit.
+# Then it prints the web UI's address and the one-time setup token. Everything
+# else (network, IMS identity, subscribers) is done in the web UI.
+#
+# Run it from the extracted release directory:
+#   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes]
+#
+# Running it again upgrades EasyIMS in place: configuration, the database,
+# the encryption key and a deployed IMS are kept.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG=/var/log/easyims-install.log
+PORT=8443
+LISTEN=""
+ASSUME_YES=0
+FORCE_OS=0
+OBSERVABILITY=1
+
+usage() {
+	cat <<'EOF'
+Usage: sudo ./install.sh [options]
+
+  --listen ADDRESS     Address the web UI listens on. Default: the address of
+                       the interface that holds the default route. EasyIMS
+                       never listens on all addresses by default.
+  --port PORT          Web UI port (default 8443).
+  --no-observability   Don't install Prometheus and Grafana.
+  --yes                Don't ask for confirmation.
+  --force-os           Install on a release other than Ubuntu 26.04 (unsupported).
+EOF
+}
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--listen) LISTEN="${2:?--listen needs an address}"; shift 2 ;;
+	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
+	--no-observability) OBSERVABILITY=0; shift ;;
+	--yes | -y) ASSUME_YES=1; shift ;;
+	--force-os) FORCE_OS=1; shift ;;
+	-h | --help) usage; exit 0 ;;
+	*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+	esac
+done
+
+bold=$(tput bold 2>/dev/null || true)
+reset=$(tput sgr0 2>/dev/null || true)
+step() { printf '%s==>%s %s\n' "$bold" "$reset" "$*"; echo "==> $*" >>"$LOG"; }
+note() { printf '    %s\n' "$*"; echo "    $*" >>"$LOG"; }
+die() {
+	printf 'install: %s\n' "$*" >&2
+	echo "install: $*" >>"$LOG" 2>/dev/null || true
+	exit 1
+}
+# run executes a command with its output in the log; on failure it shows the
+# end of the log and stops.
+run() {
+	echo "+ $*" >>"$LOG"
+	if ! "$@" >>"$LOG" 2>&1; then
+		echo "install: '$*' failed. The end of $LOG:" >&2
+		tail -n 25 "$LOG" >&2
+		exit 1
+	fi
+}
+
+# ---------------------------------------------------------------- pre-flight
+
+[ "$(id -u)" -eq 0 ] || die "run as root (sudo ./install.sh)"
+: >>"$LOG" && chmod 0600 "$LOG"
+echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
+
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh; do
+	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
+done
+
+step "Checking the host"
+[ -d /run/systemd/system ] || die "systemd is not running"
+. /etc/os-release
+if [ "${ID:-}" != ubuntu ] || [ "${VERSION_ID:-}" != "26.04" ]; then
+	[ "$FORCE_OS" -eq 1 ] || die "EasyIMS supports Ubuntu 26.04; this is ${PRETTY_NAME:-unknown} (--force-os to try anyway)"
+	note "unsupported release ${PRETTY_NAME:-unknown}: continuing because of --force-os"
+fi
+arch=$(dpkg --print-architecture)
+[ "$arch" = amd64 ] || die "EasyIMS supports amd64; this host is $arch"
+mem_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
+[ "$mem_mb" -ge 3500 ] || die "at least 4 GB of memory is needed; this host has ${mem_mb} MB"
+free_gb=$(df -P -BG / | awk 'NR==2 {gsub("G","",$4); print $4}')
+[ "$free_gb" -ge 8 ] || die "at least 8 GB free on / is needed; there are ${free_gb} GB"
+case "$PORT" in '' | *[!0-9]*) die "--port must be a number" ;; esac
+note "${PRETTY_NAME}, ${arch}, ${mem_mb} MB memory, ${free_gb} GB free"
+
+# The web UI listens on one explicit address: the one given, the one already
+# configured, or the address of the interface holding the default route.
+CONF=/etc/easyims/easyims.yaml
+configured=""
+if [ -f "$CONF" ]; then
+	configured=$(sed -n 's/^[[:space:]]*listen:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$CONF" | head -n1)
+fi
+default_addr() {
+	local fam dev a
+	for fam in -4 -6; do
+		dev=$(ip "$fam" -o route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')
+		[ -n "$dev" ] || continue
+		a=$(ip "$fam" -o addr show dev "$dev" scope global 2>/dev/null | awk '{split($4, p, "/"); print p[1]; exit}')
+		[ -n "$a" ] && { echo "$a"; return; }
+	done
+}
+if [ -n "$LISTEN" ]; then
+	listen_addr="$LISTEN"
+elif [ -n "$configured" ]; then
+	listen_addr=""
+else
+	listen_addr=$(default_addr)
+	[ -n "$listen_addr" ] || die "no default route to pick the web UI address from: pass --listen ADDRESS"
+fi
+if [ -n "$listen_addr" ]; then
+	case "$listen_addr" in
+	0.0.0.0 | :: | "[::]") die "listening on all addresses is not allowed; give one address" ;;
+	esac
+	ip -o addr show | awk '{split($4, p, "/"); print p[1]}' | grep -qxF "$listen_addr" ||
+		die "$listen_addr is not an address of this host"
+	case "$listen_addr" in
+	*:*) listen="[$listen_addr]:$PORT" url="https://[$listen_addr]:$PORT/" ;;
+	*) listen="$listen_addr:$PORT" url="https://$listen_addr:$PORT/" ;;
+	esac
+else
+	listen="$configured"
+	url="https://$configured/"
+fi
+note "web UI: $url"
+
+if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
+	echo
+	echo "This installs Kamailio, rtpengine, pyHSS, MariaDB, Redis, BIND, chrony and nftables"
+	[ "$OBSERVABILITY" -eq 1 ] && echo "plus Prometheus and Grafana,"
+	echo "and EasyIMS, which then manages this host's network, firewall and services."
+	read -r -p "Continue? [y/N] " ok
+	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
+fi
+
+# ------------------------------------------------------------------ packages
+
+export DEBIAN_FRONTEND=noninteractive
+APT=(apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
+
+HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 ca-certificates curl tcpdump)
+IMS_PKGS=(
+	kamailio kamailio-ims-modules kamailio-mysql-modules kamailio-tls-modules
+	kamailio-xml-modules kamailio-json-modules kamailio-presence-modules
+	kamailio-utils-modules kamailio-extra-modules kamailio-sctp-modules
+	rtpengine-daemon rtpengine-utils
+	bind9 bind9-utils
+)
+
+installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q '^install ok installed$'; }
+newly=()
+for p in "${IMS_PKGS[@]}"; do installed "$p" || newly+=("$p"); done
+
+step "Installing host services (MariaDB, Redis, chrony, nftables)"
+run apt-get -q update
+run "${APT[@]}" install "${HOST_PKGS[@]}"
+run systemctl enable --now mariadb.service redis-server.service chrony.service
+
+step "Installing the IMS software (Kamailio 6.0, rtpengine, BIND)"
+# The packages' own services must not start with their stock configuration:
+# a stock Kamailio or BIND listens on every address. EasyIMS writes their
+# configuration and starts them when the IMS is deployed from the web UI.
+policy=/usr/sbin/policy-rc.d
+if [ ! -e "$policy" ]; then
+	printf '#!/bin/sh\nexit 101\n' >"$policy" && chmod 0755 "$policy"
+	trap 'rm -f "$policy"' EXIT
+fi
+run "${APT[@]}" install "${IMS_PKGS[@]}"
+rm -f "$policy"
+trap - EXIT
+for p in "${newly[@]}"; do
+	case "$p" in
+	kamailio) units=(kamailio.service) ;;
+	rtpengine-daemon) units=(rtpengine-daemon.service) ;;
+	bind9) units=(named.service) ;;
+	*) units=() ;;
+	esac
+	for u in "${units[@]}"; do
+		run systemctl disable --now "$u"
+	done
+done
+# Kamailio's stock single-instance service is never used: EasyIMS runs one
+# instance per CSCF role.
+if systemctl is-enabled --quiet kamailio.service 2>/dev/null; then
+	run systemctl disable --now kamailio.service
+fi
+
+step "Installing pyHSS"
+run bash "$HERE/packaging/pyhss/install-pyhss.sh"
+
+# ------------------------------------------------------------------- EasyIMS
+
+step "Installing EasyIMS $(cat "$HERE/VERSION" 2>/dev/null || true)"
+getent group easyims >/dev/null || run groupadd --system easyims
+getent passwd easyims >/dev/null ||
+	run useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims
+run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl /usr/bin/
+run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
+run install -d -m 0750 -o root -g easyims /etc/easyims
+run install -d -m 0700 /etc/easyims/credentials
+if [ ! -f "$CONF" ]; then
+	sed "s|^\([[:space:]]*listen:\).*|\1 $listen|" "$HERE/packaging/etc/easyims.yaml" >"$CONF.new"
+	chown root:easyims "$CONF.new" && chmod 0640 "$CONF.new" && mv "$CONF.new" "$CONF"
+elif [ -n "$LISTEN" ]; then
+	sed -i "s|^\([[:space:]]*listen:\).*|\1 $listen|" "$CONF"
+fi
+if [ ! -f /etc/easyims/credentials/easyims-kek.cred ]; then
+	# The key that encrypts secrets in the database, sealed with
+	# systemd-creds (to the TPM when there is one).
+	kek=$(/usr/bin/easyimsctl kek generate)
+	printf %s "$kek" | systemd-creds encrypt --name=easyims-kek - /etc/easyims/credentials/easyims-kek.cred >>"$LOG" 2>&1 ||
+		die "sealing the encryption key with systemd-creds failed (see $LOG)"
+	unset kek
+fi
+chmod 0600 /etc/easyims/credentials/easyims-kek.cred
+run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
+
+run systemctl daemon-reload
+run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-agent.service easyims-api.service
+run systemctl restart easyims-agent.service
+run systemctl restart easyims-api.service
+
+if [ "$OBSERVABILITY" -eq 1 ] && [ -f "$HERE/packaging/observability/install-observability.sh" ]; then
+	step "Installing Prometheus and Grafana"
+	run bash "$HERE/packaging/observability/install-observability.sh"
+fi
+
+# ------------------------------------------------------------------- finish
+
+step "Waiting for the web UI"
+for _ in $(seq 1 60); do
+	if curl -sk --max-time 2 -o /dev/null -w '%{http_code}' "https://$listen/api/v1/setup/status" 2>/dev/null | grep -q '^200$'; then
+		ready=1
+		break
+	fi
+	sleep 1
+done
+[ "${ready:-0}" -eq 1 ] || die "the web UI did not come up: journalctl -u easyims-api -u easyims-agent"
+
+echo
+echo "${bold}EasyIMS is installed.${reset}"
+echo "  Web UI:  $url"
+token=/var/lib/easyims/setup-token
+if [ -s "$token" ]; then
+	echo "  Setup token (enter it in the web UI to create the first administrator):"
+	echo "           $(cat "$token")"
+	echo "  It is also in $token and is removed once the administrator exists."
+fi
+echo "  The browser warns about the certificate until you trust the appliance CA:"
+echo "  download it from System > Certificate after signing in."
+echo "  Install log: $LOG"

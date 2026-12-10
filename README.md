@@ -6,6 +6,25 @@ EasyIMS provides only the IMS side. The packet core (EPC/5GC) belongs to the use
 
 > **Status: under active development.** Nothing here is released or verified yet. Features are labelled "built, unverified" until the test phase verifies them.
 
+## Installing
+
+On a fresh Ubuntu 26.04 (amd64) host with at least 4 GB of memory:
+
+```sh
+make dist                      # on a build machine: Go 1.25+, Node 22+
+scp dist/easyims-*-linux-amd64.tar.gz host:
+ssh host
+tar -xzf easyims-*-linux-amd64.tar.gz && cd easyims-*-linux-amd64
+sudo ./install.sh              # --listen ADDRESS to choose the web UI address
+```
+
+The installer installs and bootstraps everything: Kamailio, rtpengine, pyHSS,
+MariaDB, Redis, BIND, chrony and nftables from the Ubuntu archive (pyHSS from
+its pinned upstream release), then EasyIMS itself. It prints the web UI's
+address and a one-time setup token; the rest (network, IMS identity,
+subscribers) is done in the web UI. Running it again upgrades EasyIMS in
+place and keeps the configuration, database and a deployed IMS.
+
 ## Documentation
 
 - [Architecture overview](docs/architecture/01-system-overview.md)

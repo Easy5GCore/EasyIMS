@@ -194,11 +194,21 @@ func run(cfgPath string) error {
 		if err != nil {
 			return fmt.Errorf("tls: %w", err)
 		}
-		if created {
-			log.Info("created a self-signed TLS certificate", "cert", cfg.HTTP.TLSCert)
-		}
 		if tlsStore, err = tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey); err != nil {
 			return fmt.Errorf("tls: %w", err)
+		}
+		if created {
+			// A fresh install: serve a certificate from the appliance CA right
+			// away, so trusting the downloadable CA once is enough.
+			names := []string{"localhost"}
+			if hn, err := os.Hostname(); err == nil && hn != "" {
+				names = append([]string{hn}, names...)
+			}
+			if _, err := tlsStore.Issue(names, append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
+				log.Warn("issuing the first UI certificate from the appliance CA failed; serving a self-signed one", "err", err)
+			} else {
+				log.Info("issued the UI certificate from the appliance CA", "cert", cfg.HTTP.TLSCert)
+			}
 		}
 		if renewed, err := tlsStore.RenewIfDue(); err != nil {
 			log.Warn("renewing the UI certificate failed", "err", err)
