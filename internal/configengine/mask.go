@@ -1,6 +1,7 @@
 package configengine
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -32,6 +33,32 @@ func secretName(component, path, key string) string {
 }
 
 func isPlaceholder(v string) bool { return placeholderRe.MatchString(v) }
+
+// reservedSecretPrefixes name secrets that belong to EasyIMS itself, not to
+// any configuration file: a file may never reference them, or an admin could
+// have the agent write, say, a log-shipping private key into a file they
+// can read.
+var reservedSecretPrefixes = []string{"logship.", "open5gs."}
+
+// ReservedSecret reports whether name is one of EasyIMS's own secrets.
+func ReservedSecret(name string) bool {
+	for _, p := range reservedSecretPrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkPlaceholders refuses content that references a reserved secret.
+func checkPlaceholders(content string) error {
+	for _, n := range Placeholders(content) {
+		if ReservedSecret(n) {
+			return fmt.Errorf("%w: «secret:%s» belongs to EasyIMS and can't be used in a configuration file", ErrReservedSecret, n)
+		}
+	}
+	return nil
+}
 
 func ignorableSecret(v string) bool {
 	t := strings.Trim(v, `"'`)

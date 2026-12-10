@@ -1,6 +1,6 @@
 // A single shared WebSocket to /api/v1/ws with topic subscriptions and
 // automatic reconnect. Topics: "jobs", "job:<id>", "config:<component>",
-// "logs:<unit>", "services".
+// "logs:<unit>", "logs:?<filter query>" (central log), "services".
 
 export type WsEvent = { topic: string; type: string; ts: string; data?: unknown }
 type Handler = (e: WsEvent) => void

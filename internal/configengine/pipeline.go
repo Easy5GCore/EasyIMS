@@ -100,6 +100,9 @@ func (e *Engine) Review(ctx context.Context, name string) (*Review, error) {
 		if c.Root != "" && strings.HasPrefix(p, c.Root+"/") && !df.Delete {
 			overlay[e.rel(c, p)] = df.Content
 		}
+		if err := checkPlaceholders(df.Content); err != nil {
+			return nil, err
+		}
 		secretNames = append(secretNames, Placeholders(df.Content)...)
 	}
 	if len(r.Files) == 0 {
@@ -193,6 +196,9 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 	writeBatch := func(ctx context.Context, items []agentapi.FileWrite) ([]agentapi.FileInfo, error) {
 		var names []string
 		for _, it := range items {
+			if err := checkPlaceholders(it.Content); err != nil {
+				return nil, err
+			}
 			names = append(names, Placeholders(it.Content)...)
 		}
 		vals, err := e.secrets.GetMany(ctx, names)

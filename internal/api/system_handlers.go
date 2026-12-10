@@ -12,6 +12,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/version"
 	"github.com/paulmataruso/easyims/internal/ws"
@@ -71,6 +72,9 @@ func (s *Server) registerSystem() {
 		func(ctx context.Context, in *setSecretInput) (*struct{}, error) {
 			if _, err := require(ctx, auth.PermConfigAdvanced); err != nil {
 				return nil, err
+			}
+			if configengine.ReservedSecret(in.Name) {
+				return nil, huma.Error422UnprocessableEntity(in.Name + " belongs to EasyIMS; change it where it is set up (log shipping, Open5GS import)")
 			}
 			changed, err := s.d.Secrets.Put(ctx, in.Name, in.Body.Value, in.Body.Description)
 			if err != nil {
@@ -252,9 +256,13 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	s.d.Hub.Serve(w, r, func(topic string) bool { return topicAllowed(p, topic) })
 }
 
-// LogStreamStarter streams journald for "logs:<unit>" topics.
-func LogStreamStarter(agent *agentapi.Client, allowed func(unit string) bool) ws.StreamStarter {
+// LogStreamStarter streams journald for "logs:<unit>" topics and, when
+// central is set, the central log for "logs:?<filter>" topics.
+func LogStreamStarter(agent *agentapi.Client, allowed func(unit string) bool, central ws.StreamStarter) ws.StreamStarter {
 	return func(ctx context.Context, topic string, emit func(ws.Event)) (func(), error) {
+		if central != nil && strings.HasPrefix(topic, "logs:?") {
+			return central(ctx, topic, emit)
+		}
 		unit, ok := strings.CutPrefix(topic, "logs:")
 		if !ok || !allowed(unit) {
 			return nil, errors.New("no stream for this topic")

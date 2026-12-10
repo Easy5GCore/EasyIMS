@@ -499,6 +499,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The central log: entries of every function, filtered, newest page by default (secrets redacted). Follow live over the WebSocket topic logs:?<filter>. */
+        get: operations["queryLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Log shipping destinations with their status */
+        get: operations["listLogDestinations"];
+        put?: never;
+        /** Add a log shipping destination (EasyIMS generates its SSH key pair) */
+        post: operations["createLogDestination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A log shipping destination */
+        get: operations["getLogDestination"];
+        /** Change a log shipping destination (a new host or port clears the accepted host key) */
+        put: operations["updateLogDestination"];
+        post?: never;
+        /** Remove a log shipping destination and its key pair */
+        delete: operations["deleteLogDestination"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations/{id}/host-key/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pin the destination's host key; the server must still present the key with this fingerprint */
+        post: operations["acceptLogDestinationHostKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations/{id}/host-key/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect to the destination and show its SSH host key (nothing is stored) */
+        post: operations["fetchLogDestinationHostKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations/{id}/rotate-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the destination's SSH key pair (add the new public key to the remote before the next run) */
+        post: operations["rotateLogDestinationKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations/{id}/ship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ship now instead of waiting for the interval (runs in the background) */
+        post: operations["shipLogDestination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect with the pinned host key and the destination's key, and write a test file */
+        post: operations["testLogDestination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the entries matching a filter as JSON lines or syslog-style text */
+        get: operations["exportLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/functions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Log sources grouped by function */
+        get: operations["listLogFunctions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network": {
         parameters: {
             query?: never;
@@ -1242,6 +1415,16 @@ export interface components {
              */
             sqn: number | null;
         };
+        AcceptHostKeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AcceptHostKeyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The SHA256 fingerprint the administrator verified */
+            fingerprint: string;
+        };
         ActionInputBody: {
             /**
              * Format: uri
@@ -1926,6 +2109,184 @@ export interface components {
              * @description Initial sequence number; default 1
              */
             sqn?: number;
+        };
+        LogDestination: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogDestination.json
+             */
+            readonly $schema?: string;
+            /** @description Line to add to the remote account's ~/.ssh/authorized_keys */
+            authorized_keys_line: string;
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            /** @enum {string} */
+            format: "jsonl" | "syslog";
+            /** @description Function IDs to ship; empty ships every function */
+            functions: string[];
+            gzip: boolean;
+            host: string;
+            /** @description The accepted (pinned) server host key */
+            host_key?: string;
+            /** Format: date-time */
+            host_key_accepted_at?: string;
+            host_key_fingerprint?: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            interval_seconds: number;
+            /**
+             * Format: int64
+             * @description Ship entries with priority <= this (0 emerg … 7 debug)
+             */
+            max_priority: number;
+            name: string;
+            /** Format: int64 */
+            port: number;
+            /** @description EasyIMS's ed25519 public key for this destination */
+            public_key: string;
+            public_key_fingerprint: string;
+            remote_dir: string;
+            status: components["schemas"]["LogDestinationStatus"];
+            /** Format: date-time */
+            updated_at: string;
+            user: string;
+        };
+        LogDestinationInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogDestinationInput.json
+             */
+            readonly $schema?: string;
+            enabled?: boolean;
+            /**
+             * @default jsonl
+             * @enum {string}
+             */
+            format: "jsonl" | "syslog";
+            functions?: string[];
+            gzip?: boolean;
+            host: string;
+            /**
+             * Format: int64
+             * @default 300
+             */
+            interval_seconds: number;
+            /**
+             * Format: int64
+             * @default 6
+             */
+            max_priority: number;
+            name: string;
+            /**
+             * Format: int64
+             * @default 22
+             */
+            port: number;
+            /** @description Absolute, or relative to the account's home */
+            remote_dir: string;
+            user: string;
+        };
+        LogDestinationStatus: {
+            /**
+             * Format: int64
+             * @description Entries waiting to be shipped at the last run
+             */
+            backlog: number;
+            /** @description The backlog is at least this large */
+            backlog_capped?: boolean;
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+            last_file?: string;
+            /** Format: int64 */
+            last_lines: number;
+            /** Format: date-time */
+            last_run_at?: string;
+            /** Format: date-time */
+            last_success_at?: string;
+            /** Format: date-time */
+            next_run_at?: string;
+            running: boolean;
+            /** Format: int64 */
+            shipped_files: number;
+            /** Format: int64 */
+            shipped_lines: number;
+            /** Format: date-time */
+            shipped_through?: string;
+            /**
+             * @description Summary state
+             * @enum {string}
+             */
+            state: "disabled" | "needs_host_key" | "pending" | "ok" | "error";
+        };
+        LogFunction: {
+            /** @description ims, hss, media, data, host or management */
+            group: string;
+            id: string;
+            kernel?: boolean;
+            title: string;
+            units: string[];
+        };
+        LogHostKeyInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogHostKeyInfo.json
+             */
+            readonly $schema?: string;
+            fingerprint: string;
+            /** @description authorized_keys format */
+            key: string;
+            matches: boolean;
+            pinned?: string;
+            type: string;
+        };
+        LogLine: {
+            cursor: string;
+            /** Format: int64 */
+            facility: number;
+            function: string;
+            ident?: string;
+            kernel?: boolean;
+            message: string;
+            pid?: string;
+            /** Format: int64 */
+            priority: number;
+            /** Format: date-time */
+            ts: string;
+            unit?: string;
+        };
+        LogPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogPage.json
+             */
+            readonly $schema?: string;
+            entries: components["schemas"]["LogLine"][];
+            more: boolean;
+            newer_cursor?: string;
+            older_cursor?: string;
+            /** Format: int64 */
+            scanned: number;
+            skipped_units?: string[];
+            truncated?: boolean;
+        };
+        LogTestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogTestResult.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            duration_ms: number;
+            message: string;
+            ok: boolean;
         };
         LoginInputBody: {
             /**
@@ -4234,6 +4595,455 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    queryLogs: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated function IDs (see /logs/functions); empty means all */
+                fn?: string;
+                /** @description Comma-separated unit names */
+                unit?: string;
+                /** @description Highest priority to include (0 emerg … 7 debug) */
+                prio?: number;
+                /** @description RFC 3339 start time */
+                since?: string;
+                /** @description RFC 3339 end time */
+                until?: string;
+                /** @description Text to find (case-insensitive), or an RE2 expression with re=1 */
+                q?: string;
+                /** @description Treat q as a regular expression */
+                re?: boolean;
+                /** @description Quick filter: SIP Call-ID */
+                callid?: string;
+                /** @description Quick filter: IMSI, MSISDN or IMPU */
+                sub?: string;
+                /** @description Quick filter: IP address */
+                ip?: string;
+                /** @description Return entries older than this cursor (scroll back) */
+                before?: string;
+                /** @description Return entries newer than this cursor (catch up) */
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listLogDestinations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogDestination"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createLogDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogDestinationInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLogDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateLogDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogDestinationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteLogDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    acceptLogDestinationHostKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptHostKeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    fetchLogDestinationHostKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogHostKeyInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rotateLogDestinationKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    shipLogDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testLogDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogTestResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    exportLogs: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated function IDs (see /logs/functions); empty means all */
+                fn?: string;
+                /** @description Comma-separated unit names */
+                unit?: string;
+                /** @description Highest priority to include (0 emerg … 7 debug) */
+                prio?: number;
+                /** @description RFC 3339 start time */
+                since?: string;
+                /** @description RFC 3339 end time */
+                until?: string;
+                /** @description Text to find (case-insensitive), or an RE2 expression with re=1 */
+                q?: string;
+                /** @description Treat q as a regular expression */
+                re?: boolean;
+                /** @description Quick filter: SIP Call-ID */
+                callid?: string;
+                /** @description Quick filter: IMSI, MSISDN or IMPU */
+                sub?: string;
+                /** @description Quick filter: IP address */
+                ip?: string;
+                format?: "jsonl" | "syslog";
+                /** @description Most entries; without since, the newest ones */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listLogFunctions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogFunction"][];
                 };
             };
             /** @description Error */

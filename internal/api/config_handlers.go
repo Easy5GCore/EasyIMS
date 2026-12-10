@@ -22,7 +22,7 @@ func (s *Server) configErr(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, configengine.ErrConflict):
 		return huma.Error409Conflict(err.Error() + "; review the live file and apply with force, or discard the draft")
-	case errors.Is(err, configengine.ErrValidation), errors.Is(err, cfgformat.ErrUnknownSetting):
+	case errors.Is(err, configengine.ErrValidation), errors.Is(err, cfgformat.ErrUnknownSetting), errors.Is(err, configengine.ErrReservedSecret):
 		return huma.Error422UnprocessableEntity(err.Error())
 	}
 	return s.agentErr(err)

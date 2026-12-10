@@ -26,6 +26,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secretstore"
@@ -55,6 +56,7 @@ type Deps struct {
 	Network     *network.Service
 	PacketCore  *packetcore.Service
 	TLS         *tlsutil.Store
+	Logs        *logs.Service // central logging and log shipping
 	Log         *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
@@ -171,6 +173,9 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/packetcore") {
 				return "Core" + name
 			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
+				return "Log" + name
+			}
 			return name
 		})
 		s.api = humachi.New(ar, cfg)
@@ -188,6 +193,7 @@ func (s *Server) handler() http.Handler {
 		s.registerNetwork()
 		s.registerPacketCore()
 		s.registerHost()
+		s.registerLogs()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

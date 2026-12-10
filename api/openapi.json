@@ -256,6 +256,30 @@
         ],
         "type": "object"
       },
+      "AcceptHostKeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AcceptHostKeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The SHA256 fingerprint the administrator verified",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "type": "object"
+      },
       "ActionInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2357,6 +2381,476 @@
         },
         "required": [
           "ki"
+        ],
+        "type": "object"
+      },
+      "LogDestination": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogDestination.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "authorized_keys_line": {
+            "description": "Line to add to the remote account's ~/.ssh/authorized_keys",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "format": {
+            "enum": [
+              "jsonl",
+              "syslog"
+            ],
+            "type": "string"
+          },
+          "functions": {
+            "description": "Function IDs to ship; empty ships every function",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gzip": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "host_key": {
+            "description": "The accepted (pinned) server host key",
+            "type": "string"
+          },
+          "host_key_accepted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host_key_fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "interval_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_priority": {
+            "description": "Ship entries with priority \u003c= this (0 emerg … 7 debug)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "public_key": {
+            "description": "EasyIMS's ed25519 public key for this destination",
+            "type": "string"
+          },
+          "public_key_fingerprint": {
+            "type": "string"
+          },
+          "remote_dir": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LogDestinationStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "port",
+          "user",
+          "remote_dir",
+          "functions",
+          "max_priority",
+          "interval_seconds",
+          "format",
+          "gzip",
+          "enabled",
+          "public_key",
+          "public_key_fingerprint",
+          "authorized_keys_line",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "LogDestinationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogDestinationInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "format": {
+            "default": "jsonl",
+            "enum": [
+              "jsonl",
+              "syslog"
+            ],
+            "type": "string"
+          },
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "gzip": {
+            "type": "boolean"
+          },
+          "host": {
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "interval_seconds": {
+            "default": 300,
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 60,
+            "type": "integer"
+          },
+          "max_priority": {
+            "default": 6,
+            "format": "int64",
+            "maximum": 7,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "port": {
+            "default": 22,
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "remote_dir": {
+            "description": "Absolute, or relative to the account's home",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "user": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "host",
+          "user",
+          "remote_dir"
+        ],
+        "type": "object"
+      },
+      "LogDestinationStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "backlog": {
+            "description": "Entries waiting to be shipped at the last run",
+            "format": "int64",
+            "type": "integer"
+          },
+          "backlog_capped": {
+            "description": "The backlog is at least this large",
+            "type": "boolean"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_error_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_file": {
+            "type": "string"
+          },
+          "last_lines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_run_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_success_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "next_run_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "shipped_files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shipped_lines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shipped_through": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "Summary state",
+            "enum": [
+              "disabled",
+              "needs_host_key",
+              "pending",
+              "ok",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "running",
+          "last_lines",
+          "shipped_lines",
+          "shipped_files",
+          "backlog"
+        ],
+        "type": "object"
+      },
+      "LogFunction": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "description": "ims, hss, media, data, host or management",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kernel": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "group",
+          "units"
+        ],
+        "type": "object"
+      },
+      "LogHostKeyInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogHostKeyInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "key": {
+            "description": "authorized_keys format",
+            "type": "string"
+          },
+          "matches": {
+            "type": "boolean"
+          },
+          "pinned": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "fingerprint",
+          "matches"
+        ],
+        "type": "object"
+      },
+      "LogLine": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "facility": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "function": {
+            "type": "string"
+          },
+          "ident": {
+            "type": "string"
+          },
+          "kernel": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "function",
+          "ts",
+          "cursor",
+          "priority",
+          "facility",
+          "message"
+        ],
+        "type": "object"
+      },
+      "LogPage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogPage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LogLine"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "newer_cursor": {
+            "type": "string"
+          },
+          "older_cursor": {
+            "type": "string"
+          },
+          "scanned": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped_units": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "more",
+          "scanned"
+        ],
+        "type": "object"
+      },
+      "LogTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogTestResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "message",
+          "duration_ms"
         ],
         "type": "object"
       },
@@ -7919,6 +8413,799 @@
         "summary": "A job with its steps",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/logs": {
+      "get": {
+        "operationId": "queryLogs",
+        "parameters": [
+          {
+            "description": "Comma-separated function IDs (see /logs/functions); empty means all",
+            "explode": false,
+            "in": "query",
+            "name": "fn",
+            "schema": {
+              "description": "Comma-separated function IDs (see /logs/functions); empty means all",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated unit names",
+            "explode": false,
+            "in": "query",
+            "name": "unit",
+            "schema": {
+              "description": "Comma-separated unit names",
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Highest priority to include (0 emerg … 7 debug)",
+            "explode": false,
+            "in": "query",
+            "name": "prio",
+            "schema": {
+              "default": 7,
+              "description": "Highest priority to include (0 emerg … 7 debug)",
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "RFC 3339 start time",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "RFC 3339 start time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339 end time",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "RFC 3339 end time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Treat q as a regular expression",
+            "explode": false,
+            "in": "query",
+            "name": "re",
+            "schema": {
+              "description": "Treat q as a regular expression",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Quick filter: SIP Call-ID",
+            "explode": false,
+            "in": "query",
+            "name": "callid",
+            "schema": {
+              "description": "Quick filter: SIP Call-ID",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IMSI, MSISDN or IMPU",
+            "explode": false,
+            "in": "query",
+            "name": "sub",
+            "schema": {
+              "description": "Quick filter: IMSI, MSISDN or IMPU",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IP address",
+            "explode": false,
+            "in": "query",
+            "name": "ip",
+            "schema": {
+              "description": "Quick filter: IP address",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return entries older than this cursor (scroll back)",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Return entries older than this cursor (scroll back)",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return entries newer than this cursor (catch up)",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Return entries newer than this cursor (catch up)",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 500,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The central log: entries of every function, filtered, newest page by default (secrets redacted). Follow live over the WebSocket topic logs:?\u003cfilter\u003e.",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/destinations": {
+      "get": {
+        "operationId": "listLogDestinations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LogDestination"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Log shipping destinations with their status",
+        "tags": [
+          "logs"
+        ]
+      },
+      "post": {
+        "operationId": "createLogDestination",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogDestinationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogDestination"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a log shipping destination (EasyIMS generates its SSH key pair)",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/destinations/{id}": {
+      "delete": {
+        "operationId": "deleteLogDestination",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a log shipping destination and its key pair",
+        "tags": [
+          "logs"
+        ]
+      },
+      "get": {
+        "operationId": "getLogDestination",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogDestination"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A log shipping destination",
+        "tags": [
+          "logs"
+        ]
+      },
+      "put": {
+        "operationId": "updateLogDestination",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogDestinationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogDestination"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change a log shipping destination (a new host or port clears the accepted host key)",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/destinations/{id}/host-key/accept": {
+      "post": {
+        "operationId": "acceptLogDestinationHostKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptHostKeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogDestination"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pin the destination's host key; the server must still present the key with this fingerprint",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/destinations/{id}/host-key/fetch": {
+      "post": {
+        "operationId": "fetchLogDestinationHostKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogHostKeyInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Connect to the destination and show its SSH host key (nothing is stored)",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/destinations/{id}/rotate-key": {
+      "post": {
+        "operationId": "rotateLogDestinationKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogDestination"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace the destination's SSH key pair (add the new public key to the remote before the next run)",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/destinations/{id}/ship": {
+      "post": {
+        "operationId": "shipLogDestination",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ship now instead of waiting for the interval (runs in the background)",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/destinations/{id}/test": {
+      "post": {
+        "operationId": "testLogDestination",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogTestResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Connect with the pinned host key and the destination's key, and write a test file",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/export": {
+      "get": {
+        "operationId": "exportLogs",
+        "parameters": [
+          {
+            "description": "Comma-separated function IDs (see /logs/functions); empty means all",
+            "explode": false,
+            "in": "query",
+            "name": "fn",
+            "schema": {
+              "description": "Comma-separated function IDs (see /logs/functions); empty means all",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated unit names",
+            "explode": false,
+            "in": "query",
+            "name": "unit",
+            "schema": {
+              "description": "Comma-separated unit names",
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Highest priority to include (0 emerg … 7 debug)",
+            "explode": false,
+            "in": "query",
+            "name": "prio",
+            "schema": {
+              "default": 7,
+              "description": "Highest priority to include (0 emerg … 7 debug)",
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "RFC 3339 start time",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "RFC 3339 start time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339 end time",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "RFC 3339 end time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Treat q as a regular expression",
+            "explode": false,
+            "in": "query",
+            "name": "re",
+            "schema": {
+              "description": "Treat q as a regular expression",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Quick filter: SIP Call-ID",
+            "explode": false,
+            "in": "query",
+            "name": "callid",
+            "schema": {
+              "description": "Quick filter: SIP Call-ID",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IMSI, MSISDN or IMPU",
+            "explode": false,
+            "in": "query",
+            "name": "sub",
+            "schema": {
+              "description": "Quick filter: IMSI, MSISDN or IMPU",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IP address",
+            "explode": false,
+            "in": "query",
+            "name": "ip",
+            "schema": {
+              "description": "Quick filter: IP address",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "jsonl",
+              "enum": [
+                "jsonl",
+                "syslog"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most entries; without since, the newest ones",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100000,
+              "description": "Most entries; without since, the newest ones",
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download the entries matching a filter as JSON lines or syslog-style text",
+        "tags": [
+          "logs"
+        ]
+      }
+    },
+    "/logs/functions": {
+      "get": {
+        "operationId": "listLogFunctions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LogFunction"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Log sources grouped by function",
+        "tags": [
+          "logs"
         ]
       }
     },

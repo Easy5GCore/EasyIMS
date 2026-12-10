@@ -39,6 +39,7 @@ var (
 	ErrNoChanges        = errors.New("the draft has no changes")
 	ErrConflict         = errors.New("the live file changed since the draft was started")
 	ErrValidation       = errors.New("validation failed")
+	ErrReservedSecret   = errors.New("reserved secret")
 )
 
 // Agent is the subset of the agent client the engine uses.
@@ -397,6 +398,9 @@ func (e *Engine) PutDraftFile(ctx context.Context, name, path, content string, u
 	}
 	if ok, _ := e.managed(ctx, c, path); !ok {
 		return ErrUnknownFile
+	}
+	if err := checkPlaceholders(content); err != nil {
+		return err
 	}
 	if len(content) > 4<<20 {
 		return errors.New("file too large")
