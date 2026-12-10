@@ -998,6 +998,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trace/captures/{id}/pcap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a packet capture as pcap (frames were masked by the agent before they were stored) */
+        get: operations["getTraceCapturePcap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/dialogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Traced calls, registrations and other dialogs, newest first */
+        get: operations["listTraceDialogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/dialogs/{id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where and why a call or registration failed, the path it took and the logs of the units involved */
+        get: operations["getTraceAnalysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/dialogs/{id}/flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A dialog's ladder: participants labelled with IMS functions and messages, with related Diameter interleaved */
+        get: operations["getTraceFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/dialogs/{id}/pcap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a dialog (with related Diameter) as pcap, built from the stored masked messages */
+        get: operations["getTraceDialogPcap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete every stored trace message */
+        delete: operations["clearTrace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One message: raw text and decoded fields (keys and authentication vectors are masked) */
+        get: operations["getTraceMessage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trace retention */
+        get: operations["getTraceSettings"];
+        /** Set trace retention (message count and age) */
+        put: operations["putTraceSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start tracing: switch Kamailio siptrace on (at runtime, no restart) and/or start a masked packet capture */
+        post: operations["startTrace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SIP trace: session, siptrace state per CSCF, HEP collector, captures and storage */
+        get: operations["getTraceStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trace/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop tracing (collected messages are kept) */
+        post: operations["stopTrace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -1187,6 +1375,37 @@ export interface components {
             key_type: string;
             msisdns: string[];
             problem?: string;
+        };
+        CaptureInfo: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            dropped: number;
+            /** Format: date-time */
+            ends: string;
+            /** Format: date-time */
+            finished?: string;
+            /** Format: int64 */
+            frames: number;
+            hosts?: string[];
+            id: string;
+            interfaces: string[];
+            /** Format: int64 */
+            masked: number;
+            /** Format: int64 */
+            max_bytes: number;
+            ports: components["schemas"]["CapturePorts"][];
+            reason?: string;
+            /** Format: date-time */
+            started: string;
+            state: string;
+        };
+        CapturePorts: {
+            /** Format: int64 */
+            from: number;
+            kind: string;
+            /** Format: int64 */
+            to: number;
         };
         Change: {
             create?: boolean;
@@ -1714,6 +1933,15 @@ export interface components {
              * @description Initial sequence number; default 1
              */
             sqn?: number;
+        };
+        ListOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ListOutBody.json
+             */
+            readonly $schema?: string;
+            dialogs: components["schemas"]["TraceDialog"][];
         };
         LoginInputBody: {
             /**
@@ -2728,6 +2956,309 @@ export interface components {
              */
             readonly $schema?: string;
             password: string;
+        };
+        TraceAVPRow: {
+            /** Format: int32 */
+            code: number;
+            /** Format: int64 */
+            depth: number;
+            /** @description Authentication material: never shown */
+            masked: boolean;
+            name: string;
+            value: string;
+            /** Format: int32 */
+            vendor: number;
+        };
+        TraceAnalysis: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TraceAnalysis.json
+             */
+            readonly $schema?: string;
+            details: string[];
+            /** @description The function that rejected the request or stopped answering */
+            failed_at?: string;
+            /**
+             * Format: date-time
+             * @description Start of the log window
+             */
+            from: string;
+            headline: string;
+            logs: components["schemas"]["TraceLogLine"][];
+            logs_error?: string;
+            path: components["schemas"]["TraceHop"][];
+            units: string[];
+            /** Format: date-time */
+            until: string;
+            /** @enum {string} */
+            verdict: "ok" | "failed" | "incomplete" | "in_progress";
+        };
+        TraceCollectorStatus: {
+            address: string;
+            /**
+             * Format: int64
+             * @description Lost because the database could not keep up
+             */
+            dropped: number;
+            /**
+             * Format: int64
+             * @description Copies of a message already stored (reported by both ends or by the capture)
+             */
+            duplicates: number;
+            error?: string;
+            /**
+             * Format: int64
+             * @description Received while no session was active, or outside its scope
+             */
+            ignored: number;
+            /**
+             * Format: int64
+             * @description Packets that were not HEP or not SIP
+             */
+            invalid: number;
+            listening: boolean;
+            /**
+             * Format: int64
+             * @description HEP packets received
+             */
+            received: number;
+            /** Format: int64 */
+            stored: number;
+        };
+        TraceDialog: {
+            dst: string;
+            /** Format: int64 */
+            duration_ms: number;
+            failed: boolean;
+            final_reason: string;
+            /** Format: int64 */
+            final_status: number;
+            /** Format: date-time */
+            first_ts: string;
+            from: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Call-ID, or the Diameter Session-Id */
+            key: string;
+            /** @enum {string} */
+            kind: "call" | "registration" | "message" | "subscription" | "other" | "diameter";
+            /** Format: date-time */
+            last_ts: string;
+            /** Format: int64 */
+            messages: number;
+            method: string;
+            src: string;
+            state: string;
+            to: string;
+        };
+        TraceField: {
+            name: string;
+            value: string;
+        };
+        TraceFlow: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TraceFlow.json
+             */
+            readonly $schema?: string;
+            dialog: components["schemas"]["TraceDialog"];
+            messages: components["schemas"]["TraceFlowMessage"][];
+            participants: components["schemas"]["TraceParticipant"][];
+            truncated: boolean;
+        };
+        TraceFlowMessage: {
+            dst: string;
+            /** @description A failure response or Diameter error */
+            error: boolean;
+            /**
+             * Format: int64
+             * @description Index in participants
+             */
+            from: number;
+            /** Format: int64 */
+            id: number;
+            is_request: boolean;
+            label: string;
+            method: string;
+            node: string;
+            /** @enum {string} */
+            proto: "sip" | "diameter";
+            /** @description Diameter related by identity, UE address and time */
+            related: boolean;
+            source: string;
+            src: string;
+            /** Format: int64 */
+            status: number;
+            /** Format: int64 */
+            to: number;
+            transport: string;
+            /** Format: date-time */
+            ts: string;
+        };
+        TraceHop: {
+            error: boolean;
+            from: string;
+            /**
+             * Format: int64
+             * @description Message id
+             */
+            id: number;
+            label: string;
+            proto: string;
+            /** Format: int64 */
+            status: number;
+            to: string;
+            /** Format: date-time */
+            ts: string;
+        };
+        TraceInterface: {
+            addresses: string[];
+            loopback: boolean;
+            name: string;
+            /** @description Carries an IMS address from the site */
+            suggested: boolean;
+        };
+        TraceLogLine: {
+            /** @description Mentions the Call-ID, a Diameter Session-Id or the user */
+            match: boolean;
+            message: string;
+            /** Format: int64 */
+            priority: number;
+            /** Format: date-time */
+            ts: string;
+            unit: string;
+        };
+        TraceMessageDetail: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TraceMessageDetail.json
+             */
+            readonly $schema?: string;
+            avps: components["schemas"]["TraceAVPRow"][];
+            /** Format: int64 */
+            dialog_id: number;
+            dst: string;
+            dst_role: string;
+            fields: components["schemas"]["TraceField"][];
+            /** Format: int64 */
+            id: number;
+            /** @description Some authentication material was hidden */
+            masked: boolean;
+            node: string;
+            proto: string;
+            /** @description SIP text, or the Diameter AVPs as text. Keys and vectors are masked */
+            raw: string;
+            source: string;
+            src: string;
+            src_role: string;
+            summary: string;
+            transport: string;
+            /** Format: date-time */
+            ts: string;
+        };
+        TraceParticipant: {
+            addrs: string[];
+            key: string;
+            label: string;
+            /** @description IMS function, empty if unknown */
+            role: string;
+        };
+        TraceRoleStatus: {
+            enabled: boolean;
+            error?: string;
+            label: string;
+            role: string;
+        };
+        TraceSession: {
+            active: boolean;
+            capture_id?: string;
+            /** @description Interfaces captured on (capture source) */
+            interfaces: string[];
+            /** @description CSCFs whose siptrace is switched on */
+            roles: string[];
+            /** @enum {string} */
+            scope: "all" | "user" | "callid" | "ip";
+            /** @description siptrace and/or capture */
+            sources: string[];
+            /** Format: date-time */
+            started: string;
+            started_by: string;
+            /** Format: date-time */
+            stopped?: string;
+            /**
+             * Format: date-time
+             * @description Absent: until stopped
+             */
+            until?: string;
+            /** @description User (number, IMSI, IMPU), Call-ID or IP address for the scope */
+            value: string;
+        };
+        TraceSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TraceSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Messages older than this are deleted
+             */
+            max_age_hours: number;
+            /**
+             * Format: int64
+             * @description Oldest messages are deleted beyond this count
+             */
+            max_messages: number;
+        };
+        TraceStartRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TraceStartRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description 0: until stopped (siptrace only; captures are limited to 60 minutes each and are restarted while the session lasts)
+             */
+            duration_min: number;
+            /** @description Interfaces to capture on */
+            interfaces?: string[];
+            /** @description CSCFs to trace (default: all three) */
+            roles?: string[];
+            /** @enum {string} */
+            scope?: "all" | "user" | "callid" | "ip";
+            /** @description siptrace (Kamailio mirrors every SIP message it handles) and/or capture (packets on the chosen interfaces, also decodes Diameter) */
+            sources: string[];
+            value?: string;
+        };
+        TraceStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TraceStatus.json
+             */
+            readonly $schema?: string;
+            agent_error?: string;
+            /** @description Packet captures held by the agent, newest first */
+            captures: components["schemas"]["CaptureInfo"][];
+            collector: components["schemas"]["TraceCollectorStatus"];
+            /** Format: int64 */
+            dialogs: number;
+            interfaces: components["schemas"]["TraceInterface"][];
+            /** Format: int64 */
+            messages: number;
+            /** Format: date-time */
+            oldest?: string;
+            /** @description SIP and Diameter ports of the site (what a capture records) */
+            ports: components["schemas"]["CapturePorts"][];
+            roles: components["schemas"]["TraceRoleStatus"][];
+            session: components["schemas"]["TraceSession"];
+            settings: components["schemas"]["TraceSettings"];
         };
         UnitActionResponse: {
             /**
@@ -4988,6 +5519,378 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraceCapturePcap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listTraceDialogs: {
+        parameters: {
+            query?: {
+                /** @description Number, IMPU, IMSI, IP address, Call-ID or method (all words must match) */
+                q?: string;
+                method?: string;
+                kind?: "call" | "registration" | "message" | "subscription" | "other" | "diameter";
+                /** @description failed, incomplete, ok or a final status code */
+                status?: string;
+                /** @description RFC 3339: only dialogs active since */
+                since?: string;
+                /** @description Paging: dialogs older than this id */
+                before_id?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraceAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceAnalysis"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraceFlow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceFlow"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraceDialogPcap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    clearTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraceMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceMessageDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putTraceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TraceSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    startTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TraceStartRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stopTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceStatus"];
+                };
             };
             /** @description Error */
             default: {

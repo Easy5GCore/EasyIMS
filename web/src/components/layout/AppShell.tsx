@@ -24,6 +24,7 @@ import {
   RadioTower,
   X,
   UserRound,
+  Waypoints,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
@@ -243,6 +244,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/logs",
       label: "Logs",
       icon: <ScrollText className="size-4" />,
+      perm: "logs.read",
+    },
+    {
+      to: "/trace",
+      label: "SIP trace",
+      icon: <Waypoints className="size-4" />,
       perm: "logs.read",
     },
     {

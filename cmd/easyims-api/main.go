@@ -37,6 +37,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
+	"github.com/paulmataruso/easyims/internal/tracing"
 	"github.com/paulmataruso/easyims/internal/version"
 	"github.com/paulmataruso/easyims/internal/ws"
 )
@@ -181,13 +182,18 @@ func run(cfgPath string) error {
 		return err
 	}
 
+	traceSvc := tracing.New(database, provisioner, agent, hub, log)
 	handler := api.New(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent),
+		Trace:      traceSvc,
 		Config2:    engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	})
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
+
+	// SIP trace: HEP collector on loopback, capture reader, retention.
+	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
 	bg.Add(2)

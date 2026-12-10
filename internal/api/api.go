@@ -30,6 +30,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/subscribers"
+	"github.com/paulmataruso/easyims/internal/tracing"
 	"github.com/paulmataruso/easyims/internal/version"
 	"github.com/paulmataruso/easyims/internal/ws"
 )
@@ -53,6 +54,7 @@ type Deps struct {
 	Subscribers *subscribers.Service
 	Network     *network.Service
 	PacketCore  *packetcore.Service
+	Trace       *tracing.Service
 	Log         *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
@@ -168,6 +170,9 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/packetcore") {
 				return "Core" + name
 			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/tracing") {
+				return "Trace" + name
+			}
 			return name
 		})
 		s.api = humachi.New(ar, cfg)
@@ -184,6 +189,7 @@ func (s *Server) handler() http.Handler {
 		s.registerOpen5GS()
 		s.registerNetwork()
 		s.registerPacketCore()
+		s.registerTrace()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

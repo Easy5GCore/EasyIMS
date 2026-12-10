@@ -16,6 +16,8 @@ import { SetupPage } from "@/routes/setup";
 import { OverviewPage } from "@/routes/overview";
 import { ServicesPage } from "@/routes/services";
 import { LogsPage } from "@/routes/logs";
+import { TracePage } from "@/routes/trace";
+import { TraceDetailPage } from "@/routes/trace-detail";
 import { ConfigIndexPage } from "@/routes/config-index";
 import { JobsPage, JobPage } from "@/routes/jobs";
 import { AuditPage } from "@/routes/audit";
@@ -98,6 +100,14 @@ export function makeRouter(qc: QueryClient) {
         component: LogsPage,
         validateSearch: (s: Record<string, unknown>): { unit?: string } =>
           typeof s.unit === "string" ? { unit: s.unit } : {},
+      }),
+      route("/trace", TracePage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/trace/$id",
+        component: TraceDetailPage,
+        validateSearch: (s: Record<string, unknown>): { view?: string } =>
+          typeof s.view === "string" ? { view: s.view } : {},
       }),
       route("/ims", IMSSetupPage),
       route("/subscribers", SubscribersPage),

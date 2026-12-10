@@ -235,7 +235,7 @@ func topicAllowed(p *auth.Principal, topic string) bool {
 		return p.Can(auth.PermJobsRead)
 	case "config":
 		return p.Can(auth.PermConfigRead)
-	case "logs":
+	case "logs", "trace":
 		return p.Can(auth.PermLogsRead)
 	case "services":
 		return p.Can(auth.PermServicesRead)
