@@ -128,9 +128,9 @@ export function NetworkPage() {
     refetchInterval: 3000,
   });
   const [draft, setDraft] = useState<Model | null>(null);
-  const [tab, setTab] = useState<"interfaces" | "routes" | "dns" | "history">(
-    "interfaces",
-  );
+  const [tab, setTab] = useState<
+    "interfaces" | "routes" | "dns" | "firewall" | "history"
+  >("interfaces");
   const [editing, setEditing] = useState<{
     iface: Iface;
     isNew: boolean;
@@ -277,6 +277,7 @@ export function NetworkPage() {
             { value: "interfaces", label: "Interfaces" },
             { value: "routes", label: "Routes" },
             { value: "dns", label: "DNS" },
+            { value: "firewall", label: "Firewall" },
             { value: "history", label: "History" },
           ]}
         />
@@ -334,6 +335,14 @@ export function NetworkPage() {
           model={model}
           writable={writable}
           onEdit={(i) => setEditing({ iface: clone(i), isNew: false })}
+        />
+      )}
+      {tab === "firewall" && (
+        <FirewallTab
+          model={model}
+          st={st}
+          writable={writable}
+          onChange={(fn) => change((m) => fn(m))}
         />
       )}
       {tab === "history" && <HistoryTab />}
@@ -1530,9 +1539,7 @@ function ReviewDialog({
                 <tbody>
                   {p.files.map((f) => (
                     <tr key={f.name}>
-                      <Td className="mono text-[12.5px]">
-                        /etc/systemd/network/{f.name}
-                      </Td>
+                      <Td className="mono text-[12.5px]">{f.path}</Td>
                       <Td>
                         <Badge
                           tone={
@@ -1716,6 +1723,520 @@ function PendingTx({
         )}
         {keep.error && <ErrorBox error={keep.error} />}
         {revert.error && <ErrorBox error={revert.error} />}
+      </div>
+    </Dialog>
+  );
+}
+
+// ----- Firewall -----
+
+type FW = NonNullable<Model["firewall"]>;
+type FWRule = FW["rules"][number];
+
+const reachTone = {
+  anywhere: "warn",
+  restricted: "ok",
+  blocked: "neutral",
+  local: "neutral",
+} as const;
+const fromLabel: Record<string, string> = {
+  mgmt: "management sources",
+  ue: "UE pools",
+  core: "core peers",
+  any: "anywhere",
+};
+
+function newFirewall(): FW {
+  return {
+    mode: "appliance",
+    mgmt_sources: [],
+    ue_pools: [],
+    core_peers: [],
+    ssh_port: 22,
+    allow_ping: true,
+    log_drops: false,
+    rules: [],
+  };
+}
+
+function FirewallTab({
+  model,
+  st,
+  writable,
+  onChange,
+}: {
+  model: Model;
+  st: State;
+  writable: boolean;
+  onChange: (fn: (m: Model) => void) => void;
+}) {
+  const [ruleEdit, setRuleEdit] = useState<{
+    rule: FWRule;
+    index: number;
+  } | null>(null);
+  const [showRules, setShowRules] = useState(false);
+  const fw = model.firewall;
+  const set = (fn: (f: FW) => void) =>
+    onChange((m) => {
+      if (m.firewall) fn(m.firewall);
+    });
+  const setEmpty = (from: string) => {
+    if (!fw) return true;
+    const l =
+      from === "mgmt"
+        ? fw.mgmt_sources
+        : from === "ue"
+          ? fw.ue_pools
+          : from === "core"
+            ? [...fw.core_peers, ...st.auto_core_peers]
+            : [];
+    return l.length === 0;
+  };
+
+  return (
+    <div className="space-y-4">
+      {st.other_firewalls.length > 0 && (
+        <Callout tone="warn" title="Other firewall tools are active">
+          {st.other_firewalls.join(", ")}. Packets must pass every firewall, so
+          disable them to make EasyIMS's rules the only ones.
+        </Callout>
+      )}
+      {!fw ? (
+        <Card>
+          <CardHeader
+            title="EasyIMS doesn't manage the firewall"
+            description={
+              st.firewall_active
+                ? "An EasyIMS ruleset is loaded, but it isn't part of the saved settings."
+                : "This host has no EasyIMS firewall rules. Every port that a program listens on can be reached from any network this host is on."
+            }
+            actions={
+              writable && (
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    onChange((m) => void (m.firewall = newFirewall()))
+                  }
+                >
+                  Manage the firewall
+                </Button>
+              )
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <CardHeader
+              title="Mode"
+              description={
+                <>
+                  Rules live in their own nftables table (
+                  <span className="mono">inet easyims</span>) and never touch
+                  other software's rules.{" "}
+                  {st.firewall_active ? (
+                    <Badge tone="ok">loaded</Badge>
+                  ) : (
+                    <Badge>not loaded</Badge>
+                  )}
+                </>
+              }
+            />
+            <div className="space-y-3 p-4">
+              <Segmented
+                value={fw.mode}
+                onChange={(v) => set((f) => void (f.mode = v))}
+                options={[
+                  { value: "appliance", label: "Appliance" },
+                  { value: "scoped", label: "Scoped" },
+                  { value: "off", label: "Off" },
+                ]}
+              />
+              <p className="text-[13px] text-fg-muted">
+                {
+                  {
+                    appliance:
+                      "Everything is dropped unless a rule below allows it. Recommended for a dedicated IMS host.",
+                    scoped:
+                      "Only EasyIMS's own ports are restricted to the sources below; other ports are left as they are.",
+                    off: "EasyIMS loads no rules.",
+                  }[fw.mode]
+                }
+              </p>
+              <div className="flex flex-wrap items-end gap-6">
+                <Field label="SSH port" hint="0 blocks SSH">
+                  <Input
+                    type="number"
+                    className="w-28"
+                    value={fw.ssh_port}
+                    onChange={(e) =>
+                      set(
+                        (f) =>
+                          void (f.ssh_port = parseInt(e.target.value, 10) || 0),
+                      )
+                    }
+                  />
+                </Field>
+                <Switch
+                  checked={fw.allow_ping}
+                  onCheckedChange={(v) => set((f) => void (f.allow_ping = v))}
+                  label="Answer ping"
+                />
+                <Switch
+                  checked={fw.log_drops}
+                  onCheckedChange={(v) => set((f) => void (f.log_drops = v))}
+                  label="Log dropped packets"
+                />
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Address sets"
+              description="Who may reach each kind of service. An empty set means anywhere."
+            />
+            <div className="grid gap-4 p-4 md:grid-cols-3">
+              <ListField
+                label="Management sources"
+                hint="Web UI and SSH, e.g. 192.0.2.0/24"
+                value={fw.mgmt_sources}
+                onChange={(v) => set((f) => void (f.mgmt_sources = v))}
+                placeholder="anywhere"
+              />
+              <ListField
+                label="UE pools"
+                hint="Phones' addresses: SIP, IPsec and media, e.g. 10.45.0.0/16"
+                value={fw.ue_pools}
+                onChange={(v) => set((f) => void (f.ue_pools = v))}
+                placeholder="anywhere"
+              />
+              <div>
+                <ListField
+                  label="Core peers"
+                  hint="PCRF, SCP/PCF and other packet-core hosts"
+                  value={fw.core_peers}
+                  onChange={(v) => set((f) => void (f.core_peers = v))}
+                  placeholder="anywhere"
+                />
+                {st.auto_core_peers.length > 0 && (
+                  <p className="mt-1 text-xs text-fg-subtle">
+                    Added from IMS setup:{" "}
+                    <span className="mono">
+                      {st.auto_core_peers.join(", ")}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Service rules"
+              description="Generated from what EasyIMS runs. They change when the services do."
+            />
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Service</Th>
+                  <Th>Protocol</Th>
+                  <Th>Ports</Th>
+                  <Th>Address</Th>
+                  <Th>Allowed from</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {st.service_rules.map((r, i) => (
+                  <tr key={i}>
+                    <Td className="text-[13px]">{r.service}</Td>
+                    <Td className="mono text-[12.5px]">{r.proto}</Td>
+                    <Td className="mono text-[12.5px]">{r.ports || "—"}</Td>
+                    <Td className="mono text-[12.5px]">{r.address || "any"}</Td>
+                    <Td className="text-[13px]">
+                      {fromLabel[r.from] ?? r.from}
+                      {r.from !== "any" && setEmpty(r.from) && (
+                        <span className="ml-1 text-warn">
+                          (empty: anywhere)
+                        </span>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Custom rules"
+              description="Checked after the service rules, in this order."
+              actions={
+                writable && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() =>
+                      setRuleEdit({
+                        rule: { action: "accept", protocol: "tcp", ports: "" },
+                        index: -1,
+                      })
+                    }
+                  >
+                    <Plus className="size-4" /> Add rule
+                  </Button>
+                )
+              }
+            />
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Action</Th>
+                  <Th>Protocol</Th>
+                  <Th>Ports</Th>
+                  <Th>From</Th>
+                  <Th>Interface</Th>
+                  <Th>Description</Th>
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {fw.rules.map((r, i) => (
+                  <tr key={i}>
+                    <Td>
+                      <Badge tone={r.action === "accept" ? "ok" : "err"}>
+                        {r.action}
+                      </Badge>
+                    </Td>
+                    <Td className="mono text-[12.5px]">{r.protocol}</Td>
+                    <Td className="mono text-[12.5px]">{r.ports || "all"}</Td>
+                    <Td className="mono text-[12.5px]">
+                      {(r.sources ?? []).join(", ") || "anywhere"}
+                    </Td>
+                    <Td className="mono text-[12.5px]">
+                      {r.interface || "any"}
+                    </Td>
+                    <Td className="text-[13px] text-fg-muted">
+                      {r.description}
+                    </Td>
+                    <Td className="w-24 text-right whitespace-nowrap">
+                      {writable && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setRuleEdit({ rule: clone(r), index: i })
+                            }
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Delete rule"
+                            onClick={() =>
+                              set((f) => void f.rules.splice(i, 1))
+                            }
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+                {fw.rules.length === 0 && (
+                  <tr>
+                    <Td colSpan={7} className="text-fg-muted">
+                      No custom rules.
+                    </Td>
+                  </tr>
+                )}
+              </tbody>
+            </Table>
+          </Card>
+        </>
+      )}
+
+      <Card>
+        <CardHeader
+          title="Exposure"
+          description="Every port a program listens on, and who can reach it under the settings in force."
+        />
+        <Table>
+          <thead>
+            <tr>
+              <Th>Program</Th>
+              <Th>Listening on</Th>
+              <Th>Service</Th>
+              <Th>Reachable</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {st.exposure.map((e, i) => (
+              <tr key={i}>
+                <Td className="mono text-[12.5px]">{e.process || "?"}</Td>
+                <Td className="mono text-[12.5px]">
+                  {e.proto}{" "}
+                  {e.address.includes(":") ? `[${e.address}]` : e.address}:
+                  {e.port}
+                  {e.port_end ? `-${e.port_end}` : ""}
+                </Td>
+                <Td className="text-[13px]">{e.service || "—"}</Td>
+                <Td className="text-[13px]">
+                  <Badge tone={reachTone[e.reach]}>{e.reach}</Badge>
+                  <span className="ml-2 text-xs text-fg-muted">{e.detail}</span>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+
+      {st.ruleset && (
+        <Card>
+          <CardHeader
+            title="Ruleset in force"
+            actions={
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowRules(!showRules)}
+              >
+                {showRules ? "Hide" : "Show"}
+              </Button>
+            }
+          />
+          {showRules && (
+            <pre className="mono overflow-x-auto border-t border-line p-4 text-[12px] leading-relaxed">
+              {st.ruleset}
+            </pre>
+          )}
+        </Card>
+      )}
+
+      {ruleEdit && (
+        <RuleDialog
+          initial={ruleEdit.rule}
+          model={model}
+          onClose={() => setRuleEdit(null)}
+          onSave={(r) =>
+            set((f) => {
+              if (ruleEdit.index >= 0) f.rules[ruleEdit.index] = r;
+              else f.rules.push(r);
+            })
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+function RuleDialog({
+  initial,
+  model,
+  onClose,
+  onSave,
+}: {
+  initial: FWRule;
+  model: Model;
+  onClose: () => void;
+  onSave: (r: FWRule) => void;
+}) {
+  const [r, setR] = useState<FWRule>(initial);
+  const set = (fn: (x: FWRule) => void) =>
+    setR((cur) => {
+      const n = clone(cur);
+      fn(n);
+      return n;
+    });
+  const portProto = ["tcp", "udp", "tcp+udp", "sctp"].includes(r.protocol);
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={
+        initial.description
+          ? `Edit rule: ${initial.description}`
+          : "Firewall rule"
+      }
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              onSave(r);
+              onClose();
+            }}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Action">
+          <Segmented
+            value={r.action}
+            onChange={(v) => set((x) => void (x.action = v))}
+            options={[
+              { value: "accept", label: "Allow" },
+              { value: "drop", label: "Drop" },
+            ]}
+          />
+        </Field>
+        <Field label="Protocol">
+          <Select
+            value={r.protocol}
+            onChange={(e) =>
+              set((x) => {
+                x.protocol = e.target.value as FWRule["protocol"];
+                if (!["tcp", "udp", "tcp+udp", "sctp"].includes(x.protocol))
+                  x.ports = "";
+              })
+            }
+          >
+            {["tcp", "udp", "tcp+udp", "sctp", "icmp", "any"].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Ports" hint="e.g. 161, 8000-8100, 80,443; empty for all">
+          <Input
+            className="mono"
+            disabled={!portProto}
+            value={r.ports ?? ""}
+            onChange={(e) => set((x) => void (x.ports = e.target.value.trim()))}
+          />
+        </Field>
+        <Field label="Incoming interface">
+          <Select
+            value={r.interface ?? ""}
+            onChange={(e) => set((x) => void (x.interface = e.target.value))}
+          >
+            <option value="">any</option>
+            {model.interfaces.map((f) => (
+              <option key={f.name}>{f.name}</option>
+            ))}
+          </Select>
+        </Field>
+        <ListField
+          label="From"
+          hint="Addresses or CIDRs, or @mgmt, @ue, @core; empty for anywhere"
+          value={r.sources ?? []}
+          onChange={(v) => set((x) => void (x.sources = v))}
+          placeholder="anywhere"
+        />
+        <Field label="Description">
+          <Input
+            value={r.description ?? ""}
+            onChange={(e) => set((x) => void (x.description = e.target.value))}
+          />
+        </Field>
       </div>
     </Dialog>
   );

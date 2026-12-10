@@ -19,7 +19,7 @@ ssh "${ssh_opts[@]}" "$target" 'bash -s' <<'REMOTE'
 set -euo pipefail
 d=$(mktemp -d); tar -C "$d" -xzf /tmp/easyims-bundle.tgz; rm -f /tmp/easyims-bundle.tgz
 sudo install -m 0755 "$d"/easyims-api "$d"/easyims-agent "$d"/easyimsctl /usr/bin/
-sudo install -m 0644 "$d"/easyims-api.service "$d"/easyims-agent.service "$d"/easyims-net-guard.service /etc/systemd/system/
+sudo install -m 0644 "$d"/easyims-api.service "$d"/easyims-agent.service "$d"/easyims-net-guard.service "$d"/easyims-firewall.service /etc/systemd/system/
 getent group easyims >/dev/null || sudo groupadd --system easyims
 getent passwd easyims >/dev/null || sudo useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims
 sudo install -d -m 0750 -o root -g easyims /etc/easyims
@@ -32,7 +32,7 @@ sudo chmod 600 /etc/easyims/credentials/easyims-kek.cred
 sudo mariadb < "$d"/bootstrap.sql
 rm -rf "$d"
 sudo systemctl daemon-reload
-sudo systemctl enable easyims-net-guard.service
+sudo systemctl enable easyims-net-guard.service easyims-firewall.service
 sudo systemctl enable --now easyims-agent.service
 sudo systemctl restart easyims-agent.service
 sudo systemctl enable easyims-api.service

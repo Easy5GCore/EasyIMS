@@ -36,6 +36,7 @@ const (
 	netStateDir   = "/var/lib/easyims/net"
 	netplanDir    = "/etc/netplan"
 	cloudNetCfg   = "/etc/cloud/cloud.cfg.d/99-easyims-disable-network.cfg"
+	fwPath        = "/etc/easyims/firewall.nft"
 	netConfWanted = "# Managed by EasyIMS. Edits here are overwritten: use the web UI.\n[Network]\nManageForeignRoutes=no\nManageForeignRoutingPolicyRules=no\n"
 	keepTx        = 30
 )
@@ -85,6 +86,10 @@ type txSnapshot struct {
 	ConfContent string   `json:"conf_content"`
 	Virtual     []string `json:"virtual"` // virtual links present before
 	Reconfigure []string `json:"reconfigure"`
+	// Firewall: whether the ruleset file existed, its content, and whether this change touches it.
+	FwExisted bool   `json:"fw_existed"`
+	FwContent string `json:"fw_content"`
+	FwTouched bool   `json:"fw_touched"`
 }
 
 func readTx(id string) (*agentapi.NetTx, error) {
@@ -320,6 +325,13 @@ func (s *Server) handleNetState(w http.ResponseWriter, r *http.Request) {
 			st.Pending = t
 		}
 	}
+	if b, err := os.ReadFile(fwPath); err == nil {
+		st.Firewall = string(b)
+	}
+	_, err = run(ctx, "nft", "list", "table", "inet", "easyims")
+	st.FirewallActive = err == nil
+	st.OtherFirewalls = otherFirewalls(ctx)
+	st.Listeners = listeners(ctx)
 	writeJSON(w, st)
 }
 
@@ -385,6 +397,14 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 	if req.TimeoutSec < 30 || req.TimeoutSec > 900 {
 		return nil, badReq{errors.New("the confirmation window must be 30-900 seconds")}
 	}
+	if req.Firewall != nil && *req.Firewall != "" {
+		if len(*req.Firewall) > 256<<10 || strings.ContainsRune(*req.Firewall, 0) {
+			return nil, badReq{errors.New("the firewall ruleset is not acceptable")}
+		}
+		if err := checkRuleset(ctx, *req.Firewall); err != nil {
+			return nil, badReq{err}
+		}
+	}
 	unlock, err := netLock()
 	if err != nil {
 		return nil, err
@@ -416,6 +436,10 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 	if b, err := os.ReadFile(netConf); err == nil {
 		snap.ConfExisted, snap.ConfContent = true, string(b)
 	}
+	if b, err := os.ReadFile(fwPath); err == nil {
+		snap.FwExisted, snap.FwContent = true, string(b)
+	}
+	snap.FwTouched = req.Firewall != nil
 	sb, _ := json.MarshalIndent(snap, "", "  ")
 	if err := atomicWrite(filepath.Join(dir, "snapshot.json"), sb, 0o600); err != nil {
 		return nil, err
@@ -486,7 +510,109 @@ func applyFiles(ctx context.Context, req agentapi.NetApplyRequest, snap txSnapsh
 		restart = true
 	}
 	syscall.Sync()
-	return reloadNetworkd(ctx, restart, req.Reconfigure)
+	if err := reloadNetworkd(ctx, restart, req.Reconfigure); err != nil {
+		return err
+	}
+	if req.Firewall != nil {
+		return loadFirewall(ctx, *req.Firewall)
+	}
+	return nil
+}
+
+// checkRuleset validates a ruleset with nft -c.
+func checkRuleset(ctx context.Context, rules string) error {
+	f, err := os.CreateTemp(netStateDir, "check-*.nft")
+	if err != nil {
+		if err := os.MkdirAll(netStateDir, 0o700); err != nil {
+			return err
+		}
+		if f, err = os.CreateTemp(netStateDir, "check-*.nft"); err != nil {
+			return err
+		}
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.WriteString(rules); err != nil {
+		f.Close()
+		return err
+	}
+	f.Close()
+	if out, err := run(ctx, "nft", "-c", "-f", f.Name()); err != nil {
+		return fmt.Errorf("nftables rejected the ruleset: %s", strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// loadFirewall writes and loads the ruleset; "" removes EasyIMS's table.
+func loadFirewall(ctx context.Context, rules string) error {
+	if rules == "" {
+		_, _ = run(ctx, "nft", "delete", "table", "inet", "easyims")
+		if err := os.Remove(fwPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if err := atomicWrite(fwPath, []byte(rules), 0o640); err != nil {
+		return err
+	}
+	_, err := run(ctx, "nft", "-f", fwPath)
+	return err
+}
+
+func otherFirewalls(ctx context.Context) []string {
+	out := []string{}
+	if o, err := run(ctx, "ufw", "status"); err == nil && strings.Contains(o, "Status: active") {
+		out = append(out, "ufw")
+	}
+	if _, err := run(ctx, "systemctl", "is-active", "--quiet", "firewalld.service"); err == nil {
+		out = append(out, "firewalld")
+	}
+	if _, err := run(ctx, "systemctl", "is-enabled", "--quiet", "nftables.service"); err == nil {
+		out = append(out, "nftables.service (it flushes every table when it starts)")
+	}
+	return out
+}
+
+// listeners parses `ss -H -tulnp`.
+func listeners(ctx context.Context) []agentapi.NetListener {
+	out := []agentapi.NetListener{}
+	raw, err := run(ctx, "ss", "-H", "-tulnp")
+	if err != nil {
+		return out
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(raw, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 5 {
+			continue
+		}
+		local := f[4]
+		i := strings.LastIndex(local, ":")
+		if i < 0 {
+			continue
+		}
+		port := 0
+		fmt.Sscan(local[i+1:], &port)
+		addr := strings.Trim(local[:i], "[]")
+		if addr == "*" {
+			addr = "::"
+		}
+		proc := ""
+		if len(f) >= 7 {
+			if j := strings.Index(f[6], "((\""); j >= 0 {
+				rest := f[6][j+3:]
+				if k := strings.Index(rest, "\""); k >= 0 {
+					proc = rest[:k]
+				}
+			}
+		}
+		key := f[0] + local
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, agentapi.NetListener{Proto: f[0], Address: addr, Port: port, Process: proc})
+	}
+	return out
 }
 
 func reloadNetworkd(ctx context.Context, restart bool, links []string) error {
@@ -693,6 +819,15 @@ func rollbackLocked(ctx context.Context, id, reason string) error {
 	}
 	restart := !snap.ConfExisted || snap.ConfContent != netConfWanted
 	rerr := reloadNetworkd(ctx, restart, links)
+	if snap.FwTouched {
+		fw := ""
+		if snap.FwExisted {
+			fw = snap.FwContent
+		}
+		if err := loadFirewall(ctx, fw); err != nil && rerr == nil {
+			rerr = err
+		}
+	}
 	_, _ = run(ctx, "systemctl", "stop", timerUnit(id)+".timer")
 	_ = os.Remove(pendingPath())
 	t.Status, t.Reason, t.Finished, t.Links = "rolled_back", reason, time.Now(), nil
@@ -737,6 +872,15 @@ func restoreFiles(id string) (txSnapshot, error) {
 		}
 	} else if err := os.Remove(netConf); err != nil && !os.IsNotExist(err) {
 		return snap, err
+	}
+	if snap.FwTouched {
+		if snap.FwExisted {
+			if err := atomicWrite(fwPath, []byte(snap.FwContent), 0o640); err != nil {
+				return snap, err
+			}
+		} else if err := os.Remove(fwPath); err != nil && !os.IsNotExist(err) {
+			return snap, err
+		}
 	}
 	syscall.Sync()
 	return snap, nil

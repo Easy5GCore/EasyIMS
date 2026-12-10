@@ -31,6 +31,7 @@ var BondModes = []string{"balance-rr", "active-backup", "balance-xor", "broadcas
 type Model struct {
 	Interfaces []Interface `json:"interfaces"`
 	Routes     []Route     `json:"routes"`
+	Firewall   *Firewall   `json:"firewall,omitempty" required:"false" doc:"Absent means EasyIMS doesn't manage the firewall"`
 }
 
 // Interface is one managed link.
@@ -157,6 +158,9 @@ func (m *Model) Normalize() {
 		if p, err := netip.ParsePrefix(r.Destination); err == nil && p == p.Masked() {
 			r.Destination = p.String()
 		}
+	}
+	if m.Firewall != nil {
+		m.Firewall.normalize()
 	}
 	if m.Interfaces == nil {
 		m.Interfaces = []Interface{}
@@ -409,6 +413,9 @@ func (m Model) Validate() []string {
 			bad("%s: another route to %s has the same table and metric", where, dst)
 		}
 		routes[k] = true
+	}
+	if m.Firewall != nil {
+		p = append(p, m.Firewall.validate(m)...)
 	}
 	return p
 }

@@ -2068,6 +2068,24 @@
           "address": {
             "type": "string"
           },
+          "from": {
+            "enum": [
+              "mgmt",
+              "ue",
+              "core",
+              "any",
+              "local",
+              ""
+            ],
+            "type": "string"
+          },
+          "ports": {
+            "type": "string"
+          },
+          "proto": {
+            "description": "tcp, udp, tcp+udp, sctp or esp",
+            "type": "string"
+          },
           "used_by": {
             "type": "string"
           }
@@ -2128,6 +2146,56 @@
         ],
         "type": "object"
       },
+      "NetworkExposure": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "port_end": {
+            "description": "Last port when consecutive ports are grouped",
+            "format": "int64",
+            "type": "integer"
+          },
+          "process": {
+            "type": "string"
+          },
+          "proto": {
+            "type": "string"
+          },
+          "reach": {
+            "description": "Who can reach it from outside this host",
+            "enum": [
+              "local",
+              "anywhere",
+              "restricted",
+              "blocked"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "description": "The EasyIMS service using it, if any",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "reach",
+          "detail",
+          "proto",
+          "address",
+          "port",
+          "process"
+        ],
+        "type": "object"
+      },
       "NetworkFileChange": {
         "additionalProperties": false,
         "properties": {
@@ -2138,6 +2206,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "path": {
             "type": "string"
           },
           "status": {
@@ -2152,9 +2223,75 @@
         },
         "required": [
           "name",
+          "path",
           "status",
           "before",
           "after"
+        ],
+        "type": "object"
+      },
+      "NetworkFirewall": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_ping": {
+            "type": "boolean"
+          },
+          "core_peers": {
+            "description": "Packet-core hosts (PCRF, SCP/PCF, DNS clients); the Rx/N5 peers are added automatically",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "log_drops": {
+            "description": "Log dropped packets (rate-limited)",
+            "type": "boolean"
+          },
+          "mgmt_sources": {
+            "description": "Who may reach the web UI and SSH (CIDRs); empty means anywhere",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "appliance: drop everything not allowed; scoped: only guard EasyIMS's own ports; off: no EasyIMS rules",
+            "enum": [
+              "off",
+              "appliance",
+              "scoped"
+            ],
+            "type": "string"
+          },
+          "rules": {
+            "description": "Custom rules, evaluated after the generated ones",
+            "items": {
+              "$ref": "#/components/schemas/NetworkRule"
+            },
+            "type": "array"
+          },
+          "ssh_port": {
+            "description": "0 blocks SSH",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ue_pools": {
+            "description": "UE address pools that may reach the P-CSCF and media; empty means anywhere",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "mgmt_sources",
+          "ue_pools",
+          "core_peers",
+          "ssh_port",
+          "allow_ping",
+          "log_drops",
+          "rules"
         ],
         "type": "object"
       },
@@ -2268,6 +2405,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "firewall": {
+            "$ref": "#/components/schemas/NetworkFirewall",
+            "description": "Absent means EasyIMS doesn't manage the firewall"
           },
           "interfaces": {
             "items": {
@@ -2398,6 +2539,79 @@
         ],
         "type": "object"
       },
+      "NetworkRule": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "accept",
+              "drop"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "interface": {
+            "description": "Incoming interface; empty means any",
+            "type": "string"
+          },
+          "ports": {
+            "description": "e.g. 5060, 5060-5070, 80,443",
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "tcp",
+              "udp",
+              "tcp+udp",
+              "sctp",
+              "icmp",
+              "any"
+            ],
+            "type": "string"
+          },
+          "sources": {
+            "description": "CIDRs or set names (@mgmt, @ue, @core); empty means anywhere",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "protocol"
+        ],
+        "type": "object"
+      },
+      "NetworkServiceRule": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "ports": {
+            "type": "string"
+          },
+          "proto": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "proto",
+          "ports",
+          "from"
+        ],
+        "type": "object"
+      },
       "NetworkState": {
         "additionalProperties": false,
         "properties": {
@@ -2410,11 +2624,29 @@
             "readOnly": true,
             "type": "string"
           },
+          "auto_core_peers": {
+            "description": "Core peers added from the IMS site",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "bindings": {
             "items": {
               "$ref": "#/components/schemas/NetworkBinding"
             },
             "type": "array"
+          },
+          "exposure": {
+            "description": "Every listening socket and who can reach it",
+            "items": {
+              "$ref": "#/components/schemas/NetworkExposure"
+            },
+            "type": "array"
+          },
+          "firewall_active": {
+            "description": "EasyIMS's nftables table is loaded",
+            "type": "boolean"
           },
           "links": {
             "items": {
@@ -2431,6 +2663,13 @@
             },
             "type": "array"
           },
+          "other_firewalls": {
+            "description": "Other firewall tools that are active",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "owned": {
             "description": "EasyIMS has taken over the network configuration",
             "type": "boolean"
@@ -2441,6 +2680,17 @@
           "routes": {
             "items": {
               "$ref": "#/components/schemas/NetRoute"
+            },
+            "type": "array"
+          },
+          "ruleset": {
+            "description": "The nftables ruleset in force",
+            "type": "string"
+          },
+          "service_rules": {
+            "description": "Rules generated from the services",
+            "items": {
+              "$ref": "#/components/schemas/NetworkServiceRule"
             },
             "type": "array"
           },
@@ -2469,7 +2719,13 @@
           "links",
           "routes",
           "bindings",
-          "netplan_files"
+          "netplan_files",
+          "firewall_active",
+          "service_rules",
+          "auto_core_peers",
+          "exposure",
+          "ruleset",
+          "other_firewalls"
         ],
         "type": "object"
       },

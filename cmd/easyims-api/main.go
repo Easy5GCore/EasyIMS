@@ -110,10 +110,10 @@ func run(cfgPath string) error {
 	engine := configengine.New(database, agent, store, runner, auditLog, hub, log, configengine.DefaultComponents())
 	provisioner := ims.NewProvisioner(database, agent, store, runner, auditLog, engine, log)
 	subs := subscribers.New(store, log)
-	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) []network.Binding {
-		out := []network.Binding{}
-		if host, _, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
-			out = append(out, network.Binding{Address: host, UsedBy: "The EasyIMS web UI"})
+	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
+		out := network.Services{}
+		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyIMS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
 		}
 		st, err := provisioner.Load(ctx)
 		if err != nil || !st.Deployed {
@@ -121,17 +121,48 @@ func run(cfgPath string) error {
 		}
 		site := st.Site
 		site.Normalize()
-		for _, b := range []network.Binding{
-			{Address: site.PCSCF.IP, UsedBy: "The P-CSCF"}, {Address: site.ICSCF.IP, UsedBy: "The I-CSCF"},
-			{Address: site.SCSCF.IP, UsedBy: "The S-CSCF"}, {Address: site.HSS.IP, UsedBy: "The HSS"},
-			{Address: site.Media.IP, UsedBy: "rtpengine (media)"},
-		} {
+		ports := func(base, n int) string {
+			if n <= 1 {
+				return fmt.Sprint(base)
+			}
+			return fmt.Sprintf("%d-%d", base, base+n-1)
+		}
+		pc := site.PCSCF
+		add := func(b network.Binding) {
 			if b.Address != "" {
-				out = append(out, b)
+				out.Bindings = append(out.Bindings, b)
 			}
 		}
-		for _, ip := range site.DNS.ServeIPs {
-			out = append(out, network.Binding{Address: ip, UsedBy: "The DNS server"})
+		add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF", Proto: "tcp+udp", Ports: fmt.Sprint(pc.Port), From: network.FromUE})
+		if pc.IPsec {
+			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (IPsec ports)", Proto: "tcp+udp",
+				Ports: ports(pc.IPsecClientPort, pc.IPsecMaxConn) + "," + ports(pc.IPsecServerPort, pc.IPsecMaxConn), From: network.FromUE})
+			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (IPsec ESP)", Proto: "esp", From: network.FromUE})
+		}
+		if site.Rx.Enabled {
+			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (Rx Diameter)", Proto: "tcp+sctp", Ports: fmt.Sprint(pc.DiameterPort), From: network.FromCore})
+			if site.Rx.PeerIP != "" {
+				out.CorePeers = append(out.CorePeers, site.Rx.PeerIP)
+			}
+		}
+		if site.N5.Enabled {
+			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (N5 notifications)", Proto: "tcp", Ports: fmt.Sprint(site.N5.BindPort), From: network.FromCore})
+			if site.N5.SCPIP != "" {
+				out.CorePeers = append(out.CorePeers, site.N5.SCPIP)
+			}
+		}
+		add(network.Binding{Address: site.Media.IP, UsedBy: "rtpengine (media)", Proto: "udp", Ports: fmt.Sprintf("%d-%d", site.Media.PortMin, site.Media.PortMax), From: network.FromUE})
+		for _, b := range []network.Binding{
+			{Address: site.ICSCF.IP, UsedBy: "The I-CSCF", Proto: "tcp+udp", Ports: fmt.Sprint(site.ICSCF.Port), From: network.FromLocal},
+			{Address: site.SCSCF.IP, UsedBy: "The S-CSCF", Proto: "tcp+udp", Ports: fmt.Sprint(site.SCSCF.Port), From: network.FromLocal},
+			{Address: site.HSS.IP, UsedBy: "The HSS", Proto: "tcp+sctp", Ports: fmt.Sprint(site.HSS.DiameterPort), From: network.FromLocal},
+		} {
+			add(b)
+		}
+		if site.DNS.Mode == "bind" {
+			for _, ip := range site.DNS.ServeIPs {
+				add(network.Binding{Address: ip, UsedBy: "The DNS server", Proto: "tcp+udp", Ports: "53", From: network.FromAny})
+			}
 		}
 		return out
 	})

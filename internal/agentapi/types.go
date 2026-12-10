@@ -296,6 +296,19 @@ type NetState struct {
 	// ManagedFiles are the 05-easyims-* files present now.
 	ManagedFiles []NetFile `json:"managed_files"`
 	Pending      *NetTx    `json:"pending,omitempty"`
+	// Firewall is the EasyIMS ruleset file's content ("" if none).
+	Firewall       string        `json:"firewall"`
+	FirewallActive bool          `json:"firewall_active"`
+	OtherFirewalls []string      `json:"other_firewalls"`
+	Listeners      []NetListener `json:"listeners"`
+}
+
+// NetListener is a listening socket.
+type NetListener struct {
+	Proto   string `json:"proto"`
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+	Process string `json:"process"`
 }
 
 // NetFile is one networkd file, by base name.
@@ -313,6 +326,8 @@ type NetApplyRequest struct {
 	TimeoutSec  int       `json:"timeout_sec"` // rollback deadline
 	Meta        string    `json:"meta"`        // opaque, kept with the transaction (the model)
 	Summary     string    `json:"summary"`
+	// Firewall is the new nftables ruleset: nil leaves it alone, "" removes it.
+	Firewall *string `json:"firewall,omitempty"`
 }
 
 // NetTx is a network transaction.

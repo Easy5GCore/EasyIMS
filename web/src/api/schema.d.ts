@@ -1660,6 +1660,11 @@ export interface components {
         };
         NetworkBinding: {
             address: string;
+            /** @enum {string} */
+            from?: "mgmt" | "ue" | "core" | "any" | "local" | "";
+            ports?: string;
+            /** @description tcp, udp, tcp+udp, sctp or esp */
+            proto?: string;
             used_by: string;
         };
         NetworkBondOpts: {
@@ -1675,12 +1680,56 @@ export interface components {
         NetworkBridgeOpts: {
             stp: boolean;
         };
+        NetworkExposure: {
+            address: string;
+            detail: string;
+            /** Format: int64 */
+            port: number;
+            /**
+             * Format: int64
+             * @description Last port when consecutive ports are grouped
+             */
+            port_end?: number;
+            process: string;
+            proto: string;
+            /**
+             * @description Who can reach it from outside this host
+             * @enum {string}
+             */
+            reach: "local" | "anywhere" | "restricted" | "blocked";
+            /** @description The EasyIMS service using it, if any */
+            service: string;
+        };
         NetworkFileChange: {
             after: string;
             before: string;
             name: string;
+            path: string;
             /** @enum {string} */
             status: "added" | "changed" | "removed" | "unchanged";
+        };
+        NetworkFirewall: {
+            allow_ping: boolean;
+            /** @description Packet-core hosts (PCRF, SCP/PCF, DNS clients); the Rx/N5 peers are added automatically */
+            core_peers: string[];
+            /** @description Log dropped packets (rate-limited) */
+            log_drops: boolean;
+            /** @description Who may reach the web UI and SSH (CIDRs); empty means anywhere */
+            mgmt_sources: string[];
+            /**
+             * @description appliance: drop everything not allowed; scoped: only guard EasyIMS's own ports; off: no EasyIMS rules
+             * @enum {string}
+             */
+            mode: "off" | "appliance" | "scoped";
+            /** @description Custom rules, evaluated after the generated ones */
+            rules: components["schemas"]["NetworkRule"][];
+            /**
+             * Format: int64
+             * @description 0 blocks SSH
+             */
+            ssh_port: number;
+            /** @description UE address pools that may reach the P-CSCF and media; empty means anywhere */
+            ue_pools: string[];
         };
         NetworkInterface: {
             /** @description Accept IPv6 router advertisements (SLAAC) */
@@ -1721,6 +1770,8 @@ export interface components {
              * @example /api/v1/schemas/NetworkModel.json
              */
             readonly $schema?: string;
+            /** @description Absent means EasyIMS doesn't manage the firewall */
+            firewall?: components["schemas"]["NetworkFirewall"];
             interfaces: components["schemas"]["NetworkInterface"][];
             routes: components["schemas"]["NetworkRoute"][];
         };
@@ -1760,6 +1811,26 @@ export interface components {
              */
             table?: number;
         };
+        NetworkRule: {
+            /** @enum {string} */
+            action: "accept" | "drop";
+            description?: string;
+            /** @description Incoming interface; empty means any */
+            interface?: string;
+            /** @description e.g. 5060, 5060-5070, 80,443 */
+            ports?: string;
+            /** @enum {string} */
+            protocol: "tcp" | "udp" | "tcp+udp" | "sctp" | "icmp" | "any";
+            /** @description CIDRs or set names (@mgmt, @ue, @core); empty means anywhere */
+            sources?: string[];
+        };
+        NetworkServiceRule: {
+            address?: string;
+            from: string;
+            ports: string;
+            proto: string;
+            service: string;
+        };
         NetworkState: {
             /**
              * Format: uri
@@ -1767,14 +1838,26 @@ export interface components {
              * @example /api/v1/schemas/NetworkState.json
              */
             readonly $schema?: string;
+            /** @description Core peers added from the IMS site */
+            auto_core_peers: string[];
             bindings: components["schemas"]["NetworkBinding"][];
+            /** @description Every listening socket and who can reach it */
+            exposure: components["schemas"]["NetworkExposure"][];
+            /** @description EasyIMS's nftables table is loaded */
+            firewall_active: boolean;
             links: components["schemas"]["NetLink"][];
             model: components["schemas"]["NetworkModel"];
             netplan_files: string[];
+            /** @description Other firewall tools that are active */
+            other_firewalls: string[];
             /** @description EasyIMS has taken over the network configuration */
             owned: boolean;
             pending?: components["schemas"]["NetworkTx"];
             routes: components["schemas"]["NetRoute"][];
+            /** @description The nftables ruleset in force */
+            ruleset: string;
+            /** @description Rules generated from the services */
+            service_rules: components["schemas"]["NetworkServiceRule"][];
             /**
              * @description Where the model came from
              * @enum {string}

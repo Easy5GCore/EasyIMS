@@ -25,10 +25,11 @@ type Agent interface {
 	NetTransactions(ctx context.Context) ([]agentapi.NetTx, error)
 }
 
-// Binding is an address a service listens on.
-type Binding struct {
-	Address string `json:"address"`
-	UsedBy  string `json:"used_by"`
+// Services describes what EasyIMS runs, for address checks and firewall rules.
+type Services struct {
+	Bindings []Binding
+	// CorePeers are packet-core addresses known from the IMS site (Rx/N5 peers).
+	CorePeers []string
 }
 
 // Service manages the host network.
@@ -36,13 +37,18 @@ type Service struct {
 	db       *sql.DB
 	agent    Agent
 	audit    *audit.Logger
-	bindings func(ctx context.Context) []Binding
+	services func(ctx context.Context) Services
 }
 
-// NewService returns the network service. bindings reports the addresses
-// EasyIMS services listen on, so a change can't silently remove one.
-func NewService(db *sql.DB, agent Agent, al *audit.Logger, bindings func(ctx context.Context) []Binding) *Service {
-	return &Service{db: db, agent: agent, audit: al, bindings: bindings}
+// NewService returns the network service. services reports what EasyIMS
+// listens on, so a change can't silently remove an address, and so the
+// firewall can be generated.
+func NewService(db *sql.DB, agent Agent, al *audit.Logger, services func(ctx context.Context) Services) *Service {
+	return &Service{db: db, agent: agent, audit: al, services: services}
+}
+
+func (s *Service) auto(svc Services) map[string][]string {
+	return map[string][]string{"core": svc.CorePeers}
 }
 
 // State is everything the network pages show.
@@ -56,6 +62,13 @@ type State struct {
 	Pending  *Tx                 `json:"pending,omitempty" required:"false"`
 	Bindings []Binding           `json:"bindings"`
 	Netplan  []string            `json:"netplan_files"`
+	// Firewall state.
+	FirewallActive bool          `json:"firewall_active" doc:"EasyIMS's nftables table is loaded"`
+	ServiceRules   []ServiceRule `json:"service_rules" doc:"Rules generated from the services"`
+	AutoCorePeers  []string      `json:"auto_core_peers" doc:"Core peers added from the IMS site"`
+	Exposure       []Exposure    `json:"exposure" doc:"Every listening socket and who can reach it"`
+	Ruleset        string        `json:"ruleset" doc:"The nftables ruleset in force"`
+	OtherFirewalls []string      `json:"other_firewalls" doc:"Other firewall tools that are active"`
 }
 
 // Tx is a network transaction as the UI sees it.
@@ -166,17 +179,37 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
+	svc := s.services(ctx)
 	out := &State{Model: m, Source: src, Owned: st.Owned, Warnings: warn, Links: st.Links, Routes: st.Routes,
-		Pending: toTx(st.Pending), Bindings: s.bindings(ctx), Netplan: st.NetplanFiles}
+		Pending: toTx(st.Pending), Bindings: svc.Bindings, Netplan: st.NetplanFiles,
+		FirewallActive: st.FirewallActive, AutoCorePeers: svc.CorePeers, Ruleset: st.Firewall, OtherFirewalls: st.OtherFirewalls,
+		ServiceRules: []ServiceRule{}}
 	if out.Netplan == nil {
 		out.Netplan = []string{}
 	}
+	if out.AutoCorePeers == nil {
+		out.AutoCorePeers = []string{}
+	}
+	if out.OtherFirewalls == nil {
+		out.OtherFirewalls = []string{}
+	}
+	fw := m.Firewall
+	if fw == nil {
+		fw = DefaultFirewall()
+	}
+	out.ServiceRules = append(out.ServiceRules, ServiceRules(fw, svc.Bindings)...)
+	var ls []Listener
+	for _, l := range st.Listeners {
+		ls = append(ls, Listener{Proto: l.Proto, Address: l.Address, Port: l.Port, Process: l.Process})
+	}
+	out.Exposure = Audit(m, svc.Bindings, s.auto(svc), ls)
 	return out, nil
 }
 
 // FileChange is one file in a preview.
 type FileChange struct {
 	Name   string `json:"name"`
+	Path   string `json:"path"`
 	Status string `json:"status" enum:"added,changed,removed,unchanged"`
 	Before string `json:"before"`
 	After  string `json:"after"`
@@ -248,11 +281,52 @@ func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, a
 			p.Changed = true
 		}
 	}
+	for i := range p.Files {
+		p.Files[i].Path = NetworkDir + "/" + p.Files[i].Name
+	}
+	if fc := s.firewallChange(ctx, st, m); fc != nil {
+		p.Files = append(p.Files, *fc)
+		if fc.Status != "unchanged" {
+			p.Changed = true
+		}
+	}
 	p.Plan = MakePlan(old, m)
 	if p.Takeover {
 		p.Changed = true
 	}
 	return p, nil
+}
+
+// firewallRuleset is the ruleset for m, or nil when the firewall isn't managed.
+func (s *Service) firewallRuleset(ctx context.Context, m Model) *string {
+	if m.Firewall == nil {
+		return nil
+	}
+	svc := s.services(ctx)
+	r := RenderFirewall(m, svc.Bindings, s.auto(svc))
+	return &r
+}
+
+func (s *Service) firewallChange(ctx context.Context, st *agentapi.NetState, m Model) *FileChange {
+	r := s.firewallRuleset(ctx, m)
+	if r == nil {
+		return nil
+	}
+	fc := &FileChange{Name: "firewall.nft", Path: FirewallPath, Before: st.Firewall, After: *r}
+	switch {
+	case st.Firewall == *r:
+		fc.Status = "unchanged"
+	case st.Firewall == "":
+		fc.Status = "added"
+	case *r == "":
+		fc.Status = "removed"
+	default:
+		fc.Status = "changed"
+	}
+	if fc.Status == "unchanged" && *r != "" && !st.FirewallActive {
+		fc.Status = "changed" // the file is right but the table isn't loaded
+	}
+	return fc
 }
 
 // risks are the lock-out and service-binding checks.
@@ -295,7 +369,15 @@ func (s *Service) risks(ctx context.Context, st *agentapi.NetState, old, m Model
 			}
 		}
 	}
-	for _, b := range s.bindings(ctx) {
+	if f := m.Firewall; f != nil && f.Mode != FirewallOff {
+		if ca, err := netip.ParseAddr(admin.ClientAddr); err == nil && !ca.Unmap().IsLoopback() && !MgmtAllowed(f, ca.Unmap()) {
+			w = append(w, fmt.Sprintf("Your browser's address (%s) is not in the management sources, so the firewall will block this page. If you can't confirm in time, the change is reverted.", ca.Unmap()))
+		}
+		for _, o := range st.OtherFirewalls {
+			w = append(w, fmt.Sprintf("%s is active and has its own rules; packets must pass both. Disable it so EasyIMS's rules are the only ones.", o))
+		}
+	}
+	for _, b := range s.services(ctx).Bindings {
 		a, err := netip.ParseAddr(b.Address)
 		if err != nil || a.IsLoopback() || a.IsUnspecified() {
 			continue
@@ -380,7 +462,7 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	meta, _ := json.Marshal(txMeta{Model: req.Model})
 	summary := summarize(p)
 	t, err := s.agent.NetApply(ctx, agentapi.NetApplyRequest{Files: files, Delete: p.Plan.Delete, Reconfigure: p.Plan.Reconfigure,
-		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Meta: string(meta), Summary: summary})
+		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Meta: string(meta), Summary: summary, Firewall: s.firewallRuleset(ctx, req.Model)})
 	result := audit.ResultSuccess
 	errText := ""
 	if err != nil {
@@ -401,6 +483,17 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 func summarize(p *Preview) string {
 	var add, chg, del []string
 	for _, f := range p.Files {
+		if f.Name == "firewall.nft" {
+			switch f.Status {
+			case "added":
+				add = append(add, "firewall")
+			case "changed":
+				chg = append(chg, "firewall")
+			case "removed":
+				del = append(del, "firewall")
+			}
+			continue
+		}
 		switch f.Status {
 		case "added":
 			add = append(add, f.Name)
