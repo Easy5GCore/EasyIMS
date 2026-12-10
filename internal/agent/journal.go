@@ -64,6 +64,17 @@ func (s *Server) handleJournal(w http.ResponseWriter, r *http.Request) {
 	}
 	args := []string{"-u", unit, "-o", "json", "--no-pager", "-n", strconv.Itoa(lines),
 		"--output-fields=MESSAGE,PRIORITY,_PID,_SYSTEMD_UNIT"}
+	// Optional time window, as unix seconds (used by call traces).
+	for _, p := range []string{"since", "until"} {
+		if v := r.URL.Query().Get(p); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n <= 0 {
+				writeErr(w, http.StatusBadRequest, "bad_request", fmt.Errorf("%s must be unix seconds", p))
+				return
+			}
+			args = append(args, "--"+p+"=@"+strconv.FormatInt(n, 10))
+		}
+	}
 	follow := r.URL.Query().Get("follow") == "1"
 	if follow {
 		args = append(args, "-f")
