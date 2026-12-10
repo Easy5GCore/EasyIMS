@@ -140,6 +140,7 @@ func (s *Server) handler() http.Handler {
 	r.Route("/api/v1", func(ar chi.Router) {
 		ar.Use(s.authenticate)
 		ar.Use(s.csrf)
+		ar.Use(compressConfig)
 		ar.Get("/ws", s.serveWS)
 
 		cfg := huma.DefaultConfig("EasyIMS API", version.Version)
@@ -316,4 +317,17 @@ func (s *Server) agentErr(err error) error {
 		return huma.Error503ServiceUnavailable("the EasyIMS agent is not running (easyims-agent.service)")
 	}
 	return s.internal(err)
+}
+
+// compressConfig gzips the configuration API's JSON responses: file views
+// and the settings catalog are large and compress well.
+func compressConfig(next http.Handler) http.Handler {
+	gz := middleware.Compress(5, "application/json")(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/config/") {
+			gz.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

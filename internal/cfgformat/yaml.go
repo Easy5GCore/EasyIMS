@@ -159,10 +159,13 @@ func (y YAML) Apply(content string, changes []Change) (string, error) {
 			}
 		}
 		if lf == nil {
-			if ch.Create {
-				return "", fmt.Errorf("%s: adding new YAML keys is done in Advanced mode", ch.Key)
+			if !ch.Create {
+				return "", fmt.Errorf("%s: %w", ch.Key, ErrUnknownSetting)
 			}
-			return "", fmt.Errorf("%s: %w", ch.Key, ErrUnknownSetting)
+			if content, err = yamlInsert(content, path, ch.Value, ch.Type); err != nil {
+				return "", fmt.Errorf("%s: %w", ch.Key, err)
+			}
+			continue
 		}
 		if strings.ContainsAny(ch.Value, "\n\r") {
 			return "", fmt.Errorf("%s: value must be a single line", ch.Key)

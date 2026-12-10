@@ -9,6 +9,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/catalog"
 	"github.com/paulmataruso/easyims/internal/cfgformat"
 	"github.com/paulmataruso/easyims/internal/configengine"
 )
@@ -41,8 +42,18 @@ type componentPath struct {
 }
 
 type filePath struct {
-	Component string `path:"component"`
-	Path      string `query:"path" required:"true" doc:"Absolute path of the managed file"`
+	Component  string `path:"component"`
+	Path       string `query:"path" required:"true" doc:"Absolute path of the managed file"`
+	AllModules bool   `query:"all_modules" doc:"Also list the parameters of Kamailio modules the component doesn't load"`
+}
+
+// CatalogDocs is the settings catalog of one project, as seen by a component.
+type CatalogDocs struct {
+	Project string          `json:"project"`
+	Title   string          `json:"title"`
+	Version string          `json:"version"`
+	Sources []string        `json:"sources"`
+	Entries []catalog.Entry `json:"entries"`
 }
 
 func (s *Server) registerConfig() {
@@ -100,7 +111,7 @@ func (s *Server) registerConfig() {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
-			fc, err := eng.File(ctx, in.Component, in.Path)
+			fc, err := eng.FileWith(ctx, in.Component, in.Path, configengine.FileOptions{AllModules: in.AllModules})
 			if err != nil {
 				return nil, s.configErr(err)
 			}
@@ -128,9 +139,10 @@ func (s *Server) registerConfig() {
 		})
 
 	type settingsInput struct {
-		Component string `path:"component"`
-		Path      string `query:"path" required:"true"`
-		Body      struct {
+		Component  string `path:"component"`
+		Path       string `query:"path" required:"true"`
+		AllModules bool   `query:"all_modules"`
+		Body       struct {
 			Changes []cfgformat.Change `json:"changes" minItems:"1"`
 		}
 	}
@@ -141,7 +153,7 @@ func (s *Server) registerConfig() {
 			if err != nil {
 				return nil, err
 			}
-			fc, err := eng.ApplySettings(ctx, in.Component, in.Path, in.Body.Changes, p.UserID)
+			fc, err := eng.ApplySettings(ctx, in.Component, in.Path, in.Body.Changes, p.UserID, configengine.FileOptions{AllModules: in.AllModules})
 			if err != nil {
 				if errors.Is(err, configengine.ErrUnknownComponent) || errors.Is(err, configengine.ErrUnknownFile) {
 					return nil, s.configErr(err)
@@ -149,6 +161,28 @@ func (s *Server) registerConfig() {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			}
 			return &struct{ Body *configengine.FileContent }{Body: fc}, nil
+		})
+
+	type catalogInput struct {
+		Project   string `path:"project" enum:"kamailio,pyhss,rtpengine"`
+		Component string `query:"component" doc:"Include the routing-script switches of this component"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "getCatalog", Method: http.MethodGet, Path: "/config/catalog/{project}",
+		Summary: "Settings catalog of a project: every setting with type, default, docs and impact", Tags: tags},
+		func(ctx context.Context, in *catalogInput) (*struct{ Body CatalogDocs }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			cat, err := catalog.Default()
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			p := cat.Project(in.Project)
+			if p == nil {
+				return nil, huma.Error404NotFound("no such catalog")
+			}
+			return &struct{ Body CatalogDocs }{Body: CatalogDocs{Project: p.Name, Title: p.Title, Version: p.Version,
+				Sources: p.Sources, Entries: p.For(in.Component)}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "getDraft", Method: http.MethodGet, Path: "/config/components/{component}/draft", Summary: "The component's draft", Tags: tags},

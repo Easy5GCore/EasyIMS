@@ -3,6 +3,7 @@ package cfgformat
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -262,7 +263,9 @@ func (k KamailioCfg) Apply(content string, changes []Change) (string, error) {
 			if !ch.Create {
 				return "", fmt.Errorf("%s: %w", ch.Key, ErrUnknownSetting)
 			}
-			lines = k.insert(lines, settings, ch)
+			if lines, err = k.insert(lines, settings, ch); err != nil {
+				return "", fmt.Errorf("%s: %w", ch.Key, err)
+			}
 			continue
 		}
 		idx := target.Line - 1
@@ -329,10 +332,13 @@ func renderKamailio(orig string, s Setting, value, typ string, enabled bool) (st
 	return "", fmt.Errorf("unsupported setting kind %q", s.Kind)
 }
 
-// insert adds a new setting after the last setting of the same kind
-// (and section, for modparams), or at the top of the file.
-func (KamailioCfg) insert(lines []string, settings []Setting, ch Change) []string {
-	var line string
+// insert adds a new setting. Core parameters and defines go after the last
+// unconditional setting of the same kind (or after the file's leading
+// comment). A modparam goes after its module's loadmodule line, or after the
+// module's last modparam in the same #!ifdef context as that line: it is
+// outside conditional blocks unless the module itself is loaded conditionally,
+// and then it is inside the same condition.
+func (KamailioCfg) insert(lines []string, settings []Setting, ch Change) ([]string, error) {
 	typ := ch.Type
 	if typ == "" {
 		_, typ = classifyValue(ch.Value)
@@ -340,10 +346,17 @@ func (KamailioCfg) insert(lines []string, settings []Setting, ch Change) []strin
 			typ = TypeString
 		}
 	}
+	if strings.ContainsAny(ch.Value, "\n\r") {
+		return nil, fmt.Errorf("value must be a single line")
+	}
+	if ch.Name == "" || strings.ContainsAny(ch.Name, " \t\"(),") || ch.Kind == "modparam" && (ch.Section == "" || strings.ContainsAny(ch.Section, " \t\"(),")) {
+		return nil, fmt.Errorf("invalid setting name")
+	}
 	prefix := ""
 	if !ch.Enabled {
 		prefix = "#"
 	}
+	var line string
 	switch ch.Kind {
 	case "define":
 		line = prefix + "#!define " + ch.Name
@@ -356,23 +369,45 @@ func (KamailioCfg) insert(lines []string, settings []Setting, ch Change) []strin
 		line = prefix + ch.Name + "=" + quoteIfNeeded(ch.Value, typ)
 	case "loadmodule":
 		line = prefix + `loadmodule "` + ch.Name + `.so"`
+	case "substdef", "substdefs", "subst":
+		// #!substdef "!NAME!value!g": the first delimiter not in the value.
+		delim := ""
+		for _, d := range []string{"!", "/", "#", "|", "%", "@"} {
+			if !strings.Contains(ch.Value, d) && !strings.Contains(ch.Name, d) {
+				delim = d
+				break
+			}
+		}
+		if delim == "" || strings.Contains(ch.Value, `"`) {
+			return nil, fmt.Errorf("value can't be written as a substitution; use Advanced mode")
+		}
+		flags := "g"
+		if ch.Kind == "subst" {
+			flags = ""
+		}
+		line = prefix + "#!" + ch.Kind + ` "` + delim + ch.Name + delim + ch.Value + delim + flags + `"`
 	default:
-		return lines
+		return nil, fmt.Errorf("adding %q settings is done in Advanced mode", ch.Kind)
 	}
 	after := -1
-	for _, s := range settings {
-		if s.Kind == ch.Kind && (ch.Kind != "modparam" || s.Section == ch.Section) && len(s.Condition) == 0 {
-			after = s.Line - 1
+	if ch.Kind == "modparam" {
+		var load *Setting
+		for i := range settings {
+			s := &settings[i]
+			if s.Kind == "loadmodule" && s.Name == ch.Section && (load == nil || !load.Enabled && s.Enabled) {
+				load = s
+			}
 		}
-	}
-	if after < 0 && ch.Kind == "modparam" {
+		if load == nil || !load.Enabled {
+			return nil, fmt.Errorf("module %q is not loaded in this file; load it first", ch.Section)
+		}
+		after = load.Line - 1
 		for _, s := range settings {
-			if s.Kind == "loadmodule" && s.Name == ch.Section {
+			if s.Kind == "modparam" && s.Section == ch.Section && s.Line > load.Line && slices.Equal(s.Condition, load.Condition) {
 				after = s.Line - 1
 			}
 		}
-	}
-	if after < 0 {
+	} else {
 		for _, s := range settings {
 			if s.Kind == ch.Kind && len(s.Condition) == 0 {
 				after = s.Line - 1
@@ -383,14 +418,18 @@ func (KamailioCfg) insert(lines []string, settings []Setting, ch Change) []strin
 	if after < 0 {
 		// After a leading comment header, if any.
 		i := 0
-		for i < len(lines) && (strings.HasPrefix(strings.TrimSpace(lines[i]), "#") && !strings.HasPrefix(strings.TrimSpace(lines[i]), "#!") || strings.HasPrefix(strings.TrimSpace(lines[i]), "//")) {
+		for i < len(lines) {
+			t := strings.TrimSpace(lines[i])
+			if !(strings.HasPrefix(t, "#") && !strings.HasPrefix(t, "#!") || strings.HasPrefix(t, "//")) {
+				break
+			}
 			i++
 		}
 		out = append(out, lines[:i]...)
 		out = append(out, line)
-		return append(out, lines[i:]...)
+		return append(out, lines[i:]...), nil
 	}
 	out = append(out, lines[:after+1]...)
 	out = append(out, line)
-	return append(out, lines[after+1:]...)
+	return append(out, lines[after+1:]...), nil
 }

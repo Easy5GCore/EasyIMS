@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE section PUBLIC "-//OASIS//DTD DocBook XML V4.2//EN"
+	"http://www.oasis-open.org/docbook/xml/4.2/docbookx.dtd"
+	[ <!ENTITY % local.common.attrib
+	 "xmlns:xi CDATA #FIXED 'http://www.w3.org/2001/XInclude'">
+	 <!-- Include general documentation entities -->
+	 <!ENTITY % docentities SYSTEM "../../../../doc/docbook/entities.xml">
+	 %docentities;
+	]
+>
+
+<section id="tm.parameters" xmlns:xi="http://www.w3.org/2001/XInclude">
+    <sectioninfo>
+    </sectioninfo>
+
+    <title>Parameters</title>
+
+    <section id="tm.p.fr_timer">
+	<title><varname>fr_timer</varname> (integer)</title>
+	<para>
+		This timer is used for all SIP requests. It hits if no reply for an
+		request INVITE request or other request has been received
+		within (F in milliseconds). If a provisional reply is received for an
+		INVITE (any 1xx), then the fr_inv_timer will be used instead. And if
+		no replies (at all) for an INVITE are received before fr_timer hits,
+		the transaction is terminated with a 408 in failure route.
+	</para>
+	<para>
+	    Default value is 30000 ms (30 seconds).
+	</para>
+	<para>
+		See also: <function>t_set_fr()</function>,
+				<varname>max_noninv_lifetime</varname>.
+	</para>
+	<example>
+	    <title>Set <varname>fr_timer</varname> parameter</title>
+	    <programlisting>
+...
+modparam("tm", "fr_timer", 10000)
+...
+	    </programlisting>
+	</example>
+    </section>
+
+    <section id="tmp.p.fr_inv_timer">
+	<title><varname>fr_inv_timer</varname> (integer)</title>
+	<para>
+	    Timer which hits if no final reply for an INVITE arrives after a
+	    provisional message was received (in milliseconds).
+	</para>
+	<para>
+	</para>
+	<para>
+		Note: This timer can be restarted when a provisional response is
+		received. For more details see
+		<varname>restart_fr_on_each_reply</varname>.
+	</para>
+	<para>
+	    Default value is 120000 ms (120 seconds).
+	</para>
+	<para>
+		See also: <function>t_set_fr()</function>,
+				<varname>max_inv_lifetime</varname>.
+	</para>
+	<example>
+	    <title>Set <varname>fr_inv_timer</varname> parameter</title>
+	    <programlisting>
+...
+modparam("tm", "fr_inv_timer", 180000)
+...
+	    </programlisting>
+	</example>
+    </section>
+</section>
