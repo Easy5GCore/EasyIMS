@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -66,7 +67,7 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) validate(ctx context.Context, req agentapi.ValidateRequest) (*agentapi.ValidateResponse, error) {
-	root, err := checkPath(req.Root)
+	root, err := checkDir(req.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -114,25 +115,13 @@ func (s *Server) validate(ctx context.Context, req agentapi.ValidateRequest) (*a
 	}
 	defer os.RemoveAll(stage)
 
-	// Copy the live component directory, then apply the draft overlay.
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(root, p)
-		dst := filepath.Join(stage, rel)
-		if d.IsDir() {
-			return os.MkdirAll(dst, 0o700)
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(dst, rewriteRoot(b, root, stage), 0o600)
-	})
+	// Copy the live component directory (if it exists yet), then apply the
+	// draft overlay.
+	if _, statErr := os.Stat(root); errors.Is(statErr, os.ErrNotExist) {
+		err = nil
+	} else {
+		err = copyTree(root, stage)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("stage copy: %w", err)
 	}
@@ -217,4 +206,25 @@ func parseIssues(validator, out, root string) []agentapi.Issue {
 		}
 	}
 	return issues
+}
+
+func copyTree(root, stage string) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		dst := filepath.Join(stage, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o700)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, rewriteRoot(b, root, stage), 0o600)
+	})
 }

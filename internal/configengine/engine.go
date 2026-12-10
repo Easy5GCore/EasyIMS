@@ -469,3 +469,43 @@ func (e *Engine) publish(component, typ string, data any) {
 		e.hub.Publish(ws.Event{Topic: "config:" + component, Type: typ, Data: data})
 	}
 }
+
+// Reserve marks components busy so that applies are refused and the
+// external-change watcher skips them while another workflow (such as IMS
+// provisioning) writes their files. Call the returned function when done.
+func (e *Engine) Reserve(names ...string) (func(), error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, n := range names {
+		if e.applying[n] {
+			return nil, fmt.Errorf("%s: a configuration change is already running", n)
+		}
+	}
+	for _, n := range names {
+		e.applying[n] = true
+	}
+	return func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		for _, n := range names {
+			delete(e.applying, n)
+		}
+	}, nil
+}
+
+// RecordWrite stores a revision for a file another workflow wrote. Content
+// must already carry secret placeholders (not values).
+func (e *Engine) RecordWrite(ctx context.Context, component, path, content, rawSHA, source, author string, authorID uint64, reason string) error {
+	if _, err := e.Component(component); err != nil {
+		return err
+	}
+	if _, err := insertRevision(ctx, e.db, revisionInsert{component: component, path: path, content: content, rawSHA: rawSHA,
+		source: source, author: author, authorID: authorID, reason: reason}); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.rawSHA[path] = rawSHA
+	e.mu.Unlock()
+	e.publish(component, "provisioned", map[string]any{"path": path})
+	return nil
+}

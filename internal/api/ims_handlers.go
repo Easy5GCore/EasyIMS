@@ -1,0 +1,164 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/netip"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/ims"
+)
+
+// AddressOption is a host address the wizard offers for UE-facing roles.
+type AddressOption struct {
+	Interface string `json:"interface"`
+	Address   string `json:"address"`
+	Prefix    int    `json:"prefix"`
+	Family    string `json:"family" enum:"ipv4,ipv6"`
+	Up        bool   `json:"up"`
+}
+
+// IMSSiteState is the saved site with derived values and host context.
+type IMSSiteState struct {
+	ims.State
+	// Effective is the site with derived defaults filled in.
+	Effective     ims.Site                `json:"effective"`
+	Problems      []string                `json:"problems"`
+	Addresses     []AddressOption         `json:"addresses"`
+	Prerequisites []agentapi.Prerequisite `json:"prerequisites"`
+}
+
+func hostAddresses(h *agentapi.HostInfo) []AddressOption {
+	out := []AddressOption{}
+	if h == nil {
+		return out
+	}
+	for _, i := range h.Interfaces {
+		if i.Loopback {
+			continue
+		}
+		for _, a := range i.Addresses {
+			p, err := netip.ParsePrefix(a)
+			if err != nil {
+				continue
+			}
+			ad := p.Addr()
+			if ad.IsLinkLocalUnicast() || ad.IsLoopback() {
+				continue
+			}
+			fam := "ipv4"
+			if ad.Is6() {
+				fam = "ipv6"
+			}
+			out = append(out, AddressOption{Interface: i.Name, Address: ad.String(), Prefix: p.Bits(), Family: fam, Up: i.Up})
+		}
+	}
+	return out
+}
+
+func (s *Server) imsErr(err error) error {
+	var ae *agentapi.RemoteError
+	if errors.As(err, &ae) {
+		return s.agentErr(err)
+	}
+	if strings.Contains(err.Error(), "already running") {
+		return huma.Error409Conflict(err.Error())
+	}
+	return huma.Error422UnprocessableEntity(err.Error())
+}
+
+func (s *Server) registerIMS() {
+	tags := []string{"ims"}
+	prov := s.d.IMS
+
+	huma.Register(s.api, huma.Operation{OperationID: "getIMSSite", Method: http.MethodGet, Path: "/ims/site", Summary: "IMS site settings, host addresses and installed software", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body IMSSiteState }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			st, err := prov.Load(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := IMSSiteState{State: st, Addresses: []AddressOption{}, Prerequisites: []agentapi.Prerequisite{}}
+			eff := st.Site
+			eff.Normalize()
+			out.Effective = eff
+			out.Problems = eff.Problems()
+			if h, err := s.d.Agent.Host(ctx); err == nil {
+				out.Addresses = hostAddresses(h)
+			}
+			if pre, err := prov.Prerequisites(ctx); err == nil {
+				out.Prerequisites = pre
+			}
+			return &struct{ Body IMSSiteState }{Body: out}, nil
+		})
+
+	type siteBody struct {
+		Body ims.Site
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "saveIMSSite", Method: http.MethodPut, Path: "/ims/site", Summary: "Save the wizard's site settings without deploying", Tags: tags},
+		func(ctx context.Context, in *siteBody) (*struct{ Body IMSSiteState }, error) {
+			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+				return nil, err
+			}
+			if err := prov.SaveDraft(ctx, in.Body); err != nil {
+				return nil, err
+			}
+			st, err := prov.Load(ctx)
+			if err != nil {
+				return nil, err
+			}
+			eff := st.Site
+			eff.Normalize()
+			return &struct{ Body IMSSiteState }{Body: IMSSiteState{State: st, Effective: eff, Problems: eff.Problems(),
+				Addresses: []AddressOption{}, Prerequisites: []agentapi.Prerequisite{}}}, nil
+		})
+
+	type previewInput struct {
+		Validate bool `query:"validate" doc:"Also run kamailio -c on the rendered P-, I- and S-CSCF configuration"`
+		Body     ims.Site
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "previewIMSSite", Method: http.MethodPost, Path: "/ims/site/preview", Summary: "Render the configuration and compare it with the live files", Tags: tags},
+		func(ctx context.Context, in *previewInput) (*struct{ Body ims.Preview }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			p, err := prov.Preview(ctx, in.Body, in.Validate)
+			if err != nil {
+				return nil, s.imsErr(err)
+			}
+			return &struct{ Body ims.Preview }{Body: *p}, nil
+		})
+
+	type deployOutput struct {
+		Body struct {
+			JobID uint64 `json:"job_id"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "deployIMS", Method: http.MethodPost, Path: "/ims/deploy",
+		Summary: "Create databases, write all IMS configuration and start the services; restores the previous files on failure", Tags: tags, DefaultStatus: http.StatusAccepted},
+		func(ctx context.Context, in *siteBody) (*deployOutput, error) {
+			p, err := require(ctx, auth.PermConfigWrite)
+			if err != nil {
+				return nil, err
+			}
+			if err := prov.SaveDraft(ctx, in.Body); err != nil {
+				return nil, err
+			}
+			id, err := prov.Deploy(ctx, ims.DeployRequest{Site: in.Body, ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx)})
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "ims.deploy", TargetType: "ims", Result: audit.ResultFailure, Error: err.Error()})
+				return nil, s.imsErr(err)
+			}
+			out := &deployOutput{}
+			out.Body.JobID = id
+			return out, nil
+		})
+}

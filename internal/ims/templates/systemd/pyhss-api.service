@@ -1,0 +1,25 @@
+[Unit]
+Description=EasyIMS HSS: pyHSS provisioning API
+Documentation=https://github.com/paulmataruso/EasyIMS
+After=pyhss-hss.service
+Requires=pyhss-hss.service
+
+[Service]
+Type=simple
+User=pyhss
+Group=pyhss
+WorkingDirectory=/opt/pyhss
+Environment=PYTHONUNBUFFERED=1
+Environment=PYHSS_CONFIG=/etc/pyhss/config.yaml
+ExecStart=/opt/pyhss/.venv/bin/python /opt/pyhss/services/apiService.py
+LogsDirectory=pyhss
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[rtpengine]
+# Media address advertised in SDP and used for RTP (the UE-facing network).
+interface = [[.Media.IP]]
+# Control socket used by the P-CSCF (fixed in its routing script).
+listen-ng = 127.0.0.1:2223
+tos = [[.Media.TOS]]
+port-min = [[.Media.PortMin]]
+port-max = [[.Media.PortMax]]
+log-level = 5

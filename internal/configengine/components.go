@@ -30,6 +30,7 @@ func DefaultComponents() []Component {
 		return Component{
 			Name: role, Title: title, Group: "ims",
 			Root:  "/etc/kamailio_" + role,
+			Files: []string{"/etc/systemd/system/kamailio-" + role + ".service"},
 			Units: []string{"kamailio-" + role + ".service"}, Apply: "restart",
 			Disruptive: disruptive,
 			Validator:  "kamailio", Entry: "kamailio_" + role + ".cfg",
@@ -41,8 +42,9 @@ func DefaultComponents() []Component {
 		kam("scscf", "S-CSCF", "Restarting the S-CSCF loses in-memory registrations unless usrloc persists them; calls in setup may fail."),
 		{
 			Name: "pyhss", Title: "HSS (pyHSS)", Group: "hss",
-			Root:  "/etc/pyhss",
-			Files: []string{"/opt/pyhss/config.yaml", "/opt/pyhss/default_ifc.xml", "/opt/pyhss/default_sh_user_data.xml"},
+			Root: "/etc/pyhss",
+			Files: []string{"/opt/pyhss/default_ifc.xml", "/opt/pyhss/default_sh_user_data.xml",
+				"/etc/systemd/system/pyhss-hss.service", "/etc/systemd/system/pyhss-diameter.service", "/etc/systemd/system/pyhss-api.service"},
 			Units: []string{"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"}, Apply: "restart",
 			Disruptive: "Restarting the HSS drops Diameter peers until they reconnect.",
 			Validator:  "yaml", Entry: "config.yaml",

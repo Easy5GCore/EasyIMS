@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"net"
 	"net/http"
 	"os"
 	"runtime"
@@ -22,6 +23,7 @@ func (s *Server) handleHost(w http.ResponseWriter, _ *http.Request) {
 		h.Kernel = unix.ByteSliceToString(u.Release[:])
 	}
 	h.OS = osPrettyName()
+	h.Interfaces = hostInterfaces()
 	if b, err := os.ReadFile("/proc/uptime"); err == nil {
 		if f := strings.Fields(string(b)); len(f) > 0 {
 			h.UptimeSeconds, _ = strconv.ParseFloat(f[0], 64)
@@ -65,4 +67,23 @@ func osPrettyName() string {
 		}
 	}
 	return ""
+}
+
+func hostInterfaces() []agentapi.HostInterface {
+	out := []agentapi.HostInterface{}
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return out
+	}
+	for _, i := range ifs {
+		hi := agentapi.HostInterface{Name: i.Name, Up: i.Flags&net.FlagUp != 0, Loopback: i.Flags&net.FlagLoopback != 0,
+			MAC: i.HardwareAddr.String(), MTU: i.MTU, Addresses: []string{}}
+		if addrs, err := i.Addrs(); err == nil {
+			for _, a := range addrs {
+				hi.Addresses = append(hi.Addresses, a.String())
+			}
+		}
+		out = append(out, hi)
+	}
+	return out
 }

@@ -15,10 +15,15 @@ var (
 	// scheme://user:password@host
 	urlCredRe = regexp.MustCompile(`([a-z][a-z0-9+.\-]*://)([^:/@\s"'<>]+):([^@\s"'<>]+)@`)
 	// key: value / key = value / #!define KEY "value" where key names a secret.
-	kvSecretRe = regexp.MustCompile(`(?im)^(\s*(?:#!define\s+)?)([A-Za-z0-9_.\-]*(?:password|passwd|secret|api_key|apikey|token|requirepass)[A-Za-z0-9_\-]*)(\s*[:=]\s*|\s+)("[^"\n]*"|'[^'\n]*'|[^\s#;\n]+)`)
+	kvSecretRe = regexp.MustCompile(`(?im)^(\s*(?:#!define\s+)?)([A-Za-z0-9_.\-]*(?:password|passwd|secret|api_key|apikey|token|requirepass|provisioning_key)[A-Za-z0-9_\-]*)(\s*[:=]\s*|\s+)("[^"\n]*"|'[^'\n]*'|[^\s#;\n]+)`)
 )
 
 var nameCleanRe = regexp.MustCompile(`[^A-Za-z0-9_.\-]+`)
+
+// SecretName is the placeholder name used for a secret found under key in
+// a component's file. Provisioning uses it so that generated files read
+// back with identical placeholders.
+func SecretName(component, path, key string) string { return secretName(component, path, key) }
 
 func secretName(component, path, key string) string {
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))

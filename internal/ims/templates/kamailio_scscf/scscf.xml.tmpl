@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DiameterPeer
+    FQDN="scscf.[[.Domain]]"
+    Realm="[[.Domain]]"
+    Vendor_Id="10415"
+    Product_Name="Kamailio S-CSCF"
+    AcceptUnknownPeers="0"
+    DropUnknownOnDisconnect="1"
+    Tc="30"
+    Workers="1"
+    QueueLength="32">
+  <Acceptor port="[[.SCSCF.DiameterPort]]" bind="[[.SCSCF.IP]]"/>
+  <Auth id="16777216" vendor="10415"/>
+  <Auth id="16777216" vendor="4491"/>
+  <Auth id="16777216" vendor="13019"/>
+  <Auth id="16777216" vendor="0"/>
+  <Auth id="4" vendor="10415"/>
+  <Acct id="4" vendor="10415"/>
+  <SupportedVendor vendor="10415"/>
+  <SupportedVendor vendor="4491"/>
+  <SupportedVendor vendor="13019"/>
+  <Peer FQDN="hss.[[.Domain]]" port="[[.HSS.DiameterPort]]"/>
+  <DefaultRoute FQDN="hss.[[.Domain]]" metric="10"/>
+</DiameterPeer>

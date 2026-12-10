@@ -1,0 +1,275 @@
+// Package ims renders and provisions the IMS core: Kamailio P-, I- and
+// S-CSCF, pyHSS and rtpengine, following the layout of the reference
+// deployment (ADR-0022): one Kamailio instance per role under
+// /etc/kamailio_<role>, a static routing script per role plus a generated
+// site-parameter include, the HSS and internal roles on 127.0.1.x, and the
+// P-CSCF and media on the UE-facing address.
+package ims
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+// Site is everything the setup wizard asks for.
+type Site struct {
+	MCC string `json:"mcc" doc:"Mobile country code (3 digits)"`
+	MNC string `json:"mnc" doc:"Mobile network code (2 or 3 digits)"`
+	// Domain is the IMS home domain; defaults to ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
+	Domain string `json:"domain"`
+	// EPCRealm is the packet core's Diameter realm; defaults to epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
+	EPCRealm string `json:"epc_realm"`
+
+	PCSCF PCSCF   `json:"pcscf"`
+	ICSCF SIPRole `json:"icscf"`
+	SCSCF SCSCF   `json:"scscf"`
+	HSS   HSS     `json:"hss"`
+	Media Media   `json:"media"`
+	Rx    Rx      `json:"rx"`
+	N5    N5      `json:"n5"`
+	SMSC  SMSC    `json:"smsc"`
+}
+
+// SIPRole is an internal SIP role's address.
+type SIPRole struct {
+	IP           string `json:"ip"`
+	Port         int    `json:"port"`
+	DiameterPort int    `json:"diameter_port"`
+}
+
+// PCSCF is the UE-facing proxy.
+type PCSCF struct {
+	IP                  string `json:"ip" doc:"Address UEs reach the P-CSCF on (the address the core hands out as P-CSCF)"`
+	Port                int    `json:"port"`
+	DiameterPort        int    `json:"diameter_port"`
+	IPsec               bool   `json:"ipsec"`
+	IPsecClientPort     int    `json:"ipsec_client_port"`
+	IPsecServerPort     int    `json:"ipsec_server_port"`
+	IPsecMaxConn        int    `json:"ipsec_max_conn"`
+	NATPing             bool   `json:"nat_ping"`
+	TCPProcesses        int    `json:"tcp_processes"`
+	RegistrationExpires int    `json:"registration_expires"`
+}
+
+// SCSCF is the serving CSCF.
+type SCSCF struct {
+	SIPRole
+	TCPProcesses  int    `json:"tcp_processes"`
+	AuthAlgorithm string `json:"auth_algorithm" enum:"HSS-Selected,AKAv1-MD5,MD5"`
+	ASIP          string `json:"as_ip" doc:"Application server (TAS) dispatcher target"`
+	ASPort        int    `json:"as_port"`
+}
+
+// HSS is pyHSS.
+type HSS struct {
+	IP           string `json:"ip"`
+	DiameterPort int    `json:"diameter_port"`
+}
+
+// Media is rtpengine.
+type Media struct {
+	IP      string `json:"ip" doc:"Media address used towards UEs"`
+	PortMin int    `json:"port_min"`
+	PortMax int    `json:"port_max"`
+	TOS     int    `json:"tos"`
+}
+
+// Rx is the Diameter Rx interface to the PCRF (4G QoS for voice bearers).
+type Rx struct {
+	Enabled bool `json:"enabled"`
+	// PeerFQDN is the PCRF (or DRA) the P-CSCF connects to.
+	PeerFQDN string `json:"peer_fqdn"`
+	PeerIP   string `json:"peer_ip" doc:"Address of the PCRF/DRA (written to /etc/hosts)"`
+	Port     int    `json:"port"`
+}
+
+// N5 is the HTTP/2 N5 interface to the PCF (5G QoS), via an SCP.
+type N5 struct {
+	Enabled  bool   `json:"enabled"`
+	SCPIP    string `json:"scp_ip"`
+	SCPPort  int    `json:"scp_port"`
+	BindPort int    `json:"bind_port"`
+}
+
+// SMSC is the external SMS centre for SMS over IMS.
+type SMSC struct {
+	Enabled bool   `json:"enabled"`
+	IP      string `json:"ip"`
+	Port    int    `json:"port"`
+}
+
+// Defaults returns a site with the reference layout. The UE-facing
+// address is left empty: it must be chosen (no hardcoded addresses).
+func Defaults() Site {
+	return Site{
+		MCC: "001", MNC: "01",
+		PCSCF: PCSCF{Port: 5060, DiameterPort: 3871, IPsec: true, IPsecClientPort: 5100, IPsecServerPort: 6100, IPsecMaxConn: 10,
+			NATPing: true, TCPProcesses: 8, RegistrationExpires: 7200},
+		ICSCF: SIPRole{IP: "127.0.1.1", Port: 4060, DiameterPort: 3869},
+		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected",
+			ASIP: "127.0.1.4", ASPort: 5060},
+		HSS:   HSS{IP: "127.0.1.3", DiameterPort: 3868},
+		Media: Media{PortMin: 20000, PortMax: 30000, TOS: 184},
+		Rx:    Rx{Enabled: true, Port: 3868},
+		N5:    N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
+		SMSC:  SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
+	}
+}
+
+// Normalize fills derived values.
+func (s *Site) Normalize() {
+	s.MCC = strings.TrimSpace(s.MCC)
+	s.MNC = strings.TrimSpace(s.MNC)
+	mnc3 := s.MNC
+	if len(mnc3) == 2 {
+		mnc3 = "0" + mnc3
+	}
+	if s.Domain == "" && s.MCC != "" && s.MNC != "" {
+		s.Domain = fmt.Sprintf("ims.mnc%s.mcc%s.3gppnetwork.org", mnc3, s.MCC)
+	}
+	if s.EPCRealm == "" && s.MCC != "" && s.MNC != "" {
+		s.EPCRealm = fmt.Sprintf("epc.mnc%s.mcc%s.3gppnetwork.org", mnc3, s.MCC)
+	}
+	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
+	s.EPCRealm = strings.ToLower(strings.TrimSpace(s.EPCRealm))
+	if s.Rx.PeerFQDN == "" && s.EPCRealm != "" {
+		s.Rx.PeerFQDN = "pcrf." + s.EPCRealm
+	}
+	if s.Media.IP == "" {
+		s.Media.IP = s.PCSCF.IP
+	}
+}
+
+var (
+	digitsRe = regexp.MustCompile(`^[0-9]+$`)
+	fqdnRe   = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
+)
+
+// Validate checks the site; every problem is reported.
+func (s Site) Validate() error {
+	var errs []error
+	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
+	if len(s.MCC) != 3 || !digitsRe.MatchString(s.MCC) {
+		bad("MCC must be 3 digits")
+	}
+	if (len(s.MNC) != 2 && len(s.MNC) != 3) || !digitsRe.MatchString(s.MNC) {
+		bad("MNC must be 2 or 3 digits")
+	}
+	if !fqdnRe.MatchString(s.Domain) {
+		bad("IMS domain %q is not a valid domain name", s.Domain)
+	}
+	if !fqdnRe.MatchString(s.EPCRealm) {
+		bad("EPC realm %q is not a valid domain name", s.EPCRealm)
+	}
+	ip := func(name, v string, required bool) {
+		if v == "" {
+			if required {
+				bad("%s address is required", name)
+			}
+			return
+		}
+		a, err := netip.ParseAddr(v)
+		if err != nil {
+			bad("%s address %q is not an IP address", name, v)
+			return
+		}
+		if a.IsUnspecified() {
+			bad("%s address can't be %s (wildcard binds aren't used)", name, v)
+		}
+	}
+	port := func(name string, p int) {
+		if p < 1 || p > 65535 {
+			bad("%s port %d is out of range", name, p)
+		}
+	}
+	ip("P-CSCF", s.PCSCF.IP, true)
+	ip("Media", s.Media.IP, true)
+	ip("I-CSCF", s.ICSCF.IP, true)
+	ip("S-CSCF", s.SCSCF.IP, true)
+	ip("HSS", s.HSS.IP, true)
+	port("P-CSCF SIP", s.PCSCF.Port)
+	port("P-CSCF Diameter", s.PCSCF.DiameterPort)
+	port("I-CSCF SIP", s.ICSCF.Port)
+	port("I-CSCF Diameter", s.ICSCF.DiameterPort)
+	port("S-CSCF SIP", s.SCSCF.Port)
+	port("S-CSCF Diameter", s.SCSCF.DiameterPort)
+	port("HSS Diameter", s.HSS.DiameterPort)
+	if s.PCSCF.IPsec {
+		port("IPsec client", s.PCSCF.IPsecClientPort)
+		port("IPsec server", s.PCSCF.IPsecServerPort)
+		if s.PCSCF.IPsecMaxConn < 1 || s.PCSCF.IPsecMaxConn > 1000 {
+			bad("IPsec connections must be 1–1000")
+		}
+	}
+	if s.PCSCF.TCPProcesses < 1 || s.PCSCF.TCPProcesses > 64 || s.SCSCF.TCPProcesses < 1 || s.SCSCF.TCPProcesses > 64 {
+		bad("TCP processes must be 1–64")
+	}
+	if s.PCSCF.RegistrationExpires < 60 || s.PCSCF.RegistrationExpires > 604800 {
+		bad("registration expiry must be 60–604800 seconds")
+	}
+	if s.Media.PortMin < 1024 || s.Media.PortMax > 65535 || s.Media.PortMin >= s.Media.PortMax {
+		bad("media port range %d–%d is invalid", s.Media.PortMin, s.Media.PortMax)
+	}
+	if s.Media.TOS < 0 || s.Media.TOS > 255 {
+		bad("TOS must be 0–255")
+	}
+	switch s.SCSCF.AuthAlgorithm {
+	case "HSS-Selected", "AKAv1-MD5", "MD5":
+	default:
+		bad("authentication algorithm %q is not supported", s.SCSCF.AuthAlgorithm)
+	}
+	if s.Rx.Enabled {
+		if !fqdnRe.MatchString(s.Rx.PeerFQDN) {
+			bad("Rx peer %q is not a valid host name", s.Rx.PeerFQDN)
+		}
+		ip("PCRF", s.Rx.PeerIP, true)
+		port("PCRF Diameter", s.Rx.Port)
+	}
+	if s.N5.Enabled {
+		ip("SCP", s.N5.SCPIP, true)
+		port("SCP", s.N5.SCPPort)
+		port("N5 bind", s.N5.BindPort)
+	}
+	if s.SMSC.Enabled {
+		ip("SMSC", s.SMSC.IP, true)
+		port("SMSC", s.SMSC.Port)
+	}
+	if s.ASPortsClash() {
+		bad("two services use the same address and port")
+	}
+	return errors.Join(errs...)
+}
+
+// ASPortsClash reports duplicate ip:port pairs among the SIP and Diameter
+// listeners EasyIMS creates.
+func (s Site) ASPortsClash() bool {
+	seen := map[string]bool{}
+	for _, ep := range []string{
+		fmt.Sprintf("%s:%d", s.PCSCF.IP, s.PCSCF.Port),
+		fmt.Sprintf("%s:%d/d", s.PCSCF.IP, s.PCSCF.DiameterPort),
+		fmt.Sprintf("%s:%d", s.ICSCF.IP, s.ICSCF.Port),
+		fmt.Sprintf("%s:%d/d", s.ICSCF.IP, s.ICSCF.DiameterPort),
+		fmt.Sprintf("%s:%d", s.SCSCF.IP, s.SCSCF.Port),
+		fmt.Sprintf("%s:%d/d", s.SCSCF.IP, s.SCSCF.DiameterPort),
+		fmt.Sprintf("%s:%d/d", s.HSS.IP, s.HSS.DiameterPort),
+	} {
+		k := strings.TrimSuffix(ep, "/d")
+		if seen[k] {
+			return true
+		}
+		seen[k] = true
+	}
+	return false
+}
+
+// Problems lists validation problems, one per entry.
+func (s Site) Problems() []string {
+	err := s.Validate()
+	if err == nil {
+		return []string{}
+	}
+	return strings.Split(err.Error(), "\n")
+}

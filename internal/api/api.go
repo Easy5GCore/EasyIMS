@@ -23,6 +23,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/version"
@@ -43,6 +44,7 @@ type Deps struct {
 	Hub     *ws.Hub
 	Config2 *configengine.Engine
 	Secrets *secretstore.Store
+	IMS     *ims.Provisioner
 	Log     *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
@@ -154,6 +156,7 @@ func (s *Server) handler() http.Handler {
 		s.registerServices()
 		s.registerJobs()
 		s.registerConfig()
+		s.registerIMS()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

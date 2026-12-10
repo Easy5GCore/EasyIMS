@@ -311,6 +311,21 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 			Undo: restore,
 		},
 	}
+	unitsChanged := false
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, "/etc/systemd/system/") {
+			unitsChanged = true
+		}
+	}
+	if unitsChanged && len(c.Units) > 0 {
+		steps = append(steps, jobs.Step{
+			Name: "Reload systemd unit definitions",
+			Do: func(sc *jobs.StepContext) error {
+				_, err := e.agent.UnitAction(sc, c.Units[0], "daemon-reload")
+				return err
+			},
+		})
+	}
 	if c.Apply == "restart" || c.Apply == "reload" {
 		steps = append(steps,
 			jobs.Step{
@@ -514,4 +529,3 @@ func (e *Engine) IsBusy(name string) bool {
 	defer e.mu.Unlock()
 	return e.applying[name]
 }
-

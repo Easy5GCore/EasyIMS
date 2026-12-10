@@ -121,18 +121,18 @@ type UnitsRequest struct {
 
 // UnitStatus is a systemd unit's state.
 type UnitStatus struct {
-	Name           string    `json:"name"`
-	Description    string    `json:"description"`
-	LoadState      string    `json:"load_state"`
-	ActiveState    string    `json:"active_state"`
-	SubState       string    `json:"sub_state"`
-	UnitFileState  string    `json:"unit_file_state"`
-	MainPID        uint32    `json:"main_pid"`
-	ActiveSince    time.Time `json:"active_since,omitzero"`
-	NRestarts      uint32    `json:"n_restarts"`
-	MemoryCurrent  uint64    `json:"memory_current"`
-	FragmentPath   string    `json:"fragment_path"`
-	CanReload      bool      `json:"can_reload"`
+	Name          string    `json:"name"`
+	Description   string    `json:"description"`
+	LoadState     string    `json:"load_state"`
+	ActiveState   string    `json:"active_state"`
+	SubState      string    `json:"sub_state"`
+	UnitFileState string    `json:"unit_file_state"`
+	MainPID       uint32    `json:"main_pid"`
+	ActiveSince   time.Time `json:"active_since,omitzero"`
+	NRestarts     uint32    `json:"n_restarts"`
+	MemoryCurrent uint64    `json:"memory_current"`
+	FragmentPath  string    `json:"fragment_path"`
+	CanReload     bool      `json:"can_reload"`
 }
 
 // UnitsResponse lists unit states.
@@ -177,10 +177,57 @@ type HostInfo struct {
 	MemAvailable  uint64  `json:"mem_available"`
 	CPUs          int     `json:"cpus"`
 	AgentVersion  string  `json:"agent_version"`
+	// Interfaces are the host's network interfaces and their addresses.
+	Interfaces []HostInterface `json:"interfaces"`
+}
+
+// HostInterface is a network interface.
+type HostInterface struct {
+	Name      string   `json:"name"`
+	Up        bool     `json:"up"`
+	Loopback  bool     `json:"loopback"`
+	MAC       string   `json:"mac,omitempty"`
+	MTU       int      `json:"mtu"`
+	Addresses []string `json:"addresses"` // CIDR notation
 }
 
 // Error is the agent's error body.
 type Error struct {
 	Error string `json:"error"`
 	Code  string `json:"code,omitempty"` // forbidden | not_found | conflict | invalid | failed
+}
+
+// DBProvisionRequest creates a MariaDB database and an account for a
+// component and loads allow-listed schemas. It is idempotent.
+type DBProvisionRequest struct {
+	Database string `json:"database"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+	// Schemas are Kamailio schema names (e.g. "standard", "ims_usrloc_pcscf")
+	// loaded from /usr/share/kamailio/mysql/<name>-create.sql when their
+	// tables don't exist yet.
+	Schemas []string `json:"schemas,omitempty"`
+	// Seed rows for allow-listed tables, inserted when the table is empty.
+	Seed []DBSeed `json:"seed,omitempty"`
+}
+
+// DBSeed is rows for one table.
+type DBSeed struct {
+	Table   string     `json:"table"`
+	Columns []string   `json:"columns"`
+	Rows    [][]string `json:"rows"`
+}
+
+// DBProvisionResponse reports what was done.
+type DBProvisionResponse struct {
+	Created       bool     `json:"created"`
+	LoadedSchemas []string `json:"loaded_schemas"`
+	SeededTables  []string `json:"seeded_tables"`
+}
+
+// Prerequisite is one installed-software check.
+type Prerequisite struct {
+	Name      string `json:"name"`
+	Installed bool   `json:"installed"`
+	Detail    string `json:"detail,omitempty"`
 }

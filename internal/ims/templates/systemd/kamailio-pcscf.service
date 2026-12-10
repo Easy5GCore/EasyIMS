@@ -1,0 +1,26 @@
+[Unit]
+Description=EasyIMS P-CSCF (Kamailio)
+Documentation=https://github.com/paulmataruso/EasyIMS
+After=network-online.target mariadb.service rtpengine-daemon.service kamailio-icscf.service kamailio-scscf.service
+Wants=network-online.target
+Requires=mariadb.service
+
+[Service]
+Type=simple
+User=kamailio
+Group=kamailio
+RuntimeDirectory=kamailio_pcscf
+RuntimeDirectoryMode=0770
+ExecStart=/usr/sbin/kamailio -f /etc/kamailio_pcscf/kamailio_pcscf.cfg -m 64 -M 32 -DD -E -e
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

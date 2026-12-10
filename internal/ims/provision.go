@@ -1,0 +1,621 @@
+package ims
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/aymanbagabas/go-udiff"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/secretstore"
+)
+
+// Agent is the subset of the agent client provisioning uses.
+type Agent interface {
+	ReadFile(ctx context.Context, path string) (*agentapi.FileInfo, error)
+	StatFiles(ctx context.Context, paths []string) ([]agentapi.FileInfo, error)
+	WriteFiles(ctx context.Context, req agentapi.FileWriteBatchRequest) ([]agentapi.FileInfo, error)
+	Validate(ctx context.Context, req agentapi.ValidateRequest) (*agentapi.ValidateResponse, error)
+	Units(ctx context.Context, names []string) ([]agentapi.UnitStatus, error)
+	UnitAction(ctx context.Context, unit, action string) (*agentapi.UnitActionResponse, error)
+	ProvisionDB(ctx context.Context, req agentapi.DBProvisionRequest) (*agentapi.DBProvisionResponse, error)
+	Prerequisites(ctx context.Context) ([]agentapi.Prerequisite, error)
+}
+
+// Provisioner deploys and reconfigures the IMS core.
+type Provisioner struct {
+	db      *sql.DB
+	agent   Agent
+	secrets *secretstore.Store
+	jobs    *jobs.Runner
+	audit   *audit.Logger
+	engine  *configengine.Engine
+	log     *slog.Logger
+}
+
+// NewProvisioner returns a provisioner.
+func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs.Runner, al *audit.Logger, eng *configengine.Engine, log *slog.Logger) *Provisioner {
+	return &Provisioner{db: db, agent: agent, secrets: st, jobs: runner, audit: al, engine: eng, log: log}
+}
+
+const siteSetting = "ims.site"
+
+// Components are the config-engine components provisioning writes.
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "hosts"}
+
+// StartOrder is the order services are started in (dependencies first).
+var StartOrder = []string{
+	"rtpengine-daemon.service",
+	"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service",
+	"kamailio-scscf.service", "kamailio-icscf.service", "kamailio-pcscf.service",
+}
+
+// State is the saved site plus whether it was deployed.
+type State struct {
+	Site       Site       `json:"site"`
+	Deployed   bool       `json:"deployed"`
+	DeployedAt *time.Time `json:"deployed_at,omitempty"`
+}
+
+// Load returns the saved state, or defaults when nothing was saved.
+func (p *Provisioner) Load(ctx context.Context) (State, error) {
+	var raw string
+	err := p.db.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE name = ?`, siteSetting).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return State{Site: Defaults()}, nil
+	}
+	if err != nil {
+		return State{}, err
+	}
+	var st State
+	if err := json.Unmarshal([]byte(raw), &st); err != nil {
+		return State{}, err
+	}
+	return st, nil
+}
+
+func (p *Provisioner) save(ctx context.Context, st State) error {
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	_, err = p.db.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)`, siteSetting, string(b))
+	return err
+}
+
+// SaveDraft stores wizard input without deploying it.
+func (p *Provisioner) SaveDraft(ctx context.Context, s Site) error {
+	st, err := p.Load(ctx)
+	if err != nil {
+		return err
+	}
+	st.Site = s
+	return p.save(ctx, st)
+}
+
+// PreviewFile is a rendered file compared with the live one.
+type PreviewFile struct {
+	Path      string `json:"path"`
+	Component string `json:"component"`
+	Status    string `json:"status"` // new | changed | unchanged
+	Diff      string `json:"diff,omitempty"`
+	Added     int    `json:"added"`
+	Removed   int    `json:"removed"`
+	Language  string `json:"language"`
+	Original  string `json:"original"`
+	Modified  string `json:"modified"`
+}
+
+// Preview is what a deployment would do.
+type Preview struct {
+	Site          Site                    `json:"site"`
+	Files         []PreviewFile           `json:"files"`
+	Prerequisites []agentapi.Prerequisite `json:"prerequisites"`
+	Ready         bool                    `json:"ready"`
+	Validation    []RoleValidation        `json:"validation"`
+}
+
+// RoleValidation is a native config check of one Kamailio role.
+type RoleValidation struct {
+	Component string                     `json:"component"`
+	Result    *agentapi.ValidateResponse `json:"result,omitempty"`
+	Error     string                     `json:"error,omitempty"`
+}
+
+func countDiff(d string) (a, r int) {
+	for _, l := range strings.Split(d, "\n") {
+		switch {
+		case strings.HasPrefix(l, "+++"), strings.HasPrefix(l, "---"):
+		case strings.HasPrefix(l, "+"):
+			a++
+		case strings.HasPrefix(l, "-"):
+			r++
+		}
+	}
+	return
+}
+
+// renderAll renders the files plus the /etc/hosts splice against live content.
+func (p *Provisioner) renderAll(ctx context.Context, s Site) ([]File, error) {
+	files, err := Render(s)
+	if err != nil {
+		return nil, err
+	}
+	hosts, err := p.agent.ReadFile(ctx, "/etc/hosts")
+	if err != nil {
+		return nil, fmt.Errorf("read /etc/hosts: %w", err)
+	}
+	files = append(files, File{Path: "/etc/hosts", Component: "hosts", Content: SpliceHosts(hosts.Content, HostsBlock(s)), Mode: 0o644, Owner: "root", Group: "root"})
+	return files, nil
+}
+
+// secretsFor returns the values the rendered files reference, generating
+// missing ones when create is true.
+func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool) (map[string]string, error) {
+	names := map[string]bool{}
+	for _, f := range files {
+		for _, n := range configengine.Placeholders(f.Content) {
+			names[n] = true
+		}
+	}
+	// Database passwords EasyIMS sets itself: a weak stored value (for
+	// example one picked up from a sample config) is replaced, which is
+	// safe because the account and every file using it are rewritten by
+	// the same deployment.
+	owned := map[string]bool{}
+	for _, d := range databases(Site{}) {
+		owned[configengine.SecretName(d.component, d.secretPath, d.secretKey)] = true
+	}
+	out := map[string]string{}
+	for n := range names {
+		v, err := p.secrets.Get(ctx, n)
+		if err == nil && create && owned[n] && len(v) < 16 {
+			err = secretstore.ErrNotFound
+		}
+		if errors.Is(err, secretstore.ErrNotFound) {
+			if !create {
+				// Preview only: a stand-in that has the right shape.
+				out[n] = "preview-secret-" + strings.Repeat("x", 16)
+				continue
+			}
+			buf := make([]byte, 24)
+			if _, err := rand.Read(buf); err != nil {
+				return nil, err
+			}
+			v = base64.RawURLEncoding.EncodeToString(buf)
+			if _, err := p.secrets.Put(ctx, n, v, "generated by IMS setup"); err != nil {
+				return nil, err
+			}
+		} else if err != nil {
+			return nil, err
+		}
+		out[n] = v
+	}
+	return out, nil
+}
+
+// validateRoles runs kamailio -c for each role against the rendered files.
+func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets map[string]string) []RoleValidation {
+	var out []RoleValidation
+	for _, role := range []string{"pcscf", "icscf", "scscf"} {
+		root := "/etc/kamailio_" + role
+		overlay := map[string]string{}
+		for _, f := range files {
+			if strings.HasPrefix(f.Path, root+"/") {
+				overlay[strings.TrimPrefix(f.Path, root+"/")] = f.Content
+			}
+		}
+		rv := RoleValidation{Component: role}
+		res, err := p.agent.Validate(ctx, agentapi.ValidateRequest{Validator: "kamailio", Root: root, Entry: "kamailio_" + role + ".cfg", Overlay: overlay, Secrets: secrets})
+		if err != nil {
+			rv.Error = err.Error()
+		} else {
+			rv.Result = res
+		}
+		out = append(out, rv)
+	}
+	return out
+}
+
+// Preview renders the site and compares it with the live files.
+func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool) (*Preview, error) {
+	s.Normalize()
+	files, err := p.renderAll(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	pre, err := p.agent.Prerequisites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &Preview{Site: s, Prerequisites: pre, Ready: true, Files: []PreviewFile{}, Validation: []RoleValidation{}}
+	for _, x := range pre {
+		if !x.Installed {
+			out.Ready = false
+		}
+	}
+	for _, f := range files {
+		pf := PreviewFile{Path: f.Path, Component: f.Component, Language: languageOf(f.Path), Modified: f.Content}
+		live, err := p.agent.ReadFile(ctx, f.Path)
+		if err != nil && !agentapi.IsCode(err, "not_found") {
+			return nil, fmt.Errorf("%s: %w", f.Path, err)
+		}
+		if err != nil || !live.Exists {
+			pf.Status = "new"
+		} else {
+			masked, _ := configengine.Mask(f.Component, f.Path, live.Content)
+			pf.Original = masked
+			if masked == f.Content {
+				pf.Status = "unchanged"
+			} else {
+				pf.Status = "changed"
+				pf.Diff = udiff.Unified("live"+f.Path, "new"+f.Path, masked, f.Content)
+				pf.Added, pf.Removed = countDiff(pf.Diff)
+			}
+		}
+		if pf.Status == "new" {
+			pf.Added = strings.Count(f.Content, "\n")
+		}
+		out.Files = append(out.Files, pf)
+	}
+	sort.SliceStable(out.Files, func(i, j int) bool { return out.Files[i].Component < out.Files[j].Component })
+	if validate {
+		secrets, err := p.secretsFor(ctx, files, false)
+		if err != nil {
+			return nil, err
+		}
+		out.Validation = p.validateRoles(ctx, files, secrets)
+	}
+	return out, nil
+}
+
+func languageOf(path string) string {
+	switch {
+	case strings.HasSuffix(path, ".cfg"):
+		return "kamailio"
+	case strings.HasSuffix(path, ".yaml"):
+		return "yaml"
+	case strings.HasSuffix(path, ".xml"), strings.HasSuffix(path, ".xsd"):
+		return "xml"
+	case strings.HasSuffix(path, ".service"), strings.HasSuffix(path, ".conf"):
+		return "ini"
+	case path == "/etc/hosts":
+		return "hosts"
+	}
+	return "plaintext"
+}
+
+func shaOf(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// DeployRequest starts a deployment.
+type DeployRequest struct {
+	Site      Site
+	ActorID   uint64
+	ActorName string
+	ActorIP   string
+}
+
+type snapshot struct {
+	path, content string
+	existed       bool
+	sha           string
+}
+
+// Deploy provisions databases, writes every file, and starts the services
+// as a job with compensation: if a step fails, files are restored and the
+// services restarted with the previous configuration.
+func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, error) {
+	s := req.Site
+	s.Normalize()
+	if err := s.Validate(); err != nil {
+		return 0, err
+	}
+	release, err := p.engine.Reserve(Components...)
+	if err != nil {
+		return 0, err
+	}
+	var (
+		files   []File
+		secrets map[string]string
+		snaps   []snapshot
+		written []agentapi.FileInfo
+	)
+	actor := audit.Actor{Type: "user", ID: req.ActorID, Name: req.ActorName, IP: req.ActorIP}
+	step := func(name string, do func(*jobs.StepContext) error, undo func(*jobs.StepContext) error) jobs.Step {
+		return jobs.Step{Name: name, Do: do, Undo: undo}
+	}
+	steps := []jobs.Step{
+		step("Check installed software", func(sc *jobs.StepContext) error {
+			pre, err := p.agent.Prerequisites(sc)
+			if err != nil {
+				return err
+			}
+			var missing []string
+			for _, x := range pre {
+				if !x.Installed {
+					missing = append(missing, x.Name+" ("+x.Detail+")")
+				}
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("missing: %s", strings.Join(missing, "; "))
+			}
+			return nil
+		}, nil),
+		step("Render configuration", func(sc *jobs.StepContext) error {
+			var err error
+			files, err = p.renderAll(sc, s)
+			if err != nil {
+				return err
+			}
+			secrets, err = p.secretsFor(sc, files, true)
+			if err != nil {
+				return err
+			}
+			sc.Detail(fmt.Sprintf("%d files", len(files)))
+			return nil
+		}, nil),
+		step("Validate the Kamailio configurations", func(sc *jobs.StepContext) error {
+			for _, rv := range p.validateRoles(sc, files, secrets) {
+				if rv.Error != "" {
+					return fmt.Errorf("%s: %s", rv.Component, rv.Error)
+				}
+				if !rv.Result.OK {
+					return fmt.Errorf("%s: kamailio -c failed: %s", rv.Component, firstLine(rv.Result.Output))
+				}
+			}
+			return nil
+		}, nil),
+		step("Create databases and accounts", func(sc *jobs.StepContext) error {
+			for _, d := range databases(s) {
+				pw := secrets[configengine.SecretName(d.component, d.secretPath, d.secretKey)]
+				if pw == "" {
+					return fmt.Errorf("no password for %s", d.req.Database)
+				}
+				d.req.Password = pw
+				res, err := p.agent.ProvisionDB(sc, d.req)
+				if err != nil {
+					return fmt.Errorf("%s: %w", d.req.Database, err)
+				}
+				sc.Detail(fmt.Sprintf("%s: schemas %v", d.req.Database, res.LoadedSchemas))
+			}
+			return nil
+		}, nil),
+		step("Write configuration files", func(sc *jobs.StepContext) error {
+			paths := make([]string, len(files))
+			for i, f := range files {
+				paths[i] = f.Path
+			}
+			st, err := p.agent.StatFiles(sc, paths)
+			if err != nil {
+				return err
+			}
+			cur := map[string]agentapi.FileInfo{}
+			for _, x := range st {
+				cur[x.Path] = x
+			}
+			var items []agentapi.FileWrite
+			for _, f := range files {
+				x := cur[f.Path]
+				sn := snapshot{path: f.Path, existed: x.Exists, sha: x.SHA256}
+				if x.Exists {
+					live, err := p.agent.ReadFile(sc, f.Path)
+					if err != nil {
+						return err
+					}
+					masked, found := configengine.Mask(f.Component, f.Path, live.Content)
+					for n, v := range found {
+						if _, ok := secrets[n]; !ok {
+							secrets[n] = v // needed to restore the old file
+						}
+					}
+					sn.content = masked
+					// Keep what was there in the history before replacing it.
+					if err := p.engine.RecordWrite(sc, f.Component, f.Path, masked, x.SHA256, configengine.SourceExternal, "", 0, "before IMS setup"); err != nil {
+						return err
+					}
+				}
+				snaps = append(snaps, sn)
+				items = append(items, agentapi.FileWrite{Path: f.Path, Content: f.Content, Mode: f.Mode, Owner: f.Owner, Group: f.Group,
+					ExpectSHA256: x.SHA256, ExpectAbsent: !x.Exists})
+			}
+			written, err = p.agent.WriteFiles(sc, agentapi.FileWriteBatchRequest{Files: items, Secrets: secrets})
+			if err != nil {
+				return err
+			}
+			byPath := map[string]string{}
+			for _, w := range written {
+				byPath[w.Path] = w.SHA256
+			}
+			for _, f := range files {
+				if err := p.engine.RecordWrite(sc, f.Component, f.Path, f.Content, byPath[f.Path], configengine.SourceBase, req.ActorName, req.ActorID, "IMS setup"); err != nil {
+					return err
+				}
+			}
+			sc.Detail(fmt.Sprintf("%d files written", len(written)))
+			return nil
+		}, func(sc *jobs.StepContext) error {
+			cur := map[string]string{}
+			for _, w := range written {
+				cur[w.Path] = w.SHA256
+			}
+			var items []agentapi.FileWrite
+			for _, sn := range snaps {
+				it := agentapi.FileWrite{Path: sn.path, ExpectSHA256: cur[sn.path]}
+				if sn.existed {
+					it.Content = sn.content
+				} else {
+					it.Delete = true
+				}
+				items = append(items, it)
+			}
+			if len(items) == 0 {
+				return nil
+			}
+			_, err := p.agent.WriteFiles(sc, agentapi.FileWriteBatchRequest{Files: items, Secrets: secrets})
+			if err == nil {
+				_, _ = p.agent.UnitAction(sc, StartOrder[0], "daemon-reload")
+			}
+			return err
+		}),
+		step("Reload systemd unit definitions", func(sc *jobs.StepContext) error {
+			_, err := p.agent.UnitAction(sc, StartOrder[0], "daemon-reload")
+			return err
+		}, nil),
+		step("Start the IMS services", func(sc *jobs.StepContext) error {
+			for _, u := range StartOrder {
+				sc.Detail("starting " + u)
+				if _, err := p.agent.UnitAction(sc, u, "enable"); err != nil {
+					return fmt.Errorf("enable %s: %w", u, err)
+				}
+				res, err := p.agent.UnitAction(sc, u, "restart")
+				if err != nil {
+					return fmt.Errorf("start %s: %w", u, err)
+				}
+				if res.Result != "done" {
+					return fmt.Errorf("start %s: %s", u, res.Result)
+				}
+			}
+			return nil
+		}, func(sc *jobs.StepContext) error {
+			// Restart whatever existed before with the restored files.
+			for i := len(StartOrder) - 1; i >= 0; i-- {
+				_, _ = p.agent.UnitAction(sc, StartOrder[i], "restart")
+			}
+			return nil
+		}),
+		step("Verify the services stay up", func(sc *jobs.StepContext) error {
+			return p.verify(sc, 15*time.Second)
+		}, nil),
+		step("Save the site settings", func(sc *jobs.StepContext) error {
+			now := time.Now().UTC()
+			return p.save(sc, State{Site: s, Deployed: true, DeployedAt: &now})
+		}, nil),
+	}
+	jobID, err := p.jobs.Start(ctx, jobs.Spec{
+		Kind: "ims.deploy", Title: "Deploy the IMS core", CreatedBy: req.ActorID,
+		Input: map[string]any{"domain": s.Domain, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled},
+		Steps: steps,
+	})
+	if err != nil {
+		release()
+		return 0, err
+	}
+	go func() {
+		defer release()
+		bg := context.WithoutCancel(ctx)
+		for {
+			time.Sleep(time.Second)
+			j, err := p.jobs.Get(bg, jobID)
+			if err != nil || j.FinishedAt == nil {
+				if err != nil {
+					return
+				}
+				continue
+			}
+			result := audit.ResultSuccess
+			if j.Status != jobs.StatusSucceeded {
+				result = audit.ResultFailure
+			}
+			_ = p.audit.Write(bg, audit.Entry{Actor: actor, Action: "ims.deploy", TargetType: "ims", TargetID: s.Domain, Result: result, Error: j.Error,
+				Details: map[string]any{"job_id": jobID, "status": j.Status, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled}})
+			return
+		}
+	}()
+	return jobID, nil
+}
+
+func (p *Provisioner) verify(ctx context.Context, settle time.Duration) error {
+	deadline := time.Now().Add(settle + 30*time.Second)
+	var stable time.Time
+	for {
+		us, err := p.agent.Units(ctx, StartOrder)
+		if err != nil {
+			return err
+		}
+		ok := true
+		var problem string
+		for _, u := range us {
+			if u.ActiveState != "active" {
+				ok = false
+				problem = fmt.Sprintf("%s is %s (%s); see its log", u.Name, u.ActiveState, u.SubState)
+				if u.ActiveState == "failed" {
+					return errors.New(problem)
+				}
+			}
+		}
+		now := time.Now()
+		if ok {
+			if stable.IsZero() {
+				stable = now
+			}
+			if now.Sub(stable) >= settle {
+				return nil
+			}
+		} else {
+			stable = time.Time{}
+		}
+		if now.After(deadline) {
+			return errors.New(problem)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+type dbSpec struct {
+	component, secretPath, secretKey string
+	req                              agentapi.DBProvisionRequest
+}
+
+func databases(s Site) []dbSpec {
+	return []dbSpec{
+		{"pcscf", "/etc/kamailio_pcscf/pcscf.cfg", "url_pcscf", agentapi.DBProvisionRequest{Database: "pcscf", User: "pcscf",
+			Schemas: []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_dialog"}}},
+		{"icscf", "/etc/kamailio_icscf/icscf.cfg", "url_icscf", agentapi.DBProvisionRequest{Database: "icscf", User: "icscf",
+			Schemas: []string{"standard", "ims_icscf"},
+			Seed: []agentapi.DBSeed{
+				{Table: "nds_trusted_domains", Columns: []string{"id", "trusted_domain"}, Rows: [][]string{{"1", s.Domain}}},
+				{Table: "s_cscf", Columns: []string{"id", "name", "s_cscf_uri"}, Rows: [][]string{{"1", "default", fmt.Sprintf("sip:scscf.%s:%d", s.Domain, s.SCSCF.Port)}}},
+				{Table: "s_cscf_capabilities", Columns: []string{"id", "id_s_cscf", "capability"}, Rows: [][]string{{"1", "1", "0"}, {"2", "1", "1"}}},
+			}}},
+		{"scscf", "/etc/kamailio_scscf/scscf.cfg", "url_scscf", agentapi.DBProvisionRequest{Database: "scscf", User: "scscf",
+			Schemas: []string{"standard", "presence", "ims_usrloc_scscf", "ims_dialog", "ims_charging", "acc", "auth_db"}}},
+		{"pyhss", "/etc/pyhss/config.yaml", "password", agentapi.DBProvisionRequest{Database: "ims_hss_db", User: "pyhss"}},
+	}
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// Prerequisites passes through the agent's software checks.
+func (p *Provisioner) Prerequisites(ctx context.Context) ([]agentapi.Prerequisite, error) {
+	return p.agent.Prerequisites(ctx)
+}
+
+// ShaOf is exported for tests and callers comparing content.
+func ShaOf(s string) string { return shaOf(s) }

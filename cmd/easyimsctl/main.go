@@ -5,8 +5,8 @@ package main
 
 import (
 	"bufio"
-	"database/sql"
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"

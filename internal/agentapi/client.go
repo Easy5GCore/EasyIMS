@@ -165,3 +165,19 @@ func (c *Client) Journal(ctx context.Context, unit string, lines int, follow boo
 	}
 	return sc.Err()
 }
+
+// ProvisionDB creates a component database and account (idempotent).
+func (c *Client) ProvisionDB(ctx context.Context, req DBProvisionRequest) (*DBProvisionResponse, error) {
+	var out DBProvisionResponse
+	err := c.do(ctx, "POST", "/v1/db/provision", req, &out)
+	return &out, err
+}
+
+// Prerequisites reports whether the IMS software is installed.
+func (c *Client) Prerequisites(ctx context.Context) ([]Prerequisite, error) {
+	var out struct {
+		Items []Prerequisite `json:"items"`
+	}
+	err := c.do(ctx, "GET", "/v1/host/prerequisites", nil, &out)
+	return out.Items, err
+}
