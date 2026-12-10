@@ -5,31 +5,32 @@ import {
   useQueryClient,
   keepPreviousData,
 } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ChevronLeft,
   Download,
   ChevronRight,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Phone,
   Plus,
   Search,
-  Trash2,
   UserRound,
 } from "lucide-react";
-import { api, unwrap, type Schemas } from "@/lib/api";
+import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
-import { fmtRelative, fmtTime } from "@/lib/utils";
+import { fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { ImportOpen5GS } from "@/components/subscribers/ImportOpen5GS";
+import {
+  emptyKeys,
+  KeyFields,
+  keysBody,
+  keysValid,
+  type KeyForm,
+} from "@/components/subscribers/keys";
 import {
   Badge,
   Button,
   Callout,
   Card,
-  Confirm,
   Dialog,
   Dot,
   Empty,
@@ -37,9 +38,7 @@ import {
   Field,
   Input,
   PageHeader,
-  Segmented,
   Spinner,
-  Switch,
   Table,
   Td,
   Th,
@@ -49,11 +48,13 @@ const pageSize = 50;
 
 export function SubscribersPage() {
   const can = useCan();
+  const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [open, setOpen] = useState<string>();
+  const open = (imsi: string) =>
+    navigate({ to: "/subscribers/$imsi", params: { imsi } });
   const { data, error, isLoading, isFetching } = useQuery({
     queryKey: ["subscribers", q, offset],
     queryFn: () =>
@@ -125,6 +126,7 @@ export function SubscribersPage() {
               <tr>
                 <Th>IMSI</Th>
                 <Th>MSISDN</Th>
+                <Th className="hidden md:table-cell">ICCID</Th>
                 <Th>Status</Th>
                 <Th>IMS registration</Th>
               </tr>
@@ -134,9 +136,18 @@ export function SubscribersPage() {
                 <tr
                   key={s.imsi}
                   className="cursor-pointer hover:bg-surface-2"
-                  onClick={() => setOpen(s.imsi)}
+                  onClick={() => open(s.imsi)}
                 >
-                  <Td className="mono">{s.imsi}</Td>
+                  <Td className="mono">
+                    <Link
+                      to="/subscribers/$imsi"
+                      params={{ imsi: s.imsi }}
+                      className="hover:text-accent"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {s.imsi}
+                    </Link>
+                  </Td>
                   <Td className="mono">
                     {s.msisdn}
                     {s.extra_msisdns.length > 0 && (
@@ -144,6 +155,9 @@ export function SubscribersPage() {
                         +{s.extra_msisdns.length}
                       </span>
                     )}
+                  </Td>
+                  <Td className="mono hidden text-fg-muted md:table-cell">
+                    {s.iccid || "—"}
                   </Td>
                   <Td>
                     {s.enabled ? (
@@ -197,123 +211,11 @@ export function SubscribersPage() {
       )}
       {importing && <ImportOpen5GS onClose={() => setImporting(false)} />}
       {adding && (
-        <AddSubscriber
-          onClose={() => setAdding(false)}
-          onCreated={(imsi) => setOpen(imsi)}
-        />
-      )}
-      {open && (
-        <SubscriberDialog imsi={open} onClose={() => setOpen(undefined)} />
+        <AddSubscriber onClose={() => setAdding(false)} onCreated={open} />
       )}
     </Page>
   );
 }
-
-/* ---------- key entry ---------- */
-
-function KeyInput({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <Input
-        className="mono pr-9 uppercase"
-        type={show ? "text" : "password"}
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={32}
-        placeholder={placeholder ?? "32 hex digits"}
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/[^0-9a-fA-F]/g, ""))}
-      />
-      <button
-        type="button"
-        className="absolute top-1/2 right-2 -translate-y-1/2 text-fg-subtle hover:text-fg"
-        onClick={() => setShow(!show)}
-        title={show ? "Hide" : "Show"}
-      >
-        {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-      </button>
-    </div>
-  );
-}
-
-type KeyForm = {
-  ki: string;
-  opMode: "opc" | "op";
-  secret: string;
-  amf: string;
-};
-const emptyKeys: KeyForm = { ki: "", opMode: "opc", secret: "", amf: "8000" };
-const hex32 = /^[0-9a-fA-F]{32}$/;
-
-function KeyFields({ k, set }: { k: KeyForm; set: (k: KeyForm) => void }) {
-  return (
-    <div className="grid gap-4">
-      <Field
-        label="K (Ki)"
-        error={
-          k.ki && !hex32.test(k.ki) ? `${k.ki.length}/32 hex digits` : undefined
-        }
-      >
-        <KeyInput value={k.ki} onChange={(ki) => set({ ...k, ki })} />
-      </Field>
-      <div className="space-y-1.5">
-        <Segmented
-          value={k.opMode}
-          onChange={(opMode) => set({ ...k, opMode })}
-          options={[
-            { value: "opc", label: "OPc" },
-            { value: "op", label: "OP" },
-          ]}
-        />
-        <Field
-          label={
-            k.opMode === "opc" ? "OPc" : "OP (OPc is derived from K and OP)"
-          }
-          error={
-            k.secret && !hex32.test(k.secret)
-              ? `${k.secret.length}/32 hex digits`
-              : undefined
-          }
-        >
-          <KeyInput
-            value={k.secret}
-            onChange={(secret) => set({ ...k, secret })}
-          />
-        </Field>
-      </div>
-      <Field
-        label="AMF"
-        hint="Authentication management field; 8000 for most SIMs."
-      >
-        <Input
-          className="mono w-32 uppercase"
-          maxLength={4}
-          value={k.amf}
-          onChange={(e) =>
-            set({ ...k, amf: e.target.value.replace(/[^0-9a-fA-F]/g, "") })
-          }
-        />
-      </Field>
-    </div>
-  );
-}
-
-const keysValid = (k: KeyForm) =>
-  hex32.test(k.ki) && hex32.test(k.secret) && /^[0-9a-fA-F]{4}$/.test(k.amf);
-const keysBody = (k: KeyForm) => ({
-  ki: k.ki,
-  amf: k.amf,
-  ...(k.opMode === "opc" ? { opc: k.secret } : { op: k.secret }),
-});
 
 /* ---------- add wizard ---------- */
 
@@ -486,270 +388,6 @@ function AddSubscriber({
           </Callout>
         </div>
       )}
-    </Dialog>
-  );
-}
-
-/* ---------- details ---------- */
-
-function SubscriberDialog({
-  imsi,
-  onClose,
-}: {
-  imsi: string;
-  onClose: () => void;
-}) {
-  const can = useCan();
-  const qc = useQueryClient();
-  const writable = can("subscribers.write");
-  const { data: s, error } = useQuery({
-    queryKey: ["subscriber", imsi],
-    queryFn: () =>
-      unwrap(api.GET("/subscribers/{imsi}", { params: { path: { imsi } } })),
-    refetchInterval: 10_000,
-  });
-  const [editing, setEditing] = useState<{ msisdn: string; extra: string }>();
-  const [keys, setKeys] = useState<KeyForm>();
-  const [deleting, setDeleting] = useState(false);
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["subscriber", imsi] });
-    void qc.invalidateQueries({ queryKey: ["subscribers"] });
-  };
-  const update = useMutation({
-    mutationFn: (body: Schemas["Update"]) =>
-      unwrap(
-        api.PATCH("/subscribers/{imsi}", { params: { path: { imsi } }, body }),
-      ),
-    onSuccess: () => {
-      setEditing(undefined);
-      refresh();
-    },
-  });
-  const setKeysM = useMutation({
-    mutationFn: (k: KeyForm) =>
-      unwrap(
-        api.PUT("/subscribers/{imsi}/keys", {
-          params: { path: { imsi } },
-          body: keysBody(k),
-        }),
-      ),
-    onSuccess: () => setKeys(undefined),
-  });
-  const del = useMutation({
-    mutationFn: () =>
-      unwrap(api.DELETE("/subscribers/{imsi}", { params: { path: { imsi } } })),
-    onSuccess: () => {
-      refresh();
-      onClose();
-    },
-  });
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(v) => !v && onClose()}
-      title={<span className="mono">{imsi}</span>}
-      description={s ? `MSISDN ${s.msisdn}` : undefined}
-      wide
-    >
-      <ErrorBox
-        error={error ?? update.error ?? setKeysM.error ?? del.error}
-        className="mb-3"
-      />
-      {!s ? (
-        <Spinner />
-      ) : (
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Card className="p-3.5">
-              <p className="mb-2 text-[12px] font-medium tracking-wide text-fg-subtle uppercase">
-                Registration
-              </p>
-              {s.registered ? (
-                <div className="space-y-1 text-[13px]">
-                  <p className="flex items-center gap-1.5">
-                    <Dot tone="ok" /> Registered
-                  </p>
-                  <p className="mono text-[12px] text-fg-muted">
-                    S-CSCF {s.scscf}
-                  </p>
-                  {s.scscf_at && (
-                    <p className="text-[12px] text-fg-subtle">
-                      since {fmtTime(s.scscf_at)}
-                    </p>
-                  )}
-                  {s.pcscf && (
-                    <p className="mono text-[12px] text-fg-muted">
-                      P-CSCF {s.pcscf}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="flex items-center gap-1.5 text-[13px] text-fg-muted">
-                  <Dot /> Not registered
-                </p>
-              )}
-            </Card>
-            <Card className="p-3.5">
-              <p className="mb-2 text-[12px] font-medium tracking-wide text-fg-subtle uppercase">
-                Status
-              </p>
-              <Switch
-                checked={s.enabled}
-                disabled={!writable || update.isPending}
-                onCheckedChange={(enabled) => update.mutate({ enabled })}
-                label={
-                  s.enabled ? "Enabled" : "Disabled: registration is refused"
-                }
-              />
-              {s.iccid && (
-                <p className="mono mt-2 text-[12px] text-fg-muted">
-                  ICCID {s.iccid}
-                </p>
-              )}
-              <p className="mono mt-1 text-[12px] text-fg-muted">AMF {s.amf}</p>
-            </Card>
-          </div>
-
-          <Card className="p-3.5">
-            <div className="mb-2 flex items-center">
-              <p className="text-[12px] font-medium tracking-wide text-fg-subtle uppercase">
-                Numbers
-              </p>
-              {writable && !editing && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="ml-auto"
-                  onClick={() =>
-                    setEditing({
-                      msisdn: s.msisdn,
-                      extra: s.extra_msisdns.join(", "),
-                    })
-                  }
-                >
-                  Edit
-                </Button>
-              )}
-            </div>
-            {editing ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="MSISDN">
-                  <Input
-                    className="mono"
-                    value={editing.msisdn}
-                    onChange={(e) =>
-                      setEditing({ ...editing, msisdn: e.target.value })
-                    }
-                  />
-                </Field>
-                <Field label="Additional MSISDNs">
-                  <Input
-                    className="mono"
-                    value={editing.extra}
-                    onChange={(e) =>
-                      setEditing({ ...editing, extra: e.target.value })
-                    }
-                  />
-                </Field>
-                <div className="flex gap-2 sm:col-span-2">
-                  <Button
-                    size="sm"
-                    loading={update.isPending}
-                    onClick={() =>
-                      update.mutate({
-                        msisdn: editing.msisdn,
-                        extra_msisdns: editing.extra
-                          .split(/[\s,]+/)
-                          .filter(Boolean),
-                      })
-                    }
-                  >
-                    Save
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setEditing(undefined)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-1 text-[13px]">
-                {[s.msisdn, ...s.extra_msisdns].map((m) => (
-                  <p key={m} className="mono flex items-center gap-1.5">
-                    <Phone className="size-3.5 text-fg-subtle" /> {m}
-                  </p>
-                ))}
-              </div>
-            )}
-          </Card>
-
-          {writable && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setKeys(emptyKeys)}
-              >
-                <KeyRound className="size-3.5" /> Replace SIM keys
-              </Button>
-              <Link to="/logs" search={{ unit: "kamailio-scscf.service" }}>
-                <Button variant="ghost" size="sm">
-                  S-CSCF log
-                </Button>
-              </Link>
-              <Button
-                variant="danger"
-                size="sm"
-                className="ml-auto"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 className="size-3.5" /> Delete
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-      {keys && (
-        <Dialog
-          open
-          onOpenChange={(v) => !v && setKeys(undefined)}
-          title="Replace SIM keys"
-          description="For a SIM swap. Change them in the packet core too."
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setKeys(undefined)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!keysValid(keys)}
-                loading={setKeysM.isPending}
-                onClick={() => setKeysM.mutate(keys)}
-              >
-                Replace keys
-              </Button>
-            </>
-          }
-        >
-          <ErrorBox error={setKeysM.error} className="mb-3" />
-          <KeyFields k={keys} set={setKeys} />
-        </Dialog>
-      )}
-      <Confirm
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={`Delete ${imsi}?`}
-        danger
-        confirmLabel="Delete"
-        loading={del.isPending}
-        onConfirm={() => del.mutate()}
-      >
-        The subscriber is removed from the HSS and can no longer register.
-        Nothing changes in the packet core.
-      </Confirm>
     </Dialog>
   );
 }

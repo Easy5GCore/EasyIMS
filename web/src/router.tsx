@@ -25,6 +25,7 @@ import { SecretsPage } from "@/routes/secrets";
 import { IMSSetupPage } from "@/routes/ims-setup";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
+import { SubscriberDetailPage } from "@/routes/subscriber-detail";
 
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
@@ -99,6 +100,13 @@ export function makeRouter(qc: QueryClient) {
       route("/ims", IMSSetupPage),
       route("/subscribers", SubscribersPage),
       route("/network", NetworkPage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/subscribers/$imsi",
+        component: SubscriberDetailPage,
+        validateSearch: (s: Record<string, unknown>): { tab?: string } =>
+          typeof s.tab === "string" ? { tab: s.tab } : {},
+      }),
       route("/config", ConfigIndexPage),
       route("/config/$component", () => <ComponentPage />),
       route("/jobs", JobsPage),

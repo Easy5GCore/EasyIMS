@@ -60,13 +60,6 @@ type Keys struct {
 	SQN *int64 `json:"sqn,omitempty" doc:"Initial sequence number; default 1"`
 }
 
-// Update changes non-key fields; nil fields are left alone.
-type Update struct {
-	MSISDN       *string   `json:"msisdn,omitempty"`
-	ExtraMSISDNs *[]string `json:"extra_msisdns,omitempty"`
-	Enabled      *bool     `json:"enabled,omitempty"`
-}
-
 // ErrNotFound means no subscriber has the IMSI.
 var ErrNotFound = errors.New("subscriber not found")
 
@@ -81,6 +74,8 @@ type Service struct {
 	secrets *secretstore.Store
 	hss     *hssClient
 	log     *slog.Logger
+
+	tmplDir string // templateDir unless set (tests)
 
 	mu sync.Mutex
 	db *sql.DB
@@ -417,72 +412,11 @@ func (s *Service) Create(ctx context.Context, in Input) (*Subscriber, error) {
 
 	if _, err := s.hss.put(ctx, "/ims_subscriber/", map[string]any{"imsi": in.IMSI, "msisdn": in.MSISDN,
 		"msisdn_list": strings.Join(append([]string{in.MSISDN}, in.ExtraMSISDNs...), ","),
-		"ifc_path":    "pyhss/default_ifc.xml", "sh_template_path": "pyhss/default_sh_user_data.xml"}); err != nil {
+		"ifc_path":    defaultIFC, "sh_template_path": defaultShTemplate}); err != nil {
 		rollback()
 		return nil, fmt.Errorf("create IMS subscriber record: %w", err)
 	}
 	return s.Get(ctx, in.IMSI)
-}
-
-// Update changes the MSISDNs or the enabled flag.
-func (s *Service) Update(ctx context.Context, imsi string, u Update) (*Subscriber, error) {
-	cur, err := s.Get(ctx, imsi)
-	if err != nil {
-		return nil, err
-	}
-	msisdn := cur.MSISDN
-	extras := cur.ExtraMSISDNs
-	if u.MSISDN != nil {
-		msisdn = normMSISDN(*u.MSISDN)
-		if err := checkMSISDN(msisdn); err != nil {
-			return nil, err
-		}
-	}
-	if u.ExtraMSISDNs != nil {
-		extras = nil
-		for _, m := range *u.ExtraMSISDNs {
-			m = normMSISDN(m)
-			if m == "" || m == msisdn {
-				continue
-			}
-			if err := checkMSISDN(m); err != nil {
-				return nil, err
-			}
-			extras = append(extras, m)
-		}
-	}
-	if u.MSISDN != nil || u.ExtraMSISDNs != nil {
-		db, err := s.conn(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range append([]string{msisdn}, extras...) {
-			var n int
-			if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM ims_subscriber WHERE imsi <> ? AND (msisdn = ? OR FIND_IN_SET(?, msisdn_list) > 0)`, imsi, m, m).Scan(&n); err != nil {
-				return nil, err
-			}
-			if n > 0 {
-				return nil, fmt.Errorf("MSISDN %s %w", m, ErrExists)
-			}
-		}
-		if err := s.hss.patch(ctx, "/ims_subscriber/"+strconv.Itoa(cur.IMSID), map[string]any{"msisdn": msisdn,
-			"msisdn_list": strings.Join(append([]string{msisdn}, extras...), ",")}); err != nil {
-			return nil, err
-		}
-	}
-	subPatch := map[string]any{}
-	if u.MSISDN != nil {
-		subPatch["msisdn"] = msisdn
-	}
-	if u.Enabled != nil {
-		subPatch["enabled"] = *u.Enabled
-	}
-	if len(subPatch) > 0 {
-		if err := s.hss.patch(ctx, "/subscriber/"+strconv.Itoa(cur.SubscriberID), subPatch); err != nil {
-			return nil, err
-		}
-	}
-	return s.Get(ctx, imsi)
 }
 
 // SetKeys replaces the subscriber's K/OPc (a SIM swap).

@@ -1,7 +1,9 @@
 // Package subscribers manages IMS subscribers in pyHSS: reads come from
 // pyHSS's database (never the key columns), writes go through its REST
-// API. Ki, OPc and OP are accepted only on create and key change, sent to
-// pyHSS, and never logged, audited, stored by EasyIMS or returned.
+// API. Ki, OPc and OP are accepted only on create and key change, and the
+// SIM's other secrets (PINs, PUKs, ADM1, OTA keys) only through
+// SetSIMSecrets; they are sent to pyHSS and never logged, audited, stored
+// by EasyIMS or returned. Reads report only whether each one is set.
 package subscribers
 
 import (
@@ -30,6 +32,7 @@ const (
 type hssClient struct {
 	http *http.Client
 	key  func(context.Context) (string, error)
+	base string // hssAPI unless set (tests)
 }
 
 // HSSError is an error reported by pyHSS, with key material removed.
@@ -68,7 +71,11 @@ func (c *hssClient) do(ctx context.Context, method, path string, in any, out any
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, hssAPI+path, body)
+	base := c.base
+	if base == "" {
+		base = hssAPI
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, body)
 	if err != nil {
 		return err
 	}
@@ -119,6 +126,20 @@ func (c *hssClient) put(ctx context.Context, path string, in any) (createResp, e
 
 func (c *hssClient) patch(ctx context.Context, path string, in any) error {
 	return c.do(ctx, http.MethodPatch, path, in, nil)
+}
+
+// redact removes the given values (secrets the request carried) from an
+// HSS error's text, on top of what scrub already removed.
+func redact(err error, values ...string) error {
+	var he *HSSError
+	if errors.As(err, &he) {
+		for _, v := range values {
+			if v != "" {
+				he.Reason = strings.ReplaceAll(he.Reason, v, "<redacted>")
+			}
+		}
+	}
+	return err
 }
 
 func (c *hssClient) del(ctx context.Context, path string) error {

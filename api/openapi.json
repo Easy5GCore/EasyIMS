@@ -56,6 +56,206 @@
         ],
         "type": "object"
       },
+      "APNInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "apn": {
+            "type": "string"
+          },
+          "apn_ambr_dl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "apn_ambr_ul": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "apn_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "arp_preemption_capability": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "arp_preemption_vulnerability": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "arp_priority": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "charging_characteristics": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_version": {
+            "description": "0 IPv4, 1 IPv6, 2 IPv4v6, 3 IPv4 or IPv6",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pgw_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qci": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sgw_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "apn_id",
+          "apn",
+          "ip_version",
+          "qci",
+          "arp_priority",
+          "arp_preemption_capability",
+          "arp_preemption_vulnerability",
+          "apn_ambr_dl",
+          "apn_ambr_ul",
+          "pgw_address",
+          "sgw_address",
+          "charging_characteristics"
+        ],
+        "type": "object"
+      },
+      "AUCRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "algo": {
+            "description": "2G algorithm: 1 COMP128v1, 2 COMP128v2, 3 COMP128v3, other: 2G values derived from Milenage",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amf": {
+            "description": "Authentication management field",
+            "type": "string"
+          },
+          "auc_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "batch_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "esim": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "iccid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imsi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_modified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lpa": {
+            "description": "LPA activation code / URL for the eSIM",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "misc1": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "misc2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "misc3": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "misc4": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sim_vendor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sqn": {
+            "description": "Authentication sequence number; pyHSS advances it by 100 per batch of vectors",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "auc_id",
+          "imsi",
+          "iccid",
+          "amf",
+          "sqn",
+          "batch_name",
+          "sim_vendor",
+          "esim",
+          "lpa",
+          "algo",
+          "misc1",
+          "misc2",
+          "misc3",
+          "misc4",
+          "last_modified"
+        ],
+        "type": "object"
+      },
       "ActionInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -151,9 +351,7 @@
           }
         },
         "required": [
-          "model",
-          "acknowledge",
-          "timeout_sec"
+          "model"
         ],
         "type": "object"
       },
@@ -934,6 +1132,142 @@
           "loopback",
           "mtu",
           "addresses"
+        ],
+        "type": "object"
+      },
+      "IMSRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "ifc_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ims_subscriber_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imsi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_modified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "msisdn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "msisdn_list": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pcscf": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pcscf_active_session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pcscf_peer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pcscf_realm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pcscf_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scscf": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scscf_peer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scscf_realm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scscf_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sh_profile": {
+            "description": "Deprecated; when set, pyHSS reads it instead of xcap_profile",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sh_template_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "xcap_profile": {
+            "description": "Sh user data (XML); pyHSS also stores Sh-PUR updates here",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ims_subscriber_id",
+          "msisdn",
+          "msisdn_list",
+          "imsi",
+          "ifc_path",
+          "pcscf",
+          "pcscf_realm",
+          "pcscf_active_session",
+          "pcscf_timestamp",
+          "pcscf_peer",
+          "xcap_profile",
+          "sh_profile",
+          "scscf",
+          "scscf_timestamp",
+          "scscf_realm",
+          "scscf_peer",
+          "sh_template_path",
+          "last_modified"
         ],
         "type": "object"
       },
@@ -2752,6 +3086,70 @@
         ],
         "type": "object"
       },
+      "RoamingRuleInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mcc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mnc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "network_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preference": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "roaming_network_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "roaming_rule_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "roaming_rule_id",
+          "roaming_network_id",
+          "network_name",
+          "mcc",
+          "mnc",
+          "preference",
+          "allow",
+          "enabled"
+        ],
+        "type": "object"
+      },
       "Role": {
         "additionalProperties": false,
         "properties": {
@@ -2922,6 +3320,53 @@
         ],
         "type": "object"
       },
+      "SIMSecrets": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SIMSecrets.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adm1": {
+            "description": "8–20 hexadecimal digits",
+            "type": "string"
+          },
+          "des": {
+            "description": "OTA key, up to 128 hexadecimal digits",
+            "type": "string"
+          },
+          "kid": {
+            "description": "OTA key, up to 20 hexadecimal digits",
+            "type": "string"
+          },
+          "pin1": {
+            "description": "4–8 digits",
+            "type": "string"
+          },
+          "pin2": {
+            "description": "4–8 digits",
+            "type": "string"
+          },
+          "psk": {
+            "description": "OTA key, up to 128 hexadecimal digits",
+            "type": "string"
+          },
+          "puk1": {
+            "description": "8 digits",
+            "type": "string"
+          },
+          "puk2": {
+            "description": "8 digits",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SIPRole": {
         "additionalProperties": false,
         "properties": {
@@ -3017,6 +3462,54 @@
         },
         "type": "object"
       },
+      "SecretState": {
+        "additionalProperties": false,
+        "properties": {
+          "adm1": {
+            "type": "boolean"
+          },
+          "des": {
+            "type": "boolean"
+          },
+          "ki": {
+            "type": "boolean"
+          },
+          "kid": {
+            "type": "boolean"
+          },
+          "opc": {
+            "type": "boolean"
+          },
+          "pin1": {
+            "type": "boolean"
+          },
+          "pin2": {
+            "type": "boolean"
+          },
+          "psk": {
+            "type": "boolean"
+          },
+          "puk1": {
+            "type": "boolean"
+          },
+          "puk2": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ki",
+          "opc",
+          "pin1",
+          "pin2",
+          "puk1",
+          "puk2",
+          "adm1",
+          "kid",
+          "psk",
+          "des"
+        ],
+        "type": "object"
+      },
       "ServiceInfo": {
         "additionalProperties": false,
         "properties": {
@@ -3088,6 +3581,86 @@
           "memory_current",
           "fragment_path",
           "can_reload"
+        ],
+        "type": "object"
+      },
+      "ServingAPN": {
+        "additionalProperties": false,
+        "properties": {
+          "apn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apn_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ip_version": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pcrf_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_apn_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serving_pgw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_pgw_peer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_pgw_realm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_pgw_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscriber_routing": {
+            "description": "IP address allocated to the UE",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "serving_apn_id",
+          "apn_id",
+          "apn",
+          "pcrf_session_id",
+          "subscriber_routing",
+          "ip_version",
+          "serving_pgw",
+          "serving_pgw_timestamp",
+          "serving_pgw_realm",
+          "serving_pgw_peer"
         ],
         "type": "object"
       },
@@ -3362,6 +3935,49 @@
         ],
         "type": "object"
       },
+      "StaticIP": {
+        "additionalProperties": false,
+        "properties": {
+          "apn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apn_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ip_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_version": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "subscriber_routing_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "subscriber_routing_id",
+          "apn_id",
+          "apn",
+          "ip_version",
+          "ip_address"
+        ],
+        "type": "object"
+      },
       "Subscriber": {
         "additionalProperties": false,
         "properties": {
@@ -3428,6 +4044,382 @@
         ],
         "type": "object"
       },
+      "SubscriberDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apns": {
+            "description": "The subscriber's APNs, default first",
+            "items": {
+              "$ref": "#/components/schemas/APNInfo"
+            },
+            "type": "array"
+          },
+          "auc": {
+            "$ref": "#/components/schemas/AUCRecord"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "extra_msisdns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ims": {
+            "$ref": "#/components/schemas/IMSRecord",
+            "description": "Absent if pyHSS has no IMS record for the IMSI"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "missing_apns": {
+            "description": "APN ids in apn_list that don't exist",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "registered": {
+            "description": "An S-CSCF is assigned (the UE is IMS-registered)",
+            "type": "boolean"
+          },
+          "roaming_rules": {
+            "description": "The subscriber's roaming rules",
+            "items": {
+              "$ref": "#/components/schemas/RoamingRuleInfo"
+            },
+            "type": "array"
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/SecretState",
+            "description": "Which write-only values are set; the values are never returned"
+          },
+          "serving_apns": {
+            "items": {
+              "$ref": "#/components/schemas/ServingAPN"
+            },
+            "type": "array"
+          },
+          "static_ips": {
+            "items": {
+              "$ref": "#/components/schemas/StaticIP"
+            },
+            "type": "array"
+          },
+          "subscriber": {
+            "$ref": "#/components/schemas/SubscriberRecord"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "extra_msisdns",
+          "enabled",
+          "registered",
+          "auc",
+          "secrets",
+          "subscriber",
+          "apns",
+          "missing_apns",
+          "roaming_rules",
+          "serving_apns",
+          "static_ips"
+        ],
+        "type": "object"
+      },
+      "SubscriberOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberOptions.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apns": {
+            "items": {
+              "$ref": "#/components/schemas/APNInfo"
+            },
+            "type": "array"
+          },
+          "default_ifc": {
+            "type": "string"
+          },
+          "default_sh_template": {
+            "type": "string"
+          },
+          "ifc_templates": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateFile"
+            },
+            "type": "array"
+          },
+          "roaming_rules": {
+            "items": {
+              "$ref": "#/components/schemas/RoamingRuleInfo"
+            },
+            "type": "array"
+          },
+          "sh_templates": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateFile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "apns",
+          "roaming_rules",
+          "ifc_templates",
+          "sh_templates",
+          "default_ifc",
+          "default_sh_template"
+        ],
+        "type": "object"
+      },
+      "SubscriberRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "apn_list": {
+            "type": "string"
+          },
+          "auc_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "default_apn": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "imsi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_location_update_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_modified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_cell_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_eci": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_enodeb_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_mcc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_mnc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_tac": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "msisdn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nam": {
+            "description": "Network access mode: 0 packet and circuit, 2 packet only",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "roaming_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "roaming_rule_list": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_mme": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_mme_peer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_mme_realm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_mme_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_msc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_msc_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_sgsn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_sgsn_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_vlr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serving_vlr_timestamp": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscribed_rau_tau_timer": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "subscriber_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ue_ambr_dl": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ue_ambr_ul": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "subscriber_id",
+          "imsi",
+          "enabled",
+          "auc_id",
+          "default_apn",
+          "apn_list",
+          "msisdn",
+          "ue_ambr_dl",
+          "ue_ambr_ul",
+          "nam",
+          "roaming_enabled",
+          "roaming_rule_list",
+          "subscribed_rau_tau_timer",
+          "serving_mme",
+          "serving_mme_timestamp",
+          "serving_mme_realm",
+          "serving_mme_peer",
+          "serving_msc",
+          "serving_msc_timestamp",
+          "serving_vlr",
+          "serving_vlr_timestamp",
+          "serving_sgsn",
+          "serving_sgsn_timestamp",
+          "last_seen_eci",
+          "last_seen_enodeb_id",
+          "last_seen_cell_id",
+          "last_seen_tac",
+          "last_seen_mcc",
+          "last_seen_mnc",
+          "last_location_update_timestamp",
+          "last_modified"
+        ],
+        "type": "object"
+      },
       "SystemInfo": {
         "additionalProperties": false,
         "properties": {
@@ -3481,6 +4473,23 @@
         "required": [
           "secret",
           "otpauth_url"
+        ],
+        "type": "object"
+      },
+      "TemplateFile": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Value for ifc_path / sh_template_path (pyHSS resolves it from /opt)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name"
         ],
         "type": "object"
       },
@@ -3641,16 +4650,123 @@
             "readOnly": true,
             "type": "string"
           },
+          "algo": {
+            "description": "2G algorithm number (1–99); empty means pyHSS's default (3)",
+            "type": "string"
+          },
+          "amf": {
+            "description": "4 hexadecimal digits",
+            "type": "string"
+          },
+          "apn_list": {
+            "description": "APN ids",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "batch_name": {
+            "description": "Up to 20 characters",
+            "type": "string"
+          },
+          "default_apn": {
+            "description": "APN id; must be in apn_list",
+            "format": "int64",
+            "type": "integer"
+          },
           "enabled": {
             "type": "boolean"
           },
+          "esim": {
+            "type": "boolean"
+          },
           "extra_msisdns": {
+            "description": "Additional MSISDNs",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
+          "iccid": {
+            "description": "18–20 digits (optionally ending in F); empty clears",
+            "type": "string"
+          },
+          "ifc_path": {
+            "description": "An iFC template from the options",
+            "type": "string"
+          },
+          "lpa": {
+            "description": "Up to 128 characters",
+            "type": "string"
+          },
+          "misc1": {
+            "description": "Up to 128 characters",
+            "type": "string"
+          },
+          "misc2": {
+            "type": "string"
+          },
+          "misc3": {
+            "type": "string"
+          },
+          "misc4": {
+            "type": "string"
+          },
           "msisdn": {
+            "description": "Primary MSISDN, 1–14 digits",
+            "type": "string"
+          },
+          "nam": {
+            "description": "0 packet and circuit, 2 packet only",
+            "format": "int64",
+            "type": "integer"
+          },
+          "roaming_enabled": {
+            "type": "boolean"
+          },
+          "roaming_rule_list": {
+            "description": "Roaming rule ids",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "sh_profile": {
+            "description": "Deprecated Sh profile XML; empty clears",
+            "type": "string"
+          },
+          "sh_template_path": {
+            "description": "An Sh template from the options",
+            "type": "string"
+          },
+          "sim_vendor": {
+            "description": "Up to 20 characters",
+            "type": "string"
+          },
+          "sqn": {
+            "description": "Sequence number, 0–2^48-1",
+            "format": "int64",
+            "type": "integer"
+          },
+          "subscribed_rau_tau_timer": {
+            "description": "Seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ue_ambr_dl": {
+            "description": "UE-AMBR downlink, bit/s",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ue_ambr_ul": {
+            "description": "UE-AMBR uplink, bit/s",
+            "format": "int64",
+            "type": "integer"
+          },
+          "xcap_profile": {
+            "description": "Sh user data XML; empty clears",
             "type": "string"
           }
         },
@@ -6083,6 +7199,37 @@
         ]
       }
     },
+    "/subscribers/options": {
+      "get": {
+        "operationId": "getSubscriberOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "APNs, roaming rules and iFC/Sh templates a subscriber can use",
+        "tags": [
+          "subscribers"
+        ]
+      }
+    },
     "/subscribers/{imsi}": {
       "delete": {
         "operationId": "deleteSubscriber",
@@ -6135,7 +7282,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Subscriber"
+                  "$ref": "#/components/schemas/SubscriberDetail"
                 }
               }
             },
@@ -6152,7 +7299,7 @@
             "description": "Error"
           }
         },
-        "summary": "One subscriber (never includes keys)",
+        "summary": "Everything the HSS holds about a subscriber (never key material; secrets only as set/not set)",
         "tags": [
           "subscribers"
         ]
@@ -6185,7 +7332,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Subscriber"
+                  "$ref": "#/components/schemas/SubscriberDetail"
                 }
               }
             },
@@ -6202,7 +7349,7 @@
             "description": "Error"
           }
         },
-        "summary": "Change MSISDNs or enable/disable",
+        "summary": "Change subscriber fields; only fields that differ are written, and a partly failed change is undone",
         "tags": [
           "subscribers"
         ]
@@ -6248,6 +7395,51 @@
           }
         },
         "summary": "Replace K/OPc (SIM swap); the values are written to the HSS only",
+        "tags": [
+          "subscribers"
+        ]
+      }
+    },
+    "/subscribers/{imsi}/sim-secrets": {
+      "put": {
+        "operationId": "setSubscriberSIMSecrets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SIMSecrets"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace or clear the SIM's PINs, PUKs, ADM1 and OTA keys; the values are written to the HSS only",
         "tags": [
           "subscribers"
         ]

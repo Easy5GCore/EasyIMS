@@ -808,6 +808,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscribers/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** APNs, roaming rules and iFC/Sh templates a subscriber can use */
+        get: operations["getSubscriberOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscribers/{imsi}": {
         parameters: {
             query?: never;
@@ -815,7 +832,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One subscriber (never includes keys) */
+        /** Everything the HSS holds about a subscriber (never key material; secrets only as set/not set) */
         get: operations["getSubscriber"];
         put?: never;
         post?: never;
@@ -823,7 +840,7 @@ export interface paths {
         delete: operations["deleteSubscriber"];
         options?: never;
         head?: never;
-        /** Change MSISDNs or enable/disable */
+        /** Change subscriber fields; only fields that differ are written, and a partly failed change is undone */
         patch: operations["updateSubscriber"];
         trace?: never;
     };
@@ -837,6 +854,23 @@ export interface paths {
         get?: never;
         /** Replace K/OPc (SIM swap); the values are written to the HSS only */
         put: operations["setSubscriberKeys"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/sim-secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace or clear the SIM's PINs, PUKs, ADM1 and OTA keys; the values are written to the HSS only */
+        put: operations["setSubscriberSIMSecrets"];
         post?: never;
         delete?: never;
         options?: never;
@@ -971,6 +1005,54 @@ export interface components {
             user_id: number;
             username: string;
         };
+        APNInfo: {
+            apn: string;
+            /** Format: int64 */
+            apn_ambr_dl: number;
+            /** Format: int64 */
+            apn_ambr_ul: number;
+            /** Format: int64 */
+            apn_id: number;
+            arp_preemption_capability: boolean | null;
+            arp_preemption_vulnerability: boolean | null;
+            /** Format: int64 */
+            arp_priority: number | null;
+            charging_characteristics: string | null;
+            /**
+             * Format: int64
+             * @description 0 IPv4, 1 IPv6, 2 IPv4v6, 3 IPv4 or IPv6
+             */
+            ip_version: number | null;
+            pgw_address: string | null;
+            /** Format: int64 */
+            qci: number | null;
+            sgw_address: string | null;
+        };
+        AUCRecord: {
+            /** @description 2G algorithm: 1 COMP128v1, 2 COMP128v2, 3 COMP128v3, other: 2G values derived from Milenage */
+            algo: string | null;
+            /** @description Authentication management field */
+            amf: string;
+            /** Format: int64 */
+            auc_id: number;
+            batch_name: string | null;
+            esim: boolean | null;
+            iccid: string | null;
+            imsi: string | null;
+            last_modified: string | null;
+            /** @description LPA activation code / URL for the eSIM */
+            lpa: string | null;
+            misc1: string | null;
+            misc2: string | null;
+            misc3: string | null;
+            misc4: string | null;
+            sim_vendor: string | null;
+            /**
+             * Format: int64
+             * @description Authentication sequence number; pyHSS advances it by 100 per batch of vectors
+             */
+            sqn: number | null;
+        };
         ActionInputBody: {
             /**
              * Format: uri
@@ -999,7 +1081,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description The preview's warnings were shown and accepted */
-            acknowledge: boolean;
+            acknowledge?: boolean;
             model: components["schemas"]["NetworkModel"];
             /**
              * Format: int64
@@ -1282,6 +1364,31 @@ export interface components {
             mtu: number;
             name: string;
             up: boolean;
+        };
+        IMSRecord: {
+            ifc_path: string | null;
+            /** Format: int64 */
+            ims_subscriber_id: number;
+            imsi: string | null;
+            last_modified: string | null;
+            msisdn: string | null;
+            msisdn_list: string | null;
+            pcscf: string | null;
+            pcscf_active_session: string | null;
+            pcscf_peer: string | null;
+            pcscf_realm: string | null;
+            /** Format: date-time */
+            pcscf_timestamp: string | null;
+            scscf: string | null;
+            scscf_peer: string | null;
+            scscf_realm: string | null;
+            /** Format: date-time */
+            scscf_timestamp: string | null;
+            /** @description Deprecated; when set, pyHSS reads it instead of xcap_profile */
+            sh_profile: string | null;
+            sh_template_path: string | null;
+            /** @description Sh user data (XML); pyHSS also stores Sh-PUR updates here */
+            xcap_profile: string | null;
         };
         IMSSiteState: {
             /**
@@ -1873,6 +1980,19 @@ export interface components {
             sha256: string;
             source: string;
         };
+        RoamingRuleInfo: {
+            allow: boolean | null;
+            enabled: boolean | null;
+            mcc: string | null;
+            mnc: string | null;
+            network_name: string | null;
+            /** Format: int64 */
+            preference: number | null;
+            /** Format: int64 */
+            roaming_network_id: number | null;
+            /** Format: int64 */
+            roaming_rule_id: number;
+        };
         Role: {
             /**
              * Format: uri
@@ -1927,6 +2047,30 @@ export interface components {
             /** Format: int64 */
             tcp_processes: number;
         };
+        SIMSecrets: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SIMSecrets.json
+             */
+            readonly $schema?: string;
+            /** @description 8–20 hexadecimal digits */
+            adm1?: string;
+            /** @description OTA key, up to 128 hexadecimal digits */
+            des?: string;
+            /** @description OTA key, up to 20 hexadecimal digits */
+            kid?: string;
+            /** @description 4–8 digits */
+            pin1?: string;
+            /** @description 4–8 digits */
+            pin2?: string;
+            /** @description OTA key, up to 128 hexadecimal digits */
+            psk?: string;
+            /** @description 8 digits */
+            puk1?: string;
+            /** @description 8 digits */
+            puk2?: string;
+        };
         SIPRole: {
             /** Format: int64 */
             diameter_port: number;
@@ -1962,6 +2106,18 @@ export interface components {
             /** @description mongodb://user:password@host:27017/open5gs; empty to use the saved one */
             uri?: string;
         };
+        SecretState: {
+            adm1: boolean;
+            des: boolean;
+            ki: boolean;
+            kid: boolean;
+            opc: boolean;
+            pin1: boolean;
+            pin2: boolean;
+            psk: boolean;
+            puk1: boolean;
+            puk2: boolean;
+        };
         ServiceInfo: {
             /** Format: date-time */
             active_since?: string;
@@ -1982,6 +2138,23 @@ export interface components {
             sub_state: string;
             title: string;
             unit_file_state: string;
+        };
+        ServingAPN: {
+            apn: string | null;
+            /** Format: int64 */
+            apn_id: number | null;
+            /** Format: int64 */
+            ip_version: number | null;
+            pcrf_session_id: string | null;
+            /** Format: int64 */
+            serving_apn_id: number;
+            serving_pgw: string | null;
+            serving_pgw_peer: string | null;
+            serving_pgw_realm: string | null;
+            /** Format: date-time */
+            serving_pgw_timestamp: string | null;
+            /** @description IP address allocated to the UE */
+            subscriber_routing: string | null;
         };
         SetPwInputBody: {
             /**
@@ -2075,6 +2248,16 @@ export interface components {
             scscf: components["schemas"]["SCSCF"];
             smsc: components["schemas"]["SMSC"];
         };
+        StaticIP: {
+            apn: string | null;
+            /** Format: int64 */
+            apn_id: number | null;
+            ip_address: string | null;
+            /** Format: int64 */
+            ip_version: number | null;
+            /** Format: int64 */
+            subscriber_routing_id: number;
+        };
         Subscriber: {
             /**
              * Format: uri
@@ -2098,6 +2281,96 @@ export interface components {
             /** Format: date-time */
             scscf_at?: string;
         };
+        SubscriberDetail: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberDetail.json
+             */
+            readonly $schema?: string;
+            /** @description The subscriber's APNs, default first */
+            apns: components["schemas"]["APNInfo"][];
+            auc: components["schemas"]["AUCRecord"];
+            enabled: boolean;
+            extra_msisdns: string[];
+            /** @description Absent if pyHSS has no IMS record for the IMSI */
+            ims?: components["schemas"]["IMSRecord"];
+            imsi: string;
+            /** @description APN ids in apn_list that don't exist */
+            missing_apns: number[];
+            msisdn: string;
+            /** @description An S-CSCF is assigned (the UE is IMS-registered) */
+            registered: boolean;
+            /** @description The subscriber's roaming rules */
+            roaming_rules: components["schemas"]["RoamingRuleInfo"][];
+            /** @description Which write-only values are set; the values are never returned */
+            secrets: components["schemas"]["SecretState"];
+            serving_apns: components["schemas"]["ServingAPN"][];
+            static_ips: components["schemas"]["StaticIP"][];
+            subscriber: components["schemas"]["SubscriberRecord"];
+        };
+        SubscriberOptions: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberOptions.json
+             */
+            readonly $schema?: string;
+            apns: components["schemas"]["APNInfo"][];
+            default_ifc: string;
+            default_sh_template: string;
+            ifc_templates: components["schemas"]["TemplateFile"][];
+            roaming_rules: components["schemas"]["RoamingRuleInfo"][];
+            sh_templates: components["schemas"]["TemplateFile"][];
+        };
+        SubscriberRecord: {
+            apn_list: string;
+            /** Format: int64 */
+            auc_id: number;
+            /** Format: int64 */
+            default_apn: number;
+            enabled: boolean | null;
+            imsi: string | null;
+            /** Format: date-time */
+            last_location_update_timestamp: string | null;
+            last_modified: string | null;
+            last_seen_cell_id: string | null;
+            last_seen_eci: string | null;
+            last_seen_enodeb_id: string | null;
+            last_seen_mcc: string | null;
+            last_seen_mnc: string | null;
+            last_seen_tac: string | null;
+            msisdn: string | null;
+            /**
+             * Format: int64
+             * @description Network access mode: 0 packet and circuit, 2 packet only
+             */
+            nam: number | null;
+            roaming_enabled: boolean | null;
+            roaming_rule_list: string | null;
+            serving_mme: string | null;
+            serving_mme_peer: string | null;
+            serving_mme_realm: string | null;
+            /** Format: date-time */
+            serving_mme_timestamp: string | null;
+            serving_msc: string | null;
+            /** Format: date-time */
+            serving_msc_timestamp: string | null;
+            serving_sgsn: string | null;
+            /** Format: date-time */
+            serving_sgsn_timestamp: string | null;
+            serving_vlr: string | null;
+            /** Format: date-time */
+            serving_vlr_timestamp: string | null;
+            /** Format: int64 */
+            subscribed_rau_tau_timer: number | null;
+            /** Format: int64 */
+            subscriber_id: number;
+            /** Format: int64 */
+            ue_ambr_dl: number | null;
+            /** Format: int64 */
+            ue_ambr_ul: number | null;
+        };
         SystemInfo: {
             /**
              * Format: uri
@@ -2119,6 +2392,11 @@ export interface components {
             readonly $schema?: string;
             otpauth_url: string;
             secret: string;
+        };
+        TemplateFile: {
+            name: string;
+            /** @description Value for ifc_path / sh_template_path (pyHSS resolves it from /opt) */
+            path: string;
         };
         TotpConfirmInputBody: {
             /**
@@ -2176,9 +2454,72 @@ export interface components {
              * @example /api/v1/schemas/Update.json
              */
             readonly $schema?: string;
+            /** @description 2G algorithm number (1–99); empty means pyHSS's default (3) */
+            algo?: string;
+            /** @description 4 hexadecimal digits */
+            amf?: string;
+            /** @description APN ids */
+            apn_list?: number[];
+            /** @description Up to 20 characters */
+            batch_name?: string;
+            /**
+             * Format: int64
+             * @description APN id; must be in apn_list
+             */
+            default_apn?: number;
             enabled?: boolean;
+            esim?: boolean;
+            /** @description Additional MSISDNs */
             extra_msisdns?: string[];
+            /** @description 18–20 digits (optionally ending in F); empty clears */
+            iccid?: string;
+            /** @description An iFC template from the options */
+            ifc_path?: string;
+            /** @description Up to 128 characters */
+            lpa?: string;
+            /** @description Up to 128 characters */
+            misc1?: string;
+            misc2?: string;
+            misc3?: string;
+            misc4?: string;
+            /** @description Primary MSISDN, 1–14 digits */
             msisdn?: string;
+            /**
+             * Format: int64
+             * @description 0 packet and circuit, 2 packet only
+             */
+            nam?: number;
+            roaming_enabled?: boolean;
+            /** @description Roaming rule ids */
+            roaming_rule_list?: number[];
+            /** @description Deprecated Sh profile XML; empty clears */
+            sh_profile?: string;
+            /** @description An Sh template from the options */
+            sh_template_path?: string;
+            /** @description Up to 20 characters */
+            sim_vendor?: string;
+            /**
+             * Format: int64
+             * @description Sequence number, 0–2^48-1
+             */
+            sqn?: number;
+            /**
+             * Format: int64
+             * @description Seconds
+             */
+            subscribed_rau_tau_timer?: number;
+            /**
+             * Format: int64
+             * @description UE-AMBR downlink, bit/s
+             */
+            ue_ambr_dl?: number;
+            /**
+             * Format: int64
+             * @description UE-AMBR uplink, bit/s
+             */
+            ue_ambr_ul?: number;
+            /** @description Sh user data XML; empty clears */
+            xcap_profile?: string;
         };
         UpdateUserInputBody: {
             /**
@@ -3901,6 +4242,35 @@ export interface operations {
             };
         };
     };
+    getSubscriberOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberOptions"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getSubscriber: {
         parameters: {
             query?: never;
@@ -3918,7 +4288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Subscriber"];
+                    "application/json": components["schemas"]["SubscriberDetail"];
                 };
             };
             /** @description Error */
@@ -3982,7 +4352,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Subscriber"];
+                    "application/json": components["schemas"]["SubscriberDetail"];
                 };
             };
             /** @description Error */
@@ -4008,6 +4378,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Keys"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setSubscriberSIMSecrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SIMSecrets"];
             };
         };
         responses: {
