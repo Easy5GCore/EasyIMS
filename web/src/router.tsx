@@ -1,47 +1,68 @@
-import { lazy, Suspense } from 'react'
-import { createRootRoute, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
-import type { QueryClient } from '@tanstack/react-query'
-import { AppShell } from '@/components/layout/AppShell'
-import { Spinner } from '@/components/ui'
-import { fetchMe, meKey } from '@/lib/auth'
-import { api } from '@/lib/api'
-import { LoginPage } from '@/routes/login'
-import { SetupPage } from '@/routes/setup'
-import { OverviewPage } from '@/routes/overview'
-import { ServicesPage } from '@/routes/services'
-import { LogsPage } from '@/routes/logs'
-import { ConfigIndexPage } from '@/routes/config-index'
-import { JobsPage, JobPage } from '@/routes/jobs'
-import { AuditPage } from '@/routes/audit'
-import { UsersPage } from '@/routes/users'
-import { ProfilePage } from '@/routes/profile'
-import { SecretsPage } from '@/routes/secrets'
+import { lazy, Suspense } from "react";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  redirect,
+} from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
+import { AppShell } from "@/components/layout/AppShell";
+import { Spinner } from "@/components/ui";
+import { fetchMe, meKey } from "@/lib/auth";
+import { api } from "@/lib/api";
+import { LoginPage } from "@/routes/login";
+import { SetupPage } from "@/routes/setup";
+import { OverviewPage } from "@/routes/overview";
+import { ServicesPage } from "@/routes/services";
+import { LogsPage } from "@/routes/logs";
+import { ConfigIndexPage } from "@/routes/config-index";
+import { JobsPage, JobPage } from "@/routes/jobs";
+import { AuditPage } from "@/routes/audit";
+import { UsersPage } from "@/routes/users";
+import { ProfilePage } from "@/routes/profile";
+import { SecretsPage } from "@/routes/secrets";
+import { IMSSetupPage } from "@/routes/ims-setup";
+import { SubscribersPage } from "@/routes/subscribers";
 
 // The component workspace pulls in Monaco; load it on demand.
-const ComponentPage = lazy(() => import('@/routes/component').then((m) => ({ default: m.ComponentPage })))
+const ComponentPage = lazy(() =>
+  import("@/routes/component").then((m) => ({ default: m.ComponentPage })),
+);
 
 export function makeRouter(qc: QueryClient) {
-  const root = createRootRoute({ component: () => <Outlet /> })
+  const root = createRootRoute({ component: () => <Outlet /> });
 
   const login = createRoute({
     getParentRoute: () => root,
-    path: '/login',
+    path: "/login",
     component: LoginPage,
-    validateSearch: (s: Record<string, unknown>): { next?: string } => (typeof s.next === 'string' ? { next: s.next } : {}),
-  })
-  const setup = createRoute({ getParentRoute: () => root, path: '/setup', component: SetupPage })
+    validateSearch: (s: Record<string, unknown>): { next?: string } =>
+      typeof s.next === "string" ? { next: s.next } : {},
+  });
+  const setup = createRoute({
+    getParentRoute: () => root,
+    path: "/setup",
+    component: SetupPage,
+  });
 
   const app = createRoute({
     getParentRoute: () => root,
-    id: 'app',
+    id: "app",
     beforeLoad: async ({ location }) => {
-      const me = await qc.fetchQuery({ queryKey: meKey, queryFn: fetchMe, staleTime: 60_000 })
+      const me = await qc.fetchQuery({
+        queryKey: meKey,
+        queryFn: fetchMe,
+        staleTime: 60_000,
+      });
       if (!me) {
-        const { data } = await api.GET('/setup/status')
-        if (data?.needs_setup) throw redirect({ to: '/setup' })
-        throw redirect({ href: `/login?next=${encodeURIComponent(location.href)}` })
+        const { data } = await api.GET("/setup/status");
+        if (data?.needs_setup) throw redirect({ to: "/setup" });
+        throw redirect({
+          href: `/login?next=${encodeURIComponent(location.href)}`,
+        });
       }
-      return { me }
+      return { me };
     },
     component: () => (
       <AppShell>
@@ -56,38 +77,46 @@ export function makeRouter(qc: QueryClient) {
         </Suspense>
       </AppShell>
     ),
-  })
+  });
 
-  const route = <P extends string>(path: P, component: () => React.ReactNode) => createRoute({ getParentRoute: () => app, path, component })
+  const route = <P extends string>(path: P, component: () => React.ReactNode) =>
+    createRoute({ getParentRoute: () => app, path, component });
 
   const tree = root.addChildren([
     login,
     setup,
     app.addChildren([
-      route('/', OverviewPage),
-      route('/services', ServicesPage),
+      route("/", OverviewPage),
+      route("/services", ServicesPage),
       createRoute({
         getParentRoute: () => app,
-        path: '/logs',
+        path: "/logs",
         component: LogsPage,
-        validateSearch: (s: Record<string, unknown>): { unit?: string } => (typeof s.unit === 'string' ? { unit: s.unit } : {}),
+        validateSearch: (s: Record<string, unknown>): { unit?: string } =>
+          typeof s.unit === "string" ? { unit: s.unit } : {},
       }),
-      route('/config', ConfigIndexPage),
-      route('/config/$component', () => <ComponentPage />),
-      route('/jobs', JobsPage),
-      route('/jobs/$id', JobPage),
-      route('/audit', AuditPage),
-      route('/users', UsersPage),
-      route('/profile', ProfilePage),
-      route('/secrets', SecretsPage),
+      route("/ims", IMSSetupPage),
+      route("/subscribers", SubscribersPage),
+      route("/config", ConfigIndexPage),
+      route("/config/$component", () => <ComponentPage />),
+      route("/jobs", JobsPage),
+      route("/jobs/$id", JobPage),
+      route("/audit", AuditPage),
+      route("/users", UsersPage),
+      route("/profile", ProfilePage),
+      route("/secrets", SecretsPage),
     ]),
-  ])
+  ]);
 
-  return createRouter({ routeTree: tree, defaultPreload: 'intent', context: {} })
+  return createRouter({
+    routeTree: tree,
+    defaultPreload: "intent",
+    context: {},
+  });
 }
 
-declare module '@tanstack/react-router' {
+declare module "@tanstack/react-router" {
   interface Register {
-    router: ReturnType<typeof makeRouter>
+    router: ReturnType<typeof makeRouter>;
   }
 }

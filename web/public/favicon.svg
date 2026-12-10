@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f1720"/><path d="M8 21c4.5-8 11.5-8 16 0" fill="none" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round"/><path d="M11.5 21c2.6-4 6.4-4 9 0" fill="none" stroke="#5eead4" stroke-width="2.6" stroke-linecap="round"/><circle cx="16" cy="22" r="2.2" fill="#ccfbf1"/></svg>
+<!-- EasyIMS favicon: the logo simplified for small sizes (solid handset, heavier waves). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="62 62 388 388">
+  <defs>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="119" y1="221" x2="291" y2="393">
+      <stop offset="0" stop-color="#35f2ed"/>
+      <stop offset="1" stop-color="#00a9d6"/>
+    </linearGradient>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="291" y1="221" x2="361" y2="151">
+      <stop offset="0" stop-color="#b4ff43"/>
+      <stop offset="1" stop-color="#00c985"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="185" fill="#102b39" stroke="#1c5667" stroke-width="18"/>
+  <path d="M140.7 220.6 A20 20 0 0 0 120.9 243.3 A172 172 0 0 0 268.7 391.1 A20 20 0 0 0 291.4 371.3 L291.4 322.7 A20 20 0 0 0 275.2 303.1 A84 84 0 0 1 265.4 300.5 C247.5 294.7 225.7 315.8 212.2 302.6 A114 114 0 0 1 209.4 299.8 C196.2 286.3 217.3 264.5 211.5 246.6 A84 84 0 0 1 208.9 236.8 A20 20 0 0 0 189.3 220.6 Z" fill="url(#aqua)"/>
+  <path d="M301.4 163.5 A58 58 0 0 1 348.5 210.6 M308.7 122.2 A100 100 0 0 1 389.8 203.3" fill="none" stroke="url(#green)" stroke-width="26" stroke-linecap="round"/>
+  <circle cx="291.4" cy="220.6" r="18" fill="url(#green)"/>
+</svg>
+

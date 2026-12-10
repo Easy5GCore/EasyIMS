@@ -362,6 +362,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create databases, write all IMS configuration and start the services; restores the previous files on failure */
+        post: operations["deployIMS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** IMS site settings, host addresses and installed software */
+        get: operations["getIMSSite"];
+        /** Save the wizard's site settings without deploying */
+        put: operations["saveIMSSite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/site/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render the configuration and compare it with the live files */
+        post: operations["previewIMSSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs": {
         parameters: {
             query?: never;
@@ -390,6 +442,57 @@ export interface paths {
         get: operations["getJob"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/open5gs/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The saved Open5GS MongoDB connection */
+        get: operations["getOpen5GSConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/open5gs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the chosen Open5GS subscribers in the HSS; keys go from Open5GS straight to the HSS */
+        post: operations["importOpen5GS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/open5gs/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the subscribers in Open5GS (read-only) and compare them with the HSS */
+        post: operations["scanOpen5GS"];
         delete?: never;
         options?: never;
         head?: never;
@@ -568,6 +671,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscribers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** IMS subscribers in the HSS */
+        get: operations["listSubscribers"];
+        put?: never;
+        /** Add a subscriber to the HSS (keys are written to the HSS only) */
+        post: operations["createSubscriber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One subscriber (never includes keys) */
+        get: operations["getSubscriber"];
+        put?: never;
+        post?: never;
+        /** Remove a subscriber from the HSS */
+        delete: operations["deleteSubscriber"];
+        options?: never;
+        head?: never;
+        /** Change MSISDNs or enable/disable */
+        patch: operations["updateSubscriber"];
+        trace?: never;
+    };
+    "/subscribers/{imsi}/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace K/OPc (SIM swap); the values are written to the HSS only */
+        put: operations["setSubscriberKeys"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system": {
         parameters: {
             query?: never;
@@ -706,6 +863,15 @@ export interface components {
             action: "start" | "stop" | "restart" | "reload" | "enable" | "disable";
             reason?: string;
         };
+        AddressOption: {
+            address: string;
+            /** @enum {string} */
+            family: "ipv4" | "ipv6";
+            interface: string;
+            /** Format: int64 */
+            prefix: number;
+            up: boolean;
+        };
         ApplyInputBody: {
             /**
              * Format: uri
@@ -726,6 +892,15 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             job_id: number;
+        };
+        Candidate: {
+            ims: boolean;
+            imsi: string;
+            /** @description Already in the IMS HSS */
+            in_hss: boolean;
+            key_type: string;
+            msisdns: string[];
+            problem?: string;
         };
         Change: {
             create?: boolean;
@@ -807,6 +982,26 @@ export interface components {
             id: number;
             prefix: string;
             token: string;
+        };
+        DNS: {
+            /** @enum {string} */
+            mode: "bind" | "hosts";
+            serve_ips: string[];
+            /**
+             * Format: int64
+             * @description Record TTL in seconds
+             */
+            ttl: number;
+        };
+        DeployOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeployOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id: number;
         };
         Draft: {
             /**
@@ -917,11 +1112,17 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        HSS: {
+            /** Format: int64 */
+            diameter_port: number;
+            ip: string;
+        };
         HostInfo: {
             agent_version: string;
             /** Format: int64 */
             cpus: number;
             hostname: string;
+            interfaces: components["schemas"]["HostInterface"][];
             kernel: string;
             /** Format: double */
             load1: number;
@@ -936,6 +1137,78 @@ export interface components {
             os: string;
             /** Format: double */
             uptime_seconds: number;
+        };
+        HostInterface: {
+            addresses: string[];
+            loopback: boolean;
+            mac?: string;
+            /** Format: int64 */
+            mtu: number;
+            name: string;
+            up: boolean;
+        };
+        IMSSiteState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IMSSiteState.json
+             */
+            readonly $schema?: string;
+            addresses: components["schemas"]["AddressOption"][];
+            deployed: boolean;
+            /** Format: date-time */
+            deployed_at?: string;
+            effective: components["schemas"]["Site"];
+            prerequisites: components["schemas"]["Prerequisite"][];
+            problems: string[];
+            site: components["schemas"]["Site"];
+        };
+        ImportInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ImportInputBody.json
+             */
+            readonly $schema?: string;
+            imsis: string[];
+            uri?: string;
+        };
+        ImportOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ImportOutputBody.json
+             */
+            readonly $schema?: string;
+            results: components["schemas"]["Result"][];
+        };
+        Input: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Input.json
+             */
+            readonly $schema?: string;
+            /** @description 4 hex digits; default 8000 */
+            amf?: string;
+            enabled?: boolean;
+            extra_msisdns?: string[];
+            iccid?: string;
+            /** @description 15 digits; MCC+MNC first */
+            imsi: string;
+            /** @description K, 32 hex digits */
+            ki: string;
+            /** @description Phone number in international format without +, 1–14 digits */
+            msisdn: string;
+            /** @description OP, 32 hex digits, if OPc is not known */
+            op?: string;
+            /** @description OPc, 32 hex digits */
+            opc?: string;
+            /**
+             * Format: int64
+             * @description Initial sequence number; default 1
+             */
+            sqn?: number;
         };
         Issue: {
             /** Format: int64 */
@@ -995,6 +1268,27 @@ export interface components {
             ts: string;
             unit: string;
         };
+        Keys: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Keys.json
+             */
+            readonly $schema?: string;
+            /** @description 4 hex digits; default 8000 */
+            amf?: string;
+            /** @description K, 32 hex digits */
+            ki: string;
+            /** @description OP, 32 hex digits, if OPc is not known */
+            op?: string;
+            /** @description OPc, 32 hex digits */
+            opc?: string;
+            /**
+             * Format: int64
+             * @description Initial sequence number; default 1
+             */
+            sqn?: number;
+        };
         LoginInputBody: {
             /**
              * Format: uri
@@ -1036,9 +1330,99 @@ export interface components {
             username: string;
             via: string;
         };
+        Media: {
+            /** @description Media address used towards UEs */
+            ip: string;
+            /** Format: int64 */
+            port_max: number;
+            /** Format: int64 */
+            port_min: number;
+            /** Format: int64 */
+            tos: number;
+        };
+        N5: {
+            /** Format: int64 */
+            bind_port: number;
+            enabled: boolean;
+            scp_ip: string;
+            /** Format: int64 */
+            scp_port: number;
+        };
+        Open5GSConnection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Open5GSConnection.json
+             */
+            readonly $schema?: string;
+            saved: boolean;
+            uri?: string;
+        };
+        PCSCF: {
+            /** Format: int64 */
+            diameter_port: number;
+            /** @description Address UEs reach the P-CSCF on (the address the core hands out as P-CSCF) */
+            ip: string;
+            ipsec: boolean;
+            /** Format: int64 */
+            ipsec_client_port: number;
+            /** Format: int64 */
+            ipsec_max_conn: number;
+            /** Format: int64 */
+            ipsec_server_port: number;
+            nat_ping: boolean;
+            /** Format: int64 */
+            port: number;
+            /** Format: int64 */
+            registration_expires: number;
+            /** Format: int64 */
+            tcp_processes: number;
+        };
+        Page: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Page.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["Subscriber"][];
+            /** Format: int64 */
+            total: number;
+        };
         PermOut: {
             description: string;
             name: string;
+        };
+        Prerequisite: {
+            detail?: string;
+            installed: boolean;
+            name: string;
+        };
+        Preview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Preview.json
+             */
+            readonly $schema?: string;
+            files: components["schemas"]["PreviewFile"][];
+            prerequisites: components["schemas"]["Prerequisite"][];
+            ready: boolean;
+            site: components["schemas"]["Site"];
+            validation: components["schemas"]["RoleValidation"][];
+        };
+        PreviewFile: {
+            /** Format: int64 */
+            added: number;
+            component: string;
+            diff?: string;
+            language: string;
+            modified: string;
+            original: string;
+            path: string;
+            /** Format: int64 */
+            removed: number;
+            status: string;
         };
         PutDraftInputBody: {
             /**
@@ -1076,6 +1460,12 @@ export interface components {
             target_type: string;
             /** Format: date-time */
             ts: string;
+        };
+        Result: {
+            detail?: string;
+            imsi: string;
+            /** @enum {string} */
+            status: "created" | "skipped" | "failed";
         };
         Review: {
             /**
@@ -1157,6 +1547,70 @@ export interface components {
             description: string;
             name: string;
             permissions: string[];
+        };
+        RoleValidation: {
+            component: string;
+            error?: string;
+            result?: components["schemas"]["ValidateResponse"];
+        };
+        Rx: {
+            enabled: boolean;
+            peer_fqdn: string;
+            /** @description Address of the PCRF/DRA (written to /etc/hosts) */
+            peer_ip: string;
+            /** Format: int64 */
+            port: number;
+            realm: string;
+        };
+        SCSCF: {
+            /** @description Application server (TAS) dispatcher target */
+            as_ip: string;
+            /** Format: int64 */
+            as_port: number;
+            /** @enum {string} */
+            auth_algorithm: "HSS-Selected" | "AKAv1-MD5" | "MD5";
+            /** Format: int64 */
+            diameter_port: number;
+            ip: string;
+            /** Format: int64 */
+            port: number;
+            /** Format: int64 */
+            tcp_processes: number;
+        };
+        SIPRole: {
+            /** Format: int64 */
+            diameter_port: number;
+            ip: string;
+            /** Format: int64 */
+            port: number;
+        };
+        SMSC: {
+            enabled: boolean;
+            ip: string;
+            /** Format: int64 */
+            port: number;
+        };
+        Scan: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Scan.json
+             */
+            readonly $schema?: string;
+            candidates: components["schemas"]["Candidate"][];
+            database: string;
+        };
+        ScanInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ScanInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Remember the URI (stored encrypted) */
+            save?: boolean;
+            /** @description mongodb://user:password@host:27017/open5gs; empty to use the saved one */
+            uri?: string;
         };
         ServiceInfo: {
             /** Format: date-time */
@@ -1246,6 +1700,52 @@ export interface components {
             needs_setup: boolean;
             version: string;
         };
+        Site: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Site.json
+             */
+            readonly $schema?: string;
+            dns: components["schemas"]["DNS"];
+            domain: string;
+            epc_realm: string;
+            hss: components["schemas"]["HSS"];
+            icscf: components["schemas"]["SIPRole"];
+            /** @description Mobile country code (3 digits) */
+            mcc: string;
+            media: components["schemas"]["Media"];
+            /** @description Mobile network code (2 or 3 digits) */
+            mnc: string;
+            n5: components["schemas"]["N5"];
+            pcscf: components["schemas"]["PCSCF"];
+            rx: components["schemas"]["Rx"];
+            scscf: components["schemas"]["SCSCF"];
+            smsc: components["schemas"]["SMSC"];
+        };
+        Subscriber: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Subscriber.json
+             */
+            readonly $schema?: string;
+            amf: string;
+            enabled: boolean;
+            extra_msisdns: string[];
+            iccid?: string;
+            ifc_path: string;
+            imsi: string;
+            msisdn: string;
+            pcscf?: string;
+            /** Format: date-time */
+            pcscf_at?: string;
+            /** @description An S-CSCF is assigned (the UE is IMS-registered) */
+            registered: boolean;
+            scscf?: string;
+            /** Format: date-time */
+            scscf_at?: string;
+        };
         SystemInfo: {
             /**
              * Format: uri
@@ -1316,6 +1816,17 @@ export interface components {
             name: string;
             sub_state: string;
             unit_file_state: string;
+        };
+        Update: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Update.json
+             */
+            readonly $schema?: string;
+            enabled?: boolean;
+            extra_msisdns?: string[];
+            msisdn?: string;
         };
         UpdateUserInputBody: {
             /**
@@ -2085,6 +2596,137 @@ export interface operations {
             };
         };
     };
+    deployIMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Site"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getIMSSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IMSSiteState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveIMSSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Site"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IMSSiteState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewIMSSite: {
+        parameters: {
+            query?: {
+                /** @description Also run kamailio -c on the rendered P-, I- and S-CSCF configuration */
+                validate?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Site"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listJobs: {
         parameters: {
             query?: {
@@ -2135,6 +2777,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getOpen5GSConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Open5GSConnection"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    importOpen5GS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    scanOpen5GS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scan"];
                 };
             };
             /** @description Error */
@@ -2514,6 +3251,201 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SetupStatusOutputBody"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSubscribers: {
+        parameters: {
+            query?: {
+                /** @description IMSI, MSISDN or ICCID (substring) */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createSubscriber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Input"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscriber"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSubscriber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscriber"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteSubscriber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateSubscriber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscriber"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setSubscriberKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Keys"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
