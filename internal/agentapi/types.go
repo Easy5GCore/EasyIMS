@@ -1,0 +1,186 @@
+// Package agentapi defines the protocol between easyims-api (unprivileged)
+// and easyims-agent (root, allow-listed operations), and a client for it.
+//
+// The transport is HTTP/1.1 over a Unix socket. The agent checks the peer's
+// credentials (SO_PEERCRED) on every connection.
+package agentapi
+
+import "time"
+
+// FileReadRequest reads one file.
+type FileReadRequest struct {
+	Path string `json:"path"`
+}
+
+// FileInfo describes a file on disk.
+type FileInfo struct {
+	Path    string    `json:"path"`
+	Exists  bool      `json:"exists"`
+	Content string    `json:"content,omitempty"`
+	SHA256  string    `json:"sha256,omitempty"`
+	Mode    uint32    `json:"mode,omitempty"`
+	Owner   string    `json:"owner,omitempty"`
+	Group   string    `json:"group,omitempty"`
+	Size    int64     `json:"size,omitempty"`
+	ModTime time.Time `json:"mod_time,omitzero"`
+}
+
+// FileStatRequest returns metadata and hashes (no content) for paths.
+type FileStatRequest struct {
+	Paths []string `json:"paths"`
+}
+
+// FileStatResponse lists file metadata.
+type FileStatResponse struct {
+	Files []FileInfo `json:"files"`
+}
+
+// FileListRequest lists regular files below a directory (recursively).
+type FileListRequest struct {
+	Dir      string `json:"dir"`
+	MaxFiles int    `json:"max_files,omitempty"`
+}
+
+// FileListResponse lists files found.
+type FileListResponse struct {
+	Files []FileInfo `json:"files"`
+}
+
+// FileWrite is one file to write.
+type FileWrite struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	// Delete removes the file instead of writing it.
+	Delete bool `json:"delete,omitempty"`
+	// Mode, Owner, Group: zero values keep the existing file's attributes
+	// (or 0644 root:root for new files).
+	Mode  uint32 `json:"mode,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	Group string `json:"group,omitempty"`
+	// ExpectSHA256, if set, must match the current content ("" with
+	// ExpectAbsent for a new file). It protects against overwriting
+	// concurrent external edits.
+	ExpectSHA256 string `json:"expect_sha256,omitempty"`
+	ExpectAbsent bool   `json:"expect_absent,omitempty"`
+}
+
+// FileWriteBatchRequest writes several files atomically as a group: either
+// all are replaced or none are.
+type FileWriteBatchRequest struct {
+	Files []FileWrite `json:"files"`
+	// Secrets maps placeholder names to values substituted at write time.
+	// Placeholders look like «secret:NAME».
+	Secrets map[string]string `json:"secrets,omitempty"`
+}
+
+// FileWriteBatchResponse returns the resulting file hashes.
+type FileWriteBatchResponse struct {
+	Files []FileInfo `json:"files"`
+}
+
+// ValidateRequest runs an allow-listed native validator against a staged
+// copy of a component's files with draft overlays applied.
+type ValidateRequest struct {
+	// Validator is one of: kamailio, named-checkconf, named-checkzone, nft, systemd-analyze, yaml.
+	Validator string `json:"validator"`
+	// Root is the component's config directory (copied into the stage).
+	Root string `json:"root"`
+	// Entry is the main file relative to Root (e.g. "kamailio_pcscf.cfg").
+	Entry string `json:"entry"`
+	// Overlay maps paths relative to Root to draft content.
+	Overlay map[string]string `json:"overlay,omitempty"`
+	// Args are validator-specific extra arguments (validated per validator).
+	Args []string `json:"args,omitempty"`
+	// Secrets are substituted into the staged copy, like FileWriteBatchRequest.
+	Secrets map[string]string `json:"secrets,omitempty"`
+}
+
+// ValidateResponse reports the validator's outcome.
+type ValidateResponse struct {
+	OK       bool          `json:"ok"`
+	Command  string        `json:"command"`
+	Output   string        `json:"output"`
+	ExitCode int           `json:"exit_code"`
+	Duration time.Duration `json:"duration"`
+	Issues   []Issue       `json:"issues,omitempty"`
+}
+
+// Issue is a validator finding mapped to a file and line.
+type Issue struct {
+	File     string `json:"file"`
+	Line     int    `json:"line,omitempty"`
+	Column   int    `json:"column,omitempty"`
+	Severity string `json:"severity"` // error | warning
+	Message  string `json:"message"`
+}
+
+// UnitsRequest names units.
+type UnitsRequest struct {
+	Units []string `json:"units"`
+}
+
+// UnitStatus is a systemd unit's state.
+type UnitStatus struct {
+	Name           string    `json:"name"`
+	Description    string    `json:"description"`
+	LoadState      string    `json:"load_state"`
+	ActiveState    string    `json:"active_state"`
+	SubState       string    `json:"sub_state"`
+	UnitFileState  string    `json:"unit_file_state"`
+	MainPID        uint32    `json:"main_pid"`
+	ActiveSince    time.Time `json:"active_since,omitzero"`
+	NRestarts      uint32    `json:"n_restarts"`
+	MemoryCurrent  uint64    `json:"memory_current"`
+	FragmentPath   string    `json:"fragment_path"`
+	CanReload      bool      `json:"can_reload"`
+}
+
+// UnitsResponse lists unit states.
+type UnitsResponse struct {
+	Units []UnitStatus `json:"units"`
+}
+
+// UnitActionRequest controls a unit.
+type UnitActionRequest struct {
+	Unit   string `json:"unit"`
+	Action string `json:"action"` // start | stop | restart | reload | enable | disable
+}
+
+// UnitActionResponse reports the job result from systemd.
+type UnitActionResponse struct {
+	Unit   string     `json:"unit"`
+	Action string     `json:"action"`
+	Result string     `json:"result"` // done | failed | timeout | ...
+	Status UnitStatus `json:"status"`
+}
+
+// JournalEntry is one log line (already redacted by the agent).
+type JournalEntry struct {
+	TS       time.Time `json:"ts"`
+	Unit     string    `json:"unit"`
+	Priority int       `json:"priority"`
+	PID      string    `json:"pid,omitempty"`
+	Message  string    `json:"message"`
+	Cursor   string    `json:"cursor,omitempty"`
+}
+
+// HostInfo is basic host information.
+type HostInfo struct {
+	Hostname      string  `json:"hostname"`
+	OS            string  `json:"os"`
+	Kernel        string  `json:"kernel"`
+	UptimeSeconds float64 `json:"uptime_seconds"`
+	Load1         float64 `json:"load1"`
+	Load5         float64 `json:"load5"`
+	Load15        float64 `json:"load15"`
+	MemTotal      uint64  `json:"mem_total"`
+	MemAvailable  uint64  `json:"mem_available"`
+	CPUs          int     `json:"cpus"`
+	AgentVersion  string  `json:"agent_version"`
+}
+
+// Error is the agent's error body.
+type Error struct {
+	Error string `json:"error"`
+	Code  string `json:"code,omitempty"` // forbidden | not_found | conflict | invalid | failed
+}

@@ -1,0 +1,77 @@
+package configengine
+
+import (
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Secret values in config files are replaced by «secret:NAME» placeholders
+// before content is shown, stored in revisions or diffed. The agent puts the
+// real values back only when it writes the live file.
+
+var (
+	placeholderRe = regexp.MustCompile(`«secret:([A-Za-z0-9_.\-]+)»`)
+	// scheme://user:password@host
+	urlCredRe = regexp.MustCompile(`([a-z][a-z0-9+.\-]*://)([^:/@\s"'<>]+):([^@\s"'<>]+)@`)
+	// key: value / key = value / #!define KEY "value" where key names a secret.
+	kvSecretRe = regexp.MustCompile(`(?im)^(\s*(?:#!define\s+)?)([A-Za-z0-9_.\-]*(?:password|passwd|secret|api_key|apikey|token|requirepass)[A-Za-z0-9_\-]*)(\s*[:=]\s*|\s+)("[^"\n]*"|'[^'\n]*'|[^\s#;\n]+)`)
+)
+
+var nameCleanRe = regexp.MustCompile(`[^A-Za-z0-9_.\-]+`)
+
+func secretName(component, path, key string) string {
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	n := component + "." + base + "." + strings.ToLower(key)
+	return nameCleanRe.ReplaceAllString(n, "_")
+}
+
+func isPlaceholder(v string) bool { return placeholderRe.MatchString(v) }
+
+func ignorableSecret(v string) bool {
+	t := strings.Trim(v, `"'`)
+	return t == "" || isPlaceholder(t) || t == "<redacted>" || strings.HasPrefix(t, "$") || strings.EqualFold(t, "none") || strings.EqualFold(t, "null")
+}
+
+// Mask replaces secret values with placeholders and returns the values found.
+func Mask(component, path, content string) (string, map[string]string) {
+	found := map[string]string{}
+	out := urlCredRe.ReplaceAllStringFunc(content, func(m string) string {
+		sm := urlCredRe.FindStringSubmatch(m)
+		if ignorableSecret(sm[3]) {
+			return m
+		}
+		name := secretName(component, path, "url_"+sm[2])
+		found[name] = sm[3]
+		return sm[1] + sm[2] + ":«secret:" + name + "»@"
+	})
+	out = kvSecretRe.ReplaceAllStringFunc(out, func(m string) string {
+		sm := kvSecretRe.FindStringSubmatch(m)
+		val := sm[4]
+		if ignorableSecret(val) || strings.Contains(val, "«secret:") {
+			return m
+		}
+		q := ""
+		if len(val) >= 2 && (val[0] == '"' || val[0] == '\'') {
+			q = val[:1]
+			val = val[1 : len(val)-1]
+		}
+		name := secretName(component, path, sm[2])
+		found[name] = val
+		return sm[1] + sm[2] + sm[3] + q + "«secret:" + name + "»" + q
+	})
+	return out, found
+}
+
+// Placeholders lists the secret names referenced by content.
+func Placeholders(content string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range placeholderRe.FindAllStringSubmatch(content, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			out = append(out, m[1])
+		}
+	}
+	return out
+}

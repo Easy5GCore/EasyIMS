@@ -1,0 +1,64 @@
+// Command easyims-agent is the small privileged helper for easyims-api. It
+// runs as root, listens on a Unix socket that only the easyims group can
+// open, checks each peer's UID, and performs only allow-listed operations.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"os/user"
+	"strconv"
+	"syscall"
+
+	"github.com/paulmataruso/easyims/internal/agent"
+	"github.com/paulmataruso/easyims/internal/appconfig"
+	"github.com/paulmataruso/easyims/internal/logging"
+	"github.com/paulmataruso/easyims/internal/version"
+)
+
+func main() {
+	cfgPath := flag.String("config", "", "configuration file (default /etc/easyims/easyims.yaml or $EASYIMS_CONFIG)")
+	serviceUser := flag.String("user", "easyims", "the user easyims-api runs as; it and root may connect")
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version.Version, version.Commit)
+		return
+	}
+	if err := run(*cfgPath, *serviceUser); err != nil {
+		fmt.Fprintln(os.Stderr, "easyims-agent:", err)
+		os.Exit(1)
+	}
+}
+
+func run(cfgPath, serviceUser string) error {
+	cfg, err := appconfig.Load(cfgPath)
+	if err != nil {
+		// The agent only needs the socket path; don't refuse to start over
+		// listener settings that concern easyims-api.
+		cfg = appconfig.Defaults()
+	}
+	log := logging.New(logging.Options{Level: logging.ParseLevel(cfg.Log.Level), JSON: cfg.Log.JSON})
+	if os.Geteuid() != 0 {
+		log.Warn("not running as root: privileged operations will fail")
+	}
+	uids := append([]uint32{}, cfg.Agent.AllowedUIDs...)
+	gid := -1
+	if u, err := user.Lookup(serviceUser); err == nil {
+		if n, err := strconv.ParseUint(u.Uid, 10, 32); err == nil {
+			uids = append(uids, uint32(n))
+		}
+		if g, err := strconv.Atoi(u.Gid); err == nil {
+			gid = g
+		}
+	} else {
+		log.Warn("service user not found; only root may connect", "user", serviceUser)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	log.Info("starting", "version", version.Version, "socket", cfg.Agent.Socket, "allowed_uids", uids)
+	return agent.New(log, uids).Serve(ctx, cfg.Agent.Socket, gid)
+}

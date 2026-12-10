@@ -1,0 +1,95 @@
+package auth
+
+import "slices"
+
+// Permission is a fine-grained capability checked by API operations.
+type Permission string
+
+// Permissions. Keep in sync with the UI (web/src/lib/permissions.ts).
+const (
+	PermSystemRead       Permission = "system.read"
+	PermSystemWrite      Permission = "system.write"
+	PermUsersManage      Permission = "users.manage"
+	PermAuditRead        Permission = "audit.read"
+	PermServicesRead     Permission = "services.read"
+	PermServicesControl  Permission = "services.control"
+	PermLogsRead         Permission = "logs.read"
+	PermConfigRead       Permission = "config.read"
+	PermConfigWrite      Permission = "config.write"
+	PermConfigAdvanced   Permission = "config.advanced"
+	PermSubscribersRead  Permission = "subscribers.read"
+	PermSubscribersWrite Permission = "subscribers.write"
+	PermSecretsExport    Permission = "secrets.export"
+	PermNetworkRead      Permission = "network.read"
+	PermNetworkWrite     Permission = "network.write"
+	PermJobsRead         Permission = "jobs.read"
+)
+
+// AllPermissions lists every permission with a description.
+var AllPermissions = []struct {
+	Name        Permission `json:"name"`
+	Description string     `json:"description"`
+}{
+	{PermSystemRead, "View system status and settings"},
+	{PermSystemWrite, "Change system settings"},
+	{PermUsersManage, "Manage users, roles and API tokens"},
+	{PermAuditRead, "Read the audit log"},
+	{PermServicesRead, "View service status"},
+	{PermServicesControl, "Start, stop, restart and reload services"},
+	{PermLogsRead, "Read service logs"},
+	{PermConfigRead, "View component configuration"},
+	{PermConfigWrite, "Change component settings through the GUI"},
+	{PermConfigAdvanced, "Edit configuration files directly (Advanced mode)"},
+	{PermSubscribersRead, "View subscribers"},
+	{PermSubscribersWrite, "Create, change and delete subscribers"},
+	{PermSecretsExport, "Export secret material (subscriber keys)"},
+	{PermNetworkRead, "View host networking"},
+	{PermNetworkWrite, "Change host networking and firewall"},
+	{PermJobsRead, "View jobs and workflow progress"},
+}
+
+// BuiltinRole describes a role created at first start.
+type BuiltinRole struct {
+	Name        string
+	Description string
+	Permissions []Permission
+}
+
+// BuiltinRoles are seeded on first start; they can't be deleted.
+var BuiltinRoles = []BuiltinRole{
+	{
+		Name:        "admin",
+		Description: "Full control, including users and Advanced mode",
+		Permissions: allPerms(),
+	},
+	{
+		Name:        "operator",
+		Description: "Day-to-day operation: services, settings, subscribers, network",
+		Permissions: []Permission{
+			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
+			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
+			PermNetworkRead, PermNetworkWrite, PermJobsRead,
+		},
+	},
+	{
+		Name:        "viewer",
+		Description: "Read-only access",
+		Permissions: []Permission{
+			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead,
+		},
+	},
+}
+
+func allPerms() []Permission {
+	out := make([]Permission, 0, len(AllPermissions))
+	for _, p := range AllPermissions {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+// ValidPermission reports whether p is a known permission.
+func ValidPermission(p Permission) bool {
+	return slices.Contains(allPerms(), p)
+}

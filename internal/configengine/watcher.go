@@ -1,0 +1,93 @@
+package configengine
+
+import (
+	"context"
+	"time"
+
+	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/cfgformat"
+)
+
+func cfgLanguage(p string) string { return cfgformat.LanguageFor(p) }
+
+// Watch records external changes to managed files until ctx is done. A
+// change made outside EasyIMS (for example over SSH) becomes an "external"
+// revision with an event; it is never reverted automatically.
+func (e *Engine) Watch(ctx context.Context, every time.Duration) {
+	if every <= 0 {
+		every = 20 * time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	e.scanOnce(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			e.scanOnce(ctx)
+		}
+	}
+}
+
+func (e *Engine) scanOnce(ctx context.Context) {
+	for _, c := range e.components {
+		if e.IsBusy(c.Name) {
+			continue
+		}
+		files, err := e.listPaths(ctx, c)
+		if err != nil {
+			e.log.Debug("config watch: list failed", "component", c.Name, "err", err)
+			continue
+		}
+		for _, f := range files {
+			e.mu.Lock()
+			seen := e.rawSHA[f.Path]
+			e.mu.Unlock()
+			if seen == f.SHA256 {
+				continue
+			}
+			if err := e.recordIfChanged(ctx, c, f.Path, f.SHA256); err != nil {
+				e.log.Warn("config watch: record failed", "path", f.Path, "err", err)
+				continue
+			}
+			e.mu.Lock()
+			e.rawSHA[f.Path] = f.SHA256
+			e.mu.Unlock()
+		}
+	}
+}
+
+func (e *Engine) recordIfChanged(ctx context.Context, c Component, path, rawSHA string) error {
+	last, err := e.latestRevision(ctx, c.Name, path)
+	if err != nil {
+		return err
+	}
+	if last != nil && last.RawSHA == rawSHA {
+		return nil
+	}
+	if e.IsBusy(c.Name) {
+		return nil
+	}
+	masked, fi, err := e.readMasked(ctx, c, path)
+	if err != nil || !fi.Exists {
+		return err
+	}
+	src := SourceExternal
+	reason := "changed outside EasyIMS"
+	if last == nil {
+		src = SourceInitial
+		reason = "first seen by EasyIMS"
+	}
+	id, err := insertRevision(ctx, e.db, revisionInsert{component: c.Name, path: path, content: masked, rawSHA: fi.SHA256, source: src, reason: reason})
+	if err != nil {
+		return err
+	}
+	if src == SourceExternal {
+		e.publish(c.Name, "external_change", map[string]any{"path": path, "revision": id})
+		_ = e.audit.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "config.external_change", TargetType: "file", TargetID: path,
+			Result: audit.ResultSuccess, Details: map[string]any{"component": c.Name, "revision": id}})
+		e.log.Info("config: external change recorded", "component", c.Name, "path", path, "revision", id)
+	}
+	return nil
+}

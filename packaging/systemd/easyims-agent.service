@@ -1,0 +1,30 @@
+[Unit]
+Description=EasyIMS privileged agent
+Documentation=https://github.com/paulmataruso/EasyIMS
+After=local-fs.target
+Before=easyims-api.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/easyims-agent
+Restart=on-failure
+RestartSec=2
+# The agent writes allow-listed files under /etc and controls IMS units, so
+# it runs as root; it accepts connections only from root and the easyims user.
+RuntimeDirectory=easyims
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0022
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

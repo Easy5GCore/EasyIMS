@@ -1,0 +1,278 @@
+// Package api exposes the EasyIMS REST API (OpenAPI 3.1 via huma), the
+// WebSocket endpoint and the static UI.
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/appconfig"
+	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/version"
+	"github.com/paulmataruso/easyims/internal/ws"
+)
+
+// SessionCookie is the session cookie name.
+const SessionCookie = "easyims_session"
+
+// Deps are the services the API uses.
+type Deps struct {
+	Config  appconfig.Config
+	DB      *sql.DB
+	Auth    *auth.Service
+	Audit   *audit.Logger
+	Agent   *agentapi.Client
+	Jobs    *jobs.Runner
+	Hub     *ws.Hub
+	Config2 *configengine.Engine
+	Secrets *secretstore.Store
+	Log     *slog.Logger
+	// SetupToken is non-empty while no administrator exists.
+	SetupToken func() string
+	// SetupDone is called after the first administrator is created.
+	SetupDone func()
+}
+
+// Server holds the router and dependencies.
+type Server struct {
+	d   Deps
+	api huma.API
+}
+
+type ctxKey int
+
+const (
+	principalKey ctxKey = iota
+	clientIPKey
+)
+
+func principalFrom(ctx context.Context) *auth.Principal {
+	p, _ := ctx.Value(principalKey).(*auth.Principal)
+	return p
+}
+
+func clientIP(ctx context.Context) string {
+	s, _ := ctx.Value(clientIPKey).(string)
+	return s
+}
+
+func actorOf(ctx context.Context) audit.Actor {
+	p := principalFrom(ctx)
+	a := audit.Actor{Type: "anonymous", IP: clientIP(ctx)}
+	if p != nil {
+		a.Type = "user"
+		if p.Via == "token" {
+			a.Type = "token"
+		}
+		a.ID = p.UserID
+		a.Name = p.Username
+	}
+	return a
+}
+
+// require returns the principal if it holds perm, or a 401/403 error.
+func require(ctx context.Context, perm auth.Permission) (*auth.Principal, error) {
+	p := principalFrom(ctx)
+	if p == nil {
+		return nil, huma.Error401Unauthorized("authentication required")
+	}
+	if perm != "" && !p.Can(perm) {
+		return nil, huma.Error403Forbidden("missing permission " + string(perm))
+	}
+	return p, nil
+}
+
+// New builds the HTTP handler.
+func New(d Deps) http.Handler {
+	s := &Server{d: d}
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Use(s.securityHeaders)
+	r.Use(s.withClientIP)
+	r.Use(s.requestLog)
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+
+	r.Route("/api/v1", func(ar chi.Router) {
+		ar.Use(s.authenticate)
+		ar.Use(s.csrf)
+		ar.Get("/ws", s.serveWS)
+
+		cfg := huma.DefaultConfig("EasyIMS API", version.Version)
+		cfg.Info.Description = "Management API for EasyIMS, the IMS stack for VoLTE and VoNR. The web UI uses only this API."
+		cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
+		cfg.OpenAPIPath = "/openapi"
+		cfg.DocsPath = "/docs"
+		cfg.SchemasPath = "/schemas"
+		cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+			"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
+			"bearer":  {Type: "http", Scheme: "bearer", Description: "API token (eims_...)"},
+		}
+		cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
+		s.api = humachi.New(ar, cfg)
+
+		s.registerSetup()
+		s.registerAuth()
+		s.registerUsers()
+		s.registerSystem()
+		s.registerServices()
+		s.registerJobs()
+		s.registerConfig()
+	})
+
+	r.NotFound(s.staticHandler().ServeHTTP)
+	return r
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if !strings.HasPrefix(r.URL.Path, "/api/v1/docs") {
+			// Monaco needs blob: workers and inline styles.
+			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		}
+		if r.TLS != nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) withClientIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey, host)))
+	})
+}
+
+func (s *Server) requestLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+		if r.URL.Path == "/healthz" || !strings.HasPrefix(r.URL.Path, "/api/") {
+			return
+		}
+		s.d.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
+			"duration_ms", time.Since(start).Milliseconds(), "ip", clientIP(r.Context()))
+	})
+}
+
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		var p *auth.Principal
+		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+			if pp, err := s.d.Auth.AuthenticateAPIToken(ctx, strings.TrimPrefix(h, "Bearer ")); err == nil {
+				p = pp
+			} else if !errors.Is(err, auth.ErrUnauthenticated) {
+				s.d.Log.Error("token auth failed", "err", err)
+			}
+		} else if c, err := r.Cookie(SessionCookie); err == nil {
+			if pp, err := s.d.Auth.Authenticate(ctx, c.Value); err == nil {
+				p = pp
+			} else if !errors.Is(err, auth.ErrUnauthenticated) {
+				s.d.Log.Error("session auth failed", "err", err)
+			}
+		}
+		if p != nil {
+			ctx = context.WithValue(ctx, principalKey, p)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// csrfExempt endpoints are reachable without a session.
+var csrfExempt = map[string]bool{
+	"/api/v1/auth/login":  true,
+	"/api/v1/setup/admin": true,
+}
+
+func (s *Server) csrf(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if !csrfExempt[r.URL.Path] {
+				if p := principalFrom(r.Context()); p != nil && !auth.CheckCSRF(p, r.Header.Get("X-CSRF-Token")) {
+					w.Header().Set("Content-Type", "application/problem+json")
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(`{"title":"Forbidden","status":403,"detail":"missing or invalid CSRF token"}`))
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) sessionCookie(token string, expires time.Time) http.Cookie {
+	return http.Cookie{
+		Name: SessionCookie, Value: token, Path: "/", Expires: expires,
+		HttpOnly: true, Secure: s.d.Config.Auth.CookieSecure, SameSite: http.SameSiteStrictMode,
+	}
+}
+
+func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
+	if e.Actor.Type == "" {
+		e.Actor = actorOf(ctx)
+	}
+	if err := s.d.Audit.Write(context.WithoutCancel(ctx), e); err != nil {
+		s.d.Log.Error("audit write failed", "action", e.Action, "err", err)
+	}
+}
+
+// internal maps unexpected errors to a 500 without leaking details.
+func (s *Server) internal(err error) error {
+	s.d.Log.Error("internal error", "err", err)
+	return huma.Error500InternalServerError("internal error; see the easyims-api log")
+}
+
+// agentErr maps agent errors to HTTP errors.
+func (s *Server) agentErr(err error) error {
+	var re *agentapi.RemoteError
+	if errors.As(err, &re) {
+		switch re.Code {
+		case "forbidden":
+			return huma.Error403Forbidden(re.Msg)
+		case "not_found":
+			return huma.Error404NotFound(re.Msg)
+		case "conflict":
+			return huma.Error409Conflict(re.Msg)
+		case "invalid":
+			return huma.Error422UnprocessableEntity(re.Msg)
+		}
+		return huma.Error502BadGateway(re.Msg)
+	}
+	if strings.Contains(err.Error(), "agent unavailable") {
+		return huma.Error503ServiceUnavailable("the EasyIMS agent is not running (easyims-agent.service)")
+	}
+	return s.internal(err)
+}

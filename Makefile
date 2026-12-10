@@ -1,0 +1,27 @@
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+LDFLAGS := -s -w -X github.com/paulmataruso/easyims/internal/version.Version=$(VERSION) -X github.com/paulmataruso/easyims/internal/version.Commit=$(COMMIT)
+GOFLAGS := -trimpath
+BINS    := easyims-api easyims-agent easyimsctl
+
+.PHONY: all build web go vet lint clean
+
+all: build
+
+build: web go
+
+go:
+	@mkdir -p bin
+	@for b in $(BINS); do CGO_ENABLED=0 go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o bin/$$b ./cmd/$$b || exit 1; done
+
+web:
+	@if [ -f web/package.json ]; then cd web && npm ci && npm run build; fi
+
+vet:
+	go vet ./...
+
+lint: vet
+	@command -v staticcheck >/dev/null && staticcheck ./... || echo "staticcheck not installed; skipped"
+
+clean:
+	rm -rf bin

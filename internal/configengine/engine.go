@@ -1,0 +1,452 @@
+// Package configengine implements the Cockpit-style configuration engine
+// (ADR-0014): live files are the source of truth; the GUI view and Advanced
+// mode edit one shared draft per component; every change goes through
+// review → native validation → snapshot → atomic write → restart/reload →
+// verify → commit, with automatic rollback on failure. Changes made outside
+// EasyIMS are recorded as "external" revisions and never reverted
+// automatically.
+package configengine
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/cfgformat"
+	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/ws"
+)
+
+// Errors.
+var (
+	ErrUnknownComponent = errors.New("unknown component")
+	ErrUnknownFile      = errors.New("file is not managed by this component")
+	ErrNoChanges        = errors.New("the draft has no changes")
+	ErrConflict         = errors.New("the live file changed since the draft was started")
+	ErrValidation       = errors.New("validation failed")
+)
+
+// Agent is the subset of the agent client the engine uses.
+type Agent interface {
+	ReadFile(ctx context.Context, path string) (*agentapi.FileInfo, error)
+	StatFiles(ctx context.Context, paths []string) ([]agentapi.FileInfo, error)
+	ListFiles(ctx context.Context, dir string) ([]agentapi.FileInfo, error)
+	WriteFiles(ctx context.Context, req agentapi.FileWriteBatchRequest) ([]agentapi.FileInfo, error)
+	Validate(ctx context.Context, req agentapi.ValidateRequest) (*agentapi.ValidateResponse, error)
+	Units(ctx context.Context, names []string) ([]agentapi.UnitStatus, error)
+	UnitAction(ctx context.Context, unit, action string) (*agentapi.UnitActionResponse, error)
+}
+
+// Engine is the configuration engine.
+type Engine struct {
+	db      *sql.DB
+	agent   Agent
+	secrets *secretstore.Store
+	jobs    *jobs.Runner
+	audit   *audit.Logger
+	hub     *ws.Hub
+	log     *slog.Logger
+
+	components []Component
+	byName     map[string]Component
+
+	mu       sync.Mutex
+	rawSHA   map[string]string // path -> last seen raw sha (watcher cache)
+	applying map[string]bool   // component -> apply in progress
+}
+
+// New returns an engine for the given components.
+func New(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs.Runner, al *audit.Logger, hub *ws.Hub, log *slog.Logger, comps []Component) *Engine {
+	e := &Engine{db: db, agent: agent, secrets: st, jobs: runner, audit: al, hub: hub, log: log,
+		components: comps, byName: map[string]Component{}, rawSHA: map[string]string{}, applying: map[string]bool{}}
+	for _, c := range comps {
+		e.byName[c.Name] = c
+	}
+	return e
+}
+
+// Components returns the managed components.
+func (e *Engine) Components() []Component { return e.components }
+
+// Component returns one component.
+func (e *Engine) Component(name string) (Component, error) {
+	c, ok := e.byName[name]
+	if !ok {
+		return c, ErrUnknownComponent
+	}
+	return c, nil
+}
+
+func shaHex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// ManagedFile describes one live file of a component.
+type ManagedFile struct {
+	Path     string `json:"path"`
+	Rel      string `json:"rel"`
+	Language string `json:"language"`
+	Format   string `json:"format,omitempty"` // "kamailio" | "yaml" | "ini" | "" (Advanced only)
+	Exists   bool   `json:"exists"`
+	Size     int64  `json:"size"`
+	// Drift is true when the live file differs from the latest recorded
+	// revision (changed outside EasyIMS and not yet recorded).
+	Drift        bool   `json:"drift"`
+	LastRevision uint64 `json:"last_revision,omitempty"`
+	InDraft      bool   `json:"in_draft"`
+}
+
+func (e *Engine) rel(c Component, p string) string {
+	if c.Root != "" {
+		if r, err := filepath.Rel(c.Root, p); err == nil && !strings.HasPrefix(r, "..") {
+			return r
+		}
+	}
+	return p
+}
+
+// listPaths returns the component's live files.
+func (e *Engine) listPaths(ctx context.Context, c Component) ([]agentapi.FileInfo, error) {
+	var out []agentapi.FileInfo
+	if c.Root != "" {
+		fs, err := e.agent.ListFiles(ctx, c.Root)
+		if err != nil && !agentapi.IsCode(err, "not_found") {
+			return nil, err
+		}
+		for _, f := range fs {
+			if strings.Contains(f.Path, "/.") || strings.HasSuffix(f.Path, "~") || strings.HasSuffix(f.Path, ".dpkg-old") || strings.HasSuffix(f.Path, ".dpkg-dist") {
+				continue
+			}
+			out = append(out, f)
+		}
+	}
+	if len(c.Files) > 0 {
+		fs, err := e.agent.StatFiles(ctx, c.Files)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range fs {
+			if f.Exists {
+				out = append(out, f)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out, nil
+}
+
+func (e *Engine) managed(ctx context.Context, c Component, path string) (bool, error) {
+	if slices.Contains(c.Files, path) {
+		return true, nil
+	}
+	if c.Root != "" && strings.HasPrefix(path, c.Root+"/") && !strings.Contains(path, "/.") {
+		return true, nil
+	}
+	return false, nil
+}
+
+// Files lists a component's files with drift and draft state.
+func (e *Engine) Files(ctx context.Context, name string) ([]ManagedFile, error) {
+	c, err := e.Component(name)
+	if err != nil {
+		return nil, err
+	}
+	live, err := e.listPaths(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	draft, err := e.loadDraft(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ManagedFile, 0, len(live))
+	for _, f := range live {
+		mf := ManagedFile{Path: f.Path, Rel: e.rel(c, f.Path), Language: cfgformat.LanguageFor(f.Path), Exists: f.Exists, Size: f.Size}
+		if ff := cfgformat.ForPath(f.Path); ff != nil {
+			mf.Format = ff.Name()
+		}
+		if rev, err := e.latestRevision(ctx, name, f.Path); err == nil && rev != nil {
+			mf.LastRevision = rev.ID
+			mf.Drift = rev.RawSHA != "" && rev.RawSHA != f.SHA256
+		}
+		if draft != nil {
+			_, mf.InDraft = draft.Files[f.Path]
+		}
+		out = append(out, mf)
+	}
+	return out, nil
+}
+
+// readMasked reads a live file and masks secrets, storing found values.
+func (e *Engine) readMasked(ctx context.Context, c Component, path string) (masked string, raw *agentapi.FileInfo, err error) {
+	fi, err := e.agent.ReadFile(ctx, path)
+	if err != nil {
+		return "", nil, err
+	}
+	if !fi.Exists {
+		return "", fi, nil
+	}
+	m, found := Mask(c.Name, path, fi.Content)
+	for name, val := range found {
+		if _, err := e.secrets.Put(ctx, name, val, "found in "+path); err != nil {
+			return "", nil, fmt.Errorf("store secret: %w", err)
+		}
+	}
+	fi.Content = "" // never keep the raw content around
+	return m, fi, nil
+}
+
+// FileContent is a file's live (masked) content plus its draft, if any.
+type FileContent struct {
+	ManagedFile
+	Live      string              `json:"live"`
+	LiveSHA   string              `json:"live_sha"`
+	Draft     *string             `json:"draft,omitempty"`
+	Settings  []cfgformat.Setting `json:"settings,omitempty"`
+	ParseErr  string              `json:"parse_error,omitempty"`
+	Secrets   []string            `json:"secrets,omitempty"`
+	Revisions []RevisionMeta      `json:"revisions,omitempty"`
+}
+
+// File returns one file's content, draft and parsed settings (from the
+// draft when present, so both views show the same state).
+func (e *Engine) File(ctx context.Context, name, path string) (*FileContent, error) {
+	c, err := e.Component(name)
+	if err != nil {
+		return nil, err
+	}
+	if ok, _ := e.managed(ctx, c, path); !ok {
+		return nil, ErrUnknownFile
+	}
+	live, fi, err := e.readMasked(ctx, c, path)
+	if err != nil {
+		return nil, err
+	}
+	out := &FileContent{
+		ManagedFile: ManagedFile{Path: path, Rel: e.rel(c, path), Language: cfgformat.LanguageFor(path), Exists: fi.Exists, Size: fi.Size},
+		Live:        live, LiveSHA: fi.SHA256,
+	}
+	if f := cfgformat.ForPath(path); f != nil {
+		out.Format = f.Name()
+	}
+	d, err := e.loadDraft(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	effective := live
+	if d != nil {
+		if df, ok := d.Files[path]; ok {
+			s := df.Content
+			out.Draft = &s
+			out.InDraft = true
+			effective = df.Content
+		}
+	}
+	if f := cfgformat.ForPath(path); f != nil {
+		if st, err := f.Parse(effective); err != nil {
+			out.ParseErr = err.Error()
+		} else {
+			for i := range st {
+				if isPlaceholder(st[i].Value) {
+					st[i].Secret = true
+				}
+			}
+			out.Settings = st
+		}
+	}
+	out.Secrets = Placeholders(effective)
+	revs, err := e.Revisions(ctx, name, path, 20)
+	if err == nil {
+		out.Revisions = revs
+		if len(revs) > 0 {
+			out.LastRevision = revs[0].ID
+			out.Drift = revs[0].RawSHA != "" && revs[0].RawSHA != fi.SHA256
+		}
+	}
+	return out, nil
+}
+
+// --- drafts ---
+
+// DraftFile is one file's draft.
+type DraftFile struct {
+	Content    string `json:"content"`
+	BaseRawSHA string `json:"base_raw_sha"` // live file sha when the draft started ("" = new file)
+	Delete     bool   `json:"delete,omitempty"`
+}
+
+// Draft is a component's shared draft.
+type Draft struct {
+	Component string               `json:"component"`
+	Files     map[string]DraftFile `json:"files"`
+	UpdatedAt time.Time            `json:"updated_at"`
+	UpdatedBy *uint64              `json:"updated_by,omitempty"`
+}
+
+func (e *Engine) loadDraft(ctx context.Context, name string) (*Draft, error) {
+	var raw string
+	var at time.Time
+	var by sql.NullInt64
+	err := e.db.QueryRowContext(ctx, `SELECT files, updated_at, updated_by FROM config_drafts WHERE component = ?`, name).Scan(&raw, &at, &by)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d := &Draft{Component: name, Files: map[string]DraftFile{}, UpdatedAt: at}
+	if by.Valid {
+		v := uint64(by.Int64)
+		d.UpdatedBy = &v
+	}
+	if err := json.Unmarshal([]byte(raw), &d.Files); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func (e *Engine) saveDraft(ctx context.Context, d *Draft, userID uint64) error {
+	if len(d.Files) == 0 {
+		_, err := e.db.ExecContext(ctx, `DELETE FROM config_drafts WHERE component = ?`, d.Component)
+		return err
+	}
+	b, err := json.Marshal(d.Files)
+	if err != nil {
+		return err
+	}
+	var by any
+	if userID != 0 {
+		by = userID
+	}
+	_, err = e.db.ExecContext(ctx,
+		`INSERT INTO config_drafts (component, files, updated_by) VALUES (?,?,?)
+		 ON DUPLICATE KEY UPDATE files = VALUES(files), updated_by = VALUES(updated_by)`, d.Component, string(b), by)
+	if err == nil {
+		e.publish(d.Component, "draft", map[string]any{"files": len(d.Files)})
+	}
+	return err
+}
+
+// GetDraft returns the component's draft (nil if none).
+func (e *Engine) GetDraft(ctx context.Context, name string) (*Draft, error) {
+	if _, err := e.Component(name); err != nil {
+		return nil, err
+	}
+	return e.loadDraft(ctx, name)
+}
+
+// PutDraftFile sets a file's draft content (Advanced mode).
+func (e *Engine) PutDraftFile(ctx context.Context, name, path, content string, userID uint64) error {
+	c, err := e.Component(name)
+	if err != nil {
+		return err
+	}
+	if ok, _ := e.managed(ctx, c, path); !ok {
+		return ErrUnknownFile
+	}
+	if len(content) > 4<<20 {
+		return errors.New("file too large")
+	}
+	d, err := e.loadDraft(ctx, name)
+	if err != nil {
+		return err
+	}
+	if d == nil {
+		d = &Draft{Component: name, Files: map[string]DraftFile{}}
+	}
+	df, ok := d.Files[path]
+	if !ok {
+		live, fi, err := e.readMasked(ctx, c, path)
+		if err != nil {
+			return err
+		}
+		if live == content && fi.Exists {
+			return nil // no change
+		}
+		df.BaseRawSHA = fi.SHA256
+	}
+	df.Content = content
+	df.Delete = false
+	d.Files[path] = df
+	return e.saveDraft(ctx, d, userID)
+}
+
+// ApplySettings edits settings in the draft (GUI view).
+func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes []cfgformat.Change, userID uint64) (*FileContent, error) {
+	c, err := e.Component(name)
+	if err != nil {
+		return nil, err
+	}
+	if ok, _ := e.managed(ctx, c, path); !ok {
+		return nil, ErrUnknownFile
+	}
+	f := cfgformat.ForPath(path)
+	if f == nil {
+		return nil, errors.New("this file has no GUI settings view; use Advanced mode")
+	}
+	for _, ch := range changes {
+		if strings.Contains(ch.Value, "«secret:") {
+			return nil, errors.New("secret placeholders can't be edited here; change the secret instead")
+		}
+	}
+	d, err := e.loadDraft(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if d == nil {
+		d = &Draft{Component: name, Files: map[string]DraftFile{}}
+	}
+	df, ok := d.Files[path]
+	if !ok {
+		live, fi, err := e.readMasked(ctx, c, path)
+		if err != nil {
+			return nil, err
+		}
+		df = DraftFile{Content: live, BaseRawSHA: fi.SHA256}
+	}
+	newContent, err := f.Apply(df.Content, changes)
+	if err != nil {
+		return nil, err
+	}
+	df.Content = newContent
+	d.Files[path] = df
+	if err := e.saveDraft(ctx, d, userID); err != nil {
+		return nil, err
+	}
+	return e.File(ctx, name, path)
+}
+
+// DiscardDraft drops the whole draft, or one file of it.
+func (e *Engine) DiscardDraft(ctx context.Context, name, path string, userID uint64) error {
+	d, err := e.loadDraft(ctx, name)
+	if err != nil || d == nil {
+		return err
+	}
+	if path == "" {
+		d.Files = map[string]DraftFile{}
+	} else {
+		delete(d.Files, path)
+	}
+	return e.saveDraft(ctx, d, userID)
+}
+
+func (e *Engine) publish(component, typ string, data any) {
+	if e.hub != nil {
+		e.hub.Publish(ws.Event{Topic: "config:" + component, Type: typ, Data: data})
+	}
+}
