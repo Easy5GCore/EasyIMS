@@ -483,7 +483,6 @@
         },
         "required": [
           "mode",
-          "serve_ips",
           "ttl"
         ],
         "type": "object"
@@ -931,6 +930,12 @@
           "effective": {
             "$ref": "#/components/schemas/Site"
           },
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/NameRecord"
+            },
+            "type": "array"
+          },
           "prerequisites": {
             "items": {
               "$ref": "#/components/schemas/Prerequisite"
@@ -950,6 +955,7 @@
         "required": [
           "effective",
           "problems",
+          "names",
           "addresses",
           "prerequisites",
           "site",
@@ -1445,6 +1451,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "pcf_ip": {
+            "type": "string"
+          },
           "scp_ip": {
             "type": "string"
           },
@@ -1458,6 +1467,38 @@
           "scp_ip",
           "scp_port",
           "bind_port"
+        ],
+        "type": "object"
+      },
+      "NameRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address",
+          "zone"
+        ],
+        "type": "object"
+      },
+      "OCS": {
+        "additionalProperties": false,
+        "properties": {
+          "ip": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip"
         ],
         "type": "object"
       },
@@ -2117,8 +2158,7 @@
           "enabled",
           "peer_fqdn",
           "peer_ip",
-          "port",
-          "realm"
+          "port"
         ],
         "type": "object"
       },
@@ -2552,6 +2592,9 @@
           "domain": {
             "type": "string"
           },
+          "domain_5gc": {
+            "type": "string"
+          },
           "epc_realm": {
             "type": "string"
           },
@@ -2575,6 +2618,9 @@
           "n5": {
             "$ref": "#/components/schemas/N5"
           },
+          "ocs": {
+            "$ref": "#/components/schemas/OCS"
+          },
           "pcscf": {
             "$ref": "#/components/schemas/PCSCF"
           },
@@ -2591,8 +2637,6 @@
         "required": [
           "mcc",
           "mnc",
-          "domain",
-          "epc_realm",
           "pcscf",
           "icscf",
           "scscf",
@@ -2600,8 +2644,7 @@
           "media",
           "rx",
           "n5",
-          "smsc",
-          "dns"
+          "smsc"
         ],
         "type": "object"
       },
@@ -4177,6 +4220,50 @@
           }
         },
         "summary": "Save the wizard's site settings without deploying",
+        "tags": [
+          "ims"
+        ]
+      }
+    },
+    "/ims/site/names": {
+      "post": {
+        "operationId": "imsSiteNames",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Site"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NameRecord"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The DNS names a site defines (no side effects)",
         "tags": [
           "ims"
         ]

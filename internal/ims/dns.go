@@ -24,24 +24,42 @@ type hostName struct {
 	fqdn, ip string
 }
 
-// hostNames are the names the IMS configuration refers to.
+// hostNames are the DNS names of every IMS function and of the packet-core
+// functions the IMS talks to (3GPP TS 23.003 naming: <function>.<domain>).
+// Names whose address isn't known yet are left out.
 func hostNames(s Site) []hostName {
 	d := s.Domain
 	n := []hostName{
-		{d, s.PCSCF.IP},
+		{d, s.PCSCF.IP}, // the home domain resolves to the UE entry point
 		{"pcscf." + d, s.PCSCF.IP},
 		{"icscf." + d, s.ICSCF.IP},
 		{"scscf." + d, s.SCSCF.IP},
 		{"hss." + d, s.HSS.IP},
 		{"tas." + d, s.SCSCF.ASIP},
+		{"ims-agw." + d, "127.0.0.1"}, // rtpengine control (media is on the P-CSCF address)
 	}
 	if s.SMSC.Enabled {
 		n = append(n, hostName{"smsc." + d, s.SMSC.IP})
 	}
-	if s.Rx.Enabled && s.Rx.PeerIP != "" && s.Rx.PeerFQDN != "" {
+	if s.Rx.Enabled && s.Rx.PeerFQDN != "" {
 		n = append(n, hostName{s.Rx.PeerFQDN, s.Rx.PeerIP})
 	}
-	return n
+	if s.N5.Enabled {
+		n = append(n, hostName{"scp." + s.Domain5GC, s.N5.SCPIP})
+	}
+	if s.N5.PCFIP != "" {
+		n = append(n, hostName{"pcf." + s.Domain5GC, s.N5.PCFIP})
+	}
+	if s.OCS.IP != "" {
+		n = append(n, hostName{"ocs." + s.EPCRealm, s.OCS.IP})
+	}
+	out := n[:0]
+	for _, h := range n {
+		if h.ip != "" && h.fqdn != "" {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // inZone returns the owner name of fqdn relative to zone ("@" for the apex).
@@ -55,8 +73,8 @@ func inZone(fqdn, zone string) (string, bool) {
 	return "", false
 }
 
-// zones are the zones BIND serves: the IMS domain and the EPC realm.
-func zones(s Site) []string { return []string{s.Domain, s.EPCRealm} }
+// zones are the zones BIND serves: the IMS domain, the EPC realm and the 5GC domain.
+func zones(s Site) []string { return []string{s.Domain, s.EPCRealm, s.Domain5GC} }
 
 // outOfZone are names no managed zone covers; they go to /etc/hosts.
 func outOfZone(s Site) []hostName {
@@ -117,7 +135,10 @@ func renderZone(s Site, zone string) string {
 		for _, r := range []struct {
 			name string
 			port int
-		}{{"pcscf", s.PCSCF.Port}, {"icscf", s.ICSCF.Port}, {"scscf", s.SCSCF.Port}} {
+		}{{"pcscf", s.PCSCF.Port}, {"icscf", s.ICSCF.Port}, {"scscf", s.SCSCF.Port}, {"tas", s.SCSCF.ASPort}, {"smsc", s.SMSC.Port}} {
+			if r.name == "smsc" && !s.SMSC.Enabled {
+				continue
+			}
 			rr("_sip._udp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))
 			rr("_sip._tcp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))
 		}
@@ -129,6 +150,10 @@ func renderZone(s Site, zone string) string {
 		if owner, ok := inZone(s.Rx.PeerFQDN, zone); ok && owner != "@" && zone == s.Rx.Realm {
 			rr("_diameter._tcp", "SRV", fmt.Sprintf("0 0 %d %s", s.Rx.Port, owner))
 		}
+	}
+	if zone == s.Domain5GC && s.N5.Enabled && s.N5.SCPIP != "" {
+		// The P-CSCF reaches the PCF's Npcf_PolicyAuthorization through the SCP.
+		rr("_http._tcp.scp", "SRV", fmt.Sprintf("0 0 %d scp", s.N5.SCPPort))
 	}
 	var names []hostName
 	for _, h := range hostNames(s) {
@@ -241,4 +266,30 @@ func dnsFiles(s Site) []File {
 	}
 	files = append(files, File{Path: ResolvedDropIn, Component: dnsComponentName, Content: renderResolvedDropIn(s), Mode: 0o644, Owner: "root", Group: "root"})
 	return files
+}
+
+// NameRecord is one DNS name the site defines.
+type NameRecord struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// Zone is the managed zone holding it ("" means /etc/hosts).
+	Zone string `json:"zone"`
+}
+
+// Names lists the site's DNS names and where each is published.
+func Names(s Site) []NameRecord {
+	s.Normalize()
+	out := []NameRecord{}
+	for _, h := range hostNames(s) {
+		r := NameRecord{Name: h.fqdn, Address: h.ip}
+		if s.DNS.Mode == "bind" {
+			for _, z := range zones(s) {
+				if _, ok := inZone(h.fqdn, z); ok {
+					r.Zone = z
+				}
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }

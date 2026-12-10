@@ -1,6 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -47,7 +52,17 @@ const DiffViewer = lazy(() =>
   })),
 );
 
-type Site = Schemas["Site"];
+type ApiSite = Schemas["Site"];
+/** Site is the wizard's working copy: optional API fields are always present. */
+type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx"> & {
+  domain: string;
+  epc_realm: string;
+  domain_5gc: string;
+  dns: { mode: "bind" | "hosts"; serve_ips: string[]; ttl: number };
+  ocs: { ip: string };
+  n5: ApiSite["n5"] & { pcf_ip: string };
+  rx: ApiSite["rx"] & { realm: string };
+};
 type Preview = Schemas["Preview"];
 type PreviewFile = Schemas["PreviewFile"];
 type AddressOption = Schemas["AddressOption"];
@@ -62,9 +77,22 @@ const steps = [
 ] as const;
 
 /** strip removes the response-only $schema property before sending a site back. */
-function strip(s: Site): Site {
-  const { $schema: _ignored, ...rest } = s as Site & { $schema?: string };
-  return rest as Site;
+function strip(s: ApiSite): Site {
+  const { $schema: _ignored, ...rest } = s as ApiSite & { $schema?: string };
+  return {
+    ...rest,
+    domain: rest.domain ?? "",
+    epc_realm: rest.epc_realm ?? "",
+    domain_5gc: rest.domain_5gc ?? "",
+    dns: {
+      mode: rest.dns?.mode ?? "bind",
+      serve_ips: rest.dns?.serve_ips ?? [],
+      ttl: rest.dns?.ttl || 3600,
+    },
+    ocs: { ip: rest.ocs?.ip ?? "" },
+    n5: { ...rest.n5, pcf_ip: rest.n5.pcf_ip ?? "" },
+    rx: { ...rest.rx, realm: rest.rx.realm ?? "" },
+  };
 }
 
 function num(v: string) {
@@ -80,9 +108,12 @@ function derived(s: Site) {
     s.domain || (ok ? `ims.mnc${mnc3}.mcc${s.mcc}.3gppnetwork.org` : "");
   const epc =
     s.epc_realm || (ok ? `epc.mnc${mnc3}.mcc${s.mcc}.3gppnetwork.org` : "");
+  const fivegc =
+    s.domain_5gc || (ok ? `5gc.mnc${mnc3}.mcc${s.mcc}.3gppnetwork.org` : "");
   return {
     domain,
     epc,
+    fivegc,
     pcrf: s.rx.peer_fqdn || (epc ? `pcrf.${epc}` : ""),
     realm: s.rx.realm || epc,
   };
@@ -315,6 +346,19 @@ function IdentityStep({ site, set }: StepProps) {
             }
           />
         </Field>
+        <Field
+          label="5GC domain"
+          hint="Names of 5G core functions (SCP, PCF), TS 23.003 §28."
+        >
+          <Input
+            className="mono"
+            value={site.domain_5gc}
+            placeholder={d.fivegc}
+            onChange={(e) =>
+              set((s) => void (s.domain_5gc = e.target.value.trim()))
+            }
+          />
+        </Field>
       </div>
       <div className="border-t border-line px-4 py-3 text-[12.5px] text-fg-muted">
         UEs register as{" "}
@@ -330,11 +374,23 @@ function IdentityStep({ site, set }: StepProps) {
 function DNSCard({ site, set }: StepProps) {
   const d = derived(site);
   const bind = site.dns.mode === "bind";
+  const [serve, setServe] = useState(site.dns.serve_ips.join(", "));
+  const [key, setKey] = useState(JSON.stringify(site));
+  useEffect(() => {
+    const t = setTimeout(() => setKey(JSON.stringify(site)), 400);
+    return () => clearTimeout(t);
+  }, [site]);
+  const { data: names } = useQuery({
+    queryKey: ["ims-names", key],
+    queryFn: () =>
+      unwrap(api.POST("/ims/site/names", { body: JSON.parse(key) as Site })),
+    placeholderData: keepPreviousData,
+  });
   return (
     <Card>
       <CardHeader
         title="Name resolution"
-        description="How pcscf, icscf, scscf, hss and the other IMS names resolve."
+        description="Every IMS function has a 3GPP-style DNS name (TS 23.003), and the configuration refers to functions by name. Only listen and bind addresses stay numeric."
       />
       <div className="space-y-4 p-4">
         <Segmented
@@ -349,29 +405,26 @@ function DNSCard({ site, set }: StepProps) {
           <>
             <p className="text-[12.5px] text-fg-muted">
               A local BIND server is authoritative for{" "}
-              <span className="mono text-fg">{d.domain || "…"}</span> and{" "}
-              <span className="mono text-fg">{d.epc || "…"}</span>, with A, SIP
-              NAPTR/SRV and Diameter SRV records, as 3GPP TS 23.003 and RFC 3263
-              describe. This host sends only those zones to it; it is not a
-              general resolver. Names outside the zones go to /etc/hosts.
+              <span className="mono text-fg">{d.domain || "…"}</span>,{" "}
+              <span className="mono text-fg">{d.epc || "…"}</span> and{" "}
+              <span className="mono text-fg">{d.fivegc || "…"}</span>, with A,
+              SIP NAPTR/SRV and Diameter SRV records (RFC 3263, RFC 6733). This
+              host sends only those zones to it; it is not a general resolver.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 label="Also answer on"
-                hint="Comma-separated addresses, e.g. so the packet core can query these zones. 127.0.0.1 is always used."
+                hint="Addresses, comma-separated, e.g. so the packet core can use these zones. 127.0.0.1 is always used."
               >
                 <Input
                   className="mono"
-                  value={site.dns.serve_ips.join(", ")}
+                  value={serve}
                   placeholder="none"
-                  onChange={(e) =>
-                    set(
-                      (s) =>
-                        void (s.dns.serve_ips = e.target.value
-                          .split(/[\s,]+/)
-                          .filter(Boolean)),
-                    )
-                  }
+                  onChange={(e) => {
+                    setServe(e.target.value);
+                    const ips = e.target.value.split(/[\s,]+/).filter(Boolean);
+                    set((s) => void (s.dns.serve_ips = ips));
+                  }}
                 />
               </Field>
               <Field label="Record TTL (s)">
@@ -387,10 +440,36 @@ function DNSCard({ site, set }: StepProps) {
           </>
         ) : (
           <p className="text-[12.5px] text-fg-muted">
-            The names are written to a managed block in /etc/hosts. Nothing
-            outside this host can resolve them.
+            The names below are written to a managed block in /etc/hosts.
+            Nothing outside this host can resolve them.
           </p>
         )}
+        <div className="overflow-hidden rounded-md border border-line">
+          <Table>
+            <thead>
+              <tr>
+                <Th>Name</Th>
+                <Th>Address</Th>
+                <Th>Published in</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {(names ?? []).map((n) => (
+                <tr key={n.name}>
+                  <Td className="mono text-[12.5px]">{n.name}</Td>
+                  <Td className="mono text-[12.5px]">{n.address}</Td>
+                  <Td className="text-[12.5px] text-fg-muted">
+                    {n.zone ? `zone ${n.zone}` : "/etc/hosts"}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+        <p className="text-[12px] text-fg-subtle">
+          Functions whose address isn't set yet (PCRF, SCP, PCF, OCS, SMSC) get
+          their name once you enter it.
+        </p>
       </div>
     </Card>
   );
@@ -849,8 +928,37 @@ function CoreStep({ site, set }: StepProps) {
                 }
               />
             </Field>
+            <Field
+              label="PCF address"
+              hint={`Optional; publishes pcf.${d.fivegc || "…"}`}
+            >
+              <Input
+                className="mono"
+                value={site.n5.pcf_ip}
+                onChange={(e) =>
+                  set((s) => void (s.n5.pcf_ip = e.target.value.trim()))
+                }
+              />
+            </Field>
           </div>
         )}
+      </Card>
+      <Card>
+        <CardHeader
+          title="Charging (OCS)"
+          description={`Optional. Publishes ocs.${d.epc || "…"} for the S-CSCF's Ro interface; online charging itself stays off.`}
+        />
+        <div className="grid gap-4 p-4 sm:grid-cols-2">
+          <Field label="OCS address">
+            <Input
+              className="mono"
+              value={site.ocs.ip}
+              onChange={(e) =>
+                set((s) => void (s.ocs.ip = e.target.value.trim()))
+              }
+            />
+          </Field>
+        </div>
       </Card>
       <Card>
         <CardHeader

@@ -30,6 +30,7 @@ type IMSSiteState struct {
 	// Effective is the site with derived defaults filled in.
 	Effective     ims.Site                `json:"effective"`
 	Problems      []string                `json:"problems"`
+	Names         []ims.NameRecord        `json:"names"`
 	Addresses     []AddressOption         `json:"addresses"`
 	Prerequisites []agentapi.Prerequisite `json:"prerequisites"`
 }
@@ -91,6 +92,7 @@ func (s *Server) registerIMS() {
 			eff.Normalize()
 			out.Effective = eff
 			out.Problems = eff.Problems()
+			out.Names = ims.Names(eff)
 			if h, err := s.d.Agent.Host(ctx); err == nil {
 				out.Addresses = hostAddresses(h)
 			}
@@ -117,8 +119,16 @@ func (s *Server) registerIMS() {
 			}
 			eff := st.Site
 			eff.Normalize()
-			return &struct{ Body IMSSiteState }{Body: IMSSiteState{State: st, Effective: eff, Problems: eff.Problems(),
+			return &struct{ Body IMSSiteState }{Body: IMSSiteState{State: st, Effective: eff, Problems: eff.Problems(), Names: ims.Names(eff),
 				Addresses: []AddressOption{}, Prerequisites: []agentapi.Prerequisite{}}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "imsSiteNames", Method: http.MethodPost, Path: "/ims/site/names", Summary: "The DNS names a site defines (no side effects)", Tags: tags},
+		func(ctx context.Context, in *siteBody) (*struct{ Body []ims.NameRecord }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			return &struct{ Body []ims.NameRecord }{Body: ims.Names(in.Body)}, nil
 		})
 
 	type previewInput struct {

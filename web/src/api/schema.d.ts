@@ -397,6 +397,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/site/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The DNS names a site defines (no side effects) */
+        post: operations["imsSiteNames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/site/preview": {
         parameters: {
             query?: never;
@@ -986,7 +1003,7 @@ export interface components {
         DNS: {
             /** @enum {string} */
             mode: "bind" | "hosts";
-            serve_ips: string[];
+            serve_ips?: string[];
             /**
              * Format: int64
              * @description Record TTL in seconds
@@ -1159,6 +1176,7 @@ export interface components {
             /** Format: date-time */
             deployed_at?: string;
             effective: components["schemas"]["Site"];
+            names: components["schemas"]["NameRecord"][];
             prerequisites: components["schemas"]["Prerequisite"][];
             problems: string[];
             site: components["schemas"]["Site"];
@@ -1344,9 +1362,18 @@ export interface components {
             /** Format: int64 */
             bind_port: number;
             enabled: boolean;
+            pcf_ip?: string;
             scp_ip: string;
             /** Format: int64 */
             scp_port: number;
+        };
+        NameRecord: {
+            address: string;
+            name: string;
+            zone: string;
+        };
+        OCS: {
+            ip: string;
         };
         Open5GSConnection: {
             /**
@@ -1560,7 +1587,7 @@ export interface components {
             peer_ip: string;
             /** Format: int64 */
             port: number;
-            realm: string;
+            realm?: string;
         };
         SCSCF: {
             /** @description Application server (TAS) dispatcher target */
@@ -1707,9 +1734,10 @@ export interface components {
              * @example /api/v1/schemas/Site.json
              */
             readonly $schema?: string;
-            dns: components["schemas"]["DNS"];
-            domain: string;
-            epc_realm: string;
+            dns?: components["schemas"]["DNS"];
+            domain?: string;
+            domain_5gc?: string;
+            epc_realm?: string;
             hss: components["schemas"]["HSS"];
             icscf: components["schemas"]["SIPRole"];
             /** @description Mobile country code (3 digits) */
@@ -1718,6 +1746,7 @@ export interface components {
             /** @description Mobile network code (2 or 3 digits) */
             mnc: string;
             n5: components["schemas"]["N5"];
+            ocs?: components["schemas"]["OCS"];
             pcscf: components["schemas"]["PCSCF"];
             rx: components["schemas"]["Rx"];
             scscf: components["schemas"]["SCSCF"];
@@ -2678,6 +2707,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IMSSiteState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    imsSiteNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Site"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NameRecord"][];
                 };
             };
             /** @description Error */

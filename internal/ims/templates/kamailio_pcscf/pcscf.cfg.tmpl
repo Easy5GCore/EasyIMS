@@ -15,11 +15,13 @@ listen=tcp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 #!define RX_AF_SIGNALING_IP "[[.PCSCF.IP]]"
 #!substdef "/N5_BIND_IP/[[.PCSCF.IP]]/g"
 #!substdef "/N5_BIND_PORT/[[.N5.BindPort]]/g"
-#!substdef "/SCP_BIND_IP/[[or .N5.SCPIP "127.0.0.1"]]/g"
+#!substdef "/SCP_BIND_IP/scp.[[.Domain5GC]]/g"
 #!substdef "/SCP_BIND_PORT/[[.N5.SCPPort]]/g"
 
 alias=pcscf.[[.Domain]]
 
+// rtpengine (IMS-AGW) control socket.
+#!define RTPENGINE_SOCK "1 == udp:ims-agw.[[.Domain]]:2223"
 #!define MY_WS_PORT 80
 #!define MY_WSS_PORT 443
 #!define PCSCF_URL "sip:pcscf.[[.Domain]]:[[.PCSCF.Port]]"

@@ -19,9 +19,11 @@ type Site struct {
 	MCC string `json:"mcc" doc:"Mobile country code (3 digits)"`
 	MNC string `json:"mnc" doc:"Mobile network code (2 or 3 digits)"`
 	// Domain is the IMS home domain; defaults to ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
-	Domain string `json:"domain"`
+	Domain string `json:"domain" required:"false"`
 	// EPCRealm is the packet core's Diameter realm; defaults to epc.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
-	EPCRealm string `json:"epc_realm"`
+	EPCRealm string `json:"epc_realm" required:"false"`
+	// Domain5GC is the 5G core's domain (TS 23.003 §28); defaults to 5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
+	Domain5GC string `json:"domain_5gc" required:"false"`
 
 	PCSCF PCSCF   `json:"pcscf"`
 	ICSCF SIPRole `json:"icscf"`
@@ -31,7 +33,14 @@ type Site struct {
 	Rx    Rx      `json:"rx"`
 	N5    N5      `json:"n5"`
 	SMSC  SMSC    `json:"smsc"`
-	DNS   DNS     `json:"dns"`
+	OCS   OCS     `json:"ocs" required:"false"`
+	DNS   DNS     `json:"dns" required:"false"`
+}
+
+// OCS is the online charging system (Ro). Its address only gives it a DNS
+// name for now; Ro charging is not enabled.
+type OCS struct {
+	IP string `json:"ip"`
 }
 
 // DNS is how the IMS names (pcscf.<domain>, hss.<domain>, ...) resolve.
@@ -44,7 +53,7 @@ type DNS struct {
 	Mode string `json:"mode" enum:"bind,hosts"`
 	// ServeIPs are addresses, besides 127.0.0.1, on which BIND answers for
 	// the zones (for example so the packet core can use them).
-	ServeIPs []string `json:"serve_ips"`
+	ServeIPs []string `json:"serve_ips" required:"false"`
 	TTL      int      `json:"ttl" doc:"Record TTL in seconds"`
 }
 
@@ -101,13 +110,15 @@ type Rx struct {
 	Port     int    `json:"port"`
 	// Realm is the PCRF's Diameter realm (Destination-Realm of Rx requests);
 	// defaults to the EPC realm. Open5GS's sample configuration uses "localdomain".
-	Realm string `json:"realm"`
+	Realm string `json:"realm" required:"false"`
 }
 
 // N5 is the HTTP/2 N5 interface to the PCF (5G QoS), via an SCP.
 type N5 struct {
-	Enabled  bool   `json:"enabled"`
-	SCPIP    string `json:"scp_ip"`
+	Enabled bool   `json:"enabled"`
+	SCPIP   string `json:"scp_ip"`
+	// PCFIP is optional: it only gives the PCF a DNS name.
+	PCFIP    string `json:"pcf_ip" required:"false"`
 	SCPPort  int    `json:"scp_port"`
 	BindPort int    `json:"bind_port"`
 }
@@ -152,6 +163,10 @@ func (s *Site) Normalize() {
 	if s.EPCRealm == "" && s.MCC != "" && s.MNC != "" {
 		s.EPCRealm = fmt.Sprintf("epc.mnc%s.mcc%s.3gppnetwork.org", mnc3, s.MCC)
 	}
+	if s.Domain5GC == "" && s.MCC != "" && s.MNC != "" {
+		s.Domain5GC = fmt.Sprintf("5gc.mnc%s.mcc%s.3gppnetwork.org", mnc3, s.MCC)
+	}
+	s.Domain5GC = strings.ToLower(strings.TrimSpace(s.Domain5GC))
 	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
 	s.EPCRealm = strings.ToLower(strings.TrimSpace(s.EPCRealm))
 	if s.Rx.PeerFQDN == "" && s.EPCRealm != "" {
@@ -198,6 +213,9 @@ func (s Site) Validate() error {
 	}
 	if !fqdnRe.MatchString(s.EPCRealm) {
 		bad("EPC realm %q is not a valid domain name", s.EPCRealm)
+	}
+	if !fqdnRe.MatchString(s.Domain5GC) {
+		bad("5GC domain %q is not a valid domain name", s.Domain5GC)
 	}
 	ip := func(name, v string, required bool) {
 		if v == "" {
@@ -268,6 +286,7 @@ func (s Site) Validate() error {
 	}
 	if s.N5.Enabled {
 		ip("SCP", s.N5.SCPIP, true)
+		ip("PCF", s.N5.PCFIP, false)
 		port("SCP", s.N5.SCPPort)
 		port("N5 bind", s.N5.BindPort)
 	}
@@ -289,9 +308,10 @@ func (s Site) Validate() error {
 	if s.DNS.TTL < 60 || s.DNS.TTL > 604800 {
 		bad("DNS TTL must be 60–604800 seconds")
 	}
-	if s.Domain == s.EPCRealm {
-		bad("the IMS domain and the EPC realm must differ")
+	if s.Domain == s.EPCRealm || s.Domain == s.Domain5GC || s.EPCRealm == s.Domain5GC {
+		bad("the IMS domain, the EPC realm and the 5GC domain must differ")
 	}
+	ip("Charging (OCS)", s.OCS.IP, false)
 	if s.ASPortsClash() {
 		bad("two services use the same address and port")
 	}

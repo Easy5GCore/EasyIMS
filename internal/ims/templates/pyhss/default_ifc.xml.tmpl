@@ -15,6 +15,7 @@
       <Identity>sip:{{ iFC_vars.imsi }}@[[.Domain]]</Identity>
     </PublicIdentity>
 
+[[- if .SMSC.Enabled]]
     <!-- Route SIP MESSAGE to SMSC (SMS over IMS) -->
     <InitialFilterCriteria>
       <Priority>20</Priority>
@@ -41,7 +42,7 @@
         </SPT>
       </TriggerPoint>
       <ApplicationServer>
-        <ServerName>sip:smsc.[[.Domain]]:7090</ServerName>
+        <ServerName>sip:smsc.[[.Domain]]:[[.SMSC.Port]]</ServerName>
         <DefaultHandling>0</DefaultHandling>
       </ApplicationServer>
     </InitialFilterCriteria>
@@ -62,5 +63,6 @@
         <DefaultHandling>0</DefaultHandling>
       </ApplicationServer>
     </InitialFilterCriteria>
+[[- end]]
   </ServiceProfile>
 </IMSSubscription>
