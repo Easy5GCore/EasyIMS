@@ -8,6 +8,56 @@ import { Page } from '@/components/layout/AppShell'
 import { Badge, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Spinner } from '@/components/ui'
 import { jobStatusLabel, jobTone } from '@/components/config/JobProgress'
 import { serviceLabel, serviceTone, useServices } from './services'
+import { useHealth } from './health'
+
+const nfTone = { ok: 'ok', warn: 'warn', down: 'err', off: 'neutral' } as const
+
+function IMSStrip() {
+  const health = useHealth()
+  const d = health.data
+  if (health.error) return <ErrorBox error={health.error} className="mt-4" />
+  if (!d) return null
+  const metric = (key: string, label: string) => d.functions.find((f) => f.key === key)?.metrics.find((m) => m.label === label)?.value ?? '—'
+  const problems = d.functions.flatMap((f) => f.problems.map((p) => `${f.name}: ${p}`))
+  return (
+    <Card className="mt-4">
+      <CardHeader
+        title="IMS"
+        actions={
+          <Link to="/health" className="text-[12.5px] text-accent hover:underline">
+            Details
+          </Link>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
+        {d.functions.map((f) => (
+          <span key={f.key} className="flex items-center gap-1.5 text-[13px]">
+            <Dot tone={nfTone[f.status]} />
+            {f.name}
+          </span>
+        ))}
+        <span className="ml-auto flex gap-5 text-[12.5px] text-fg-muted">
+          <span>
+            Registered <span className="font-semibold tabular-nums text-fg">{metric('scscf', 'Registered IMPUs')}</span>
+          </span>
+          <span>
+            Calls <span className="font-semibold tabular-nums text-fg">{metric('pcscf', 'Active calls')}</span>
+          </span>
+          <span>
+            Media sessions <span className="font-semibold tabular-nums text-fg">{metric('media', 'Active sessions')}</span>
+          </span>
+        </span>
+      </div>
+      {problems.length > 0 && (
+        <ul className="space-y-0.5 border-t border-line px-4 py-2.5 text-[12.5px] text-warn">
+          {problems.slice(0, 5).map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
 
 function Stat({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
@@ -78,6 +128,8 @@ export function OverviewPage() {
         </div>
         <Stat icon={<Gauge className="size-4" />} label="Uptime" value={h ? fmtDuration(h.uptime_seconds) : '—'} sub={h ? h.kernel : undefined} />
       </div>
+
+      {can('services.read') && <IMSStrip />}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         <Card>
