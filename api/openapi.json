@@ -168,6 +168,41 @@
         ],
         "type": "object"
       },
+      "Candidate": {
+        "additionalProperties": false,
+        "properties": {
+          "ims": {
+            "type": "boolean"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "in_hss": {
+            "description": "Already in the IMS HSS",
+            "type": "boolean"
+          },
+          "key_type": {
+            "type": "string"
+          },
+          "msisdns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdns",
+          "ims",
+          "key_type",
+          "in_hss"
+        ],
+        "type": "object"
+      },
       "Change": {
         "additionalProperties": false,
         "properties": {
@@ -922,6 +957,60 @@
         ],
         "type": "object"
       },
+      "ImportInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ImportInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "imsis": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "uri": {
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsis"
+        ],
+        "type": "object"
+      },
+      "ImportOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ImportOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Result"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
       "Input": {
         "additionalProperties": false,
         "properties": {
@@ -1372,6 +1461,30 @@
         ],
         "type": "object"
       },
+      "Open5GSConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Open5GSConnection.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "saved": {
+            "type": "boolean"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "saved"
+        ],
+        "type": "object"
+      },
       "PCSCF": {
         "additionalProperties": false,
         "properties": {
@@ -1690,6 +1803,30 @@
           "target_id",
           "result",
           "hash"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "skipped",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "status"
         ],
         "type": "object"
       },
@@ -2072,6 +2209,58 @@
           "ip",
           "port"
         ],
+        "type": "object"
+      },
+      "Scan": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Scan.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array"
+          },
+          "database": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "database",
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "ScanInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ScanInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "save": {
+            "description": "Remember the URI (stored encrypted)",
+            "type": "boolean"
+          },
+          "uri": {
+            "description": "mongodb://user:password@host:27017/open5gs; empty to use the saved one",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ServiceInfo": {
@@ -4144,6 +4333,119 @@
         ]
       }
     },
+    "/open5gs/connection": {
+      "get": {
+        "operationId": "getOpen5GSConnection",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Open5GSConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The saved Open5GS MongoDB connection",
+        "tags": [
+          "open5gs"
+        ]
+      }
+    },
+    "/open5gs/import": {
+      "post": {
+        "operationId": "importOpen5GS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create the chosen Open5GS subscribers in the HSS; keys go from Open5GS straight to the HSS",
+        "tags": [
+          "open5gs"
+        ]
+      }
+    },
+    "/open5gs/scan": {
+      "post": {
+        "operationId": "scanOpen5GS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the subscribers in Open5GS (read-only) and compare them with the HSS",
+        "tags": [
+          "open5gs"
+        ]
+      }
+    },
     "/permissions": {
       "get": {
         "operationId": "listPermissions",
@@ -4825,6 +5127,17 @@
       },
       "patch": {
         "operationId": "updateSubscriber",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4866,6 +5179,17 @@
     "/subscribers/{imsi}/keys": {
       "put": {
         "operationId": "setSubscriberKeys",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

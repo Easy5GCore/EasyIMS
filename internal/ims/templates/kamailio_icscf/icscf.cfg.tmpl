@@ -8,5 +8,7 @@ alias=[[.Domain]]
 #!substdef "/UE_REGISTRATION_EXPIRES/[[.PCSCF.RegistrationExpires]]/g"
 #!define DB_URL "mysql://icscf:[[secret "icscf" "/etc/kamailio_icscf/icscf.cfg" "url_icscf"]]@127.0.0.1/icscf"
 #!define WITH_TCP
+// ENUM lookups (used only with PEERING).
+#!define ENUM_SUFFIX "e164.arpa."
 #!define CAPTURE_NODE "sip:127.0.0.1:9061"
 ##!define CAPTURE_TRACE_ON

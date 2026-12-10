@@ -161,6 +161,7 @@ func (s *Server) handler() http.Handler {
 		s.registerConfig()
 		s.registerIMS()
 		s.registerSubscribers()
+		s.registerOpen5GS()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)
