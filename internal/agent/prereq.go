@@ -41,5 +41,21 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		account("kamailio"),
 		account("pyhss"),
 	}
+	// The monitoring stack (packaging/observability/install-observability.sh);
+	// needed only while monitoring is on.
+	for _, p := range []agentapi.Prerequisite{
+		file("prometheus", "/usr/bin/prometheus", "run packaging/observability/install-observability.sh"),
+		file("promtool", "/usr/bin/promtool", "install promtool"),
+		file("node exporter", "/usr/bin/prometheus-node-exporter", "install prometheus-node-exporter"),
+		file("MariaDB exporter", "/usr/bin/prometheus-mysqld-exporter", "install prometheus-mysqld-exporter"),
+		file("Redis exporter", "/usr/bin/prometheus-redis-exporter", "install prometheus-redis-exporter"),
+		file("grafana", "/usr/share/grafana/bin/grafana", "run packaging/observability/install-observability.sh"),
+		file("kamailio xhttp_prom", "/usr/lib/x86_64-linux-gnu/kamailio/modules/xhttp_prom.so", "install the kamailio package"),
+		account("prometheus"),
+		account("grafana"),
+	} {
+		p.Group = agentapi.PrereqMonitoring
+		items = append(items, p)
+	}
 	writeJSON(w, map[string]any{"items": items})
 }

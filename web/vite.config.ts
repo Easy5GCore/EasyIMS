@@ -18,6 +18,8 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': { target, changeOrigin: true, secure: false, ws: true },
+      // Grafana checks Origin against Host: keep the browser's Host.
+      '/grafana': { target, changeOrigin: false, secure: false, ws: true },
     },
   },
   build: {

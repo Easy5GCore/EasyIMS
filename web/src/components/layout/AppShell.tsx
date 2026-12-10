@@ -21,6 +21,7 @@ import {
   Radio,
   Network,
   HeartPulse,
+  LineChart,
   RadioTower,
   X,
   UserRound,
@@ -46,6 +47,7 @@ const groupIcon: Record<string, ReactNode> = {
   media: <Radio className="size-3.5" />,
   data: <Database className="size-3.5" />,
   host: <Network className="size-3.5" />,
+  monitoring: <LineChart className="size-3.5" />,
 };
 
 /**
@@ -231,6 +233,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/health",
       label: "Health",
       icon: <HeartPulse className="size-4" />,
+      perm: "services.read",
+    },
+    {
+      to: "/dashboards",
+      label: "Dashboards",
+      icon: <LineChart className="size-4" />,
       perm: "services.read",
     },
     {

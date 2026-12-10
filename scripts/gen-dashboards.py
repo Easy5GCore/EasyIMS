@@ -1,0 +1,622 @@
+#!/usr/bin/env python3
+"""Generates the EasyIMS Grafana dashboards (ADR-0019).
+
+The JSON in internal/observability/dashboards is committed; edit this script
+and run it to change the dashboards:
+
+    python3 scripts/gen-dashboards.py internal/observability/dashboards
+
+Then run go test ./internal/observability/: every metric a query uses must
+be listed in internal/observability/testdata/metrics.txt.
+"""
+import json
+import sys
+
+OUT = sys.argv[1]
+DS = {"type": "prometheus", "uid": "easyims-prometheus"}
+RI = "$__rate_interval"
+
+CMD = {  # Diameter command codes seen at the HSS
+    "300": "UAR (Cx)", "301": "SAR (Cx)", "302": "LIR (Cx)", "303": "MAR (Cx)",
+    "304": "RTR (Cx)", "305": "PPR (Cx)", "306": "UDR (Sh)", "307": "PUR (Sh)",
+    "308": "SNR (Sh)", "309": "PNR (Sh)", "316": "ULR (S6a)", "317": "CLR (S6a)",
+    "318": "AIR (S6a)", "321": "PUR (S6a)", "323": "NOR (S6a)", "324": "ECR (S13)",
+    "272": "CCR (Gx)", "265": "AAR (Rx)", "258": "RAR", "275": "STR", "274": "ASR",
+    "280": "DWR", "257": "CER",
+}
+APP = {"16777216": "Cx", "16777217": "Sh", "16777236": "Rx", "16777238": "Gx",
+       "16777251": "S6a", "16777252": "S13", "4": "Gy/Ro", "0": "Base"}
+
+
+def rename(mapping):
+    return [{"matcher": {"id": "byName", "options": k},
+             "properties": [{"id": "displayName", "value": v}]} for k, v in mapping.items()]
+
+
+class Board:
+    def __init__(self, uid, title, description, tags):
+        self.d = {
+            "uid": uid, "title": title, "description": description,
+            "tags": ["easyims"] + tags, "timezone": "browser", "editable": False,
+            "graphTooltip": 1, "schemaVersion": 39, "version": 1,
+            "time": {"from": "now-6h", "to": "now"}, "refresh": "30s",
+            "fiscalYearStartMonth": 0, "liveNow": False,
+            "annotations": {"list": []},
+            "links": [{"title": "EasyIMS dashboards", "type": "dashboards", "tags": ["easyims"],
+                       "asDropdown": True, "includeVars": False, "keepTime": True,
+                       "targetBlank": False, "icon": "external link", "tooltip": "", "url": ""}],
+            "templating": {"list": []}, "panels": [],
+        }
+        self.id = 0
+        self.x = 0
+        self.y = 0
+        self.rowh = 0
+
+    def var(self, name, label, query, current):
+        self.d["templating"]["list"].append({
+            "name": name, "label": label, "type": "query", "datasource": DS,
+            "query": {"query": query, "refId": "PrometheusVariableQueryEditor-VariableQuery", "qryType": 1},
+            "definition": query, "refresh": 1, "sort": 1, "includeAll": False, "multi": False,
+            "current": {"text": current, "value": current}, "options": [], "hide": 0, "regex": "",
+        })
+
+    def _place(self, w, h):
+        if self.x + w > 24:
+            self.y += self.rowh
+            self.x, self.rowh = 0, 0
+        pos = {"h": h, "w": w, "x": self.x, "y": self.y}
+        self.x += w
+        self.rowh = max(self.rowh, h)
+        return pos
+
+    def row(self, title):
+        if self.x:
+            self.y += self.rowh
+        self.x, self.rowh = 0, 0
+        self.id += 1
+        self.d["panels"].append({"type": "row", "title": title, "collapsed": False, "id": self.id,
+                                 "gridPos": {"h": 1, "w": 24, "x": 0, "y": self.y}, "panels": []})
+        self.y += 1
+
+    def _targets(self, targets, instant=False):
+        out = []
+        for i, t in enumerate(targets):
+            expr, legend = t if isinstance(t, tuple) else (t, "")
+            tt = {"refId": chr(65 + i), "datasource": DS, "expr": expr, "legendFormat": legend or "__auto",
+                  "range": not instant, "instant": instant, "editorMode": "code"}
+            out.append(tt)
+        return out
+
+    def ts(self, title, desc, targets, unit="short", w=12, h=8, stack=False, bars=False, minv=0, maxv=None,
+           overrides=None, decimals=None):
+        self.id += 1
+        custom = {"drawStyle": "bars" if bars else "line", "lineWidth": 1, "fillOpacity": 80 if bars else 12,
+                  "gradientMode": "none", "showPoints": "never", "spanNulls": False,
+                  "lineInterpolation": "linear", "axisBorderShow": False, "axisPlacement": "auto",
+                  "stacking": {"mode": "normal" if stack else "none", "group": "A"},
+                  "thresholdsStyle": {"mode": "off"}}
+        defaults = {"unit": unit, "custom": custom, "color": {"mode": "palette-classic"},
+                    "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": None}]}}
+        if minv is not None:
+            defaults["min"] = minv
+        if maxv is not None:
+            defaults["max"] = maxv
+        if decimals is not None:
+            defaults["decimals"] = decimals
+        self.d["panels"].append({
+            "type": "timeseries", "title": title, "description": desc, "id": self.id, "datasource": DS,
+            "gridPos": self._place(w, h),
+            "fieldConfig": {"defaults": defaults, "overrides": overrides or []},
+            "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True, "calcs": []},
+                        "tooltip": {"mode": "multi", "sort": "desc"}},
+            "targets": self._targets(targets),
+        })
+
+    def stat(self, title, desc, expr, unit="short", w=4, h=4, mappings=None, steps=None, color="value",
+             graph=False, decimals=None, legend=""):
+        self.id += 1
+        defaults = {"unit": unit, "noValue": "no data", "mappings": mappings or [],
+                    "color": {"mode": "thresholds"},
+                    "thresholds": {"mode": "absolute", "steps": steps or [{"color": "blue", "value": None}]}}
+        if decimals is not None:
+            defaults["decimals"] = decimals
+        targets = expr if isinstance(expr, list) else [(expr, legend)]
+        self.d["panels"].append({
+            "type": "stat", "title": title, "description": desc, "id": self.id, "datasource": DS,
+            "gridPos": self._place(w, h),
+            "fieldConfig": {"defaults": defaults, "overrides": []},
+            "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
+                        "colorMode": color, "graphMode": "area" if graph else "none", "textMode": "auto",
+                        "justifyMode": "auto", "orientation": "auto", "wideLayout": True,
+                        "showPercentChange": False},
+            "targets": self._targets(targets, instant=not graph),
+        })
+
+    def bargauge(self, title, desc, targets, unit="short", w=12, h=8, overrides=None):
+        self.id += 1
+        self.d["panels"].append({
+            "type": "bargauge", "title": title, "description": desc, "id": self.id, "datasource": DS,
+            "gridPos": self._place(w, h),
+            "fieldConfig": {"defaults": {"unit": unit, "noValue": "none", "min": 0, "color": {"mode": "palette-classic"},
+                                         "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": None}]}},
+                            "overrides": overrides or []},
+            "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
+                        "orientation": "horizontal", "displayMode": "gradient", "showUnfilled": True,
+                        "valueMode": "color", "namePlacement": "auto", "sizing": "auto", "minVizHeight": 16,
+                        "minVizWidth": 8, "maxVizHeight": 300},
+            "targets": self._targets(targets, instant=True),
+        })
+
+    def save(self, name):
+        with open(f"{OUT}/{name}", "w") as f:
+            json.dump(self.d, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+
+
+UPMAP = [{"type": "value", "options": {"0": {"text": "DOWN", "color": "red", "index": 0},
+                                       "1": {"text": "UP", "color": "green", "index": 1}}}]
+UPSTEPS = [{"color": "red", "value": None}, {"color": "green", "value": 1}]
+ACTIVEMAP = [{"type": "value", "options": {"0": {"text": "not active", "color": "red", "index": 0},
+                                           "1": {"text": "active", "color": "green", "index": 1}}}]
+
+
+def up(b, title, sel, desc):
+    b.stat(title, desc, f"max(up{{{sel}}})", mappings=UPMAP, steps=UPSTEPS, color="background")
+
+
+def kam(name, role):
+    return f'kamailio_{name}{{role="{role}"}}'
+
+
+def rate(m):
+    return f"sum(rate({m}[{RI}]))"
+
+
+def avg_ms(total, count, sel=""):
+    # Average from a running total and a count, over the rate window.
+    return f"sum(rate({total}{sel}[{RI}])) / sum(rate({count}{sel}[{RI}]))"
+
+
+ROLES = [("pcscf", "P-CSCF"), ("icscf", "I-CSCF"), ("scscf", "S-CSCF")]
+CLASSES = ["2xx", "3xx", "4xx", "5xx", "6xx"]
+CLASS_COLORS = {"2xx": "green", "3xx": "blue", "4xx": "orange", "5xx": "red", "6xx": "purple"}
+
+
+def class_overrides():
+    return [{"matcher": {"id": "byName", "options": c},
+             "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": col}}]}
+            for c, col in CLASS_COLORS.items()]
+
+
+# ---------------------------------------------------------------- overview
+b = Board("easyims-overview", "IMS overview",
+          "Registrations, calls, SIP responses, Diameter, media, HSS and host at a glance. "
+          "Every figure comes from the IMS functions' own metrics, scraped by the local Prometheus.",
+          ["ims", "overview"])
+b.row("Service health")
+up(b, "P-CSCF", 'job="kamailio",role="pcscf"', "Prometheus can read the P-CSCF's statistics (Kamailio xhttp_prom).")
+up(b, "I-CSCF", 'job="kamailio",role="icscf"', "Prometheus can read the I-CSCF's statistics (Kamailio xhttp_prom).")
+up(b, "S-CSCF", 'job="kamailio",role="scscf"', "Prometheus can read the S-CSCF's statistics (Kamailio xhttp_prom).")
+up(b, "HSS", 'job="pyhss"', "Prometheus can read the pyHSS metric service (pyhss-metric.service).")
+up(b, "Media", 'job="rtpengine"', "Prometheus can read rtpengine's /metrics.")
+up(b, "Host", 'job="node"', "Prometheus can read the host metrics (node exporter).")
+b.row("Now")
+b.stat("Registered IMPUs", "Public user identities registered at the S-CSCF (ims_usrloc_scscf active_impus).",
+       "sum(kamailio_ims_usrloc_scscf_active_impus)")
+b.stat("Registered contacts", "Contacts bound to registered IMPUs at the S-CSCF (ims_usrloc_scscf active_contacts).",
+       "sum(kamailio_ims_usrloc_scscf_active_contacts)")
+b.stat("P-CSCF contacts", "UE contacts registered through the P-CSCF (ims_usrloc_pcscf registered_contacts).",
+       "sum(kamailio_ims_usrloc_pcscf_registered_contacts)")
+b.stat("Active calls (P-CSCF dialogs)",
+       "Confirmed dialogs at the P-CSCF (ims_dialog). A call between two UEs on this IMS has one dialog per UE leg, so it counts twice.",
+       'sum(kamailio_dialog_ng_active{role="pcscf"})')
+b.stat("Media sessions", "Calls rtpengine is relaying media for (rtpengine_sessions, own).",
+       'sum(rtpengine_sessions{type="own"})')
+b.stat("INVITE answer ratio (1 h)",
+       "2xx answers to INVITE received by the P-CSCF divided by INVITEs it received, over the last hour. "
+       "Re-INVITEs and both legs of local calls are included, so read it as a trend.",
+       'sum(increase(kamailio_core_rcv_replies_2xx_invite{role="pcscf"}[1h])) / sum(increase(kamailio_core_rcv_requests_invite{role="pcscf"}[1h]))',
+       unit="percentunit", decimals=1,
+       steps=[{"color": "red", "value": None}, {"color": "orange", "value": 0.5}, {"color": "green", "value": 0.8}])
+b.row("Registrations")
+b.ts("Registrations", "Registered identities and contacts at the S-CSCF and the P-CSCF.", [
+    ("sum(kamailio_ims_usrloc_scscf_active_impus)", "S-CSCF IMPUs"),
+    ("sum(kamailio_ims_usrloc_scscf_active_contacts)", "S-CSCF contacts"),
+    ("sum(kamailio_ims_usrloc_pcscf_registered_impus)", "P-CSCF IMPUs"),
+    ("sum(kamailio_ims_usrloc_pcscf_registered_contacts)", "P-CSCF contacts"),
+])
+b.ts("REGISTER traffic", "REGISTER requests received by the P-CSCF, and registrations the S-CSCF accepted or rejected.", [
+    (rate(kam("core_rcv_requests_register", "pcscf")), "REGISTER received (P-CSCF)"),
+    (rate("kamailio_ims_registrar_scscf_accepted_regs"), "accepted (S-CSCF)"),
+    (rate("kamailio_ims_registrar_scscf_rejected_regs"), "rejected (S-CSCF)"),
+], unit="reqps")
+b.row("Calls")
+b.ts("Dialogs", "Confirmed and early dialogs (ims_dialog) at the P-CSCF and the S-CSCF.", [
+    ("sum by (role) (kamailio_dialog_ng_active)", "{{role}} confirmed"),
+    ("sum by (role) (kamailio_dialog_ng_early)", "{{role}} early"),
+])
+b.ts("Call attempts and answers (P-CSCF)",
+     "INVITEs received by the P-CSCF, and the final replies to INVITE it received: 2xx answers and 4xx–6xx failures.", [
+    (rate(kam("core_rcv_requests_invite", "pcscf")), "INVITE received"),
+    (rate(kam("core_rcv_replies_2xx_invite", "pcscf")), "2xx answers"),
+    (f'sum(rate(kamailio_core_rcv_replies_4xx_invite{{role="pcscf"}}[{RI}])) + sum(rate(kamailio_core_rcv_replies_5xx_invite{{role="pcscf"}}[{RI}])) + sum(rate(kamailio_core_rcv_replies_6xx_invite{{role="pcscf"}}[{RI}]))', "4xx–6xx failures"),
+], unit="reqps")
+b.row("SIP final responses by class")
+for role, name in ROLES:
+    b.ts(name, f"Transactions the {name} completed, by final response class (tmx). Stateless replies are on the CSCF dashboard.",
+         [(f'sum(rate(kamailio_tmx_{c}_transactions{{role="{role}"}}[{RI}]))', c) for c in CLASSES],
+         unit="reqps", w=8, stack=True, bars=True, overrides=class_overrides())
+b.row("Diameter")
+b.ts("Cx answers received", "Answers the I-CSCF (UAA, LIA) and the S-CSCF (MAA, SAA) received from the HSS.", [
+    (rate("kamailio_ims_icscf_uar_replies_received"), "UAA (I-CSCF)"),
+    (rate("kamailio_ims_icscf_lir_replies_received"), "LIA (I-CSCF)"),
+    (rate("kamailio_ims_auth_mar_replies_received"), "MAA (S-CSCF)"),
+    (rate("kamailio_ims_registrar_scscf_sar_replies_received"), "SAA (S-CSCF)"),
+], unit="reqps", w=8)
+b.ts("Cx response time", "Average time from request to answer over the rate window (milliseconds, as Kamailio measures it).", [
+    (avg_ms("kamailio_ims_icscf_uar_replies_response_time", "kamailio_ims_icscf_uar_replies_received"), "UAR"),
+    (avg_ms("kamailio_ims_icscf_lir_replies_response_time", "kamailio_ims_icscf_lir_replies_received"), "LIR"),
+    (avg_ms("kamailio_ims_auth_mar_replies_response_time", "kamailio_ims_auth_mar_replies_received"), "MAR"),
+    (avg_ms("kamailio_ims_registrar_scscf_sar_replies_response_time", "kamailio_ims_registrar_scscf_sar_replies_received"), "SAR"),
+], unit="ms", w=8)
+b.ts("Diameter timeouts", "Requests that got no answer in time: Cx (UAR, LIR, MAR, SAR), Rx (AAR) and every Diameter request per CSCF (cdp).", [
+    (f"sum(increase(kamailio_ims_icscf_uar_timeouts[{RI}])) + sum(increase(kamailio_ims_icscf_lir_timeouts[{RI}]))", "UAR+LIR"),
+    (f"sum(increase(kamailio_ims_auth_mar_timeouts[{RI}])) + sum(increase(kamailio_ims_registrar_scscf_sar_timeouts[{RI}]))", "MAR+SAR"),
+    (f"sum(increase(kamailio_ims_qos_registration_aar_timeouts[{RI}])) + sum(increase(kamailio_ims_qos_media_aar_timeouts[{RI}]))", "AAR (Rx)"),
+    (f"sum by (role) (increase(kamailio_cdp_timeout[{RI}]))", "all, {{role}}"),
+], w=8, bars=True)
+b.ts("Rx requests (P-CSCF to PCRF)", "AARs the P-CSCF sent for registrations and for call media, and how many failed.", [
+    (rate("kamailio_ims_qos_registration_aars"), "registration AARs"),
+    (rate("kamailio_ims_qos_media_aars"), "media AARs"),
+    (rate("kamailio_ims_qos_failed_registration_aars"), "failed registration AARs"),
+    (rate("kamailio_ims_qos_failed_media_aars"), "failed media AARs"),
+], unit="reqps", w=8)
+b.ts("Rx response time", "Average AAR response time over the rate window (milliseconds).", [
+    (avg_ms("kamailio_ims_qos_registration_aar_response_time", "kamailio_ims_qos_registration_aar_replies_received"), "registration AAR"),
+    (avg_ms("kamailio_ims_qos_media_aar_response_time", "kamailio_ims_qos_media_aar_replies_received"), "media AAR"),
+], unit="ms", w=8)
+b.ts("Rx sessions", "Rx sessions open at the PCRF: one per registration and one per call's media.", [
+    ("sum(kamailio_ims_qos_active_registration_rx_sessions)", "registration"),
+    ("sum(kamailio_ims_qos_active_media_rx_sessions)", "media"),
+], w=8)
+b.row("Media")
+b.ts("Media sessions", "Calls rtpengine relays media for.", [('sum(rtpengine_sessions{type="own"})', "sessions")], w=6)
+b.ts("MOS", "Average MOS of the samples taken in the window. rtpengine computes MOS from RTCP, so it needs RTCP from both sides of a call.", [
+    (f"sum(increase(rtpengine_mos_total[{RI}])) / sum(increase(rtpengine_mos_samples_total[{RI}]))", "MOS"),
+], unit="none", w=6, minv=1, maxv=5, decimals=2)
+b.ts("Jitter", "Average jitter reported in RTCP receiver reports (milliseconds).", [
+    (f"sum(increase(rtpengine_jitter_total[{RI}])) / sum(increase(rtpengine_jitter_samples_total[{RI}]))", "jitter"),
+], unit="ms", w=6)
+b.ts("Packet loss", "Average fraction lost reported in RTCP receiver reports (percent).", [
+    (f"sum(increase(rtpengine_packetloss_total[{RI}])) / sum(increase(rtpengine_packetloss_samples_total[{RI}]))", "loss"),
+], unit="percent", w=6)
+b.row("HSS")
+b.ts("HSS requests by command", "Diameter requests pyHSS answered, by command.", [
+    (f"sum by (diameter_cmd_code) (rate(prom_diam_request_count_application_id_total[{RI}]))", "{{diameter_cmd_code}}"),
+], unit="reqps", overrides=rename(CMD))
+b.ts("HSS request errors", "Requests pyHSS failed to answer because of an error while handling them, by command.", [
+    (f"sum by (diameter_cmd_code) (rate(prom_diam_response_count_application_id_fail_total[{RI}]))", "{{diameter_cmd_code}}"),
+], unit="reqps", overrides=rename(CMD))
+b.row("Host")
+b.ts("CPU", "CPU time in use, all cores.", [
+    (f'100 * (1 - avg(rate(node_cpu_seconds_total{{mode="idle"}}[{RI}])))', "CPU busy"),
+], unit="percent", w=6, maxv=100)
+b.ts("Memory", "Memory in use (total minus available).", [
+    ("100 * (1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes))", "memory used"),
+], unit="percent", w=6, maxv=100)
+b.ts("Disk space", "Space used on each file system.", [
+    ('100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay"})', "{{mountpoint}}"),
+], unit="percent", w=6, maxv=100)
+b.ts("Network", "Traffic on each network interface (bits per second, received above the axis, sent below).", [
+    (f'sum by (device) (rate(node_network_receive_bytes_total{{device!~"lo|veth.*|docker.*|br-.*"}}[{RI}])) * 8', "{{device}} in"),
+    (f'-sum by (device) (rate(node_network_transmit_bytes_total{{device!~"lo|veth.*|docker.*|br-.*"}}[{RI}])) * 8', "{{device}} out"),
+], unit="bps", w=6, minv=None)
+b.save("ims-overview.json")
+
+# ---------------------------------------------------------------- CSCFs
+b = Board("easyims-cscf", "IMS: CSCFs",
+          "One Kamailio CSCF in detail: SIP traffic, responses, transactions, TCP, memory and Diameter. Pick the CSCF at the top.",
+          ["ims", "kamailio"])
+b.var("role", "CSCF", "label_values(kamailio_core_rcv_requests, role)", "pcscf")
+R = 'role="$role"'
+b.row("$role")
+up(b, "Statistics endpoint", f'job="kamailio",{R}', "Prometheus can read this CSCF's statistics (Kamailio xhttp_prom).")
+b.stat("Uptime", "Time since this Kamailio instance started.", f"max(kamailio_uptime{{{R}}})", unit="s")
+b.stat("Transactions in progress", "SIP transactions in progress (tmx active_transactions).", f"sum(kamailio_tmx_active_transactions{{{R}}})")
+b.stat("Dialogs", "Confirmed dialogs (ims_dialog; the P-CSCF and the S-CSCF only).", f"sum(kamailio_dialog_ng_active{{{R}}})")
+b.stat("TCP connections", "Open TCP connections.", f"sum(kamailio_tcp_current_opened_connections{{{R}}})")
+b.stat("Shared memory used", "Shared memory in use, of the total Kamailio was started with.",
+       f"sum(kamailio_shmem_real_used_size{{{R}}}) / sum(kamailio_shmem_total_size{{{R}}})", unit="percentunit", decimals=1,
+       steps=[{"color": "green", "value": None}, {"color": "orange", "value": 0.7}, {"color": "red", "value": 0.9}])
+b.row("SIP traffic")
+methods = ["invite", "ack", "bye", "cancel", "register", "subscribe", "notify", "message", "options", "prack", "update", "info", "publish", "refer"]
+b.ts("Requests received by method", "SIP requests this CSCF received, by method.",
+     [(f"sum(rate(kamailio_core_rcv_requests_{m}{{{R}}}[{RI}]))", m.upper()) for m in methods], unit="reqps")
+b.ts("Replies received by class", "SIP replies this CSCF received, by class.",
+     [(f"sum(rate(kamailio_core_rcv_replies_{c}{{{R}}}[{RI}]))", c) for c in ["1xx"] + CLASSES],
+     unit="reqps", stack=True, overrides=class_overrides())
+b.ts("Final responses (stateful) by class", "Transactions this CSCF completed, by final response class (tmx).",
+     [(f"sum(rate(kamailio_tmx_{c}_transactions{{{R}}}[{RI}]))", c) for c in CLASSES],
+     unit="reqps", stack=True, bars=True, overrides=class_overrides())
+b.ts("Stateless replies by class", "Replies this CSCF sent statelessly (sl), by class.",
+     [(f"sum(rate(kamailio_sl_{c}_replies{{{R}}}[{RI}]))", c) for c in ["1xx", "2xx", "3xx", "4xx", "5xx", "6xx"]],
+     unit="reqps", stack=True, bars=True, overrides=class_overrides())
+codes = ["401", "403", "404", "408", "480", "481", "486", "487", "488"]
+b.ts("Failure replies received by code", "Common 4xx replies this CSCF received.",
+     [(f"sum(rate(kamailio_core_rcv_replies_{c}{{{R}}}[{RI}]))", c) for c in codes], unit="reqps")
+b.ts("Errors and drops", "Requests and replies dropped or refused, malformed messages, and DNS failures.", [
+    (f"sum(rate(kamailio_core_drop_requests{{{R}}}[{RI}]))", "dropped requests"),
+    (f"sum(rate(kamailio_core_drop_replies{{{R}}}[{RI}]))", "dropped replies"),
+    (f"sum(rate(kamailio_core_err_requests{{{R}}}[{RI}]))", "request errors"),
+    (f"sum(rate(kamailio_core_err_replies{{{R}}}[{RI}]))", "reply errors"),
+    (f"sum(rate(kamailio_core_bad_msg_hdr{{{R}}}[{RI}]))", "bad headers"),
+    (f"sum(rate(kamailio_core_unsupported_methods{{{R}}}[{RI}]))", "unsupported methods"),
+    (f"sum(rate(kamailio_sl_failures{{{R}}}[{RI}]))", "stateless send failures"),
+    (f"sum(rate(kamailio_dns_failed_dns_request{{{R}}}[{RI}]))", "failed DNS lookups"),
+], unit="reqps")
+b.row("Transactions, TCP and memory")
+b.ts("Transactions", "SIP transactions in progress and in memory (tmx).", [
+    (f"sum(kamailio_tmx_active_transactions{{{R}}})", "active"),
+    (f"sum(kamailio_tmx_inuse_transactions{{{R}}})", "in use"),
+], w=8)
+b.ts("TCP", "Open TCP connections, and connection failures per second.", [
+    (f"sum(kamailio_tcp_current_opened_connections{{{R}}})", "open connections"),
+    (f"sum(rate(kamailio_tcp_connect_failed{{{R}}}[{RI}]))", "connect failures/s"),
+    (f"sum(rate(kamailio_tcp_con_reset{{{R}}}[{RI}]))", "resets/s"),
+    (f"sum(rate(kamailio_tcp_con_timeout{{{R}}}[{RI}]))", "timeouts/s"),
+    (f"sum(rate(kamailio_tcp_send_timeout{{{R}}}[{RI}]))", "send timeouts/s"),
+], w=8)
+b.ts("Shared memory", "Kamailio shared memory.", [
+    (f"sum(kamailio_shmem_real_used_size{{{R}}})", "used"),
+    (f"sum(kamailio_shmem_max_used_size{{{R}}})", "peak"),
+    (f"sum(kamailio_shmem_total_size{{{R}}})", "total"),
+], unit="bytes", w=8)
+b.row("Diameter (cdp)")
+b.ts("Diameter answers", "Diameter answers this CSCF received, and requests that timed out.", [
+    (f"sum(rate(kamailio_cdp_replies_received{{{R}}}[{RI}]))", "answers"),
+    (f"sum(rate(kamailio_cdp_timeout{{{R}}}[{RI}]))", "timeouts"),
+], unit="reqps", w=8)
+b.ts("Diameter response time", "Average answer time over the rate window (milliseconds).", [
+    (avg_ms("kamailio_cdp_replies_response_time", "kamailio_cdp_replies_received", f"{{{R}}}"), "average"),
+], unit="ms", w=8)
+b.ts("Diameter queue", "Diameter messages waiting to be processed.", [
+    (f"sum(kamailio_cdp_queuelength{{{R}}})", "queue"),
+], w=8)
+b.save("ims-cscf.json")
+
+# ---------------------------------------------------------------- media
+b = Board("easyims-media", "IMS: Media (rtpengine)",
+          "rtpengine: sessions, packets, ports and voice quality from RTCP. Quality figures need RTCP to flow through rtpengine.",
+          ["ims", "rtpengine", "media"])
+b.row("Now")
+up(b, "rtpengine", 'job="rtpengine"', "Prometheus can read rtpengine's /metrics.")
+b.stat("Sessions", "Calls rtpengine relays media for.", 'sum(rtpengine_sessions{type="own"})')
+b.stat("Ports in use", "Media ports in use, of the configured range.",
+       "sum(rtpengine_ports_used) / sum(rtpengine_ports)", unit="percentunit", decimals=1,
+       steps=[{"color": "green", "value": None}, {"color": "orange", "value": 0.7}, {"color": "red", "value": 0.9}])
+b.stat("Average call length", "Average duration of the calls rtpengine has finished.", "max(rtpengine_call_duration_avg)", unit="s")
+b.stat("MOS (1 h)", "Average MOS over the last hour (needs RTCP from both sides of a call).",
+       "sum(increase(rtpengine_mos_total[1h])) / sum(increase(rtpengine_mos_samples_total[1h]))", unit="none", decimals=2,
+       steps=[{"color": "red", "value": None}, {"color": "orange", "value": 3.5}, {"color": "green", "value": 4}])
+b.stat("Uptime", "Time since rtpengine started.", "max(rtpengine_uptime_seconds)", unit="s")
+b.row("Sessions and packets")
+b.ts("Sessions", "Sessions rtpengine owns, and sessions it learned about from other rtpengine instances.", [
+    ("sum by (type) (rtpengine_sessions)", "{{type}}"),
+], w=8)
+b.ts("Media streams", "Streams by where they are forwarded: userspace, in-kernel, or mixed.", [
+    ("sum by (type) (rtpengine_mediastreams)", "{{type}}"),
+], w=8)
+b.ts("Closed sessions", "Sessions closed in the window, by reason.", [
+    (f"sum by (reason) (increase(rtpengine_closed_sessions_total[{RI}]))", "{{reason}}"),
+], w=8, bars=True, stack=True)
+b.ts("Packets relayed", "RTP/RTCP packets relayed per second, in userspace and in the kernel.", [
+    (f"sum by (type) (rate(rtpengine_packets_total[{RI}]))", "{{type}}"),
+], unit="pps", w=8)
+b.ts("Throughput", "Media relayed (bits per second).", [
+    (f"sum by (type) (rate(rtpengine_bytes_total[{RI}])) * 8", "{{type}}"),
+], unit="bps", w=8)
+b.ts("Packet errors", "Packets rtpengine could not relay.", [
+    (f"sum by (type) (rate(rtpengine_packet_errors_total[{RI}]))", "{{type}}"),
+], unit="pps", w=8)
+b.row("Voice quality (from RTCP)")
+b.ts("MOS", "Average MOS of the samples in the window.", [
+    (f"sum(increase(rtpengine_mos_total[{RI}])) / sum(increase(rtpengine_mos_samples_total[{RI}]))", "all interfaces"),
+    (f"sum by (name) (increase(rtpengine_interface_mos_total[{RI}])) / sum by (name) (increase(rtpengine_interface_mos_samples_total[{RI}]))", "interface {{name}}"),
+], unit="none", w=6, minv=1, maxv=5, decimals=2)
+b.ts("Jitter", "Average jitter from RTCP receiver reports (milliseconds).", [
+    (f"sum(increase(rtpengine_jitter_total[{RI}])) / sum(increase(rtpengine_jitter_samples_total[{RI}]))", "jitter"),
+], unit="ms", w=6)
+b.ts("Packet loss", "Average fraction lost from RTCP receiver reports (percent).", [
+    (f"sum(increase(rtpengine_packetloss_total[{RI}])) / sum(increase(rtpengine_packetloss_samples_total[{RI}]))", "loss"),
+], unit="percent", w=6)
+b.ts("Round-trip time", "Average end-to-end round-trip time from RTCP (rtpengine reports microseconds).", [
+    (f"sum(increase(rtpengine_rtt_e2e_total[{RI}])) / sum(increase(rtpengine_rtt_e2e_samples_total[{RI}])) / 1000", "end to end"),
+], unit="ms", w=6)
+b.row("Control (ng protocol) and ports")
+b.ts("Control requests", "ng commands from the P-CSCF, by command.", [
+    (f"sum by (request) (rate(rtpengine_requests_total[{RI}]))", "{{request}}"),
+], unit="reqps", w=8)
+b.ts("Control errors", "ng commands that failed.", [
+    (f"sum by (proxy) (rate(rtpengine_errors_total[{RI}]))", "{{proxy}}"),
+], unit="reqps", w=8)
+b.ts("Media ports", "Media ports in use and free, per interface.", [
+    ("sum by (name) (rtpengine_ports_used)", "{{name}} used"),
+    ("sum by (name) (rtpengine_ports_free)", "{{name}} free"),
+], w=8)
+b.save("ims-media.json")
+
+# ---------------------------------------------------------------- HSS / Diameter
+b = Board("easyims-diameter", "IMS: HSS and Diameter",
+          "pyHSS (Cx, Sh) and the CSCFs' Diameter: Cx from the I-CSCF and the S-CSCF, Rx from the P-CSCF.",
+          ["ims", "hss", "diameter"])
+b.row("HSS (pyHSS)")
+up(b, "HSS metrics", 'job="pyhss"', "Prometheus can read the pyHSS metric service (pyhss-metric.service).")
+b.stat("Requests/s", "Diameter requests pyHSS is answering.",
+       f"sum(rate(prom_diam_request_count_application_id_total[{RI}]))", unit="reqps", graph=True)
+b.stat("Request errors/s", "Requests pyHSS failed to answer because of an error while handling them.",
+       f"sum(rate(prom_diam_response_count_application_id_fail_total[{RI}]))", unit="reqps", graph=True,
+       steps=[{"color": "green", "value": None}, {"color": "orange", "value": 0.01}])
+b.stat("Authentication events (24 h)", "Unknown users, resyncs and disabled users pyHSS saw in the last day.",
+       "sum(increase(prom_diam_auth_event_count_total[24h]))", decimals=0)
+b.ts("Requests by command", "Diameter requests pyHSS answered, by command.", [
+    (f"sum by (diameter_cmd_code) (rate(prom_diam_request_count_application_id_total[{RI}]))", "{{diameter_cmd_code}}"),
+], unit="reqps", overrides=rename(CMD))
+b.ts("Requests by application", "Diameter requests pyHSS answered, by application.", [
+    (f"sum by (diameter_application_id) (rate(prom_diam_request_count_application_id_total[{RI}]))", "{{diameter_application_id}}"),
+], unit="reqps", overrides=rename(APP))
+b.ts("Answered requests by command", "Requests pyHSS answered without an error.", [
+    (f"sum by (diameter_cmd_code) (rate(prom_diam_response_count_application_id_successful_total[{RI}]))", "{{diameter_cmd_code}}"),
+], unit="reqps", overrides=rename(CMD))
+b.ts("Request errors by command", "Requests pyHSS failed to answer because of an error while handling them.", [
+    (f"sum by (diameter_cmd_code) (rate(prom_diam_response_count_application_id_fail_total[{RI}]))", "{{diameter_cmd_code}}"),
+], unit="reqps", overrides=rename(CMD))
+b.bargauge("Authentication events (time range)", "Authentication events pyHSS logged in the selected time range, by event.", [
+    ("sum by (event) (increase(prom_diam_auth_event_count_total[$__range]))", "{{event}}"),
+], w=24, h=6)
+b.row("Cx at the CSCFs")
+b.ts("Cx answers", "Answers the I-CSCF (UAA, LIA) and the S-CSCF (MAA, SAA) received.", [
+    (rate("kamailio_ims_icscf_uar_replies_received"), "UAA"),
+    (rate("kamailio_ims_icscf_lir_replies_received"), "LIA"),
+    (rate("kamailio_ims_auth_mar_replies_received"), "MAA"),
+    (rate("kamailio_ims_registrar_scscf_sar_replies_received"), "SAA"),
+], unit="reqps", w=8)
+b.ts("Cx response time", "Average answer time over the rate window (milliseconds).", [
+    (avg_ms("kamailio_ims_icscf_uar_replies_response_time", "kamailio_ims_icscf_uar_replies_received"), "UAR"),
+    (avg_ms("kamailio_ims_icscf_lir_replies_response_time", "kamailio_ims_icscf_lir_replies_received"), "LIR"),
+    (avg_ms("kamailio_ims_auth_mar_replies_response_time", "kamailio_ims_auth_mar_replies_received"), "MAR"),
+    (avg_ms("kamailio_ims_registrar_scscf_sar_replies_response_time", "kamailio_ims_registrar_scscf_sar_replies_received"), "SAR"),
+], unit="ms", w=8)
+b.ts("Cx timeouts", "Cx requests that got no answer in time.", [
+    (f"sum(increase(kamailio_ims_icscf_uar_timeouts[{RI}]))", "UAR"),
+    (f"sum(increase(kamailio_ims_icscf_lir_timeouts[{RI}]))", "LIR"),
+    (f"sum(increase(kamailio_ims_auth_mar_timeouts[{RI}]))", "MAR"),
+    (f"sum(increase(kamailio_ims_registrar_scscf_sar_timeouts[{RI}]))", "SAR"),
+], w=8, bars=True, stack=True)
+b.row("Rx at the P-CSCF")
+b.ts("AARs", "AA-Requests the P-CSCF sent to the PCRF, and their outcome.", [
+    (rate("kamailio_ims_qos_registration_aars"), "registration"),
+    (rate("kamailio_ims_qos_successful_registration_aars"), "registration, successful"),
+    (rate("kamailio_ims_qos_failed_registration_aars"), "registration, failed"),
+    (rate("kamailio_ims_qos_media_aars"), "media"),
+    (rate("kamailio_ims_qos_successful_media_aars"), "media, successful"),
+    (rate("kamailio_ims_qos_failed_media_aars"), "media, failed"),
+], unit="reqps", w=8)
+b.ts("AAR response time and timeouts", "Average AAR answer time (milliseconds) and AARs that timed out.", [
+    (avg_ms("kamailio_ims_qos_registration_aar_response_time", "kamailio_ims_qos_registration_aar_replies_received"), "registration AAR time"),
+    (avg_ms("kamailio_ims_qos_media_aar_response_time", "kamailio_ims_qos_media_aar_replies_received"), "media AAR time"),
+    (f"sum(increase(kamailio_ims_qos_registration_aar_timeouts[{RI}])) + sum(increase(kamailio_ims_qos_media_aar_timeouts[{RI}]))", "timeouts"),
+], unit="ms", w=8, overrides=[{"matcher": {"id": "byName", "options": "timeouts"},
+                               "properties": [{"id": "unit", "value": "short"}, {"id": "custom.axisPlacement", "value": "right"},
+                                              {"id": "custom.drawStyle", "value": "bars"}]}])
+b.ts("Rx sessions and aborts", "Open Rx sessions, and Abort-Session-Requests the PCRF sent.", [
+    ("sum(kamailio_ims_qos_active_registration_rx_sessions)", "registration sessions"),
+    ("sum(kamailio_ims_qos_active_media_rx_sessions)", "media sessions"),
+    (f"sum(increase(kamailio_ims_qos_asrs[{RI}]))", "ASRs"),
+], w=8)
+b.row("Diameter stack (cdp) per CSCF")
+b.ts("Answers per CSCF", "Diameter answers each CSCF received.", [
+    (f"sum by (role) (rate(kamailio_cdp_replies_received[{RI}]))", "{{role}}"),
+], unit="reqps", w=8)
+b.ts("Response time per CSCF", "Average Diameter answer time per CSCF (milliseconds).", [
+    (f"sum by (role) (rate(kamailio_cdp_replies_response_time[{RI}])) / sum by (role) (rate(kamailio_cdp_replies_received[{RI}]))", "{{role}}"),
+], unit="ms", w=8)
+b.ts("Timeouts and queue per CSCF", "Diameter timeouts and queued messages per CSCF.", [
+    (f"sum by (role) (increase(kamailio_cdp_timeout[{RI}]))", "{{role}} timeouts"),
+    ("sum by (role) (kamailio_cdp_queuelength)", "{{role}} queue"),
+], w=8)
+b.save("ims-diameter.json")
+
+# ---------------------------------------------------------------- host
+NETX = 'device!~"lo|veth.*|docker.*|br-.*"'
+FSX = 'fstype!~"tmpfs|ramfs|squashfs|overlay"'
+b = Board("easyims-host", "IMS: Host and data stores",
+          "The appliance itself: CPU, memory, disks, network, the IMS services' systemd state, MariaDB, Redis and Prometheus.",
+          ["host", "mariadb", "redis"])
+b.row("Host")
+up(b, "Host metrics", 'job="node"', "Prometheus can read the host metrics (node exporter).")
+b.stat("CPU busy", "CPU in use, all cores.", f'100 * (1 - avg(rate(node_cpu_seconds_total{{mode="idle"}}[{RI}])))',
+       unit="percent", graph=True, steps=[{"color": "green", "value": None}, {"color": "orange", "value": 70}, {"color": "red", "value": 90}])
+b.stat("Memory used", "Memory in use (total minus available).",
+       "100 * (1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes))", unit="percent", graph=True,
+       steps=[{"color": "green", "value": None}, {"color": "orange", "value": 80}, {"color": "red", "value": 95}])
+b.stat("Root file system", "Space used on /.",
+       f'100 * (1 - sum(node_filesystem_avail_bytes{{mountpoint="/",{FSX}}}) / sum(node_filesystem_size_bytes{{mountpoint="/",{FSX}}}))',
+       unit="percent", steps=[{"color": "green", "value": None}, {"color": "orange", "value": 80}, {"color": "red", "value": 90}])
+b.stat("Clock synchronised", "Whether the kernel clock is synchronised (NTP).", "max(node_timex_sync_status)",
+       mappings=[{"type": "value", "options": {"0": {"text": "NO", "color": "red", "index": 0},
+                                              "1": {"text": "YES", "color": "green", "index": 1}}}],
+       steps=UPSTEPS, color="background")
+b.stat("Uptime", "Time since the host booted.", "time() - max(node_boot_time_seconds)", unit="s")
+b.ts("CPU by mode", "CPU time by mode, all cores.", [
+    (f"sum by (mode) (rate(node_cpu_seconds_total{{mode!=\"idle\"}}[{RI}])) / scalar(count(count by (cpu) (node_cpu_seconds_total)))", "{{mode}}"),
+], unit="percentunit", w=8, stack=True)
+b.ts("Load", "Load averages.", [
+    ("max(node_load1)", "1 min"), ("max(node_load5)", "5 min"), ("max(node_load15)", "15 min"),
+], w=8)
+b.ts("Memory", "Memory in use and available, and swap in use.", [
+    ("sum(node_memory_MemTotal_bytes) - sum(node_memory_MemAvailable_bytes)", "used"),
+    ("sum(node_memory_MemAvailable_bytes)", "available"),
+    ("sum(node_memory_SwapTotal_bytes) - sum(node_memory_SwapFree_bytes)", "swap used"),
+], unit="bytes", w=8)
+b.ts("File systems", "Space used on each file system.", [
+    (f"100 * (1 - node_filesystem_avail_bytes{{{FSX}}} / node_filesystem_size_bytes{{{FSX}}})", "{{mountpoint}}"),
+], unit="percent", w=8, maxv=100)
+b.ts("Disk I/O", "Bytes read and written per second, per disk.", [
+    (f"sum by (device) (rate(node_disk_read_bytes_total[{RI}]))", "{{device}} read"),
+    (f"-sum by (device) (rate(node_disk_written_bytes_total[{RI}]))", "{{device}} written"),
+], unit="Bps", w=8, minv=None)
+b.ts("Disk busy", "Share of time each disk was busy.", [
+    (f"sum by (device) (rate(node_disk_io_time_seconds_total[{RI}]))", "{{device}}"),
+], unit="percentunit", w=8)
+b.ts("Network traffic", "Bits per second per interface (received above the axis, sent below).", [
+    (f"sum by (device) (rate(node_network_receive_bytes_total{{{NETX}}}[{RI}])) * 8", "{{device}} in"),
+    (f"-sum by (device) (rate(node_network_transmit_bytes_total{{{NETX}}}[{RI}])) * 8", "{{device}} out"),
+], unit="bps", w=8, minv=None)
+b.ts("Network errors and drops", "Receive errors and drops per interface.", [
+    (f"sum by (device) (rate(node_network_receive_errs_total{{{NETX}}}[{RI}]))", "{{device}} errors"),
+    (f"sum by (device) (rate(node_network_receive_drop_total{{{NETX}}}[{RI}]))", "{{device}} drops"),
+], unit="pps", w=8)
+b.ts("UDP errors", "UDP datagrams the kernel could not deliver: SIP and RTP over UDP are lost here when sockets fall behind.", [
+    (f"sum(rate(node_netstat_Udp_InErrors[{RI}]))", "input errors"),
+    (f"sum(rate(node_netstat_Udp_RcvbufErrors[{RI}]))", "receive buffer full"),
+], unit="pps", w=8)
+b.row("IMS services (systemd)")
+b.stat("Services", "Whether each IMS service is active (node exporter systemd collector).",
+       [('max by (name) (node_systemd_unit_state{state="active"})', "{{name}}")],
+       mappings=ACTIVEMAP, steps=UPSTEPS, color="background", w=24, h=6)
+b.row("MariaDB")
+up(b, "MariaDB", 'job="mariadb"', "Prometheus can read the MariaDB exporter.")
+b.stat("MariaDB reachable", "The exporter can sign in to MariaDB.", "max(mysql_up)", mappings=UPMAP, steps=UPSTEPS, color="background")
+b.ts("Connections", "Connected and running threads, and the connection limit.", [
+    ("sum(mysql_global_status_threads_connected)", "connected"),
+    ("sum(mysql_global_status_threads_running)", "running"),
+    ("sum(mysql_global_variables_max_connections)", "limit"),
+], w=8, h=8)
+b.ts("Queries", "Statements per second, and slow queries.", [
+    (f"sum(rate(mysql_global_status_queries[{RI}]))", "queries"),
+    (f"sum(rate(mysql_global_status_slow_queries[{RI}]))", "slow queries"),
+], unit="qps", w=8, h=8)
+b.ts("Connection failures", "Failed sign-ins and aborted connections.", [
+    (f"sum(rate(mysql_global_status_aborted_connects[{RI}]))", "aborted connects"),
+    (f"sum by (error) (rate(mysql_global_status_connection_errors_total[{RI}]))", "{{error}}"),
+], w=8, h=8)
+b.row("Redis")
+up(b, "Redis", 'job="redis"', "Prometheus can read the Redis exporter.")
+b.stat("Redis reachable", "The exporter can reach Redis.", "max(redis_up)", mappings=UPMAP, steps=UPSTEPS, color="background")
+b.ts("Clients", "Connected and blocked clients.", [
+    ("sum(redis_connected_clients)", "connected"), ("sum(redis_blocked_clients)", "blocked"),
+], w=8, h=8)
+b.ts("Commands", "Commands processed per second.", [
+    (f"sum(rate(redis_commands_processed_total[{RI}]))", "commands"),
+], unit="ops", w=8, h=8)
+b.ts("Memory", "Memory Redis uses.", [("sum(redis_memory_used_bytes)", "used")], unit="bytes", w=8, h=8)
+b.row("Prometheus")
+b.ts("Series in memory", "Time series in Prometheus's head block.", [("sum(prometheus_tsdb_head_series)", "series")], w=8)
+b.ts("Storage", "Size of the persisted blocks, and the size limit (0: no limit).", [
+    ("sum(prometheus_tsdb_storage_blocks_bytes)", "blocks"),
+    ("sum(prometheus_tsdb_retention_limit_bytes)", "limit"),
+], unit="bytes", w=8)
+b.ts("Scrape duration", "How long each target took to scrape.", [
+    ("max by (job, role) (scrape_duration_seconds)", "{{job}} {{role}}"),
+], unit="s", w=8)
+b.save("ims-host.json")

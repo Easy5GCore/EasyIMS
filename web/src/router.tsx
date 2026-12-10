@@ -26,6 +26,7 @@ import { IMSSetupPage } from "@/routes/ims-setup";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
 import { HealthPage } from "@/routes/health";
+import { DashboardsPage } from "@/routes/dashboards";
 import { PacketCorePage } from "@/routes/packet-core";
 import { SubscriberDetailPage } from "@/routes/subscriber-detail";
 
@@ -103,6 +104,7 @@ export function makeRouter(qc: QueryClient) {
       route("/subscribers", SubscribersPage),
       route("/network", NetworkPage),
       route("/health", HealthPage),
+      route("/dashboards", DashboardsPage),
       route("/packet-core", PacketCorePage),
       createRoute({
         getParentRoute: () => app,

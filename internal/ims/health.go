@@ -103,6 +103,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.DNS.Mode == "bind" {
 		units = append(units, "named.service")
 	}
+	if s.Metrics.Enabled {
+		units = append(units, MonitoringUnits...)
+	}
 	us, err := ag.Units(ctx, units)
 	if err != nil {
 		return nil, err
@@ -120,10 +123,14 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		{Key: "media", Name: "Media (rtpengine)", Component: "rtpengine", FQDN: "ims-agw." + s.Domain},
 		{Key: "dns", Name: "DNS (BIND)", Component: "dns"},
 	}
+	if s.Metrics.Enabled {
+		fns = append(fns, &NFHealth{Key: "monitoring", Name: "Monitoring (Prometheus, Grafana)", Component: MonitoringComponent})
+	}
 	unitsOf := map[string][]string{
 		"pcscf": {"kamailio-pcscf.service"}, "icscf": {"kamailio-icscf.service"}, "scscf": {"kamailio-scscf.service"},
 		"hss":   {"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"},
 		"media": {"rtpengine-daemon.service"}, "dns": {"named.service"},
+		"monitoring": MonitoringUnits,
 	}
 	for _, f := range fns {
 		f.Metrics, f.Problems, f.Units = []Metric{}, []string{}, []UnitBrief{}
@@ -163,6 +170,10 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	}
 	if s.DNS.Mode == "bind" && running(fns[5]) || s.DNS.Mode != "bind" {
 		run(func() { h.DNS = dnsHealth(cctx, s, fns[5]) })
+	}
+	if len(fns) > 6 {
+		_ = running(fns[6])
+		run(func() { monitoringHealth(cctx, s, fns[6]) })
 	}
 	wg.Wait()
 

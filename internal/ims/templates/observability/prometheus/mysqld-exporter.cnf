@@ -1,0 +1,6 @@
+# MariaDB exporter account. The prometheus system user signs in over the
+# Unix socket with unix_socket authentication: there is no password. The
+# account is created by packaging/observability/install-observability.sh.
+[client]
+user = prometheus
+socket = /run/mysqld/mysqld.sock

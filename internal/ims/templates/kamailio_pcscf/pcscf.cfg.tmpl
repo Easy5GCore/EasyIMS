@@ -3,6 +3,13 @@
 listen=udp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 listen=tcp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 
+// Prometheus metrics (xhttp_prom): every Kamailio statistic on a loopback-only
+// HTTP listener, scraped by the local Prometheus. Declared after the SIP
+// listeners so they stay the default sockets for outgoing SIP.
+[[if .Metrics.Enabled]]listen=tcp:127.0.0.1:[[.Metrics.Ports.PCSCF]]
+#!define WITH_PROMETHEUS
+#!define PROM_PORT [[.Metrics.Ports.PCSCF]][[else]]##!define WITH_PROMETHEUS[[end]]
+
 #!define IPSEC_LISTEN_ADDR "[[.PCSCF.IP]]"
 #!define IPSEC_CLIENT_PORT [[.PCSCF.IPsecClientPort]]
 #!define IPSEC_SERVER_PORT [[.PCSCF.IPsecServerPort]]

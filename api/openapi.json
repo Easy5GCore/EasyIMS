@@ -1045,6 +1045,41 @@
         ],
         "type": "object"
       },
+      "Dashboard": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "title",
+          "description",
+          "tags",
+          "file",
+          "url"
+        ],
+        "type": "object"
+      },
       "DeployOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1372,6 +1407,27 @@
           "size",
           "drift",
           "in_draft"
+        ],
+        "type": "object"
+      },
+      "GrafanaStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "up": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "up"
         ],
         "type": "object"
       },
@@ -2233,6 +2289,103 @@
         "required": [
           "label",
           "value"
+        ],
+        "type": "object"
+      },
+      "Metrics": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "Collect metrics with Prometheus and serve the Grafana dashboards",
+            "type": "boolean"
+          },
+          "ports": {
+            "$ref": "#/components/schemas/MetricsPorts"
+          },
+          "retention_days": {
+            "description": "Days of metrics Prometheus keeps",
+            "format": "int64",
+            "type": "integer"
+          },
+          "retention_size_gb": {
+            "description": "Largest size of the metrics database in GB; 0 for no limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scrape_interval": {
+            "description": "Seconds between scrapes",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "retention_days",
+          "retention_size_gb",
+          "scrape_interval",
+          "ports"
+        ],
+        "type": "object"
+      },
+      "MetricsPorts": {
+        "additionalProperties": false,
+        "properties": {
+          "hss": {
+            "description": "pyHSS metric service",
+            "format": "int64",
+            "type": "integer"
+          },
+          "icscf": {
+            "description": "I-CSCF statistics (Kamailio xhttp_prom)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mariadb": {
+            "description": "MariaDB exporter",
+            "format": "int64",
+            "type": "integer"
+          },
+          "media": {
+            "description": "rtpengine HTTP listener (/metrics)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "node": {
+            "description": "Host metrics (node exporter)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pcscf": {
+            "description": "P-CSCF statistics (Kamailio xhttp_prom)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prometheus": {
+            "description": "Prometheus web and API",
+            "format": "int64",
+            "type": "integer"
+          },
+          "redis": {
+            "description": "Redis exporter",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scscf": {
+            "description": "S-CSCF statistics (Kamailio xhttp_prom)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prometheus",
+          "node",
+          "pcscf",
+          "icscf",
+          "scscf",
+          "media",
+          "hss",
+          "mariadb",
+          "redis"
         ],
         "type": "object"
       },
@@ -3324,6 +3477,54 @@
         ],
         "type": "object"
       },
+      "ObservabilityState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ObservabilityState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dashboards": {
+            "items": {
+              "$ref": "#/components/schemas/Dashboard"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "grafana_path": {
+            "type": "string"
+          },
+          "grafana_role": {
+            "enum": [
+              "Viewer",
+              "Editor",
+              "Admin"
+            ],
+            "type": "string"
+          },
+          "retention": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        },
+        "required": [
+          "enabled",
+          "retention",
+          "grafana_path",
+          "grafana_role",
+          "dashboards"
+        ],
+        "type": "object"
+      },
       "Open5GSConnection": {
         "additionalProperties": false,
         "properties": {
@@ -3453,6 +3654,9 @@
         "additionalProperties": false,
         "properties": {
           "detail": {
+            "type": "string"
+          },
+          "group": {
             "type": "string"
           },
           "installed": {
@@ -3614,6 +3818,31 @@
           "volte",
           "vonr",
           "acks"
+        ],
+        "type": "object"
+      },
+      "PrometheusStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ScrapeTarget"
+            },
+            "type": "array"
+          },
+          "up": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "up",
+          "targets"
         ],
         "type": "object"
       },
@@ -4294,6 +4523,46 @@
         },
         "type": "object"
       },
+      "ScrapeTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "health": {
+            "enum": [
+              "up",
+              "down",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "job": {
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_scrape": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "instance",
+          "health",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
       "SecretState": {
         "additionalProperties": false,
         "properties": {
@@ -4730,6 +4999,9 @@
           "media": {
             "$ref": "#/components/schemas/Media"
           },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
           "mnc": {
             "description": "Mobile network code (2 or 3 digits)",
             "type": "string"
@@ -4807,6 +5079,22 @@
           "apn",
           "ip_version",
           "ip_address"
+        ],
+        "type": "object"
+      },
+      "Status": {
+        "additionalProperties": false,
+        "properties": {
+          "grafana": {
+            "$ref": "#/components/schemas/GrafanaStatus"
+          },
+          "prometheus": {
+            "$ref": "#/components/schemas/PrometheusStatus"
+          }
+        },
+        "required": [
+          "prometheus",
+          "grafana"
         ],
         "type": "object"
       },
@@ -7405,6 +7693,37 @@
         "summary": "Revert a pending network change now",
         "tags": [
           "network"
+        ]
+      }
+    },
+    "/observability": {
+      "get": {
+        "operationId": "getObservability",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservabilityState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Monitoring: Prometheus scrape targets, Grafana and the provisioned dashboards",
+        "tags": [
+          "observability"
         ]
       }
     },

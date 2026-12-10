@@ -5,7 +5,7 @@ package configengine
 type Component struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
-	Group string `json:"group"` // ims | hss | media | data | host
+	Group string `json:"group"` // ims | hss | media | data | host | monitoring
 	// Root is a directory whose files are managed (walked recursively).
 	Root string `json:"root,omitempty"`
 	// Files are additional managed files (absolute paths).
@@ -79,6 +79,27 @@ func DefaultComponents() []Component {
 			Name: "hosts", Title: "Hosts file", Group: "host",
 			Files: []string{"/etc/hosts"},
 			Apply: "none",
+		},
+		// Monitoring (ADR-0019): Prometheus, its exporters' options and the
+		// pyHSS metric service.
+		{
+			Name: "monitoring", Title: "Monitoring (Prometheus)", Group: "monitoring",
+			Root: "/etc/prometheus",
+			Files: []string{"/etc/default/prometheus", "/etc/default/prometheus-node-exporter",
+				"/etc/default/prometheus-mysqld-exporter", "/etc/default/prometheus-redis-exporter",
+				"/etc/systemd/system/pyhss-metric.service"},
+			Units: []string{"pyhss-metric.service", "prometheus-node-exporter.service", "prometheus-mysqld-exporter.service",
+				"prometheus-redis-exporter.service", "prometheus.service"},
+			Apply:      "restart",
+			Disruptive: "Metrics are not collected for a few seconds; calls and registrations are not affected.",
+			Validator:  "promtool", Entry: "prometheus.yml",
+		},
+		{
+			Name: "grafana", Title: "Dashboards (Grafana)", Group: "monitoring",
+			Root:       "/etc/grafana",
+			Units:      []string{"grafana-server.service"},
+			Apply:      "restart",
+			Disruptive: "Dashboards are unavailable for a few seconds.",
 		},
 	}
 }

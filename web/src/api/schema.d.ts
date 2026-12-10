@@ -584,6 +584,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monitoring: Prometheus scrape targets, Grafana and the provisioned dashboards */
+        get: operations["getObservability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/open5gs/connection": {
         parameters: {
             query?: never;
@@ -1371,6 +1388,14 @@ export interface components {
              */
             ttl: number;
         };
+        Dashboard: {
+            description: string;
+            file: string;
+            tags: string[];
+            title: string;
+            uid: string;
+            url: string;
+        };
         DeployOutputBody: {
             /**
              * Format: uri
@@ -1497,6 +1522,12 @@ export interface components {
             settings?: components["schemas"]["Setting"][];
             /** Format: int64 */
             size: number;
+        };
+        GrafanaStatus: {
+            database?: string;
+            error?: string;
+            up: boolean;
+            version?: string;
         };
         HSS: {
             /** Format: int64 */
@@ -1770,6 +1801,73 @@ export interface components {
             label: string;
             tone?: string;
             value: string;
+        };
+        Metrics: {
+            /** @description Collect metrics with Prometheus and serve the Grafana dashboards */
+            enabled: boolean;
+            ports: components["schemas"]["MetricsPorts"];
+            /**
+             * Format: int64
+             * @description Days of metrics Prometheus keeps
+             */
+            retention_days: number;
+            /**
+             * Format: int64
+             * @description Largest size of the metrics database in GB; 0 for no limit
+             */
+            retention_size_gb: number;
+            /**
+             * Format: int64
+             * @description Seconds between scrapes
+             */
+            scrape_interval: number;
+        };
+        MetricsPorts: {
+            /**
+             * Format: int64
+             * @description pyHSS metric service
+             */
+            hss: number;
+            /**
+             * Format: int64
+             * @description I-CSCF statistics (Kamailio xhttp_prom)
+             */
+            icscf: number;
+            /**
+             * Format: int64
+             * @description MariaDB exporter
+             */
+            mariadb: number;
+            /**
+             * Format: int64
+             * @description rtpengine HTTP listener (/metrics)
+             */
+            media: number;
+            /**
+             * Format: int64
+             * @description Host metrics (node exporter)
+             */
+            node: number;
+            /**
+             * Format: int64
+             * @description P-CSCF statistics (Kamailio xhttp_prom)
+             */
+            pcscf: number;
+            /**
+             * Format: int64
+             * @description Prometheus web and API
+             */
+            prometheus: number;
+            /**
+             * Format: int64
+             * @description Redis exporter
+             */
+            redis: number;
+            /**
+             * Format: int64
+             * @description S-CSCF statistics (Kamailio xhttp_prom)
+             */
+            scscf: number;
         };
         N5: {
             /** Format: int64 */
@@ -2099,6 +2197,21 @@ export interface components {
         OCS: {
             ip: string;
         };
+        ObservabilityState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ObservabilityState.json
+             */
+            readonly $schema?: string;
+            dashboards: components["schemas"]["Dashboard"][];
+            enabled: boolean;
+            grafana_path: string;
+            /** @enum {string} */
+            grafana_role: "Viewer" | "Editor" | "Admin";
+            retention: string;
+            status?: components["schemas"]["Status"];
+        };
         Open5GSConnection: {
             /**
              * Format: uri
@@ -2146,6 +2259,7 @@ export interface components {
         };
         Prerequisite: {
             detail?: string;
+            group?: string;
             installed: boolean;
             name: string;
         };
@@ -2192,6 +2306,12 @@ export interface components {
             version: "2.7" | "2.8";
             volte: boolean;
             vonr: boolean;
+        };
+        PrometheusStatus: {
+            error?: string;
+            targets: components["schemas"]["ScrapeTarget"][];
+            up: boolean;
+            version?: string;
         };
         PutDraftInputBody: {
             /**
@@ -2418,6 +2538,18 @@ export interface components {
             /** @description mongodb://user:password@host:27017/open5gs; empty to use the saved one */
             uri?: string;
         };
+        ScrapeTarget: {
+            /** Format: double */
+            duration_ms: number;
+            /** @enum {string} */
+            health: "up" | "down" | "unknown";
+            instance: string;
+            job: string;
+            last_error?: string;
+            /** Format: date-time */
+            last_scrape?: string;
+            role?: string;
+        };
         SecretState: {
             adm1: boolean;
             des: boolean;
@@ -2551,6 +2683,7 @@ export interface components {
             /** @description Mobile country code (3 digits) */
             mcc: string;
             media: components["schemas"]["Media"];
+            metrics?: components["schemas"]["Metrics"];
             /** @description Mobile network code (2 or 3 digits) */
             mnc: string;
             n5: components["schemas"]["N5"];
@@ -2569,6 +2702,10 @@ export interface components {
             ip_version: number | null;
             /** Format: int64 */
             subscriber_routing_id: number;
+        };
+        Status: {
+            grafana: components["schemas"]["GrafanaStatus"];
+            prometheus: components["schemas"]["PrometheusStatus"];
         };
         Subscriber: {
             /**
@@ -4046,6 +4183,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetworkTx"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getObservability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservabilityState"];
                 };
             };
             /** @description Error */

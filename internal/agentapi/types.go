@@ -81,7 +81,7 @@ type FileWriteBatchResponse struct {
 // ValidateRequest runs an allow-listed native validator against a staged
 // copy of a component's files with draft overlays applied.
 type ValidateRequest struct {
-	// Validator is one of: kamailio, named-checkconf, named-checkzone, nft, systemd-analyze, yaml.
+	// Validator is one of: kamailio, named-checkconf, named-checkzone, nft, promtool, systemd-analyze, yaml.
 	Validator string `json:"validator"`
 	// Root is the component's config directory (copied into the stage).
 	Root string `json:"root"`
@@ -230,7 +230,13 @@ type Prerequisite struct {
 	Name      string `json:"name"`
 	Installed bool   `json:"installed"`
 	Detail    string `json:"detail,omitempty"`
+	// Group is set for optional parts: "monitoring" (needed only with
+	// monitoring on).
+	Group string `json:"group,omitempty" required:"false"`
 }
+
+// PrereqMonitoring marks the monitoring stack's prerequisites.
+const PrereqMonitoring = "monitoring"
 
 // NetAddr is one address on a link.
 type NetAddr struct {

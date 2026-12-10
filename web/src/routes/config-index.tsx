@@ -5,7 +5,7 @@ import { api, unwrap } from '@/lib/api'
 import { Page } from '@/components/layout/AppShell'
 import { Badge, Card, ErrorBox, PageHeader, Spinner } from '@/components/ui'
 
-const groupTitle: Record<string, string> = { ims: 'IMS core', hss: 'Subscriber data', media: 'Media', data: 'Databases', host: 'Host' }
+const groupTitle: Record<string, string> = { ims: 'IMS core', hss: 'Subscriber data', media: 'Media', data: 'Databases', host: 'Host', monitoring: 'Monitoring' }
 
 export function ConfigIndexPage() {
   const { data, error, isLoading } = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')) })

@@ -85,8 +85,23 @@ func Render(s Site) ([]File, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
+	out, err := renderMappings(layout(), s)
+	if err != nil {
+		return nil, err
+	}
+	mon, err := observabilityFiles(s)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, mon...)
+	out = append(out, dnsFiles(s)...)
+	return out, nil
+}
+
+// renderMappings renders each mapping with data.
+func renderMappings(ms []mapping, data any) ([]File, error) {
 	var out []File
-	for _, m := range layout() {
+	for _, m := range ms {
 		b, err := fs.ReadFile(templates, path.Join("templates", m.src))
 		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", m.src, err)
@@ -98,7 +113,7 @@ func Render(s Site) ([]File, error) {
 				return nil, fmt.Errorf("template %s: %w", m.src, err)
 			}
 			var buf bytes.Buffer
-			if err := t.Execute(&buf, s); err != nil {
+			if err := t.Execute(&buf, data); err != nil {
 				return nil, fmt.Errorf("render %s: %w", m.src, err)
 			}
 			content = buf.String()
@@ -106,7 +121,6 @@ func Render(s Site) ([]File, error) {
 		out = append(out, File{Path: m.dst, Component: m.component, Content: content, Mode: m.mode, Owner: m.owner, Group: m.group,
 			Unit: strings.HasPrefix(m.dst, "/etc/systemd/system/")})
 	}
-	out = append(out, dnsFiles(s)...)
 	return out, nil
 }
 
