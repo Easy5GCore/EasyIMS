@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/catalog/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Settings catalog of a project: every setting with type, default, docs and impact */
+        get: operations["getCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/changes": {
         parameters: {
             query?: never;
@@ -1292,6 +1309,19 @@ export interface components {
             msisdns: string[];
             problem?: string;
         };
+        CatalogDocs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CatalogDocs.json
+             */
+            readonly $schema?: string;
+            entries: components["schemas"]["Entry"][];
+            project: string;
+            sources: string[];
+            title: string;
+            version: string;
+        };
         CertInfo: {
             /** Format: int64 */
             chain_length: number;
@@ -1530,6 +1560,30 @@ export interface components {
             content: string;
             delete?: boolean;
         };
+        Entry: {
+            aliases?: string[];
+            default?: string;
+            default_text?: string;
+            description?: string;
+            example?: string;
+            group?: string;
+            impact?: string;
+            internal?: boolean;
+            key: string;
+            kind: string;
+            multi?: boolean;
+            name: string;
+            pattern?: boolean;
+            roles?: string[];
+            secret?: boolean;
+            section?: string;
+            shipped?: string;
+            source?: string;
+            type: string;
+            unit?: string;
+            url?: string;
+            values?: string[];
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -1577,6 +1631,13 @@ export interface components {
              */
             type: string;
         };
+        FileCatalog: {
+            home: boolean;
+            modules?: components["schemas"]["ModuleState"][];
+            project: string;
+            title: string;
+            unset: components["schemas"]["UnsetItem"][];
+        };
         FileChange: {
             /** Format: int64 */
             added: number;
@@ -1599,6 +1660,7 @@ export interface components {
              * @example /api/v1/schemas/FileContent.json
              */
             readonly $schema?: string;
+            catalog?: components["schemas"]["FileCatalog"];
             draft?: string;
             drift: boolean;
             exists: boolean;
@@ -1920,6 +1982,15 @@ export interface components {
             label: string;
             tone?: string;
             value: string;
+        };
+        ModuleState: {
+            condition?: string[];
+            file?: string;
+            here?: boolean;
+            loaded: boolean;
+            name: string;
+            /** Format: int64 */
+            params: number;
         };
         N5: {
             /** Format: int64 */
@@ -2641,11 +2712,13 @@ export interface components {
             changed?: boolean;
             comment?: string;
             condition?: string[];
+            doc?: string;
             enabled: boolean;
             key: string;
             kind: string;
             /** Format: int64 */
             line: number;
+            managed?: boolean;
             name: string;
             new?: boolean;
             secret?: boolean;
@@ -3014,6 +3087,13 @@ export interface components {
             name: string;
             sub_state: string;
             unit_file_state: string;
+        };
+        UnsetItem: {
+            addable: boolean;
+            key: string;
+            managed?: boolean;
+            reason?: string;
+            set_in?: string;
         };
         Update: {
             /**
@@ -3446,6 +3526,40 @@ export interface operations {
             };
         };
     };
+    getCatalog: {
+        parameters: {
+            query?: {
+                /** @description Include the routing-script switches of this component */
+                component?: string;
+            };
+            header?: never;
+            path: {
+                project: "kamailio" | "pyhss" | "rtpengine";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogDocs"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listChanges: {
         parameters: {
             query?: {
@@ -3675,6 +3789,7 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
+                all_modules?: boolean;
             };
             header?: never;
             path: {
@@ -3713,6 +3828,8 @@ export interface operations {
             query: {
                 /** @description Absolute path of the managed file */
                 path: string;
+                /** @description Also list the parameters of Kamailio modules the component doesn't load */
+                all_modules?: boolean;
             };
             header?: never;
             path: {

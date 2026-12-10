@@ -16,6 +16,12 @@ export type AuditRecord = Schemas['Record']
 export type User = Schemas['User']
 export type Role = Schemas['Role']
 export type RevisionMeta = Schemas['RevisionMeta']
+export type Change = Schemas['Change']
+export type CatalogEntry = Schemas['Entry']
+export type CatalogDocs = Schemas['CatalogDocs']
+export type FileCatalog = Schemas['FileCatalog']
+export type UnsetItem = Schemas['UnsetItem']
+export type ModuleState = Schemas['ModuleState']
 
 let csrfToken = ''
 export function setCsrf(token: string | undefined) {

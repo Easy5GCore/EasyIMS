@@ -183,11 +183,25 @@ export function ComponentPage() {
     }
   }, [files, selected, comp.data?.entry])
 
+  const [allModules, setAllModules] = useState(false)
   const file = useQuery({
-    queryKey: ['file', component, selected],
-    queryFn: () => unwrap(api.GET('/config/components/{component}/file', { params: { path: { component }, query: { path: selected! } } })),
+    queryKey: ['file', component, selected, allModules],
+    queryFn: () =>
+      unwrap(api.GET('/config/components/{component}/file', { params: { path: { component }, query: { path: selected!, all_modules: allModules || undefined } } })),
     enabled: !!selected,
+    // Keep showing the file while the "all modules" view loads.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === selected ? prev : undefined),
   })
+  // The settings catalog of the file's project: static per EasyIMS build.
+  const project = file.data?.catalog?.project as 'kamailio' | 'pyhss' | 'rtpengine' | undefined
+  const docs = useQuery({
+    queryKey: ['catalog-docs', project, component],
+    queryFn: () => unwrap(api.GET('/config/catalog/{project}', { params: { path: { project: project! }, query: { component } } })),
+    enabled: !!project,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+  const docsMap = useMemo(() => (docs.data ? new Map(docs.data.entries.map((e) => [e.key, e])) : undefined), [docs.data])
   const effective = file.data ? (file.data.draft ?? file.data.live) : ''
   const dirty = buffer !== undefined && buffer !== effective
 
@@ -219,9 +233,15 @@ export function ComponentPage() {
 
   const changeSetting = useMutation({
     mutationFn: (c: SettingChange) =>
-      unwrap(api.POST('/config/components/{component}/draft/settings', { params: { path: { component }, query: { path: selected! } }, body: { changes: [c] } })),
-    onSuccess: (fc) => {
-      qc.setQueryData(['file', component, selected], fc)
+      unwrap(
+        api.POST('/config/components/{component}/draft/settings', {
+          params: { path: { component }, query: { path: selected!, all_modules: allModules || undefined } },
+          body: { changes: [c] },
+        }),
+      ),
+    onSuccess: (fc, c) => {
+      qc.setQueryData(['file', component, selected, allModules], fc)
+      if (c.create) toast.success(`Added ${c.key.slice(c.key.indexOf(':') + 1)} to the draft`)
       qc.invalidateQueries({ queryKey: ['component', component] })
       qc.invalidateQueries({ queryKey: ['components'] })
     },
@@ -383,9 +403,17 @@ export function ComponentPage() {
                 mode === 'settings' && file.data.format ? (
                   <SettingsView
                     settings={file.data.settings ?? []}
-                    canEdit={canWrite && !c.busy}
+                    catalog={file.data.catalog}
+                    docs={docsMap}
+                    docsTitle={docs.data ? `${docs.data.title}` : undefined}
+                    docsSources={docs.data?.sources}
+                    docsLoading={docs.isLoading}
+                    allModules={allModules}
+                    onAllModulesChange={setAllModules}
+                    canEdit={canWrite && !c.busy && !changeSetting.isPending}
                     onChange={(ch) => changeSetting.mutate(ch)}
                     onJumpToLine={jumpTo}
+                    onOpenFile={setSelected}
                     parseError={file.data.parse_error}
                   />
                 ) : (

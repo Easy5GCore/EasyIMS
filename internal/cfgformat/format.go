@@ -45,6 +45,12 @@ type Setting struct {
 	Changed bool `json:"changed,omitempty"`
 	// New marks settings that exist only in the draft.
 	New bool `json:"new,omitempty"`
+	// Doc is the settings-catalog key documenting this setting, if any
+	// (set by the config engine).
+	Doc string `json:"doc,omitempty"`
+	// Managed marks values projected from the IMS setup wizard (set by the
+	// config engine from the catalog overlay).
+	Managed bool `json:"managed,omitempty"`
 }
 
 // Change sets a setting's value or enabled state.

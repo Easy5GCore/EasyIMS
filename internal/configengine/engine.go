@@ -25,6 +25,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/catalog"
 	"github.com/paulmataruso/easyims/internal/cfgformat"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/secretstore"
@@ -217,18 +218,34 @@ func (e *Engine) readMasked(ctx context.Context, c Component, path string) (mask
 // FileContent is a file's live (masked) content plus its draft, if any.
 type FileContent struct {
 	ManagedFile
-	Live      string              `json:"live"`
-	LiveSHA   string              `json:"live_sha"`
-	Draft     *string             `json:"draft,omitempty"`
-	Settings  []cfgformat.Setting `json:"settings,omitempty"`
-	ParseErr  string              `json:"parse_error,omitempty"`
-	Secrets   []string            `json:"secrets,omitempty"`
-	Revisions []RevisionMeta      `json:"revisions,omitempty"`
+	Live     string              `json:"live"`
+	LiveSHA  string              `json:"live_sha"`
+	Draft    *string             `json:"draft,omitempty"`
+	Settings []cfgformat.Setting `json:"settings,omitempty"`
+	// Catalog is the settings-catalog view of the file (nil for files no
+	// catalog documents).
+	Catalog   *catalog.FileCatalog `json:"catalog,omitempty"`
+	ParseErr  string               `json:"parse_error,omitempty"`
+	Secrets   []string             `json:"secrets,omitempty"`
+	Revisions []RevisionMeta       `json:"revisions,omitempty"`
+}
+
+// FileOptions select optional parts of a file view.
+type FileOptions struct {
+	// AllModules lists the parameters of Kamailio modules the component
+	// doesn't load, besides those of the loaded ones.
+	AllModules bool
 }
 
 // File returns one file's content, draft and parsed settings (from the
 // draft when present, so both views show the same state).
 func (e *Engine) File(ctx context.Context, name, path string) (*FileContent, error) {
+	return e.FileWith(ctx, name, path, FileOptions{})
+}
+
+// FileWith is File with options. Parsed settings carry their settings-catalog
+// key, and Catalog lists the catalog settings the file doesn't set.
+func (e *Engine) FileWith(ctx context.Context, name, path string, opts FileOptions) (*FileContent, error) {
 	c, err := e.Component(name)
 	if err != nil {
 		return nil, err
@@ -286,6 +303,9 @@ func (e *Engine) File(ctx context.Context, name, path string) (*FileContent, err
 				}
 			}
 			out.Settings = st
+			if err := e.attachCatalog(ctx, c, d, path, out, opts); err != nil {
+				return nil, err
+			}
 		}
 	}
 	out.Secrets = Placeholders(effective)
@@ -405,8 +425,10 @@ func (e *Engine) PutDraftFile(ctx context.Context, name, path, content string, u
 	return e.saveDraft(ctx, d, userID)
 }
 
-// ApplySettings edits settings in the draft (GUI view).
-func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes []cfgformat.Change, userID uint64) (*FileContent, error) {
+// ApplySettings edits settings in the draft (GUI view). A change with
+// Create adds a setting the file doesn't have yet; its kind, section, name
+// and type are taken from the settings catalog when the client omits them.
+func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes []cfgformat.Change, userID uint64, opts FileOptions) (*FileContent, error) {
 	c, err := e.Component(name)
 	if err != nil {
 		return nil, err
@@ -418,9 +440,14 @@ func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes [
 	if f == nil {
 		return nil, errors.New("this file has no GUI settings view; use Advanced mode")
 	}
-	for _, ch := range changes {
+	for i, ch := range changes {
 		if strings.Contains(ch.Value, "«secret:") {
 			return nil, errors.New("secret placeholders can't be edited here; change the secret instead")
+		}
+		if ch.Create {
+			if changes[i], err = completeCreate(c.Name, path, ch); err != nil {
+				return nil, err
+			}
 		}
 	}
 	d, err := e.loadDraft(ctx, name)
@@ -447,7 +474,7 @@ func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes [
 	if err := e.saveDraft(ctx, d, userID); err != nil {
 		return nil, err
 	}
-	return e.File(ctx, name, path)
+	return e.FileWith(ctx, name, path, opts)
 }
 
 // DiscardDraft drops the whole draft, or one file of it.
