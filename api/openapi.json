@@ -587,6 +587,331 @@
         ],
         "type": "object"
       },
+      "CoreAck": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "at"
+        ],
+        "type": "object"
+      },
+      "CoreCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "warn",
+              "fail",
+              "skip"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "result",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "CoreChecks": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CoreChecks.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CoreCheck"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "degraded",
+              "not_ready"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "status",
+          "items"
+        ],
+        "type": "object"
+      },
+      "CoreManualItem": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "CoreProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "acks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CoreAck"
+            },
+            "type": "object"
+          },
+          "core": {
+            "enum": [
+              "open5gs",
+              "generic"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "Open5GS release line",
+            "enum": [
+              "2.7",
+              "2.8"
+            ],
+            "type": "string"
+          },
+          "volte": {
+            "type": "boolean"
+          },
+          "vonr": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "core",
+          "version",
+          "volte",
+          "vonr",
+          "acks"
+        ],
+        "type": "object"
+      },
+      "CoreRequirement": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "needed_for": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "snippets": {
+            "items": {
+              "$ref": "#/components/schemas/CoreSnippet"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "needed_for",
+          "why",
+          "snippets",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "CoreSiteSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "deployed": {
+            "type": "boolean"
+          },
+          "diameter_identity": {
+            "type": "string"
+          },
+          "diameter_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "media_ip": {
+            "type": "string"
+          },
+          "n5_enabled": {
+            "type": "boolean"
+          },
+          "pcscf_ip": {
+            "type": "string"
+          },
+          "rx_enabled": {
+            "type": "boolean"
+          },
+          "rx_peer": {
+            "type": "string"
+          },
+          "rx_peer_ip": {
+            "type": "string"
+          },
+          "rx_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rx_realm": {
+            "type": "string"
+          },
+          "scp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain",
+          "pcscf_ip",
+          "media_ip",
+          "rx_enabled",
+          "rx_peer",
+          "rx_peer_ip",
+          "rx_port",
+          "rx_realm",
+          "n5_enabled",
+          "scp",
+          "deployed",
+          "diameter_identity",
+          "diameter_port"
+        ],
+        "type": "object"
+      },
+      "CoreSnippet": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "language",
+          "text"
+        ],
+        "type": "object"
+      },
+      "CoreState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CoreState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CoreChecks",
+            "description": "The last check run, if any"
+          },
+          "manual": {
+            "items": {
+              "$ref": "#/components/schemas/CoreManualItem"
+            },
+            "type": "array"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/CoreProfile"
+          },
+          "sheet": {
+            "items": {
+              "$ref": "#/components/schemas/CoreRequirement"
+            },
+            "type": "array"
+          },
+          "site": {
+            "$ref": "#/components/schemas/CoreSiteSummary"
+          },
+          "ue_pools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile",
+          "sheet",
+          "markdown",
+          "manual",
+          "ue_pools",
+          "site"
+        ],
+        "type": "object"
+      },
       "CreateTokenInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3240,6 +3565,55 @@
           "language",
           "original",
           "modified"
+        ],
+        "type": "object"
+      },
+      "ProfileInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ProfileInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acks": {
+            "description": "Manual requirements confirmed (ids from manual)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "core": {
+            "enum": [
+              "open5gs",
+              "generic"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "2.7",
+              "2.8"
+            ],
+            "type": "string"
+          },
+          "volte": {
+            "type": "boolean"
+          },
+          "vonr": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "core",
+          "version",
+          "volte",
+          "vonr",
+          "acks"
         ],
         "type": "object"
       },
@@ -7144,6 +7518,109 @@
         "summary": "Read the subscribers in Open5GS (read-only) and compare them with the HSS",
         "tags": [
           "open5gs"
+        ]
+      }
+    },
+    "/packet-core": {
+      "get": {
+        "operationId": "getPacketCore",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The packet core connection: profile, the core requirements sheet and the last check run",
+        "tags": [
+          "packet-core"
+        ]
+      }
+    },
+    "/packet-core/checks": {
+      "post": {
+        "operationId": "checkPacketCore",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreChecks"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Verify the connection from the IMS side: routes, addresses, an Rx capabilities exchange with the PCRF and PCF discovery through the SCP. Changes nothing on the core",
+        "tags": [
+          "packet-core"
+        ]
+      }
+    },
+    "/packet-core/profile": {
+      "put": {
+        "operationId": "putPacketCoreProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the core type, access types and confirmed manual requirements",
+        "tags": [
+          "packet-core"
         ]
       }
     },

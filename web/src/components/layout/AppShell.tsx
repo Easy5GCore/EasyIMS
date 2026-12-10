@@ -21,6 +21,7 @@ import {
   Radio,
   Network,
   HeartPulse,
+  RadioTower,
   X,
   UserRound,
 } from "lucide-react";
@@ -254,6 +255,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/ims",
       label: "IMS setup",
       icon: <Radio className="size-4" />,
+      perm: "config.read",
+    },
+    {
+      to: "/packet-core",
+      label: "Packet core",
+      icon: <RadioTower className="size-4" />,
       perm: "config.read",
     },
     {

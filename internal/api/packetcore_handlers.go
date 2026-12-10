@@ -1,0 +1,84 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/packetcore"
+)
+
+func (s *Server) registerPacketCore() {
+	tags := []string{"packet-core"}
+	svc := s.d.PacketCore
+
+	huma.Register(s.api, huma.Operation{OperationID: "getPacketCore", Method: http.MethodGet, Path: "/packet-core",
+		Summary: "The packet core connection: profile, the core requirements sheet and the last check run", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body packetcore.State }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			st, err := svc.State(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body packetcore.State }{Body: *st}, nil
+		})
+
+	type profileIn struct {
+		Body struct {
+			Core    string   `json:"core" enum:"open5gs,generic"`
+			Version string   `json:"version" enum:"2.7,2.8"`
+			VoLTE   bool     `json:"volte"`
+			VoNR    bool     `json:"vonr"`
+			Acks    []string `json:"acks" doc:"Manual requirements confirmed (ids from manual)"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "putPacketCoreProfile", Method: http.MethodPut, Path: "/packet-core/profile",
+		Summary: "Set the core type, access types and confirmed manual requirements", Tags: tags},
+		func(ctx context.Context, in *profileIn) (*struct{ Body packetcore.State }, error) {
+			pr, err := require(ctx, auth.PermConfigWrite)
+			if err != nil {
+				return nil, err
+			}
+			old, err := svc.Profile(ctx)
+			if err != nil {
+				return nil, err
+			}
+			p := packetcore.Profile{Core: in.Body.Core, Version: in.Body.Version, VoLTE: in.Body.VoLTE, VoNR: in.Body.VoNR, Acks: map[string]packetcore.Ack{}}
+			for _, id := range in.Body.Acks {
+				if a, ok := old.Acks[id]; ok {
+					p.Acks[id] = a
+				} else {
+					p.Acks[id] = packetcore.Ack{By: pr.Username, At: time.Now().UTC().Format(time.RFC3339)}
+				}
+			}
+			if err := svc.SaveProfile(ctx, p); err != nil {
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "packetcore.profile", TargetType: "packet-core", Result: audit.ResultSuccess,
+				Details: map[string]any{"core": p.Core, "version": p.Version, "volte": p.VoLTE, "vonr": p.VoNR, "acks": in.Body.Acks}})
+			st, err := svc.State(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body packetcore.State }{Body: *st}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "checkPacketCore", Method: http.MethodPost, Path: "/packet-core/checks",
+		Summary: "Verify the connection from the IMS side: routes, addresses, an Rx capabilities exchange with the PCRF and PCF discovery through the SCP. Changes nothing on the core", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body packetcore.Checks }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			c, err := svc.RunChecks(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body packetcore.Checks }{Body: *c}, nil
+		})
+}

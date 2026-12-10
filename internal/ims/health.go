@@ -305,7 +305,7 @@ func (p *Provisioner) kamailioHealth(ctx context.Context, ag HealthAgent, f *NFH
 	}
 	var peers []DiameterPeer
 	if raw, err := ag.KamailioRPC(ctx, f.Key, "cdp.list_peers"); err == nil {
-		peers = parseCDPPeers(raw, f.Name)
+		peers = ParseCDPPeers(raw, f.Name)
 		for _, pr := range peers {
 			if !pr.Up && !pr.Disabled {
 				f.Problems = append(f.Problems, fmt.Sprintf("Diameter peer %s is %s", pr.Peer, pr.State))
@@ -315,10 +315,10 @@ func (p *Provisioner) kamailioHealth(ctx context.Context, ag HealthAgent, f *NFH
 	return peers
 }
 
-// parseCDPPeers reads cdp.list_peers. Kamailio repeats keys ("Peers" for
+// ParseCDPPeers reads cdp.list_peers. Kamailio repeats keys ("Peers" for
 // each peer, "appid:vendorid" for each application), so the reply is walked
 // token by token instead of decoded into maps.
-func parseCDPPeers(raw json.RawMessage, from string) []DiameterPeer {
+func ParseCDPPeers(raw json.RawMessage, from string) []DiameterPeer {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	var out []DiameterPeer
 	var cur *DiameterPeer

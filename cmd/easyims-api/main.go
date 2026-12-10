@@ -32,6 +32,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/subscribers"
@@ -182,7 +183,8 @@ func run(cfgPath string) error {
 
 	handler := api.New(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
-		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent),
+		Config2:    engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	})
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})

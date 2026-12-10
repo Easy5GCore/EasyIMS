@@ -1,0 +1,111 @@
+package packetcore
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"net/http"
+	"testing"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+)
+
+// fakePeer answers one CER with the given result code.
+func fakePeer(t *testing.T, result uint32) string {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		defer ln.Close()
+		hdr := make([]byte, 20)
+		if _, err := io.ReadFull(c, hdr); err != nil {
+			return
+		}
+		l := int(hdr[1])<<16 | int(hdr[2])<<8 | int(hdr[3])
+		body := make([]byte, l-20)
+		_, _ = io.ReadFull(c, body)
+		var host string
+		for _, a := range parseAVPs(body) {
+			if a.code == avpOriginHost {
+				host = string(a.data)
+			}
+		}
+		if host != "pcscf.ims.example" {
+			return
+		}
+		cea := message(cmdCER, false, []avp{
+			{code: avpResultCode, data: u32(result)},
+			{code: avpOriginHost, data: []byte("pcrf.localdomain")},
+			{code: avpOriginRealm, data: []byte("localdomain")},
+		})
+		_, _ = c.Write(cea)
+		_, _ = io.ReadFull(c, hdr) // DPR when accepted
+	}()
+	return ln.Addr().String()
+}
+
+func TestProbeCER(t *testing.T) {
+	r := ProbeCER(context.Background(), "", fakePeer(t, resultOK), "pcscf.ims.example", "ims.example")
+	if r.Outcome != "accepted" || r.PeerHost != "pcrf.localdomain" {
+		t.Fatalf("%+v", r)
+	}
+	r = ProbeCER(context.Background(), "", fakePeer(t, unknownPeer), "pcscf.ims.example", "ims.example")
+	if r.Outcome != "unknown_peer" || r.ResultCode != 3010 {
+		t.Fatalf("%+v", r)
+	}
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := ln.Addr().String()
+	ln.Close()
+	if r := ProbeCER(context.Background(), "", addr, "pcscf.ims.example", "ims.example"); r.Outcome != "refused" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestAVPRoundTrip(t *testing.T) {
+	b := encodeAVP(avp{code: 266, vendor: 10415, data: u32(7)})
+	a := parseAVPs(b)
+	if len(a) != 1 || a[0].vendor != 10415 || binary.BigEndian.Uint32(a[0].data) != 7 {
+		t.Fatalf("%+v", a)
+	}
+}
+
+func TestDiscoverPCF(t *testing.T) {
+	srv := &http.Server{Protocols: new(http.Protocols), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 || r.URL.Query().Get("target-nf-type") != "PCF" {
+			w.WriteHeader(400)
+			return
+		}
+		_, _ = w.Write([]byte(`{"validityPeriod":3600,"nfInstances":[{"nfInstanceId":"x","nfType":"PCF"}]}`))
+	})}
+	srv.Protocols.SetUnencryptedHTTP2(true)
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+	n, err := discoverPCF(context.Background(), "http://"+ln.Addr().String())
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestRouteCheck(t *testing.T) {
+	routes := []agentapi.NetRoute{
+		{Destination: "0.0.0.0/0", Gateway: "172.16.0.1", Interface: "eth0", Table: 254},
+		{Destination: "10.46.0.0/16", Gateway: "172.16.0.168", Interface: "eth0", Table: 254},
+	}
+	if c := routeCheck("10.46.0.0/16", routes); c.Result != "pass" {
+		t.Fatalf("%+v", c)
+	}
+	if c := routeCheck("10.45.0.0/16", routes); c.Result != "warn" {
+		t.Fatalf("%+v", c)
+	}
+	if c := routeCheck("10.45.0.0/16", routes[1:]); c.Result != "fail" {
+		t.Fatalf("%+v", c)
+	}
+}

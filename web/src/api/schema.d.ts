@@ -635,6 +635,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/packet-core": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The packet core connection: profile, the core requirements sheet and the last check run */
+        get: operations["getPacketCore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/packet-core/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify the connection from the IMS side: routes, addresses, an Rx capabilities exchange with the PCRF and PCF discovery through the SCP. Changes nothing on the core */
+        post: operations["checkPacketCore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/packet-core/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the core type, access types and confirmed manual requirements */
+        put: operations["putPacketCoreProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/permissions": {
         parameters: {
             query?: never;
@@ -1180,6 +1231,98 @@ export interface components {
             title: string;
             units: string[];
             validator?: string;
+        };
+        CoreAck: {
+            at: string;
+            by: string;
+        };
+        CoreCheck: {
+            detail: string;
+            fix?: string;
+            id: string;
+            /** @enum {string} */
+            result: "pass" | "warn" | "fail" | "skip";
+            title: string;
+        };
+        CoreChecks: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreChecks.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            at: string;
+            items: components["schemas"]["CoreCheck"][];
+            /** @enum {string} */
+            status: "ready" | "degraded" | "not_ready";
+        };
+        CoreManualItem: {
+            detail: string;
+            id: string;
+            title: string;
+        };
+        CoreProfile: {
+            acks: {
+                [key: string]: components["schemas"]["CoreAck"];
+            };
+            /** @enum {string} */
+            core: "open5gs" | "generic";
+            /**
+             * @description Open5GS release line
+             * @enum {string}
+             */
+            version: "2.7" | "2.8";
+            volte: boolean;
+            vonr: boolean;
+        };
+        CoreRequirement: {
+            /** Format: int64 */
+            id: number;
+            needed_for: string;
+            notes: string[];
+            snippets: components["schemas"]["CoreSnippet"][];
+            title: string;
+            why: string;
+        };
+        CoreSiteSummary: {
+            deployed: boolean;
+            diameter_identity: string;
+            /** Format: int64 */
+            diameter_port: number;
+            domain: string;
+            media_ip: string;
+            n5_enabled: boolean;
+            pcscf_ip: string;
+            rx_enabled: boolean;
+            rx_peer: string;
+            rx_peer_ip: string;
+            /** Format: int64 */
+            rx_port: number;
+            rx_realm: string;
+            scp: string;
+        };
+        CoreSnippet: {
+            file?: string;
+            language: string;
+            text: string;
+            title: string;
+        };
+        CoreState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreState.json
+             */
+            readonly $schema?: string;
+            /** @description The last check run, if any */
+            checks?: components["schemas"]["CoreChecks"];
+            manual: components["schemas"]["CoreManualItem"][];
+            markdown: string;
+            profile: components["schemas"]["CoreProfile"];
+            sheet: components["schemas"]["CoreRequirement"][];
+            site: components["schemas"]["CoreSiteSummary"];
+            ue_pools: string[];
         };
         CreateTokenInputBody: {
             /**
@@ -2033,6 +2176,22 @@ export interface components {
             /** Format: int64 */
             removed: number;
             status: string;
+        };
+        ProfileInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ProfileInBody.json
+             */
+            readonly $schema?: string;
+            /** @description Manual requirements confirmed (ids from manual) */
+            acks: string[];
+            /** @enum {string} */
+            core: "open5gs" | "generic";
+            /** @enum {string} */
+            version: "2.7" | "2.8";
+            volte: boolean;
+            vonr: boolean;
         };
         PutDraftInputBody: {
             /**
@@ -3982,6 +4141,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Scan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPacketCore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    checkPacketCore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreChecks"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putPacketCoreProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreState"];
                 };
             };
             /** @description Error */

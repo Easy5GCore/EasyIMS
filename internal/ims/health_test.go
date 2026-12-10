@@ -7,7 +7,7 @@ func TestParseCDPPeers(t *testing.T) {
 	"Peers":{"FQDN":"hss.ims.example","Details":{"State":"I_Open","Disabled":"False","Last used":0,
 		"Applications":{"appid:vendorid":"16777216:10415","appid:vendorid":"16777216:0","appid:vendorid":"16777217:10415"}}},
 	"Peers":{"FQDN":"ocs.epc.example","Details":{"State":"Closed","Disabled":"False","Applications":{"appid:vendorid":"4:0"}}}}`)
-	got := parseCDPPeers(raw, "S-CSCF")
+	got := ParseCDPPeers(raw, "S-CSCF")
 	if len(got) != 2 {
 		t.Fatalf("peers: %+v", got)
 	}
