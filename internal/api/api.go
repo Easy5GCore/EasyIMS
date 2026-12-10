@@ -26,6 +26,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/subscribers"
 	"github.com/paulmataruso/easyims/internal/version"
 	"github.com/paulmataruso/easyims/internal/ws"
 )
@@ -45,7 +46,9 @@ type Deps struct {
 	Config2 *configengine.Engine
 	Secrets *secretstore.Store
 	IMS     *ims.Provisioner
-	Log     *slog.Logger
+	// Subscribers manages HSS subscribers.
+	Subscribers *subscribers.Service
+	Log         *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -157,6 +160,7 @@ func (s *Server) handler() http.Handler {
 		s.registerJobs()
 		s.registerConfig()
 		s.registerIMS()
+		s.registerSubscribers()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

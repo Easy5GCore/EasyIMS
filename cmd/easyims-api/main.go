@@ -33,6 +33,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/subscribers"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 	"github.com/paulmataruso/easyims/internal/version"
 	"github.com/paulmataruso/easyims/internal/ws"
@@ -107,6 +108,7 @@ func run(cfgPath string) error {
 	store := secretstore.New(database, box)
 	engine := configengine.New(database, agent, store, runner, auditLog, hub, log, configengine.DefaultComponents())
 	provisioner := ims.NewProvisioner(database, agent, store, runner, auditLog, engine, log)
+	subs := subscribers.New(store, log)
 
 	known := map[string]bool{"easyims-api.service": true, "easyims-agent.service": true}
 	for _, c := range engine.Components() {
@@ -122,7 +124,7 @@ func run(cfgPath string) error {
 	}
 
 	handler := api.New(api.Deps{
-		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner,
+		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	})
 

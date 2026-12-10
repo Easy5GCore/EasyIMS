@@ -922,6 +922,67 @@
         ],
         "type": "object"
       },
+      "Input": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Input.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "amf": {
+            "description": "4 hex digits; default 8000",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "extra_msisdns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "iccid": {
+            "type": "string"
+          },
+          "imsi": {
+            "description": "15 digits; MCC+MNC first",
+            "type": "string"
+          },
+          "ki": {
+            "description": "K, 32 hex digits",
+            "type": "string"
+          },
+          "msisdn": {
+            "description": "Phone number in international format without +, 1–14 digits",
+            "type": "string"
+          },
+          "op": {
+            "description": "OP, 32 hex digits, if OPc is not known",
+            "type": "string"
+          },
+          "opc": {
+            "description": "OPc, 32 hex digits",
+            "type": "string"
+          },
+          "sqn": {
+            "description": "Initial sequence number; default 1",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "ki"
+        ],
+        "type": "object"
+      },
       "Issue": {
         "additionalProperties": false,
         "properties": {
@@ -1084,6 +1145,45 @@
           "unit",
           "priority",
           "message"
+        ],
+        "type": "object"
+      },
+      "Keys": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Keys.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "amf": {
+            "description": "4 hex digits; default 8000",
+            "type": "string"
+          },
+          "ki": {
+            "description": "K, 32 hex digits",
+            "type": "string"
+          },
+          "op": {
+            "description": "OP, 32 hex digits, if OPc is not known",
+            "type": "string"
+          },
+          "opc": {
+            "description": "OPc, 32 hex digits",
+            "type": "string"
+          },
+          "sqn": {
+            "description": "Initial sequence number; default 1",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ki"
         ],
         "type": "object"
       },
@@ -1325,6 +1425,35 @@
           "nat_ping",
           "tcp_processes",
           "registration_expires"
+        ],
+        "type": "object"
+      },
+      "Page": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Page.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Subscriber"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
         ],
         "type": "object"
       },
@@ -2287,6 +2416,72 @@
         ],
         "type": "object"
       },
+      "Subscriber": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Subscriber.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "amf": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "extra_msisdns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "iccid": {
+            "type": "string"
+          },
+          "ifc_path": {
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "pcscf": {
+            "type": "string"
+          },
+          "pcscf_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "registered": {
+            "description": "An S-CSCF is assigned (the UE is IMS-registered)",
+            "type": "boolean"
+          },
+          "scscf": {
+            "type": "string"
+          },
+          "scscf_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "extra_msisdns",
+          "enabled",
+          "amf",
+          "ifc_path",
+          "registered"
+        ],
+        "type": "object"
+      },
       "SystemInfo": {
         "additionalProperties": false,
         "properties": {
@@ -2486,6 +2681,33 @@
           "fragment_path",
           "can_reload"
         ],
+        "type": "object"
+      },
+      "Update": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Update.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "extra_msisdns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "msisdn": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateUserInputBody": {
@@ -4419,6 +4641,259 @@
         "summary": "Whether first-run setup is required",
         "tags": [
           "setup"
+        ]
+      }
+    },
+    "/subscribers": {
+      "get": {
+        "operationId": "listSubscribers",
+        "parameters": [
+          {
+            "description": "IMSI, MSISDN or ICCID (substring)",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "IMSI, MSISDN or ICCID (substring)",
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "IMS subscribers in the HSS",
+        "tags": [
+          "subscribers"
+        ]
+      },
+      "post": {
+        "operationId": "createSubscriber",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscriber"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a subscriber to the HSS (keys are written to the HSS only)",
+        "tags": [
+          "subscribers"
+        ]
+      }
+    },
+    "/subscribers/{imsi}": {
+      "delete": {
+        "operationId": "deleteSubscriber",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a subscriber from the HSS",
+        "tags": [
+          "subscribers"
+        ]
+      },
+      "get": {
+        "operationId": "getSubscriber",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscriber"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One subscriber (never includes keys)",
+        "tags": [
+          "subscribers"
+        ]
+      },
+      "patch": {
+        "operationId": "updateSubscriber",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Update"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscriber"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change MSISDNs or enable/disable",
+        "tags": [
+          "subscribers"
+        ]
+      }
+    },
+    "/subscribers/{imsi}/keys": {
+      "put": {
+        "operationId": "setSubscriberKeys",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Keys"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace K/OPc (SIM swap); the values are written to the HSS only",
+        "tags": [
+          "subscribers"
         ]
       }
     },

@@ -20,8 +20,12 @@ die() { echo "install-pyhss: $*" >&2; exit 1; }
 reinstall=0
 [ "${1:-}" = "--reinstall" ] && reinstall=1
 
+# The installed version records the patch set too, so new patches reinstall.
+patches_sum="$(cat "$HERE"/patches/*.patch | sha256sum | cut -c1-12)"
+stamp="$PYHSS_VERSION@$PYHSS_COMMIT+$patches_sum"
+
 if [ -f "$PREFIX/.easyims-version" ] && [ "$reinstall" -eq 0 ]; then
-	if [ "$(cat "$PREFIX/.easyims-version")" = "$PYHSS_VERSION@$PYHSS_COMMIT" ]; then
+	if [ "$(cat "$PREFIX/.easyims-version")" = "$stamp" ]; then
 		echo "pyHSS $PYHSS_VERSION is already installed in $PREFIX"
 		exit 0
 	fi
@@ -63,7 +67,7 @@ python3 -m venv "$work/src/.venv"
 sed -i "1s|^#!$work/src/.venv/bin/|#!$PREFIX/.venv/bin/|" "$work/src/.venv/bin/"* 2>/dev/null || true
 sed -i "s|$work/src/.venv|$PREFIX/.venv|g" "$work/src/.venv/bin/activate"* "$work/src/.venv/pyvenv.cfg" 2>/dev/null || true
 
-echo "$PYHSS_VERSION@$PYHSS_COMMIT" > "$work/src/.easyims-version"
+echo "$stamp" > "$work/src/.easyims-version"
 chown -R root:root "$work/src"
 chmod -R u=rwX,go=rX "$work/src"
 
