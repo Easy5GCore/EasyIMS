@@ -1,0 +1,33 @@
+# ADR-0002: Kamailio 6.1.x, one instance per IMS role, native routing scripts
+
+- **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
+- **Status:** Proposed
+- **Date:** 2026-12-10
+- **Research:** [01-kamailio-ims.md](../research/01-kamailio-ims.md)
+- **Architecture:** [03-ims-core-kamailio.md](../architecture/03-ims-core-kamailio.md)
+
+## Context
+
+Kamailio is the only maintained open-source implementation of the P-, I- and S-CSCF. Two questions follow: should the roles share one process, and how should EasyIMS generate configuration without turning routing logic into a templating problem?
+
+## Options considered
+
+| Option | Pros | Cons |
+|---|---|---|
+| **A. Separate instance per role** (P, I, S, TAS, SBC) | Matches every reference deployment (docker_open5gs, upstream `misc/examples/ims`, the Open5GS tutorial). Module conflicts avoided (`ims_usrloc_pcscf` vs `_scscf`). Per-role privileges (only the P-CSCF needs `CAP_NET_ADMIN`). Restart isolation | More processes and units to manage |
+| B. One instance hosting all roles | Fewer processes | Not supported by the module design. One restart takes everything down. All roles get P-CSCF privileges |
+| C. KEMI (Python or Lua) routing | Familiar language | The IMS modules export almost nothing to KEMI, and their async Diameter calls resume only into native `route[]` blocks |
+
+## Decision
+
+- **Instances:** option A. Five instances of an EasyIMS-owned unit template `easyims-kamailio@<role>.service` (`Type=simple`, `-DD -E`). The Ubuntu `kamailio@.service` has a PIDFile mismatch, so we don't use it.
+- **Packages:** Kamailio **6.1.x** from deb.kamailio.org (`kamailio61`), mirrored into the EasyIMS APT snapshot.
+- **Routing logic:** native `kamailio.cfg` per role. These are versioned EasyIMS code derived from upstream `misc/examples/ims`. Deployment-specific values come from a generated include (`#!define`/`#!substdef`, `listen=`), cdp XML and DB tables.
+- **Validation:** `kamailio -c`, then a canary start, then the real restart with RPC verification.
+
+## Consequences
+
+- Admin changes are data. Routing changes ship only with EasyIMS releases and are covered by the e2e suite.
+- P-CSCF restarts clear IPsec SAs, so every UE re-registers. The UI must warn about this and support scheduling.
+- I-CSCF changes to the S-CSCF table need a restart (there is no RPC reload).
+- Plan to move to 6.2 once released: it brings the N5 module and IPsec fixes. Until then, critical fixes are carried as documented patches on an EasyIMS-built package.

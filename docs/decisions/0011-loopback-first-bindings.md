@@ -1,0 +1,38 @@
+# ADR-0011: Loopback-first service bindings with computed exposure classes
+
+- **Status:** Proposed
+- **Date:** 2026-12-10
+- **Research:** [09-host-os-networking.md](../research/09-host-os-networking.md) §A3/R5, [07-open5gs-integration.md](../research/07-open5gs-integration.md) §A7
+- **Architecture:** [10-service-bindings.md](../architecture/10-service-bindings.md)
+
+## Context
+
+Internal IMS traffic should not touch the physical network. Only a few services need external reachability. The admin must see clearly what is exposed, and nothing should bind to `0.0.0.0` by default.
+
+Facts on Linux:
+- Any 127/8 address binds with no configuration (tested).
+- 127/8 traffic is martian off the host.
+- Only `::1` exists for IPv6.
+- systemd-resolved ignores loopback for per-link DNS.
+- Packets from the UPF tun to 127/8 are dropped, so the P-CSCF access leg can't be loopback.
+
+## Options considered
+
+| Option | Pros | Cons |
+|---|---|---|
+| **127.0.10.0/24 aliases + ULA /128s on a dummy `ims0`** | No IPv4 setup needed. IPv6 parity. `ims0` is a first-class object EasyIMS can roll back. resolved can route the IMS zone to it | Needs an anti-leak firewall rule (weak host model) |
+| A private /24 on `ims0` for everything | Uniform | Needs anti-leak handling anyway, and risks collisions with site networks |
+| Bind everything to `0.0.0.0` | Trivial | Exposes every internal NF. Rejected by the brief |
+
+## Decision
+
+- Internal NFs bind to `127.0.10.x` and to ULA /128s on `ims0`, from a random RFC 4193 /48 generated per install.
+- Externally reached slots (P-CSCF access, media, SBC carrier, Ut, UI, Rx/N5 toward the core) bind to chosen addresses.
+- Every slot declares the reachability it **requires**. Its exposure **class** (host-local, internal, private, external) is computed from the address, and the validator rejects a mismatch.
+- `route_localnet` and a global `ip_nonlocal_bind` are never set.
+
+## Consequences
+
+- The Service Bindings page and the topology view render the classes.
+- The firewall generator adds allow rules for every exposed slot and anti-leak drops for internal addresses.
+- The address block can be changed, and the wizard checks for collisions, including with existing listeners on the host.

@@ -1,0 +1,19 @@
+# Local-only material: never commit
+passwords.txt
+*.local.txt
+docs/research/
+
+# Build output
+/bin/
+/dist/
+/web/node_modules/
+/web/dist/*
+!/web/dist/.keep
+*.test
+coverage.*
+
+# Editors / env
+.env
+.env.*
+.idea/
+.vscode/

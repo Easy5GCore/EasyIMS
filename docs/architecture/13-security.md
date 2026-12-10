@@ -1,0 +1,106 @@
+# Security architecture
+
+- **Status:** Proposed (Phase 0)
+- **Date:** 2026-12-10
+- **Evidence:** [research/10-supporting-services.md](../research/10-supporting-services.md), [research/02-hss-pyhss.md](../research/02-hss-pyhss.md), [research/01-kamailio-ims.md](../research/01-kamailio-ims.md)
+- **Decisions:** [ADR-0015](../decisions/0015-secrets-and-encryption.md), [ADR-0016](../decisions/0016-firewall-nftables.md)
+
+## 1. Threat model (summary)
+
+| Asset | Threats | Primary controls |
+|---|---|---|
+| SIM keys (K, OPc/OP) | DB theft, log leakage, API leakage, backup leakage | Envelope encryption in EasyIMS. pyHSS DB isolation (pyHSS stores keys in plaintext). Redaction everywhere. Write-only API fields. Encrypted backups |
+| Management plane | Credential stuffing, CSRF, session theft, privilege escalation | argon2id, rate limits, MFA (TOTP), secure cookies, CSRF tokens, RBAC, unprivileged API process plus a narrow agent |
+| Host network | Admin-caused outage, exposure of internal NFs | Transaction engine with rollback; loopback-first bindings; the nftables anti-leak and default-deny firewall |
+| IMS signalling | SIP scanning and floods, toll fraud, spoofed identities | P-CSCF IPsec; `pike`/`secfilter`; SBC permissions; trust domains (PAI stripped at untrusted edges); per-carrier CPS limits; OCB defaults on restricted profiles |
+| Internal APIs | Local abuse of the pyHSS API, ng control, RPC sockets | Loopback or Unix sockets only; systemd `IPAddressAllow=`/`IPAddressDeny=`; socket file permissions; separate service users |
+| Supply chain | Tampered packages | Signed EasyIMS APT repo; pinned and mirrored upstream packages with recorded checksums; reproducible builds where possible; SBOM per release |
+
+## 2. Identity and access
+
+- **Local admin accounts.** Passwords are hashed with argon2id. MFA uses TOTP, enforced for the Administrator role. Sessions are server-side with an idle timeout and absolute lifetime, and are revoked on password change.
+- **Roles:**
+  - Viewer (read-only, no subscriber keys)
+  - Operator (subscribers, diagnostics, service restarts)
+  - Network Admin (network, bindings, firewall)
+  - Administrator (everything, including users, certificates, upgrades and key export)
+  - Auditor (audit log, read-only)
+
+  Permissions are checked per API operation. The UI hides what a role cannot do, but the server enforces it.
+- **API tokens.** Scoped to a role, hashed at rest, expiring, and audited.
+- **Future (post-v1):** OIDC/LDAP login, which fits the owner's other products.
+
+## 3. Secrets
+
+- **Key-encryption key (KEK).** 256-bit, created at install and sealed with **systemd-creds**: TPM2 when present, otherwise the host key. It is delivered to `easyims-api` with `LoadCredentialEncrypted=`, so it never sits in a readable file.
+- **Recovery key.** Shown once at setup and required to restore backups on different hardware, because credentials sealed to a TPM or host key die with the host.
+- **Envelope encryption** for subscriber keys and carrier passwords:
+  - each record gets a random data key;
+  - the payload is encrypted with AES-256-GCM, with the IMSI or record ID as associated data, so a ciphertext can't be moved to another row;
+  - the data key is wrapped by the KEK.
+
+  Rotating the KEK rewraps the data keys. Deleting a subscriber destroys its data key (crypto-shredding).
+- **Generated service secrets** (DB passwords, pyHSS API credentials, Valkey ACL passwords) are created at install. They are stored as systemd credentials for the consuming unit wherever the service supports reading from a file. Otherwise they go in root-owned, mode-0640 config readable only by that service's user.
+- **pyHSS stores keys in plaintext,** and EasyIMS cannot change that. Controls:
+  - separate PostgreSQL database and role for pyHSS;
+  - Unix-socket peer authentication only;
+  - no TCP listener on PostgreSQL;
+  - encrypted backups;
+  - full-disk encryption recommended in the install guide;
+  - an upstream proposal for at-rest encryption in pyHSS.
+
+## 4. Redaction rules ("secrets never appear in ordinary logs or audit records")
+
+- **Write-only fields:** K, OP, OPc and passwords are write-only in the API and are never returned after creation. Export needs a separate permission and is encrypted to an age recipient.
+- **Audit before/after images** replace secret fields with `«redacted»`, plus a fingerprint (HMAC-SHA256 with a per-install key). That shows a key *changed* without revealing it.
+- **Logs and traces:**
+  - the log streamer and the HEP/pcap viewers redact known secret patterns: Authorization and WWW-Authenticate `nonce`/`response`/`auts`, Diameter SIP-Auth-Data-Item contents, RES/XRES/CK/IK;
+  - Kamailio's `ims_auth` is pinned to NOTICE so it can't log HA1 or the expected response;
+  - a Phase 8 test injects canary keys and greps every log sink for them.
+- **The EasyIMS logger:** typed fields marked `secret` are dropped at the logger level; this is a lint rule.
+
+## 5. Audit log
+
+- **Append-only table:**
+  - the application database role can only `INSERT` and `SELECT`; `UPDATE`, `DELETE` and `TRUNCATE` are revoked and enforced by a trigger;
+  - each record carries the hash of the previous one (a hash chain), which gives tamper evidence;
+  - the head hash is exported daily into the backup and, optionally, to remote syslog.
+- **Recorded fields:** actor, role, source IP, timestamp, action, target type and ID, before and after images (redacted), result, error, and correlation ID (the job or transaction).
+- **Coverage:** subscribers, profiles, network transactions, bindings, configuration generations, service actions, carriers, users, roles and tokens, certificates, firewall, backups and restores, upgrades, key exports, and login events (success and failure).
+- **No editing:** the UI offers no way to edit or delete audit records. Retention is configurable, and pruning archives the expired records with their chain hash.
+
+## 6. Network exposure
+
+- **Default-deny firewall** in appliance mode ([ADR-0016](../decisions/0016-firewall-nftables.md)). Allow rules are generated from the bindings, each scoped to its source set: UE pools, carriers, core peers, management sources.
+- **The management UI** binds only to the address chosen during setup. The admin can restrict management source networks, and SSH is kept reachable from them.
+- **Internal NFs** listen only on loopback or `ims0`. The anti-leak rule drops non-`lo` ingress to internal addresses. The exposure audit (diagnostics) flags any unexpected listener.
+
+## 7. Transport security
+
+| Path | Protection |
+|---|---|
+| Browser ↔ easyims-api | TLS 1.2 and 1.3 only. An internal CA issues the UI certificate (IP and hostname SANs); optional ACME (HTTP-01/DNS-01) or uploaded certificates; HSTS |
+| UE ↔ P-CSCF | IPsec sec-agree (integrity mandatory, encryption optional), per TS 33.203 |
+| UE ↔ Ut gateway | HTTPS with the internal CA or an ACME certificate. Whether UEs trust a private CA is a device-matrix item |
+| P-CSCF ↔ PCRF (Rx) | Plain TCP by default. Open5GS's peer entry uses `No_TLS`, and cdp supports TLS from 5.8 if both sides want it |
+| SBC ↔ carriers | UDP/TCP or TLS per carrier. SRTP toward the carrier is optional (rtpengine) |
+| Internal (loopback) | Plain text, host-local, protected by binding and the firewall |
+
+## 8. Least privilege per service
+
+| Unit | User | Capabilities | Key hardening |
+|---|---|---|---|
+| easyims-api | easyims | none | `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `LoadCredentialEncrypted=` |
+| easyims-agent | root | bounded: `CAP_NET_ADMIN`, `CAP_DAC_OVERRIDE`, `CAP_CHOWN`, `CAP_FOWNER`, `CAP_SYS_ADMIN` only if D-Bus calls need it (to verify) | Allow-listed RPC; `ReadWritePaths=` restricted to the managed paths |
+| kamailio@pcscf | kamailio-pcscf | `CAP_NET_ADMIN`, `CAP_NET_RAW` (IPsec xfrm) | `AmbientCapabilities` only for this instance |
+| other kamailio@* | per-role user | none | `IPAddressAllow=` per role |
+| rtpengine@* | rtpengine | `CAP_NET_ADMIN` (+ `CAP_SYS_NICE` if realtime) | — |
+| pyhss-* | pyhss | none | Drop-ins overriding the upstream root units; `IPAddressAllow=localhost` |
+
+Phase 8 tests each hardening setting against real workloads, because some can break Python services or Kamailio modules (R-20).
+
+## 9. Security process
+
+- `SECURITY.md` with a disclosure process.
+- **CI:** `govulncheck`, `gosec`, `npm audit`/osv-scanner, secret scanning, SBOM generation (CycloneDX), and signed release artifacts.
+- **Phase 8 review:** a fuzz test of malformed SIP and Diameter against the internal surfaces, plus an authenticated-API security review.
