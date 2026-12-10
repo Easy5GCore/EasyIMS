@@ -78,6 +78,19 @@ func (s *Server) registerIMS() {
 	tags := []string{"ims"}
 	prov := s.d.IMS
 
+	huma.Register(s.api, huma.Operation{OperationID: "getIMSHealth", Method: http.MethodGet, Path: "/ims/health",
+		Summary: "Live state of every IMS function: services, registrations, Diameter peers, media and DNS names", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ims.Health }, error) {
+			if _, err := require(ctx, auth.PermServicesRead); err != nil {
+				return nil, err
+			}
+			h, err := prov.Health(ctx, s.d.Agent)
+			if err != nil {
+				return nil, s.imsErr(err)
+			}
+			return &struct{ Body ims.Health }{Body: *h}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "getIMSSite", Method: http.MethodGet, Path: "/ims/site", Summary: "IMS site settings, host addresses and installed software", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body IMSSiteState }, error) {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {

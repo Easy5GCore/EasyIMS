@@ -25,6 +25,7 @@ import { SecretsPage } from "@/routes/secrets";
 import { IMSSetupPage } from "@/routes/ims-setup";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
+import { HealthPage } from "@/routes/health";
 import { SubscriberDetailPage } from "@/routes/subscriber-detail";
 
 // The component workspace pulls in Monaco; load it on demand.
@@ -100,6 +101,7 @@ export function makeRouter(qc: QueryClient) {
       route("/ims", IMSSetupPage),
       route("/subscribers", SubscribersPage),
       route("/network", NetworkPage),
+      route("/health", HealthPage),
       createRoute({
         getParentRoute: () => app,
         path: "/subscribers/$imsi",

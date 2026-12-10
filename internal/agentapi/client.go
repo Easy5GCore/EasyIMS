@@ -211,3 +211,15 @@ func (c *Client) NetTransactions(ctx context.Context) ([]NetTx, error) {
 	var out []NetTx
 	return out, c.do(ctx, "GET", "/v1/net/tx", nil, &out)
 }
+
+// KamailioRPC calls a read-only RPC method of a Kamailio role and returns its result.
+func (c *Client) KamailioRPC(ctx context.Context, role, method string, params ...any) (json.RawMessage, error) {
+	var out json.RawMessage
+	return out, c.do(ctx, "POST", "/v1/ims/kamailio-rpc", KamailioRPCRequest{Role: role, Method: method, Params: params}, &out)
+}
+
+// Rtpengine sends a read-only ng command to rtpengine and returns its reply.
+func (c *Client) Rtpengine(ctx context.Context, command string) (json.RawMessage, error) {
+	var out json.RawMessage
+	return out, c.do(ctx, "POST", "/v1/ims/rtpengine", RtpengineRequest{Command: command}, &out)
+}

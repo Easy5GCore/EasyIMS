@@ -379,6 +379,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live state of every IMS function: services, registrations, Diameter peers, media and DNS names */
+        get: operations["getIMSHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/site": {
         parameters: {
             query?: never;
@@ -1221,6 +1238,14 @@ export interface components {
             /** Format: int64 */
             job_id: number;
         };
+        DiameterPeer: {
+            apps: string[];
+            disabled: boolean;
+            from: string;
+            peer: string;
+            state: string;
+            up: boolean;
+        };
         Draft: {
             /**
              * Format: uri
@@ -1334,6 +1359,20 @@ export interface components {
             /** Format: int64 */
             diameter_port: number;
             ip: string;
+        };
+        Health: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Health.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            checked_at: string;
+            deployed: boolean;
+            dns: components["schemas"]["NameCheck"][];
+            functions: components["schemas"]["NFHealth"][];
+            peers: components["schemas"]["DiameterPeer"][];
         };
         HostInfo: {
             agent_version: string;
@@ -1584,6 +1623,11 @@ export interface components {
             /** Format: int64 */
             tos: number;
         };
+        Metric: {
+            label: string;
+            tone?: string;
+            value: string;
+        };
         N5: {
             /** Format: int64 */
             bind_port: number;
@@ -1592,6 +1636,30 @@ export interface components {
             scp_ip: string;
             /** Format: int64 */
             scp_port: number;
+        };
+        NFHealth: {
+            component: string;
+            fqdn?: string;
+            key: string;
+            metrics: components["schemas"]["Metric"][];
+            name: string;
+            problems: string[];
+            /** @enum {string} */
+            status: "ok" | "warn" | "down" | "off";
+            units: components["schemas"]["UnitBrief"][];
+            /**
+             * Format: int64
+             * @description Seconds
+             */
+            uptime?: number;
+            version?: string;
+        };
+        NameCheck: {
+            error?: string;
+            expect: string;
+            got: string[];
+            name: string;
+            ok: boolean;
         };
         NameRecord: {
             address: string;
@@ -2514,6 +2582,17 @@ export interface components {
             status: components["schemas"]["UnitStatus"];
             unit: string;
         };
+        UnitBrief: {
+            active: string;
+            /** Format: int64 */
+            memory: number;
+            name: string;
+            /** Format: int32 */
+            restarts: number;
+            /** Format: date-time */
+            since?: string;
+            sub: string;
+        };
         UnitStatus: {
             /** Format: date-time */
             active_since?: string;
@@ -3397,6 +3476,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getIMSHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
                 };
             };
             /** @description Error */

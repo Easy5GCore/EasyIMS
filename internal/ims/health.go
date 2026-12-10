@@ -1,0 +1,544 @@
+package ims
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+)
+
+// HealthAgent is what health checks need from the agent.
+type HealthAgent interface {
+	Units(ctx context.Context, names []string) ([]agentapi.UnitStatus, error)
+	KamailioRPC(ctx context.Context, role, method string, params ...any) (json.RawMessage, error)
+	Rtpengine(ctx context.Context, command string) (json.RawMessage, error)
+}
+
+// Health is the live state of every IMS function.
+type Health struct {
+	CheckedAt time.Time      `json:"checked_at"`
+	Deployed  bool           `json:"deployed"`
+	Functions []NFHealth     `json:"functions"`
+	Peers     []DiameterPeer `json:"peers"`
+	DNS       []NameCheck    `json:"dns"`
+}
+
+// NFHealth is one network function.
+type NFHealth struct {
+	Key       string      `json:"key"`
+	Name      string      `json:"name"`
+	Component string      `json:"component"`
+	FQDN      string      `json:"fqdn,omitempty" required:"false"`
+	Status    string      `json:"status" enum:"ok,warn,down,off"`
+	Units     []UnitBrief `json:"units"`
+	Version   string      `json:"version,omitempty" required:"false"`
+	Uptime    int64       `json:"uptime,omitempty" required:"false" doc:"Seconds"`
+	Metrics   []Metric    `json:"metrics"`
+	Problems  []string    `json:"problems"`
+}
+
+// UnitBrief is a systemd unit's state.
+type UnitBrief struct {
+	Name     string    `json:"name"`
+	Active   string    `json:"active"`
+	Sub      string    `json:"sub"`
+	Since    time.Time `json:"since,omitzero" required:"false"`
+	Restarts uint32    `json:"restarts"`
+	Memory   uint64    `json:"memory"`
+}
+
+// Metric is one figure shown for a function.
+type Metric struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	// Tone flags values that need attention: warn or err.
+	Tone string `json:"tone,omitempty" required:"false"`
+}
+
+// DiameterPeer is a Diameter connection as one side sees it.
+type DiameterPeer struct {
+	From     string   `json:"from"`
+	Peer     string   `json:"peer"`
+	State    string   `json:"state"`
+	Up       bool     `json:"up"`
+	Disabled bool     `json:"disabled"`
+	Apps     []string `json:"apps"`
+}
+
+// NameCheck is a DNS name and what it resolves to.
+type NameCheck struct {
+	Name   string   `json:"name"`
+	Expect string   `json:"expect"`
+	Got    []string `json:"got"`
+	OK     bool     `json:"ok"`
+	Error  string   `json:"error,omitempty" required:"false"`
+}
+
+const pyhssAPI = "http://127.0.0.1:8080"
+
+// Health checks every function: unit states, the daemons' own status over
+// their control interfaces, Diameter peers and DNS names. It only reads.
+func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, error) {
+	st, err := p.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := st.Site
+	s.Normalize()
+	h := &Health{CheckedAt: time.Now().UTC(), Deployed: st.Deployed, Peers: []DiameterPeer{}, DNS: []NameCheck{}}
+
+	units := append([]string{}, StartOrder...)
+	if s.DNS.Mode == "bind" {
+		units = append(units, "named.service")
+	}
+	us, err := ag.Units(ctx, units)
+	if err != nil {
+		return nil, err
+	}
+	byUnit := map[string]agentapi.UnitStatus{}
+	for _, u := range us {
+		byUnit[u.Name] = u
+	}
+
+	fns := []*NFHealth{
+		{Key: "pcscf", Name: "P-CSCF", Component: "pcscf", FQDN: "pcscf." + s.Domain},
+		{Key: "icscf", Name: "I-CSCF", Component: "icscf", FQDN: "icscf." + s.Domain},
+		{Key: "scscf", Name: "S-CSCF", Component: "scscf", FQDN: "scscf." + s.Domain},
+		{Key: "hss", Name: "HSS", Component: "pyhss", FQDN: "hss." + s.Domain},
+		{Key: "media", Name: "Media (rtpengine)", Component: "rtpengine", FQDN: "ims-agw." + s.Domain},
+		{Key: "dns", Name: "DNS (BIND)", Component: "dns"},
+	}
+	unitsOf := map[string][]string{
+		"pcscf": {"kamailio-pcscf.service"}, "icscf": {"kamailio-icscf.service"}, "scscf": {"kamailio-scscf.service"},
+		"hss":   {"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"},
+		"media": {"rtpengine-daemon.service"}, "dns": {"named.service"},
+	}
+	for _, f := range fns {
+		f.Metrics, f.Problems, f.Units = []Metric{}, []string{}, []UnitBrief{}
+		for _, n := range unitsOf[f.Key] {
+			u, ok := byUnit[n]
+			if !ok {
+				continue
+			}
+			f.Units = append(f.Units, UnitBrief{Name: n, Active: u.ActiveState, Sub: u.SubState, Since: u.ActiveSince, Restarts: u.NRestarts, Memory: u.MemoryCurrent})
+		}
+	}
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	run := func(fn func()) {
+		wg.Add(1)
+		go func() { defer wg.Done(); fn() }()
+	}
+	cctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	for _, f := range fns[:3] {
+		if !running(f) {
+			continue
+		}
+		run(func() {
+			peers := p.kamailioHealth(cctx, ag, f)
+			mu.Lock()
+			h.Peers = append(h.Peers, peers...)
+			mu.Unlock()
+		})
+	}
+	if running(fns[3]) {
+		run(func() { hssHealth(cctx, fns[3]) })
+	}
+	if running(fns[4]) {
+		run(func() { mediaHealth(cctx, ag, fns[4]) })
+	}
+	if s.DNS.Mode == "bind" && running(fns[5]) || s.DNS.Mode != "bind" {
+		run(func() { h.DNS = dnsHealth(cctx, s, fns[5]) })
+	}
+	wg.Wait()
+
+	for _, f := range fns {
+		if f.Key == "dns" && s.DNS.Mode != "bind" {
+			f.Name = "Names (/etc/hosts)"
+		}
+		f.Status = statusOf(f)
+		h.Functions = append(h.Functions, *f)
+	}
+	sort.SliceStable(h.Peers, func(i, j int) bool { return h.Peers[i].From < h.Peers[j].From })
+	return h, nil
+}
+
+func running(f *NFHealth) bool {
+	if len(f.Units) == 0 {
+		return false
+	}
+	for _, u := range f.Units {
+		if u.Active != "active" {
+			f.Problems = append(f.Problems, fmt.Sprintf("%s is %s (%s)", u.Name, u.Active, u.Sub))
+		}
+	}
+	return len(f.Problems) == 0
+}
+
+func statusOf(f *NFHealth) string {
+	if len(f.Units) == 0 {
+		return "off"
+	}
+	all := true
+	for _, u := range f.Units {
+		if u.Active != "active" {
+			all = false
+		}
+	}
+	switch {
+	case !all:
+		inactive := true
+		for _, u := range f.Units {
+			if u.Active == "active" || u.Active == "failed" || u.Active == "activating" {
+				inactive = false
+			}
+		}
+		if inactive {
+			return "off"
+		}
+		return "down"
+	case len(f.Problems) > 0:
+		return "warn"
+	}
+	return "ok"
+}
+
+// kamailioHealth asks a CSCF for its status over its JSON-RPC socket.
+func (p *Provisioner) kamailioHealth(ctx context.Context, ag HealthAgent, f *NFHealth) []DiameterPeer {
+	var up struct {
+		Uptime int64 `json:"uptime"`
+	}
+	raw, err := ag.KamailioRPC(ctx, f.Key, "core.uptime")
+	if err != nil {
+		f.Problems = append(f.Problems, "control socket: "+agentMessage(err))
+		return nil
+	}
+	_ = json.Unmarshal(raw, &up)
+	f.Uptime = up.Uptime
+	if raw, err := ag.KamailioRPC(ctx, f.Key, "core.version"); err == nil {
+		var v string
+		if json.Unmarshal(raw, &v) == nil {
+			f.Version = strings.TrimSpace(strings.SplitN(v, " (", 2)[0])
+		}
+	}
+	stats := map[string]string{}
+	if raw, err := ag.KamailioRPC(ctx, f.Key, "stats.fetch", "all"); err == nil {
+		_ = json.Unmarshal(raw, &stats)
+	}
+	num := func(k string) int64 { n, _ := strconv.ParseInt(stats[k], 10, 64); return n }
+	add := func(label string, v int64, tone string) {
+		f.Metrics = append(f.Metrics, Metric{Label: label, Value: strconv.FormatInt(v, 10), Tone: tone})
+	}
+	warnIf := func(v int64) string {
+		if v > 0 {
+			return "warn"
+		}
+		return ""
+	}
+	switch f.Key {
+	case "pcscf":
+		add("Registered contacts", num("ims_usrloc_pcscf.registered_contacts"), "")
+		add("Registered IMPUs", num("ims_usrloc_pcscf.registered_impus"), "")
+		add("Active calls", num("dialog_ng.active"), "")
+		add("Rx sessions", num("ims_qos.active_registration_rx_sessions")+num("ims_qos.active_media_rx_sessions"), "")
+		add("Rx AAR failures", num("ims_qos.failed_registration_aars")+num("ims_qos.failed_media_aars"), warnIf(num("ims_qos.failed_registration_aars")+num("ims_qos.failed_media_aars")))
+		if raw, err := ag.KamailioRPC(ctx, f.Key, "rtpengine.show", "all"); err == nil {
+			var rs []struct {
+				URL      string `json:"url"`
+				Disabled int    `json:"disabled"`
+			}
+			if json.Unmarshal(raw, &rs) != nil {
+				var one struct {
+					URL      string `json:"url"`
+					Disabled int    `json:"disabled"`
+				}
+				if json.Unmarshal(raw, &one) == nil && one.URL != "" {
+					rs = append(rs, one)
+				}
+			}
+			for _, r := range rs {
+				if r.Disabled != 0 {
+					f.Problems = append(f.Problems, "rtpengine "+r.URL+" is marked unreachable")
+				}
+			}
+		}
+	case "icscf":
+		add("UAR timeouts", num("ims_icscf.uar_timeouts"), warnIf(num("ims_icscf.uar_timeouts")))
+		add("LIR timeouts", num("ims_icscf.lir_timeouts"), warnIf(num("ims_icscf.lir_timeouts")))
+	case "scscf":
+		add("Registered IMPUs", num("ims_usrloc_scscf.active_impus"), "")
+		add("Contacts", num("ims_usrloc_scscf.active_contacts"), "")
+		add("Active calls", num("dialog_ng.active"), "")
+		add("Registrations accepted", num("ims_registrar_scscf.accepted_regs"), "")
+		add("Registrations rejected", num("ims_registrar_scscf.rejected_regs"), warnIf(num("ims_registrar_scscf.rejected_regs")))
+		add("MAR/SAR timeouts", num("ims_auth.mar_timeouts")+num("ims_registrar_scscf.sar_timeouts"), warnIf(num("ims_auth.mar_timeouts")+num("ims_registrar_scscf.sar_timeouts")))
+	}
+	add("Active transactions", num("tmx.active_transactions"), "")
+	if raw, err := ag.KamailioRPC(ctx, f.Key, "core.shmmem"); err == nil {
+		var m struct {
+			Total    int64 `json:"total"`
+			RealUsed int64 `json:"real_used"`
+		}
+		if json.Unmarshal(raw, &m) == nil && m.Total > 0 {
+			pct := m.RealUsed * 100 / m.Total
+			tone := ""
+			if pct >= 85 {
+				tone = "err"
+				f.Problems = append(f.Problems, fmt.Sprintf("shared memory %d%% used", pct))
+			}
+			f.Metrics = append(f.Metrics, Metric{Label: "Shared memory", Value: fmt.Sprintf("%d%% of %d MB", pct, m.Total>>20), Tone: tone})
+		}
+	}
+	var peers []DiameterPeer
+	if raw, err := ag.KamailioRPC(ctx, f.Key, "cdp.list_peers"); err == nil {
+		peers = parseCDPPeers(raw, f.Name)
+		for _, pr := range peers {
+			if !pr.Up && !pr.Disabled {
+				f.Problems = append(f.Problems, fmt.Sprintf("Diameter peer %s is %s", pr.Peer, pr.State))
+			}
+		}
+	}
+	return peers
+}
+
+// parseCDPPeers reads cdp.list_peers. Kamailio repeats keys ("Peers" for
+// each peer, "appid:vendorid" for each application), so the reply is walked
+// token by token instead of decoded into maps.
+func parseCDPPeers(raw json.RawMessage, from string) []DiameterPeer {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var out []DiameterPeer
+	var cur *DiameterPeer
+	var key string
+	expectKey := false
+	depth := 0
+	isKey := []bool{}
+	for {
+		t, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch v := t.(type) {
+		case json.Delim:
+			switch v {
+			case '{':
+				depth++
+				isKey = append(isKey, true)
+				expectKey = true
+			case '}', ']':
+				depth--
+				isKey = isKey[:len(isKey)-1]
+				if len(isKey) > 0 {
+					expectKey = isKey[len(isKey)-1]
+				}
+			case '[':
+				isKey = append(isKey, false)
+				expectKey = false
+			}
+			continue
+		case string:
+			if expectKey {
+				key = v
+				expectKey = false
+				continue
+			}
+			switch key {
+			case "FQDN":
+				out = append(out, DiameterPeer{From: from, Peer: v, Apps: []string{}})
+				cur = &out[len(out)-1]
+			case "State":
+				if cur != nil {
+					cur.State = v
+					cur.Up = v == "I_Open" || v == "R_Open"
+				}
+			case "Disabled":
+				if cur != nil {
+					cur.Disabled = v == "True"
+				}
+			case "appid:vendorid":
+				if cur != nil {
+					if name := diameterApp(v); !slices.Contains(cur.Apps, name) {
+						cur.Apps = append(cur.Apps, name)
+					}
+				}
+			}
+		}
+		if len(isKey) > 0 && isKey[len(isKey)-1] {
+			expectKey = true
+		}
+	}
+	return out
+}
+
+func diameterApp(appVendor string) string {
+	id := strings.SplitN(appVendor, ":", 2)[0]
+	switch id {
+	case "0":
+		return "Base"
+	case "3":
+		return "Accounting"
+	case "4":
+		return "Ro/Gy"
+	case "16777216":
+		return "Cx"
+	case "16777217":
+		return "Sh"
+	case "16777236":
+		return "Rx"
+	case "16777238":
+		return "Gx"
+	case "16777251":
+		return "S6a"
+	case "16777252":
+		return "S13"
+	case "16777255":
+		return "SLg"
+	case "16777291":
+		return "SLh"
+	case "16777312":
+		return "S6c"
+	}
+	return "app " + id
+}
+
+func hssHealth(ctx context.Context, f *NFHealth) {
+	get := func(path string, out any) error {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, pyhssAPI+path, nil)
+		resp, err := (&http.Client{Timeout: 4 * time.Second}).Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		return json.Unmarshal(b, out)
+	}
+	var ping struct {
+		Result string `json:"result"`
+	}
+	if err := get("/oam/ping", &ping); err != nil || ping.Result != "OK" {
+		f.Problems = append(f.Problems, "pyHSS API is not answering")
+		return
+	}
+	var subs map[string]any
+	if err := get("/oam/serving_subs_ims", &subs); err == nil {
+		f.Metrics = append(f.Metrics, Metric{Label: "IMS-registered subscribers", Value: strconv.Itoa(len(subs))})
+	}
+}
+
+func mediaHealth(ctx context.Context, ag HealthAgent, f *NFHealth) {
+	raw, err := ag.Rtpengine(ctx, "statistics")
+	if err != nil {
+		f.Problems = append(f.Problems, "control port: "+agentMessage(err))
+		return
+	}
+	var r struct {
+		Statistics struct {
+			Current map[string]any `json:"currentstatistics"`
+			Total   map[string]any `json:"totalstatistics"`
+		} `json:"statistics"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		f.Problems = append(f.Problems, "unreadable statistics")
+		return
+	}
+	n := func(m map[string]any, k string) int64 {
+		switch v := m[k].(type) {
+		case float64:
+			return int64(v)
+		case string:
+			x, _ := strconv.ParseFloat(v, 64)
+			return int64(x)
+		}
+		return 0
+	}
+	c, t := r.Statistics.Current, r.Statistics.Total
+	f.Uptime = n(t, "uptime")
+	add := func(label string, v int64, tone string) {
+		f.Metrics = append(f.Metrics, Metric{Label: label, Value: strconv.FormatInt(v, 10), Tone: tone})
+	}
+	add("Active sessions", n(c, "sessionstotal"), "")
+	add("Packets/s", n(c, "packetrate"), "")
+	errTone := ""
+	if n(c, "errorrate") > 0 {
+		errTone = "warn"
+	}
+	add("Errors/s", n(c, "errorrate"), errTone)
+	add("Sessions handled", n(t, "managedsessions"), "")
+	timeouts := n(t, "timeoutsessions")
+	tTone := ""
+	if timeouts > 0 {
+		tTone = "warn"
+	}
+	add("Media timeouts", timeouts, tTone)
+}
+
+// dnsHealth resolves every IMS name the way the IMS functions do.
+func dnsHealth(ctx context.Context, s Site, f *NFHealth) []NameCheck {
+	res := net.DefaultResolver
+	if s.DNS.Mode == "bind" {
+		res = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, "127.0.0.1:53")
+		}}
+	}
+	names := Names(s)
+	out := make([]NameCheck, len(names))
+	var wg sync.WaitGroup
+	for i, n := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c := NameCheck{Name: n.Name, Expect: n.Address, Got: []string{}}
+			addrs, err := res.LookupHost(ctx, n.Name)
+			if err != nil {
+				var de *net.DNSError
+				if errors.As(err, &de) && de.IsNotFound {
+					c.Error = "not found"
+				} else {
+					c.Error = err.Error()
+				}
+			}
+			c.Got = append(c.Got, addrs...)
+			c.OK = err == nil && slices.Contains(addrs, n.Address)
+			out[i] = c
+		}()
+	}
+	wg.Wait()
+	bad := 0
+	for _, c := range out {
+		if !c.OK {
+			bad++
+		}
+	}
+	tone := ""
+	if bad > 0 {
+		tone = "err"
+		f.Problems = append(f.Problems, fmt.Sprintf("%d of %d names don't resolve as expected", bad, len(out)))
+	}
+	f.Metrics = append(f.Metrics, Metric{Label: "Names resolving", Value: fmt.Sprintf("%d / %d", len(out)-bad, len(out)), Tone: tone})
+	return out
+}
+
+func agentMessage(err error) string {
+	var re *agentapi.RemoteError
+	if errors.As(err, &re) {
+		return re.Msg
+	}
+	return err.Error()
+}

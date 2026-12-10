@@ -345,3 +345,15 @@ type NetTx struct {
 	Links  []NetLink `json:"links,omitempty"`
 	Errors []string  `json:"errors,omitempty"`
 }
+
+// KamailioRPCRequest calls a read-only RPC method of one Kamailio role.
+type KamailioRPCRequest struct {
+	Role   string `json:"role"` // pcscf | icscf | scscf
+	Method string `json:"method"`
+	Params []any  `json:"params,omitempty"`
+}
+
+// RtpengineRequest sends a read-only ng command (ping, statistics, list).
+type RtpengineRequest struct {
+	Command string `json:"command"`
+}

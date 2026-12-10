@@ -20,6 +20,7 @@ import {
   Database,
   Radio,
   Network,
+  HeartPulse,
   X,
   UserRound,
 } from "lucide-react";
@@ -224,6 +225,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Overview",
       icon: <Gauge className="size-4" />,
       exact: true,
+    },
+    {
+      to: "/health",
+      label: "Health",
+      icon: <HeartPulse className="size-4" />,
+      perm: "services.read",
     },
     {
       to: "/services",

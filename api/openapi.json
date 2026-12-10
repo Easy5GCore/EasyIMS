@@ -743,6 +743,41 @@
         ],
         "type": "object"
       },
+      "DiameterPeer": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "up": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "peer",
+          "state",
+          "up",
+          "disabled",
+          "apps"
+        ],
+        "type": "object"
+      },
       "Draft": {
         "additionalProperties": false,
         "properties": {
@@ -1029,6 +1064,53 @@
         "required": [
           "ip",
           "diameter_port"
+        ],
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Health.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "dns": {
+            "items": {
+              "$ref": "#/components/schemas/NameCheck"
+            },
+            "type": "array"
+          },
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/NFHealth"
+            },
+            "type": "array"
+          },
+          "peers": {
+            "items": {
+              "$ref": "#/components/schemas/DiameterPeer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "deployed",
+          "functions",
+          "peers",
+          "dns"
         ],
         "type": "object"
       },
@@ -1810,6 +1892,25 @@
         ],
         "type": "object"
       },
+      "Metric": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
       "N5": {
         "additionalProperties": false,
         "properties": {
@@ -1836,6 +1937,98 @@
           "scp_ip",
           "scp_port",
           "bind_port"
+        ],
+        "type": "object"
+      },
+      "NFHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "fqdn": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "warn",
+              "down",
+              "off"
+            ],
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/UnitBrief"
+            },
+            "type": "array"
+          },
+          "uptime": {
+            "description": "Seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "component",
+          "status",
+          "units",
+          "metrics",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "NameCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "expect": {
+            "type": "string"
+          },
+          "got": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "expect",
+          "got",
+          "ok"
         ],
         "type": "object"
       },
@@ -4841,6 +5034,42 @@
         ],
         "type": "object"
       },
+      "UnitBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": "string"
+          },
+          "memory": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "restarts": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "active",
+          "sub",
+          "restarts",
+          "memory"
+        ],
+        "type": "object"
+      },
       "UnitStatus": {
         "additionalProperties": false,
         "properties": {
@@ -6260,6 +6489,37 @@
           }
         },
         "summary": "Create databases, write all IMS configuration and start the services; restores the previous files on failure",
+        "tags": [
+          "ims"
+        ]
+      }
+    },
+    "/ims/health": {
+      "get": {
+        "operationId": "getIMSHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Live state of every IMS function: services, registrations, Diameter peers, media and DNS names",
         "tags": [
           "ims"
         ]
