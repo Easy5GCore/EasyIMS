@@ -66,3 +66,22 @@ func TestStoreIssueAndUpload(t *testing.T) {
 	_ = tls.Certificate{}
 	_ = pem.Block{}
 }
+
+func TestCleanFQDN(t *testing.T) {
+	for in, want := range map[string]string{
+		"ims1.example.net\n":    "ims1.example.net",
+		"IMS1.Example.NET.":     "ims1.example.net",
+		"ims1":                  "",
+		"localhost.localdomain": "",
+		"10.0.0.5":              "",
+		"bad_name.example":      "",
+		"-x.example":            "",
+	} {
+		if got := cleanFQDN(in); got != want {
+			t.Errorf("cleanFQDN(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if n := HostNames(); n[0] == "" || n[len(n)-1] != "localhost" {
+		t.Errorf("HostNames() = %v", n)
+	}
+}

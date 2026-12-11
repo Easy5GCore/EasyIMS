@@ -5651,7 +5651,7 @@
         "additionalProperties": false,
         "properties": {
           "as_ip": {
-            "description": "Application server (TAS) dispatcher target",
+            "description": "Application server (TAS) dispatcher target; empty when there is none",
             "type": "string"
           },
           "as_port": {

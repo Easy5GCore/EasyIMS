@@ -1,1 +1,4 @@
-1 sip:tas.[[.Domain]]:[[.SCSCF.ASPort]]
+# S-CSCF dispatcher set 1: the telephony application server (TAS).
+# Empty until one is set in IMS setup, so nothing is probed.
+[[if .SCSCF.ASIP]]1 sip:tas.[[.Domain]]:[[.SCSCF.ASPort]]
+[[end]]

@@ -17,7 +17,7 @@ import (
 )
 
 // EnsureSelfSigned creates a self-signed ECDSA certificate at certPath and
-// keyPath if neither exists. The certificate names the host's hostname and
+// keyPath if neither exists. The certificate names the host's names and
 // the given IP addresses; administrators replace it from the UI or by
 // pointing http.tls_cert/tls_key at their own files.
 func EnsureSelfSigned(certPath, keyPath string, ips []net.IP) (created bool, err error) {
@@ -37,10 +37,8 @@ func EnsureSelfSigned(certPath, keyPath string, ips []net.IP) (created bool, err
 	if err != nil {
 		return false, err
 	}
-	host, _ := os.Hostname()
-	if host == "" {
-		host = "easyims"
-	}
+	names := HostNames()
+	host := names[0]
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
 		Subject:               pkix.Name{CommonName: host, Organization: []string{"EasyIMS (self-signed)"}},
@@ -49,7 +47,7 @@ func EnsureSelfSigned(certPath, keyPath string, ips []net.IP) (created bool, err
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
-		DNSNames:              []string{host, "localhost"},
+		DNSNames:              names,
 		IPAddresses:           append([]net.IP{net.IPv4(127, 0, 0, 1)}, ips...),
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)

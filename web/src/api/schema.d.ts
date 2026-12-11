@@ -3649,7 +3649,7 @@ export interface components {
             realm?: string;
         };
         SCSCF: {
-            /** @description Application server (TAS) dispatcher target */
+            /** @description Application server (TAS) dispatcher target; empty when there is none */
             as_ip: string;
             /** Format: int64 */
             as_port: number;

@@ -136,7 +136,7 @@ func renderZone(s Site, zone string) string {
 			name string
 			port int
 		}{{"pcscf", s.PCSCF.Port}, {"icscf", s.ICSCF.Port}, {"scscf", s.SCSCF.Port}, {"tas", s.SCSCF.ASPort}, {"smsc", s.SMSC.Port}} {
-			if r.name == "smsc" && !s.SMSC.Enabled {
+			if (r.name == "smsc" && !s.SMSC.Enabled) || (r.name == "tas" && s.SCSCF.ASIP == "") {
 				continue
 			}
 			rr("_sip._udp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))

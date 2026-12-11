@@ -18,6 +18,7 @@ func fixtureSite() ims.Site {
 	s := ims.Defaults()
 	s.PCSCF.IP = "203.0.113.20"
 	s.Rx.PeerIP = "192.0.2.30"
+	s.SCSCF.ASIP = "127.0.1.4" // a TAS, so its role resolves
 	return s
 }
 

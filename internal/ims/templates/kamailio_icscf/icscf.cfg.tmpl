@@ -9,6 +9,7 @@ listen=tcp:[[.ICSCF.IP]]:[[.ICSCF.Port]]
 #!define WITH_PROMETHEUS
 #!define PROM_PORT [[.Metrics.Ports.ICSCF]][[else]]##!define WITH_PROMETHEUS[[end]]
 alias=[[.Domain]]
+alias=icscf.[[.Domain]]
 #!define NETWORKNAME "[[.Domain]]"
 #!define HOSTNAME "icscf.[[.Domain]]"
 #!subst "/NETWORKNAME/[[.Domain]]/"

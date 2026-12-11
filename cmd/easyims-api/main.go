@@ -203,11 +203,7 @@ func run(cfgPath string) error {
 		if created {
 			// A fresh install: serve a certificate from the appliance CA right
 			// away, so trusting the downloadable CA once is enough.
-			names := []string{"localhost"}
-			if hn, err := os.Hostname(); err == nil && hn != "" {
-				names = append([]string{hn}, names...)
-			}
-			if _, err := tlsStore.Issue(names, append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
+			if _, err := tlsStore.Issue(tlsutil.HostNames(), append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
 				log.Warn("issuing the first UI certificate from the appliance CA failed; serving a self-signed one", "err", err)
 			} else {
 				log.Info("issued the UI certificate from the appliance CA", "cert", cfg.HTTP.TLSCert)

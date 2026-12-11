@@ -85,7 +85,7 @@ type SCSCF struct {
 	SIPRole
 	TCPProcesses  int    `json:"tcp_processes"`
 	AuthAlgorithm string `json:"auth_algorithm" enum:"HSS-Selected,AKAv1-MD5,MD5"`
-	ASIP          string `json:"as_ip" doc:"Application server (TAS) dispatcher target"`
+	ASIP          string `json:"as_ip" doc:"Application server (TAS) dispatcher target; empty when there is none"`
 	ASPort        int    `json:"as_port"`
 }
 
@@ -141,7 +141,7 @@ func Defaults() Site {
 			NATPing: true, TCPProcesses: 8, RegistrationExpires: 7200},
 		ICSCF: SIPRole{IP: "127.0.1.1", Port: 4060, DiameterPort: 3869},
 		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected",
-			ASIP: "127.0.1.4", ASPort: 5060},
+			ASPort: 5060},
 		HSS:     HSS{IP: "127.0.1.3", DiameterPort: 3868},
 		Media:   Media{PortMin: 20000, PortMax: 30000, TOS: 184},
 		Rx:      Rx{Enabled: true, Port: 3868},
@@ -316,6 +316,10 @@ func (s Site) Validate() error {
 		bad("the IMS domain, the EPC realm and the 5GC domain must differ")
 	}
 	ip("Charging (OCS)", s.OCS.IP, false)
+	if s.SCSCF.ASIP != "" {
+		ip("Application server", s.SCSCF.ASIP, true)
+		port("Application server", s.SCSCF.ASPort)
+	}
 	errs = append(errs, s.Metrics.validate()...)
 	if s.ASPortsClash() {
 		bad("two services use the same address and port")

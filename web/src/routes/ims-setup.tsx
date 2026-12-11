@@ -1092,7 +1092,7 @@ function ServicesStep({ site, set }: StepProps) {
       <Card>
         <CardHeader
           title="Application server"
-          description="Where the S-CSCF dispatches calls that iFCs send to the telephony application server."
+          description="Where the S-CSCF dispatches calls for the telephony application server. Leave the address empty until you run one."
         />
         <div className="grid gap-4 p-4 sm:grid-cols-2">
           <Field label="AS address">
