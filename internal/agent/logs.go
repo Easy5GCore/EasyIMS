@@ -135,13 +135,11 @@ func parseLogRequest(r *http.Request) (*logRequest, error) {
 
 // journalArgs builds the journalctl command line. Matches select
 // (_SYSTEMD_UNIT=a OR …) OR (_PID=1 AND UNIT=a OR …) OR _TRANSPORT=kernel;
-// -p adds an AND on the priority.
+// The priority is filtered after parsing, not with -p: Kamailio and pyHSS
+// log to stdout, which journald records as info whatever the line's level.
 func (q *logRequest) journalArgs() []string {
 	args := []string{"-o", "json", "--no-pager", "-q",
 		"--output-fields=MESSAGE,PRIORITY,SYSLOG_FACILITY,SYSLOG_IDENTIFIER,_COMM,_PID,_SYSTEMD_UNIT,UNIT,_TRANSPORT"}
-	if q.MaxPriority < 7 {
-		args = append(args, "-p", strconv.Itoa(q.MaxPriority))
-	}
 	ts := func(t time.Time) string {
 		us := t.UnixMicro()
 		return fmt.Sprintf("@%d.%06d", us/1_000_000, us%1_000_000)
@@ -192,6 +190,24 @@ func (q *logRequest) journalArgs() []string {
 
 // toEntry converts a journal record; ok is false when the record must not
 // be returned (a kernel message that isn't EasyIMS's).
+var (
+	ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+	// Kamailio: "5(4556) ERROR: module ..."; pyHSS: "[12/10/2026 22:11:13] [ERROR] ...".
+	kamLevelRe = regexp.MustCompile(`^\s*\d+\(\d+\) (DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|BUG):`)
+	pyLevelRe  = regexp.MustCompile(`^\[[^\]]{8,32}\] \[(DEBUG|INFO|WARNING|ERROR|CRITICAL)\]`)
+	levelPrio  = map[string]int{"DEBUG": 7, "INFO": 6, "NOTICE": 5, "WARNING": 4, "ERROR": 3, "CRITICAL": 2, "ALERT": 1, "BUG": 2}
+)
+
+// levelFromText reads the syslog priority from a Kamailio or pyHSS level marker.
+func levelFromText(msg string) (int, bool) {
+	for _, re := range []*regexp.Regexp{kamLevelRe, pyLevelRe} {
+		if m := re.FindStringSubmatch(msg); m != nil {
+			return levelPrio[m[1]], true
+		}
+	}
+	return 0, false
+}
+
 func toEntry(j *logJSON) (agentapi.LogEntry, bool) {
 	msg := decodeMessage(j.Message)
 	e := agentapi.LogEntry{Cursor: j.Cursor, PID: j.PID, Ident: j.Ident, Facility: -1}
@@ -217,6 +233,15 @@ func toEntry(j *logJSON) (agentapi.LogEntry, bool) {
 	e.Priority = 6
 	if p, err := strconv.Atoi(j.Priority); err == nil && p >= 0 && p <= 7 {
 		e.Priority = p
+	}
+	// Kamailio colours its stdout; the viewer colours by priority instead.
+	msg = ansiRe.ReplaceAllString(msg, "")
+	// Services logging to stdout (Kamailio, pyHSS) all arrive at the
+	// journal as info; their own level marker says what the line really is.
+	if j.Transport == "stdout" || j.Transport == "stderr" {
+		if p, ok := levelFromText(msg); ok {
+			e.Priority = p
+		}
 	}
 	if f, err := strconv.Atoi(j.Facility); err == nil && f >= 0 && f <= 23 {
 		e.Facility = f
@@ -311,7 +336,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal(line, &j) == nil && j.Cursor != "" {
 				end.Scanned++
 				end.Cursor = j.Cursor
-				if e, ok := toEntry(&j); ok && matchAll(q.patterns, e.Message) {
+				if e, ok := toEntry(&j); ok && e.Priority <= q.MaxPriority && matchAll(q.patterns, e.Message) {
 					end.Matched++
 					if !q.CountOnly {
 						if enc.Encode(agentapi.LogStreamItem{E: &e}) != nil {

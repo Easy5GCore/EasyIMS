@@ -23,8 +23,11 @@ func TestJournalArgs(t *testing.T) {
 		MaxPriority: 4, Before: "s=1;i=2", Since: time.Unix(100, 5000),
 	}}
 	got := strings.Join(q.journalArgs(), " ")
+	if strings.Contains(got, " -p ") {
+		t.Errorf("args %q filter priority in journalctl; stdout services would lose their errors", got)
+	}
 	for _, want := range []string{
-		"-p 4", "--since=@100.000005", "-r --after-cursor=s=1;i=2",
+		"--since=@100.000005", "-r --after-cursor=s=1;i=2",
 		"_SYSTEMD_UNIT=kamailio-pcscf.service _SYSTEMD_UNIT=pyhss-hss.service + _PID=1 UNIT=kamailio-pcscf.service UNIT=pyhss-hss.service + _TRANSPORT=kernel",
 	} {
 		if !strings.Contains(got, want) {
