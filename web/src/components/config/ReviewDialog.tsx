@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, FileDiff, ShieldAlert, XCircle } from 'lucide-react'
 import { api, errorMessage, unwrap, type ComponentInfo } from '@/lib/api'
@@ -90,8 +91,11 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
         <div className="mx-auto max-w-2xl">
           {job.data ? (
             <>
-              <div className="mb-3">
+              <div className="mb-3 flex items-center justify-between gap-3">
                 <JobSummary job={job.data} />
+                <Link to="/jobs/$id" params={{ id: String(job.data.id) }} className="text-[12.5px] text-accent hover:underline" onClick={() => onOpenChange(false)}>
+                  Full log and file diffs
+                </Link>
               </div>
               <JobSteps job={job.data} />
               {job.data.error && <ErrorBox error={job.data.error} className="mt-3" />}
