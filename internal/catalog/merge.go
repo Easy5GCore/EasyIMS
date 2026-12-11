@@ -124,12 +124,15 @@ func (c *Catalog) Merge(in MergeInput) (*FileCatalog, []cfgformat.Setting) {
 	}
 
 	if projName == MariaDB {
-		// Server options are listed in the file with a [mysqld] section,
-		// client options in the one with a [client] section.
+		// Server options are listed in the files with settings in a server
+		// section ([mysqld], [mariadb], [server]...; not [galera] or
+		// [embedded], which have files of their own), client options in
+		// those with settings in a client section.
 		has := map[string]bool{}
 		for _, s := range own {
-			if s.Kind == "ini" {
-				has[strings.ToLower(s.Section)] = true
+			sec := strings.ToLower(s.Section)
+			if s.Kind == "ini" && !strings.HasPrefix(sec, "galera") && !strings.HasPrefix(sec, "embedded") {
+				has[MariaDBGroup(sec)] = true
 			}
 		}
 		for _, e := range p.For(in.Component) {

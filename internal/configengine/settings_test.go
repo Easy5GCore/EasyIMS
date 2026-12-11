@@ -179,6 +179,24 @@ func TestMaskAdditions(t *testing.T) {
 	}
 }
 
+func TestSettingsEditMariaDBSection(t *testing.T) {
+	f := formatFor("mariadb", "/etc/mysql/conf.d/x.cnf")
+	// No [mysqld], but a [mariadbd]: the server option goes there.
+	live := "[mariadbd]\nport = 3307\n"
+	out, _, err := settingsEdit("mariadb", "/etc/mysql/conf.d/x.cnf", f, live, live, []cfgformat.Change{
+		{Key: "ini:mysqld.max-connections", Value: "300", Enabled: true, Create: true}})
+	if err != nil || out != "[mariadbd]\nport = 3307\nmax-connections = 300\n" {
+		t.Errorf("%v\n%s", err, out)
+	}
+	// With a [mysqld] section the catalog's section is used.
+	live = "[mariadb]\nport = 3307\n\n[mysqld]\nuser = mysql\n"
+	out, _, err = settingsEdit("mariadb", "/etc/mysql/conf.d/x.cnf", f, live, live, []cfgformat.Change{
+		{Key: "ini:mysqld.max-connections", Value: "300", Enabled: true, Create: true}})
+	if err != nil || out != live+"max-connections = 300\n" {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
 func keys(m map[string]string) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

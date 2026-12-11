@@ -365,6 +365,12 @@ func TestMergeMariaDB(t *testing.T) {
 	if fc.Home || len(fc.Unset) != 0 || out[0].Doc != "ini:mysqld.wsrep-on" {
 		t.Errorf("galera: home=%v unset=%d doc=%q", fc.Home, len(fc.Unset), out[0].Doc)
 	}
+	// Any server section makes the file home of the server options.
+	mst, _ := cfgformat.INI{}.Parse("[mariadbd]\nport = 3307\n")
+	mp := "/etc/mysql/conf.d/easyims.cnf"
+	if fc, _ = c.Merge(MergeInput{Component: "mariadb", Path: mp, Files: []FileSettings{{Path: mp, Settings: mst}}}); !fc.Home || len(fc.Unset) < 700 {
+		t.Errorf("[mariadbd]: home=%v unset=%d", fc.Home, len(fc.Unset))
+	}
 }
 
 func TestMergeRedis(t *testing.T) {
@@ -400,5 +406,12 @@ func TestMergeRedis(t *testing.T) {
 	e, _ = c.Project(Redis).Lookup("redis", "redis:maxmemory-policy")
 	if e.Type != TypeEnum || e.Default != "noeviction" || len(e.Values) < 8 {
 		t.Errorf("maxmemory-policy = %+v", e)
+	}
+	// Column names aren't secrets; passwords are.
+	if e, _ := c.Project(Kamailio).Lookup("pcscf", "modparam:auth_db:password_column"); e.Secret || e.Default != "ha1" {
+		t.Errorf("password_column = %+v", e)
+	}
+	if e, _ := c.Project(Kamailio).Lookup("pcscf", "modparam:tls:private_key_password"); !e.Secret {
+		t.Errorf("private_key_password = %+v", e)
 	}
 }

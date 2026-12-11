@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/paulmataruso/easyims/internal/catalog"
 	"github.com/paulmataruso/easyims/internal/cfgformat"
 )
 
@@ -67,6 +68,34 @@ func secretValueProblem(format, v string) error {
 	return nil
 }
 
+// placeMariaDB puts a new MariaDB option, which the catalog keys under
+// [mysqld] or [client], into the section of the same program the file
+// already uses when it has no section of that name ([mariadbd], [mysql]...),
+// rather than adding one.
+func placeMariaDB(component, path string, ch cfgformat.Change, current []cfgformat.Setting) cfgformat.Change {
+	if ch.Kind != "ini" || catalog.ProjectFor(component, path) != catalog.MariaDB {
+		return ch
+	}
+	target := ""
+	for _, s := range current {
+		if s.Kind != "ini" {
+			continue
+		}
+		if strings.EqualFold(s.Section, ch.Section) {
+			return ch
+		}
+		sec := strings.ToLower(s.Section)
+		if target == "" && catalog.MariaDBGroup(sec) == ch.Section && !strings.HasPrefix(sec, "galera") && !strings.HasPrefix(sec, "embedded") {
+			target = s.Section
+		}
+	}
+	if target != "" && ch.Key == "ini:"+ch.Section+"."+ch.Name {
+		ch.Section = target
+		ch.Key = "ini:" + target + "." + ch.Name
+	}
+	return ch
+}
+
 // settingsEdit applies settings-view changes to a file's draft content. It
 // turns typed secrets into placeholders (returned in secrets, name -> value,
 // for the caller to store), refuses edits of placeholders, and masks any
@@ -84,6 +113,16 @@ func settingsEdit(component, path string, f cfgformat.Format, content, live stri
 	livePH := Placeholders(live)
 	secrets := map[string]string{}
 	out := make([]cfgformat.Change, len(changes))
+	create := func(ch cfgformat.Change) (cfgformat.Change, error) {
+		if _, exists := byKey[ch.Key]; !ch.Create || exists {
+			return ch, nil
+		}
+		ch, err := completeCreate(component, path, ch)
+		if err != nil {
+			return ch, err
+		}
+		return placeMariaDB(component, path, ch, current), nil
+	}
 	for i, ch := range changes {
 		if ch.Secret {
 			if err := secretValueProblem(f.Name(), ch.Value); err != nil {
@@ -91,12 +130,8 @@ func settingsEdit(component, path string, f cfgformat.Format, content, live stri
 			}
 			plain := ch.Value
 			ch.Value = "" // never handed to the format or echoed in errors
-			if ch.Create {
-				if _, exists := byKey[ch.Key]; !exists {
-					if ch, err = completeCreate(component, path, ch); err != nil {
-						return "", nil, err
-					}
-				}
+			if ch, err = create(ch); err != nil {
+				return "", nil, err
 			}
 			name := settingSecretName(component, path, ch.Key, livePH)
 			if ReservedSecret(name) {
@@ -118,12 +153,8 @@ func settingsEdit(component, path string, f cfgformat.Format, content, live stri
 				return "", nil, errors.New("secret placeholders can't be edited here; use the setting's Change button")
 			}
 		}
-		if ch.Create {
-			if _, exists := byKey[ch.Key]; !exists {
-				if ch, err = completeCreate(component, path, ch); err != nil {
-					return "", nil, err
-				}
-			}
+		if ch, err = create(ch); err != nil {
+			return "", nil, err
 		}
 		out[i] = ch
 	}
