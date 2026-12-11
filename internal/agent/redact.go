@@ -73,8 +73,9 @@ var redactRules = []redactRule{
 }
 
 // callIDContext marks a hex run that is a Call-ID, which is kept so that
-// the Call-ID quick filter works.
-var callIDContext = regexp.MustCompile(`(?i)(?:call-?id|callid|\$ci|\bci)\s*[=:]?\s*["'<\[]?$`)
+// the Call-ID quick filter works: after a Call-ID label, or in the Call-ID
+// slot of the CSCFs' log prefix "{$mt $cs $rm $ci $cfg(route)}".
+var callIDContext = regexp.MustCompile(`(?i)(?:(?:call-?id|callid|\$ci|\bci)\s*[=:]?\s*["'<\[]?|\{\d+ \d+ [A-Z]+ )$`)
 
 // RedactLogLine removes secret material from a log line.
 func RedactLogLine(s string) string {

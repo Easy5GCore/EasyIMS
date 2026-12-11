@@ -98,6 +98,9 @@ func (p *Provisioner) Load(ctx context.Context) (State, error) {
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return State{}, err
 	}
+	// A site saved before monitoring existed has no metrics section: show
+	// it with the defaults, so saving it again keeps monitoring on.
+	st.Site.Metrics.normalize()
 	return st, nil
 }
 

@@ -227,15 +227,16 @@ fi
 chmod 0600 /etc/easyims/credentials/easyims-kek.cred
 run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
 
-run systemctl daemon-reload
-run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-agent.service easyims-api.service
-run systemctl restart easyims-agent.service
-run systemctl restart easyims-api.service
-
+# Monitoring goes in before EasyIMS (re)starts: it adds the easyims account
+# to the grafana group, which the API needs to reach Grafana's socket.
 if [ "$OBSERVABILITY" -eq 1 ] && [ -f "$HERE/packaging/observability/install-observability.sh" ]; then
 	step "Installing Prometheus and Grafana"
 	run bash "$HERE/packaging/observability/install-observability.sh"
 fi
+run systemctl daemon-reload
+run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-agent.service easyims-api.service
+run systemctl restart easyims-agent.service
+run systemctl restart easyims-api.service
 
 # ------------------------------------------------------------------- finish
 

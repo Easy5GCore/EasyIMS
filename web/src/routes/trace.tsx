@@ -105,7 +105,9 @@ export function TracePage() {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
   const [status, setStatus] = useState("");
-  const [method, setMethod] = useState("");
+  // OPTIONS keepalives (dispatcher pings every few seconds) would bury
+  // everything else, so they're hidden until asked for.
+  const [method, setMethod] = useState("!OPTIONS");
   const [startOpen, setStartOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const st = useTraceStatus();
@@ -198,6 +200,7 @@ export function TracePage() {
           ))}
         </Select>
         <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+          <option value="!OPTIONS">Any method but OPTIONS</option>
           <option value="">Any method</option>
           {[
             "INVITE",

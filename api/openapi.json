@@ -12307,10 +12307,13 @@
             }
           },
           {
+            "description": "Only this method; !METHOD for every method but it (the UI hides OPTIONS keepalives by default)",
             "explode": false,
             "in": "query",
             "name": "method",
             "schema": {
+              "description": "Only this method; !METHOD for every method but it (the UI hides OPTIONS keepalives by default)",
+              "maxLength": 32,
               "type": "string"
             }
           },

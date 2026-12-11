@@ -178,7 +178,10 @@ func (s *Service) Dialogs(ctx context.Context, q ListQuery) ([]Dialog, error) {
 		where = append(where, "search LIKE ?")
 		args = append(args, "%"+likeEscape(strings.TrimPrefix(w, "+"))+"%")
 	}
-	if q.Method != "" {
+	if m, ok := strings.CutPrefix(q.Method, "!"); ok && m != "" {
+		where = append(where, "method <> ?")
+		args = append(args, m)
+	} else if q.Method != "" {
 		where = append(where, "method = ?")
 		args = append(args, q.Method)
 	}

@@ -92,7 +92,7 @@ func (s *Server) registerTrace() {
 
 	type listIn struct {
 		Q        string `query:"q" required:"false" doc:"Number, IMPU, IMSI, IP address, Call-ID or method (all words must match)"`
-		Method   string `query:"method" required:"false"`
+		Method   string `query:"method" required:"false" maxLength:"32" doc:"Only this method; !METHOD for every method but it (the UI hides OPTIONS keepalives by default)"`
 		Kind     string `query:"kind" required:"false" enum:"call,registration,message,subscription,other,diameter"`
 		Status   string `query:"status" required:"false" doc:"failed, incomplete, ok or a final status code"`
 		Since    string `query:"since" required:"false" doc:"RFC 3339: only dialogs active since"`

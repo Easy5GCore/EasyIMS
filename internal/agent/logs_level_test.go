@@ -23,3 +23,14 @@ func TestLevelFromText(t *testing.T) {
 		t.Errorf("toEntry: %+v", e)
 	}
 }
+
+func TestRedactKeepsPrefixCallID(t *testing.T) {
+	in := `1(25113) ERROR: {1 1 REGISTER 9b13ed2d712342858b2dc27e91b4249b@easyims-test REGISTER} ims_qos: x`
+	if got := RedactLogLine(in); got != in {
+		t.Errorf("Call-ID in the log prefix was masked: %q", got)
+	}
+	key := `K is 465b5ce8b199b49faa5f0a2ee238a6bc here`
+	if got := RedactLogLine(key); got == key {
+		t.Error("a bare 32-hex key was not masked")
+	}
+}

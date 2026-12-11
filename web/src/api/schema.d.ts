@@ -7161,6 +7161,7 @@ export interface operations {
             query?: {
                 /** @description Number, IMPU, IMSI, IP address, Call-ID or method (all words must match) */
                 q?: string;
+                /** @description Only this method; !METHOD for every method but it (the UI hides OPTIONS keepalives by default) */
                 method?: string;
                 kind?: "call" | "registration" | "message" | "subscription" | "other" | "diameter";
                 /** @description failed, incomplete, ok or a final status code */
