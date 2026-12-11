@@ -511,7 +511,7 @@ func (l *Log) recordLocked(e Event, current bool) {
 		e.Kind = KindInfo
 	}
 	r := l.replacer
-	e.Message = trimMessage(scrubWith(r, e.Message))
+	e.Message = trimMessage(scrubWith(r, strings.ToValidUTF8(e.Message, "\uFFFD")))
 	e.Command = trimMessage(scrubWith(r, e.Command))
 	if e.Output != "" {
 		out := scrubWith(r, e.Output)
@@ -743,7 +743,7 @@ func (l *Log) File(d FileDiff) {
 		l.recordLocked(Event{Kind: KindFile, Level: LevelDebug, Action: "unchanged", Path: d.Path,
 			Message: "Unchanged: " + d.Path + " (" + fc.Note + ")"}, true)
 	} else {
-		before, after := scrubWith(r, d.Before), scrubWith(r, d.After)
+		before, after := scrubWith(r, strings.ToValidUTF8(d.Before, "\uFFFD")), scrubWith(r, strings.ToValidUTF8(d.After, "\uFFFD"))
 		switch {
 		case len(before) > MaxFileBytes || len(after) > MaxFileBytes:
 			fc.Note = fmt.Sprintf("content not kept: larger than %d KiB (before %d bytes, after %d bytes)", MaxFileBytes>>10, len(before), len(after))
