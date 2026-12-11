@@ -131,7 +131,7 @@ export function OverviewPage() {
 
       {can('services.read') && <IMSStrip />}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+      <div className="mt-4 space-y-4">
         <Card>
           <CardHeader
             title="Services"

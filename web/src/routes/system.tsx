@@ -99,7 +99,7 @@ function TimeTab({ write }: { write: boolean }) {
     });
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+    <div className="space-y-5">
       <Card>
         <CardHeader
           title="Clock"
@@ -524,7 +524,7 @@ function TLSTab({ write }: { write: boolean }) {
   if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Spinner />;
   const d = q.data;
   return (
-    <div className="grid gap-5 xl:grid-cols-2">
+    <div className="space-y-5">
       <div className="space-y-5">
         <CertCard
           title="Certificate the GUI is served with"

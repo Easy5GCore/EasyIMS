@@ -131,7 +131,7 @@ export function PacketCorePage() {
       <ErrorBox error={st.error ?? save.error ?? checks.error} />
       {st.isPending && <Spinner />}
       {d && (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+        <div className="space-y-5">
           <div className="space-y-5">
             <Card>
               <CardHeader title="Core" />

@@ -63,7 +63,7 @@ export function JobPage() {
       <PageHeader icon={<ListChecks className="size-4.5" />} title={j ? j.title : `Job ${id}`} description={j ? <span className="mono">{j.kind} · #{j.id}</span> : undefined} actions={j && <Badge tone={jobTone(j.status)}>{jobStatusLabel[j.status] ?? j.status}</Badge>} />
       <ErrorBox error={job.error} className="mb-4" />
       {j && (
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div className="space-y-4">
           <Card>
             <CardHeader title="Steps" description={`${fmtTime(j.started_at)} → ${fmtTime(j.finished_at)}`} />
             <div className="p-3">

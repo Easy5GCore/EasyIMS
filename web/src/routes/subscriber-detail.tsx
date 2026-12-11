@@ -519,7 +519,7 @@ function OverviewTab({ s, domain }: { s: Detail; domain?: string }) {
   const sub = s.subscriber;
   const ims = s.ims;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="space-y-4">
       <Card>
         <CardHeader title="Identity" />
         <KV
@@ -623,7 +623,7 @@ function OverviewTab({ s, domain }: { s: Detail; domain?: string }) {
         </div>
       </Card>
       {!ims && (
-        <Callout tone="warn" className="lg:col-span-2">
+        <Callout tone="warn">
           pyHSS has no IMS subscriber record for this IMSI, so it can't register
           to the IMS. Delete and re-add the subscriber to create one.
         </Callout>
@@ -745,7 +745,7 @@ function SIMTab({
   const algoOptions = ["", "1", "2", "3", "4"];
 
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="space-y-4">
       <Section<SIMForm>
         imsi={s.imsi}
         title="SIM card"
@@ -1430,7 +1430,7 @@ function PacketTab({
         )}
       />
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="space-y-4">
         <Card>
           <CardHeader
             title="Serving network"
