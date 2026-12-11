@@ -77,6 +77,13 @@ func (s *Server) kamRPC(ctx context.Context, req agentapi.KamailioRPCRequest) (j
 			return nil, badReq{errors.New("params must be strings, numbers or booleans")}
 		}
 	}
+	return s.kamCall(ctx, req.Role, req.Method, req.Params)
+}
+
+// kamCall sends one JSON-RPC request to a role's jsonrpcs datagram socket.
+// Callers validate the role, method and parameters.
+func (s *Server) kamCall(ctx context.Context, role, method string, params []any) (json.RawMessage, error) {
+	req := agentapi.KamailioRPCRequest{Role: role, Method: method, Params: params}
 	sock, err := kamSocket(req.Role)
 	if err != nil {
 		return nil, err
@@ -97,7 +104,6 @@ func (s *Server) kamRPC(ctx context.Context, req agentapi.KamailioRPCRequest) (j
 	if err := os.Chmod(local, 0o666); err != nil {
 		return nil, err
 	}
-	params := req.Params
 	if params == nil {
 		params = []any{}
 	}

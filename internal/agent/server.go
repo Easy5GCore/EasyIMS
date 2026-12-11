@@ -29,11 +29,12 @@ type Server struct {
 	log         *slog.Logger
 	allowedUIDs []uint32
 	units       *unitManager
+	captures    *captureMgr
 }
 
 // New returns an agent server.
 func New(log *slog.Logger, allowedUIDs []uint32) *Server {
-	return &Server{log: log, allowedUIDs: allowedUIDs, units: newUnitManager(log)}
+	return &Server{log: log, allowedUIDs: allowedUIDs, units: newUnitManager(log), captures: &captureMgr{log: log}}
 }
 
 type ctxKey struct{}
@@ -92,6 +93,12 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/host/timezones", s.handleTimezones)
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
+	mux.HandleFunc("POST /v1/ims/siptrace", s.handleSiptrace)
+	mux.HandleFunc("POST /v1/capture/start", s.handleCaptureStart)
+	mux.HandleFunc("POST /v1/capture/stop", s.handleCaptureStop)
+	mux.HandleFunc("POST /v1/capture/delete", s.handleCaptureDelete)
+	mux.HandleFunc("GET /v1/capture/list", s.handleCaptureList)
+	mux.HandleFunc("GET /v1/capture/pcap", s.handleCapturePcap)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),
