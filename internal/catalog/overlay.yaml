@@ -138,6 +138,21 @@ managed:
 
 entries:
   kamailio:
+    # ims_qos as EasyIMS builds it (packaging/kamailio): upstream master adds
+    # this parameter; Ubuntu's 6.0.5 does not have it.
+    - key: "modparam:ims_qos:bearer_release_wait"
+      kind: "modparam"
+      section: "ims_qos"
+      group: "ims_qos"
+      name: "bearer_release_wait"
+      type: "int"
+      default: "5"
+      unit: "s"
+      roles: ["pcscf"]
+      description: "Seconds to wait, after a RAR from the PCRF reports the loss or release of the bearer of some media of a session, for a SIP request that removes that media. When none arrives, or it does not remove all of it, the Rx session is terminated and, if terminate_dialog_on_rx_failure is set, the dialog is released (TS 24.229 5.2.8.1). A RAR reporting the bearer's recovery cancels the release. Losing the signalling bearer ends the signalling Rx session without waiting. Only in EasyIMS's build of ims_qos (upstream master); Ubuntu's 6.0.5 module refuses it."
+      example: "modparam(\"ims_qos\", \"bearer_release_wait\", 10)"
+      impact: "restart"
+      source: "Kamailio master ims_qos docs (EasyIMS build)"
     - key: "define:WITH_IPSEC"
       kind: "define"
       name: "WITH_IPSEC"

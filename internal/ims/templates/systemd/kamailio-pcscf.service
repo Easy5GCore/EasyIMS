@@ -16,7 +16,9 @@ RuntimeDirectoryMode=0770
 # contact reloaded from it can never carry traffic: it made the UE's next
 # REGISTER fail (503, no security parameters) and kept the P-CSCF pinging it.
 # Runs as root ("+") over MariaDB's socket; a failure does not block the start.
+# The reset also gives the table the layout of the modules that load.
 ExecStartPre=-+/usr/bin/mariadb --database=pcscf --execute="DELETE FROM pcscf_location"
+ExecStartPre=-+/usr/lib/easyims/kamailio/pcscf-location-reset
 ExecStart=/usr/sbin/kamailio -f /etc/kamailio_pcscf/kamailio_pcscf.cfg -Y /run/kamailio_pcscf -m 64 -M 32 -DD -E -e
 Restart=on-failure
 RestartSec=5

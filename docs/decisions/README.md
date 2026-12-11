@@ -27,3 +27,4 @@ All ADRs are **Proposed** until the owner reviews Phase 0. Template: [0000-adr-t
 | [0021](0021-license.md) | AGPL-3.0-only (MIT for reusable libraries) | Proposed, needs owner decision (Q2) |
 | [0022](0022-align-with-reference-vm103.md) | Align v1 with the reference server VM 103: archive Kamailio/rtpengine, MariaDB, Rx+N5, DNS-less default, SMS routing | Accepted |
 | [0023](0023-dynamic-routing-frr.md) | Dynamic routing (OSPF, BGP) with FRR from the Ubuntu archive, rendered canonically and applied inside the network transaction | Proposed |
+| [0024](0024-pcscf-modules-from-upstream-master.md) | Build the P-CSCF Kamailio modules (IPsec, usrloc, registrar, qos) from upstream master for Ubuntu's package | Accepted |

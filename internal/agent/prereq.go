@@ -1,9 +1,12 @@
 package agent
 
 import (
+	"bufio"
+	"bytes"
 	"net/http"
 	"os"
 	"os/user"
+	"strings"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 )
@@ -31,6 +34,7 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 	items := []agentapi.Prerequisite{
 		file("kamailio", "/usr/sbin/kamailio", "install the kamailio packages"),
 		file("kamailio IMS modules", "/usr/lib/x86_64-linux-gnu/kamailio/modules/ims_registrar_pcscf.so", "install kamailio-ims-modules"),
+		pcscfModules(),
 		file("kamailio MySQL schemas", kamailioSchemaDir+"/standard-create.sql", "install kamailio-mysql-modules"),
 		file("rtpengine", "/usr/bin/rtpengine", "install rtpengine-daemon"),
 		file("mariadb", "/usr/bin/mariadb", "install mariadb-server"),
@@ -58,4 +62,32 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		items = append(items, p)
 	}
 	writeJSON(w, map[string]any{"items": items})
+}
+
+// pcscfBuildInfo describes EasyIMS's build of the P-CSCF modules
+// (packaging/kamailio), first in the P-CSCF's mpath when installed.
+const pcscfBuildInfo = "/usr/lib/easyims/kamailio/BUILD_INFO"
+
+// pcscfModules reports which P-CSCF IMS modules load. Ubuntu's work, so it
+// never blocks a deployment; the detail says which ones are in use.
+func pcscfModules() agentapi.Prerequisite {
+	p := agentapi.Prerequisite{Name: "P-CSCF IMS modules", Installed: true,
+		Detail: "Ubuntu's (they leak IPsec SAs and SPIs; the EasyIMS release installs fixed ones)"}
+	b, err := os.ReadFile(pcscfBuildInfo)
+	if err != nil {
+		return p
+	}
+	kv := map[string]string{}
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	for sc.Scan() {
+		if k, v, ok := strings.Cut(sc.Text(), "="); ok {
+			kv[k] = v
+		}
+	}
+	pin := kv["upstream_pin"]
+	if len(pin) > 10 {
+		pin = pin[:10]
+	}
+	p.Detail = "EasyIMS build of Kamailio master " + pin + " for kamailio " + kv["kamailio_deb"]
+	return p
 }
