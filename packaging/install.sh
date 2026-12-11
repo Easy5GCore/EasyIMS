@@ -148,7 +148,7 @@ fi
 # ------------------------------------------------------------------ packages
 
 export DEBIAN_FRONTEND=noninteractive
-APT=(apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
+APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 
 HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 ca-certificates curl tcpdump)
 IMS_PKGS=(
@@ -164,7 +164,7 @@ newly=()
 for p in "${IMS_PKGS[@]}"; do installed "$p" || newly+=("$p"); done
 
 step "Installing host services (MariaDB, Redis, chrony, nftables)"
-run apt-get -q update
+run apt-get -q -o DPkg::Lock::Timeout=900 update
 run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service redis-server.service chrony.service
 

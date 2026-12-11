@@ -63,7 +63,7 @@ printf '#!/bin/sh\n# install-observability.sh: no service starts during installa
 chmod 0755 "$POLICY"
 
 # --- Grafana Labs repository ------------------------------------------------
-apt-get install -y --no-install-recommends ca-certificates curl gnupg >/dev/null
+apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends ca-certificates curl gnupg >/dev/null
 
 # primary_fprs FILE: the primary key fingerprints in a key file, one per line.
 primary_fprs() {
@@ -105,7 +105,7 @@ Pin-Priority: 100
 EOF
 chmod 0644 "$SOURCES" "$PREFS"
 
-apt-get update -qq
+apt-get -o DPkg::Lock::Timeout=900 update -qq
 
 # --- Packages ------------------------------------------------------------------
 pkgs=(prometheus promtool prometheus-node-exporter prometheus-mysqld-exporter prometheus-redis-exporter grafana)
@@ -117,7 +117,7 @@ case "$(apt-cache policy grafana | awk '/Candidate:/ { print $2 }')" in
 "$GRAFANA_MAJOR".*) ;;
 *) die "no Grafana $GRAFANA_MAJOR.x in $GRAFANA_REPO" ;;
 esac
-apt-get install -y --no-install-recommends "${pkgs[@]}" >/dev/null
+apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends "${pkgs[@]}" >/dev/null
 say "installed: $(dpkg-query -W -f='${Package} ${Version}, ' "${pkgs[@]}" | sed 's/, $//')"
 
 for v in $VERIFIED; do

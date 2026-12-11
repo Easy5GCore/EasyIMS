@@ -32,7 +32,7 @@ if [ -f "$PREFIX/.easyims-version" ] && [ "$reinstall" -eq 0 ]; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y --no-install-recommends \
+apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends \
 	git ca-certificates python3-venv python3-dev build-essential pkg-config \
 	default-libmysqlclient-dev libsctp-dev >/dev/null
 
