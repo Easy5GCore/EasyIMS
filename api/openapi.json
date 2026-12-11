@@ -2552,6 +2552,57 @@
         ],
         "type": "object"
       },
+      "IMSOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IMSOverview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "calls": {
+            "$ref": "#/components/schemas/OverviewCard"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ipsec": {
+            "$ref": "#/components/schemas/OverviewCard"
+          },
+          "media": {
+            "$ref": "#/components/schemas/OverviewCard"
+          },
+          "monitoring": {
+            "type": "boolean"
+          },
+          "registered": {
+            "$ref": "#/components/schemas/OverviewCard"
+          },
+          "sip_errors": {
+            "$ref": "#/components/schemas/OverviewCard"
+          },
+          "window_seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "window_seconds",
+          "monitoring",
+          "registered",
+          "calls",
+          "media",
+          "sip_errors",
+          "ipsec"
+        ],
+        "type": "object"
+      },
       "IMSRecord": {
         "additionalProperties": false,
         "properties": {
@@ -5156,6 +5207,91 @@
         },
         "required": [
           "saved"
+        ],
+        "type": "object"
+      },
+      "OverviewCard": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewFigure"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewPoint"
+            },
+            "type": "array"
+          },
+          "trend_kind": {
+            "enum": [
+              "level",
+              "count"
+            ],
+            "type": "string"
+          },
+          "trend_note": {
+            "type": "string"
+          },
+          "trend_step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "value",
+          "figures",
+          "trend",
+          "trend_step",
+          "trend_kind"
+        ],
+        "type": "object"
+      },
+      "OverviewFigure": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "OverviewPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "t": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "v": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "v"
         ],
         "type": "object"
       },
@@ -11042,6 +11178,37 @@
           }
         },
         "summary": "Live state of every IMS function: services, registrations, Diameter peers, media and DNS names",
+        "tags": [
+          "ims"
+        ]
+      }
+    },
+    "/ims/overview": {
+      "get": {
+        "operationId": "getIMSOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IMSOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Traffic at a glance: registered UEs, calls, media sessions, recent errors and IPsec SAs, with a one-hour trend",
         "tags": [
           "ims"
         ]

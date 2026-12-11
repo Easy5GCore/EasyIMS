@@ -48,6 +48,8 @@ type Provisioner struct {
 	// firewall reloads the host firewall after a deployment changed the
 	// services it guards; it reports whether the ruleset changed.
 	firewall func(ctx context.Context, actor audit.Actor) (bool, error)
+	// hist is the Overview's own record of calls and IPsec SAs.
+	hist overviewHistory
 }
 
 // SetFirewallRefresh sets the hook that refreshes the host firewall after

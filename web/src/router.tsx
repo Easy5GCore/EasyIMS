@@ -119,7 +119,18 @@ export function makeRouter(qc: QueryClient) {
         component: LogsPage,
         validateSearch: validateLogsSearch,
       }),
-      route("/trace", TracePage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/trace",
+        component: TracePage,
+        // Filters a link can open the trace with (the Overview's cards).
+        validateSearch: (
+          s: Record<string, unknown>,
+        ): { kind?: string; status?: string } => ({
+          ...(typeof s.kind === "string" ? { kind: s.kind } : {}),
+          ...(typeof s.status === "string" ? { status: s.status } : {}),
+        }),
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/trace/$id",

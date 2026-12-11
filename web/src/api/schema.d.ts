@@ -621,6 +621,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Traffic at a glance: registered UEs, calls, media sessions, recent errors and IPsec SAs, with a one-hour trend */
+        get: operations["getIMSOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/site": {
         parameters: {
             query?: never;
@@ -2672,6 +2689,24 @@ export interface components {
             settings: components["schemas"]["TimeSettings"];
             state: components["schemas"]["TimeState"];
         };
+        IMSOverview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/IMSOverview.json
+             */
+            readonly $schema?: string;
+            calls: components["schemas"]["OverviewCard"];
+            /** Format: date-time */
+            checked_at: string;
+            ipsec: components["schemas"]["OverviewCard"];
+            media: components["schemas"]["OverviewCard"];
+            monitoring: boolean;
+            registered: components["schemas"]["OverviewCard"];
+            sip_errors: components["schemas"]["OverviewCard"];
+            /** Format: int64 */
+            window_seconds: number;
+        };
         IMSRecord: {
             ifc_path: string | null;
             /** Format: int64 */
@@ -3556,6 +3591,30 @@ export interface components {
             readonly $schema?: string;
             saved: boolean;
             uri?: string;
+        };
+        OverviewCard: {
+            available: boolean;
+            figures: components["schemas"]["OverviewFigure"][];
+            reason?: string;
+            trend: components["schemas"]["OverviewPoint"][];
+            /** @enum {string} */
+            trend_kind: "level" | "count";
+            trend_note?: string;
+            /** Format: int64 */
+            trend_step: number;
+            /** Format: int64 */
+            value: number;
+        };
+        OverviewFigure: {
+            label: string;
+            /** Format: int64 */
+            value: number;
+        };
+        OverviewPoint: {
+            /** Format: int64 */
+            t: number;
+            /** Format: double */
+            v: number;
         };
         PCSCF: {
             /** Format: int64 */
@@ -6184,6 +6243,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getIMSOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IMSOverview"];
                 };
             };
             /** @description Error */
