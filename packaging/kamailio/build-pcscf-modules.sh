@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Builds the P-CSCF's Kamailio IMS modules on this host and installs them to
+# Builds EasyIMS's Kamailio modules on this host and installs them to
 # /usr/lib/easyims/kamailio. Run as root by the installer (install.sh) and by
 # scripts/dev-deploy.sh; why: packaging/kamailio/README.md.
 #
 # The core refuses a module whose version string or compile flags differ from
 # its own, so the modules are compiled inside Ubuntu's source package of the
 # kamailio version installed here, configured the way Ubuntu's debian/rules
-# configures it, with the four modules' sources replaced by the vendored
-# upstream ones (upstream/) and patches/ applied.
+# configures it. The P-CSCF modules' sources are replaced by the vendored
+# upstream ones (upstream/); the others are Ubuntu's. patches/ apply to both.
 #
 # Build dependencies are installed for the build and purged after it (only
 # the packages this run added). Nothing is rebuilt when the installed result
@@ -18,7 +18,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 dst=/usr/lib/easyims/kamailio
 work=/var/lib/easyims/build/kamailio
 srclist=/etc/apt/sources.list.d/easyims-kamailio-src.sources
-MODS="ims_ipsec_pcscf ims_usrloc_pcscf ims_registrar_pcscf ims_qos"
+# From upstream/ (IPsec fixes) ...
+VENDORED="ims_ipsec_pcscf ims_usrloc_pcscf ims_registrar_pcscf ims_qos"
+# ... and Ubuntu's sources with patches/ only (no secrets in the log).
+MODS="$VENDORED ims_auth auth"
 BUILD_DEPS=(build-essential pkg-config dpkg-dev bison flex libmnl-dev libxml2-dev)
 REF=/usr/lib/x86_64-linux-gnu/kamailio/modules/tm.so
 export DEBIAN_FRONTEND=noninteractive
@@ -70,7 +73,7 @@ dsc=$(ls "$work"/kamailio_*.dsc)
 dpkg-source -q -x "$dsc" "$work/src" >"$work/build.log" 2>&1 || die "unpacking $(basename "$dsc") failed (see $work/build.log)"
 cd "$work/src"
 
-for m in $MODS; do
+for m in $VENDORED; do
 	rm -f "src/modules/$m"/*.c "src/modules/$m"/*.h
 	cp "$here/upstream/src/modules/$m"/*.c "$here/upstream/src/modules/$m"/*.h "src/modules/$m/"
 done
@@ -106,7 +109,7 @@ for m in $MODS; do
 	[ "$(flags_of "$so")" = "$flags" ] || die "$m: compile flags differ from the core's"
 done
 
-# All four or none: they share structures, so builds must not be mixed.
+# All or none: the P-CSCF modules share structures, so builds must not be mixed.
 new=$(mktemp -d "$dst/.new.XXXXXX")
 install -d -m 0755 "$new/modules" "$new/mysql"
 for m in $MODS; do

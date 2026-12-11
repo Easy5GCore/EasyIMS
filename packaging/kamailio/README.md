@@ -38,6 +38,15 @@ commit. They also carry the double-free and bounds fixes released in 6.0.6+.
 `ims_qos_npn` uses the same structures and is not rebuilt: the P-CSCF does
 not load it, and it must not be loaded.
 
+## Also: no secrets in the log
+
+The same build compiles Ubuntu's own `ims_auth` and `auth` with
+`patches/0003` and `0004`: `ims_auth` logged the expected digest response and
+HA1 at INFO on every REGISTER (for SIP-digest subscribers HA1 is the password
+equivalent), and at DEBUG also XRES and CK; `auth` logged HA1 at DEBUG. The
+patched modules log the outcome only. The S-CSCF's and P-CSCF's `mpath` list
+EasyIMS's directory first.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
