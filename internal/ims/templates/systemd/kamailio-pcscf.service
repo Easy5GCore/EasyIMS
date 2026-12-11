@@ -11,6 +11,12 @@ User=kamailio
 Group=kamailio
 RuntimeDirectory=kamailio_pcscf
 RuntimeDirectoryMode=0770
+# Start with no stored contacts. ims_ipsec_pcscf deletes every IPsec SA when
+# it starts and the IPsec parameters are not kept in pcscf_location, so a
+# contact reloaded from it can never carry traffic: it made the UE's next
+# REGISTER fail (503, no security parameters) and kept the P-CSCF pinging it.
+# Runs as root ("+") over MariaDB's socket; a failure does not block the start.
+ExecStartPre=-+/usr/bin/mariadb --database=pcscf --execute="DELETE FROM pcscf_location"
 ExecStart=/usr/sbin/kamailio -f /etc/kamailio_pcscf/kamailio_pcscf.cfg -Y /run/kamailio_pcscf -m 64 -M 32 -DD -E -e
 Restart=on-failure
 RestartSec=5

@@ -29,7 +29,14 @@ type validator func(stageEntry string, args []string) ([]string, error)
 
 var validators = map[string]validator{
 	"kamailio": func(entry string, _ []string) ([]string, error) {
-		return []string{"kamailio", "-c", "-f", entry}, nil
+		// kamailio -c runs every module's mod_init. ims_ipsec_pcscf's
+		// mod_init deletes all of its IPsec SAs and policies, which would
+		// cut every registered UE off the running P-CSCF, even if the
+		// check fails and nothing restarts. A private network namespace
+		// gives that cleanup an empty xfrm table. -m/-M match the largest
+		// memory the CSCF units start with; the 8 MB default pkg pool is
+		// too small for the P-CSCF script.
+		return []string{"unshare", "--net", "--", "kamailio", "-c", "-m", "128", "-M", "32", "-f", entry}, nil
 	},
 	"named-checkconf": func(entry string, _ []string) ([]string, error) {
 		// -z also loads every zone the configuration names.

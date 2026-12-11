@@ -220,3 +220,32 @@ func atoi(s string) int {
 	}
 	return n
 }
+
+func TestLocalAddrs(t *testing.T) {
+	calls := 0
+	l := localAddrs{bind: func(a netip.Addr) bool {
+		calls++
+		return a == netip.MustParseAddr("172.16.0.220")
+	}}
+	for _, c := range []struct {
+		addr string
+		want bool
+	}{
+		{"127.0.0.1", true},
+		{"127.0.1.2", true},
+		{"::ffff:172.16.0.220", true},
+		{"172.16.0.220", true},
+		{"172.16.0.221", false},
+		{"172.16.0.221", false},
+	} {
+		if got := l.has(netip.MustParseAddr(c.addr)); got != c.want {
+			t.Errorf("has(%s) = %v, want %v", c.addr, got, c.want)
+		}
+	}
+	if calls != 2 {
+		t.Errorf("bind tried %d times, want 2 (each address once)", calls)
+	}
+	if !canBind(netip.MustParseAddr("127.0.0.1")) || canBind(netip.MustParseAddr("192.0.2.1")) {
+		t.Error("canBind: 127.0.0.1 must bind and 192.0.2.1 (TEST-NET-1) must not")
+	}
+}

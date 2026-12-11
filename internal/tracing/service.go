@@ -519,6 +519,7 @@ func (s *Service) collect(ctx context.Context) {
 		go func() { <-ctx.Done(); conn.Close() }()
 		_ = conn.SetReadBuffer(4 << 20)
 		buf := make([]byte, 65536)
+		var local localAddrs
 		for {
 			n, from, err := conn.ReadFromUDPAddrPort(buf)
 			if err != nil {
@@ -527,7 +528,10 @@ func (s *Service) collect(ctx context.Context) {
 				}
 				continue
 			}
-			if !from.Addr().Unmap().IsLoopback() {
+			// The socket is on loopback, so only this host reaches it; a CSCF
+			// that listens on one address only (the P-CSCF) sends from it.
+			if !local.has(from.Addr()) {
+				s.invalid.Add(1)
 				continue
 			}
 			s.received.Add(1)
@@ -889,4 +893,47 @@ func (s *Service) Clear(ctx context.Context) error {
 	s.flushDialogCache()
 	s.notify(true)
 	return nil
+}
+
+// localAddrs tells whether an address belongs to this host: binding a UDP
+// socket to it works only if it does. That needs no netlink, which the
+// service's sandbox (RestrictAddressFamilies) does not allow. An unknown
+// address is checked again after a few seconds.
+type localAddrs struct {
+	seen map[netip.Addr]localSeen
+	bind func(netip.Addr) bool
+}
+
+type localSeen struct {
+	local bool
+	at    time.Time
+}
+
+func (l *localAddrs) has(a netip.Addr) bool {
+	a = a.Unmap()
+	if a.IsLoopback() {
+		return true
+	}
+	if v, ok := l.seen[a]; ok && (v.local || time.Since(v.at) < 5*time.Second) {
+		return v.local
+	}
+	bind := l.bind
+	if bind == nil {
+		bind = canBind
+	}
+	if l.seen == nil || len(l.seen) > 256 {
+		l.seen = map[netip.Addr]localSeen{}
+	}
+	v := localSeen{local: bind(a), at: time.Now()}
+	l.seen[a] = v
+	return v.local
+}
+
+func canBind(a netip.Addr) bool {
+	c, err := net.ListenPacket("udp", netip.AddrPortFrom(a, 0).String())
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
 }

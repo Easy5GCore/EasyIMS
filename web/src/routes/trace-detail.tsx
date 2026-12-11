@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -28,7 +28,9 @@ import { fmtDuration, fmtTime, stateTone, useTraceLive } from "./trace";
 type Flow = Schemas["TraceFlow"];
 type FlowMessage = Schemas["TraceFlowMessage"];
 
+// Lanes shrink from COL_W to MIN_COL_W to fit the card before it scrolls.
 const COL_W = 150;
+const MIN_COL_W = 100;
 const ROW_H = 30;
 const HEAD_H = 44;
 const TIME_W = 92;
@@ -220,119 +222,147 @@ function Ladder({
 }) {
   const parts = flow.participants;
   const msgs = flow.messages;
-  const width = TIME_W + parts.length * COL_W;
+  const box = useRef<HTMLDivElement>(null);
+  const [avail, setAvail] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setAvail(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const colW = avail
+    ? Math.max(
+        MIN_COL_W,
+        Math.min(COL_W, Math.floor((avail - TIME_W) / parts.length)),
+      )
+    : COL_W;
+  const maxLabel = Math.floor((colW - 16) / 6.5);
+  const width = TIME_W + parts.length * colW;
   const height = HEAD_H + msgs.length * ROW_H + 12;
-  const x = (i: number) => TIME_W + i * COL_W + COL_W / 2;
+  const x = (i: number) => TIME_W + i * colW + colW / 2;
   const t0 = msgs.length ? new Date(msgs[0].ts).getTime() : 0;
-  if (msgs.length === 0) return <Empty title="No messages" />;
   return (
-    <svg width={width} height={height} className="block text-[11px]" role="img">
-      <defs>
-        <marker
-          id="arrow"
-          viewBox="0 0 10 10"
-          refX="9"
-          refY="5"
-          markerWidth="7"
-          markerHeight="7"
-          orient="auto-start-reverse"
+    <div ref={box}>
+      {msgs.length === 0 ? (
+        <Empty title="No messages" />
+      ) : (
+        <svg
+          width={width}
+          height={height}
+          className="block text-[11px]"
+          role="img"
         >
-          <path d="M0,0 L10,5 L0,10 z" fill="context-stroke" />
-        </marker>
-      </defs>
-      {parts.map((p, i) => (
-        <g key={p.key}>
-          <title>{p.addrs.join("\n")}</title>
-          <rect
-            x={x(i) - COL_W / 2 + 8}
-            y={6}
-            width={COL_W - 16}
-            height={26}
-            rx={5}
-            className="fill-surface-2 stroke-line"
-          />
-          <text
-            x={x(i)}
-            y={23}
-            textAnchor="middle"
-            className="fill-fg font-semibold"
-          >
-            {p.label.length > 20 ? p.label.slice(0, 19) + "…" : p.label}
-          </text>
-          <line
-            x1={x(i)}
-            x2={x(i)}
-            y1={HEAD_H - 10}
-            y2={height}
-            className="stroke-line"
-            strokeDasharray="3 3"
-          />
-        </g>
-      ))}
-      {msgs.map((m, r) => {
-        const y = HEAD_H + r * ROW_H + ROW_H / 2 + 4;
-        const x1 = x(m.from);
-        const x2 = x(m.to);
-        const self = m.from === m.to;
-        const mid = self ? x1 + 34 : (x1 + x2) / 2;
-        const sel = selected === m.id;
-        const dt = (new Date(m.ts).getTime() - t0) / 1000;
-        return (
-          <g
-            key={m.id + "-" + r}
-            onClick={() => onSelect(m.id)}
-            className={cn("cursor-pointer", arrowTone(m))}
-          >
-            <title>
-              {`${m.src} → ${m.dst} (${m.transport}, ${m.source}${m.node ? " " + m.node : ""})\n${fmtTime(m.ts)}`}
-            </title>
-            <rect
-              x={0}
-              y={y - ROW_H / 2 - 4}
-              width={width}
-              height={ROW_H}
-              className={
-                sel
-                  ? "fill-accent-soft"
-                  : "fill-transparent hover:fill-surface-2"
-              }
-            />
-            <text x={6} y={y + 3} className="mono fill-fg-subtle">
-              +{dt.toFixed(3)}s
-            </text>
-            {self ? (
-              <path
-                d={`M${x1},${y - 6} h28 v12 h-28`}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.4}
-                markerEnd="url(#arrow)"
-              />
-            ) : (
-              <line
-                x1={x1}
-                x2={x2}
-                y1={y}
-                y2={y}
-                stroke="currentColor"
-                strokeWidth={sel ? 2.2 : 1.4}
-                strokeDasharray={m.related ? "5 3" : undefined}
-                markerEnd="url(#arrow)"
-              />
-            )}
-            <text
-              x={mid}
-              y={y - 5}
-              textAnchor="middle"
-              fill="currentColor"
-              className={cn(m.is_request && "font-semibold")}
+          <defs>
+            <marker
+              id="arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
             >
-              {m.label.length > 34 ? m.label.slice(0, 33) + "…" : m.label}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+              <path d="M0,0 L10,5 L0,10 z" fill="context-stroke" />
+            </marker>
+          </defs>
+          {parts.map((p, i) => (
+            <g key={p.key}>
+              <title>{p.addrs.join("\n")}</title>
+              <rect
+                x={x(i) - colW / 2 + 8}
+                y={6}
+                width={colW - 16}
+                height={26}
+                rx={5}
+                className="fill-surface-2 stroke-line"
+              />
+              <text
+                x={x(i)}
+                y={23}
+                textAnchor="middle"
+                className="fill-fg font-semibold"
+              >
+                {p.label.length > maxLabel
+                  ? p.label.slice(0, maxLabel - 1) + "…"
+                  : p.label}
+              </text>
+              <line
+                x1={x(i)}
+                x2={x(i)}
+                y1={HEAD_H - 10}
+                y2={height}
+                className="stroke-line"
+                strokeDasharray="3 3"
+              />
+            </g>
+          ))}
+          {msgs.map((m, r) => {
+            const y = HEAD_H + r * ROW_H + ROW_H / 2 + 4;
+            const x1 = x(m.from);
+            const x2 = x(m.to);
+            const self = m.from === m.to;
+            const mid = self ? x1 + 34 : (x1 + x2) / 2;
+            const sel = selected === m.id;
+            const dt = (new Date(m.ts).getTime() - t0) / 1000;
+            return (
+              <g
+                key={m.id + "-" + r}
+                onClick={() => onSelect(m.id)}
+                className={cn("cursor-pointer", arrowTone(m))}
+              >
+                <title>
+                  {`${m.src} → ${m.dst} (${m.transport}, ${m.source}${m.node ? " " + m.node : ""})\n${fmtTime(m.ts)}`}
+                </title>
+                <rect
+                  x={0}
+                  y={y - ROW_H / 2 - 4}
+                  width={width}
+                  height={ROW_H}
+                  className={
+                    sel
+                      ? "fill-accent-soft"
+                      : "fill-transparent hover:fill-surface-2"
+                  }
+                />
+                <text x={6} y={y + 3} className="mono fill-fg-subtle">
+                  +{dt.toFixed(3)}s
+                </text>
+                {self ? (
+                  <path
+                    d={`M${x1},${y - 6} h28 v12 h-28`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.4}
+                    markerEnd="url(#arrow)"
+                  />
+                ) : (
+                  <line
+                    x1={x1}
+                    x2={x2}
+                    y1={y}
+                    y2={y}
+                    stroke="currentColor"
+                    strokeWidth={sel ? 2.2 : 1.4}
+                    strokeDasharray={m.related ? "5 3" : undefined}
+                    markerEnd="url(#arrow)"
+                  />
+                )}
+                <text
+                  x={mid}
+                  y={y - 5}
+                  textAnchor="middle"
+                  fill="currentColor"
+                  className={cn(m.is_request && "font-semibold")}
+                >
+                  {m.label.length > 34 ? m.label.slice(0, 33) + "…" : m.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      )}
+    </div>
   );
 }
 
