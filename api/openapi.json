@@ -801,6 +801,199 @@
         ],
         "type": "object"
       },
+      "ChangedFile": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "modified",
+              "removed",
+              "unchanged"
+            ],
+            "type": "string"
+          },
+          "added": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "component": {
+            "type": "string"
+          },
+          "content_kept": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "removed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reverted": {
+            "type": "boolean"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sha_after": {
+            "type": "string"
+          },
+          "sha_before": {
+            "type": "string"
+          },
+          "size_after": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size_before": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "ts",
+          "path",
+          "action",
+          "language",
+          "added",
+          "removed",
+          "content_kept"
+        ],
+        "type": "object"
+      },
+      "ChangedFileContent": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ChangedFileContent.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "created",
+              "modified",
+              "removed",
+              "unchanged"
+            ],
+            "type": "string"
+          },
+          "added": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "content_kept": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "removed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reverted": {
+            "type": "boolean"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sha_after": {
+            "type": "string"
+          },
+          "sha_before": {
+            "type": "string"
+          },
+          "size_after": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size_before": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "id",
+          "seq",
+          "ts",
+          "path",
+          "action",
+          "language",
+          "added",
+          "removed",
+          "content_kept"
+        ],
+        "type": "object"
+      },
       "ComponentInfo": {
         "additionalProperties": false,
         "properties": {
@@ -1667,6 +1860,159 @@
         },
         "type": "object"
       },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Unit action (restart, reload, ...) or file action (created, modified, removed, unchanged)",
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exit_code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "step",
+              "info",
+              "command",
+              "service",
+              "database",
+              "file",
+              "read",
+              "secret",
+              "warning",
+              "error"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "output_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "phase": {
+            "description": "undo while the step is being rolled back",
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "seq": {
+            "description": "Step index; -1 for job-level events",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sha_after": {
+            "type": "string"
+          },
+          "sha_before": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "ts",
+          "kind",
+          "level",
+          "message"
+        ],
+        "type": "object"
+      },
+      "EventPage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EventPage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "last": {
+            "description": "ID of the last event returned (or the after value when none)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "events",
+          "more",
+          "last"
+        ],
+        "type": "object"
+      },
       "FileCatalog": {
         "additionalProperties": false,
         "properties": {
@@ -2466,6 +2812,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "created_by_name": {
+            "type": "string"
+          },
+          "details_pruned": {
+            "type": "boolean"
+          },
           "error": {
             "type": "string"
           },
@@ -2491,6 +2843,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "stats": {
+            "$ref": "#/components/schemas/Stats"
+          },
           "status": {
             "type": "string"
           },
@@ -2500,7 +2855,13 @@
             },
             "type": "array"
           },
+          "summary": {
+            "type": "string"
+          },
           "title": {
+            "type": "string"
+          },
+          "trigger": {
             "type": "string"
           }
         },
@@ -6465,6 +6826,80 @@
           "apn",
           "ip_version",
           "ip_address"
+        ],
+        "type": "object"
+      },
+      "Stats": {
+        "additionalProperties": false,
+        "properties": {
+          "commands": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "commands_failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "databases": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dropped": {
+            "description": "Events counted but not stored (over the log's size limits)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_modified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_removed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_restored": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_unchanged": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "service_actions": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Successful unit actions by action (restart, reload, start, ...)",
+            "type": "object"
+          },
+          "warnings": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "events",
+          "commands",
+          "files_created",
+          "files_modified",
+          "files_removed",
+          "files_unchanged",
+          "databases",
+          "warnings",
+          "errors"
         ],
         "type": "object"
       },
@@ -10731,6 +11166,208 @@
           }
         },
         "summary": "A job with its steps",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/events": {
+      "get": {
+        "operationId": "getJobEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Return events with IDs above this one",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Return events with IDs above this one",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A job's detailed event log (oldest first; page with after)",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/files": {
+      "get": {
+        "operationId": "getJobFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChangedFile"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The configuration files a job wrote, removed or left unchanged (without content)",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/files/{file}": {
+      "get": {
+        "operationId": "getJobFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangedFileContent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A file a job changed, with its content before and after (secrets as placeholders)",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/jobs/{id}/log": {
+      "get": {
+        "operationId": "downloadJobLog",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a job's full log as text (with diffs of the files it changed for users who may read configuration)",
         "tags": [
           "jobs"
         ]

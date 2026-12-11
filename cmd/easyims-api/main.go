@@ -110,8 +110,11 @@ func run(cfgPath string) error {
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
 	store := secretstore.New(database, box)
-	engine := configengine.New(database, agent, store, runner, auditLog, hub, log, configengine.DefaultComponents())
-	provisioner := ims.NewProvisioner(database, agent, store, runner, auditLog, engine, log)
+	// Workflows that run as jobs use the traced agent: every privileged
+	// operation they make is recorded in the job's detailed log.
+	traced := jobs.Trace(agent)
+	engine := configengine.New(database, traced, store, runner, auditLog, hub, log, configengine.DefaultComponents())
+	provisioner := ims.NewProvisioner(database, traced, store, runner, auditLog, engine, log)
 	subs := subscribers.New(store, log)
 	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
 		out := network.Services{}
