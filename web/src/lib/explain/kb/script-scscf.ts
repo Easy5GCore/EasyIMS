@@ -69,7 +69,7 @@ export const scscfScriptEntries: Entry[] = [
     match:
       /^Orig(?=$|\s*\d+\(\d+\) )(?:\s*\d+\(\d+\) (?<nextlevel>[A-Z]+): (?:\{[^}]*\} )?(?<next>.*))?$/,
     title: "Originating case detected (debug marker)",
-    text: "The main route decided this request is in the originating session case: its popped Route was sip:orig@... (the Service-Route the P-CSCF puts on a UE's request) or it came back from an Application Server for originating handling. route[orig] runs next. The xlog has no level (so it shows as ERROR) and no newline, so the next log line of the same process, usually 'Enter orig route', is glued onto it; both the level and the joined text are cosmetic.",
+    text: "The main route decided this request is in the originating session case: its popped Route was sip:orig@... (the Service-Route the P-CSCF puts on a UE's request) or it came back from an Application Server for originating handling. route[orig] runs next. Logged at DEBUG. (Older EasyIMS versions logged it at ERROR with no newline, so the next line of the same process was glued onto it; the match still handles that.)",
     severity: "muted",
     source: `${CFG} request_route (xlog("Orig"))`,
     where: "S-CSCF request_route (kamailio_scscf.cfg)",
