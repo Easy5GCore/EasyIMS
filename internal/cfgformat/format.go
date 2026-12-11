@@ -22,11 +22,14 @@ const (
 // Setting is one configurable value found in a file.
 type Setting struct {
 	// Key identifies the setting within the file, e.g. "define:WITH_IPSEC",
-	// "modparam:tm:fr_timer", "core:children", "yaml:hss.MCC", "ini:rtpengine.interface".
+	// "modparam:tm:fr_timer", "core:children", "yaml:hss.MCC", "ini:rtpengine.interface",
+	// "redis:maxmemory", "env:ARGS". A setting found more than once gets
+	// "#1", "#2"... on its later occurrences.
 	Key string `json:"key"`
-	// Kind groups settings: define, substdef, subst, core, modparam, loadmodule, yaml, ini.
+	// Kind groups settings: define, substdef, subst, core, modparam, loadmodule, yaml, ini, redis, env.
 	Kind string `json:"kind"`
-	// Section is a display group (module name, YAML parent, INI section).
+	// Section is a display group (module name, YAML parent, INI section,
+	// redis.conf section banner).
 	Section string `json:"section,omitempty"`
 	// Name is the setting's own name.
 	Name    string `json:"name"`
@@ -51,6 +54,9 @@ type Setting struct {
 	// Managed marks values projected from the IMS setup wizard (set by the
 	// config engine from the catalog overlay).
 	Managed bool `json:"managed,omitempty"`
+	// NoToggle explains why the setting can't be switched off (commented
+	// out) or back on from the settings view; empty when it can.
+	NoToggle string `json:"no_toggle,omitempty"`
 }
 
 // Change sets a setting's value or enabled state.
@@ -65,6 +71,10 @@ type Change struct {
 	Section string `json:"section,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Type    string `json:"type,omitempty"`
+	// Secret marks Value as a new secret value typed in the settings view.
+	// The config engine stores it in the secret store and hands the format
+	// only its «secret:NAME» placeholder.
+	Secret bool `json:"secret,omitempty"`
 }
 
 // Format parses and edits one file format.
@@ -80,7 +90,16 @@ var ErrUnknownSetting = errors.New("setting not found in file")
 // ForPath picks a format from the file path, or nil for plain text
 // (Advanced mode only).
 func ForPath(p string) Format {
+	slash := filepath.ToSlash(p)
 	base := filepath.Base(p)
+	switch {
+	case strings.HasPrefix(slash, "/etc/bind/") || strings.HasPrefix(base, "named.conf"):
+		return nil // BIND's own syntax: Advanced mode only
+	case strings.HasPrefix(slash, "/etc/default/"):
+		return Env{}
+	case base == "redis.conf" || strings.HasPrefix(slash, "/etc/redis/") && strings.HasSuffix(base, ".conf"):
+		return Redis{}
+	}
 	switch ext := strings.ToLower(filepath.Ext(base)); ext {
 	case ".cfg":
 		return KamailioCfg{}
@@ -115,6 +134,9 @@ func LanguageFor(p string) string {
 	}
 	if base == "hosts" {
 		return "hosts"
+	}
+	if strings.HasPrefix(filepath.ToSlash(p), "/etc/default/") {
+		return "ini" // KEY=value lines with # comments
 	}
 	return "plaintext"
 }

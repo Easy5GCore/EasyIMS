@@ -193,7 +193,7 @@ export function ComponentPage() {
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === selected ? prev : undefined),
   })
   // The settings catalog of the file's project: static per EasyIMS build.
-  const project = file.data?.catalog?.project as 'kamailio' | 'pyhss' | 'rtpengine' | undefined
+  const project = file.data?.catalog?.project as 'kamailio' | 'pyhss' | 'rtpengine' | 'redis' | 'mariadb' | undefined
   const docs = useQuery({
     queryKey: ['catalog-docs', project, component],
     queryFn: () => unwrap(api.GET('/config/catalog/{project}', { params: { path: { project: project! }, query: { component } } })),
@@ -241,7 +241,11 @@ export function ComponentPage() {
       ),
     onSuccess: (fc, c) => {
       qc.setQueryData(['file', component, selected, allModules], fc)
-      if (c.create) toast.success(`Added ${c.key.slice(c.key.indexOf(':') + 1)} to the draft`)
+      const name = c.name || c.key.slice(c.key.indexOf(':') + 1).replace(/#\d+$/, '')
+      if (c.secret) {
+        toast.success(`Secret ${name} stored`, { description: 'The draft holds only a placeholder; the value is written when you apply.' })
+        qc.invalidateQueries({ queryKey: ['secrets'] })
+      } else if (c.create) toast.success(`Added ${name} to the draft`)
       qc.invalidateQueries({ queryKey: ['component', component] })
       qc.invalidateQueries({ queryKey: ['components'] })
     },
@@ -316,7 +320,7 @@ export function ComponentPage() {
             <Badge>{c.group}</Badge>
             {c.busy && <Badge tone="info">applying…</Badge>}
           </div>
-          <p className="mono mt-0.5 text-[12px] text-fg-subtle">{c.root || c.files?.join(', ')}</p>
+          <p className="mono mt-0.5 text-[12px] text-fg-subtle">{c.root || c.files?.map((f) => f.path).join(', ')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {units.map((u) => (
@@ -402,7 +406,9 @@ export function ComponentPage() {
               ) : file.data ? (
                 mode === 'settings' && file.data.format ? (
                   <SettingsView
+                    key={selected}
                     settings={file.data.settings ?? []}
+                    format={file.data.format}
                     catalog={file.data.catalog}
                     docs={docsMap}
                     docsTitle={docs.data ? `${docs.data.title}` : undefined}
@@ -411,6 +417,7 @@ export function ComponentPage() {
                     allModules={allModules}
                     onAllModulesChange={setAllModules}
                     canEdit={canWrite && !c.busy && !changeSetting.isPending}
+                    canSecrets={canAdvanced}
                     onChange={(ch) => changeSetting.mutate(ch)}
                     onJumpToLine={jumpTo}
                     onOpenFile={setSelected}

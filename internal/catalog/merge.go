@@ -115,16 +115,33 @@ func (c *Catalog) Merge(in MergeInput) (*FileCatalog, []cfgformat.Setting) {
 		if where == in.Path || !home || e.Pattern || e.Internal && !set {
 			return
 		}
-		it := UnsetItem{Key: e.Key, Managed: c.Managed(in.Component, e.Key), Addable: addable && !set && !e.Secret, Reason: reason}
+		it := UnsetItem{Key: e.Key, Managed: c.Managed(in.Component, e.Key), Addable: addable && !set, Reason: reason}
 		if set {
 			it.SetIn = where
 			it.Addable, it.Reason = false, ""
-		} else if e.Secret && addable {
-			it.Reason = "Secrets are added in Advanced mode"
 		}
 		fc.Unset = append(fc.Unset, it)
 	}
 
+	if projName == MariaDB {
+		// Server options are listed in the files with settings in a server
+		// section ([mysqld], [mariadb], [server]...; not [galera] or
+		// [embedded], which have files of their own), client options in
+		// those with settings in a client section.
+		has := map[string]bool{}
+		for _, s := range own {
+			sec := strings.ToLower(s.Section)
+			if s.Kind == "ini" && !strings.HasPrefix(sec, "galera") && !strings.HasPrefix(sec, "embedded") {
+				has[MariaDBGroup(sec)] = true
+			}
+		}
+		for _, e := range p.For(in.Component) {
+			home := has[e.Section]
+			fc.Home = fc.Home || home
+			item(e, home, home, "")
+		}
+		return fc, out
+	}
 	if projName != Kamailio {
 		fc.Home = true
 		for _, e := range p.For(in.Component) {

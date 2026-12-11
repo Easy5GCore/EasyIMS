@@ -56,6 +56,28 @@ func (e *Engine) attachCatalog(ctx context.Context, c Component, d *Draft, path 
 	return nil
 }
 
+// formatFor returns the settings format of a component's file: YAML files a
+// catalog documents only take documented keys from commented-out lines
+// (so a comment such as "# Note: ..." is never a setting).
+func formatFor(component, path string) cfgformat.Format {
+	f := cfgformat.ForPath(path)
+	y, isYAML := f.(cfgformat.YAML)
+	if !isYAML {
+		return f
+	}
+	project := catalog.ProjectFor(component, path)
+	if project == "" {
+		return f
+	}
+	cat, err := catalog.Default()
+	if err != nil || cat.Project(project) == nil {
+		return f
+	}
+	p := cat.Project(project)
+	y.Known = func(keyPath string) bool { return p.Resolve(component, "yaml:"+keyPath) != "" }
+	return y
+}
+
 // effective returns a file's draft content, or its masked live content.
 func (e *Engine) effective(ctx context.Context, c Component, d *Draft, path string) (string, error) {
 	if d != nil {
@@ -86,8 +108,8 @@ func completeCreate(component, path string, ch cfgformat.Change) (cfgformat.Chan
 		}
 		return ch, nil
 	}
-	if en.Secret {
-		return ch, fmt.Errorf("%s is a secret: add it in Advanced mode", en.Name)
+	if en.Secret && !ch.Secret {
+		return ch, fmt.Errorf("%s is a secret: type it in its password field", en.Name)
 	}
 	if en.Pattern {
 		return ch, errors.New("custom global parameters are added in Advanced mode")
@@ -95,7 +117,18 @@ func completeCreate(component, path string, ch cfgformat.Change) (cfgformat.Chan
 	if en.Internal {
 		return ch, fmt.Errorf("%s is an internal script constant: change it in Advanced mode", en.Name)
 	}
-	ch.Key = en.Key
+	// A catalog setting the client names by key only takes the catalog's
+	// key ("core:mpath" -> "core:loadpath"); one more line of a repeatable
+	// setting keeps its "#n" suffix. A setting the client spells out (kind,
+	// section and name, e.g. a MariaDB option in another section) keeps its
+	// own key.
+	if ch.Kind == "" || ch.Name == "" {
+		suffix := ""
+		if i := strings.LastIndex(ch.Key, "#"); i > 0 {
+			suffix = ch.Key[i:]
+		}
+		ch.Key = en.Key + suffix
+	}
 	if ch.Kind == "" {
 		ch.Kind = en.Kind
 	}

@@ -1,0 +1,70 @@
+mariadbd  Ver 11.8.6-MariaDB-5ubuntu0.1 from Ubuntu for debian-linux-gnu on x86_64 (-- Please help get to 10k stars at https://github.com/MariaDB/Server)
+Copyright (c) 2000, 2018, Oracle, MariaDB Corporation Ab and others.
+
+Starts the MariaDB database server.
+
+Usage: mariadbd [OPTIONS]
+
+Default options are read from the following files in the given order:
+/etc/my.cnf /etc/mysql/my.cnf ~/.my.cnf 
+The following groups are read: mysqld server mysqld-11.8 mariadb mariadb-11.8 mariadbd mariadbd-11.8 client-server galera
+The following options may be given as the first argument:
+--print-defaults          Print the program argument list and exit.
+--no-defaults             Don't read default options from any option file.
+The following specify which files/extra groups are read (specified before remaining options):
+--defaults-file=#         Only read default options from the given file #.
+--defaults-extra-file=#   Read this file after the global files are read.
+--defaults-group-suffix=# Additionally read default groups with # appended as a suffix.
+
+  --allow-suspicious-udfs 
+                      Allows use of user-defined functions (UDFs) consisting of
+  --binlog-format=name 
+                      The binary logging format the master will use: ROW for
+                      row-based binary logging (safer), STATEMENT for
+                      statement-based binary logging (smaller binary logs),
+                      MIXED for statement-based binary logging when it's safe
+                      with fall back to row-based otherwise
+  --innodb-buffer-pool-size=# 
+                      The size of the memory buffer InnoDB uses to cache data
+                      and indexes of its tables
+  --log-basename=name Basename for all log files and the .pid file. This sets
+                      all log file names at once (in 'datadir') and is normally
+                      the only option you need for specifying log files. Sets
+                      names for --log-bin, --log-bin-index, --relay-log,
+                      --relay-log-index, --general-log-file,
+                      --log-slow-query-file, --log-error-file, and --pid-file.
+                      If log-basename includes a path, the path will apply for
+                      all above variables except pid-file that will use it
+                      without the path
+  --max-connections=# The number of simultaneous clients allowed
+  --skip-name-resolve Don't resolve hostnames. All hostnames are IP's or
+                      'localhost'
+  --ssl               Enable SSL for connection (automatically enabled if an
+                      ssl option is used)
+                      (Defaults to on; use --skip-ssl to disable.)
+  --ssl-key=name      X509 key in PEM format (implies --ssl)
+  --thread-pool-size=# 
+                      Number of thread groups in the pool. This parameter is
+                      roughly equivalent to maximum number of concurrently
+                      executing threads (threads in a waiting state do not
+                      count as executing)
+  --wsrep-on          To enable wsrep replication
+  --wsrep-provider[=name] 
+Variables (--variable-name=value)
+and boolean options {FALSE|TRUE}                             Value (after reading options)
+------------------------------------------------------------ -------------
+binlog-format                                                MIXED
+innodb-buffer-pool-size                                      134217728
+log-basename                                                 testhost
+max-connections                                              151
+pid-file                                                     /var/lib/mariadb/testhost.pid
+skip-name-resolve                                            FALSE
+ssl                                                          TRUE
+ssl-key                                                      (No default value)
+thread-pool-size                                             4
+wsrep-on                                                     FALSE
+wsrep-trx-fragment-size                                      0
+wsrep-trx-fragment-unit                                      bytes
+
+To see what variables a running server is using, type
+'SELECT * FROM INFORMATION_SCHEMA.GLOBAL_VARIABLES' instead of 'mariadbd --verbose --help'.

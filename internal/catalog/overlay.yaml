@@ -21,6 +21,14 @@ corrections:
     "core:log_stderror":
       type: bool
       default: "no"
+    # Named after passwords but not secrets: column and AVP names, a mode.
+    "modparam:auth_db:password_column": {secret: null}
+    "modparam:auth_db:password_column_2": {secret: null}
+    "modparam:uid_auth_db:password_column": {secret: null}
+    "modparam:uid_auth_db:password_column_2": {secret: null}
+    "modparam:uid_auth_db:plain_password_column": {secret: null}
+    "modparam:uac:auth_password_avp": {secret: null}
+    "modparam:tls:key_password_mode": {secret: null}
   rtpengine:
     "ini:rtpengine.ng-client-timeout":
       unit: ms

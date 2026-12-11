@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BookOpen,
@@ -27,7 +27,6 @@ import {
   Button,
   Empty,
   Input,
-  Segmented,
   Select,
   Switch,
   Tip,
@@ -46,7 +45,12 @@ type Group = {
   id: string;
   title: string;
   rank: number;
+  /** First line of the file in the group (file order for non-Kamailio files). */
+  order: number;
+  kind: string;
   module?: string;
+  /** INI section, YAML parent path or redis.conf section of the group. */
+  section?: string;
   set: Row[];
   unset: Row[];
 };
@@ -70,6 +74,9 @@ const groupRanks: Record<string, number> = {
   "Custom global parameters": 18,
 };
 
+/** Formats whose files take settings the catalog doesn't know. */
+const freeFormats = new Set(["yaml", "ini", "redis", "env"]);
+
 const kindOf = (key: string) => key.slice(0, key.indexOf(":"));
 const nameOf = (key: string) => key.slice(key.lastIndexOf(":") + 1);
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -79,21 +86,39 @@ function groupFor(
   name: string,
   section: string | undefined,
   doc: CatalogEntry | undefined,
-): Omit<Group, "set" | "unset"> {
+  multiSection: boolean,
+): Omit<Group, "set" | "unset" | "order"> {
   if (kind === "modparam" || kind === "loadmodule") {
     const m = kind === "loadmodule" ? baseName(name) : (section ?? "");
-    return { id: `module:${m}`, title: m, rank: 30, module: m };
+    return { id: `module:${m}`, title: m, rank: 30, module: m, kind };
+  }
+  if (kind === "ini") {
+    const sec = section ?? "";
+    const topic = doc?.group;
+    const head = sec ? `[${sec}]` : "Global";
+    const title = topic ? (multiSection ? `${head} ${topic}` : topic) : head;
+    return { id: `ini:${sec}|${topic ?? ""}`, title, rank: 40, kind, section: sec };
+  }
+  if (kind === "yaml") {
+    const path = doc?.section ?? section ?? "";
+    const title = doc?.group || path || "Top level";
+    return { id: `yaml:${title}`, title, rank: 40, kind, section: path };
+  }
+  if (kind === "redis") {
+    const title = doc?.group || section || "Other";
+    return { id: `redis:${title}`, title, rank: 40, kind, section: title };
+  }
+  if (kind === "env") {
+    return { id: "env", title: "Variables", rank: 40, kind };
   }
   let title = doc?.group;
   if (!title) {
     if (kind === "define") title = "Defines";
     else if (kind.startsWith("subst")) title = "Substitutions";
     else if (kind === "core") title = "Core parameters";
-    else if (kind === "yaml") title = section || "Top level";
-    else if (kind === "ini") title = section ? `[${section}]` : "Global";
     else title = kind;
   }
-  return { id: `${kind === "yaml" || kind === "ini" ? "s" : "k"}:${title}`, title, rank: groupRanks[title] ?? 40 };
+  return { id: `k:${title}`, title, rank: groupRanks[title] ?? 40, kind };
 }
 
 function summary(desc?: string) {
@@ -116,6 +141,77 @@ function matches(q: string, ...parts: (string | undefined)[]) {
 }
 
 const intRe = /^-?(0x[0-9a-f]+|\d+)$/i;
+// MariaDB and Redis take sizes with a unit: 128M, 1gb.
+const sizeRe = /^-?\d+[kmgtp]?b?$/i;
+
+function intOK(v: string, format?: string) {
+  const t = v.trim();
+  return intRe.test(t) || ((format === "ini" || format === "redis") && sizeRe.test(t));
+}
+
+/** mariadbGroup maps a MariaDB option-file section to "mysqld", "client" or "". */
+function mariadbGroup(section: string) {
+  const s = section.toLowerCase();
+  if (["client", "mysql", "mariadb-client", "client-mariadb", "client-server"].includes(s)) return "client";
+  const base = s.replace(/-\d[\d.]*$/, "");
+  if (["mysqld", "server", "mariadb", "mariadbd"].includes(base)) return "mysqld";
+  return "";
+}
+
+// Names whose values are secrets (as the server masks them).
+const secretNameRe = /(password|passwd|secret|api_?key|token|requirepass|provisioning_key|masterauth|[-_]pass$)/i;
+
+/* ---------- Lazy rows ---------- */
+
+// Rows mount when they come near the visible part of the list: a file can
+// have more than a thousand settings.
+const LazyCtx = React.createContext<IntersectionObserver | null>(null);
+const lazyShow = new WeakMap<Element, () => void>();
+
+function useLazyObserver(root: HTMLElement | null) {
+  const [obs, setObs] = useState<IntersectionObserver | null>(null);
+  useEffect(() => {
+    if (!root || typeof IntersectionObserver === "undefined") return;
+    const o = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          const show = lazyShow.get(e.target);
+          o.unobserve(e.target);
+          lazyShow.delete(e.target);
+          show?.();
+        }
+      },
+      { root, rootMargin: "600px 0px" },
+    );
+    setObs(o);
+    return () => o.disconnect();
+  }, [root]);
+  return obs;
+}
+
+function Lazy({ eager, children }: { eager: boolean; children: React.ReactNode }) {
+  const obs = useContext(LazyCtx);
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(eager);
+  useEffect(() => {
+    if (shown) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setShown(true);
+      return;
+    }
+    const el = ref.current;
+    if (!obs || !el) return;
+    lazyShow.set(el, () => setShown(true));
+    obs.observe(el);
+    return () => {
+      obs.unobserve(el);
+      lazyShow.delete(el);
+    };
+  }, [obs, shown]);
+  if (shown) return <>{children}</>;
+  return <div ref={ref} className="h-[46px]" aria-hidden />;
+}
 
 /* ---------- Help panel ---------- */
 
@@ -196,6 +292,7 @@ function HelpPanel({
         <dd className="mono text-fg">
           {doc.type}
           {doc.multi ? " (repeatable)" : ""}
+          {doc.secret ? " (secret)" : ""}
         </dd>
         <dt className="text-fg-subtle">Default</dt>
         <dd className="mono break-words text-fg">{def || "none"}</dd>
@@ -263,33 +360,59 @@ function boolPair(v: string): [string, string] {
   return pairs[v.toLowerCase()] ?? ["true", "false"];
 }
 
+/**
+ * OnOff picks one of two values. With value "" nothing is picked and the
+ * default (placeholder) is drawn greyed with a dashed outline.
+ */
 function OnOff({
   value,
   pair,
   disabled,
+  placeholder,
   onChange,
 }: {
   value: string;
   pair: [string, string];
   disabled: boolean;
+  placeholder?: string;
   onChange: (v: string) => void;
 }) {
-  const on = value.toLowerCase() === pair[0];
+  const sel = value === "" ? "" : value.toLowerCase() === pair[0] ? pair[0] : pair[1];
   const label = (v: string) => (v === "1" ? "on" : v === "0" ? "off" : v);
   return (
-    <Segmented
-      value={on ? pair[0] : pair[1]}
-      onChange={onChange}
-      options={[
-        { value: pair[0], label: label(pair[0]), disabled },
-        { value: pair[1], label: label(pair[1]), disabled },
-      ]}
-    />
+    <div className="inline-flex rounded-md border border-line bg-surface-2 p-0.5" role="radiogroup">
+      {pair.map((p) => {
+        const isDefault = !sel && placeholder?.toLowerCase() === p;
+        return (
+          <button
+            key={p}
+            type="button"
+            role="radio"
+            aria-checked={sel === p}
+            disabled={disabled}
+            title={isDefault ? "Default; not set in the file" : undefined}
+            onClick={() => onChange(p)}
+            className={cn(
+              "inline-flex h-6.5 items-center rounded border border-transparent px-2.5 text-xs font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+              sel === p
+                ? "bg-surface text-fg shadow-xs"
+                : isDefault
+                  ? "border-dashed border-line-strong text-fg-subtle"
+                  : "text-fg-muted hover:text-fg",
+            )}
+          >
+            {label(p)}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
+type EditorKind = "flag" | "enum" | "bool" | "bool01" | "int" | "text";
+
 /** editorKind picks the control for a value. */
-function editorKind(type: string, value: string, doc?: CatalogEntry) {
+function editorKind(type: string, value: string, doc?: CatalogEntry): EditorKind {
   if (type === "flag") return "flag";
   if (doc?.type === "enum" && doc.values?.length) return "enum";
   if (type === "bool") return "bool";
@@ -298,64 +421,114 @@ function editorKind(type: string, value: string, doc?: CatalogEntry) {
   return "text";
 }
 
+/** unsetKind picks the control for a setting the file doesn't have. */
+function unsetKind(doc?: CatalogEntry): EditorKind {
+  if (!doc) return "text";
+  if (doc.type === "flag") return "flag";
+  if (doc.type === "enum" && doc.values?.length) return "enum";
+  if (doc.type === "bool") return doc.kind === "modparam" ? "bool01" : "bool";
+  if (doc.type === "int") return "int";
+  return "text";
+}
+
+function unsetPair(doc: CatalogEntry, kind: EditorKind): [string, string] {
+  if (kind === "bool01") return ["1", "0"];
+  return boolPair(doc.default || (doc.kind === "core" || doc.kind === "redis" ? "yes" : "true"));
+}
+
+function placeholderFor(doc?: CatalogEntry) {
+  const def = defaultLabel(doc);
+  if (def) return def;
+  if (doc?.example) return `e.g. ${doc.example.split("\n")[0]}`;
+  return "not set";
+}
+
+/**
+ * ValueEditor edits a value. With unset, the field starts empty and shows
+ * the default greyed; committing a value creates the setting.
+ */
 function ValueEditor({
-  s,
+  value,
+  type,
   doc,
+  format,
+  unset,
   disabled,
+  onDraft,
   onCommit,
 }: {
-  s: Setting;
+  value: string;
+  type: string;
   doc?: CatalogEntry;
+  format?: string;
+  unset?: boolean;
   disabled: boolean;
+  onDraft?: (v: string) => void;
   onCommit: (v: string) => void;
 }) {
-  const [v, setV] = useState(s.value);
-  useEffect(() => setV(s.value), [s.value]);
-  const kind = editorKind(s.type, s.value, doc);
+  const [v, setV] = useState(value);
+  // The value last sent: Enter, then the blur that follows (the field is
+  // disabled while the change is saved), must not send it twice.
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    setV(value);
+    sent.current = null;
+  }, [value]);
+  const set = (nv: string) => {
+    setV(nv);
+    onDraft?.(nv);
+  };
+  const kind = unset ? unsetKind(doc) : editorKind(type, value, doc);
 
-  if (s.secret) {
-    return (
-      <Tip content="Stored encrypted. Change it under Secrets; it's inserted only when the file is written.">
-        <span className="inline-flex h-7.5 items-center gap-1.5 rounded-md border border-warn/30 bg-warn-soft px-2 text-[12px] text-warn">
-          <Lock className="size-3" /> secret
-        </span>
-      </Tip>
-    );
-  }
   if (kind === "flag") {
     return (
       <span className="text-[12px] text-fg-subtle">
-        {s.kind === "loadmodule" ? <span className="mono">{s.value}</span> : "defined"}
+        {unset ? (
+          "not defined"
+        ) : value ? (
+          <span className="mono">{value}</span>
+        ) : format === "ini" ? (
+          "option without a value"
+        ) : (
+          "defined"
+        )}
       </span>
     );
   }
   if (kind === "bool" || kind === "bool01") {
+    const pair = unset && doc ? unsetPair(doc, kind) : kind === "bool01" ? (["1", "0"] as [string, string]) : boolPair(v);
     return (
       <OnOff
         value={v}
-        pair={kind === "bool01" ? ["1", "0"] : boolPair(v)}
+        pair={pair}
         disabled={disabled}
+        placeholder={unset ? (doc?.default ?? "") : undefined}
         onChange={(nv) => {
-          setV(nv);
-          if (nv !== s.value) onCommit(nv);
+          set(nv);
+          if (unset || nv !== value) onCommit(nv);
         }}
       />
     );
   }
   if (kind === "enum") {
     const values = doc!.values!;
-    const known = values.some((x) => x === s.value);
+    const known = values.some((x) => x === value);
+    const def = defaultLabel(doc);
     return (
       <Select
         value={v}
         disabled={disabled}
         onChange={(e) => {
-          setV(e.target.value);
-          onCommit(e.target.value);
+          set(e.target.value);
+          if (e.target.value !== "" || !unset) onCommit(e.target.value);
         }}
-        className="h-7.5 w-48"
+        className={cn("h-7.5 w-48", unset && v === "" && "text-fg-subtle")}
       >
-        {!known && <option value={s.value}>{s.value || "(empty)"}</option>}
+        {unset ? (
+          <option value="">{def ? `${def} (default)` : "not set"}</option>
+        ) : (
+          !known && <option value={value}>{value || "(empty)"}</option>
+        )}
         {values.map((x) => (
           <option key={x} value={x}>
             {x}
@@ -364,27 +537,32 @@ function ValueEditor({
       </Select>
     );
   }
-  const bad = kind === "int" && v !== s.value && !intRe.test(v.trim());
+  const bad = kind === "int" && v !== value && v.trim() !== "" && !intOK(v, format);
   const commit = () => {
-    if (v !== s.value && !bad) onCommit(kind === "int" ? v.trim() : v);
+    if (v === value || bad || v === sent.current) return;
+    if (unset && v.trim() === "") return;
+    sent.current = v;
+    onCommit(kind === "int" ? v.trim() : v);
   };
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <Input
         value={v}
         disabled={disabled}
-        inputMode={kind === "int" ? "numeric" : undefined}
-        onChange={(e) => setV(e.target.value)}
+        placeholder={unset ? placeholderFor(doc) : undefined}
+        inputMode={kind === "int" && format !== "ini" && format !== "redis" ? "numeric" : undefined}
+        onChange={(e) => set(e.target.value)}
+        onFocus={() => (sent.current = null)}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
-          if (e.key === "Escape") setV(s.value);
+          if (e.key === "Escape") set(value);
         }}
         aria-invalid={bad || undefined}
         className={cn(
-          "mono h-7.5 text-[12.5px]",
+          "mono h-7.5 text-[12.5px] placeholder:text-fg-subtle/70",
           kind === "int" ? "w-36" : "w-full",
-          s.type === "raw" && "text-info",
+          type === "raw" && "text-info",
           bad && "border-err focus-visible:ring-err/30",
         )}
         spellCheck={false}
@@ -396,76 +574,99 @@ function ValueEditor({
   );
 }
 
-/** AddEditor collects the value of a setting the file doesn't have yet. */
-function AddEditor({
-  doc,
-  onAdd,
-  onCancel,
+/**
+ * SecretEditor sets a secret: the value goes to the secret store and the
+ * file gets a placeholder. A set secret shows a Change button.
+ */
+function SecretEditor({
+  isSet,
+  disabled,
+  canSecrets,
+  onSave,
 }: {
-  doc: CatalogEntry;
-  onAdd: (value: string) => void;
-  onCancel: () => void;
+  isSet: boolean;
+  disabled: boolean;
+  canSecrets: boolean;
+  onSave: (v: string) => void;
 }) {
-  const coreBool = doc.kind === "core" || doc.kind === "yaml" || doc.kind === "ini";
-  const pair: [string, string] =
-    doc.type === "bool"
-      ? coreBool
-        ? boolPair(doc.default || (doc.kind === "core" ? "yes" : "true"))
-        : ["1", "0"]
-      : ["1", "0"];
-  const initial =
-    doc.type === "bool"
-      ? pair.includes(doc.default ?? "") ? doc.default! : pair[0]
-      : doc.type === "enum" && doc.values?.length
-        ? (doc.default && doc.values.includes(doc.default) ? doc.default : doc.values[0])
-        : (doc.default ?? "");
-  const [v, setV] = useState(initial);
-  const bad = doc.type === "int" && !intRe.test(v.trim());
-  const submit = () => !bad && onAdd(doc.type === "int" ? v.trim() : v);
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState("");
+  const chip = (
+    <Tip content="Stored encrypted. Only a placeholder is in the file until it is written; Secrets lists it.">
+      <span className="inline-flex h-7.5 items-center gap-1.5 rounded-md border border-warn/30 bg-warn-soft px-2 text-[12px] text-warn">
+        <Lock className="size-3" /> secret
+      </span>
+    </Tip>
+  );
+  if (!canSecrets || disabled) {
+    if (isSet) return chip;
+    return (
+      <Tip content={canSecrets ? "Not editable here" : "Setting secrets needs the config.advanced permission."}>
+        <span className="inline-flex h-7.5 items-center gap-1.5 text-[12px] text-fg-subtle">
+          <Lock className="size-3" /> not set
+        </span>
+      </Tip>
+    );
+  }
+  if (isSet && !editing) {
+    return (
+      <div className="flex items-center gap-1.5">
+        {chip}
+        <Button size="sm" variant="ghost" className="h-6.5 px-2 text-[11.5px]" onClick={() => setEditing(true)}>
+          Change
+        </Button>
+      </div>
+    );
+  }
+  const save = () => {
+    if (!v) return;
+    onSave(v);
+    setV("");
+    setEditing(false);
+  };
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      {doc.type === "bool" ? (
-        <OnOff value={v} pair={pair} disabled={false} onChange={setV} />
-      ) : doc.type === "enum" && doc.values?.length ? (
-        <Select value={v} onChange={(e) => setV(e.target.value)} className="h-7.5 w-48">
-          {doc.values.map((x) => (
-            <option key={x} value={x}>
-              {x}
-            </option>
-          ))}
-        </Select>
-      ) : (
-        <>
-          <Input
-            autoFocus
-            value={v}
-            onChange={(e) => setV(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
-              if (e.key === "Escape") onCancel();
-            }}
-            placeholder={doc.example ? `e.g. ${doc.example.split("\n")[0]}` : undefined}
-            aria-invalid={bad || undefined}
-            inputMode={doc.type === "int" ? "numeric" : undefined}
-            className={cn(
-              "mono h-7.5 text-[12.5px]",
-              doc.type === "int" ? "w-36" : "w-full",
-              bad && v !== "" && "border-err",
-            )}
-            spellCheck={false}
-          />
-          {doc.type === "int" && doc.unit && (
-            <span className="shrink-0 text-[12px] text-fg-subtle">{doc.unit}</span>
-          )}
-        </>
+    <form
+      className="flex min-w-0 items-center gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <Input
+        type="password"
+        autoComplete="new-password"
+        autoFocus={editing}
+        value={v}
+        placeholder={isSet ? "New value" : "not set"}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setV("");
+            setEditing(false);
+          }
+        }}
+        className="mono h-7.5 w-64 text-[12.5px] placeholder:text-fg-subtle/70"
+      />
+      {(v || editing) && (
+        <Button size="sm" variant="primary" type="submit" className="h-6.5 px-2 text-[11.5px]" disabled={!v}>
+          Save
+        </Button>
       )}
-      <Button size="sm" variant="primary" onClick={submit} disabled={bad}>
-        Add
-      </Button>
-      <Button size="sm" variant="ghost" onClick={onCancel}>
-        Cancel
-      </Button>
-    </div>
+      {editing && (
+        <Button
+          size="sm"
+          variant="ghost"
+          type="button"
+          className="h-6.5 px-2 text-[11.5px]"
+          onClick={() => {
+            setV("");
+            setEditing(false);
+          }}
+        >
+          Cancel
+        </Button>
+      )}
+    </form>
   );
 }
 
@@ -503,6 +704,34 @@ function ConditionChips({ condition }: { condition?: string[] | null }) {
 const rowGrid =
   "grid grid-cols-[34px_minmax(180px,320px)_1fr_auto] items-center gap-3 px-4 py-1.5";
 
+/** RowToggle is the enable switch of a row, with the reason when it's locked. */
+function RowToggle({
+  checked,
+  disabled,
+  reason,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  reason?: string;
+  label: string;
+  onChange: (v: boolean) => void;
+}) {
+  const sw = <Switch checked={checked} disabled={disabled} label={label} onCheckedChange={onChange} />;
+  return (
+    <div className="flex justify-center">
+      {reason ? (
+        <Tip content={reason}>
+          <span className="inline-flex">{sw}</span>
+        </Tip>
+      ) : (
+        sw
+      )}
+    </div>
+  );
+}
+
 function RowActions({
   doc,
   open,
@@ -516,7 +745,7 @@ function RowActions({
 }) {
   return (
     <div className="flex items-center gap-0.5">
-      {children}
+      {children ?? <span className="w-[44px]" />}
       <button
         onClick={onToggle}
         className={cn(
@@ -545,9 +774,76 @@ function RowActions({
   );
 }
 
+/** RowShell lays out every row the same way, set or not. */
+function RowShell({
+  className,
+  dim,
+  toggle,
+  name,
+  sub,
+  value,
+  marker,
+  actions,
+  open,
+  help,
+}: {
+  className?: string;
+  dim?: boolean;
+  toggle: React.ReactNode;
+  name: React.ReactNode;
+  sub?: React.ReactNode;
+  value: React.ReactNode;
+  marker?: React.ReactNode;
+  actions: React.ReactNode;
+  open: boolean;
+  help: React.ReactNode;
+}) {
+  return (
+    <div className={cn(className, open && "bg-surface-2/60")}>
+      <div className={cn(rowGrid, "min-h-[46px] hover:bg-surface-2/60")}>
+        {toggle}
+        <div className={cn("min-w-0", dim && "opacity-60")}>
+          <div className="flex items-center gap-1.5">{name}</div>
+          <div className="mt-0.5 flex min-h-4 min-w-0 items-center gap-1">{sub}</div>
+        </div>
+        <div className="flex min-w-0 items-center gap-2">
+          <div className={cn("min-w-0 flex-1", dim && "opacity-60")}>{value}</div>
+          {marker}
+        </div>
+        {actions}
+      </div>
+      {open && <div className="border-t border-line/60 px-4 py-3 pl-[62px]">{help}</div>}
+    </div>
+  );
+}
+
+function NameButton({
+  label,
+  doc,
+  muted,
+  onClick,
+}: {
+  label: string;
+  doc?: CatalogEntry;
+  muted?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn("mono truncate text-left text-[12.5px] hover:text-accent", muted ? "text-fg-muted" : "text-fg")}
+      title={doc?.description ? summary(doc.description) : label}
+    >
+      {label}
+    </button>
+  );
+}
+
 function SetRow({
   row,
+  format,
   canEdit,
+  canSecrets,
   open,
   onToggle,
   onChange,
@@ -557,7 +853,9 @@ function SetRow({
   moduleKnown,
 }: {
   row: Extract<Row, { type: "set" }>;
+  format?: string;
   canEdit: boolean;
+  canSecrets: boolean;
   open: boolean;
   onToggle: () => void;
   onChange: (c: SettingChange) => void;
@@ -571,94 +869,110 @@ function SetRow({
   const def = defaultLabel(doc);
   const isDefault = !!doc?.default && s.value === doc.default;
   const name = s.kind === "loadmodule" ? `loadmodule ${baseName(s.name)}` : s.name;
+  // Kamailio settings are edited while enabled; the other formats also
+  // edit a switched-off (commented-out) value in place.
+  const editable = canEdit && (s.enabled || format !== "kamailio");
+  // A secret without a stored value: empty, or a commented-out example
+  // ("# requirepass foobared") that must not be switched on as it is.
+  const example = !!doc?.secret && !s.secret && (s.value === "" || !s.enabled);
+  const secret = !!s.secret || s.value.includes("«secret:") || example;
+  const lock = s.no_toggle || (example && !s.enabled ? "Type the secret to set it" : undefined);
   return (
-    <div className={cn(s.changed && "bg-warn-soft/40", open && "bg-surface-2/60")}>
-      <div className={cn(rowGrid, "hover:bg-surface-2/60", !s.enabled && "opacity-60")}>
-        <div className="flex justify-center">
-          {s.kind === "yaml" ? null : (
-            <Switch
-              checked={s.enabled}
-              disabled={!canEdit}
-              label={s.enabled ? `Disable ${s.name}` : `Enable ${s.name}`}
-              onCheckedChange={(en) => onChange({ key: s.key, value: s.value, enabled: en })}
-            />
+    <RowShell
+      className={cn(s.changed && "bg-warn-soft/40")}
+      dim={!s.enabled}
+      open={open}
+      toggle={
+        <RowToggle
+          checked={s.enabled}
+          disabled={!canEdit || !!lock}
+          reason={lock}
+          label={s.enabled ? `Disable ${s.name}` : `Enable ${s.name}`}
+          onChange={(en) => onChange({ key: s.key, value: s.value, enabled: en })}
+        />
+      }
+      name={
+        <>
+          <NameButton label={name} doc={doc} onClick={onToggle} />
+          {!s.enabled && <span className="text-[11px] text-fg-subtle">off</span>}
+          {s.new && <Badge tone="accent" className="px-1.5 py-0 text-[10.5px]">new</Badge>}
+          {s.managed && <ManagedBadge />}
+          {s.changed && (
+            <Tip content="Applying this draft restarts the service.">
+              <Badge tone="warn" className="px-1.5 py-0 text-[10.5px]">restart</Badge>
+            </Tip>
           )}
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={onToggle}
-              className="mono truncate text-left text-[12.5px] text-fg hover:text-accent"
-              title={doc?.description ? summary(doc.description) : s.name}
-            >
-              {name}
-            </button>
-            {s.new && <Badge tone="accent" className="px-1.5 py-0 text-[10.5px]">new</Badge>}
-            {s.managed && <ManagedBadge />}
-            {s.changed && (
-              <Tip content="Applying this draft restarts the service.">
-                <Badge tone="warn" className="px-1.5 py-0 text-[10.5px]">restart</Badge>
-              </Tip>
-            )}
-            {unknown && (
-              <Tip content={`Not a parameter of the ${s.section} module in ${projectTitle}. Kamailio refuses to start with it enabled.`}>
-                <AlertTriangle className="size-3.5 shrink-0 text-warn" />
-              </Tip>
-            )}
-          </div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1">
-            <ConditionChips condition={s.condition} />
-            {s.comment ? (
-              <span className="truncate text-[11.5px] text-fg-subtle" title={s.comment}>
-                {s.comment.replace(/^(\/\/|#)\s*/, "")}
-              </span>
-            ) : (
-              doc?.description && (
-                <span className="truncate text-[11.5px] text-fg-subtle">{summary(doc.description)}</span>
-              )
-            )}
-          </div>
-        </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <ValueEditor
-              s={s}
-              doc={doc}
-              disabled={!canEdit || !s.enabled}
-              onCommit={(v) => onChange({ key: s.key, value: v, enabled: s.enabled })}
-            />
-          </div>
-          {def && s.type !== "flag" && !s.secret && (
-            <span
-              className={cn("max-w-48 shrink-0 truncate text-[11px]", isDefault ? "text-ok" : "text-fg-subtle")}
-              title={`Default: ${def}`}
-            >
-              {isDefault ? "default" : `default ${def}`}
+          {unknown && (
+            <Tip content={`Not a parameter of the ${s.section} module in ${projectTitle}. Kamailio refuses to start with it enabled.`}>
+              <AlertTriangle className="size-3.5 shrink-0 text-warn" />
+            </Tip>
+          )}
+        </>
+      }
+      sub={
+        <>
+          <ConditionChips condition={s.condition} />
+          {s.comment ? (
+            <span className="truncate text-[11.5px] text-fg-subtle" title={s.comment}>
+              {s.comment.replace(/^(\/\/|#)\s*/, "")}
             </span>
+          ) : (
+            doc?.description && (
+              <span className="truncate text-[11.5px] text-fg-subtle">{summary(doc.description)}</span>
+            )
           )}
-        </div>
+        </>
+      }
+      value={
+        secret ? (
+          <SecretEditor
+            isSet={secret && !example}
+            disabled={!editable}
+            canSecrets={canSecrets}
+            onSave={(v) => onChange({ key: s.key, value: v, enabled: s.enabled || example, secret: true })}
+          />
+        ) : (
+          <ValueEditor
+            value={s.value}
+            type={s.type}
+            doc={doc}
+            format={format}
+            disabled={!editable}
+            onCommit={(v) => onChange({ key: s.key, value: v, enabled: s.enabled })}
+          />
+        )
+      }
+      marker={
+        def && s.type !== "flag" && !secret ? (
+          <span
+            className={cn("max-w-48 shrink-0 truncate text-[11px]", isDefault ? "text-ok" : "text-fg-subtle")}
+            title={`Default: ${def}`}
+          >
+            {isDefault ? "default" : `default ${def}`}
+          </span>
+        ) : undefined
+      }
+      actions={
         <RowActions doc={doc} open={open} onToggle={onToggle}>
           <button
             onClick={() => onJumpToLine(s.line)}
-            className="mono rounded px-1.5 py-0.5 text-[11px] text-fg-subtle hover:bg-surface-3 hover:text-accent"
+            className="mono w-[44px] rounded px-1 py-0.5 text-right text-[11px] text-fg-subtle hover:bg-surface-3 hover:text-accent"
             title="Show in Advanced mode"
           >
             L{s.line}
           </button>
         </RowActions>
-      </div>
-      {open && (
-        <div className="border-t border-line/60 px-4 py-3 pl-[62px]">
-          <HelpPanel doc={doc} projectTitle={projectTitle} setting={s} />
-        </div>
-      )}
-    </div>
+      }
+      help={<HelpPanel doc={doc} projectTitle={projectTitle} setting={s} />}
+    />
   );
 }
 
 function UnsetRow({
   row,
+  format,
   canEdit,
+  canSecrets,
   open,
   onToggle,
   onChange,
@@ -666,7 +980,9 @@ function UnsetRow({
   projectTitle,
 }: {
   row: Extract<Row, { type: "unset" }>;
+  format?: string;
   canEdit: boolean;
+  canSecrets: boolean;
   open: boolean;
   onToggle: () => void;
   onChange: (c: SettingChange) => void;
@@ -674,90 +990,265 @@ function UnsetRow({
   projectTitle?: string;
 }) {
   const { item, doc } = row;
-  const [adding, setAdding] = useState(false);
+  const [typed, setTyped] = useState("");
   const name = doc?.name ?? nameOf(item.key);
-  const def = defaultLabel(doc);
-  const add = (value: string) => {
-    onChange({ key: item.key, value, enabled: true, create: true });
-    setAdding(false);
-  };
+  const kind = unsetKind(doc);
+  const addable = item.addable && canEdit && !!doc;
+  const create = (value: string, secret?: boolean) =>
+    onChange({ key: item.key, value, enabled: true, create: true, ...(secret ? { secret: true } : {}) });
+
+  // The switch adds the setting with the typed value, else its default.
+  let toggleValue: string | undefined;
+  let toggleReason: string | undefined;
+  if (item.set_in) {
+    toggleReason = `Set in ${baseName(item.set_in)}`;
+  } else if (!item.addable) {
+    toggleReason = item.reason || "Can't be added here; use Advanced mode";
+  } else if (doc?.secret) {
+    toggleReason = "Type the secret to set it";
+  } else if (kind === "flag") {
+    toggleValue = "";
+  } else if (typed.trim() !== "") {
+    toggleValue = typed;
+  } else if (kind === "bool" || kind === "bool01") {
+    const pair = unsetPair(doc!, kind);
+    toggleValue = pair.includes((doc?.default ?? "").toLowerCase()) ? doc!.default!.toLowerCase() : pair[0];
+  } else if (doc?.default) {
+    toggleValue = doc.default;
+  } else if (kind === "enum") {
+    toggleValue = doc?.values?.[0];
+  } else {
+    toggleReason = "Type a value to set it";
+  }
+
   return (
-    <div className={cn(open && "bg-surface-2/60")}>
-      <div className={cn(rowGrid, "hover:bg-surface-2/60")}>
-        <div className="flex justify-center">
-          <span className="size-1.5 rounded-full border border-fg-subtle/60" aria-hidden />
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={onToggle}
-              className="mono truncate text-left text-[12.5px] text-fg-muted hover:text-accent"
-              title={doc?.description ? summary(doc.description) : name}
-            >
-              {name}
+    <RowShell
+      open={open}
+      toggle={
+        <RowToggle
+          checked={false}
+          disabled={!addable || toggleValue === undefined}
+          reason={toggleReason}
+          label={kind === "flag" ? `Define ${name}` : `Set ${name}`}
+          onChange={(on) => on && toggleValue !== undefined && create(toggleValue)}
+        />
+      }
+      name={
+        <>
+          <NameButton label={name} doc={doc} muted onClick={onToggle} />
+          {item.managed && <ManagedBadge />}
+        </>
+      }
+      sub={
+        doc?.description && (
+          <span className="truncate text-[11.5px] text-fg-subtle">{summary(doc.description)}</span>
+        )
+      }
+      value={
+        item.set_in ? (
+          <span className="text-[12px] text-fg-subtle">
+            set in{" "}
+            <button onClick={() => onOpenFile?.(item.set_in!)} className="mono text-accent hover:underline">
+              {baseName(item.set_in)}
             </button>
-            {item.managed && <ManagedBadge />}
-          </div>
-          {doc?.description && (
-            <div className="mt-0.5 truncate text-[11.5px] text-fg-subtle">{summary(doc.description)}</div>
-          )}
-        </div>
-        <div className="min-w-0">
-          {adding && doc ? (
-            doc.type === "flag" ? null : (
-              <AddEditor doc={doc} onAdd={add} onCancel={() => setAdding(false)} />
-            )
-          ) : item.set_in ? (
-            <span className="text-[12px] text-fg-subtle">
-              set in{" "}
-              <button
-                onClick={() => onOpenFile?.(item.set_in!)}
-                className="mono text-accent hover:underline"
-              >
-                {baseName(item.set_in)}
-              </button>
-            </span>
-          ) : (
-            <span className="text-[12px] text-fg-subtle">
-              not set
-              {doc?.type === "flag" ? (
-                <> · not defined</>
-              ) : def ? (
-                <>
-                  {" · default "}
-                  <span className="mono text-fg-muted">{def}</span>
-                </>
-              ) : null}
-            </span>
-          )}
-        </div>
-        <RowActions doc={doc} open={open} onToggle={onToggle}>
-          {item.addable && canEdit && doc && !adding ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-6 px-1.5 text-[11.5px]"
-              onClick={() => (doc.type === "flag" ? add("") : setAdding(true))}
-              title={doc.type === "flag" ? `Define ${name}` : `Add ${name} to this file`}
-            >
-              <Plus className="size-3" /> {doc.type === "flag" ? "Define" : "Set"}
-            </Button>
-          ) : (
-            !item.addable &&
-            item.reason && (
-              <Tip content={item.reason}>
-                <span className="px-1 text-[11px] text-fg-subtle">read only</span>
-              </Tip>
-            )
-          )}
-        </RowActions>
+          </span>
+        ) : doc?.secret ? (
+          <SecretEditor isSet={false} disabled={!addable} canSecrets={canSecrets} onSave={(v) => create(v, true)} />
+        ) : (
+          <ValueEditor
+            value=""
+            type={doc?.type ?? "string"}
+            doc={doc}
+            format={format}
+            unset
+            disabled={!addable}
+            onDraft={setTyped}
+            onCommit={(v) => create(v)}
+          />
+        )
+      }
+      marker={
+        !item.set_in && (
+          <span className="shrink-0 text-[11px] text-fg-subtle" title="Not in this file: the default applies">
+            not set
+          </span>
+        )
+      }
+      actions={<RowActions doc={doc} open={open} onToggle={onToggle} />}
+      help={<HelpPanel doc={doc} projectTitle={projectTitle} />}
+    />
+  );
+}
+
+/* ---------- Adding settings a catalog doesn't list ---------- */
+
+const nameRules: Record<string, { re: RegExp; hint: string }> = {
+  ini: { re: /^[A-Za-z0-9_.-]+$/, hint: "letters, digits, . _ -" },
+  yaml: { re: /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$/, hint: "a key, or a dotted path such as hss.MCC" },
+  redis: { re: /^[a-z][a-z0-9-]*$/, hint: "a lower-case directive name" },
+  env: { re: /^[A-Za-z_][A-Za-z0-9_]*$/, hint: "letters, digits and _" },
+};
+
+function yamlType(v: string) {
+  if (/^-?\d+$/.test(v)) return "int";
+  if (/^(true|false)$/i.test(v)) return "bool";
+  return "string";
+}
+
+/**
+ * AddSetting adds a setting by name: at the end of a group (INI section,
+ * YAML mapping, redis.conf section), a new INI section, or a new top-level
+ * YAML key.
+ */
+function AddSetting({
+  format,
+  project,
+  section,
+  prefix,
+  newSection,
+  label,
+  keys,
+  canSecrets,
+  onChange,
+}: {
+  format: string;
+  project?: string;
+  section?: string;
+  prefix?: string;
+  newSection?: boolean;
+  label: string;
+  keys: Set<string>;
+  canSecrets: boolean;
+  onChange: (c: SettingChange) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [sec, setSec] = useState("");
+  const [name, setName] = useState(prefix ?? "");
+  const [value, setValue] = useState("");
+  const [err, setErr] = useState("");
+  const reset = () => {
+    setOpen(false);
+    setSec("");
+    setName(prefix ?? "");
+    setValue("");
+    setErr("");
+  };
+  const n = name.trim();
+  const secret = secretNameRe.test(n);
+
+  const submit = () => {
+    const rule = nameRules[format];
+    if (newSection && !/^[^[\]\s][^[\]]*$/.test(sec.trim())) return setErr("Type a section name");
+    if (!rule.re.test(n)) return setErr(`Name: ${rule.hint}`);
+    if (secret && !canSecrets) return setErr("Setting secrets needs the config.advanced permission");
+    if (secret && !value) return setErr("Type the secret");
+    let ch: SettingChange;
+    if (format === "ini") {
+      const s = newSection ? sec.trim() : (section ?? "");
+      const key = `ini:${s}.${n}`;
+      if (keys.has(key)) return setErr(`${n} is already in ${s ? `[${s}]` : "this file"}`);
+      ch = { key, value, enabled: true, create: true, kind: "ini", section: s, name: n };
+      if (value === "" && project === "mariadb") ch.type = "flag";
+    } else if (format === "yaml") {
+      const key = `yaml:${n}`;
+      if (keys.has(key)) return setErr(`${n} is already in this file`);
+      const dot = n.lastIndexOf(".");
+      ch = {
+        key,
+        value,
+        enabled: true,
+        create: true,
+        kind: "yaml",
+        section: dot > 0 ? n.slice(0, dot) : "",
+        name: n.slice(dot + 1),
+        type: secret ? "string" : yamlType(value),
+      };
+    } else if (format === "redis") {
+      // Repeatable directives: one more line.
+      let i = 0;
+      while (keys.has(i ? `redis:${n}#${i}` : `redis:${n}`)) i++;
+      ch = { key: i ? `redis:${n}#${i}` : `redis:${n}`, value, enabled: true, create: true, kind: "redis", section: section ?? "", name: n };
+    } else {
+      const key = `env:${n}`;
+      if (keys.has(key)) return setErr(`${n} is already in this file`);
+      ch = { key, value, enabled: true, create: true, kind: "env", name: n };
+    }
+    if (secret) ch.secret = true;
+    onChange(ch);
+    reset();
+  };
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="ml-[62px] flex items-center gap-1 py-1.5 text-[11.5px] text-fg-subtle hover:text-accent"
+      >
+        <Plus className="size-3" /> {label}
+      </button>
+    );
+  }
+  return (
+    <form
+      className={cn(rowGrid, "bg-surface-2/40")}
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <div />
+      <div className="flex min-w-0 items-center gap-1.5">
+        {newSection && (
+          <Input
+            autoFocus
+            value={sec}
+            onChange={(e) => {
+              setSec(e.target.value);
+              setErr("");
+            }}
+            placeholder="section"
+            className="mono h-7.5 w-32 text-[12.5px]"
+            spellCheck={false}
+          />
+        )}
+        <Input
+          autoFocus={!newSection}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setErr("");
+          }}
+          onKeyDown={(e) => e.key === "Escape" && reset()}
+          placeholder={format === "yaml" ? "key or parent.key" : "name"}
+          className="mono h-7.5 text-[12.5px]"
+          spellCheck={false}
+        />
       </div>
-      {open && (
-        <div className="border-t border-line/60 px-4 py-3 pl-[62px]">
-          <HelpPanel doc={doc} projectTitle={projectTitle} />
-        </div>
-      )}
-    </div>
+      <div className="flex min-w-0 items-center gap-2">
+        <Input
+          type={secret ? "password" : "text"}
+          autoComplete={secret ? "new-password" : "off"}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setErr("");
+          }}
+          onKeyDown={(e) => e.key === "Escape" && reset()}
+          placeholder={secret ? "secret value" : "value"}
+          className="mono h-7.5 w-full text-[12.5px]"
+          spellCheck={false}
+        />
+        {err && <span className="shrink-0 text-[11.5px] text-err">{err}</span>}
+      </div>
+      <div className="flex items-center gap-1">
+        <Button size="sm" variant="primary" type="submit" className="h-6.5 px-2 text-[11.5px]">
+          Add
+        </Button>
+        <Button size="sm" variant="ghost" type="button" className="h-6.5 px-2 text-[11.5px]" onClick={reset}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -811,6 +1302,7 @@ function ModuleHeaderInfo({
 
 export function SettingsView({
   settings,
+  format,
   catalog,
   docs,
   docsTitle,
@@ -819,12 +1311,15 @@ export function SettingsView({
   allModules,
   onAllModulesChange,
   canEdit,
+  canSecrets,
   onChange,
   onJumpToLine,
   onOpenFile,
   parseError,
 }: {
   settings: Setting[];
+  /** The file's settings format: kamailio, yaml, ini, redis or env. */
+  format?: string;
   catalog?: FileCatalog;
   docs?: CatalogDocsMap;
   docsTitle?: string;
@@ -833,6 +1328,8 @@ export function SettingsView({
   allModules: boolean;
   onAllModulesChange: (v: boolean) => void;
   canEdit: boolean;
+  /** May set secrets (config.advanced). */
+  canSecrets: boolean;
   onChange: (c: SettingChange) => void;
   onJumpToLine: (line: number) => void;
   onOpenFile?: (path: string) => void;
@@ -841,41 +1338,57 @@ export function SettingsView({
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [showUnset, setShowUnset] = useState<Record<string, boolean>>({});
   const [openHelp, setOpenHelp] = useState<Record<string, boolean>>({});
   const [aboutOpen, setAboutOpen] = useState<Record<string, boolean>>({});
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const observer = useLazyObserver(scrollEl);
 
   const docOf = (key?: string) => (key && docs ? docs.get(key) : undefined);
   const modules = useMemo(() => new Map((catalog?.modules ?? []).map((m) => [m.name, m])), [catalog]);
-  const isKamailio = catalog?.project === "kamailio";
+  const isKamailio = catalog?.project === "kamailio" || format === "kamailio";
   const ql = q.trim().toLowerCase();
+  const keys = useMemo(() => new Set(settings.map((s) => s.key)), [settings]);
 
   const all = useMemo(() => {
+    // MariaDB reads its options from several sections: options the file
+    // doesn't set are listed under the section the file uses for that
+    // program ([mariadbd] rather than [mysqld]), where they are added.
+    const fileSections = [...new Set(settings.filter((s) => s.kind === "ini").map((s) => s.section ?? ""))];
+    const unsetSection = (sec: string) =>
+      catalog?.project !== "mariadb" || fileSections.includes(sec)
+        ? sec
+        : (fileSections.find((f) => mariadbGroup(f) === sec) ?? sec);
+    // INI files with several sections name the section in group titles.
+    const sections = new Set(fileSections);
+    for (const item of catalog?.unset ?? []) {
+      const doc = docs?.get(item.key);
+      if (doc?.kind === "ini") sections.add(unsetSection(doc.section ?? ""));
+    }
+    const multi = sections.size > 1;
     const groups = new Map<string, Group>();
-    const put = (g: Omit<Group, "set" | "unset">, row: Row) => {
+    const put = (g: Omit<Group, "set" | "unset" | "order">, row: Row, line: number) => {
       let e = groups.get(g.id);
       if (!e) {
-        e = { ...g, set: [], unset: [] };
+        e = { ...g, order: Infinity, set: [], unset: [] };
         groups.set(g.id, e);
       }
+      e.order = Math.min(e.order, line);
       (row.type === "set" ? e.set : e.unset).push(row);
     };
     for (const s of settings) {
       const doc = docs?.get(s.doc ?? "");
-      put(groupFor(s.kind, s.name, s.section, doc), { type: "set", id: s.key, s, doc });
+      put(groupFor(s.kind, s.name, s.section, doc, multi), { type: "set", id: s.key, s, doc }, s.line);
     }
     for (const item of catalog?.unset ?? []) {
       const doc = docs?.get(item.key);
       const kind = doc?.kind ?? kindOf(item.key);
-      put(groupFor(kind, doc?.name ?? nameOf(item.key), doc?.section, doc), {
-        type: "unset",
-        id: item.key,
-        item,
-        doc,
-      });
+      const section = kind === "ini" ? unsetSection(doc?.section ?? "") : doc?.section;
+      put(
+        groupFor(kind, doc?.name ?? nameOf(item.key), section, kind === "ini" && doc ? { ...doc, section } : doc, multi),
+        { type: "unset", id: item.key, item, doc },
+        Infinity,
+      );
     }
-    // Loaded modules without any parameter rows here still get a header in
-    // the file that loads them (via their loadmodule row), so nothing to add.
     for (const g of groups.values()) {
       g.set.sort((a, b) => {
         const sa = (a as Extract<Row, { type: "set" }>).s;
@@ -886,7 +1399,14 @@ export function SettingsView({
       });
       g.unset.sort((a, b) => a.id.localeCompare(b.id));
     }
-    return [...groups.values()].sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+    // Kamailio groups by rank and name; the other files in file order,
+    // then the groups with nothing set.
+    return [...groups.values()].sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.rank === 40 && a.order !== b.order ? (a.order === Infinity ? 1 : b.order === Infinity ? -1 : a.order - b.order) : 0) ||
+        a.title.localeCompare(b.title),
+    );
   }, [settings, catalog, docs]);
 
   const counts = useMemo(() => {
@@ -934,6 +1454,12 @@ export function SettingsView({
   const toggle = (set: React.Dispatch<React.SetStateAction<Record<string, boolean>>>, id: string, def = false) =>
     set((c) => ({ ...c, [id]: !(c[id] ?? def) }));
   const total = counts.set + counts.unset;
+  const searching = !!ql || filter !== "all";
+  const canAdd = canEdit && !!format && freeFormats.has(format) && !searching;
+  const addLabel = (g: Group) =>
+    format === "yaml" ? `Add a key under ${g.section || "the top level"}` : format === "ini" ? `Add a setting to [${g.section}]` : "Add a setting";
+  // The first rows mount at once; the rest as they scroll into view.
+  let eager = 40;
 
   return (
     <div className="flex h-full flex-col">
@@ -943,7 +1469,7 @@ export function SettingsView({
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={`Search ${total} settings and their docs…`}
+            placeholder={`Search ${total} setting${total === 1 ? "" : "s"} and their docs…`}
             className="h-7.5 w-80 pl-8"
           />
         </div>
@@ -984,25 +1510,28 @@ export function SettingsView({
           <span>Changes go to the draft; nothing is live until you apply.</span>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {groups.length === 0 ? (
-          <Empty title={total ? "No settings match" : "No settings found in this file"}>
-            {!total && "Edit it in Advanced mode."}
-          </Empty>
-        ) : (
-          groups.map((g) => {
-            const searching = !!ql || filter !== "all";
-            // Groups with nothing set start collapsed, unless searching.
-            const isCollapsed = searching ? !!collapsed[g.id] : (collapsed[g.id] ?? g.set.length === 0);
-            const unsetOpen = searching || (showUnset[g.id] ?? false);
+      <LazyCtx.Provider value={observer}>
+        <div ref={setScrollEl} className="min-h-0 flex-1 overflow-y-auto">
+          {groups.length === 0 && (
+            <Empty title={total ? "No settings match" : "No settings found in this file"}>
+              {!total && (canAdd ? "Add one below, or edit the file in Advanced mode." : "Edit it in Advanced mode.")}
+            </Empty>
+          )}
+          {groups.map((g) => {
+            const on = g.set.filter((r) => r.type === "set" && r.s.enabled).length;
+            const off = g.set.length - on;
+            const changed = g.set.some((r) => r.type === "set" && r.s.changed);
+            // Groups with nothing switched on start collapsed, unless searching.
+            const startCollapsed = !searching && on === 0 && !changed;
+            const isCollapsed = searching ? !!collapsed[g.id] : (collapsed[g.id] ?? startCollapsed);
             const modDoc = g.module ? docOf(`loadmodule:${g.module}`) : undefined;
             const modState = g.module ? modules.get(g.module) : undefined;
-            const changed = g.set.some((r) => r.type === "set" && r.s.changed);
+            const rows = isCollapsed ? [] : [...g.set, ...g.unset];
             return (
               <section key={g.id} className="border-b border-line/70">
                 <div className="sticky top-0 z-10 flex w-full items-center gap-2 bg-surface/95 px-4 py-2 backdrop-blur">
                   <button
-                    onClick={() => toggle(setCollapsed, g.id, !searching && g.set.length === 0)}
+                    onClick={() => toggle(setCollapsed, g.id, startCollapsed)}
                     className="flex min-w-0 items-center gap-2 text-left"
                     aria-expanded={!isCollapsed}
                   >
@@ -1012,8 +1541,9 @@ export function SettingsView({
                     {g.module && <FileText className="size-3.5 text-fg-subtle" />}
                     <span className={cn("text-[12.5px] font-semibold text-fg", g.module && "mono")}>{g.title}</span>
                     <span className="text-[12px] text-fg-subtle">
-                      {g.set.length}
-                      {g.unset.length > 0 && ` · ${g.unset.length} not set`}
+                      {[on > 0 && `${on} on`, off > 0 && `${off} off`, g.unset.length > 0 && `${g.unset.length} not set`]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </button>
                   {changed && <Badge tone="warn">changed</Badge>}
@@ -1062,13 +1592,14 @@ export function SettingsView({
                 )}
                 {!isCollapsed && (
                   <div className="pb-1">
-                    {g.set.map(
-                      (r) =>
-                        r.type === "set" && (
+                    {rows.map((r) => (
+                      <Lazy key={r.id} eager={eager-- > 0}>
+                        {r.type === "set" ? (
                           <SetRow
-                            key={r.id}
                             row={r}
+                            format={format}
                             canEdit={canEdit}
+                            canSecrets={canSecrets}
                             open={!!openHelp[r.id]}
                             onToggle={() => toggle(setOpenHelp, r.id)}
                             onChange={onChange}
@@ -1077,52 +1608,55 @@ export function SettingsView({
                             docsReady={!!docs}
                             moduleKnown={!!docs?.get(`loadmodule:${r.s.section}`)}
                           />
-                        ),
+                        ) : (
+                          <UnsetRow
+                            row={r}
+                            format={format}
+                            canEdit={canEdit}
+                            canSecrets={canSecrets}
+                            open={!!openHelp[r.id]}
+                            onToggle={() => toggle(setOpenHelp, r.id)}
+                            onChange={onChange}
+                            onOpenFile={onOpenFile}
+                            projectTitle={docsTitle}
+                          />
+                        )}
+                      </Lazy>
+                    ))}
+                    {canAdd && g.kind === format && (
+                      <AddSetting
+                        format={format!}
+                        project={catalog?.project}
+                        section={g.section}
+                        prefix={format === "yaml" && g.section ? `${g.section}.` : undefined}
+                        label={addLabel(g)}
+                        keys={keys}
+                        canSecrets={canSecrets}
+                        onChange={onChange}
+                      />
                     )}
-                    {g.unset.length > 0 &&
-                      (unsetOpen ? (
-                        <>
-                          {!searching && (
-                            <button
-                              onClick={() => toggle(setShowUnset, g.id)}
-                              className="ml-[62px] px-0 py-1 text-[11.5px] text-fg-subtle hover:text-accent"
-                            >
-                              Hide {g.unset.length} not set
-                            </button>
-                          )}
-                          {g.unset.map(
-                            (r) =>
-                              r.type === "unset" && (
-                                <UnsetRow
-                                  key={r.id}
-                                  row={r}
-                                  canEdit={canEdit}
-                                  open={!!openHelp[r.id]}
-                                  onToggle={() => toggle(setOpenHelp, r.id)}
-                                  onChange={onChange}
-                                  onOpenFile={onOpenFile}
-                                  projectTitle={docsTitle}
-                                />
-                              ),
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          onClick={() => toggle(setShowUnset, g.id)}
-                          className="ml-[62px] flex items-center gap-1 py-1 text-[11.5px] text-fg-subtle hover:text-accent"
-                        >
-                          <Plus className="size-3" />
-                          {g.unset.length} more {g.unset.length === 1 ? "setting" : "settings"} not set
-                          {g.set.length === 0 ? "" : " (using defaults)"}
-                        </button>
-                      ))}
                   </div>
                 )}
               </section>
             );
-          })
-        )}
-      </div>
+          })}
+          {canAdd && (format === "ini" || format === "yaml" || groups.length === 0) && (
+            <div className="py-1">
+              <AddSetting
+                format={format!}
+                project={catalog?.project}
+                newSection={format === "ini"}
+                label={
+                  format === "ini" ? "Add a section" : format === "yaml" ? "Add a top-level key" : "Add a setting"
+                }
+                keys={keys}
+                canSecrets={canSecrets}
+                onChange={onChange}
+              />
+            </div>
+          )}
+        </div>
+      </LazyCtx.Provider>
     </div>
   );
 }

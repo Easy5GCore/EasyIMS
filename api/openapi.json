@@ -738,6 +738,9 @@
           "name": {
             "type": "string"
           },
+          "secret": {
+            "type": "boolean"
+          },
           "section": {
             "type": "string"
           },
@@ -6707,6 +6710,9 @@
           "new": {
             "type": "boolean"
           },
+          "no_toggle": {
+            "type": "string"
+          },
           "secret": {
             "type": "boolean"
           },
@@ -10265,7 +10271,9 @@
               "enum": [
                 "kamailio",
                 "pyhss",
-                "rtpengine"
+                "rtpengine",
+                "redis",
+                "mariadb"
               ],
               "type": "string"
             }

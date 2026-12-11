@@ -106,7 +106,7 @@ type ManagedFile struct {
 	Path     string `json:"path"`
 	Rel      string `json:"rel"`
 	Language string `json:"language"`
-	Format   string `json:"format,omitempty"` // "kamailio" | "yaml" | "ini" | "" (Advanced only)
+	Format   string `json:"format,omitempty"` // "kamailio" | "yaml" | "ini" | "redis" | "env" | "" (Advanced only)
 	Exists   bool   `json:"exists"`
 	Size     int64  `json:"size"`
 	// Drift is true when the live file differs from the latest recorded
@@ -182,7 +182,7 @@ func (e *Engine) Files(ctx context.Context, name string) ([]ManagedFile, error) 
 	out := make([]ManagedFile, 0, len(live))
 	for _, f := range live {
 		mf := ManagedFile{Path: f.Path, Rel: e.rel(c, f.Path), Language: cfgformat.LanguageFor(f.Path), Exists: f.Exists, Size: f.Size}
-		if ff := cfgformat.ForPath(f.Path); ff != nil {
+		if ff := formatFor(c.Name, f.Path); ff != nil {
 			mf.Format = ff.Name()
 		}
 		if rev, err := e.latestRevision(ctx, name, f.Path); err == nil && rev != nil {
@@ -262,7 +262,7 @@ func (e *Engine) FileWith(ctx context.Context, name, path string, opts FileOptio
 		ManagedFile: ManagedFile{Path: path, Rel: e.rel(c, path), Language: cfgformat.LanguageFor(path), Exists: fi.Exists, Size: fi.Size},
 		Live:        live, LiveSHA: fi.SHA256,
 	}
-	if f := cfgformat.ForPath(path); f != nil {
+	if f := formatFor(c.Name, path); f != nil {
 		out.Format = f.Name()
 	}
 	d, err := e.loadDraft(ctx, name)
@@ -278,7 +278,7 @@ func (e *Engine) FileWith(ctx context.Context, name, path string, opts FileOptio
 			effective = df.Content
 		}
 	}
-	if f := cfgformat.ForPath(path); f != nil {
+	if f := formatFor(c.Name, path); f != nil {
 		if st, err := f.Parse(effective); err != nil {
 			out.ParseErr = err.Error()
 		} else {
@@ -429,56 +429,68 @@ func (e *Engine) PutDraftFile(ctx context.Context, name, path, content string, u
 	return e.saveDraft(ctx, d, userID)
 }
 
+// ErrSecretPermission: the change sets a secret, which needs the permission
+// to change secrets.
+var ErrSecretPermission = errors.New("this change sets a secret, which needs the config.advanced permission")
+
 // ApplySettings edits settings in the draft (GUI view). A change with
 // Create adds a setting the file doesn't have yet; its kind, section, name
 // and type are taken from the settings catalog when the client omits them.
-func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes []cfgformat.Change, userID uint64, opts FileOptions) (*FileContent, error) {
+// A change with Secret carries a new secret value: it is stored in the
+// secret store and only its placeholder goes into the draft (as is any
+// secret-looking value typed into an ordinary field). Storing secrets needs
+// canSetSecrets. It returns the updated file and the names of the secrets
+// it stored.
+func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes []cfgformat.Change, userID uint64, canSetSecrets bool, opts FileOptions) (*FileContent, []string, error) {
 	c, err := e.Component(name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if ok, _ := e.managed(ctx, c, path); !ok {
-		return nil, ErrUnknownFile
+		return nil, nil, ErrUnknownFile
 	}
-	f := cfgformat.ForPath(path)
+	f := formatFor(c.Name, path)
 	if f == nil {
-		return nil, errors.New("this file has no GUI settings view; use Advanced mode")
-	}
-	for i, ch := range changes {
-		if strings.Contains(ch.Value, "«secret:") {
-			return nil, errors.New("secret placeholders can't be edited here; change the secret instead")
-		}
-		if ch.Create {
-			if changes[i], err = completeCreate(c.Name, path, ch); err != nil {
-				return nil, err
-			}
-		}
+		return nil, nil, errors.New("this file has no GUI settings view; use Advanced mode")
 	}
 	d, err := e.loadDraft(ctx, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if d == nil {
 		d = &Draft{Component: name, Files: map[string]DraftFile{}}
 	}
+	live, fi, err := e.readMasked(ctx, c, path)
+	if err != nil {
+		return nil, nil, err
+	}
 	df, ok := d.Files[path]
 	if !ok {
-		live, fi, err := e.readMasked(ctx, c, path)
-		if err != nil {
-			return nil, err
-		}
 		df = DraftFile{Content: live, BaseRawSHA: fi.SHA256}
 	}
-	newContent, err := f.Apply(df.Content, changes)
+	newContent, secrets, err := settingsEdit(c.Name, path, f, df.Content, live, changes)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	if len(secrets) > 0 && !canSetSecrets {
+		// Typed into an ordinary field, a password would become a secret.
+		return nil, nil, ErrSecretPermission
+	}
+	names := make([]string, 0, len(secrets))
+	for n, v := range secrets {
+		if _, err := e.secrets.Put(ctx, n, v, "set in the settings view of "+path); err != nil {
+			return nil, nil, fmt.Errorf("store secret %s: %w", n, err)
+		}
+		names = append(names, n)
+	}
+	sort.Strings(names)
 	df.Content = newContent
 	d.Files[path] = df
 	if err := e.saveDraft(ctx, d, userID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return e.FileWith(ctx, name, path, opts)
+	fc, err := e.FileWith(ctx, name, path, opts)
+	return fc, names, err
 }
 
 // DiscardDraft drops the whole draft, or one file of it.
