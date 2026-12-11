@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { KeyRound, MoreHorizontal, Plus, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { Fingerprint, KeyRound, MoreHorizontal, Plus, ShieldOff, Smartphone, Trash2, Users } from 'lucide-react'
 import { api, errorMessage, unwrap, type Role, type User } from '@/lib/api'
 import { useMe } from '@/lib/auth'
 import { fmtRelative, fmtTime } from '@/lib/utils'
 import { Page } from '@/components/layout/AppShell'
-import { Badge, Button, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Segmented, Spinner, Table, Td, Th } from '@/components/ui'
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Segmented, Spinner, Switch, Table, Td, Th } from '@/components/ui'
 
 function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
@@ -249,6 +249,16 @@ export function UsersPage() {
   const [edit, setEdit] = useState<{ user?: User } | undefined>()
   const [pw, setPw] = useState<User>()
   const [del, setDel] = useState<User>()
+  const [resetMFA, setResetMFA] = useState<User>()
+  const doResetMFA = useMutation({
+    mutationFn: (id: number) => unwrap(api.POST('/users/{id}/mfa/reset', { params: { path: { id } } })),
+    onSuccess: () => {
+      toast.success('Two-factor sign-in reset')
+      setResetMFA(undefined)
+      qc.invalidateQueries({ queryKey: ['users'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
   const [roleEdit, setRoleEdit] = useState<{ role?: Role } | undefined>()
 
   const update = useMutation({
@@ -336,7 +346,24 @@ export function UsersPage() {
                           ))}
                         </div>
                       </Td>
-                      <Td>{u.totp_enabled ? <Badge tone="ok"><ShieldCheck className="size-3" /> on</Badge> : <span className="text-fg-subtle">off</span>}</Td>
+                      <Td>
+                        {u.passkeys > 0 || u.totp_enabled ? (
+                          <div className="flex flex-wrap gap-1">
+                            {u.passkeys > 0 && (
+                              <Badge tone="ok">
+                                <Fingerprint className="size-3" /> {u.passkeys === 1 ? 'passkey' : `${u.passkeys} passkeys`}
+                              </Badge>
+                            )}
+                            {u.totp_enabled && (
+                              <Badge tone="ok">
+                                <Smartphone className="size-3" /> app
+                              </Badge>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-fg-subtle">off</span>
+                        )}
+                      </Td>
                       <Td>{u.disabled ? <Badge tone="err">disabled</Badge> : locked ? <Badge tone="warn">locked</Badge> : <Badge tone="ok">active</Badge>}</Td>
                       <Td className="text-fg-muted">{fmtRelative(u.last_login_at)}</Td>
                       <Td className="text-right">
@@ -351,6 +378,11 @@ export function UsersPage() {
                           <MenuItem onSelect={() => setPw(u)}>
                             <KeyRound className="size-3.5" /> Set password
                           </MenuItem>
+                          {(u.passkeys > 0 || u.totp_enabled) && (
+                            <MenuItem onSelect={() => setResetMFA(u)}>
+                              <ShieldOff className="size-3.5" /> Reset two-factor
+                            </MenuItem>
+                          )}
                           {locked && <MenuItem onSelect={() => update.mutate({ id: u.id, body: { unlock: true } })}>Unlock</MenuItem>}
                           <MenuItem disabled={u.id === me?.id} onSelect={() => update.mutate({ id: u.id, body: { disabled: !u.disabled } })}>
                             {u.disabled ? 'Enable' : 'Disable'}
@@ -369,6 +401,7 @@ export function UsersPage() {
           )}
         </Card>
       )}
+      {tab === 'users' && <PolicyCard />}
 
       {tab === 'roles' && (
         <div className="grid gap-3 md:grid-cols-2">
@@ -406,9 +439,71 @@ export function UsersPage() {
       {edit && roles.data && <UserDialog key={edit.user?.id ?? 'new'} user={edit.user} roles={roles.data} open onOpenChange={(v) => !v && setEdit(undefined)} />}
       {pw && <PasswordDialog user={pw} open onOpenChange={(v) => !v && setPw(undefined)} />}
       {roleEdit && <RoleDialog key={roleEdit.role?.id ?? 'new'} role={roleEdit.role} open onOpenChange={(v) => !v && setRoleEdit(undefined)} />}
+      <Confirm
+        open={!!resetMFA}
+        onOpenChange={(v) => !v && setResetMFA(undefined)}
+        title={`Reset two-factor for ${resetMFA?.username}?`}
+        danger
+        confirmLabel="Reset two-factor"
+        loading={doResetMFA.isPending}
+        onConfirm={() => resetMFA && doResetMFA.mutate(resetMFA.id)}
+      >
+        Removes their passkeys and authenticator app, and signs them out everywhere. Use it when they lost their device.
+        {resetMFA?.id === me?.id && ' This is your own account: you will be signed out.'}
+      </Confirm>
       <Confirm open={!!del} onOpenChange={(v) => !v && setDel(undefined)} title={`Delete ${del?.username}?`} danger confirmLabel="Delete user" loading={remove.isPending} onConfirm={() => del && remove.mutate(del.id)}>
         The account and its sessions and API tokens are removed. Audit records keep the username.
       </Confirm>
     </Page>
+  )
+}
+
+function PolicyCard() {
+  const qc = useQueryClient()
+  const policy = useQuery({ queryKey: ['auth', 'policy'], queryFn: () => unwrap(api.GET('/auth/policy')) })
+  const save = useMutation({
+    mutationFn: (body: { require_2fa: boolean; passkey_signin: boolean }) => unwrap(api.PUT('/auth/policy', { body })),
+    onSuccess: (p) => {
+      qc.setQueryData(['auth', 'policy'], p)
+      qc.invalidateQueries({ queryKey: ['auth', 'security'] })
+      toast.success('Sign-in policy saved')
+    },
+  })
+  const p = policy.data
+  return (
+    <Card className="mt-4">
+      <CardHeader title="Sign-in policy" description="Applies to every user. Passkeys are the preferred second factor; an authenticator app is the fallback." />
+      <div className="divide-y divide-line">
+        <ErrorBox error={policy.error ?? save.error} className="m-4" />
+        {policy.isPending && <Spinner className="m-6" />}
+        {p && (
+          <>
+            <label className="flex items-start justify-between gap-6 px-4 py-3.5">
+              <span>
+                <span className="block text-sm font-medium">Require two-factor sign-in</span>
+                <span className="mt-0.5 block text-[12.5px] text-fg-muted">
+                  Every user signs in with a passkey or an authenticator app. Users without one are asked to set it up at their next sign-in, before they can do anything else. You need one yourself to turn this on.
+                </span>
+              </span>
+              <Switch checked={p.require_2fa} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ ...p, require_2fa: v })} label="Require two-factor sign-in" />
+            </label>
+            <label className="flex items-start justify-between gap-6 px-4 py-3.5">
+              <span>
+                <span className="block text-sm font-medium">Allow signing in with a passkey alone</span>
+                <span className="mt-0.5 block text-[12.5px] text-fg-muted">
+                  Shows “Sign in with a passkey” on the sign-in page, with no password. The passkey must check the user's fingerprint, face or PIN, so it still counts as two factors.
+                </span>
+              </span>
+              <Switch checked={p.passkey_signin} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ ...p, passkey_signin: v })} label="Allow signing in with a passkey alone" />
+            </label>
+          </>
+        )}
+        {p && !p.require_2fa && (
+          <div className="px-4 py-3">
+            <Callout tone="info">Two-factor sign-in is optional now: each user turns it on in Profile &amp; security.</Callout>
+          </div>
+        )}
+      </div>
+    </Card>
   )
 }

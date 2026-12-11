@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pquerna/otp/totp"
@@ -51,6 +52,9 @@ type Principal struct {
 	SessionHash []byte
 	CSRFToken   string
 	TokenPerms  []Permission // non-nil: API token restricted to these
+	// MFASetupRequired: the policy requires two-factor sign-in and this
+	// session didn't use one. Only enrolment and sign-out are allowed.
+	MFASetupRequired bool
 }
 
 // Can reports whether the principal holds permission p.
@@ -84,6 +88,10 @@ type Service struct {
 
 	mu       sync.Mutex
 	limiters map[string]*limiterEntry
+
+	pmu     sync.Mutex
+	pending map[string]*pending // MFA tickets and WebAuthn ceremonies
+	policy  atomic.Pointer[Policy]
 }
 
 type limiterEntry struct {
@@ -93,7 +101,7 @@ type limiterEntry struct {
 
 // NewService returns an auth service.
 func NewService(db *sql.DB, box *secrets.Box, cfg appconfig.Auth) *Service {
-	return &Service{db: db, box: box, cfg: cfg, limiters: map[string]*limiterEntry{}}
+	return &Service{db: db, box: box, cfg: cfg, limiters: map[string]*limiterEntry{}, pending: map[string]*pending{}}
 }
 
 func (s *Service) allow(key string) bool {
@@ -138,10 +146,15 @@ type LoginResult struct {
 	SessionToken string
 	Principal    *Principal
 	ExpiresAt    time.Time
+	// MFA is set instead of a session when a second step is needed.
+	MFA *MFAChallenge
 }
 
-// Login verifies credentials (and TOTP when enabled) and creates a session.
-func (s *Service) Login(ctx context.Context, username, password, code, ip, ua string) (*LoginResult, error) {
+// Login verifies the password. A user with a second factor gets an MFA
+// challenge (or, with code, is checked against TOTP at once, for scripts);
+// otherwise a session is created. rp is the request's passkey relying
+// party (zero when passkeys don't work on the address used).
+func (s *Service) Login(ctx context.Context, username, password, code string, rp RP, ip, ua string) (*LoginResult, error) {
 	username = strings.TrimSpace(username)
 	if !s.allow("ip:"+ip) || !s.allow("user:"+strings.ToLower(username)) {
 		return nil, ErrRateLimited
@@ -186,46 +199,24 @@ func (s *Service) Login(ctx context.Context, username, password, code, ip, ua st
 	if disabled {
 		return nil, ErrDisabled
 	}
-	if totpEnabled {
-		if code == "" {
-			return nil, ErrMFARequired
-		}
-		secret, err := s.box.Open(fmt.Sprintf("user:%d:totp", id), totpEnc)
-		if err != nil {
-			return nil, fmt.Errorf("decrypt totp secret: %w", err)
-		}
-		if !totp.Validate(code, string(secret)) {
-			return nil, ErrMFAInvalid
-		}
-	}
-	_, _ = s.db.ExecContext(ctx, `UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?`, time.Now().UTC(), id)
-
-	tok, err := randomToken(32)
+	_, hosts, err := s.factors(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	csrf := make([]byte, 32)
-	if _, err := rand.Read(csrf); err != nil {
-		return nil, err
+	if !totpEnabled && len(hosts) == 0 {
+		return s.createSession(ctx, id, false, ip, ua)
 	}
-	csrfHex := hex.EncodeToString(csrf)
-	exp := time.Now().UTC().Add(s.cfg.SessionTTL)
-	if len(ua) > 255 {
-		ua = ua[:255]
+	if code != "" && totpEnabled {
+		if err := s.secondStepTOTP(ctx, id, code); err != nil {
+			return nil, err
+		}
+		return s.createSession(ctx, id, true, ip, ua)
 	}
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id_hash, user_id, csrf_token, mfa_ok, ip, user_agent, expires_at) VALUES (?,?,?,?,?,?,?)`,
-		hashToken(tok), id, csrfHex, totpEnabled, ip, ua, exp); err != nil {
-		return nil, err
-	}
-	p, err := s.loadPrincipal(ctx, id)
+	ch, err := s.mfaChallenge(id, totpEnabled, hosts, rp)
 	if err != nil {
 		return nil, err
 	}
-	p.Via = "session"
-	p.SessionHash = hashToken(tok)
-	p.CSRFToken = csrfHex
-	return &LoginResult{SessionToken: tok, Principal: p, ExpiresAt: exp}, nil
+	return &LoginResult{MFA: ch}, nil
 }
 
 // Authenticate resolves a session token to a principal.
@@ -237,13 +228,14 @@ func (s *Service) Authenticate(ctx context.Context, sessionToken string) (*Princ
 	var (
 		userID   uint64
 		csrf     string
+		mfaOK    bool
 		lastSeen time.Time
 		expires  time.Time
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT s.user_id, s.csrf_token, s.last_seen_at, s.expires_at
+		`SELECT s.user_id, s.csrf_token, s.mfa_ok, s.last_seen_at, s.expires_at
 		   FROM sessions s JOIN users u ON u.id = s.user_id
-		  WHERE s.id_hash = ? AND u.disabled = FALSE`, h).Scan(&userID, &csrf, &lastSeen, &expires)
+		  WHERE s.id_hash = ? AND u.disabled = FALSE`, h).Scan(&userID, &csrf, &mfaOK, &lastSeen, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthenticated
 	}
@@ -265,6 +257,7 @@ func (s *Service) Authenticate(ctx context.Context, sessionToken string) (*Princ
 	p.Via = "session"
 	p.SessionHash = h
 	p.CSRFToken = csrf
+	p.MFASetupRequired = !mfaOK && s.Policy(ctx).Require2FA
 	return p, nil
 }
 
@@ -508,20 +501,34 @@ func (s *Service) BeginTOTP(username string) (*TOTPEnrollment, error) {
 }
 
 // ConfirmTOTP validates code against secret and enables TOTP for the user.
+// An app that is already on is never replaced: turn it off first.
 func (s *Service) ConfirmTOTP(ctx context.Context, userID uint64, secret, code string) error {
-	if !totp.Validate(code, secret) {
+	step, ok := matchTOTPStep(secret, code, -1)
+	if !ok {
 		return ErrMFAInvalid
 	}
 	enc, err := s.box.Seal(fmt.Sprintf("user:%d:totp", userID), []byte(secret))
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE users SET totp_secret_enc = ?, totp_enabled = TRUE WHERE id = ?`, enc, userID)
-	return err
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET totp_secret_enc = ?, totp_enabled = TRUE, totp_last_step = ? WHERE id = ? AND totp_enabled = FALSE`,
+		enc, step, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrTOTPOn
+	}
+	return nil
 }
 
-// DisableTOTP removes TOTP from the user.
+// DisableTOTP removes TOTP from the user (refused if it is their last
+// second factor while the policy requires one).
 func (s *Service) DisableTOTP(ctx context.Context, userID uint64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET totp_secret_enc = NULL, totp_enabled = FALSE WHERE id = ?`, userID)
+	if err := s.guardLastFactor(ctx, userID, true, 0); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET totp_secret_enc = NULL, totp_enabled = FALSE, totp_last_step = NULL WHERE id = ?`, userID)
 	return err
 }

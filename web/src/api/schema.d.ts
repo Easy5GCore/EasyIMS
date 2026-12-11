@@ -47,8 +47,62 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Log in with username, password and (if enabled) a TOTP code */
+        /**
+         * Sign in with username and password
+         * @description Signs in, or returns an MFA challenge when the account has a passkey or an authenticator app: finish with /auth/login/passkey or /auth/login/totp.
+         */
         post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish signing in with a passkey */
+        post: operations["loginPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Passkey options for the second sign-in step */
+        post: operations["loginPasskeyOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish signing in with an authenticator-app code */
+        post: operations["loginTOTP"];
         delete?: never;
         options?: never;
         head?: never;
@@ -89,6 +143,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/passkey-signin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in with a passkey alone (it must verify the user) */
+        post: operations["passkeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkey-signin/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start signing in with a passkey alone */
+        post: operations["passkeySignInOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish adding a passkey */
+        post: operations["addPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start adding a passkey (re-enter your password) */
+        post: operations["beginPasskeyRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename one of your passkeys */
+        patch: operations["renamePasskey"];
+        trace?: never;
+    };
+    "/auth/passkeys/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove one of your passkeys (re-enter your password) */
+        post: operations["deletePasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/password": {
         parameters: {
             query?: never;
@@ -100,6 +256,58 @@ export interface paths {
         put?: never;
         /** Change your own password (ends your other sessions) */
         post: operations["changeOwnPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sign-in policy */
+        get: operations["getSignInPolicy"];
+        /** Change the sign-in policy */
+        put: operations["setSignInPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your sign-in methods: passkeys and authenticator app */
+        get: operations["getSecurity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sign-in-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How users can sign in on this address */
+        get: operations["getSignInOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -132,7 +340,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm two-factor enrolment with a code */
+        /** Turn on the authenticator app with a code (re-enter your password) */
         post: operations["confirmTOTP"];
         delete?: never;
         options?: never;
@@ -1534,6 +1742,26 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+    "/users/{id}/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a user's passkeys and authenticator app (lost device)
+         * @description Also ends the user's sessions. With two-factor sign-in required, they set up a new method at their next sign-in.
+         */
+        post: operations["resetUserMFA"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{id}/password": {
         parameters: {
             query?: never;
@@ -1641,6 +1869,21 @@ export interface components {
             action: "start" | "stop" | "restart" | "reload" | "enable" | "disable";
             reason?: string;
         };
+        AddPasskeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AddPasskeyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The PublicKeyCredential as JSON (binary fields base64url), as from toJSON() */
+            credential: {
+                [key: string]: unknown;
+            };
+            flow: string;
+            /** @description A name to tell your passkeys apart, e.g. the device */
+            name?: string;
+        };
         AddressOption: {
             address: string;
             /** @enum {string} */
@@ -1687,6 +1930,16 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             job_id: number;
+        };
+        BeginPasskeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BeginPasskeyInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Your password, to confirm it's you */
+            password: string;
         };
         Candidate: {
             ims: boolean;
@@ -1947,6 +2200,15 @@ export interface components {
             title: string;
             uid: string;
             url: string;
+        };
+        DeletePasskeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeletePasskeyInputBody.json
+             */
+            readonly $schema?: string;
+            password: string;
         };
         DeployOutputBody: {
             /**
@@ -2547,6 +2809,18 @@ export interface components {
             message: string;
             ok: boolean;
         };
+        LoginBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LoginBody.json
+             */
+            readonly $schema?: string;
+            me?: components["schemas"]["MeBody"];
+            mfa?: components["schemas"]["MFAChallenge"];
+            /** @enum {string} */
+            status: "signed_in" | "mfa_required";
+        };
         LoginInputBody: {
             /**
              * Format: uri
@@ -2554,10 +2828,20 @@ export interface components {
              * @example /api/v1/schemas/LoginInputBody.json
              */
             readonly $schema?: string;
-            /** @description TOTP code, when the account has two-factor authentication */
+            /** @description Authenticator-app code, for scripts: checked at once instead of returning an MFA challenge */
             code?: string;
             password: string;
             username: string;
+        };
+        MFAChallenge: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Second steps that work on this host name, preferred first: passkey, totp */
+            methods: string[];
+            /** @description Host names the user has passkeys for */
+            passkey_hosts: string[];
+            /** @description Redeem with a passkey or a one-time code */
+            ticket: string;
         };
         ManagedFile: {
             drift: boolean;
@@ -2583,6 +2867,7 @@ export interface components {
             display_name: string;
             /** Format: int64 */
             id: number;
+            mfa_setup_required: boolean;
             permissions: string[];
             roles: string[];
             username: string;
@@ -3063,9 +3348,89 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        Passkey: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Passkey.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            last_used_at?: string;
+            name: string;
+            /** @description The host name the passkey works on */
+            rp_id: string;
+            /** @description Backed up by a passkey provider, so usable on the owner's other devices */
+            synced: boolean;
+        };
+        PasskeyHere: {
+            available: boolean;
+            /** @description Host names passkeys can be used on: the GUI certificate's DNS names */
+            names: string[];
+            /** @description Why passkeys don't work here */
+            reason?: string;
+            /** @description The host name passkeys are registered for here */
+            rp_id?: string;
+        };
+        PasskeyOptionsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PasskeyOptionsBody.json
+             */
+            readonly $schema?: string;
+            /** @description Send back with the result */
+            flow?: string;
+            /** @description WebAuthn options: pass publicKey to navigator.credentials (binary fields are base64url) */
+            options: {
+                [key: string]: unknown;
+            };
+        };
+        PasskeySignInInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PasskeySignInInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The PublicKeyCredential as JSON (binary fields base64url), as from toJSON() */
+            credential: {
+                [key: string]: unknown;
+            };
+            flow: string;
+        };
+        PasskeyStepInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PasskeyStepInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The PublicKeyCredential as JSON (binary fields base64url), as from toJSON() */
+            credential: {
+                [key: string]: unknown;
+            };
+            ticket: string;
+        };
         PermOut: {
             description: string;
             name: string;
+        };
+        Policy: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Policy.json
+             */
+            readonly $schema?: string;
+            /** @description Allow signing in with a passkey alone (no password). The passkey must verify the user (PIN or biometrics), so it counts as two factors. */
+            passkey_signin: boolean;
+            /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
+            require_2fa: boolean;
         };
         Prerequisite: {
             detail?: string;
@@ -3159,6 +3524,15 @@ export interface components {
             target_type: string;
             /** Format: date-time */
             ts: string;
+        };
+        RenamePasskeyInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RenamePasskeyInputBody.json
+             */
+            readonly $schema?: string;
+            name: string;
         };
         Result: {
             detail?: string;
@@ -3372,6 +3746,21 @@ export interface components {
             puk1: boolean;
             puk2: boolean;
         };
+        SecurityBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SecurityBody.json
+             */
+            readonly $schema?: string;
+            /** @description Whether passkeys work on the address in use */
+            here: components["schemas"]["PasskeyHere"];
+            passkeys: components["schemas"]["Passkey"][];
+            policy: components["schemas"]["Policy"];
+            /** @description The policy requires two-factor sign-in and this session has none yet */
+            setup_required: boolean;
+            totp_enabled: boolean;
+        };
         ServiceInfo: {
             /** Format: date-time */
             active_since?: string;
@@ -3478,6 +3867,17 @@ export interface components {
             readonly $schema?: string;
             needs_setup: boolean;
             version: string;
+        };
+        SignInOptionsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SignInOptionsBody.json
+             */
+            readonly $schema?: string;
+            /** @description A passkey alone can be used to sign in here */
+            passkey_signin: boolean;
+            passkeys: components["schemas"]["PasskeyHere"];
         };
         Site: {
             /**
@@ -3671,6 +4071,15 @@ export interface components {
             /** @description Value for ifc_path / sh_template_path (pyHSS resolves it from /opt) */
             path: string;
         };
+        TicketInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TicketInputBody.json
+             */
+            readonly $schema?: string;
+            ticket: string;
+        };
         TimeServer: {
             host: string;
             /** @description Authenticate with Network Time Security */
@@ -3762,6 +4171,8 @@ export interface components {
              */
             readonly $schema?: string;
             code: string;
+            /** @description Your password, to confirm it's you */
+            password: string;
             secret: string;
         };
         TotpDisableInputBody: {
@@ -3772,6 +4183,16 @@ export interface components {
              */
             readonly $schema?: string;
             password: string;
+        };
+        TotpStepInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TotpStepInputBody.json
+             */
+            readonly $schema?: string;
+            code: string;
+            ticket: string;
         };
         TraceAVPRow: {
             /** Format: int32 */
@@ -4239,6 +4660,11 @@ export interface components {
             last_login_at?: string;
             /** Format: date-time */
             locked_until?: string;
+            /**
+             * Format: int64
+             * @description Number of registered passkeys
+             */
+            passkeys: number;
             roles: string[];
             totp_enabled: boolean;
             username: string;
@@ -4362,7 +4788,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MeBody"];
+                    "application/json": components["schemas"]["LoginBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    loginPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyStepInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    loginPasskeyOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptionsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    loginTOTP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpStepInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginBody"];
                 };
             };
             /** @description Error */
@@ -4433,6 +4960,201 @@ export interface operations {
             };
         };
     };
+    passkeySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeySignInInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    passkeySignInOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptionsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    addPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPasskeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    beginPasskeyRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeginPasskeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptionsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    renamePasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenamePasskeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deletePasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletePasskeyInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     changeOwnPassword: {
         parameters: {
             query?: never;
@@ -4452,6 +5174,126 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSignInPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setSignInPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Policy"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSignInOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInOptionsBody"];
+                };
             };
             /** @description Error */
             default: {
@@ -6461,7 +7303,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MeBody"];
+                    "application/json": components["schemas"]["LoginBody"];
                 };
             };
             /** @description Error */
@@ -7645,6 +8487,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["User"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    resetUserMFA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

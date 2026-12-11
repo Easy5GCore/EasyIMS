@@ -20,6 +20,7 @@ type User struct {
 	DisplayName string     `json:"display_name"`
 	Roles       []string   `json:"roles"`
 	TOTPEnabled bool       `json:"totp_enabled"`
+	Passkeys    int        `json:"passkeys" doc:"Number of registered passkeys"`
 	Disabled    bool       `json:"disabled"`
 	LockedUntil *time.Time `json:"locked_until,omitempty"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
@@ -147,7 +148,9 @@ func (s *Service) ListUsers(ctx context.Context) ([]User, error) {
 
 func (s *Service) listUsers(ctx context.Context, where string, args ...any) ([]User, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT u.id, u.username, u.display_name, u.totp_enabled, u.disabled, u.locked_until, u.last_login_at, u.created_at,
+		`SELECT u.id, u.username, u.display_name, u.totp_enabled,
+		        (SELECT COUNT(*) FROM passkeys pk WHERE pk.user_id = u.id),
+		        u.disabled, u.locked_until, u.last_login_at, u.created_at,
 		        COALESCE(GROUP_CONCAT(r.name ORDER BY r.name SEPARATOR ','), '')
 		   FROM users u
 		   LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -162,7 +165,7 @@ func (s *Service) listUsers(ctx context.Context, where string, args ...any) ([]U
 		var u User
 		var locked, last sql.NullTime
 		var roles string
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.TOTPEnabled, &u.Disabled, &locked, &last, &u.CreatedAt, &roles); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.TOTPEnabled, &u.Passkeys, &u.Disabled, &locked, &last, &u.CreatedAt, &roles); err != nil {
 			return nil, err
 		}
 		if locked.Valid && locked.Time.After(time.Now()) {
@@ -277,7 +280,12 @@ func (s *Service) SetPassword(ctx context.Context, id uint64, password string, k
 }
 
 // VerifyUserPassword checks a user's current password (for re-authentication).
+// Re-checks share the sign-in rate limit, so a stolen session can't be
+// used to guess the password.
 func (s *Service) VerifyUserPassword(ctx context.Context, id uint64, password string) (bool, error) {
+	if !s.allow(fmt.Sprintf("verify:%d", id)) {
+		return false, ErrRateLimited
+	}
 	var hash string
 	if err := s.db.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id = ?`, id).Scan(&hash); err != nil {
 		return false, err

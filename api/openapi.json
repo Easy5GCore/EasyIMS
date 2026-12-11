@@ -313,6 +313,40 @@
         ],
         "type": "object"
       },
+      "AddPasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AddPasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": {},
+            "description": "The PublicKeyCredential as JSON (binary fields base64url), as from toJSON()",
+            "type": "object"
+          },
+          "flow": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "A name to tell your passkeys apart, e.g. the device",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "flow",
+          "credential"
+        ],
+        "type": "object"
+      },
       "AddressOption": {
         "additionalProperties": false,
         "properties": {
@@ -422,6 +456,30 @@
         },
         "required": [
           "job_id"
+        ],
+        "type": "object"
+      },
+      "BeginPasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BeginPasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "password": {
+            "description": "Your password, to confirm it's you",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
         ],
         "type": "object"
       },
@@ -1303,6 +1361,29 @@
           "tags",
           "file",
           "url"
+        ],
+        "type": "object"
+      },
+      "DeletePasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeletePasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
         ],
         "type": "object"
       },
@@ -3034,6 +3115,37 @@
         ],
         "type": "object"
       },
+      "LoginBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LoginBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "me": {
+            "$ref": "#/components/schemas/MeBody"
+          },
+          "mfa": {
+            "$ref": "#/components/schemas/MFAChallenge"
+          },
+          "status": {
+            "enum": [
+              "signed_in",
+              "mfa_required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3047,7 +3159,7 @@
             "type": "string"
           },
           "code": {
-            "description": "TOTP code, when the account has two-factor authentication",
+            "description": "Authenticator-app code, for scripts: checked at once instead of returning an MFA challenge",
             "maxLength": 10,
             "type": "string"
           },
@@ -3065,6 +3177,40 @@
         "required": [
           "username",
           "password"
+        ],
+        "type": "object"
+      },
+      "MFAChallenge": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "methods": {
+            "description": "Second steps that work on this host name, preferred first: passkey, totp",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "passkey_hosts": {
+            "description": "Host names the user has passkeys for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ticket": {
+            "description": "Redeem with a passkey or a one-time code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "methods",
+          "passkey_hosts",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -3136,6 +3282,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "mfa_setup_required": {
+            "type": "boolean"
+          },
           "permissions": {
             "items": {
               "type": "string"
@@ -3161,7 +3310,8 @@
           "display_name",
           "roles",
           "permissions",
-          "via"
+          "via",
+          "mfa_setup_required"
         ],
         "type": "object"
       },
@@ -4587,6 +4737,165 @@
         ],
         "type": "object"
       },
+      "Passkey": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Passkey.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rp_id": {
+            "description": "The host name the passkey works on",
+            "type": "string"
+          },
+          "synced": {
+            "description": "Backed up by a passkey provider, so usable on the owner's other devices",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rp_id",
+          "synced",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "PasskeyHere": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "names": {
+            "description": "Host names passkeys can be used on: the GUI certificate's DNS names",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Why passkeys don't work here",
+            "type": "string"
+          },
+          "rp_id": {
+            "description": "The host name passkeys are registered for here",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "names"
+        ],
+        "type": "object"
+      },
+      "PasskeyOptionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasskeyOptionsBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "flow": {
+            "description": "Send back with the result",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {},
+            "description": "WebAuthn options: pass publicKey to navigator.credentials (binary fields are base64url)",
+            "type": "object"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "type": "object"
+      },
+      "PasskeySignInInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasskeySignInInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": {},
+            "description": "The PublicKeyCredential as JSON (binary fields base64url), as from toJSON()",
+            "type": "object"
+          },
+          "flow": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "flow",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyStepInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasskeyStepInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": {},
+            "description": "The PublicKeyCredential as JSON (binary fields base64url), as from toJSON()",
+            "type": "object"
+          },
+          "ticket": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "credential"
+        ],
+        "type": "object"
+      },
       "PermOut": {
         "additionalProperties": false,
         "properties": {
@@ -4600,6 +4909,33 @@
         "required": [
           "name",
           "description"
+        ],
+        "type": "object"
+      },
+      "Policy": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Policy.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passkey_signin": {
+            "description": "Allow signing in with a passkey alone (no password). The passkey must verify the user (PIN or biometrics), so it counts as two factors.",
+            "type": "boolean"
+          },
+          "require_2fa": {
+            "description": "Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "require_2fa",
+          "passkey_signin"
         ],
         "type": "object"
       },
@@ -4906,6 +5242,29 @@
           "target_id",
           "result",
           "hash"
+        ],
+        "type": "object"
+      },
+      "RenamePasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RenamePasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -5564,6 +5923,48 @@
         ],
         "type": "object"
       },
+      "SecurityBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SecurityBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "here": {
+            "$ref": "#/components/schemas/PasskeyHere",
+            "description": "Whether passkeys work on the address in use"
+          },
+          "passkeys": {
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          },
+          "setup_required": {
+            "description": "The policy requires two-factor sign-in and this session has none yet",
+            "type": "boolean"
+          },
+          "totp_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "here",
+          "setup_required",
+          "totp_enabled",
+          "passkeys",
+          "policy"
+        ],
+        "type": "object"
+      },
       "ServiceInfo": {
         "additionalProperties": false,
         "properties": {
@@ -5918,6 +6319,32 @@
         "required": [
           "needs_setup",
           "version"
+        ],
+        "type": "object"
+      },
+      "SignInOptionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SignInOptionsBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passkey_signin": {
+            "description": "A passkey alone can be used to sign in here",
+            "type": "boolean"
+          },
+          "passkeys": {
+            "$ref": "#/components/schemas/PasskeyHere"
+          }
+        },
+        "required": [
+          "passkey_signin",
+          "passkeys"
         ],
         "type": "object"
       },
@@ -6611,6 +7038,29 @@
         ],
         "type": "object"
       },
+      "TicketInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TicketInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket"
+        ],
+        "type": "object"
+      },
       "TimeServer": {
         "additionalProperties": false,
         "properties": {
@@ -6867,6 +7317,12 @@
             "minLength": 6,
             "type": "string"
           },
+          "password": {
+            "description": "Your password, to confirm it's you",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
           "secret": {
             "minLength": 16,
             "type": "string"
@@ -6874,7 +7330,8 @@
         },
         "required": [
           "secret",
-          "code"
+          "code",
+          "password"
         ],
         "type": "object"
       },
@@ -6897,6 +7354,35 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "TotpStepInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TotpStepInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 8,
+            "minLength": 6,
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "code"
         ],
         "type": "object"
       },
@@ -8170,6 +8656,11 @@
             "format": "date-time",
             "type": "string"
           },
+          "passkeys": {
+            "description": "Number of registered passkeys",
+            "format": "int64",
+            "type": "integer"
+          },
           "roles": {
             "items": {
               "type": "string"
@@ -8189,6 +8680,7 @@
           "display_name",
           "roles",
           "totp_enabled",
+          "passkeys",
           "disabled",
           "created_at"
         ],
@@ -8415,6 +8907,7 @@
     },
     "/auth/login": {
       "post": {
+        "description": "Signs in, or returns an MFA challenge when the account has a passkey or an authenticator app: finish with /auth/login/passkey or /auth/login/totp.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -8431,7 +8924,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeBody"
+                  "$ref": "#/components/schemas/LoginBody"
                 }
               }
             },
@@ -8456,7 +8949,147 @@
           }
         },
         "security": [],
-        "summary": "Log in with username, password and (if enabled) a TOTP code",
+        "summary": "Sign in with username and password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/login/passkey": {
+      "post": {
+        "operationId": "loginPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyStepInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Finish signing in with a passkey",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/login/passkey/options": {
+      "post": {
+        "operationId": "loginPasskeyOptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Passkey options for the second sign-in step",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/login/totp": {
+      "post": {
+        "operationId": "loginTOTP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpStepInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Finish signing in with an authenticator-app code",
         "tags": [
           "auth"
         ]
@@ -8524,6 +9157,261 @@
         ]
       }
     },
+    "/auth/passkey-signin": {
+      "post": {
+        "operationId": "passkeySignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeySignInInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Sign in with a passkey alone (it must verify the user)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/passkey-signin/options": {
+      "post": {
+        "operationId": "passkeySignInOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Start signing in with a passkey alone",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/passkeys": {
+      "post": {
+        "operationId": "addPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkey"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Finish adding a passkey",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/passkeys/options": {
+      "post": {
+        "operationId": "beginPasskeyRegistration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeginPasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start adding a passkey (re-enter your password)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/passkeys/{id}": {
+      "patch": {
+        "operationId": "renamePasskey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenamePasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rename one of your passkeys",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/passkeys/{id}/delete": {
+      "post": {
+        "operationId": "deletePasskey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletePasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove one of your passkeys (re-enter your password)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/auth/password": {
       "post": {
         "operationId": "changeOwnPassword",
@@ -8553,6 +9441,139 @@
           }
         },
         "summary": "Change your own password (ends your other sessions)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/policy": {
+      "get": {
+        "operationId": "getSignInPolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The sign-in policy",
+        "tags": [
+          "auth"
+        ]
+      },
+      "put": {
+        "operationId": "setSignInPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change the sign-in policy",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/security": {
+      "get": {
+        "operationId": "getSecurity",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Your sign-in methods: passkeys and authenticator app",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/sign-in-options": {
+      "get": {
+        "operationId": "getSignInOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "How users can sign in on this address",
         "tags": [
           "auth"
         ]
@@ -8617,7 +9638,7 @@
             "description": "Error"
           }
         },
-        "summary": "Confirm two-factor enrolment with a code",
+        "summary": "Turn on the authenticator app with a code (re-enter your password)",
         "tags": [
           "auth"
         ]
@@ -11423,7 +12444,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeBody"
+                  "$ref": "#/components/schemas/LoginBody"
                 }
               }
             },
@@ -12963,6 +13984,43 @@
           }
         },
         "summary": "Update a user",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/{id}/mfa/reset": {
+      "post": {
+        "description": "Also ends the user's sessions. With two-factor sign-in required, they set up a new method at their next sign-in.",
+        "operationId": "resetUserMFA",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a user's passkeys and authenticator app (lost device)",
         "tags": [
           "users"
         ]

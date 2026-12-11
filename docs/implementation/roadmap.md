@@ -33,7 +33,7 @@ Effort figures are rough estimates in **engineer-weeks**, to size the phases aga
    - `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE` (after Q2).
 2. **Backend foundation:**
    - the huma API with OpenAPI, and the orval client;
-   - auth: argon2id, sessions, CSRF, TOTP, RBAC, API tokens, rate limiting;
+   - auth: argon2id, sessions, CSRF, passkeys and TOTP, RBAC, API tokens, rate limiting;
    - append-only audit with a hash chain; structured logging with secret redaction;
    - goose migrations and the sqlc store;
    - the secrets package (systemd-creds KEK, envelope encryption).

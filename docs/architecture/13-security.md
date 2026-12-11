@@ -10,7 +10,7 @@
 | Asset | Threats | Primary controls |
 |---|---|---|
 | SIM keys (K, OPc/OP) | DB theft, log leakage, API leakage, backup leakage | Envelope encryption in EasyIMS. pyHSS DB isolation (pyHSS stores keys in plaintext). Redaction everywhere. Write-only API fields. Encrypted backups |
-| Management plane | Credential stuffing, CSRF, session theft, privilege escalation | argon2id, rate limits, MFA (TOTP), secure cookies, CSRF tokens, RBAC, unprivileged API process plus a narrow agent |
+| Management plane | Credential stuffing, CSRF, session theft, privilege escalation | argon2id, rate limits, MFA (passkeys, TOTP fallback), secure cookies, CSRF tokens, RBAC, unprivileged API process plus a narrow agent |
 | Host network | Admin-caused outage, exposure of internal NFs | Transaction engine with rollback; loopback-first bindings; the nftables anti-leak and default-deny firewall |
 | IMS signalling | SIP scanning and floods, toll fraud, spoofed identities | P-CSCF IPsec; `pike`/`secfilter`; SBC permissions; trust domains (PAI stripped at untrusted edges); per-carrier CPS limits; OCB defaults on restricted profiles |
 | Internal APIs | Local abuse of the pyHSS API, ng control, RPC sockets | Loopback or Unix sockets only; systemd `IPAddressAllow=`/`IPAddressDeny=`; socket file permissions; separate service users |
@@ -18,7 +18,14 @@
 
 ## 2. Identity and access
 
-- **Local admin accounts.** Passwords are hashed with argon2id. MFA uses TOTP, enforced for the Administrator role. Sessions are server-side with an idle timeout and absolute lifetime, and are revoked on password change.
+- **Local admin accounts.** Passwords are hashed with argon2id. Sessions are server-side with an idle timeout and absolute lifetime, and are revoked on password change.
+- **Two-factor sign-in.** Passkeys (WebAuthn) are the preferred second factor; an authenticator app (TOTP) is the fallback.
+  - After the password, a user with a second factor gets a short-lived ticket (5 minutes, 5 attempts) instead of a session. Tickets and WebAuthn ceremony state are kept in memory only.
+  - A passkey is bound to the host name it was registered on. EasyIMS accepts the GUI certificate's DNS names that have a dot (or `localhost`); IP addresses can't carry passkeys.
+  - Passkeys store only public data. A sign-counter regression is refused as a possible clone.
+  - Signing in with a passkey alone is allowed by default and needs user verification (PIN or biometrics). The sign-in policy can turn it off.
+  - The policy can require two-factor sign-in for everyone. A session without one is then limited to enrolment and sign-out. An administrator needs a second factor before turning this on, and nobody can remove their last method while it is on.
+  - Lost device: an administrator resets the user's second factors (Users & access), or `easyimsctl user disable-mfa USER` on the host.
 - **Roles:**
   - Viewer (read-only, no subscriber keys)
   - Operator (subscribers, diagnostics, service restarts)

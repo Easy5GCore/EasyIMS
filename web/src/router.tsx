@@ -13,6 +13,7 @@ import { fetchMe, meKey } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
+import { SecuritySetupPage } from "@/routes/security-setup";
 import { OverviewPage } from "@/routes/overview";
 import { ServicesPage } from "@/routes/services";
 import { LogsPage, validateLogsSearch } from "@/routes/logs";
@@ -53,6 +54,20 @@ export function makeRouter(qc: QueryClient) {
     path: "/setup",
     component: SetupPage,
   });
+  const securitySetup = createRoute({
+    getParentRoute: () => root,
+    path: "/security-setup",
+    component: SecuritySetupPage,
+    beforeLoad: async () => {
+      const me = await qc.fetchQuery({
+        queryKey: meKey,
+        queryFn: fetchMe,
+        staleTime: 0,
+      });
+      if (!me) throw redirect({ to: "/login" });
+      if (!me.mfa_setup_required) throw redirect({ to: "/" });
+    },
+  });
 
   const app = createRoute({
     getParentRoute: () => root,
@@ -70,6 +85,7 @@ export function makeRouter(qc: QueryClient) {
           href: `/login?next=${encodeURIComponent(location.href)}`,
         });
       }
+      if (me.mfa_setup_required) throw redirect({ to: "/security-setup" });
       return { me };
     },
     component: () => (
@@ -93,6 +109,7 @@ export function makeRouter(qc: QueryClient) {
   const tree = root.addChildren([
     login,
     setup,
+    securitySetup,
     app.addChildren([
       route("/", OverviewPage),
       route("/services", ServicesPage),

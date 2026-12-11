@@ -38,7 +38,7 @@ Commands:
   user create USER [ROLE...]      create a user (password prompted; default role admin)
   user reset-password USER        set a new password (ends the user's sessions)
   user unlock USER                clear a lockout and re-enable the account
-  user disable-mfa USER           turn off two-factor authentication
+  user disable-mfa USER           remove two-factor sign-in (authenticator app and passkeys)
   audit verify                    verify the audit log hash chain
   kek generate                    print a new random key-encryption key (hex)
 `
@@ -166,13 +166,13 @@ func userCmd(ctx context.Context, cfg appconfig.Config, d *sql.DB, args []string
 			return err
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tUSERNAME\tROLES\tMFA\tDISABLED\tLAST LOGIN")
+		fmt.Fprintln(tw, "ID\tUSERNAME\tROLES\tAPP CODE\tPASSKEYS\tDISABLED\tLAST LOGIN")
 		for _, u := range us {
 			last := "-"
 			if u.LastLoginAt != nil {
 				last = u.LastLoginAt.Local().Format(time.DateTime)
 			}
-			fmt.Fprintf(tw, "%d\t%s\t%s\t%v\t%v\t%s\n", u.ID, u.Username, strings.Join(u.Roles, ","), u.TOTPEnabled, u.Disabled, last)
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%v\t%d\t%v\t%s\n", u.ID, u.Username, strings.Join(u.Roles, ","), u.TOTPEnabled, u.Passkeys, u.Disabled, last)
 		}
 		return tw.Flush()
 	case "create":
@@ -235,11 +235,11 @@ func userCmd(ctx context.Context, cfg appconfig.Config, d *sql.DB, args []string
 		if err != nil {
 			return err
 		}
-		if err := svc.DisableTOTP(ctx, u.ID); err != nil {
+		if err := svc.ResetMFA(ctx, u.ID); err != nil {
 			return err
 		}
-		_ = al.Write(ctx, audit.Entry{Actor: actor, Action: "auth.totp_disable", TargetType: "user", TargetID: u.Username})
-		fmt.Printf("two-factor authentication turned off for %s\n", u.Username)
+		_ = al.Write(ctx, audit.Entry{Actor: actor, Action: "auth.mfa_reset", TargetType: "user", TargetID: u.Username})
+		fmt.Printf("two-factor sign-in removed for %s (authenticator app and passkeys); their sessions were ended\n", u.Username)
 		return nil
 	}
 	return fmt.Errorf("unknown user command %q", args[0])

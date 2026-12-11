@@ -45,7 +45,7 @@ export function SetupPage() {
     setBusy(true);
     setError(undefined);
     try {
-      const me = await unwrap(
+      const res = await unwrap(
         api.POST("/setup/admin", {
           body: {
             setup_token: token.trim(),
@@ -55,7 +55,7 @@ export function SetupPage() {
           },
         }),
       );
-      setCsrf(me.csrf_token);
+      setCsrf(res.me?.csrf_token);
       window.location.assign("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

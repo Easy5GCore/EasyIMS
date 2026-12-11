@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -22,11 +23,14 @@ type MeBody struct {
 	Permissions []string `json:"permissions"`
 	Via         string   `json:"via"`
 	CSRFToken   string   `json:"csrf_token,omitempty"`
+	// MFASetupRequired: the sign-in policy requires two-factor sign-in and
+	// this session has none yet; only enrolment and sign-out work.
+	MFASetupRequired bool `json:"mfa_setup_required"`
 }
 
 func meOf(p *auth.Principal) MeBody {
 	return MeBody{ID: p.UserID, Username: p.Username, DisplayName: p.DisplayName, Roles: p.Roles,
-		Permissions: p.PermissionList(), Via: p.Via, CSRFToken: p.CSRFToken}
+		Permissions: p.PermissionList(), Via: p.Via, CSRFToken: p.CSRFToken, MFASetupRequired: p.MFASetupRequired}
 }
 
 type meOutput struct {
@@ -37,13 +41,21 @@ type loginInput struct {
 	Body struct {
 		Username string `json:"username" minLength:"1" maxLength:"64"`
 		Password string `json:"password" minLength:"1" maxLength:"1024"`
-		Code     string `json:"code,omitempty" maxLength:"10" doc:"TOTP code, when the account has two-factor authentication"`
+		Code     string `json:"code,omitempty" maxLength:"10" doc:"Authenticator-app code, for scripts: checked at once instead of returning an MFA challenge"`
 	}
 }
 
+// LoginBody is the result of a sign-in step: signed in, or a second step
+// is needed.
+type LoginBody struct {
+	Status string             `json:"status" enum:"signed_in,mfa_required"`
+	Me     *MeBody            `json:"me,omitempty"`
+	MFA    *auth.MFAChallenge `json:"mfa,omitempty"`
+}
+
 type loginOutput struct {
-	SetCookie http.Cookie `header:"Set-Cookie"`
-	Body      MeBody
+	SetCookie string `header:"Set-Cookie"`
+	Body      LoginBody
 }
 
 type setupStatusOutput struct {
@@ -103,38 +115,33 @@ func (s *Server) registerSetup() {
 			}
 			s.auditWrite(ctx, audit.Entry{Actor: audit.Actor{Type: "user", ID: u.ID, Name: u.Username, IP: clientIP(ctx)},
 				Action: "setup.admin", TargetType: "user", TargetID: u.Username})
-			res, err := s.d.Auth.Login(ctx, in.Body.Username, in.Body.Password, "", clientIP(ctx), "setup")
-			if err != nil {
-				return nil, s.internal(err)
+			res, err := s.d.Auth.Login(ctx, in.Body.Username, in.Body.Password, "", auth.RP{}, clientIP(ctx), "setup")
+			if err != nil || res.Principal == nil {
+				return nil, s.internal(fmt.Errorf("sign in the new administrator: %w", err))
 			}
-			return &loginOutput{SetCookie: s.sessionCookie(res.SessionToken, res.ExpiresAt), Body: meOf(res.Principal)}, nil
+			c := s.sessionCookie(res.SessionToken, res.ExpiresAt)
+			me := meOf(res.Principal)
+			return &loginOutput{SetCookie: c.String(), Body: LoginBody{Status: "signed_in", Me: &me}}, nil
 		})
 }
 
 func (s *Server) registerAuth() {
 	huma.Register(s.api, huma.Operation{OperationID: "login", Method: http.MethodPost, Path: "/auth/login",
-		Summary: "Log in with username, password and (if enabled) a TOTP code", Tags: []string{"auth"}, Security: []map[string][]string{}},
+		Summary: "Sign in with username and password", Description: "Signs in, or returns an MFA challenge when the account has a passkey or an authenticator app: finish with /auth/login/passkey or /auth/login/totp.", Tags: []string{"auth"}, Security: []map[string][]string{}},
 		func(ctx context.Context, in *loginInput) (*loginOutput, error) {
-			res, err := s.d.Auth.Login(ctx, in.Body.Username, in.Body.Password, in.Body.Code, clientIP(ctx), "")
+			rp, _ := s.passkeyHere(ctx)
+			res, err := s.d.Auth.Login(ctx, in.Body.Username, in.Body.Password, in.Body.Code, rp, clientIP(ctx), userAgent(ctx))
 			if err != nil {
-				entry := audit.Entry{Actor: audit.Actor{Type: "anonymous", Name: in.Body.Username, IP: clientIP(ctx)},
-					Action: "auth.login", TargetType: "user", TargetID: in.Body.Username, Result: audit.ResultFailure, Error: err.Error()}
-				switch {
-				case errors.Is(err, auth.ErrMFARequired):
-					return nil, huma.NewError(http.StatusUnauthorized, "mfa_required: "+err.Error())
-				case errors.Is(err, auth.ErrRateLimited):
-					s.auditWrite(ctx, entry)
-					return nil, huma.Error429TooManyRequests(err.Error())
-				case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrMFAInvalid),
-					errors.Is(err, auth.ErrLocked), errors.Is(err, auth.ErrDisabled):
-					s.auditWrite(ctx, entry)
-					return nil, huma.Error401Unauthorized(err.Error())
-				}
-				return nil, s.internal(err)
+				return nil, s.loginErr(ctx, in.Body.Username, "password", err)
 			}
-			s.auditWrite(ctx, audit.Entry{Actor: audit.Actor{Type: "user", ID: res.Principal.UserID, Name: res.Principal.Username, IP: clientIP(ctx)},
-				Action: "auth.login", TargetType: "user", TargetID: res.Principal.Username})
-			return &loginOutput{SetCookie: s.sessionCookie(res.SessionToken, res.ExpiresAt), Body: meOf(res.Principal)}, nil
+			if res.MFA != nil {
+				return &loginOutput{Body: LoginBody{Status: "mfa_required", MFA: res.MFA}}, nil
+			}
+			method := "password"
+			if in.Body.Code != "" {
+				method = "password+totp"
+			}
+			return s.signedIn(ctx, res, method), nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "logout", Method: http.MethodPost, Path: "/auth/logout",
@@ -177,13 +184,8 @@ func (s *Server) registerAuth() {
 			if err != nil {
 				return nil, err
 			}
-			ok, err := s.d.Auth.VerifyUserPassword(ctx, p.UserID, in.Body.Current)
-			if err != nil {
-				return nil, s.internal(err)
-			}
-			if !ok {
-				s.auditWrite(ctx, audit.Entry{Action: "auth.password_change", TargetType: "user", TargetID: p.Username, Result: audit.ResultFailure, Error: "wrong current password"})
-				return nil, huma.Error403Forbidden("current password is incorrect")
+			if err := s.recheckPassword(ctx, p, in.Body.Current, "auth.password_change"); err != nil {
+				return nil, err
 			}
 			if err := s.d.Auth.SetPassword(ctx, p.UserID, in.Body.New, p.SessionHash); err != nil {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -214,21 +216,34 @@ func (s *Server) registerAuth() {
 
 	type totpConfirmInput struct {
 		Body struct {
-			Secret string `json:"secret" minLength:"16"`
-			Code   string `json:"code" minLength:"6" maxLength:"8"`
+			Secret   string `json:"secret" minLength:"16"`
+			Code     string `json:"code" minLength:"6" maxLength:"8"`
+			Password string `json:"password" minLength:"1" maxLength:"1024" doc:"Your password, to confirm it's you"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "confirmTOTP", Method: http.MethodPost, Path: "/auth/totp/confirm",
-		Summary: "Confirm two-factor enrolment with a code", Tags: []string{"auth"}, DefaultStatus: http.StatusNoContent},
+		Summary: "Turn on the authenticator app with a code (re-enter your password)", Tags: []string{"auth"}, DefaultStatus: http.StatusNoContent},
 		func(ctx context.Context, in *totpConfirmInput) (*struct{}, error) {
 			p, err := require(ctx, "")
 			if err != nil {
 				return nil, err
 			}
+			if p.Via != "session" {
+				return nil, huma.Error403Forbidden("two-factor enrolment needs an interactive session")
+			}
+			if err := s.recheckPassword(ctx, p, in.Body.Password, "auth.totp_enable"); err != nil {
+				return nil, err
+			}
 			if err := s.d.Auth.ConfirmTOTP(ctx, p.UserID, in.Body.Secret, in.Body.Code); err != nil {
-				if errors.Is(err, auth.ErrMFAInvalid) {
+				switch {
+				case errors.Is(err, auth.ErrMFAInvalid):
 					return nil, huma.Error422UnprocessableEntity(err.Error())
+				case errors.Is(err, auth.ErrTOTPOn):
+					return nil, huma.Error409Conflict(err.Error())
 				}
+				return nil, s.internal(err)
+			}
+			if err := s.d.Auth.MarkSessionMFA(ctx, p.SessionHash); err != nil {
 				return nil, s.internal(err)
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "auth.totp_enable", TargetType: "user", TargetID: p.Username})
@@ -247,14 +262,13 @@ func (s *Server) registerAuth() {
 			if err != nil {
 				return nil, err
 			}
-			ok, err := s.d.Auth.VerifyUserPassword(ctx, p.UserID, in.Body.Password)
-			if err != nil {
-				return nil, s.internal(err)
-			}
-			if !ok {
-				return nil, huma.Error403Forbidden("password is incorrect")
+			if err := s.recheckPassword(ctx, p, in.Body.Password, "auth.totp_disable"); err != nil {
+				return nil, err
 			}
 			if err := s.d.Auth.DisableTOTP(ctx, p.UserID); err != nil {
+				if errors.Is(err, auth.ErrLastFactor) {
+					return nil, huma.Error409Conflict(err.Error())
+				}
 				return nil, s.internal(err)
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "auth.totp_disable", TargetType: "user", TargetID: p.Username})

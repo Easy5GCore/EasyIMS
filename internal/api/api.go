@@ -82,6 +82,7 @@ type ctxKey int
 const (
 	principalKey ctxKey = iota
 	clientIPKey
+	requestInfoKey
 )
 
 func principalFrom(ctx context.Context) *auth.Principal {
@@ -187,6 +188,7 @@ func (s *Server) handler() http.Handler {
 
 		s.registerSetup()
 		s.registerAuth()
+		s.registerMFA()
 		s.registerUsers()
 		s.registerSystem()
 		s.registerServices()
@@ -243,7 +245,9 @@ func (s *Server) withClientIP(next http.Handler) http.Handler {
 		if err != nil {
 			host = r.RemoteAddr
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey, host)))
+		ctx := context.WithValue(r.Context(), clientIPKey, host)
+		ctx = context.WithValue(ctx, requestInfoKey, requestInfo{host: r.Host, tls: r.TLS != nil, ua: r.UserAgent()})
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -277,6 +281,12 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 				s.d.Log.Error("session auth failed", "err", err)
 			}
 		}
+		if p != nil && p.MFASetupRequired && !enrolAllowed(r) {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"title":"Forbidden","status":403,"detail":"` + auth.ErrSetupNeeded.Error() + `"}`))
+			return
+		}
 		if p != nil {
 			ctx = context.WithValue(ctx, principalKey, p)
 		}
@@ -284,10 +294,30 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 	})
 }
 
+// enrolAllowed lists what a session may do while the sign-in policy
+// requires it to set up two-factor sign-in first.
+func enrolAllowed(r *http.Request) bool {
+	p := strings.TrimPrefix(r.URL.Path, "/api/v1")
+	if strings.HasPrefix(p, "/auth/login") || strings.HasPrefix(p, "/auth/passkey-signin") {
+		return true
+	}
+	switch r.Method + " " + p {
+	case "GET /auth/me", "POST /auth/logout", "GET /auth/security", "GET /auth/sign-in-options", "GET /setup/status",
+		"POST /auth/totp/begin", "POST /auth/totp/confirm", "POST /auth/passkeys/options", "POST /auth/passkeys":
+		return true
+	}
+	return false
+}
+
 // csrfExempt endpoints are reachable without a session.
 var csrfExempt = map[string]bool{
-	"/api/v1/auth/login":  true,
-	"/api/v1/setup/admin": true,
+	"/api/v1/auth/login":                  true,
+	"/api/v1/auth/login/totp":             true,
+	"/api/v1/auth/login/passkey/options":  true,
+	"/api/v1/auth/login/passkey":          true,
+	"/api/v1/auth/passkey-signin/options": true,
+	"/api/v1/auth/passkey-signin":         true,
+	"/api/v1/setup/admin":                 true,
 }
 
 func (s *Server) csrf(next http.Handler) http.Handler {
