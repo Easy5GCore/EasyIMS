@@ -367,6 +367,35 @@ type RtpengineRequest struct {
 	Command string `json:"command"`
 }
 
+// IPsecRequest asks for the P-CSCF's IPsec security associations: those
+// whose selector has one of Addresses on a port of Ports.
+type IPsecRequest struct {
+	Addresses []string `json:"addresses"` // the P-CSCF's addresses towards UEs
+	// Ports are its protected client and server ports. ims_ipsec_pcscf
+	// gives each UE its own pair, from the configured port up to
+	// ipsec_max_connections of them.
+	Ports []PortSpan `json:"ports"`
+}
+
+// PortSpan is a range of ports, both ends included.
+type PortSpan struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
+
+// IPsecCounts counts security associations. It never carries keys,
+// addresses or SPIs.
+type IPsecCounts struct {
+	// UEs is the number of distinct UE addresses with an SA to the P-CSCF.
+	UEs int `json:"ues"`
+	// SAs is Inbound + Outbound.
+	SAs      int `json:"sas"`
+	Inbound  int `json:"inbound"`
+	Outbound int `json:"outbound"`
+	// Total is every SA on the host, the P-CSCF's or not.
+	Total int `json:"total"`
+}
+
 // TimeState is the host's clock: chrony's state, EasyIMS's chrony files,
 // timezone and hostname.
 type TimeState struct {

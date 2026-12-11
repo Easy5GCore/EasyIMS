@@ -1,0 +1,335 @@
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import {
+  AudioLines,
+  PhoneCall,
+  ShieldCheck,
+  TriangleAlert,
+  UsersRound,
+} from "lucide-react";
+import { api, unwrap } from "@/lib/api";
+import { useCan } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { ErrorBox, Tip } from "@/components/ui";
+import type { components } from "@/api/schema";
+
+type Overview = components["schemas"]["IMSOverview"];
+type Card = components["schemas"]["OverviewCard"];
+
+export function useImsOverview(enabled = true) {
+  return useQuery({
+    queryKey: ["ims-overview"],
+    queryFn: () => unwrap(api.GET("/ims/overview")),
+    refetchInterval: 10_000,
+    enabled,
+  });
+}
+
+function windowText(seconds: number) {
+  return seconds % 3600 === 0
+    ? `${seconds / 3600} h`
+    : `${Math.round(seconds / 60)} min`;
+}
+
+/** Sparkline of a card's trend over the overview window. Levels are a line
+ * over a soft area; counts are bars, one per step. */
+function Sparkline({
+  card,
+  from,
+  to,
+}: {
+  card: Card;
+  from: number;
+  to: number;
+}) {
+  const W = 120;
+  const H = 28;
+  const pts = card.trend;
+  const max = Math.max(1, ...pts.map((p) => p.v));
+  const x = (t: number) => ((t - from) / Math.max(1, to - from)) * W;
+  const y = (v: number) => H - 2 - (v / max) * (H - 4);
+  const peak = Math.max(0, ...pts.map((p) => p.v));
+  const label =
+    card.trend_kind === "count"
+      ? `Errors per ${Math.round(card.trend_step / 60)} minutes over the last ${windowText(to - from)}: at most ${peak}`
+      : `Over the last ${windowText(to - from)}: between ${Math.min(...pts.map((p) => p.v))} and ${peak}`;
+
+  if (card.trend_kind === "count") {
+    const step = Math.max(1, card.trend_step);
+    const bw = Math.max(2, (step / Math.max(1, to - from)) * W - 2);
+    return (
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        className="h-7 w-full"
+        role="img"
+        aria-label={label}
+      >
+        <title>{label}</title>
+        <line
+          x1={0}
+          x2={W}
+          y1={H - 0.5}
+          y2={H - 0.5}
+          className="stroke-line"
+          strokeWidth={1}
+          vectorEffect="non-scaling-stroke"
+        />
+        {pts.map((p) =>
+          p.v > 0 ? (
+            <rect
+              key={p.t}
+              x={x(p.t) - bw}
+              y={y(p.v)}
+              width={bw}
+              height={H - y(p.v)}
+              rx={1}
+              className="fill-err/80"
+            />
+          ) : null,
+        )}
+      </svg>
+    );
+  }
+  const line = pts
+    .map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`)
+    .join(" ");
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  const area = `${line} L${x(last.t).toFixed(1)},${H} L${x(first.t).toFixed(1)},${H} Z`;
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="none"
+      className="h-7 w-full"
+      role="img"
+      aria-label={label}
+    >
+      <title>{label}</title>
+      <line
+        x1={0}
+        x2={W}
+        y1={H - 0.5}
+        y2={H - 0.5}
+        className="stroke-line"
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path d={area} className="fill-accent/10" />
+      <path
+        d={line}
+        fill="none"
+        className="stroke-accent"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+type Spec = {
+  key: "registered" | "calls" | "media" | "sip_errors" | "ipsec";
+  label: string;
+  icon: React.ReactNode;
+  hint: string;
+  detail: string;
+  link?: React.ReactNode;
+};
+
+function TrafficCard({
+  spec,
+  card,
+  o,
+  className,
+}: {
+  spec: Spec;
+  card: Card;
+  o: Overview;
+  className?: string;
+}) {
+  const to = Math.floor(new Date(o.checked_at).getTime() / 1000);
+  const from = to - o.window_seconds;
+  const isErrors = spec.key === "sip_errors";
+  const hasTrend = card.available && card.trend.length >= 2;
+  return (
+    <div className={cn("panel flex min-w-0 flex-col px-4 py-3.5", className)}>
+      <div className="flex items-center gap-2">
+        <span className="text-fg-subtle">{spec.icon}</span>
+        <p className="label-caps whitespace-nowrap">{spec.label}</p>
+        {isErrors && (
+          <span className="rounded bg-surface-3 px-1.5 py-px text-[10.5px] font-medium whitespace-nowrap text-fg-muted">
+            last {windowText(o.window_seconds)}
+          </span>
+        )}
+        <span className="ml-auto shrink-0">{spec.link}</span>
+      </div>
+      <div className="mt-1 flex items-baseline gap-2">
+        <p
+          className={cn(
+            "text-[22px] leading-7 font-semibold tracking-tight tabular-nums",
+            !card.available && "text-fg-subtle",
+            isErrors && card.available && card.value > 0 && "text-err",
+          )}
+        >
+          {card.available ? card.value.toLocaleString() : "—"}
+        </p>
+        {card.available && card.figures.length > 0 && (
+          <p className="min-w-0 truncate text-[12px] text-fg-muted">
+            {card.figures.map((f, i) => (
+              <span key={f.label}>
+                {i > 0 && <span className="text-fg-subtle"> · </span>}
+                {isErrors ? (
+                  <>
+                    {f.label}{" "}
+                    <span className="font-medium text-fg tabular-nums">
+                      {f.value.toLocaleString()}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-medium text-fg tabular-nums">
+                      {f.value.toLocaleString()}
+                    </span>{" "}
+                    {f.label}
+                  </>
+                )}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+      <div className="mt-1.5 flex h-7 items-end">
+        {hasTrend ? (
+          <Sparkline card={card} from={from} to={to} />
+        ) : (
+          <p
+            className={cn(
+              "truncate text-[11.5px]",
+              card.available ? "text-fg-subtle" : "text-warn",
+            )}
+          >
+            {card.available ? (card.trend_note ?? "No trend yet") : card.reason}
+          </p>
+        )}
+      </div>
+      <Tip content={spec.detail}>
+        <p className="mt-1.5 cursor-default truncate border-t border-line/70 pt-1.5 text-[11.5px] text-fg-muted">
+          {spec.hint}
+        </p>
+      </Tip>
+    </div>
+  );
+}
+
+const drill = "text-[12px] text-accent hover:underline";
+
+/** The IMS traffic cards at the top of the Overview page. */
+export function ImsTraffic() {
+  const can = useCan();
+  const q = useImsOverview(can("services.read"));
+  if (!can("services.read")) return null;
+  if (q.error) return <ErrorBox error={q.error} className="mb-4" />;
+  const o = q.data;
+  const specs: Spec[] = [
+    {
+      key: "registered",
+      label: "Registered",
+      icon: <UsersRound className="size-4" />,
+      hint: "UEs registered at the S-CSCF",
+      detail:
+        "UE contacts bound at the S-CSCF: one per registered UE. IMPUs counts every public identity they registered, implicit ones included.",
+      link: can("subscribers.read") ? (
+        <Link className={drill} to="/subscribers">
+          Subscribers
+        </Link>
+      ) : undefined,
+    },
+    {
+      key: "calls",
+      label: "Calls",
+      icon: <PhoneCall className="size-4" />,
+      hint: "Calls through the P-CSCF, by Call-ID",
+      detail:
+        "Calls the P-CSCF holds a dialog for, answered or being set up, counted once per Call-ID: an on-net call between two UEs is one call. The trend is recorded by EasyIMS every minute.",
+      link: can("logs.read") ? (
+        <Link className={drill} to="/trace" search={{ kind: "call" }}>
+          Trace
+        </Link>
+      ) : undefined,
+    },
+    {
+      key: "media",
+      label: "Media sessions",
+      icon: <AudioLines className="size-4" />,
+      hint: "Sessions anchored in rtpengine",
+      detail:
+        "rtpengine's current sessions: a call's media stays here a little after the call ends, until rtpengine deletes it.",
+      link: can("config.read") ? (
+        <Link
+          className={drill}
+          to="/config/$component"
+          params={{ component: "rtpengine" }}
+        >
+          RTPengine
+        </Link>
+      ) : undefined,
+    },
+    {
+      key: "sip_errors",
+      label: "SIP errors",
+      icon: <TriangleAlert className="size-4" />,
+      hint: "SIP 4xx–6xx, Diameter and N5 failures",
+      detail:
+        "SIP: final 4xx–6xx replies through the P-CSCF to calls, registrations and messages, without the 401/407 challenges and 487s (a failed on-net call counts once per leg). Diameter: Rx AARs refused or unanswered, Cx timeouts and the Cx errors pyHSS reports. N5: policy authorizations the PCF refused or that couldn't reach it.",
+      link: can("logs.read") ? (
+        <Link className={drill} to="/trace" search={{ status: "failed" }}>
+          Failed
+        </Link>
+      ) : undefined,
+    },
+    {
+      key: "ipsec",
+      label: "IPsec",
+      icon: <ShieldCheck className="size-4" />,
+      hint: "UEs protected by IPsec at the P-CSCF",
+      detail:
+        "UEs with IPsec security associations on the P-CSCF's protected ports, read from the kernel; SAs counts the associations, usually four per UE. The trend is recorded by EasyIMS every minute.",
+      link: can("config.read") ? (
+        <Link
+          className={drill}
+          to="/config/$component"
+          params={{ component: "pcscf" }}
+        >
+          P-CSCF
+        </Link>
+      ) : undefined,
+    },
+  ];
+  return (
+    // Three across, the error count spanning two so its buckets have room.
+    // The page is capped at 1440px, so wider screens keep this layout.
+    <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {specs.map((s) => {
+        const span = s.key === "sip_errors" ? "lg:col-span-2" : undefined;
+        return o ? (
+          <TrafficCard
+            key={s.key}
+            spec={s}
+            card={o[s.key]}
+            o={o}
+            className={span}
+          />
+        ) : (
+          <div
+            key={s.key}
+            className={cn(
+              "panel h-[132px] animate-pulse bg-surface-2/60",
+              span,
+            )}
+          />
+        );
+      })}
+    </div>
+  );
+}

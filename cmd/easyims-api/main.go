@@ -250,8 +250,10 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(3)
+	bg.Add(4)
 	go func() { defer bg.Done(); engine.Watch(ctx, 20*time.Second) }()
+	// The Overview's trends of calls and IPsec SAs, which Prometheus lacks.
+	go func() { defer bg.Done(); provisioner.RecordOverview(ctx, agent) }()
 	// Log shipping runs here, reading the journal through the agent: the
 	// private keys stay in this process (decrypted from the secret store
 	// only when used) and the root agent never talks to remote servers.

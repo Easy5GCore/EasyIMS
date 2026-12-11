@@ -224,6 +224,12 @@ func (c *Client) Rtpengine(ctx context.Context, command string) (json.RawMessage
 	return out, c.do(ctx, "POST", "/v1/ims/rtpengine", RtpengineRequest{Command: command}, &out)
 }
 
+// IPsec counts the P-CSCF's IPsec security associations with UEs.
+func (c *Client) IPsec(ctx context.Context, req IPsecRequest) (*IPsecCounts, error) {
+	var out IPsecCounts
+	return &out, c.do(ctx, "POST", "/v1/ims/ipsec", req, &out)
+}
+
 // TimeState returns the host's clock state.
 func (c *Client) TimeState(ctx context.Context) (*TimeState, error) {
 	var out TimeState

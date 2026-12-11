@@ -70,6 +70,8 @@ type Deps struct {
 type Server struct {
 	d   Deps
 	api huma.API
+	// overview caches the Overview page's figures.
+	overview overviewCache
 }
 
 func init() {
@@ -203,6 +205,7 @@ func (s *Server) handler() http.Handler {
 		s.registerLogs()
 		s.registerTrace()
 		s.registerObservability()
+		s.registerOverview()
 	})
 
 	// Grafana (ADR-0019): the EasyIMS session, no CSRF token (Grafana's
