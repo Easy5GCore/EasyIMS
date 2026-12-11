@@ -582,3 +582,49 @@ func (s *Service) Transactions(ctx context.Context) ([]Tx, error) {
 	}
 	return out, nil
 }
+
+// RefreshFirewall reloads the EasyIMS firewall when the services it
+// guards changed (for example an IMS deployment that makes DNS answer on
+// a new address). The network model is unchanged, so the management and
+// SSH rules stay as confirmed; the change is committed at once. It reports
+// whether the ruleset changed.
+func (s *Service) RefreshFirewall(ctx context.Context, actor audit.Actor) (bool, error) {
+	m, err := s.saved(ctx)
+	if err != nil || m == nil || m.Firewall == nil {
+		return false, err
+	}
+	st, err := s.agent.NetState(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !st.Owned {
+		return false, nil
+	}
+	r := s.firewallRuleset(ctx, *m)
+	if r == nil || (*r == st.Firewall && st.FirewallActive) {
+		return false, nil
+	}
+	files := []agentapi.NetFile{}
+	for _, f := range Render(*m) {
+		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
+	}
+	meta, _ := json.Marshal(txMeta{Model: *m})
+	t, err := s.agent.NetApply(ctx, agentapi.NetApplyRequest{Files: files, Delete: []string{}, Reconfigure: []string{}, TimeoutSec: 60,
+		Meta: string(meta), Summary: "refresh the firewall for changed services", Firewall: r})
+	if err == nil {
+		_, err = s.agent.NetCommit(ctx, t.ID)
+		if err != nil {
+			_, _ = s.agent.NetRollback(context.WithoutCancel(ctx), t.ID)
+		}
+	}
+	result, errText, id := audit.ResultSuccess, "", ""
+	if err != nil {
+		result, errText = audit.ResultFailure, err.Error()
+	}
+	if t != nil {
+		id = t.ID
+	}
+	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: actor, Action: "network.firewall_refresh", TargetType: "network", TargetID: id,
+		Result: result, Error: errText})
+	return err == nil, err
+}

@@ -85,7 +85,14 @@ type Route struct {
 	Table       int    `json:"table,omitempty" required:"false" doc:"0 means the main table"`
 	OnLink      bool   `json:"on_link,omitempty" required:"false" doc:"Gateway is reachable without a matching subnet"`
 	Description string `json:"description,omitempty" required:"false"`
+	// Purpose marks routes with a role: ue_pool sends a packet core's UE
+	// address pool (phones' addresses, which live on the core's UPF/PGW)
+	// to the core host that owns it, so the IMS can reach the phones.
+	Purpose string `json:"purpose,omitempty" required:"false" enum:"ue_pool," doc:"ue_pool: a packet core UE address pool routed to the core host"`
 }
+
+// PurposeUEPool marks a UE address pool route.
+const PurposeUEPool = "ue_pool"
 
 var nameRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$`)
 var macRe = regexp.MustCompile(`^([0-9a-f]{2}:){5}[0-9a-f]{2}$`)
@@ -149,6 +156,8 @@ func (m *Model) Normalize() {
 		r.Destination = strings.TrimSpace(strings.ToLower(r.Destination))
 		r.Gateway = strings.TrimSpace(r.Gateway)
 		r.Interface = strings.TrimSpace(r.Interface)
+		r.Purpose = strings.TrimSpace(strings.ToLower(r.Purpose))
+		r.Description = strings.TrimSpace(r.Description)
 		if r.Destination == "default" {
 			r.Destination = "0.0.0.0/0"
 			if g, err := netip.ParseAddr(r.Gateway); err == nil && g.Is6() {
@@ -394,6 +403,26 @@ func (m Model) Validate() []string {
 		}
 		v4 := p.Addr().Is4()
 		isDefault := p.Bits() == 0
+		switch r.Purpose {
+		case "":
+		case PurposeUEPool:
+			where = fmt.Sprintf("UE pool %s", dst)
+			if isDefault {
+				bad("%s: a UE pool can't be the default route", where)
+			}
+			if r.Gateway == "" {
+				bad("%s: give the packet core host that owns the pool", where)
+			}
+			for _, g := range m.Interfaces {
+				for _, a := range g.Addresses {
+					if q, err := netip.ParsePrefix(a); err == nil && q.Masked().Overlaps(p) {
+						bad("%s overlaps %s on %s: the pool must be a network of its own", where, a, g.Name)
+					}
+				}
+			}
+		default:
+			bad("%s: unknown purpose %q", where, r.Purpose)
+		}
 		if r.Gateway != "" {
 			ga, err := netip.ParseAddr(r.Gateway)
 			if err != nil || ga.Is4() != v4 {

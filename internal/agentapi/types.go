@@ -209,6 +209,9 @@ type DBProvisionRequest struct {
 	Schemas []string `json:"schemas,omitempty"`
 	// Seed rows for allow-listed tables, inserted when the table is empty.
 	Seed []DBSeed `json:"seed,omitempty"`
+	// MaxConnections raises MariaDB's live connection limit to at least
+	// this (the setting file makes it stick across restarts).
+	MaxConnections int `json:"max_connections,omitempty"`
 }
 
 // DBSeed is rows for one table.

@@ -119,3 +119,34 @@ func TestValidateProblems(t *testing.T) {
 		}
 	}
 }
+
+func TestUEPoolRoutes(t *testing.T) {
+	eth := Interface{Name: "e0", Kind: KindEthernet, Enabled: true, Addresses: []string{"172.16.0.220/24"}}
+	ok := Model{Interfaces: []Interface{eth},
+		Routes: []Route{{Destination: "10.45.0.0/16", Gateway: "172.16.0.168", Interface: "e0", Purpose: PurposeUEPool, Description: "Open5GS"}}}
+	ok.Normalize()
+	if p := ok.Validate(); len(p) != 0 {
+		t.Fatalf("valid UE pool route refused: %v", p)
+	}
+	var file string
+	for _, r := range Render(ok) {
+		if strings.Contains(r.Content, "[Route]") {
+			file = r.Content
+		}
+	}
+	if !strings.Contains(file, "Destination=10.45.0.0/16") || !strings.Contains(file, "Gateway=172.16.0.168") {
+		t.Errorf("UE pool route not rendered:\n%s", file)
+	}
+	for name, r := range map[string]Route{
+		"no gateway": {Destination: "10.45.0.0/16", Interface: "e0", Purpose: PurposeUEPool},
+		"default":    {Destination: "0.0.0.0/0", Gateway: "172.16.0.168", Interface: "e0", Purpose: PurposeUEPool},
+		"overlap":    {Destination: "172.16.0.0/16", Gateway: "172.16.0.168", Interface: "e0", Purpose: PurposeUEPool},
+		"purpose":    {Destination: "10.45.0.0/16", Gateway: "172.16.0.168", Interface: "e0", Purpose: "nope"},
+	} {
+		m := Model{Interfaces: []Interface{eth}, Routes: []Route{r}}
+		m.Normalize()
+		if len(m.Validate()) == 0 {
+			t.Errorf("%s: expected a problem", name)
+		}
+	}
+}

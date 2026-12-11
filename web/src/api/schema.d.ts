@@ -2079,6 +2079,33 @@ export interface components {
             /** @enum {string} */
             status: "ready" | "degraded" | "not_ready";
         };
+        CoreDNSGuide: {
+            core_names: components["schemas"]["CoreDNSRecord"][];
+            delegation: string;
+            forward: components["schemas"]["CoreDNSSnippet"][];
+            mode: string;
+            notes: string[];
+            /** @description The zone that delegates it, e.g. mnc001.mcc001.3gppnetwork.org */
+            parent: string;
+            records: components["schemas"]["CoreDNSRecord"][];
+            records_zone: string;
+            servers: string[];
+            /** @description The IMS home domain (EasyIMS is authoritative for it) */
+            zone: string;
+        };
+        CoreDNSRecord: {
+            /** @description Fully qualified owner name */
+            name: string;
+            type: string;
+            value: string;
+            why: string;
+        };
+        CoreDNSSnippet: {
+            file?: string;
+            /** @description e.g. BIND, dnsmasq, Unbound */
+            server: string;
+            text: string;
+        };
         CoreManualItem: {
             detail: string;
             id: string;
@@ -2139,6 +2166,8 @@ export interface components {
             readonly $schema?: string;
             /** @description The last check run, if any */
             checks?: components["schemas"]["CoreChecks"];
+            /** @description What the core's own DNS server needs to use this installation's names */
+            dns: components["schemas"]["CoreDNSGuide"];
             manual: components["schemas"]["CoreManualItem"][];
             markdown: string;
             profile: components["schemas"]["CoreProfile"];
@@ -2200,6 +2229,13 @@ export interface components {
             title: string;
             uid: string;
             url: string;
+        };
+        Database: {
+            /**
+             * Format: int64
+             * @description MariaDB connection limit; each Kamailio process holds one connection
+             */
+            max_connections: number;
         };
         DeletePasskeyInputBody: {
             /**
@@ -3210,6 +3246,11 @@ export interface components {
             /** @description Gateway is reachable without a matching subnet */
             on_link?: boolean;
             /**
+             * @description ue_pool: a packet core UE address pool routed to the core host
+             * @enum {string}
+             */
+            purpose?: "ue_pool" | "";
+            /**
              * Format: int64
              * @description 0 means the main table
              */
@@ -3886,6 +3927,7 @@ export interface components {
              * @example /api/v1/schemas/Site.json
              */
             readonly $schema?: string;
+            database?: components["schemas"]["Database"];
             dns?: components["schemas"]["DNS"];
             domain?: string;
             domain_5gc?: string;

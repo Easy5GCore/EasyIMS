@@ -37,7 +37,20 @@ type Site struct {
 	DNS   DNS     `json:"dns" required:"false"`
 	// Metrics is the monitoring stack; omitted, the defaults apply.
 	Metrics Metrics `json:"metrics" required:"false"`
+	// Database tunes the local MariaDB for the IMS; omitted, the defaults apply.
+	Database Database `json:"database" required:"false"`
 }
+
+// Database is the MariaDB tuning the IMS needs.
+type Database struct {
+	// MaxConnections is MariaDB's connection limit. Each Kamailio process
+	// keeps its own connection (the P-CSCF alone uses about 110 with ten
+	// IPsec port pairs), so MariaDB's default of 151 is too low.
+	MaxConnections int `json:"max_connections" doc:"MariaDB connection limit; each Kamailio process holds one connection"`
+}
+
+// DefaultMaxConnections is the default MariaDB connection limit.
+const DefaultMaxConnections = 1000
 
 // OCS is the online charging system (Ro). Its address only gives it a DNS
 // name for now; Ro charging is not enabled.
@@ -148,6 +161,7 @@ func Defaults() Site {
 		N5:      N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
 		SMSC:    SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
 		DNS:     DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
+		Database: Database{MaxConnections: DefaultMaxConnections},
 		Metrics: DefaultMetrics(),
 	}
 }
@@ -180,6 +194,9 @@ func (s *Site) Normalize() {
 	}
 	if s.DNS.ServeIPs == nil {
 		s.DNS.ServeIPs = []string{}
+	}
+	if s.Database.MaxConnections == 0 {
+		s.Database.MaxConnections = DefaultMaxConnections
 	}
 	if s.DNS.TTL == 0 {
 		s.DNS.TTL = 3600
@@ -308,6 +325,9 @@ func (s Site) Validate() error {
 		if a == "127.0.0.1" || a == "::1" {
 			bad("DNS always answers on %s; list only other addresses", a)
 		}
+	}
+	if s.Database.MaxConnections < 200 || s.Database.MaxConnections > 100000 {
+		bad("the database connection limit must be 200–100000")
 	}
 	if s.DNS.TTL < 60 || s.DNS.TTL > 604800 {
 		bad("DNS TTL must be 60–604800 seconds")

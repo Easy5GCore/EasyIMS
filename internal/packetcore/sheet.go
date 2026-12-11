@@ -92,7 +92,7 @@ func Sheet(p Profile, in Inputs) []Requirement {
 	poolText := strings.Join(pools, ", ")
 	if len(pools) == 0 {
 		pools = []string{"<UE IMS pool, e.g. 10.46.0.0/16>"}
-		poolText = "the UE IMS pool (not declared yet: Network → Firewall → UE pools)"
+		poolText = "the UE IMS pool (not declared yet: Network → Routes → UE pool routing)"
 	}
 	access := []string{}
 	if p.VoLTE {
@@ -224,7 +224,7 @@ Slice 1: SST 1, default S-NSSAI
 	}
 
 	add(Requirement{Title: "The same SIM credentials in the core and in EasyIMS", NeededFor: both,
-		Why: "Without an ISIM the UE runs IMS-AKA with its USIM, so the IMS HSS needs the same K, OPc/OP and AMF. Each side keeps its own SQN.",
+		Why:   "Without an ISIM the UE runs IMS-AKA with its USIM, so the IMS HSS needs the same K, OPc/OP and AMF. Each side keeps its own SQN.",
 		Notes: []string{"Subscribers → Import from Open5GS copies them; EasyIMS only reads from Open5GS."}})
 	return out
 }

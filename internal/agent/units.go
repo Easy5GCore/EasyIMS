@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -24,18 +25,60 @@ type unitManager struct {
 
 func newUnitManager(log *slog.Logger) *unitManager { return &unitManager{log: log} }
 
+// get returns the shared systemd D-Bus connection, connecting if needed.
+// The connection outlives requests: go-systemd ties a connection to the
+// context it was opened with, so it is opened with a background context
+// (a request's context would close it when that request ends).
 func (m *unitManager) get(ctx context.Context) (*sd.Conn, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.conn != nil && m.conn.Connected() {
 		return m.conn, nil
 	}
-	c, err := sd.NewSystemConnectionContext(ctx)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	c, err := sd.NewSystemConnectionContext(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("systemd D-Bus: %w", err)
 	}
 	m.conn = c
 	return c, nil
+}
+
+// drop forgets c if it is still the shared connection, so the next get
+// reconnects.
+func (m *unitManager) drop(c *sd.Conn) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.conn == c {
+		m.conn.Close()
+		m.conn = nil
+	}
+}
+
+// connClosed reports errors from a D-Bus connection that has gone away.
+func connClosed(err error) bool {
+	return err != nil && (errors.Is(err, net.ErrClosed) || strings.Contains(err.Error(), "use of closed network connection") ||
+		strings.Contains(err.Error(), "dbus: connection closed"))
+}
+
+// with runs fn on the shared connection, reconnecting once if the
+// connection turns out to be closed.
+func (m *unitManager) with(ctx context.Context, fn func(*sd.Conn) error) error {
+	for attempt := 0; ; attempt++ {
+		c, err := m.get(ctx)
+		if err != nil {
+			return err
+		}
+		err = fn(c)
+		if attempt == 0 && connClosed(err) {
+			m.log.Warn("agent: systemd D-Bus connection closed; reconnecting", "err", err)
+			m.drop(c)
+			continue
+		}
+		return err
+	}
 }
 
 func (m *unitManager) close() {
@@ -72,11 +115,13 @@ func propUint64(p map[string]any, k string) uint64 {
 }
 
 func (m *unitManager) status(ctx context.Context, name string) (agentapi.UnitStatus, error) {
-	c, err := m.get(ctx)
-	if err != nil {
-		return agentapi.UnitStatus{}, err
-	}
-	p, err := c.GetUnitPropertiesContext(ctx, name)
+	var c *sd.Conn
+	var p map[string]any
+	err := m.with(ctx, func(conn *sd.Conn) (err error) {
+		c = conn
+		p, err = conn.GetUnitPropertiesContext(ctx, name)
+		return err
+	})
 	if err != nil {
 		return agentapi.UnitStatus{}, err
 	}
@@ -119,6 +164,12 @@ func (s *Server) handleUnits(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusServiceUnavailable, "failed", err)
 			return
 		}
+		// A closed connection fails this listing once; the next call reconnects.
+		defer func() {
+			if !c.Connected() {
+				s.units.drop(c)
+			}
+		}()
 		files, err := c.ListUnitFilesByPatternsContext(ctx, nil, allowedUnitPatterns)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "failed", err)
@@ -170,43 +221,45 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "forbidden", fmt.Errorf("unit %q is not on the allow-list", req.Unit))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
-	defer cancel()
-	c, err := s.units.get(ctx)
-	if err != nil {
-		writeErr(w, http.StatusServiceUnavailable, "failed", err)
-		return
-	}
-	result := "done"
-	ch := make(chan string, 1)
 	switch req.Action {
-	case "start":
-		_, err = c.StartUnitContext(ctx, req.Unit, "replace", ch)
-	case "stop":
-		_, err = c.StopUnitContext(ctx, req.Unit, "replace", ch)
-	case "restart":
-		_, err = c.RestartUnitContext(ctx, req.Unit, "replace", ch)
-	case "reload":
-		_, err = c.ReloadUnitContext(ctx, req.Unit, "replace", ch)
-	case "enable":
-		_, _, err = c.EnableUnitFilesContext(ctx, []string{req.Unit}, false, true)
-		if err == nil {
-			err = c.ReloadContext(ctx)
-		}
-		ch <- "done"
-	case "disable":
-		_, err = c.DisableUnitFilesContext(ctx, []string{req.Unit}, false)
-		if err == nil {
-			err = c.ReloadContext(ctx)
-		}
-		ch <- "done"
-	case "daemon-reload":
-		err = c.ReloadContext(ctx)
-		ch <- "done"
+	case "start", "stop", "restart", "reload", "enable", "disable", "daemon-reload":
 	default:
 		writeErr(w, http.StatusBadRequest, "invalid", fmt.Errorf("unknown action %q", req.Action))
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	result := "done"
+	var ch chan string
+	err := s.units.with(ctx, func(c *sd.Conn) (err error) {
+		ch = make(chan string, 1)
+		switch req.Action {
+		case "start":
+			_, err = c.StartUnitContext(ctx, req.Unit, "replace", ch)
+		case "stop":
+			_, err = c.StopUnitContext(ctx, req.Unit, "replace", ch)
+		case "restart":
+			_, err = c.RestartUnitContext(ctx, req.Unit, "replace", ch)
+		case "reload":
+			_, err = c.ReloadUnitContext(ctx, req.Unit, "replace", ch)
+		case "enable":
+			_, _, err = c.EnableUnitFilesContext(ctx, []string{req.Unit}, false, true)
+			if err == nil {
+				err = c.ReloadContext(ctx)
+			}
+			ch <- "done"
+		case "disable":
+			_, err = c.DisableUnitFilesContext(ctx, []string{req.Unit}, false)
+			if err == nil {
+				err = c.ReloadContext(ctx)
+			}
+			ch <- "done"
+		case "daemon-reload":
+			err = c.ReloadContext(ctx)
+			ch <- "done"
+		}
+		return err
+	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed", err)
 		return

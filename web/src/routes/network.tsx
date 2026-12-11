@@ -138,6 +138,7 @@ export function NetworkPage() {
   const [routeEdit, setRouteEdit] = useState<{
     route: NRoute;
     index: number;
+    pool?: boolean;
   } | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const rates = useRates(st?.links);
@@ -327,6 +328,9 @@ export function NetworkPage() {
           onEdit={(route, index) =>
             setRouteEdit({ route: clone(route), index })
           }
+          onEditPool={(route, index) =>
+            setRouteEdit({ route: clone(route), index, pool: true })
+          }
           onDelete={(index) => change((m) => void m.routes.splice(index, 1))}
         />
       )}
@@ -381,7 +385,21 @@ export function NetworkPage() {
           }
         />
       )}
-      {routeEdit && (
+      {routeEdit?.pool && (
+        <UEPoolDialog
+          initial={routeEdit.route}
+          model={model}
+          st={st}
+          onClose={() => setRouteEdit(null)}
+          onSave={(r) =>
+            change((m) => {
+              if (routeEdit.index >= 0) m.routes[routeEdit.index] = r;
+              else m.routes.push(r);
+            })
+          }
+        />
+      )}
+      {routeEdit && !routeEdit.pool && (
         <RouteDialog
           initial={routeEdit.route}
           model={model}
@@ -1050,20 +1068,113 @@ function RoutesTab({
   st,
   writable,
   onEdit,
+  onEditPool,
   onDelete,
 }: {
   model: Model;
   st: State;
   writable: boolean;
   onEdit: (r: NRoute, index: number) => void;
+  onEditPool: (r: NRoute, index: number) => void;
   onDelete: (index: number) => void;
 }) {
+  const indexed = model.routes.map((r, i) => ({ r, i }));
+  const pools = indexed.filter((x) => x.r.purpose === "ue_pool");
+  const others = indexed.filter((x) => x.r.purpose !== "ue_pool");
   const gateways = model.interfaces.flatMap((f) => [
     ...(f.gateway4 ? [{ dst: "0.0.0.0/0", gw: f.gateway4, dev: f.name }] : []),
     ...(f.gateway6 ? [{ dst: "::/0", gw: f.gateway6, dev: f.name }] : []),
   ]);
   return (
     <div className="space-y-4">
+      <Card>
+        <CardHeader
+          title="UE pool routing"
+          description="Phones get their addresses from the packet core: each UE pool lives on the Open5GS host (its UPF/PGW). Route every pool to that host so the IMS can reach the phones."
+          actions={
+            writable && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  onEditPool(
+                    { destination: "", interface: "", purpose: "ue_pool" },
+                    -1,
+                  )
+                }
+              >
+                <Plus className="size-4" /> Add UE pool
+              </Button>
+            )
+          }
+        />
+        <Table>
+          <thead>
+            <tr>
+              <Th>UE pool</Th>
+              <Th>Packet core host</Th>
+              <Th>Interface</Th>
+              <Th>Description</Th>
+              <Th>Live</Th>
+              <Th />
+            </tr>
+          </thead>
+          <tbody>
+            {pools.map(({ r, i }) => {
+              const live = st.routes.some(
+                (x) =>
+                  x.destination === r.destination &&
+                  x.gateway === r.gateway &&
+                  (x.table === 254 || !x.table),
+              );
+              return (
+                <tr key={i}>
+                  <Td className="mono">{r.destination}</Td>
+                  <Td className="mono">{r.gateway || "—"}</Td>
+                  <Td className="mono">{r.interface}</Td>
+                  <Td className="text-fg-muted">{r.description}</Td>
+                  <Td>
+                    {live ? (
+                      <Badge tone="ok">in use</Badge>
+                    ) : (
+                      <Badge tone="warn">not applied</Badge>
+                    )}
+                  </Td>
+                  <Td className="w-20 text-right whitespace-nowrap">
+                    {writable && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onEditPool(r, i)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label="Delete UE pool route"
+                          onClick={() => onDelete(i)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </>
+                    )}
+                  </Td>
+                </tr>
+              );
+            })}
+            {pools.length === 0 && (
+              <tr>
+                <Td colSpan={6} className="text-fg-muted">
+                  No UE pools. Without a route, replies to phones follow the
+                  default gateway.
+                </Td>
+              </tr>
+            )}
+          </tbody>
+        </Table>
+      </Card>
       <Card>
         <CardHeader
           title="Static routes"
@@ -1114,7 +1225,7 @@ function RoutesTab({
                 <Td />
               </tr>
             ))}
-            {model.routes.map((r, i) => (
+            {others.map(({ r, i }) => (
               <tr key={i}>
                 <Td className="mono">{r.destination}</Td>
                 <Td className="mono">{r.gateway || "—"}</Td>
@@ -1145,7 +1256,7 @@ function RoutesTab({
                 </Td>
               </tr>
             ))}
-            {gateways.length + model.routes.length === 0 && (
+            {gateways.length + others.length === 0 && (
               <tr>
                 <Td colSpan={7} className="text-fg-muted">
                   No static routes.
@@ -1193,6 +1304,142 @@ function RoutesTab({
   );
 }
 
+/** ifaceFor picks the managed interface that reaches addr directly: one
+ * whose static subnet, else whose live (e.g. DHCP) subnet, contains it. */
+function ifaceFor(model: Model, st: State, addr: string): string {
+  const inPrefix = (cidr: string) => {
+    const [net, bits] = cidr.split("/");
+    const a = v4(addr);
+    const n = v4(net);
+    const b = Number(bits);
+    if (a === null || n === null || !(b >= 0 && b <= 32)) return false;
+    const mask = b === 0 ? 0 : (~0 << (32 - b)) >>> 0;
+    return (a & mask) >>> 0 === (n & mask) >>> 0;
+  };
+  for (const f of model.interfaces) {
+    if (f.addresses.some(inPrefix)) return f.name;
+  }
+  for (const l of st.links) {
+    if (
+      model.interfaces.some((f) => f.name === l.name) &&
+      (l.addresses ?? []).some((x) => x.family === 4 && inPrefix(x.cidr))
+    )
+      return l.name;
+  }
+  return "";
+}
+
+function v4(s: string): number | null {
+  const p = s.trim().split(".");
+  if (p.length !== 4) return null;
+  let n = 0;
+  for (const x of p) {
+    if (!/^\d{1,3}$/.test(x) || Number(x) > 255) return null;
+    n = n * 256 + Number(x);
+  }
+  return n >>> 0;
+}
+
+function UEPoolDialog({
+  initial,
+  model,
+  st,
+  onClose,
+  onSave,
+}: {
+  initial: NRoute;
+  model: Model;
+  st: State;
+  onClose: () => void;
+  onSave: (r: NRoute) => void;
+}) {
+  const [pool, setPool] = useState(initial.destination);
+  const [via, setVia] = useState(initial.gateway ?? "");
+  const [desc, setDesc] = useState(initial.description ?? "Open5GS");
+  const auto = ifaceFor(model, st, via);
+  const [pick, setPick] = useState(initial.interface);
+  const iface = auto || pick;
+  const viaOK = v4(via) !== null;
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={initial.destination ? "Edit UE pool route" : "Add a UE pool"}
+      description="Traffic for the pool goes to the packet core host that owns it."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!pool.includes("/") || !viaOK || !iface}
+            onClick={() => {
+              onSave({
+                ...initial,
+                destination: pool,
+                gateway: via,
+                interface: iface,
+                on_link: auto ? undefined : true,
+                description: desc,
+                purpose: "ue_pool",
+              });
+              onClose();
+            }}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field
+          label="UE pool"
+          hint="The address pool the core gives phones, in CIDR form (in Open5GS: the session subnet of the SMF/UPF), e.g. 10.45.0.0/16"
+        >
+          <Input
+            className="mono"
+            value={pool}
+            onChange={(e) => setPool(e.target.value.trim())}
+            autoFocus
+          />
+        </Field>
+        <Field
+          label="Packet core host"
+          hint="Address of the Open5GS host (UPF/PGW) that owns the pool, reachable from this host"
+        >
+          <Input
+            className="mono"
+            value={via}
+            onChange={(e) => setVia(e.target.value.trim())}
+          />
+        </Field>
+        {viaOK && auto && (
+          <p className="text-[12.5px] text-fg-muted">
+            Reached through <span className="mono text-fg">{auto}</span>.
+          </p>
+        )}
+        {viaOK && !auto && (
+          <Field
+            label="Interface"
+            hint="No interface is on that host's subnet. Pick the one to send through; the route is marked on-link."
+          >
+            <Select value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">Choose…</option>
+              {model.interfaces.map((f) => (
+                <option key={f.name}>{f.name}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <Field label="Description">
+          <Input value={desc} onChange={(e) => setDesc(e.target.value)} />
+        </Field>
+      </div>
+    </Dialog>
+  );
+}
+
 function RouteDialog({
   initial,
   model,
@@ -1237,7 +1484,7 @@ function RouteDialog({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label="Destination"
-          hint="CIDR, e.g. 10.45.0.0/16 (a UE address pool)"
+          hint="CIDR, e.g. 192.168.50.0/24. UE pools have their own card above."
         >
           <Input
             className="mono"
@@ -1904,13 +2151,38 @@ function FirewallTab({
                 onChange={(v) => set((f) => void (f.mgmt_sources = v))}
                 placeholder="anywhere"
               />
-              <ListField
-                label="UE pools"
-                hint="Phones' addresses: SIP, IPsec and media, e.g. 10.45.0.0/16"
-                value={fw.ue_pools}
-                onChange={(v) => set((f) => void (f.ue_pools = v))}
-                placeholder="anywhere"
-              />
+              <div>
+                <ListField
+                  label="UE pools"
+                  hint="Phones' addresses: SIP, IPsec and media, e.g. 10.45.0.0/16"
+                  value={fw.ue_pools}
+                  onChange={(v) => set((f) => void (f.ue_pools = v))}
+                  placeholder="anywhere"
+                />
+                {(() => {
+                  const routed = model.routes
+                    .filter((r) => r.purpose === "ue_pool")
+                    .map((r) => r.destination)
+                    .filter((d) => !fw.ue_pools.includes(d));
+                  return (
+                    writable &&
+                    routed.length > 0 && (
+                      <button
+                        type="button"
+                        className="mt-1 text-xs text-accent hover:underline"
+                        onClick={() =>
+                          set(
+                            (f) =>
+                              void (f.ue_pools = [...f.ue_pools, ...routed]),
+                          )
+                        }
+                      >
+                        Use the UE pool routes ({routed.join(", ")})
+                      </button>
+                    )
+                  );
+                })()}
+              </div>
               <div>
                 <ListField
                   label="Core peers"

@@ -27,11 +27,15 @@ import {
   Select,
   Spinner,
   Switch,
+  Table,
+  Td,
+  Th,
 } from "@/components/ui";
 
 type State = Schemas["CoreState"];
 type Profile = Schemas["CoreProfile"];
 type Check = Schemas["CoreCheck"];
+type CoreDNS = Schemas["CoreDNSGuide"];
 
 const statusText = {
   ready: { tone: "ok", label: "Ready" },
@@ -314,6 +318,8 @@ export function PacketCorePage() {
             </Card>
           </div>
 
+          <DNSCard dns={d.dns} copied={copied} onCopy={doCopy} />
+
           <Card>
             <CardHeader
               title="Core requirements"
@@ -337,7 +343,7 @@ export function PacketCorePage() {
             {d.ue_pools.length === 0 && (
               <Callout tone="warn" className="mx-4 mt-4">
                 The UE IMS pool isn't declared, so the snippets show a
-                placeholder. Add it in Network → Firewall → UE pools.
+                placeholder. Add it in Network → Routes → UE pool routing.
               </Callout>
             )}
             <ol className="divide-y divide-line">
@@ -397,5 +403,213 @@ export function PacketCorePage() {
         </div>
       )}
     </Page>
+  );
+}
+
+function Snippet({
+  id,
+  title,
+  file,
+  text,
+  copied,
+  onCopy,
+}: {
+  id: string;
+  title: string;
+  file?: string;
+  text: string;
+  copied?: string;
+  onCopy: (key: string, text: string) => void;
+}) {
+  return (
+    <div className="overflow-hidden rounded-md border border-line">
+      <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
+        <span className="text-[12px]">
+          {title}
+          {file && <span className="mono ml-2 text-fg-muted">{file}</span>}
+        </span>
+        <Button size="sm" variant="ghost" onClick={() => onCopy(id, text)}>
+          <Copy className="size-3.5" />
+          {copied === id ? "Copied" : "Copy"}
+        </Button>
+      </div>
+      <pre className="mono overflow-x-auto bg-surface px-3 py-2 text-[12px] leading-relaxed">
+        {text}
+      </pre>
+    </div>
+  );
+}
+
+/** DNSCard shows what the packet core's own DNS server needs so the core
+ * can use this installation's 3GPP names instead of IP addresses. */
+function DNSCard({
+  dns,
+  copied,
+  onCopy,
+}: {
+  dns: CoreDNS;
+  copied?: string;
+  onCopy: (key: string, text: string) => void;
+}) {
+  const canAsk = dns.servers.length > 0;
+  const [how, setHow] = useState<"delegate" | "forward" | "copy">(
+    canAsk ? "delegate" : "copy",
+  );
+  const [fwd, setFwd] = useState(0);
+  return (
+    <Card>
+      <CardHeader
+        title="DNS on the packet core"
+        description={`If the core runs its own DNS server, let it resolve ${dns.zone} so its settings can use names (pcscf.${dns.zone}) instead of IP addresses.`}
+      />
+      <div className="space-y-4 p-4">
+        {canAsk ? (
+          <p className="text-[12.5px] text-fg-muted">
+            EasyIMS answers for <span className="mono text-fg">{dns.zone}</span>{" "}
+            on <span className="mono text-fg">{dns.servers.join(", ")}</span>.
+          </p>
+        ) : (
+          <Callout tone="warn">
+            {dns.notes[0]}{" "}
+            <Link to="/ims" className="text-accent hover:underline">
+              Open IMS setup
+            </Link>
+          </Callout>
+        )}
+        <Segmented
+          value={how}
+          onChange={(v) => setHow(v as typeof how)}
+          options={[
+            {
+              value: "delegate",
+              label: "Delegate the zone",
+              disabled: !canAsk,
+            },
+            { value: "forward", label: "Forward the zone", disabled: !canAsk },
+            { value: "copy", label: "Copy the records" },
+          ]}
+        />
+        {how === "delegate" && canAsk && (
+          <>
+            <p className="text-[12.5px] text-fg-muted">
+              Recommended when the core's DNS hosts{" "}
+              <span className="mono">{dns.parent}</span>: add these two records
+              there and every IMS name is answered by EasyIMS.
+            </p>
+            <Snippet
+              id="dns-delegate"
+              title={`Zone ${dns.parent}`}
+              text={dns.delegation}
+              copied={copied}
+              onCopy={onCopy}
+            />
+          </>
+        )}
+        {how === "forward" && canAsk && (
+          <>
+            <p className="text-[12.5px] text-fg-muted">
+              When the core's DNS doesn't host{" "}
+              <span className="mono">{dns.parent}</span>, forward{" "}
+              <span className="mono">{dns.zone}</span> to EasyIMS.
+            </p>
+            <Segmented
+              value={String(fwd)}
+              onChange={(v) => setFwd(Number(v))}
+              options={dns.forward.map((f, i) => ({
+                value: String(i),
+                label: f.server,
+              }))}
+            />
+            {dns.forward[fwd] && (
+              <Snippet
+                id={`dns-fwd-${fwd}`}
+                title={dns.forward[fwd].server}
+                file={dns.forward[fwd].file}
+                text={dns.forward[fwd].text}
+                copied={copied}
+                onCopy={onCopy}
+              />
+            )}
+          </>
+        )}
+        {how === "copy" && (
+          <>
+            <p className="text-[12.5px] text-fg-muted">
+              Only if the core's DNS hosts{" "}
+              <span className="mono">{dns.zone}</span> itself. You'll need to
+              update these by hand when IMS setup changes.
+            </p>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>Type</Th>
+                  <Th>Value</Th>
+                  <Th>Used for</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {dns.records.map((r) => (
+                  <tr key={r.name + r.type}>
+                    <Td className="mono text-[12.5px]">{r.name}</Td>
+                    <Td>{r.type}</Td>
+                    <Td className="mono text-[12.5px]">{r.value}</Td>
+                    <Td className="text-fg-muted">{r.why}</Td>
+                  </tr>
+                ))}
+                {dns.records.length === 0 && (
+                  <tr>
+                    <Td colSpan={4} className="text-fg-muted">
+                      The P-CSCF has no address other hosts can reach yet.
+                    </Td>
+                  </tr>
+                )}
+              </tbody>
+            </Table>
+            {dns.records.length > 0 && (
+              <Snippet
+                id="dns-records"
+                title="As zone-file lines"
+                text={dns.records_zone}
+                copied={copied}
+                onCopy={onCopy}
+              />
+            )}
+          </>
+        )}
+        {dns.core_names.length > 0 && (
+          <div className="space-y-2">
+            <h4 className="text-[13px] font-semibold">
+              Names EasyIMS uses for the core
+            </h4>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>Type</Th>
+                  <Th>Address</Th>
+                  <Th>Function</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {dns.core_names.map((r) => (
+                  <tr key={r.name}>
+                    <Td className="mono text-[12.5px]">{r.name}</Td>
+                    <Td>{r.type}</Td>
+                    <Td className="mono text-[12.5px]">{r.value}</Td>
+                    <Td className="text-fg-muted">{r.why}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+        )}
+        <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-fg-muted">
+          {dns.notes.slice(canAsk ? 0 : 1).map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      </div>
+    </Card>
   );
 }

@@ -50,6 +50,7 @@ type State struct {
 	Manual   []ManualItem  `json:"manual"`
 	UEPools  []string      `json:"ue_pools"`
 	Site     SiteSummary   `json:"site"`
+	DNS      DNSGuide       `json:"dns" doc:"What the core's own DNS server needs to use this installation's names"`
 	Checks   *Checks       `json:"checks,omitempty" required:"false" doc:"The last check run, if any"`
 }
 
@@ -130,8 +131,22 @@ func (s *Service) inputs(ctx context.Context) (Inputs, bool, *network.State, err
 		return Inputs{}, false, nil, err
 	}
 	in := Inputs{Site: site, UEPools: []string{}}
+	seen := map[string]bool{}
+	addPool := func(p string) {
+		if p != "" && !seen[p] {
+			seen[p] = true
+			in.UEPools = append(in.UEPools, p)
+		}
+	}
+	for _, r := range ns.Model.Routes {
+		if r.Purpose == network.PurposeUEPool {
+			addPool(r.Destination)
+		}
+	}
 	if ns.Model.Firewall != nil {
-		in.UEPools = append(in.UEPools, ns.Model.Firewall.UEPools...)
+		for _, p := range ns.Model.Firewall.UEPools {
+			addPool(p)
+		}
 	}
 	return in, st.Deployed, ns, nil
 }
@@ -152,7 +167,8 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 		Site: SiteSummary{Domain: site.Domain, PCSCFIP: site.PCSCF.IP, MediaIP: site.Media.IP,
 			RxEnabled: site.Rx.Enabled, RxPeer: site.Rx.PeerFQDN, RxPeerIP: site.Rx.PeerIP, RxPort: site.Rx.Port, RxRealm: rxRealm(site),
 			N5Enabled: site.N5.Enabled, SCP: net.JoinHostPort(site.N5.SCPIP, strconv.Itoa(site.N5.SCPPort)), Deployed: deployed,
-			DiameterID: "pcscf." + site.Domain, DiameterPrt: site.PCSCF.DiameterPort}}
+			DiameterID: "pcscf." + site.Domain, DiameterPrt: site.PCSCF.DiameterPort},
+		DNS: coreDNS(site)}
 	s.mu.Lock()
 	out.Checks = s.last
 	s.mu.Unlock()
@@ -200,7 +216,7 @@ func (s *Service) RunChecks(ctx context.Context) (*Checks, error) {
 	if len(in.UEPools) == 0 {
 		add(Check{ID: "ue_pools", Title: "UE IMS pools are declared", Result: "fail",
 			Detail: "EasyIMS doesn't know the UE IMS pool(s), so it can't check routing or limit SIP access to UEs.",
-			Fix:    "Add the core's ims pool(s) in Network → Firewall → UE pools."})
+			Fix:    "Add the core's ims pool(s) in Network → Routes → UE pool routing."})
 	} else {
 		add(Check{ID: "ue_pools", Title: "UE IMS pools are declared", Result: "pass", Detail: joinComma(in.UEPools)})
 		for _, pool := range in.UEPools {

@@ -45,6 +45,15 @@ type Provisioner struct {
 	audit   *audit.Logger
 	engine  *configengine.Engine
 	log     *slog.Logger
+	// firewall reloads the host firewall after a deployment changed the
+	// services it guards; it reports whether the ruleset changed.
+	firewall func(ctx context.Context, actor audit.Actor) (bool, error)
+}
+
+// SetFirewallRefresh sets the hook that refreshes the host firewall after
+// a deployment.
+func (p *Provisioner) SetFirewallRefresh(fn func(ctx context.Context, actor audit.Actor) (bool, error)) {
+	p.firewall = fn
 }
 
 // NewProvisioner returns a provisioner.
@@ -481,6 +490,11 @@ type snapshot struct {
 	path, content string
 	existed       bool
 	sha           string
+	// component and the base revision before this deployment, restored
+	// on rollback so the restored file isn't taken for the admin's edits.
+	component string
+	prevBase  string
+	hadBase   bool
 }
 
 // Deploy provisions databases, writes every file, and starts the services
@@ -581,6 +595,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 					return fmt.Errorf("no password for %s", d.req.Database)
 				}
 				d.req.Password = pw
+				d.req.MaxConnections = s.Database.MaxConnections
 				res, err := p.agent.ProvisionDB(sc, d.req)
 				if err != nil {
 					return fmt.Errorf("%s: %w", d.req.Database, err)
@@ -609,7 +624,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 				if f.Delete && !x.Exists {
 					continue
 				}
-				sn := snapshot{path: f.Path, existed: x.Exists, sha: x.SHA256}
+				sn := snapshot{path: f.Path, existed: x.Exists, sha: x.SHA256, component: f.Component}
 				if x.Exists {
 					live, err := p.agent.ReadFile(sc, f.Path)
 					if err != nil {
@@ -625,6 +640,9 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 						}
 					}
 					sn.content = masked
+					if sn.prevBase, sn.hadBase, err = p.engine.LastBase(sc, f.Component, f.Path); err != nil {
+						return err
+					}
 					// Keep what was there in the history before replacing it.
 					if err := p.engine.RecordWrite(sc, f.Component, f.Path, masked, x.SHA256, configengine.SourceExternal, "", 0, "before IMS setup"); err != nil {
 						return err
@@ -695,10 +713,26 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 				return nil
 			}
 			_, err := p.agent.WriteFiles(sc, agentapi.FileWriteBatchRequest{Files: items, Secrets: secrets})
-			if err == nil {
-				_, _ = p.agent.UnitAction(sc, StartOrder[0], "daemon-reload")
+			if err != nil {
+				return err
 			}
-			return err
+			_, _ = p.agent.UnitAction(sc, StartOrder[0], "daemon-reload")
+			// The files are back as they were: so is their base, or the next
+			// deployment would take the restored content for the admin's edits
+			// and keep it instead of writing the new rendering.
+			for _, sn := range snaps {
+				if !sn.existed {
+					continue
+				}
+				base := sn.content
+				if sn.hadBase {
+					base = sn.prevBase
+				}
+				if err := p.engine.RecordWrite(sc, sn.component, sn.path, base, "", configengine.SourceBase, req.ActorName, req.ActorID, "IMS setup rolled back"); err != nil {
+					return err
+				}
+			}
+			return nil
 		}),
 		step("Reload systemd unit definitions", func(sc *jobs.StepContext) error {
 			_, err := p.agent.UnitAction(sc, StartOrder[0], "daemon-reload")
@@ -750,6 +784,23 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 		step("Save the site settings", func(sc *jobs.StepContext) error {
 			now := time.Now().UTC()
 			return p.save(sc, State{Site: s, Deployed: true, DeployedAt: &now})
+		}, nil),
+		step("Refresh the firewall", func(sc *jobs.StepContext) error {
+			if p.firewall == nil {
+				sc.Detail("the firewall isn't managed here")
+				return nil
+			}
+			changed, err := p.firewall(sc, actor)
+			switch {
+			case err != nil:
+				// The IMS is deployed; say so rather than undo it.
+				sc.Detail("not refreshed: " + err.Error() + " (apply it from Network → Firewall)")
+			case changed:
+				sc.Detail("rules updated for the new service addresses")
+			default:
+				sc.Detail("no change needed")
+			}
+			return nil
 		}, nil),
 	}
 	jobID, err := p.jobs.Start(ctx, jobs.Spec{

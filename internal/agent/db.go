@@ -95,6 +95,17 @@ func (s *Server) handleDBProvision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.Created = strings.TrimSpace(exists) == "0"
+	if req.MaxConnections > 0 {
+		if req.MaxConnections > 100000 {
+			writeErr(w, http.StatusBadRequest, "invalid", fmt.Errorf("max_connections %d is too high", req.MaxConnections))
+			return
+		}
+		// Raise only: lowering under load would refuse running services.
+		if _, err := mariadb(ctx, "", fmt.Sprintf("SET GLOBAL max_connections = GREATEST(@@GLOBAL.max_connections, %d);", req.MaxConnections)); err != nil {
+			writeErr(w, http.StatusInternalServerError, "failed", fmt.Errorf("raising max_connections: %w", err))
+			return
+		}
+	}
 	pw := sqlString(req.Password)
 	stmt := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n", req.Database)
 	for _, host := range []string{"localhost", "127.0.0.1"} {

@@ -6,9 +6,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/ims"
 )
 
 // fakePeer answers one CER with the given result code.
@@ -107,5 +109,33 @@ func TestRouteCheck(t *testing.T) {
 	}
 	if c := routeCheck("10.45.0.0/16", routes[1:]); c.Result != "fail" {
 		t.Fatalf("%+v", c)
+	}
+}
+
+func TestCoreDNS(t *testing.T) {
+	s := ims.Defaults()
+	s.PCSCF.IP = "172.16.0.220"
+	s.Rx.Enabled, s.Rx.PeerFQDN, s.Rx.PeerIP = true, "pcrf.epc.mnc001.mcc001.3gppnetwork.org", "172.16.0.168"
+	s.Normalize()
+	d := coreDNS(s)
+	if len(d.Servers) != 0 || d.Delegation != "" || len(d.Notes) == 0 {
+		t.Errorf("no serve address: servers %v delegation %q", d.Servers, d.Delegation)
+	}
+	s.DNS.ServeIPs = []string{"172.16.0.220"}
+	d = coreDNS(s)
+	if d.Parent != "mnc001.mcc001.3gppnetwork.org" || !strings.Contains(d.Delegation, "ims          IN NS  ns.ims.mnc001.mcc001.3gppnetwork.org.") ||
+		!strings.Contains(d.Delegation, "ns.ims       IN A    172.16.0.220") {
+		t.Errorf("delegation:\n%s", d.Delegation)
+	}
+	if len(d.Forward) != 3 || !strings.Contains(d.Forward[0].Text, "forwarders { 172.16.0.220; };") {
+		t.Errorf("forward: %+v", d.Forward)
+	}
+	for _, r := range d.Records {
+		if strings.HasPrefix(r.Value, "127.") || strings.HasPrefix(r.Name, "icscf.") || strings.HasPrefix(r.Name, "hss.") {
+			t.Errorf("internal name published: %+v", r)
+		}
+	}
+	if len(d.CoreNames) != 1 || d.CoreNames[0].Value != "172.16.0.168" {
+		t.Errorf("core names: %+v", d.CoreNames)
 	}
 }

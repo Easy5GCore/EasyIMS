@@ -169,6 +169,7 @@ func run(cfgPath string) error {
 		}
 		return out
 	})
+	provisioner.SetFirewallRefresh(netSvc.RefreshFirewall)
 
 	known := map[string]bool{"easyims-api.service": true, "easyims-agent.service": true}
 	for _, c := range engine.Components() {

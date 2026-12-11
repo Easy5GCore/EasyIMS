@@ -415,91 +415,122 @@ function DNSCard({ site, set }: StepProps) {
     placeholderData: keepPreviousData,
   });
   return (
-    <Card>
-      <CardHeader
-        title="Name resolution"
-        description="Every IMS function has a 3GPP-style DNS name (TS 23.003), and the configuration refers to functions by name. Only listen and bind addresses stay numeric."
-      />
-      <div className="space-y-4 p-4">
-        <Segmented
-          value={site.dns.mode}
-          onChange={(v) => set((s) => void (s.dns.mode = v))}
-          options={[
-            { value: "bind", label: "DNS server (BIND)" },
-            { value: "hosts", label: "/etc/hosts" },
-          ]}
+    <>
+      <Card>
+        <CardHeader
+          title="Name resolution"
+          description="Every IMS function has a 3GPP-style DNS name (TS 23.003), and the configuration refers to functions by name. Only listen and bind addresses stay numeric."
         />
-        {bind ? (
-          <>
+        <div className="space-y-4 p-4">
+          <Segmented
+            value={site.dns.mode}
+            onChange={(v) => set((s) => void (s.dns.mode = v))}
+            options={[
+              { value: "bind", label: "DNS server (BIND)" },
+              { value: "hosts", label: "/etc/hosts" },
+            ]}
+          />
+          {bind ? (
+            <>
+              <p className="text-[12.5px] text-fg-muted">
+                A local BIND server is authoritative for{" "}
+                <span className="mono text-fg">{d.domain || "…"}</span>,{" "}
+                <span className="mono text-fg">{d.epc || "…"}</span> and{" "}
+                <span className="mono text-fg">{d.fivegc || "…"}</span>, with A,
+                SIP NAPTR/SRV and Diameter SRV records (RFC 3263, RFC 6733).
+                This host sends only those zones to it; it is not a general
+                resolver.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Also answer on"
+                  hint="Addresses, comma-separated, e.g. so the packet core can use these zones. 127.0.0.1 is always used."
+                >
+                  <Input
+                    className="mono"
+                    value={serve}
+                    placeholder="none"
+                    onChange={(e) => {
+                      setServe(e.target.value);
+                      const ips = e.target.value
+                        .split(/[\s,]+/)
+                        .filter(Boolean);
+                      set((s) => void (s.dns.serve_ips = ips));
+                    }}
+                  />
+                </Field>
+                <Field label="Record TTL (s)">
+                  <Input
+                    type="number"
+                    value={site.dns.ttl}
+                    onChange={(e) =>
+                      set((s) => void (s.dns.ttl = num(e.target.value)))
+                    }
+                  />
+                </Field>
+              </div>
+            </>
+          ) : (
             <p className="text-[12.5px] text-fg-muted">
-              A local BIND server is authoritative for{" "}
-              <span className="mono text-fg">{d.domain || "…"}</span>,{" "}
-              <span className="mono text-fg">{d.epc || "…"}</span> and{" "}
-              <span className="mono text-fg">{d.fivegc || "…"}</span>, with A,
-              SIP NAPTR/SRV and Diameter SRV records (RFC 3263, RFC 6733). This
-              host sends only those zones to it; it is not a general resolver.
+              The names below are written to a managed block in /etc/hosts.
+              Nothing outside this host can resolve them.
             </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Also answer on"
-                hint="Addresses, comma-separated, e.g. so the packet core can use these zones. 127.0.0.1 is always used."
-              >
-                <Input
-                  className="mono"
-                  value={serve}
-                  placeholder="none"
-                  onChange={(e) => {
-                    setServe(e.target.value);
-                    const ips = e.target.value.split(/[\s,]+/).filter(Boolean);
-                    set((s) => void (s.dns.serve_ips = ips));
-                  }}
-                />
-              </Field>
-              <Field label="Record TTL (s)">
-                <Input
-                  type="number"
-                  value={site.dns.ttl}
-                  onChange={(e) =>
-                    set((s) => void (s.dns.ttl = num(e.target.value)))
-                  }
-                />
-              </Field>
-            </div>
-          </>
-        ) : (
-          <p className="text-[12.5px] text-fg-muted">
-            The names below are written to a managed block in /etc/hosts.
-            Nothing outside this host can resolve them.
-          </p>
-        )}
-        <div className="overflow-hidden rounded-md border border-line">
-          <Table>
-            <thead>
-              <tr>
-                <Th>Name</Th>
-                <Th>Address</Th>
-                <Th>Published in</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {(names ?? []).map((n) => (
-                <tr key={n.name}>
-                  <Td className="mono text-[12.5px]">{n.name}</Td>
-                  <Td className="mono text-[12.5px]">{n.address}</Td>
-                  <Td className="text-[12.5px] text-fg-muted">
-                    {n.zone ? `zone ${n.zone}` : "/etc/hosts"}
-                  </Td>
+          )}
+          <div className="overflow-hidden rounded-md border border-line">
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>Address</Th>
+                  <Th>Published in</Th>
                 </tr>
-              ))}
-            </tbody>
-          </Table>
+              </thead>
+              <tbody>
+                {(names ?? []).map((n) => (
+                  <tr key={n.name}>
+                    <Td className="mono text-[12.5px]">{n.name}</Td>
+                    <Td className="mono text-[12.5px]">{n.address}</Td>
+                    <Td className="text-[12.5px] text-fg-muted">
+                      {n.zone ? `zone ${n.zone}` : "/etc/hosts"}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+          <p className="text-[12px] text-fg-subtle">
+            Functions whose address isn't set yet (PCRF, SCP, PCF, OCS, SMSC)
+            get their name once you enter it.
+          </p>
         </div>
-        <p className="text-[12px] text-fg-subtle">
-          Functions whose address isn't set yet (PCRF, SCP, PCF, OCS, SMSC) get
-          their name once you enter it.
-        </p>
-      </div>
-    </Card>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Database"
+          description="The local MariaDB that the CSCFs and the HSS use."
+        />
+        <div className="grid gap-4 p-4 sm:grid-cols-2">
+          <Field
+            label="Connection limit"
+            hint="Each Kamailio process keeps its own connection; the P-CSCF alone uses about 110. Raised live on deploy, no restart."
+          >
+            <Input
+              type="number"
+              value={site.database?.max_connections ?? 1000}
+              onChange={(e) =>
+                set(
+                  (s) =>
+                    void (s.database = {
+                      ...s.database,
+                      max_connections: num(e.target.value),
+                    }),
+                )
+              }
+            />
+          </Field>
+        </div>
+      </Card>
+    </>
   );
 }
 

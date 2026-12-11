@@ -60,6 +60,7 @@ func layout() []mapping {
 		mapping{"pyhss/default_ifc.xml.tmpl", "/opt/pyhss/default_ifc.xml", "pyhss", 0o644, "root", "root"},
 		mapping{"pyhss/default_sh_user_data.xml.tmpl", "/opt/pyhss/default_sh_user_data.xml", "pyhss", 0o644, "root", "root"},
 		mapping{"rtpengine/rtpengine.conf.tmpl", "/etc/rtpengine/rtpengine.conf", "rtpengine", 0o644, "root", "root"},
+		mapping{"mariadb/90-easyims.cnf.tmpl", "/etc/mysql/mariadb.conf.d/90-easyims.cnf", "mariadb", 0o644, "root", "root"},
 	)
 	for _, s := range []string{"hss", "diameter", "api"} {
 		m = append(m, mapping{"systemd/pyhss-" + s + ".service", "/etc/systemd/system/pyhss-" + s + ".service", "pyhss", 0o644, "root", "root"})

@@ -958,6 +958,116 @@
         ],
         "type": "object"
       },
+      "CoreDNSGuide": {
+        "additionalProperties": false,
+        "properties": {
+          "core_names": {
+            "items": {
+              "$ref": "#/components/schemas/CoreDNSRecord"
+            },
+            "type": "array"
+          },
+          "delegation": {
+            "type": "string"
+          },
+          "forward": {
+            "items": {
+              "$ref": "#/components/schemas/CoreDNSSnippet"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parent": {
+            "description": "The zone that delegates it, e.g. mnc001.mcc001.3gppnetwork.org",
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/CoreDNSRecord"
+            },
+            "type": "array"
+          },
+          "records_zone": {
+            "type": "string"
+          },
+          "servers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zone": {
+            "description": "The IMS home domain (EasyIMS is authoritative for it)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "parent",
+          "servers",
+          "mode",
+          "delegation",
+          "forward",
+          "records",
+          "records_zone",
+          "core_names",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "CoreDNSRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Fully qualified owner name",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "value",
+          "why"
+        ],
+        "type": "object"
+      },
+      "CoreDNSSnippet": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "server": {
+            "description": "e.g. BIND, dnsmasq, Unbound",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "text"
+        ],
+        "type": "object"
+      },
       "CoreManualItem": {
         "additionalProperties": false,
         "properties": {
@@ -1158,6 +1268,10 @@
             "$ref": "#/components/schemas/CoreChecks",
             "description": "The last check run, if any"
           },
+          "dns": {
+            "$ref": "#/components/schemas/CoreDNSGuide",
+            "description": "What the core's own DNS server needs to use this installation's names"
+          },
           "manual": {
             "items": {
               "$ref": "#/components/schemas/CoreManualItem"
@@ -1192,7 +1306,8 @@
           "markdown",
           "manual",
           "ue_pools",
-          "site"
+          "site",
+          "dns"
         ],
         "type": "object"
       },
@@ -1361,6 +1476,20 @@
           "tags",
           "file",
           "url"
+        ],
+        "type": "object"
+      },
+      "Database": {
+        "additionalProperties": false,
+        "properties": {
+          "max_connections": {
+            "description": "MariaDB connection limit; each Kamailio process holds one connection",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_connections"
         ],
         "type": "object"
       },
@@ -4301,6 +4430,14 @@
             "description": "Gateway is reachable without a matching subnet",
             "type": "boolean"
           },
+          "purpose": {
+            "description": "ue_pool: a packet core UE address pool routed to the core host",
+            "enum": [
+              "ue_pool",
+              ""
+            ],
+            "type": "string"
+          },
           "table": {
             "description": "0 means the main table",
             "format": "int64",
@@ -6359,6 +6496,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "database": {
+            "$ref": "#/components/schemas/Database"
           },
           "dns": {
             "$ref": "#/components/schemas/DNS"
