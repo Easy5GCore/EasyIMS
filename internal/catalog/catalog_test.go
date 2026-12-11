@@ -282,8 +282,10 @@ func TestMergeYAMLAndINI(t *testing.T) {
 	if it, ok := unset["yaml:hss.bind_port"]; !ok || !it.Addable {
 		t.Errorf("hss.bind_port = %+v", it)
 	}
-	if it := unset["yaml:database.password"]; it.Addable || it.Reason == "" {
-		t.Errorf("an absent secret must not be addable from the form: %+v", it)
+	// Secrets are set from the form too (the engine stores the value and
+	// writes a placeholder).
+	if it := unset["yaml:database.password"]; !it.Addable || it.Reason != "" {
+		t.Errorf("an absent secret must be addable from the form: %+v", it)
 	}
 
 	ini := "[rtpengine]\ninterface = 192.0.2.5\nport-min = 30000\n"
@@ -299,7 +301,104 @@ func TestMergeYAMLAndINI(t *testing.T) {
 		}
 	}
 
-	if fc, _ := c.Merge(MergeInput{Component: "mariadb", Path: "/etc/mysql/my.cnf"}); fc != nil {
+	if fc, _ := c.Merge(MergeInput{Component: "grafana", Path: "/etc/grafana/grafana.ini"}); fc != nil {
 		t.Error("files without a catalog project should get none")
+	}
+}
+
+func TestMergeMariaDB(t *testing.T) {
+	c := mustDefault(t)
+	server := "[server]\n\n[mysqld]\npid-file = /run/mysqld/mysqld.pid\n#max_connections        = 100\nskip-name-resolve\nloose_innodb_buffer_pool_size = 256M\n\n[mariadb]\nmax-allowed-packet = 64M\n"
+	st, err := cfgformat.INI{}.Parse(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := "/etc/mysql/mariadb.conf.d/50-server.cnf"
+	fc, out := c.Merge(MergeInput{Component: "mariadb", Path: p, Files: []FileSettings{{Path: p, Settings: st}}})
+	if fc == nil || fc.Project != MariaDB || !fc.Home {
+		t.Fatalf("catalog = %+v", fc)
+	}
+	docs := map[string]string{}
+	for _, s := range out {
+		docs[s.Key] = s.Doc
+	}
+	for key, want := range map[string]string{
+		"ini:mysqld.pid-file":                      "ini:mysqld.pid-file",
+		"ini:mysqld.max_connections":               "ini:mysqld.max-connections", // '_' and '-' alike, disabled too
+		"ini:mysqld.skip-name-resolve":             "ini:mysqld.skip-name-resolve",
+		"ini:mysqld.loose_innodb_buffer_pool_size": "ini:mysqld.innodb-buffer-pool-size",
+		"ini:mariadb.max-allowed-packet":           "ini:mysqld.max-allowed-packet", // any server section
+	} {
+		if docs[key] != want {
+			t.Errorf("%s documented by %q, want %q", key, docs[key], want)
+		}
+	}
+	unset := map[string]bool{}
+	for _, it := range fc.Unset {
+		unset[it.Key] = true
+		if strings.HasPrefix(it.Key, "ini:client.") {
+			t.Fatalf("client option %s listed in the server file", it.Key)
+		}
+	}
+	if unset["ini:mysqld.max-connections"] || unset["ini:mysqld.max-allowed-packet"] || !unset["ini:mysqld.innodb-log-file-size"] {
+		t.Error("unset list wrong")
+	}
+
+	client := "[client]\ndefault-character-set = utf8mb4\n"
+	cst, _ := cfgformat.INI{}.Parse(client)
+	cp := "/etc/mysql/mariadb.conf.d/50-client.cnf"
+	fc, _ = c.Merge(MergeInput{Component: "mariadb", Path: cp, Files: []FileSettings{{Path: cp, Settings: cst}}})
+	var sawPassword bool
+	for _, it := range fc.Unset {
+		if !strings.HasPrefix(it.Key, "ini:client.") {
+			t.Fatalf("server option %s listed in the client file", it.Key)
+		}
+		sawPassword = sawPassword || it.Key == "ini:client.password" && it.Addable
+	}
+	if !sawPassword {
+		t.Error("client password not offered")
+	}
+	// A file with neither section documents what it sets but lists nothing.
+	gst, _ := cfgformat.INI{}.Parse("[galera]\n#wsrep_on = ON\n")
+	gp := "/etc/mysql/mariadb.conf.d/60-galera.cnf"
+	fc, out = c.Merge(MergeInput{Component: "mariadb", Path: gp, Files: []FileSettings{{Path: gp, Settings: gst}}})
+	if fc.Home || len(fc.Unset) != 0 || out[0].Doc != "ini:mysqld.wsrep-on" {
+		t.Errorf("galera: home=%v unset=%d doc=%q", fc.Home, len(fc.Unset), out[0].Doc)
+	}
+}
+
+func TestMergeRedis(t *testing.T) {
+	c := mustDefault(t)
+	conf := "################################## NETWORK #####################################\nbind 127.0.0.1 -::1\n# requirepass foobared\nSLAVE-READ-ONLY yes\n"
+	st, err := cfgformat.Redis{}.Parse(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := "/etc/redis/redis.conf"
+	fc, out := c.Merge(MergeInput{Component: "redis", Path: p, Files: []FileSettings{{Path: p, Settings: st}}})
+	if fc == nil || fc.Project != Redis || !fc.Home {
+		t.Fatalf("catalog = %+v", fc)
+	}
+	docs := map[string]string{}
+	for _, s := range out {
+		docs[s.Key] = s.Doc
+	}
+	if docs["redis:bind"] != "redis:bind" || docs["redis:requirepass"] != "redis:requirepass" || docs["redis:slave-read-only"] != "redis:replica-read-only" {
+		t.Errorf("docs = %v", docs)
+	}
+	unset := map[string]bool{}
+	for _, it := range fc.Unset {
+		unset[it.Key] = true
+	}
+	if unset["redis:bind"] || unset["redis:requirepass"] || unset["redis:replica-read-only"] || !unset["redis:maxmemory"] || !unset["redis:save"] {
+		t.Error("unset list wrong")
+	}
+	e, _ := c.Project(Redis).Lookup("redis", "redis:requirepass")
+	if !e.Secret || e.Group != "Security" {
+		t.Errorf("requirepass = %+v", e)
+	}
+	e, _ = c.Project(Redis).Lookup("redis", "redis:maxmemory-policy")
+	if e.Type != TypeEnum || e.Default != "noeviction" || len(e.Values) < 8 {
+		t.Errorf("maxmemory-policy = %+v", e)
 	}
 }

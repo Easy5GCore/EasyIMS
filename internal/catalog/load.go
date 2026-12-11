@@ -27,7 +27,67 @@ const (
 	Kamailio  = "kamailio"
 	PyHSS     = "pyhss"
 	Rtpengine = "rtpengine"
+	Redis     = "redis"
+	MariaDB   = "mariadb"
 )
+
+// MariaDB option groups: the server reads [mysqld], [server], [mariadb],
+// [mariadbd], [galera] and their "-<version>" variants alike; the client
+// reads [client], [mysql], [mariadb-client], [client-mariadb]. The catalog
+// keys server options under [mysqld] and client options under [client].
+var (
+	mariadbServerGroups = []string{"mysqld", "server", "mariadb", "mariadbd", "galera", "embedded"}
+	mariadbClientGroups = []string{"client", "mysql", "mariadb-client", "client-mariadb", "client-server"}
+)
+
+// MariaDBGroup maps an option-file section to "mysqld", "client" or "".
+func MariaDBGroup(section string) string {
+	s := strings.ToLower(strings.TrimSpace(section))
+	for _, g := range mariadbClientGroups {
+		if s == g {
+			return "client"
+		}
+	}
+	for _, g := range mariadbServerGroups {
+		if s == g || strings.HasPrefix(s, g+"-") && len(s) > len(g)+1 && s[len(g)+1] >= '0' && s[len(g)+1] <= '9' {
+			return "mysqld"
+		}
+	}
+	return ""
+}
+
+// canonical maps a setting key of a project's files to the form its catalog
+// keys use: MariaDB accepts '-' and '_' alike and prefixes such as "loose-"
+// or "skip-", and reads one option from several sections; Redis directives
+// are case-insensitive.
+func (p *Project) canonical(k string) []string {
+	switch p.Name {
+	case Redis:
+		return []string{strings.ToLower(k)}
+	case MariaDB:
+		rest, ok := strings.CutPrefix(k, "ini:")
+		if !ok {
+			return []string{k}
+		}
+		dot := strings.Index(rest, ".")
+		if dot < 0 {
+			return []string{k}
+		}
+		group := MariaDBGroup(rest[:dot])
+		if group == "" {
+			return []string{k}
+		}
+		name := strings.ToLower(strings.ReplaceAll(rest[dot+1:], "_", "-"))
+		out := []string{"ini:" + group + "." + name}
+		for _, pre := range []string{"loose-", "skip-", "disable-", "enable-", "maximum-"} {
+			if n, ok := strings.CutPrefix(name, pre); ok {
+				out = append(out, "ini:"+group+"."+n)
+			}
+		}
+		return out
+	}
+	return []string{k}
+}
 
 // Project is the catalog of one upstream project.
 type Project struct {
@@ -287,11 +347,13 @@ func (p *Project) resolve(component, settingKey string) int {
 	if i, ok := p.byRole[component][k]; ok {
 		return i
 	}
-	if i, ok := p.byKey[k]; ok {
-		return i
-	}
-	if a, ok := p.alias[k]; ok {
-		return p.byKey[a]
+	for _, c := range p.canonical(k) {
+		if i, ok := p.byKey[c]; ok {
+			return i
+		}
+		if a, ok := p.alias[c]; ok {
+			return p.byKey[a]
+		}
 	}
 	// Kamailio custom global parameters: "core:group.variable".
 	if strings.HasPrefix(k, "core:") && strings.Contains(k, ".") {
@@ -401,6 +463,10 @@ func ProjectFor(component, filePath string) string {
 		return PyHSS
 	case base == "rtpengine.conf":
 		return Rtpengine
+	case base == "redis.conf" && (component == "redis" || strings.HasPrefix(filePath, "/etc/redis/")):
+		return Redis
+	case strings.HasSuffix(base, ".cnf") && (component == "mariadb" || strings.HasPrefix(filePath, "/etc/mysql/")):
+		return MariaDB
 	}
 	return ""
 }
