@@ -50,7 +50,7 @@ type State struct {
 	Manual   []ManualItem  `json:"manual"`
 	UEPools  []string      `json:"ue_pools"`
 	Site     SiteSummary   `json:"site"`
-	DNS      DNSGuide       `json:"dns" doc:"What the core's own DNS server needs to use this installation's names"`
+	DNS      DNSGuide      `json:"dns" doc:"What the core's own DNS server needs to use this installation's names"`
 	Checks   *Checks       `json:"checks,omitempty" required:"false" doc:"The last check run, if any"`
 }
 

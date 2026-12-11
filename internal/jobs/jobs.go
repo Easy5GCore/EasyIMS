@@ -6,6 +6,11 @@
 // If a step fails, completed steps are compensated in reverse order. If a
 // compensation also fails, the job ends "partial" and the UI shows exactly
 // which components are in which state, so nothing is hidden.
+//
+// Every job also keeps a detailed event log (see Log): what each step did,
+// the commands and validators it ran with their output, the services it
+// controlled, the databases it provisioned and the files it wrote, with
+// the configuration files' masked content before and after for diffs.
 package jobs
 
 import (
@@ -15,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,14 +45,19 @@ const (
 	StepCompensationFailed = "compensation_failed"
 )
 
-// StepContext is passed to step functions.
+// StepContext is passed to step functions. Its context carries the job's
+// Log, so agent calls made through a TracedAgent and From(ctx) record into
+// the current step.
 type StepContext struct {
 	context.Context
 	JobID uint64
-	// Detail records a human-readable note for the current step.
+	// Detail records a human-readable note for the current step (shown
+	// under the step and kept in the event log).
 	Detail func(string)
 	// Values carries data between steps of the same job.
 	Values map[string]any
+	// Log is the job's detailed log.
+	Log *Log
 }
 
 // Step is one unit of work.
@@ -62,26 +73,39 @@ type Spec struct {
 	Title     string
 	CreatedBy uint64
 	Input     any
-	Steps     []Step
+	// Trigger says what started the job (shown on the job page).
+	Trigger string
+	// Prelude holds events recorded before the job was created (see NewPrelude).
+	Prelude *Log
+	Steps   []Step
 	// Result, if set, produces the job's result after all steps succeed.
 	Result func(*StepContext) any
 }
 
 // Job is a stored job with its steps.
 type Job struct {
-	ID         uint64          `json:"id"`
-	Kind       string          `json:"kind"`
-	Title      string          `json:"title"`
-	Status     string          `json:"status"`
-	CreatedBy  *uint64         `json:"created_by,omitempty"`
-	Input      json.RawMessage `json:"input,omitempty"`
-	Result     json.RawMessage `json:"result,omitempty"`
-	Error      string          `json:"error,omitempty"`
-	Progress   int             `json:"progress"`
-	CreatedAt  time.Time       `json:"created_at"`
-	StartedAt  *time.Time      `json:"started_at,omitempty"`
-	FinishedAt *time.Time      `json:"finished_at,omitempty"`
-	Steps      []JobStep       `json:"steps"`
+	ID        uint64  `json:"id"`
+	Kind      string  `json:"kind"`
+	Title     string  `json:"title"`
+	Status    string  `json:"status"`
+	CreatedBy *uint64 `json:"created_by,omitempty"`
+	// CreatedByName is the username of the user who started the job.
+	CreatedByName string          `json:"created_by_name,omitempty"`
+	Trigger       string          `json:"trigger,omitempty"`
+	Input         json.RawMessage `json:"input,omitempty"`
+	Result        json.RawMessage `json:"result,omitempty"`
+	Error         string          `json:"error,omitempty"`
+	Progress      int             `json:"progress"`
+	// Summary is a one-line account of what the job did.
+	Summary string `json:"summary,omitempty"`
+	Stats   *Stats `json:"stats,omitempty"`
+	// DetailsPruned is set when the job's detailed log was dropped (only
+	// the newest jobs keep it).
+	DetailsPruned bool       `json:"details_pruned,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	StartedAt     *time.Time `json:"started_at,omitempty"`
+	FinishedAt    *time.Time `json:"finished_at,omitempty"`
+	Steps         []JobStep  `json:"steps"`
 }
 
 // JobStep is a stored step.
@@ -101,11 +125,35 @@ type Runner struct {
 	hub *ws.Hub
 	log *slog.Logger
 	wg  sync.WaitGroup
+
+	mu     sync.Mutex
+	active map[uint64]*Log
 }
 
 // NewRunner returns a runner.
 func NewRunner(db *sql.DB, hub *ws.Hub, log *slog.Logger) *Runner {
-	return &Runner{db: db, hub: hub, log: log}
+	return &Runner{db: db, hub: hub, log: log, active: map[uint64]*Log{}}
+}
+
+// newLog returns the detailed log of job id, persisted and pushed live.
+func (r *Runner) newLog(ctx context.Context, id uint64) *Log {
+	var st store
+	if r.db != nil {
+		st = dbStore{db: r.db}
+	}
+	l := newLog(ctx, id, st, func(typ string, data any) { r.publish(id, typ, data) })
+	l.onError = func(err error) {
+		if r.log != nil {
+			r.log.Warn("job log write failed", "job", id, "err", err)
+		}
+	}
+	return l
+}
+
+func (r *Runner) logOf(id uint64) *Log {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.active[id]
 }
 
 // Wait blocks until running jobs finish (used at shutdown).
@@ -114,7 +162,26 @@ func (r *Runner) Wait() { r.wg.Wait() }
 // RecoverInterrupted marks jobs left "running" by a previous process as
 // failed, so they are visible and can be retried. Call once at startup.
 func (r *Runner) RecoverInterrupted(ctx context.Context) error {
-	_, err := r.db.ExecContext(ctx,
+	var ids []uint64
+	rows, err := r.db.QueryContext(ctx, `SELECT id FROM jobs WHERE status IN (?, ?)`, StatusRunning, StatusPending)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id uint64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		l := newLog(ctx, id, dbStore{db: r.db}, nil)
+		l.Record(Event{Kind: KindError, Level: LevelError,
+			Message: "Interrupted: easyims-api restarted while this job was running; steps still marked running did not finish"})
+	}
+	_, err = r.db.ExecContext(ctx,
 		`UPDATE jobs SET status = ?, error = 'interrupted by a restart of easyims-api', finished_at = ?
 		  WHERE status IN (?, ?)`, StatusFailed, time.Now().UTC(), StatusRunning, StatusPending)
 	return err
@@ -122,7 +189,7 @@ func (r *Runner) RecoverInterrupted(ctx context.Context) error {
 
 // Start records the job and runs it in the background. It returns the job ID.
 func (r *Runner) Start(ctx context.Context, spec Spec) (uint64, error) {
-	id, err := r.create(ctx, spec)
+	id, l, err := r.create(ctx, spec)
 	if err != nil {
 		return 0, err
 	}
@@ -130,18 +197,18 @@ func (r *Runner) Start(ctx context.Context, spec Spec) (uint64, error) {
 	go func() {
 		defer r.wg.Done()
 		// Jobs outlive the HTTP request that started them.
-		_ = r.run(context.WithoutCancel(ctx), id, spec)
+		_ = r.run(context.WithoutCancel(ctx), id, spec, l)
 	}()
 	return id, nil
 }
 
 // Run records and runs the job synchronously, returning its final state.
 func (r *Runner) Run(ctx context.Context, spec Spec) (*Job, error) {
-	id, err := r.create(ctx, spec)
+	id, l, err := r.create(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
-	runErr := r.run(ctx, id, spec)
+	runErr := r.run(ctx, id, spec, l)
 	j, err := r.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -149,12 +216,12 @@ func (r *Runner) Run(ctx context.Context, spec Spec) (*Job, error) {
 	return j, runErr
 }
 
-func (r *Runner) create(ctx context.Context, spec Spec) (uint64, error) {
+func (r *Runner) create(ctx context.Context, spec Spec) (uint64, *Log, error) {
 	var input any
 	if spec.Input != nil {
 		b, err := json.Marshal(spec.Input)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		input = string(b)
 	}
@@ -162,29 +229,39 @@ func (r *Runner) create(ctx context.Context, spec Spec) (uint64, error) {
 	if spec.CreatedBy != 0 {
 		createdBy = spec.CreatedBy
 	}
+	trigger := spec.Trigger
+	if len(trigger) > 255 {
+		trigger = validPrefix(trigger[:255])
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `INSERT INTO jobs (kind, title, status, created_by, input) VALUES (?,?,?,?,?)`,
-		spec.Kind, spec.Title, StatusPending, createdBy, input)
+	res, err := tx.ExecContext(ctx, `INSERT INTO jobs (kind, title, status, created_by, trigger_desc, input) VALUES (?,?,?,?,?,?)`,
+		spec.Kind, spec.Title, StatusPending, createdBy, trigger, input)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	id64, _ := res.LastInsertId()
 	for i, s := range spec.Steps {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO job_steps (job_id, seq, name, status) VALUES (?,?,?,?)`,
 			id64, i, s.Name, StepPending); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	id := uint64(id64)
+	r.pruneDetails(ctx)
+	l := r.newLog(ctx, id)
+	l.adopt(spec.Prelude)
+	r.mu.Lock()
+	r.active[id] = l
+	r.mu.Unlock()
 	r.publish(id, "created", map[string]any{"kind": spec.Kind, "title": spec.Title})
-	return id, nil
+	return id, l, nil
 }
 
 func (r *Runner) publish(id uint64, typ string, data any) {
@@ -195,6 +272,9 @@ func (r *Runner) publish(id uint64, typ string, data any) {
 }
 
 func (r *Runner) setStep(ctx context.Context, id uint64, seq int, status, detail, errStr string) {
+	if l := r.logOf(id); l != nil {
+		detail, errStr = l.Scrub(detail), l.Scrub(errStr)
+	}
 	now := time.Now().UTC()
 	var q string
 	switch status {
@@ -210,6 +290,19 @@ func (r *Runner) setStep(ctx context.Context, id uint64, seq int, status, detail
 }
 
 func (r *Runner) setJob(ctx context.Context, id uint64, status string, progress int, errStr string, result any, finished bool) {
+	var summary string
+	var statsJSON any
+	if l := r.logOf(id); l != nil {
+		errStr = l.Scrub(errStr)
+		st := l.Stats()
+		summary = st.Summary()
+		if len(summary) > 512 {
+			summary = validPrefix(summary[:512])
+		}
+		if b, err := json.Marshal(st); err == nil {
+			statsJSON = string(b)
+		}
+	}
 	var resJSON any
 	if result != nil {
 		if b, err := json.Marshal(result); err == nil {
@@ -219,21 +312,31 @@ func (r *Runner) setJob(ctx context.Context, id uint64, status string, progress 
 	now := time.Now().UTC()
 	var err error
 	if finished {
-		_, err = r.db.ExecContext(ctx, `UPDATE jobs SET status = ?, progress = ?, error = NULLIF(?, ''), result = COALESCE(?, result), finished_at = ? WHERE id = ?`,
-			status, progress, errStr, resJSON, now, id)
+		_, err = r.db.ExecContext(ctx, `UPDATE jobs SET status = ?, progress = ?, error = NULLIF(?, ''), result = COALESCE(?, result), finished_at = ?,
+			summary = ?, stats = COALESCE(?, stats) WHERE id = ?`,
+			status, progress, errStr, resJSON, now, summary, statsJSON, id)
 	} else {
-		_, err = r.db.ExecContext(ctx, `UPDATE jobs SET status = ?, progress = ?, started_at = COALESCE(started_at, ?) WHERE id = ?`,
-			status, progress, now, id)
+		_, err = r.db.ExecContext(ctx, `UPDATE jobs SET status = ?, progress = ?, started_at = COALESCE(started_at, ?), summary = ?, stats = COALESCE(?, stats) WHERE id = ?`,
+			status, progress, now, summary, statsJSON, id)
 	}
 	if err != nil {
 		r.log.Error("job update failed", "job", id, "err", err)
 	}
-	r.publish(id, "status", map[string]any{"status": status, "progress": progress, "error": errStr, "result": result})
+	r.publish(id, "status", map[string]any{"status": status, "progress": progress, "error": errStr, "result": result, "summary": summary})
 }
 
-func (r *Runner) run(ctx context.Context, id uint64, spec Spec) error {
-	sc := &StepContext{Context: ctx, JobID: id, Values: map[string]any{}}
+func (r *Runner) run(ctx context.Context, id uint64, spec Spec, l *Log) error {
+	defer func() {
+		r.mu.Lock()
+		delete(r.active, id)
+		r.mu.Unlock()
+	}()
+	ctx = WithLog(ctx, l)
+	sc := &StepContext{Context: ctx, JobID: id, Values: map[string]any{}, Log: l}
 	n := len(spec.Steps)
+	jobStart := time.Now()
+	l.at(-1, "")
+	l.Record(Event{Kind: KindStep, Level: LevelInfo, Action: "begin", Message: fmt.Sprintf("Job started: %s (%d steps)", spec.Title, n)})
 	r.setJob(ctx, id, StatusRunning, 0, "", nil, false)
 
 	done := []int{}
@@ -241,15 +344,26 @@ func (r *Runner) run(ctx context.Context, id uint64, spec Spec) error {
 	failedAt := -1
 	for i, s := range spec.Steps {
 		seq := i
-		sc.Detail = func(d string) { r.setStep(ctx, id, seq, StepRunning, d, "") }
+		l.at(i, "")
+		sc.Detail = func(d string) {
+			l.Info(d)
+			r.setStep(ctx, id, seq, StepRunning, d, "")
+		}
 		r.setStep(ctx, id, i, StepRunning, "", "")
+		l.Record(Event{Kind: KindStep, Level: LevelDebug, Action: "start", Message: fmt.Sprintf("Step %d/%d started: %s", i+1, n, s.Name)})
+		start := time.Now()
 		err := safeCall(s.Do, sc)
+		dur := time.Since(start)
 		if err != nil {
+			l.Record(Event{Kind: KindStep, Level: LevelError, Action: "fail", DurationMS: dur.Milliseconds(),
+				Message: fmt.Sprintf("Step failed after %s: %s", fmtDuration(dur), err)})
 			r.setStep(ctx, id, i, StepFailed, "", err.Error())
 			failErr = err
 			failedAt = i
 			break
 		}
+		l.Record(Event{Kind: KindStep, Level: LevelDebug, Action: "succeed", DurationMS: dur.Milliseconds(),
+			Message: fmt.Sprintf("Step succeeded in %s", fmtDuration(dur))})
 		r.setStep(ctx, id, i, StepSucceeded, "", "")
 		done = append(done, i)
 		r.setJob(ctx, id, StatusRunning, (i+1)*100/max(n, 1), "", nil, false)
@@ -260,11 +374,16 @@ func (r *Runner) run(ctx context.Context, id uint64, spec Spec) error {
 		if spec.Result != nil {
 			result = spec.Result(sc)
 		}
+		l.at(-1, "")
+		l.Record(Event{Kind: KindStep, Level: LevelInfo, Action: "finish", DurationMS: time.Since(jobStart).Milliseconds(),
+			Message: fmt.Sprintf("Job succeeded in %s", fmtDuration(time.Since(jobStart)))})
 		r.setJob(ctx, id, StatusSucceeded, 100, "", result, true)
 		return nil
 	}
 
 	for i := failedAt + 1; i < n; i++ {
+		l.at(i, "")
+		l.Record(Event{Kind: KindStep, Level: LevelInfo, Action: "skip", Message: "Skipped: an earlier step failed"})
 		r.setStep(ctx, id, i, StepSkipped, "", "")
 	}
 	compensationFailed := false
@@ -275,11 +394,23 @@ func (r *Runner) run(ctx context.Context, id uint64, spec Spec) error {
 			continue
 		}
 		seq := i
-		sc.Detail = func(d string) { r.setStep(ctx, id, seq, StepSucceeded, d, "") }
-		if err := safeCall(s.Undo, sc); err != nil {
+		l.at(i, PhaseUndo)
+		sc.Detail = func(d string) {
+			l.Info(d)
+			r.setStep(ctx, id, seq, StepSucceeded, d, "")
+		}
+		l.Record(Event{Kind: KindStep, Level: LevelWarn, Action: "undo", Message: "Rolling back this step because a later step failed"})
+		start := time.Now()
+		err := safeCall(s.Undo, sc)
+		dur := time.Since(start)
+		if err != nil {
 			compensationFailed = true
+			l.Record(Event{Kind: KindStep, Level: LevelError, Action: "undo_fail", DurationMS: dur.Milliseconds(),
+				Message: fmt.Sprintf("Rollback of this step failed after %s: %s", fmtDuration(dur), err)})
 			r.setStep(ctx, id, i, StepCompensationFailed, "", err.Error())
 		} else {
+			l.Record(Event{Kind: KindStep, Level: LevelInfo, Action: "undone", DurationMS: dur.Milliseconds(),
+				Message: fmt.Sprintf("Rolled back in %s", fmtDuration(dur))})
 			r.setStep(ctx, id, i, StepCompensated, "", "")
 		}
 	}
@@ -289,6 +420,10 @@ func (r *Runner) run(ctx context.Context, id uint64, spec Spec) error {
 	} else if len(done) == 0 {
 		status = StatusFailed
 	}
+	l.at(-1, "")
+	l.Record(Event{Kind: KindStep, Level: LevelError, Action: "finish", DurationMS: time.Since(jobStart).Milliseconds(),
+		Message: fmt.Sprintf("Job %s after %s: step %d (%s) failed: %s", strings.ReplaceAll(status, "_", " "),
+			fmtDuration(time.Since(jobStart)), failedAt+1, spec.Steps[failedAt].Name, failErr)})
 	r.setJob(ctx, id, status, 100, failErr.Error(), nil, true)
 	return failErr
 }
@@ -312,11 +447,14 @@ var ErrNotFound = errors.New("job not found")
 func (r *Runner) Get(ctx context.Context, id uint64) (*Job, error) {
 	var j Job
 	var createdBy sql.NullInt64
-	var input, result, errStr sql.NullString
+	var input, result, errStr, userName, stats sql.NullString
 	var started, finished sql.NullTime
 	err := r.db.QueryRowContext(ctx,
-		`SELECT id, kind, title, status, created_by, input, result, error, progress, created_at, started_at, finished_at FROM jobs WHERE id = ?`, id).
-		Scan(&j.ID, &j.Kind, &j.Title, &j.Status, &createdBy, &input, &result, &errStr, &j.Progress, &j.CreatedAt, &started, &finished)
+		`SELECT j.id, j.kind, j.title, j.status, j.created_by, u.username, j.trigger_desc, j.input, j.result, j.error, j.progress,
+		        j.summary, j.stats, j.details_pruned, j.created_at, j.started_at, j.finished_at
+		   FROM jobs j LEFT JOIN users u ON u.id = j.created_by WHERE j.id = ?`, id).
+		Scan(&j.ID, &j.Kind, &j.Title, &j.Status, &createdBy, &userName, &j.Trigger, &input, &result, &errStr, &j.Progress,
+			&j.Summary, &stats, &j.DetailsPruned, &j.CreatedAt, &started, &finished)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -327,6 +465,8 @@ func (r *Runner) Get(ctx context.Context, id uint64) (*Job, error) {
 		v := uint64(createdBy.Int64)
 		j.CreatedBy = &v
 	}
+	j.CreatedByName = userName.String
+	j.Stats = parseStats(stats)
 	if input.Valid {
 		j.Input = json.RawMessage(input.String)
 	}
@@ -371,13 +511,15 @@ func (r *Runner) List(ctx context.Context, kind string, limit int) ([]Job, error
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	q := `SELECT id, kind, title, status, progress, error, created_at, started_at, finished_at FROM jobs`
+	q := `SELECT j.id, j.kind, j.title, j.status, j.created_by, u.username, j.trigger_desc, j.progress, j.summary, j.stats, j.details_pruned,
+	             j.error, j.created_at, j.started_at, j.finished_at
+	        FROM jobs j LEFT JOIN users u ON u.id = j.created_by`
 	args := []any{}
 	if kind != "" {
-		q += ` WHERE kind = ?`
+		q += ` WHERE j.kind = ?`
 		args = append(args, kind)
 	}
-	q += fmt.Sprintf(` ORDER BY id DESC LIMIT %d`, limit)
+	q += fmt.Sprintf(` ORDER BY j.id DESC LIMIT %d`, limit)
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -386,12 +528,19 @@ func (r *Runner) List(ctx context.Context, kind string, limit int) ([]Job, error
 	out := []Job{}
 	for rows.Next() {
 		var j Job
-		var errStr sql.NullString
+		var createdBy sql.NullInt64
+		var errStr, userName, stats sql.NullString
 		var st, fi sql.NullTime
-		if err := rows.Scan(&j.ID, &j.Kind, &j.Title, &j.Status, &j.Progress, &errStr, &j.CreatedAt, &st, &fi); err != nil {
+		if err := rows.Scan(&j.ID, &j.Kind, &j.Title, &j.Status, &createdBy, &userName, &j.Trigger, &j.Progress, &j.Summary, &stats,
+			&j.DetailsPruned, &errStr, &j.CreatedAt, &st, &fi); err != nil {
 			return nil, err
 		}
-		j.Steps = []JobStep{}
+		if createdBy.Valid {
+			v := uint64(createdBy.Int64)
+			j.CreatedBy = &v
+		}
+		j.CreatedByName = userName.String
+		j.Stats = parseStats(stats)
 		j.Error = errStr.String
 		if st.Valid {
 			j.StartedAt = &st.Time
@@ -403,4 +552,15 @@ func (r *Runner) List(ctx context.Context, kind string, limit int) ([]Job, error
 		out = append(out, j)
 	}
 	return out, rows.Err()
+}
+
+func parseStats(s sql.NullString) *Stats {
+	if !s.Valid || s.String == "" {
+		return nil
+	}
+	var st Stats
+	if json.Unmarshal([]byte(s.String), &st) != nil {
+		return nil
+	}
+	return &st
 }

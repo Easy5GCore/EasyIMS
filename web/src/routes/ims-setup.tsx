@@ -1550,7 +1550,21 @@ function DeployStep({ jobId, onBack }: { jobId?: number; onBack: () => void }) {
   const done = !!job.finished_at;
   return (
     <Card>
-      <CardHeader title={job.title} actions={<JobSummary job={job} />} />
+      <CardHeader
+        title={job.title}
+        actions={
+          <>
+            <JobSummary job={job} />
+            <Link
+              to="/jobs/$id"
+              params={{ id: String(job.id) }}
+              className="text-[12.5px] text-accent hover:underline"
+            >
+              Full log and file diffs
+            </Link>
+          </>
+        }
+      />
       <div className="p-3">
         <JobSteps job={job} />
       </div>

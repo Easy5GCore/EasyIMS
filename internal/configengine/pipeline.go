@@ -166,7 +166,10 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		e.mu.Unlock()
 	}
 
-	rev, err := e.Review(ctx, c.Name)
+	// The review (live files read, native validation) runs before the job
+	// exists; its events become the job's first ones.
+	pre := jobs.NewPrelude()
+	rev, err := e.Review(jobs.WithLog(ctx, pre), c.Name)
 	if err != nil {
 		release()
 		return 0, err
@@ -175,6 +178,7 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		release()
 		return 0, ErrConflict
 	}
+	logReview(pre, c, rev)
 	if rev.Validation != nil && !rev.Validation.OK {
 		release()
 		return 0, fmt.Errorf("%w: %s", ErrValidation, firstLine(rev.Validation.Output))
@@ -253,10 +257,14 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 					return err
 				}
 				for _, f := range st {
-					if base := d.Files[f.Path].BaseRawSHA; f.SHA256 != base && !req.Force {
-						return fmt.Errorf("%s changed on disk since the draft was started", f.Path)
+					if base := d.Files[f.Path].BaseRawSHA; f.SHA256 != base {
+						if !req.Force {
+							return fmt.Errorf("%s changed on disk since the draft was started", f.Path)
+						}
+						sc.Log.Warn(f.Path + " changed on disk since the draft was started; replacing it anyway (forced)")
 					}
 				}
+				sc.Log.Infof("Checked %d live files against the versions the draft started from", len(st))
 				return nil
 			},
 		},
@@ -283,6 +291,7 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 							rawSHA: fi.SHA256, source: src, author: "", reason: "recorded before change"}); err != nil {
 							return err
 						}
+						sc.Log.Infof("Saved the live %s to the configuration history first (%s: it wasn't recorded yet)", f.Path, src)
 					}
 				}
 				if len(c.Units) > 0 {
@@ -312,6 +321,20 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 					return err
 				}
 				written = out
+				for _, f := range files {
+					var before snapshotFile
+					for _, s := range snapshot {
+						if s.path == f.Path {
+							before = s
+						}
+					}
+					after := d.Files[f.Path].Content
+					if f.Delete {
+						after = ""
+					}
+					sc.Log.File(jobs.FileDiff{Component: c.Name, Path: f.Path, Language: f.Language, Before: before.content, After: after,
+						Existed: before.existed, Removed: f.Delete})
+				}
 				return nil
 			},
 			Undo: restore,
@@ -403,6 +426,7 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 				e.rawSHA[p] = s
 			}
 			e.mu.Unlock()
+			sc.Log.Infof("Recorded change #%d in the configuration history and cleared the %s draft", changeID, c.Title)
 			return nil
 		},
 	})
@@ -413,10 +437,16 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		paths[i] = f.Path
 		stats[i] = map[string]any{"path": f.Path, "added": f.Added, "removed": f.Removed}
 	}
+	trigger := "Review & apply of the " + c.Title + " draft"
+	if req.Reason != "" {
+		trigger += ": " + req.Reason
+	}
 	jobID, err := e.jobs.Start(ctx, jobs.Spec{
 		Kind: "config.apply", Title: "Apply " + c.Title + " configuration", CreatedBy: req.ActorID,
-		Input: map[string]any{"component": c.Name, "files": paths, "reason": req.Reason},
-		Steps: steps,
+		Input:   map[string]any{"component": c.Name, "files": paths, "reason": req.Reason},
+		Trigger: trigger,
+		Prelude: pre,
+		Steps:   steps,
 		Result: func(*jobs.StepContext) any {
 			return map[string]any{"change_id": changeID}
 		},
@@ -451,6 +481,29 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		}
 	}()
 	return jobID, nil
+}
+
+// logReview records what the review found in the job's prelude.
+func logReview(pre *jobs.Log, c Component, rev *Review) {
+	var list strings.Builder
+	for _, f := range rev.Files {
+		state := "modified"
+		switch {
+		case f.Delete:
+			state = "removed"
+		case f.New:
+			state = "new"
+		}
+		fmt.Fprintf(&list, "%-9s %s (+%d -%d)\n", state, f.Path, f.Added, f.Removed)
+	}
+	pre.Record(jobs.Event{Kind: jobs.KindInfo, Level: jobs.LevelInfo, Output: list.String(),
+		Message: fmt.Sprintf("Reviewed the %s draft: %d files differ from the live configuration", c.Title, len(rev.Files))})
+	if rev.Conflicts {
+		pre.Warn("A live file changed on disk since the draft was started; applying anyway (forced after review)")
+	}
+	if c.Validator == "" {
+		pre.Info("This component has no native validator; the files are written as reviewed")
+	}
 }
 
 func nullID(id uint64) any {
@@ -510,6 +563,7 @@ func (e *Engine) verifyUnits(ctx context.Context, c Component, before map[string
 				stableSince = now
 			}
 			if now.Sub(stableSince) >= settle/2 {
+				jobs.From(ctx).Infof("%s stayed active for %s without unexpected restarts", strings.Join(c.Units, ", "), settle/2)
 				return nil
 			}
 		} else {
@@ -519,6 +573,7 @@ func (e *Engine) verifyUnits(ctx context.Context, c Component, before map[string
 			if problem == "" {
 				problem = "services did not settle"
 			}
+			jobs.From(ctx).Error("Gave up waiting for the services to settle: " + problem)
 			return errors.New(problem)
 		}
 		select {

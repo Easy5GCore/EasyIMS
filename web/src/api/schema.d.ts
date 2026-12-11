@@ -707,6 +707,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A job's detailed event log (oldest first; page with after) */
+        get: operations["getJobEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The configuration files a job wrote, removed or left unchanged (without content) */
+        get: operations["getJobFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{id}/files/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A file a job changed, with its content before and after (secrets as placeholders) */
+        get: operations["getJobFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a job's full log as text (with diffs of the files it changed for users who may read configuration) */
+        get: operations["downloadJobLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/logs": {
         parameters: {
             query?: never;
@@ -2033,6 +2101,72 @@ export interface components {
             revisions?: components["schemas"]["RevisionMeta"][];
             status: string;
         };
+        ChangedFile: {
+            /** @enum {string} */
+            action: "created" | "modified" | "removed" | "unchanged";
+            /** Format: int64 */
+            added: number;
+            component?: string;
+            content_kept: boolean;
+            /** Format: int64 */
+            id: number;
+            language: string;
+            mode?: string;
+            note?: string;
+            owner?: string;
+            path: string;
+            phase?: string;
+            /** Format: int64 */
+            removed: number;
+            reverted?: boolean;
+            /** Format: int64 */
+            seq: number;
+            sha_after?: string;
+            sha_before?: string;
+            /** Format: int64 */
+            size_after?: number;
+            /** Format: int64 */
+            size_before?: number;
+            /** Format: date-time */
+            ts: string;
+        };
+        ChangedFileContent: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChangedFileContent.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "created" | "modified" | "removed" | "unchanged";
+            /** Format: int64 */
+            added: number;
+            after: string;
+            before: string;
+            component?: string;
+            content_kept: boolean;
+            /** Format: int64 */
+            id: number;
+            language: string;
+            mode?: string;
+            note?: string;
+            owner?: string;
+            path: string;
+            phase?: string;
+            /** Format: int64 */
+            removed: number;
+            reverted?: boolean;
+            /** Format: int64 */
+            seq: number;
+            sha_after?: string;
+            sha_before?: string;
+            /** Format: int64 */
+            size_after?: number;
+            /** Format: int64 */
+            size_before?: number;
+            /** Format: date-time */
+            ts: string;
+        };
         ComponentInfo: {
             /**
              * Format: uri
@@ -2356,6 +2490,63 @@ export interface components {
              */
             type: string;
         };
+        Event: {
+            /** @description Unit action (restart, reload, ...) or file action (created, modified, removed, unchanged) */
+            action?: string;
+            command?: string;
+            database?: string;
+            /** Format: int64 */
+            duration_ms?: number;
+            /** Format: int64 */
+            exit_code?: number;
+            fields?: {
+                [key: string]: string;
+            };
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "step" | "info" | "command" | "service" | "database" | "file" | "read" | "secret" | "warning" | "error";
+            /** @enum {string} */
+            level: "debug" | "info" | "warn" | "error";
+            message: string;
+            mode?: string;
+            output?: string;
+            /** Format: int64 */
+            output_bytes?: number;
+            owner?: string;
+            path?: string;
+            /** @description undo while the step is being rolled back */
+            phase?: string;
+            result?: string;
+            /**
+             * Format: int64
+             * @description Step index; -1 for job-level events
+             */
+            seq: number;
+            sha_after?: string;
+            sha_before?: string;
+            /** Format: int64 */
+            size?: number;
+            state?: string;
+            /** Format: date-time */
+            ts: string;
+            unit?: string;
+        };
+        EventPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EventPage.json
+             */
+            readonly $schema?: string;
+            events: components["schemas"]["Event"][];
+            /**
+             * Format: int64
+             * @description ID of the last event returned (or the after value when none)
+             */
+            last: number;
+            more: boolean;
+        };
         FileCatalog: {
             home: boolean;
             modules?: components["schemas"]["ModuleState"][];
@@ -2599,6 +2790,8 @@ export interface components {
             created_at: string;
             /** Format: int64 */
             created_by?: number;
+            created_by_name?: string;
+            details_pruned?: boolean;
             error?: string;
             /** Format: date-time */
             finished_at?: string;
@@ -2611,9 +2804,12 @@ export interface components {
             result?: unknown;
             /** Format: date-time */
             started_at?: string;
+            stats?: components["schemas"]["Stats"];
             status: string;
             steps: components["schemas"]["JobStep"][];
+            summary?: string;
             title: string;
+            trigger?: string;
         };
         JobStep: {
             detail?: string;
@@ -3956,6 +4152,39 @@ export interface components {
             ip_version: number | null;
             /** Format: int64 */
             subscriber_routing_id: number;
+        };
+        Stats: {
+            /** Format: int64 */
+            commands: number;
+            /** Format: int64 */
+            commands_failed?: number;
+            /** Format: int64 */
+            databases: number;
+            /**
+             * Format: int64
+             * @description Events counted but not stored (over the log's size limits)
+             */
+            dropped?: number;
+            /** Format: int64 */
+            errors: number;
+            /** Format: int64 */
+            events: number;
+            /** Format: int64 */
+            files_created: number;
+            /** Format: int64 */
+            files_modified: number;
+            /** Format: int64 */
+            files_removed: number;
+            /** Format: int64 */
+            files_restored?: number;
+            /** Format: int64 */
+            files_unchanged: number;
+            /** @description Successful unit actions by action (restart, reload, start, ...) */
+            service_actions?: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            warnings: number;
         };
         Status: {
             grafana: components["schemas"]["GrafanaStatus"];
@@ -6148,6 +6377,133 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Job"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getJobEvents: {
+        parameters: {
+            query?: {
+                /** @description Return events with IDs above this one */
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getJobFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangedFile"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getJobFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                file: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangedFileContent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    downloadJobLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

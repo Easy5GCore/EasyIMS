@@ -45,7 +45,8 @@ function StepIcon({ status }: { status: string }) {
   return <Circle className="size-4 text-fg-subtle" />
 }
 
-/** useJob fetches a job and refreshes it on every WebSocket event. */
+/** useJob fetches a job and refreshes it on every step or status WebSocket
+ *  event (the detailed log's own events are handled by useJobEvents). */
 export function useJob(id?: number) {
   const qc = useQueryClient()
   const q = useQuery({
@@ -56,7 +57,9 @@ export function useJob(id?: number) {
   })
   useEffect(() => {
     if (!id) return
-    return socket.subscribe(`job:${id}`, () => qc.invalidateQueries({ queryKey: ['job', id] }))
+    return socket.subscribe(`job:${id}`, (e) => {
+      if (e.type === 'step' || e.type === 'status' || e.type === 'created') qc.invalidateQueries({ queryKey: ['job', id] })
+    })
   }, [id, qc])
   return q
 }

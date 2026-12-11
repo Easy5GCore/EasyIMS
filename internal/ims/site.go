@@ -155,14 +155,14 @@ func Defaults() Site {
 		ICSCF: SIPRole{IP: "127.0.1.1", Port: 4060, DiameterPort: 3869},
 		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected",
 			ASPort: 5060},
-		HSS:     HSS{IP: "127.0.1.3", DiameterPort: 3868},
-		Media:   Media{PortMin: 20000, PortMax: 30000, TOS: 184},
-		Rx:      Rx{Enabled: true, Port: 3868},
-		N5:      N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
-		SMSC:    SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
-		DNS:     DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
+		HSS:      HSS{IP: "127.0.1.3", DiameterPort: 3868},
+		Media:    Media{PortMin: 20000, PortMax: 30000, TOS: 184},
+		Rx:       Rx{Enabled: true, Port: 3868},
+		N5:       N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
+		SMSC:     SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
+		DNS:      DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
 		Database: Database{MaxConnections: DefaultMaxConnections},
-		Metrics: DefaultMetrics(),
+		Metrics:  DefaultMetrics(),
 	}
 }
 

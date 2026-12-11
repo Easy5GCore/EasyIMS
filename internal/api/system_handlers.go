@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -225,6 +226,82 @@ func (s *Server) registerJobs() {
 				return nil, s.internal(err)
 			}
 			return &struct{ Body *jobs.Job }{Body: j}, nil
+		})
+
+	type eventsInput struct {
+		ID    uint64 `path:"id"`
+		After uint64 `query:"after" doc:"Return events with IDs above this one"`
+		Limit int    `query:"limit" default:"1000" minimum:"1" maximum:"5000"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "getJobEvents", Method: http.MethodGet, Path: "/jobs/{id}/events",
+		Summary: "A job's detailed event log (oldest first; page with after)", Tags: tags},
+		func(ctx context.Context, in *eventsInput) (*struct{ Body *jobs.EventPage }, error) {
+			if _, err := require(ctx, auth.PermJobsRead); err != nil {
+				return nil, err
+			}
+			page, err := s.d.Jobs.Events(ctx, in.ID, in.After, in.Limit)
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			return &struct{ Body *jobs.EventPage }{Body: page}, nil
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "getJobFiles", Method: http.MethodGet, Path: "/jobs/{id}/files",
+		Summary: "The configuration files a job wrote, removed or left unchanged (without content)", Tags: tags},
+		func(ctx context.Context, in *idPath) (*struct{ Body []jobs.ChangedFile }, error) {
+			if _, err := require(ctx, auth.PermJobsRead); err != nil {
+				return nil, err
+			}
+			fs, err := s.d.Jobs.Files(ctx, in.ID)
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			return &struct{ Body []jobs.ChangedFile }{Body: fs}, nil
+		})
+	type fileInput struct {
+		ID     uint64 `path:"id"`
+		FileID uint64 `path:"file"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "getJobFile", Method: http.MethodGet, Path: "/jobs/{id}/files/{file}",
+		Summary: "A file a job changed, with its content before and after (secrets as placeholders)", Tags: tags},
+		func(ctx context.Context, in *fileInput) (*struct{ Body *jobs.ChangedFileContent }, error) {
+			// Configuration content needs the configuration permission too.
+			if _, err := require(ctx, auth.PermJobsRead); err != nil {
+				return nil, err
+			}
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			f, err := s.d.Jobs.File(ctx, in.ID, in.FileID)
+			if errors.Is(err, jobs.ErrNotFound) {
+				return nil, huma.Error404NotFound("file change not found")
+			}
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			return &struct{ Body *jobs.ChangedFileContent }{Body: f}, nil
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "downloadJobLog", Method: http.MethodGet, Path: "/jobs/{id}/log",
+		Summary: "Download a job's full log as text (with diffs of the files it changed for users who may read configuration)", Tags: tags},
+		func(ctx context.Context, in *idPath) (*huma.StreamResponse, error) {
+			p, err := require(ctx, auth.PermJobsRead)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := s.d.Jobs.Get(ctx, in.ID); errors.Is(err, jobs.ErrNotFound) {
+				return nil, huma.Error404NotFound("job not found")
+			} else if err != nil {
+				return nil, s.internal(err)
+			}
+			withDiffs := p.Can(auth.PermConfigRead)
+			return &huma.StreamResponse{Body: func(hc huma.Context) {
+				hc.SetHeader("Content-Type", "text/plain; charset=utf-8")
+				hc.SetHeader("Content-Disposition", fmt.Sprintf(`attachment; filename="easyims-job-%d.log"`, in.ID))
+				hc.SetHeader("Cache-Control", "no-store")
+				w := hc.BodyWriter()
+				if err := s.d.Jobs.WriteText(hc.Context(), w, in.ID, withDiffs); err != nil {
+					_, _ = fmt.Fprintf(w, "\n# log incomplete: %s\n", err)
+				}
+			}}, nil
 		})
 }
 

@@ -83,11 +83,14 @@ export function DiffViewer({
   modified,
   language,
   path,
+  sideBySide = true,
 }: {
   original: string;
   modified: string;
   language: string;
   path?: string;
+  /** false shows one unified (inline) column. */
+  sideBySide?: boolean;
 }) {
   const [theme] = useTheme();
   return (
@@ -102,7 +105,7 @@ export function DiffViewer({
       options={{
         ...common,
         readOnly: true,
-        renderSideBySide: true,
+        renderSideBySide: sideBySide,
         minimap: { enabled: false },
         hideUnchangedRegions: {
           enabled: true,
