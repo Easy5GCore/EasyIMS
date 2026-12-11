@@ -14,8 +14,7 @@ trap 'rm -rf "$stage" "$out"' EXIT
 cp bin/easyims-api bin/easyims-agent bin/easyimsctl "$stage/"
 cp packaging/systemd/*.service packaging/etc/easyims.yaml packaging/sql/bootstrap.sql "$stage/"
 mkdir -p "$stage/kamailio"
-cp packaging/kamailio/install-pcscf-modules.sh packaging/kamailio/pcscf-location-reset "$stage/kamailio/"
-[ ! -f build/kamailio-pcscf/BUILD_INFO ] || cp -r build/kamailio-pcscf/modules build/kamailio-pcscf/mysql build/kamailio-pcscf/BUILD_INFO "$stage/kamailio/"
+cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/upstream packaging/kamailio/patches "$stage/kamailio/"
 tar -C "$stage" -czf "$out/bundle.tgz" .
 scp "${ssh_opts[@]}" -q "$out/bundle.tgz" "$target:/tmp/easyims-bundle.tgz"
 ssh "${ssh_opts[@]}" "$target" 'bash -s' <<'REMOTE'
@@ -33,7 +32,7 @@ if ! sudo test -f /etc/easyims/credentials/easyims-kek.cred; then
 fi
 sudo chmod 600 /etc/easyims/credentials/easyims-kek.cred
 sudo mariadb < "$d"/bootstrap.sql
-sudo sh "$d"/kamailio/install-pcscf-modules.sh "$d"/kamailio
+sudo bash "$d"/kamailio/build-pcscf-modules.sh
 rm -rf "$d"
 sudo systemctl daemon-reload
 sudo systemctl enable easyims-net-guard.service easyims-firewall.service

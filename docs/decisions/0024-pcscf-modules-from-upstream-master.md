@@ -30,21 +30,29 @@ in a 6.0.x or 6.1.x release. The fix changes structures that
 
 ## Decision
 
-EasyIMS builds `ims_ipsec_pcscf`, `ims_usrloc_pcscf`, `ims_registrar_pcscf`
-and `ims_qos` from one pinned upstream master commit, inside Ubuntu's own
-kamailio source package (so version string and compile flags match the core),
-ships them in the release, installs them to `/usr/lib/easyims/kamailio`
-(first in the P-CSCF's `mpath`) only on the kamailio package they were built
-for, and holds the kamailio packages. The rest of Kamailio stays Ubuntu's.
+EasyIMS owns its host components; users do not upgrade them. The installer
+builds `ims_ipsec_pcscf`, `ims_usrloc_pcscf`, `ims_registrar_pcscf` and
+`ims_qos` on the target, from upstream sources vendored at one pinned master
+commit (`packaging/kamailio/upstream`), inside Ubuntu's source package of the
+installed kamailio version, configured as Ubuntu's `debian/rules` configures
+it (so version string and compile flags match the core; the build checks
+both). It installs them to `/usr/lib/easyims/kamailio` (first in the
+P-CSCF's `mpath`) and holds the kamailio packages. No compiled code is
+shipped, and no Docker is involved. The rest of Kamailio stays Ubuntu's.
 Details and the commit list: `packaging/kamailio/README.md`.
 
 ## Consequences
 
-- Kamailio upgrades become an EasyIMS release step: rebuild for the new
-  package, re-run the VoLTE tests, release. Until then the packages stay held.
-- `pcscf_location` uses upstream's table version 10; it is recreated before
-  each P-CSCF start in the layout of the modules that load.
-- Without the EasyIMS modules (e.g. a kamailio version they were not built
-  for) the P-CSCF falls back to Ubuntu's, and the prerequisites say so.
+- The installer needs Ubuntu's archive (deb-src) and briefly a compiler; the
+  build dependencies it adds are removed again.
+- Kamailio upgrades become an EasyIMS release step: vendor newer upstream
+  sources if needed, re-run the VoLTE tests, release. The packages stay held.
+- `pcscf_location` uses upstream's table version 10, recreated before a
+  P-CSCF start only when its layout does not match the modules that load.
+- Registrations survive P-CSCF restarts: the contacts stay in
+  `pcscf_location`, the modules take their IPsec tunnels over, and the config
+  refills its IPsec client list from the table.
+- Without the EasyIMS modules the P-CSCF falls back to Ubuntu's (contacts
+  then cleared at each start), and the prerequisites say so.
 - `ims_qos_npn` must not be loaded with these modules.
 - Drop this once a Kamailio release that Ubuntu ships contains the fixes.

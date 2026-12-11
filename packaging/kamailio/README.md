@@ -38,33 +38,56 @@ commit. They also carry the double-free and bounds fixes released in 6.0.6+.
 `ims_qos_npn` uses the same structures and is not rebuilt: the P-CSCF does
 not load it, and it must not be loaded.
 
-## Build
+## Build and install (on the target, at install time)
 
-`make kamailio-pcscf` (Docker, on the build machine only) unpacks Ubuntu's
-source package for the pinned `KAM_DEB`, replaces the four modules' `.c` and
-`.h` files with upstream's at `PIN`, applies `patches/` (master code that
-6.0.5's core does not offer yet: the Min-Requested-Bandwidth AVP codes and
-`get_body_str()`, copied from upstream), builds the package with Ubuntu's own
-rules, and keeps the four modules, upstream's `ims_usrloc_pcscf-create.sql`
-and `BUILD_INFO` in `build/kamailio-pcscf`. Using Ubuntu's rules gives the
-modules the core's exact version string and compile flags, which Kamailio
-checks at load time. `make dist` adds them to the release.
+EasyIMS owns these components: users never upgrade them themselves, and
+nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
+`build-pcscf-modules.sh` on the host, which:
 
-## Install
+1. adds a deb-src entry for this run and downloads Ubuntu's source package of
+   the installed `kamailio` version (apt checks it against the signed Sources
+   index);
+2. installs the few build dependencies it needs, and removes again the ones
+   it added once done;
+3. replaces the four modules' `.c` and `.h` files with the vendored upstream
+   ones in `upstream/` and applies `patches/` (master code 6.0.5's core does
+   not offer yet: the Min-Requested-Bandwidth AVP codes and `get_body_str()`,
+   copied from upstream);
+4. configures the tree the way Ubuntu's `debian/rules` does and builds the
+   four modules, so they get the core's exact version string and compile
+   flags, which Kamailio checks at load time; the build stops if either
+   differs from the installed core's;
+5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and
+   `BUILD_INFO` to `/usr/lib/easyims/kamailio`, all four together (they share
+   structures), and holds the kamailio packages: an upgraded core would refuse
+   them.
 
-`install-pcscf-modules.sh` (run by `install.sh`) installs them to
-`/usr/lib/easyims/kamailio` only when the installed `kamailio` package is the
-one they were built for, all four together, and then holds the kamailio
-packages: an upgraded core would refuse them. The P-CSCF's `mpath` lists that
-directory first; without it Ubuntu's modules load.
+A rerun with the same kamailio version and inputs keeps the installed build.
+The P-CSCF's `mpath` lists that directory first; without it Ubuntu's modules
+load. The agent's prerequisites list shows which build is loaded.
+
+On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
+minutes, and its code and data sections are byte-identical to the build the
+VoLTE tests ran against.
+
+## Restarts
 
 Upstream's `pcscf_location` is table version 10 (Ubuntu's is 7).
-`pcscf-location-reset`, run before every P-CSCF start, recreates the table in
-the layout of the modules that will load. It holds nothing across restarts.
+`pcscf-location-reset`, run before every P-CSCF start, gives the table the
+layout of the modules that will load (recreating it on a mismatch: the UEs
+register again). With EasyIMS's modules it keeps the stored contacts:
+`ims_usrloc_pcscf` (db_mode 1) reloads them, `ims_ipsec_pcscf` takes their
+IPsec tunnels over, and the P-CSCF config refills its in-memory IPsec client
+list from the table (`event_route[core:worker-one-init]`). UEs stay registered
+and reachable across a P-CSCF restart or configuration change. With Ubuntu's
+modules, which flush every tunnel at start, the table starts empty.
 
 ## Updating
 
-When Ubuntu publishes a new kamailio package, or to take newer upstream
-fixes: set `KAM_DEB`/`PIN` in `build-pcscf-modules.sh`, rebuild, run the
-VoLTE tests, release. Drop all of this once a Kamailio release that Ubuntu
-ships contains the commits above.
+To take newer upstream fixes: `vendor-upstream.sh <commit>` refreshes
+`upstream/`; check `patches/` still apply, deploy to the dev VM (the build
+runs there), run the VoLTE tests (registration, re-authentication, two-way
+calls, a P-CSCF restart between registration and calls, SA drain), release.
+A new Ubuntu kamailio version needs the same tests; the installer builds for
+whatever version it installs. Drop all of this once a Kamailio release that
+Ubuntu ships contains the commits above.

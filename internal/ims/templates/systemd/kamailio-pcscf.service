@@ -11,13 +11,12 @@ User=kamailio
 Group=kamailio
 RuntimeDirectory=kamailio_pcscf
 RuntimeDirectoryMode=0770
-# Start with no stored contacts. ims_ipsec_pcscf deletes every IPsec SA when
-# it starts and the IPsec parameters are not kept in pcscf_location, so a
-# contact reloaded from it can never carry traffic: it made the UE's next
-# REGISTER fail (503, no security parameters) and kept the P-CSCF pinging it.
+# The contact table in the layout of the modules that load. With EasyIMS's
+# modules the stored contacts are kept: ims_usrloc_pcscf reloads them and
+# ims_ipsec_pcscf takes their IPsec tunnels over, so the UEs stay registered
+# across a restart. With Ubuntu's, whose start flushes every tunnel, the table
+# starts empty (a contact without its tunnel made the UE's next REGISTER fail).
 # Runs as root ("+") over MariaDB's socket; a failure does not block the start.
-# The reset also gives the table the layout of the modules that load.
-ExecStartPre=-+/usr/bin/mariadb --database=pcscf --execute="DELETE FROM pcscf_location"
 ExecStartPre=-+/usr/lib/easyims/kamailio/pcscf-location-reset
 ExecStart=/usr/sbin/kamailio -f /etc/kamailio_pcscf/kamailio_pcscf.cfg -Y /run/kamailio_pcscf -m 64 -M 32 -DD -E -e
 Restart=on-failure

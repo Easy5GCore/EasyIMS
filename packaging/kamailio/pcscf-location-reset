@@ -1,10 +1,12 @@
 #!/bin/sh
-# ExecStartPre of kamailio-pcscf (as root, over MariaDB's socket): start with
-# no stored contacts, in the table layout of the ims_usrloc_pcscf that loads.
-# EasyIMS's modules (/usr/lib/easyims/kamailio/modules, first in the P-CSCF's
-# mpath) use table version 10, Ubuntu's 6.0.5 modules version 7; Kamailio
-# refuses to start on a mismatch. Nothing in the table survives a start
-# anyway, so a mismatch is fixed by recreating it.
+# ExecStartPre of kamailio-pcscf (as root, over MariaDB's socket): the contact
+# table in the layout of the ims_usrloc_pcscf that loads. EasyIMS's modules
+# (/usr/lib/easyims/kamailio/modules, first in the P-CSCF's mpath) use table
+# version 10, Ubuntu's 6.0.5 modules version 7; Kamailio refuses to start on a
+# mismatch, which is fixed by recreating the table (the UEs register again).
+# EasyIMS's modules take the stored contacts and their IPsec tunnels over, so
+# registrations survive a restart. Ubuntu's would load the contacts but flush
+# their tunnels: with those the table starts empty.
 set -eu
 ours=/usr/lib/easyims/kamailio
 cfg=/etc/kamailio_pcscf/kamailio_pcscf.cfg
@@ -18,6 +20,7 @@ fi
 want=$(sed -n "s/.*'pcscf_location', *'\([0-9]*\)'.*/\1/p" "$schema")
 have=$(mariadb -N --database=pcscf -e "SELECT table_version FROM version WHERE table_name='pcscf_location'" 2>/dev/null || true)
 if [ -n "$want" ] && [ "$have" = "$want" ]; then
+	[ "$schema" = "$ours/mysql/ims_usrloc_pcscf-create.sql" ] && exit 0
 	exec mariadb --database=pcscf -e "DELETE FROM pcscf_location"
 fi
 echo "pcscf_location: table version ${have:-none}, modules need ${want:-?}: recreating it from $schema"

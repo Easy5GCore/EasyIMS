@@ -5,7 +5,6 @@ docs/research/
 
 # Build output
 /bin/
-/build/
 /dist/
 /web/node_modules/
 /web/dist/*

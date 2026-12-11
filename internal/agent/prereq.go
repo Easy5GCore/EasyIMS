@@ -72,7 +72,7 @@ const pcscfBuildInfo = "/usr/lib/easyims/kamailio/BUILD_INFO"
 // never blocks a deployment; the detail says which ones are in use.
 func pcscfModules() agentapi.Prerequisite {
 	p := agentapi.Prerequisite{Name: "P-CSCF IMS modules", Installed: true,
-		Detail: "Ubuntu's (they leak IPsec SAs and SPIs; the EasyIMS release installs fixed ones)"}
+		Detail: "Ubuntu's (they leak IPsec SAs and SPIs; the EasyIMS installer builds fixed ones)"}
 	b, err := os.ReadFile(pcscfBuildInfo)
 	if err != nil {
 		return p

@@ -76,7 +76,7 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyims-api bin/easyims-agent bin/easyimsctl packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh kamailio/install-pcscf-modules.sh kamailio/pcscf-location-reset; do
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/upstream/UPSTREAM; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
 
@@ -196,9 +196,9 @@ done
 if systemctl is-enabled --quiet kamailio.service 2>/dev/null; then
 	run systemctl disable --now kamailio.service
 fi
-# The P-CSCF's IMS modules rebuilt from upstream master: Ubuntu's 6.0.5 leaks
-# IPsec SAs and SPIs (packaging/kamailio/README.md).
-run sh "$HERE/kamailio/install-pcscf-modules.sh" "$HERE/kamailio"
+# The P-CSCF's IMS modules, compiled here from upstream master: Ubuntu's 6.0.5
+# leaks IPsec SAs and SPIs (packaging/kamailio/README.md).
+run bash "$HERE/kamailio/build-pcscf-modules.sh"
 
 step "Installing pyHSS"
 run bash "$HERE/packaging/pyhss/install-pyhss.sh"
