@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Download,
@@ -13,6 +13,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { socket } from "@/lib/ws";
 import { useCan } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
+import { WhyButton } from "@/components/trace/Diagnosis";
 import {
   Badge,
   Button,
@@ -103,8 +104,17 @@ export function TracePage() {
   const can = useCan();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState("");
-  const [status, setStatus] = useState("");
+  // A link (the Overview's cards) can open the list already filtered.
+  const search = useSearch({ strict: false }) as {
+    kind?: string;
+    status?: string;
+  };
+  const [kind, setKind] = useState(search.kind ?? "");
+  const [status, setStatus] = useState(search.status ?? "");
+  useEffect(() => {
+    if (search.kind !== undefined) setKind(search.kind);
+    if (search.status !== undefined) setStatus(search.status);
+  }, [search.kind, search.status]);
   // OPTIONS keepalives (dispatcher pings every few seconds) would bury
   // everything else, so they're hidden until asked for.
   const [method, setMethod] = useState("!OPTIONS");
@@ -307,17 +317,7 @@ export function TracePage() {
                         {d.final_status} {d.final_reason}
                       </span>
                     )}
-                    {d.failed && (
-                      <Link
-                        to="/trace/$id"
-                        params={{ id: String(d.id) }}
-                        search={{ view: "path" }}
-                        onClick={(e) => e.stopPropagation()}
-                        className="ml-2 text-[12px] text-accent hover:underline"
-                      >
-                        why?
-                      </Link>
-                    )}
+                    <WhyButton id={d.id} d={d} fmt={fmtTime} />
                   </Td>
                   <Td className="text-right tabular-nums">{d.messages}</Td>
                   <Td className="text-right whitespace-nowrap tabular-nums text-fg-muted">

@@ -32,6 +32,11 @@
   --info: #0e7490;
   --info-soft: #e0f4f8;
   --neutral-soft: #edf0f4;
+  /* Trace method families: registration and messaging. */
+  --violet: #7c3aed;
+  --violet-soft: #f1ebfe;
+  --pink: #be185d;
+  --pink-soft: #fce8f2;
   --focus: #2563eb;
   --sidebar: #0f172a;
   --sidebar-fg: #cbd5e1;
@@ -62,6 +67,10 @@
   --info: #22d3ee;
   --info-soft: #0f2a31;
   --neutral-soft: #1e2635;
+  --violet: #b197fc;
+  --violet-soft: #231b3d;
+  --pink: #f472b6;
+  --pink-soft: #33162a;
   --focus: #6a9dff;
   --sidebar: #080b12;
   --sidebar-fg: #a3aec0;
@@ -101,6 +110,10 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-neutral-soft: var(--neutral-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-pink: var(--pink);
+  --color-pink-soft: var(--pink-soft);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-fg: var(--sidebar-fg);

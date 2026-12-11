@@ -17,8 +17,6 @@ import { SecuritySetupPage } from "@/routes/security-setup";
 import { OverviewPage } from "@/routes/overview";
 import { ServicesPage } from "@/routes/services";
 import { LogsPage, validateLogsSearch } from "@/routes/logs";
-import { TracePage } from "@/routes/trace";
-import { TraceDetailPage } from "@/routes/trace-detail";
 import { ConfigIndexPage } from "@/routes/config-index";
 import { JobsPage, JobPage } from "@/routes/jobs";
 import { AuditPage } from "@/routes/audit";
@@ -37,6 +35,16 @@ import { SubscriberDetailPage } from "@/routes/subscriber-detail";
 // The component workspace pulls in Monaco; load it on demand.
 const ComponentPage = lazy(() =>
   import("@/routes/component").then((m) => ({ default: m.ComponentPage })),
+);
+
+// The SIP trace pages carry the explanation knowledge base; load on demand.
+const TracePage = lazy(() =>
+  import("@/routes/trace").then((m) => ({ default: m.TracePage })),
+);
+const TraceDetailPage = lazy(() =>
+  import("@/routes/trace-detail").then((m) => ({
+    default: m.TraceDetailPage,
+  })),
 );
 
 export function makeRouter(qc: QueryClient) {
@@ -122,7 +130,7 @@ export function makeRouter(qc: QueryClient) {
       createRoute({
         getParentRoute: () => app,
         path: "/trace",
-        component: TracePage,
+        component: () => <TracePage />,
         // Filters a link can open the trace with (the Overview's cards).
         validateSearch: (
           s: Record<string, unknown>,
@@ -134,7 +142,7 @@ export function makeRouter(qc: QueryClient) {
       createRoute({
         getParentRoute: () => app,
         path: "/trace/$id",
-        component: TraceDetailPage,
+        component: () => <TraceDetailPage />,
         validateSearch: (s: Record<string, unknown>): { view?: string } =>
           typeof s.view === "string" ? { view: s.view } : {},
       }),
