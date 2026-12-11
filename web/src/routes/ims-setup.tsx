@@ -999,6 +999,38 @@ function CoreStep({ site, set }: StepProps) {
                 }
               />
             </Field>
+            <Field
+              label="Audio QoS reference"
+              hint="Optional; must be in the PCF's qos_profiles"
+            >
+              <Input
+                className="mono"
+                placeholder="By media type (5QI 1)"
+                value={site.n5.qos_reference_audio ?? ""}
+                onChange={(e) =>
+                  set(
+                    (s) =>
+                      void (s.n5.qos_reference_audio = e.target.value.trim()),
+                  )
+                }
+              />
+            </Field>
+            <Field
+              label="Video QoS reference"
+              hint="Optional; must be in the PCF's qos_profiles"
+            >
+              <Input
+                className="mono"
+                placeholder="By media type (5QI 2)"
+                value={site.n5.qos_reference_video ?? ""}
+                onChange={(e) =>
+                  set(
+                    (s) =>
+                      void (s.n5.qos_reference_video = e.target.value.trim()),
+                  )
+                }
+              />
+            </Field>
           </div>
         )}
       </Card>

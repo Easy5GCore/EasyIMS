@@ -3202,6 +3202,8 @@ export interface components {
             bind_port: number;
             enabled: boolean;
             pcf_ip?: string;
+            qos_reference_audio?: string;
+            qos_reference_video?: string;
             scp_ip: string;
             /** Format: int64 */
             scp_port: number;

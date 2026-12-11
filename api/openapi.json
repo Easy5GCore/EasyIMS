@@ -3998,6 +3998,12 @@
           "pcf_ip": {
             "type": "string"
           },
+          "qos_reference_audio": {
+            "type": "string"
+          },
+          "qos_reference_video": {
+            "type": "string"
+          },
           "scp_ip": {
             "type": "string"
           },

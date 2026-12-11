@@ -136,6 +136,11 @@ type N5 struct {
 	PCFIP    string `json:"pcf_ip" required:"false"`
 	SCPPort  int    `json:"scp_port"`
 	BindPort int    `json:"bind_port"`
+	// QoSRefAudio and QoSRefVideo are the qosReference sent per media
+	// component. Blank leaves it out, so the PCF maps by media type; a
+	// value must exist in the PCF's qos_profiles or it answers 403.
+	QoSRefAudio string `json:"qos_reference_audio" required:"false"`
+	QoSRefVideo string `json:"qos_reference_video" required:"false"`
 }
 
 // SMSC is the external SMS centre for SMS over IMS.
@@ -214,6 +219,7 @@ func (s *Site) Normalize() {
 
 var (
 	digitsRe = regexp.MustCompile(`^[0-9]+$`)
+	qosRefRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 	fqdnRe   = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
 	// realmRe also accepts single-label realms such as "localdomain".
 	realmRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
@@ -310,6 +316,11 @@ func (s Site) Validate() error {
 		ip("PCF", s.N5.PCFIP, false)
 		port("SCP", s.N5.SCPPort)
 		port("N5 bind", s.N5.BindPort)
+		for _, r := range []struct{ name, v string }{{"audio", s.N5.QoSRefAudio}, {"video", s.N5.QoSRefVideo}} {
+			if r.v != "" && !qosRefRe.MatchString(r.v) {
+				bad("the N5 %s QoS reference may only use letters, digits, '.', '_' and '-' (64 at most)", r.name)
+			}
+		}
 	}
 	if s.SMSC.Enabled {
 		ip("SMSC", s.SMSC.IP, true)
