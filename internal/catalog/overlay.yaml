@@ -131,6 +131,8 @@ managed:
     - "ini:rtpengine.tos"
     - "ini:rtpengine.port-min"
     - "ini:rtpengine.port-max"
+  mariadb:
+    - "ini:mysqld.max-connections"
 
 entries:
   kamailio:
