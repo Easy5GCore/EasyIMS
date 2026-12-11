@@ -145,6 +145,19 @@ func (s *Server) handleDBProvision(w http.ResponseWriter, r *http.Request) {
 		resp.LoadedSchemas = append(resp.LoadedSchemas, sc)
 	}
 
+	for _, name := range req.Fixups {
+		fix, ok := dbFixups[name]
+		if !ok {
+			writeErr(w, http.StatusForbidden, "forbidden", fmt.Errorf("unknown database fixup %q", name))
+			return
+		}
+		note, err := fix(ctx, req.Database)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "failed", fmt.Errorf("fixup %s: %w", name, err))
+			return
+		}
+		s.log.Info("database fixup applied", "database", req.Database, "fixup", name, "result", note)
+	}
 	for _, sd := range req.Seed {
 		if !slices.Contains(allowedSeedTables, sd.Table) {
 			writeErr(w, http.StatusForbidden, "forbidden", fmt.Errorf("seeding %q is not allowed", sd.Table))

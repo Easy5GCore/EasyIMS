@@ -209,6 +209,9 @@ type DBProvisionRequest struct {
 	Schemas []string `json:"schemas,omitempty"`
 	// Seed rows for allow-listed tables, inserted when the table is empty.
 	Seed []DBSeed `json:"seed,omitempty"`
+	// Fixups name fixed repairs built into the agent (see agent/dbfixups.go),
+	// run after the schemas load; unknown names are refused.
+	Fixups []string `json:"fixups,omitempty"`
 	// MaxConnections raises MariaDB's live connection limit to at least
 	// this (the setting file makes it stick across restarts).
 	MaxConnections int `json:"max_connections,omitempty"`

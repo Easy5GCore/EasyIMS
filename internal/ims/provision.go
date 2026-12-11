@@ -982,7 +982,10 @@ func databases(s Site) []dbSpec {
 				{Table: "s_cscf_capabilities", Columns: []string{"id", "id_s_cscf", "capability"}, Rows: [][]string{{"1", "1", "0"}, {"2", "1", "1"}}},
 			}}},
 		{"scscf", "/etc/kamailio_scscf/scscf.cfg", "url_scscf", agentapi.DBProvisionRequest{Database: "scscf", User: "scscf",
-			Schemas: []string{"standard", "presence", "ims_usrloc_scscf", "ims_dialog", "ims_charging", "acc", "auth_db"}}},
+			// No auth_db: the S-CSCF authenticates over Cx, and auth_db's
+			// "subscriber" table broke ims_usrloc_scscf (see the fixups).
+			Schemas: []string{"standard", "presence", "ims_usrloc_scscf", "ims_dialog", "ims_charging", "acc"},
+			Fixups:  []string{"scscf_subscriber_view", "scscf_acc_extra"}}},
 		{"pyhss", "/etc/pyhss/config.yaml", "password", agentapi.DBProvisionRequest{Database: "ims_hss_db", User: "pyhss"}},
 	}
 }

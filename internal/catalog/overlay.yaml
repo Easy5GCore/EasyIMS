@@ -1429,7 +1429,7 @@ entries:
       default_text: "not defined (off)"
       shipped: "off"
       roles: ["scscf"]
-      description: "In the S-CSCF, debugger.so and its per-module log levels are loaded unconditionally (their ifdef is commented out). This flag only forces ims_registrar_scscf default_expires, min_expires and max_expires to 60 s instead of 0 to UE_REGISTRATION_EXPIRES, and enables WITH_DEBUG_TRACE (cfgtrace) if that is also defined."
+      description: "In the S-CSCF, loads debugger.so with DEBUG level for xlog, ims_usrloc_scscf, ims_registrar_scscf, ims_auth, ims_isc, ims_dialog and ims_charging (very verbose; ims_auth then logs digest values, so use only briefly), and forces ims_registrar_scscf default_expires, min_expires and max_expires to 60 s instead of 0 to UE_REGISTRATION_EXPIRES, and enables WITH_DEBUG_TRACE (cfgtrace) if that is also defined."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:CXDX_FORCED_PEER"
