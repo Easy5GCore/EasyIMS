@@ -2016,6 +2016,7 @@ export interface components {
             key: string;
             kind?: string;
             name?: string;
+            secret?: boolean;
             section?: string;
             type?: string;
             value: string;
@@ -3831,6 +3832,7 @@ export interface components {
             managed?: boolean;
             name: string;
             new?: boolean;
+            no_toggle?: string;
             secret?: boolean;
             section?: string;
             type: string;
@@ -5405,7 +5407,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                project: "kamailio" | "pyhss" | "rtpengine";
+                project: "kamailio" | "pyhss" | "rtpengine" | "redis" | "mariadb";
             };
             cookie?: never;
         };

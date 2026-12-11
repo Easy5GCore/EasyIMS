@@ -15,9 +15,15 @@ var (
 	placeholderRe = regexp.MustCompile(`«secret:([A-Za-z0-9_.\-]+)»`)
 	// scheme://user:password@host
 	urlCredRe = regexp.MustCompile(`([a-z][a-z0-9+.\-]*://)([^:/@\s"'<>]+):([^@\s"'<>]+)@`)
-	// key: value / key = value / #!define KEY "value" where key names a secret.
-	kvSecretRe = regexp.MustCompile(`(?im)^(\s*(?:#!define\s+)?)([A-Za-z0-9_.\-]*(?:password|passwd|secret|api_key|apikey|token|requirepass|provisioning_key)[A-Za-z0-9_\-]*)(\s*[:=]\s*|\s+)("[^"\n]*"|'[^'\n]*'|[^\s#;\n]+)`)
+	// key: value / key = value / key value / #!define KEY "value" /
+	// export KEY=value where key names a secret (or ends in -pass/_pass:
+	// Redis tls-key-file-pass, rtpengine mysql-pass).
+	kvSecretRe = regexp.MustCompile(`(?im)^(\s*(?:#!define\s+|export\s+)?)([A-Za-z0-9_.\-]*(?:` + secretWords + `)[A-Za-z0-9_\-]*|[A-Za-z0-9_.\-]*[-_]pass)(\s*[:=]\s*|\s+)("[^"\n]*"|'[^'\n]*'|[^\s#;\n]+)`)
+	// modparam("module", "param", "value") where param names a secret.
+	modSecretRe = regexp.MustCompile(`(?im)^(\s*modparam\s*\(\s*"([A-Za-z0-9_]+)"\s*,\s*"([A-Za-z0-9_]*(?:` + secretWords + `|_pass)[A-Za-z0-9_]*)"\s*,\s*)"([^"\n]*)"`)
 )
+
+const secretWords = `password|passwd|secret|api_key|apikey|token|requirepass|provisioning_key|masterauth`
 
 var nameCleanRe = regexp.MustCompile(`[^A-Za-z0-9_.\-]+`)
 
@@ -66,15 +72,38 @@ func ignorableSecret(v string) bool {
 }
 
 // Mask replaces secret values with placeholders and returns the values found.
+// Two different values under the same key name in one file get distinct
+// placeholders (NAME, NAME.2, ...).
 func Mask(component, path, content string) (string, map[string]string) {
+	return mask(component, path, content, nil)
+}
+
+// mask is Mask; names for which avoid returns true are not used (a draft
+// must not reuse a name whose stored value the live file still needs).
+func mask(component, path, content string, avoid func(string) bool) (string, map[string]string) {
 	found := map[string]string{}
+	pick := func(base, val string) string {
+		for i := 1; ; i++ {
+			n := base
+			if i > 1 {
+				n = fmt.Sprintf("%s.%d", base, i)
+			}
+			if avoid != nil && avoid(n) {
+				continue
+			}
+			if cur, ok := found[n]; ok && cur != val {
+				continue
+			}
+			found[n] = val
+			return n
+		}
+	}
 	out := urlCredRe.ReplaceAllStringFunc(content, func(m string) string {
 		sm := urlCredRe.FindStringSubmatch(m)
 		if ignorableSecret(sm[3]) {
 			return m
 		}
-		name := secretName(component, path, "url_"+sm[2])
-		found[name] = sm[3]
+		name := pick(secretName(component, path, "url_"+sm[2]), sm[3])
 		return sm[1] + sm[2] + ":«secret:" + name + "»@"
 	})
 	out = kvSecretRe.ReplaceAllStringFunc(out, func(m string) string {
@@ -88,9 +117,18 @@ func Mask(component, path, content string) (string, map[string]string) {
 			q = val[:1]
 			val = val[1 : len(val)-1]
 		}
-		name := secretName(component, path, sm[2])
-		found[name] = val
+		name := pick(secretName(component, path, sm[2]), val)
 		return sm[1] + sm[2] + sm[3] + q + "«secret:" + name + "»" + q
+	})
+	out = modSecretRe.ReplaceAllStringFunc(out, func(m string) string {
+		sm := modSecretRe.FindStringSubmatch(m)
+		param := strings.ToLower(sm[3])
+		if ignorableSecret(sm[4]) || strings.Contains(sm[4], "«secret:") ||
+			strings.Contains(param, "_column") || strings.HasSuffix(param, "_mode") || strings.HasSuffix(param, "_avp") {
+			return m // names of columns, modes and AVPs, not secrets
+		}
+		name := pick(secretName(component, path, sm[2]+"_"+sm[3]), sm[4])
+		return sm[1] + `"«secret:` + name + `»"`
 	})
 	return out, found
 }

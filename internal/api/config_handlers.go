@@ -153,18 +153,36 @@ func (s *Server) registerConfig() {
 			if err != nil {
 				return nil, err
 			}
-			fc, err := eng.ApplySettings(ctx, in.Component, in.Path, in.Body.Changes, p.UserID, configengine.FileOptions{AllModules: in.AllModules})
+			for _, ch := range in.Body.Changes {
+				if ch.Secret {
+					// Same permission as changing a secret on the Secrets page.
+					if _, err := require(ctx, auth.PermConfigAdvanced); err != nil {
+						return nil, err
+					}
+					break
+				}
+			}
+			fc, stored, err := eng.ApplySettings(ctx, in.Component, in.Path, in.Body.Changes, p.UserID,
+				p.Can(auth.PermConfigAdvanced), configengine.FileOptions{AllModules: in.AllModules})
 			if err != nil {
 				if errors.Is(err, configengine.ErrUnknownComponent) || errors.Is(err, configengine.ErrUnknownFile) {
 					return nil, s.configErr(err)
 				}
+				if errors.Is(err, configengine.ErrSecretPermission) {
+					return nil, huma.Error403Forbidden(err.Error())
+				}
 				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			for _, name := range stored {
+				// Names only: the value never leaves the secret store.
+				s.auditWrite(ctx, audit.Entry{Action: "secret.set", TargetType: "secret", TargetID: name,
+					Details: map[string]any{"via": "settings", "component": in.Component, "path": in.Path}})
 			}
 			return &struct{ Body *configengine.FileContent }{Body: fc}, nil
 		})
 
 	type catalogInput struct {
-		Project   string `path:"project" enum:"kamailio,pyhss,rtpengine"`
+		Project   string `path:"project" enum:"kamailio,pyhss,rtpengine,redis,mariadb"`
 		Component string `query:"component" doc:"Include the routing-script switches of this component"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getCatalog", Method: http.MethodGet, Path: "/config/catalog/{project}",
