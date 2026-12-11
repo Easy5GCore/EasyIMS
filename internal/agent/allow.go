@@ -36,6 +36,13 @@ var allowedPathPrefixes = []string{
 	"/etc/systemd/network/",
 	"/etc/systemd/resolved.conf.d/easyims-dns.conf",
 	"/etc/systemd/system/",
+	// Monitoring (ADR-0019).
+	"/etc/prometheus/",
+	"/etc/default/prometheus",
+	"/etc/default/prometheus-node-exporter",
+	"/etc/default/prometheus-mysqld-exporter",
+	"/etc/default/prometheus-redis-exporter",
+	"/etc/grafana/",
 }
 
 // allowedSystemdUnitFile restricts /etc/systemd/system to EasyIMS-related
@@ -56,6 +63,9 @@ var allowedUnitPatterns = []string{
 	"nftables.service",
 	"systemd-networkd.service",
 	"systemd-resolved.service",
+	"prometheus.service",
+	"prometheus-*-exporter.service",
+	"grafana-server.service",
 }
 
 var errForbidden = errors.New("path is not on the agent allow-list")

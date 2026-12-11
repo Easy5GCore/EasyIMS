@@ -200,7 +200,15 @@ func (s *Server) handler() http.Handler {
 		s.registerHost()
 		s.registerLogs()
 		s.registerTrace()
+		s.registerObservability()
 	})
+
+	// Grafana (ADR-0019): the EasyIMS session, no CSRF token (Grafana's
+	// frontend doesn't send one; the SameSite=Strict cookie and the proxy's
+	// Origin check stand in for it).
+	gp := s.grafanaProxy()
+	r.With(s.authenticate).Handle("/grafana", gp)
+	r.With(s.authenticate).Handle("/grafana/*", gp)
 
 	r.NotFound(s.staticHandler().ServeHTTP)
 	return r
@@ -214,7 +222,11 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		if !strings.HasPrefix(r.URL.Path, "/api/v1/docs") {
+		if r.URL.Path == "/grafana" || strings.HasPrefix(r.URL.Path, "/grafana/") {
+			// Grafana runs inline scripts; only EasyIMS may frame it.
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+			h.Set("Content-Security-Policy", "frame-ancestors 'self'")
+		} else if !strings.HasPrefix(r.URL.Path, "/api/v1/docs") {
 			// Monaco needs blob: workers and inline styles.
 			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 		}

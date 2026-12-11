@@ -1,0 +1,25 @@
+[Unit]
+Description=EasyIMS HSS: pyHSS metrics exporter (Prometheus, loopback only)
+Documentation=https://github.com/paulmataruso/EasyIMS
+After=network-online.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+Type=simple
+User=pyhss
+Group=pyhss
+WorkingDirectory=/opt/pyhss
+Environment=PYTHONUNBUFFERED=1
+Environment=PYHSS_CONFIG=/etc/pyhss/config.yaml
+ExecStart=/opt/pyhss/.venv/bin/python /opt/pyhss/services/metricService.py
+LogsDirectory=pyhss
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -75,6 +75,7 @@ managed:
     - "subst:NETWORKNAME"
     - "subst:HOSTNAME"
     - "subst:PCRF_REALM"
+    - "define:PROM_PORT"
   icscf:
     - "core:listen"
     - "core:alias"
@@ -83,6 +84,7 @@ managed:
     - "define:DB_URL"
     - "subst:NETWORKNAME"
     - "substdef:UE_REGISTRATION_EXPIRES"
+    - "define:PROM_PORT"
   scscf:
     - "core:listen"
     - "core:alias"
@@ -103,6 +105,7 @@ managed:
     - "define:RO_MCC"
     - "subst:NETWORKNAME"
     - "substdef:UE_REGISTRATION_EXPIRES"
+    - "define:PROM_PORT"
   pyhss:
     - "yaml:hss.bind_ip"
     - "yaml:hss.bind_port"
@@ -113,8 +116,10 @@ managed:
     - "yaml:hss.scscf_pool"
     - "yaml:hss.provisioning_key"
     - "yaml:database.password"
+    - "yaml:metric.bind_port"
   rtpengine:
     - "ini:rtpengine.interface"
+    - "ini:rtpengine.listen-http"
     - "ini:rtpengine.tos"
     - "ini:rtpengine.port-min"
     - "ini:rtpengine.port-max"
@@ -1485,6 +1490,29 @@ entries:
       internal: true
       roles: ["scscf"]
       description: "AVP name for the dispatcher send socket. Only referenced by commented-out dispatcher modparams, so it is unused."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
+    - key: "define:WITH_PROMETHEUS"
+      kind: "define"
+      name: "WITH_PROMETHEUS"
+      section: "Defines"
+      group: "Script switches"
+      type: "flag"
+      default_text: "not defined (off)"
+      shipped: "on when monitoring is on (IMS setup → Services)"
+      roles: ["pcscf", "icscf", "scscf"]
+      description: "Loads xhttp and xhttp_prom and answers GET /metrics for Prometheus on 127.0.0.1:PROM_PORT only (route[PROMETHEUS]); any other HTTP request gets 404. Set by IMS setup from the Monitoring switch."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
+    - key: "define:PROM_PORT"
+      kind: "define"
+      name: "PROM_PORT"
+      section: "Defines"
+      group: "Script values"
+      type: "int"
+      shipped: "{Metrics.Ports} (9161 P-CSCF, 9162 I-CSCF, 9163 S-CSCF)"
+      roles: ["pcscf", "icscf", "scscf"]
+      description: "Loopback TCP port the CSCF serves its Prometheus metrics on, with WITH_PROMETHEUS. The site file also adds listen=tcp:127.0.0.1:PROM_PORT after the SIP listen lines."
       impact: "restart"
       source: "EasyIMS routing scripts"
   pyhss:

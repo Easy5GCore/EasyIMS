@@ -38,9 +38,10 @@ redis:
   host: localhost
   port: 6379
 
+# Prometheus exporter (pyhss-metric.service), loopback only.
 metric:
   bind_ip: "127.0.0.1"
-  bind_port: 9191
+  bind_port: [[.Metrics.Ports.HSS]]
 
 logging:
   level: INFO

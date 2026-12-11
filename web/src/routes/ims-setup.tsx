@@ -54,7 +54,7 @@ const DiffViewer = lazy(() =>
 
 type ApiSite = Schemas["Site"];
 /** Site is the wizard's working copy: optional API fields are always present. */
-type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx"> & {
+type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx" | "metrics"> & {
   domain: string;
   epc_realm: string;
   domain_5gc: string;
@@ -62,7 +62,9 @@ type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx"> & {
   ocs: { ip: string };
   n5: ApiSite["n5"] & { pcf_ip: string };
   rx: ApiSite["rx"] & { realm: string };
+  metrics: Metrics;
 };
+type Metrics = Schemas["Metrics"];
 type Preview = Schemas["Preview"];
 type PreviewFile = Schemas["PreviewFile"];
 type AddressOption = Schemas["AddressOption"];
@@ -75,6 +77,25 @@ const steps = [
   { key: "review", title: "Review", icon: FileDiff },
   { key: "deploy", title: "Deploy", icon: Play },
 ] as const;
+
+/** defaultMetrics mirrors DefaultMetrics on the server, for sites saved before monitoring existed. */
+const defaultMetrics: Metrics = {
+  enabled: true,
+  retention_days: 15,
+  retention_size_gb: 0,
+  scrape_interval: 15,
+  ports: {
+    prometheus: 9090,
+    node: 9100,
+    pcscf: 9161,
+    icscf: 9162,
+    scscf: 9163,
+    media: 9164,
+    hss: 9191,
+    mariadb: 9104,
+    redis: 9121,
+  },
+};
 
 /** strip removes the response-only $schema property before sending a site back. */
 function strip(s: ApiSite): Site {
@@ -92,6 +113,7 @@ function strip(s: ApiSite): Site {
     ocs: { ip: rest.ocs?.ip ?? "" },
     n5: { ...rest.n5, pcf_ip: rest.n5.pcf_ip ?? "" },
     rx: { ...rest.rx, realm: rest.rx.realm ?? "" },
+    metrics: rest.metrics ?? defaultMetrics,
   };
 }
 
@@ -1127,7 +1149,120 @@ function ServicesStep({ site, set }: StepProps) {
           </div>
         )}
       </Card>
+      <MonitoringCard site={site} set={set} />
     </div>
+  );
+}
+
+const metricsPorts: {
+  key: keyof Metrics["ports"];
+  label: string;
+  hint?: string;
+}[] = [
+  { key: "prometheus", label: "Prometheus", hint: "Web and API" },
+  { key: "node", label: "Host", hint: "Node exporter" },
+  { key: "pcscf", label: "P-CSCF", hint: "Kamailio statistics" },
+  { key: "icscf", label: "I-CSCF", hint: "Kamailio statistics" },
+  { key: "scscf", label: "S-CSCF", hint: "Kamailio statistics" },
+  { key: "media", label: "Media", hint: "rtpengine /metrics" },
+  { key: "hss", label: "HSS", hint: "pyHSS metric service" },
+  { key: "mariadb", label: "MariaDB", hint: "MariaDB exporter" },
+  { key: "redis", label: "Redis", hint: "Redis exporter" },
+];
+
+function MonitoringCard({ site, set }: StepProps) {
+  const m = site.metrics;
+  return (
+    <Card>
+      <CardHeader
+        title="Monitoring"
+        description="Prometheus collects metrics from every IMS function and the host; Grafana shows them under Dashboards. Every metrics endpoint listens on 127.0.0.1 only."
+        actions={
+          <Switch
+            checked={m.enabled}
+            onCheckedChange={(v) => set((s) => void (s.metrics.enabled = v))}
+            label="Monitoring"
+          />
+        }
+      />
+      {m.enabled && (
+        <div className="space-y-4 p-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field
+              label="Keep metrics for (days)"
+              hint="Older samples are deleted."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={3650}
+                value={m.retention_days}
+                onChange={(e) =>
+                  set(
+                    (s) =>
+                      void (s.metrics.retention_days = num(e.target.value)),
+                  )
+                }
+              />
+            </Field>
+            <Field
+              label="Size limit (GB)"
+              hint="0 for no limit; the oldest samples go first."
+            >
+              <Input
+                type="number"
+                min={0}
+                value={m.retention_size_gb}
+                onChange={(e) =>
+                  set(
+                    (s) =>
+                      void (s.metrics.retention_size_gb = num(e.target.value)),
+                  )
+                }
+              />
+            </Field>
+            <Field
+              label="Scrape interval (s)"
+              hint="How often every endpoint is read."
+            >
+              <Input
+                type="number"
+                min={5}
+                max={300}
+                value={m.scrape_interval}
+                onChange={(e) =>
+                  set(
+                    (s) =>
+                      void (s.metrics.scrape_interval = num(e.target.value)),
+                  )
+                }
+              />
+            </Field>
+          </div>
+          <div>
+            <p className="label-caps mb-2">Loopback ports</p>
+            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {metricsPorts.map((p) => (
+                <Field key={p.key} label={p.label} hint={p.hint}>
+                  <Input
+                    type="number"
+                    min={1024}
+                    max={65535}
+                    value={m.ports[p.key]}
+                    onChange={(e) =>
+                      set(
+                        (s) =>
+                          void (s.metrics.ports[p.key] = num(e.target.value)),
+                      )
+                    }
+                  />
+                </Field>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 

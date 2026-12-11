@@ -55,14 +55,19 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts"}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent}
 
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
+	var out []string
 	if s.DNS.Mode == "bind" {
-		return append([]string{"named.service"}, StartOrder...)
+		out = append(out, "named.service")
 	}
-	return StartOrder
+	out = append(out, StartOrder...)
+	if s.Metrics.Enabled {
+		out = append(out, MonitoringUnits...)
+	}
+	return out
 }
 
 // StartOrder is the order the IMS services are started in.
@@ -261,6 +266,16 @@ func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets m
 			overlay[strings.TrimPrefix(f.Path, "/etc/bind/")] = f.Content
 		}
 	}
+	if prom := overlayUnder(files, "/etc/prometheus/"); len(prom) > 0 {
+		rv := RoleValidation{Component: MonitoringComponent}
+		res, err := p.agent.Validate(ctx, agentapi.ValidateRequest{Validator: "promtool", Root: "/etc/prometheus", Entry: "prometheus.yml", Overlay: prom})
+		if err != nil {
+			rv.Error = err.Error()
+		} else {
+			rv.Result = res
+		}
+		out = append(out, rv)
+	}
 	if len(overlay) > 0 {
 		rv := RoleValidation{Component: dnsComponentName}
 		res, err := p.agent.Validate(ctx, agentapi.ValidateRequest{Validator: "named-checkconf", Root: "/etc/bind", Entry: "named.conf", Overlay: overlay})
@@ -270,6 +285,17 @@ func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets m
 			rv.Result = res
 		}
 		out = append(out, rv)
+	}
+	return out
+}
+
+// overlayUnder returns the rendered files below dir, keyed by relative path.
+func overlayUnder(files []File, dir string) map[string]string {
+	out := map[string]string{}
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, dir) && !f.Delete {
+			out[strings.TrimPrefix(f.Path, dir)] = f.Content
+		}
 	}
 	return out
 }
@@ -417,8 +443,12 @@ func languageOf(path string) string {
 	switch {
 	case strings.HasSuffix(path, ".cfg"):
 		return "kamailio"
-	case strings.HasSuffix(path, ".yaml"):
+	case strings.HasSuffix(path, ".yaml"), strings.HasSuffix(path, ".yml"):
 		return "yaml"
+	case strings.HasSuffix(path, ".json"):
+		return "json"
+	case strings.HasSuffix(path, ".ini"), strings.HasSuffix(path, ".cnf"):
+		return "ini"
 	case strings.HasSuffix(path, ".xml"), strings.HasSuffix(path, ".xsd"):
 		return "xml"
 	case strings.HasSuffix(path, ".service"), strings.HasSuffix(path, ".conf"):
@@ -530,7 +560,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			sc.Detail(fmt.Sprintf("%d files%s", len(files), keptNote))
 			return nil
 		}, nil),
-		step("Validate the configuration (kamailio -c, named-checkconf)", func(sc *jobs.StepContext) error {
+		step("Validate the configuration (kamailio -c, named-checkconf, promtool)", func(sc *jobs.StepContext) error {
 			for _, rv := range p.validateRoles(sc, files, secrets) {
 				if rv.Error != "" {
 					return fmt.Errorf("%s: %s", rv.Component, rv.Error)
@@ -676,6 +706,14 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 				sc.Detail("restarting systemd-resolved")
 				if _, err := p.agent.UnitAction(sc, "systemd-resolved.service", "restart"); err != nil {
 					return fmt.Errorf("restart systemd-resolved: %w", err)
+				}
+			}
+			if !s.Metrics.Enabled {
+				// Monitoring is off: stop whatever of it runs. Units that
+				// aren't installed are fine.
+				for _, u := range MonitoringUnits {
+					_, _ = p.agent.UnitAction(sc, u, "disable")
+					_, _ = p.agent.UnitAction(sc, u, "stop")
 				}
 			}
 			for _, u := range startOrder(s) {
@@ -834,6 +872,9 @@ func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.
 	out := pre[:0]
 	for _, x := range pre {
 		if x.Name == "bind" && s.DNS.Mode != "bind" {
+			continue
+		}
+		if x.Group == agentapi.PrereqMonitoring && !s.Metrics.Enabled {
 			continue
 		}
 		out = append(out, x)

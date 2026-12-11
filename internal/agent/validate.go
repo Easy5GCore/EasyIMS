@@ -44,6 +44,9 @@ var validators = map[string]validator{
 	"nft": func(entry string, _ []string) ([]string, error) {
 		return []string{"nft", "-c", "-f", entry}, nil
 	},
+	"promtool": func(entry string, _ []string) ([]string, error) {
+		return []string{"promtool", "check", "config", entry}, nil
+	},
 	"systemd-analyze": func(entry string, _ []string) ([]string, error) {
 		return []string{"systemd-analyze", "verify", entry}, nil
 	},

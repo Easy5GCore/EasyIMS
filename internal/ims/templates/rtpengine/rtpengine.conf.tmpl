@@ -7,3 +7,7 @@ tos = [[.Media.TOS]]
 port-min = [[.Media.PortMin]]
 port-max = [[.Media.PortMax]]
 log-level = 5
+[[- if .Metrics.Enabled]]
+# HTTP listener for Prometheus (/metrics), loopback only.
+listen-http = 127.0.0.1:[[.Metrics.Ports.Media]]
+[[- end]]

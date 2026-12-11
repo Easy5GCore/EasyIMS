@@ -1,33 +1,88 @@
-# ADR-0019: Observability: an in-app metrics collector with PostgreSQL rollups, a HEP collector, journald
+# ADR-0019: Observability: Prometheus and Grafana for metrics, a HEP collector, journald
 
-- **Status:** Proposed
+- **Status:** Accepted (revised 2026-12-10: Prometheus and Grafana replace the in-app collector with rollups)
 - **Date:** 2026-12-10
 - **Research:** [11-technology-stack.md](../research/11-technology-stack.md) §3/§5
 - **Architecture:** [12-management-plane.md](../architecture/12-management-plane.md) §5–§6
 
 ## Context
 
-The dashboard needs real time series: registrations, calls, RTP, Diameter and host. The diagnostics need SIP and Diameter traces. The appliance should not have to run a full monitoring stack.
+Operators need real time series: registrations, calls, SIP responses, Diameter, RTP quality, the HSS and the host. The diagnostics need SIP and Diameter traces.
+
+The first version of this ADR chose a collector inside `easyims-api` with rollups in the database, so the appliance would not run a monitoring stack. The owner has since asked for Grafana with proper IMS dashboards. EasyIMS installs and configures everything itself, so the stack has to be installed, configured and secured by EasyIMS too, with no manual steps.
+
+Every component already exposes Prometheus metrics:
+
+- Kamailio `xhttp_prom` (every internal statistic);
+- rtpengine `listen-http` `/metrics`;
+- the pyHSS metric service;
+- the standard node, MariaDB and Redis exporters.
 
 ## Options considered
 
 | Option | Pros | Cons |
 |---|---|---|
-| **In-app collector + PostgreSQL rollups** | No extra services. Every component already exposes Prometheus metrics | We write the rollup logic |
-| Local Prometheus | Standard | Another service and storage. Downsampling not built in |
-| VictoriaMetrics single-node | Efficient | Downsampling is Enterprise-only. Another service |
-| TimescaleDB | Integrated with PostgreSQL | The useful features are under the Timescale License |
-| Homer for SIP | Mature UI | A heavy extra stack |
+| **Local Prometheus + Grafana, run by EasyIMS** | Standard tools that operators already know; every source already speaks Prometheus; dashboards are editable; Ubuntu packages Prometheus and the exporters | More services and a metrics database on disk; Grafana has its own users and web server, which must be kept behind EasyIMS |
+| In-app collector + rollups (the first decision) | No extra services | We write and maintain the storage, rollups and charts; no ad-hoc queries; not what the owner asked for |
+| VictoriaMetrics single-node | Efficient storage | Not packaged by Ubuntu; downsampling is Enterprise-only; Grafana is still needed |
+| Grafana Cloud / an external Prometheus | Nothing to run locally | The appliance must work offline; subscriber traffic metrics would leave the site |
 
 ## Decision
 
-- **Metrics:** a collector in `easyims-api` scrapes Kamailio `xhttp_prom`, rtpengine `/metrics`, and pyHSS every 10 s, keeps a 1-hour ring buffer in memory, and writes 1-minute and 1-hour rollups to partitioned PostgreSQL tables. The data is re-exported on `/metrics` for an external Prometheus.
-- **SIP tracing:** Kamailio `siptrace` sends HEPv3 to an in-app collector, scoped and time-boxed. Optional forwarding to Homer.
-- **Diameter tracing:** on-demand, bounded pcap.
-- **Logs:** journald, streamed through the agent with redaction.
-- **CDRs:** from dialog events into PostgreSQL.
+**Metrics:** Prometheus scrapes every IMS function and the host on 127.0.0.1, and Grafana shows the dashboards inside the EasyIMS UI.
+
+- **Packages** (`packaging/observability/install-observability.sh`).
+  - From Ubuntu: `prometheus`, `promtool`, `prometheus-node-exporter`, `prometheus-mysqld-exporter` and `prometheus-redis-exporter`.
+  - Grafana OSS from `apt.grafana.com`. The repository signing key is checked against a pinned fingerprint, and an APT pin holds Grafana at major version 13.
+  - No daemon is started until the loopback-only options are written, so nothing ever listens on all interfaces.
+- **Sources.**
+  - Kamailio: `xhttp_prom` on a loopback-only listener per CSCF. The listener is declared after the SIP listeners, and the script answers scrapes only on that socket.
+  - rtpengine: `listen-http`.
+  - pyHSS: its metric service (`pyhss-metric.service`).
+  - The node, MariaDB and Redis exporters.
+  - The MariaDB exporter signs in over the socket with `unix_socket` authentication and has **no privileges**. It reads only global status and variables, so it can't see other sessions' statements or read the HSS and EasyIMS databases.
+- **Settings.**
+  - The settings live in the site model (`metrics`): on/off, retention in days and an optional size limit, the scrape interval, and every port.
+  - They are set in IMS setup → Services → Monitoring and rendered by every deployment.
+  - `prometheus.yml` and the exporters' options form the config-engine component `monitoring`, validated with `promtool check config`.
+  - Grafana's configuration and provisioning form the component `grafana`. Both are editable in the GUI like every other managed file.
+- **Grafana access.**
+  - Grafana listens only on a Unix socket in `/run/grafana` (directory 0750, socket 0660, group `grafana`). It has no TCP port at all.
+  - `easyims-api` (a member of the `grafana` group) proxies `/grafana/` to it, using Grafana's `auth.proxy`:
+    - the user is the EasyIMS session's user;
+    - every client-supplied `X-WEBAUTH-*` header (also with underscores), `Authorization`, the EasyIMS CSRF token and the session cookie are removed before the request reaches Grafana.
+  - Roles follow EasyIMS permissions: `users.manage` makes a Grafana Admin, `config.write` an Editor, and `services.read` a Viewer. Anyone else is refused.
+  - Grafana's login form, basic auth, anonymous access, sign-up, analytics, update checks, plugin installation, public dashboards and snapshot sharing are all off.
+  - The proxy refuses cross-origin requests. It then presents Grafana's own origin, so Grafana's CSRF and Live checks pass. WebSockets (Grafana Live) pass through.
+  - Grafana may be framed only by EasyIMS (`frame-ancestors 'self'`).
+- **Dashboards.**
+  - The dashboards are committed as JSON (`internal/observability/dashboards`, generated by `scripts/gen-dashboards.py`) and provisioned read-only in the folder "EasyIMS":
+    - an IMS overview;
+    - one CSCF at a time;
+    - media;
+    - HSS and Diameter;
+    - host and data stores.
+  - A test checks that every metric a query uses is in `internal/observability/testdata/metrics.txt`. That list was taken from the installed versions' endpoints and source.
+- **The Health page stays.** It reads the daemons' own control interfaces (Kamailio RPC, rtpengine ng, the pyHSS API, systemd), so it works when Prometheus or Grafana is down, needs no history, and shows state that has no metric (Diameter peer state, DNS answers, unit restarts). It also reports the monitoring stack itself: scrape targets up and Grafana's health.
+
+**SIP tracing:** Kamailio `siptrace` sends HEPv3 to an in-app collector, scoped and time-boxed. Optional forwarding to Homer.
+
+**Diameter tracing:** on demand, as a bounded pcap.
+
+**Logs:** journald, streamed through the agent with redaction.
+
+**CDRs:** from dialog events into the database.
 
 ## Consequences
 
-- No fabricated numbers: every dashboard card names its source and shows "no data" when the source is down.
-- VictoriaMetrics is documented as the scale-out option.
+- No fabricated numbers: every panel names its source in its description, and Grafana shows "no data" when a source is down.
+- Extra footprint: Prometheus, Grafana and three exporters. Prometheus's disk use grows with retention and the number of series; the size limit caps it. Monitoring can be switched off. A deployment then stops and disables the units, and Kamailio and rtpengine drop their metrics listeners.
+- Metric semantics the dashboards respect:
+  - Kamailio statistics are counters without `_total` and carry Kamailio's timestamps.
+  - Diameter response times are running totals in milliseconds, divided by the number of answers.
+  - rtpengine computes MOS, jitter and loss from RTCP, so those panels need RTCP to pass through rtpengine.
+  - rtpengine's `packets_lost` counts only for in-kernel forwarding, so the loss panels use the RTCP figures.
+- pyHSS 2.0.2 sends some metrics (per-host Diameter connection state) under a different Redis prefix than its metric service reads, so they never arrive. The dashboards use only the metrics that flow.
+- `/etc/default/prometheus*` and `/etc/prometheus/prometheus.yml` are package conffiles that EasyIMS changes (Grafana's `grafana.ini` is not; its package only creates it when missing). If an upgrade ships a new version of one, dpkg asks which to keep and unattended-upgrades skips the package. Upgrade such packages with `apt-get -o Dpkg::Options::=--force-confold`.
+- Adding a panel means checking its metric against the installed version and adding it to `testdata/metrics.txt`.
+- VictoriaMetrics remains the scale-out option. Grafana can point at it without changing the dashboards.

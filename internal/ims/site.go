@@ -35,6 +35,8 @@ type Site struct {
 	SMSC  SMSC    `json:"smsc"`
 	OCS   OCS     `json:"ocs" required:"false"`
 	DNS   DNS     `json:"dns" required:"false"`
+	// Metrics is the monitoring stack; omitted, the defaults apply.
+	Metrics Metrics `json:"metrics" required:"false"`
 }
 
 // OCS is the online charging system (Ro). Its address only gives it a DNS
@@ -140,12 +142,13 @@ func Defaults() Site {
 		ICSCF: SIPRole{IP: "127.0.1.1", Port: 4060, DiameterPort: 3869},
 		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected",
 			ASIP: "127.0.1.4", ASPort: 5060},
-		HSS:   HSS{IP: "127.0.1.3", DiameterPort: 3868},
-		Media: Media{PortMin: 20000, PortMax: 30000, TOS: 184},
-		Rx:    Rx{Enabled: true, Port: 3868},
-		N5:    N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
-		SMSC:  SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
-		DNS:   DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
+		HSS:     HSS{IP: "127.0.1.3", DiameterPort: 3868},
+		Media:   Media{PortMin: 20000, PortMax: 30000, TOS: 184},
+		Rx:      Rx{Enabled: true, Port: 3868},
+		N5:      N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
+		SMSC:    SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
+		DNS:     DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
+		Metrics: DefaultMetrics(),
 	}
 }
 
@@ -189,6 +192,7 @@ func (s *Site) Normalize() {
 	if s.Media.IP == "" {
 		s.Media.IP = s.PCSCF.IP
 	}
+	s.Metrics.normalize()
 }
 
 var (
@@ -312,6 +316,7 @@ func (s Site) Validate() error {
 		bad("the IMS domain, the EPC realm and the 5GC domain must differ")
 	}
 	ip("Charging (OCS)", s.OCS.IP, false)
+	errs = append(errs, s.Metrics.validate()...)
 	if s.ASPortsClash() {
 		bad("two services use the same address and port")
 	}
@@ -332,6 +337,17 @@ func (s Site) ASPortsClash() bool {
 		fmt.Sprintf("%s:%d/d", s.HSS.IP, s.HSS.DiameterPort),
 	} {
 		k := strings.TrimSuffix(ep, "/d")
+		if seen[k] {
+			return true
+		}
+		seen[k] = true
+	}
+	if !s.Metrics.Enabled {
+		return false
+	}
+	// The metrics endpoints are TCP listeners on 127.0.0.1.
+	for _, ep := range s.Metrics.endpoints() {
+		k := fmt.Sprintf("%s:%d", metricsAddr, ep.port)
 		if seen[k] {
 			return true
 		}
