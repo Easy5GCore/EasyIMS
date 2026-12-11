@@ -21,7 +21,6 @@ alias=scscf.[[.Domain]]
 #!define TCP_PROCESSES [[.SCSCF.TCPProcesses]]
 #!substdef "/UE_REGISTRATION_EXPIRES/[[.PCSCF.RegistrationExpires]]/g"
 #!define WITH_TCP
-#!define WITH_AUTH
 // SMS over IMS: SIP MESSAGE is relayed to an external SMSC.
 [[if .SMSC.Enabled]]#!define ROUTE_SMS_TO_VECTORCORE[[else]]##!define ROUTE_SMS_TO_VECTORCORE[[end]]
 #!define VECTORCORE_SMSC_IP "smsc.[[.Domain]]"
