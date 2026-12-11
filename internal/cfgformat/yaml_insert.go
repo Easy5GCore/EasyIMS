@@ -15,7 +15,8 @@ var yamlKeyPartRe = regexp.MustCompile(`^[A-Za-z0-9_\-]+$`)
 // yamlInsert adds the key at a dotted path, creating missing parent
 // mappings. The new lines go at the end of the deepest existing parent block,
 // indented like that block's other keys; nothing else in the text changes.
-func yamlInsert(content, path, value, typ string) (string, error) {
+// A disabled key is written commented out ("# key: value").
+func (y YAML) yamlInsert(content, path, value, typ string, enabled bool) (string, error) {
 	if strings.ContainsAny(value, "\n\r") {
 		return "", fmt.Errorf("value must be a single line")
 	}
@@ -48,7 +49,7 @@ func yamlInsert(content, path, value, typ string) (string, error) {
 		}
 		var next *ast.MappingValueNode
 		for _, kv := range m.Values {
-			if kv.Key.String() == parts[depth] {
+			if yamlKeyName(kv.Key) == parts[depth] {
 				next = kv
 				break
 			}
@@ -76,7 +77,7 @@ func yamlInsert(content, path, value, typ string) (string, error) {
 	if depth == len(parts)-1 {
 		if m := yamlMapping(cur); m != nil {
 			for _, kv := range m.Values {
-				if kv.Key.String() == parts[depth] {
+				if yamlKeyName(kv.Key) == parts[depth] {
 					return "", fmt.Errorf("%s already exists", path)
 				}
 			}
@@ -130,7 +131,11 @@ func yamlInsert(content, path, value, typ string) (string, error) {
 	for i := depth; i < len(parts); i++ {
 		pad := strings.Repeat(" ", ind)
 		if i == len(parts)-1 {
-			add = append(add, pad+parts[i]+": "+rendered)
+			if enabled {
+				add = append(add, pad+parts[i]+": "+rendered)
+			} else {
+				add = append(add, pad+"# "+parts[i]+": "+rendered)
+			}
 		} else {
 			add = append(add, pad+parts[i]+":")
 		}
@@ -145,6 +150,12 @@ func yamlInsert(content, path, value, typ string) (string, error) {
 	leaves, err := yamlLeaves(res)
 	if err != nil {
 		return "", fmt.Errorf("the new key would break the file: %w", err)
+	}
+	if !enabled {
+		if y.hasSetting(res, path, false) {
+			return res, nil
+		}
+		return "", fmt.Errorf("could not add the key switched off; add it switched on instead")
 	}
 	for _, l := range leaves {
 		if l.path == path || strings.HasPrefix(l.path, path+"[") {

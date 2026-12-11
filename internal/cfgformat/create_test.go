@@ -200,7 +200,7 @@ redis:
 
 func TestYAMLCreate(t *testing.T) {
 	y := YAML{}
-	out, err := y.Apply(yamlCfg, []Change{{Key: "yaml:hss.MCC", Create: true, Value: "001", Type: TypeString}})
+	out, err := y.Apply(yamlCfg, []Change{{Key: "yaml:hss.MCC", Create: true, Enabled: true, Value: "001", Type: TypeString}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestYAMLCreate(t *testing.T) {
 		t.Errorf("hss.MCC misplaced:\n%s", out)
 	}
 	// Nested key under an existing mapping, keeping that block's indentation.
-	out, err = y.Apply(yamlCfg, []Change{{Key: "yaml:api.enable_insecure_auc", Create: true, Value: "false", Type: TypeBool}})
+	out, err = y.Apply(yamlCfg, []Change{{Key: "yaml:api.enable_insecure_auc", Create: true, Enabled: true, Value: "false", Type: TypeBool}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestYAMLCreate(t *testing.T) {
 		t.Errorf("api key misplaced:\n%s", out)
 	}
 	// Missing parents are created.
-	out, err = y.Apply(yamlCfg, []Change{{Key: "yaml:hss.roaming.inbound.reject_unknown_imsis_with", Create: true, Value: "IMSI_UNKNOWN", Type: TypeString}})
+	out, err = y.Apply(yamlCfg, []Change{{Key: "yaml:hss.roaming.inbound.reject_unknown_imsis_with", Create: true, Enabled: true, Value: "IMSI_UNKNOWN", Type: TypeString}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,8 +225,8 @@ func TestYAMLCreate(t *testing.T) {
 	}
 	// New top-level section at the end; lists in flow style.
 	out, err = y.Apply(yamlCfg, []Change{
-		{Key: "yaml:geored.endpoints", Create: true, Value: `["http://a:8080", "http://b:8080"]`, Type: "list"},
-		{Key: "yaml:geored.enabled", Create: true, Value: "true", Type: TypeBool},
+		{Key: "yaml:geored.endpoints", Create: true, Enabled: true, Value: `["http://a:8080", "http://b:8080"]`, Type: "list"},
+		{Key: "yaml:geored.enabled", Create: true, Enabled: true, Value: "true", Type: TypeBool},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +275,7 @@ func TestINICreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(out, "\n[new]\nk = v") {
+	if !strings.HasSuffix(out, "x = 1\n\n[new]\nk = v\n") {
 		t.Errorf("new section not appended:\n%s", out)
 	}
 }
