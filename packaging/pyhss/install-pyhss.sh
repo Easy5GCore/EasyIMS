@@ -82,3 +82,12 @@ install -d -m 0750 -o root -g pyhss /etc/pyhss
 "$PREFIX/.venv/bin/python" -c 'import flask, sqlalchemy, MySQLdb, redis, jinja2, sctp' \
 	|| die "the pyHSS virtualenv is incomplete"
 echo "pyHSS $PYHSS_VERSION installed in $PREFIX"
+
+# An upgrade (new patches): the pyHSS services that are running still run
+# the previous code until they restart. A first install has none running.
+for u in pyhss-hss.service pyhss-diameter.service pyhss-api.service pyhss-metric.service; do
+	if systemctl is-active --quiet "$u"; then
+		echo "Restarting $u onto the new pyHSS code"
+		systemctl restart "$u"
+	fi
+done

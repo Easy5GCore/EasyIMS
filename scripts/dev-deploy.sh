@@ -15,6 +15,8 @@ cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/easy
 cp packaging/systemd/*.service packaging/etc/easyims.yaml packaging/sql/bootstrap.sql "$stage/"
 mkdir -p "$stage/kamailio"
 cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/scscf-profile-reset packaging/kamailio/upstream packaging/kamailio/patches "$stage/kamailio/"
+mkdir -p "$stage/pyhss"
+cp -r packaging/pyhss/install-pyhss.sh packaging/pyhss/patches "$stage/pyhss/"
 tar -C "$stage" -czf "$out/bundle.tgz" .
 scp "${ssh_opts[@]}" -q "$out/bundle.tgz" "$target:/tmp/easyims-bundle.tgz"
 ssh "${ssh_opts[@]}" "$target" 'bash -s' <<'REMOTE'
@@ -33,6 +35,7 @@ fi
 sudo chmod 600 /etc/easyims/credentials/easyims-kek.cred
 sudo mariadb < "$d"/bootstrap.sql
 sudo bash "$d"/kamailio/build-pcscf-modules.sh
+sudo bash "$d"/pyhss/install-pyhss.sh
 sudo bash "$d"/install-smsc.sh "$d"/vectorcore-smsc
 rm -rf "$d"
 sudo systemctl daemon-reload
