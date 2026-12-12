@@ -441,8 +441,8 @@ function WiFiSection({ w, deployed }: { w: WiFiHealth; deployed: boolean }) {
         ) : (
           <>
             No UE (phone) address pool is declared under{" "}
-            <Link to="/network" className="text-accent hover:underline">
-              Network
+            <Link to="/network" search={{ tab: "routes" }} className="text-accent hover:underline">
+              Network → Routes
             </Link>
             , so Wi-Fi registrations aren&apos;t checked against one.
           </>

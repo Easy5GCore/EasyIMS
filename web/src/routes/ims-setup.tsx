@@ -1290,8 +1290,8 @@ function WiFiCard({ site, set }: StepProps) {
           Phones on Wi-Fi get their address from the IMS APN&apos;s pool, as on
           LTE. A registration over Wi-Fi from outside the UE (phone) address
           pools declared under{" "}
-          <Link to="/network" className="text-accent hover:underline">
-            Network
+          <Link to="/network" search={{ tab: "routes" }} className="text-accent hover:underline">
+            Network → Routes
           </Link>{" "}
           is refused: it means the ePDG used another APN.
         </li>
