@@ -115,9 +115,29 @@ export class Roles {
     return p.role === "UE" ? this.names[i] : p.label;
   }
 
-  /** The header's second line: a UE's number (else IMSI, else address). */
+  /**
+   * The PCF column that carries the SCP's address: the P-CSCF's N5
+   * requests go to the SCP, and a PCF NATed behind the SCP's host
+   * notifies from there.
+   */
+  private viaScp(i: number) {
+    const p = this.parts[i];
+    const n5 = this.site.n5;
+    return (
+      p?.role === "PCF" &&
+      !!n5?.enabled &&
+      !!n5.scp_ip &&
+      p.addrs.some((a) => splitAddr(a).ip === n5.scp_ip)
+    );
+  }
+
+  /**
+   * The header's second line: a UE's number (else IMSI, else address);
+   * "via the SCP" under a PCF reached through the SCP.
+   */
   columnSub(i: number) {
     const p = this.parts[i];
+    if (this.viaScp(i)) return "via the SCP";
     if (!p || p.role !== "UE") return "";
     const s = p.subscriber;
     if (s?.msisdn) return `+${s.msisdn}`;
@@ -191,6 +211,7 @@ export class Roles {
     const p = this.parts[i];
     const name = this.nameOf(i);
     if (p.role === "UE") return { name, role: "UE", text: `${name} (${ip})` };
+    if (this.viaScp(i)) return { name, role: p.role, text: `${name} (via the SCP)` };
     const pn = this.portNote(p.role, proto === "n5" ? undefined : port);
     return {
       name,

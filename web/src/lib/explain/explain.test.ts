@@ -16,7 +16,7 @@ import {
   tokenizeLogs,
   tokenizeSip,
 } from "./tokenize.ts";
-import { Roles } from "./roles.ts";
+import { Roles, defaultSite } from "./roles.ts";
 import { diagnose, whyTone } from "./diagnose.ts";
 import { messageLook } from "./colors.ts";
 
@@ -168,6 +168,25 @@ test("roles: UE numbering, IPsec ports, site fallback", () => {
   );
   assert.equal(r.who("127.0.1.1:4060")?.name, "I-CSCF");
   assert.equal(r.who("192.0.2.1:5060"), undefined);
+});
+
+test("roles: the PCF column at the SCP's address reads PCF (via the SCP)", () => {
+  const n5parts = [
+    ...parts,
+    { key: "PCF", label: "PCF", role: "PCF", addrs: ["172.16.0.45:7777"] },
+  ];
+  const site = {
+    ...defaultSite,
+    n5: { enabled: true, scp_ip: "172.16.0.45", pcf_ip: "", scp_port: 7777 },
+  };
+  const r = new Roles(n5parts, site);
+  assert.equal(r.columnLabel(4), "PCF");
+  assert.equal(r.columnSub(4), "via the SCP");
+  assert.equal(r.who("172.16.0.45:7777", "n5")?.text, "PCF (via the SCP)");
+  // Another PCF address, or N5 off: plain PCF.
+  const off = new Roles(n5parts, { ...site, n5: { ...site.n5, enabled: false } });
+  assert.equal(off.columnSub(4), "");
+  assert.equal(off.who("172.16.0.45:7777", "n5")?.text, "PCF");
 });
 
 test("logs: tokens, continuation inherits the level, who in templates", () => {
