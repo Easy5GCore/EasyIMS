@@ -15,8 +15,8 @@ import (
 type WiFi struct {
 	// QoS is the per-call QoS for UEs on Wi-Fi. "off" (the default): no
 	// per-call Rx or N5 for them, so their calls use the default bearer
-	// (open ePDGs carry no dedicated bearer, and a failed one can end the
-	// call). "cellular": the same as LTE, Rx then N5. Registration-time Rx
+	// (osmo-epdg carries no dedicated bearer, and a failed one can end the
+	// call; vectorcore-ePDG accepts them). "cellular": the same as LTE, Rx then N5. Registration-time Rx
 	// is kept either way: Open5GS 2.7.7 and later accept it on Wi-Fi.
 	QoS string `json:"qos" enum:"off,cellular" doc:"Per-call QoS for UEs on Wi-Fi: off (default bearer, no per-call Rx/N5) or cellular (Rx, then N5, as on LTE)"`
 	// Probe is the optional read-only ePDG check on the Health page.

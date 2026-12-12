@@ -136,6 +136,9 @@ From VectorCore Mobile: an ePDG in Go with an AAA (`vectorcore-aaa`) for SWm, S6
   path.
 - Its IKEv2 certificate must have the key usage `digitalSignature` (TS 33.402 §8.2.4.3), or the
   ePDG won't start.
+- It carries dedicated bearers. In the EasyIMS lab (Open5GS 2.8.0), each call's voice bearer
+  reached it as an S2b Create Bearer Request, which it accepted, and was deleted at hang-up, so
+  **same as cellular** QoS works with it.
 - Leave its SWm `destination_host` unset: `vectorcore-aaa` answers a session-termination request
   that carries a `Destination-Host` with result code 5001.
 
@@ -205,7 +208,8 @@ In **IMS setup → Packet core → Wi-Fi calling**:
 
 Keep QoS **off** unless your ePDG carries dedicated bearers. With **same as cellular**, the PCRF
 installs the voice rule and the PGW sends a Create Bearer Request over S2b, which the ePDG must
-accept; open ePDGs can't, the request fails, and a failed bearer can end the call. The
+accept. vectorcore-ePDG does: in the EasyIMS lab it accepted the voice bearer of each call and
+released it at hang-up. osmo-epdg can't: the request fails, and a failed bearer can end the call. The
 registration-time Rx is sent either way.
 
 The P-CSCF also gets the UE pools from **Network → Routes → UE pool routing** and the firewall's UE

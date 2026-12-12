@@ -213,7 +213,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "Wi-Fi calling (ADR-0028): decides whether this call leg gets per-call QoS (Rx, then N5) when the UE is on Wi-Fi. " +
       "Input: `$var(ue_acc)` and `$var(ue_ip)` from `UE_ON_NR` (called just before through `UE_ACCESS_FROM_TREQ` or `UE_ACCESS_FROM_MSG`). Output: `$var(wifi_noqos)`, 1 when the leg gets none.\n\n" +
       "Without `WITH_WIFI_QOS` (Wi-Fi calling QoS **off**, the default) a UE on Wi-Fi gets `$var(wifi_noqos)` 1 and an INFO line; its calls then use the default bearer of the ePDG's session. " +
-      "Open ePDGs carry no dedicated bearer, so the PCRF's bearer request would fail, and a failed bearer can end the call. " +
+      "Some ePDGs (osmo-epdg) carry no dedicated bearer, so the PCRF's bearer request would fail, and a failed bearer can end the call; vectorcore-ePDG accepts them. " +
       "With `WITH_WIFI_QOS` (**same as cellular**) the body is compiled out and every UE gets `$var(wifi_noqos)` 0: Rx, then N5, as on LTE; the ePDG must then accept the PGW's Create Bearer Request over S2b.",
     steps:
       "1. `$var(wifi_noqos)` = 0.\n" +

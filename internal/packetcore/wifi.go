@@ -80,7 +80,7 @@ func wifiRequirements(p Profile, in Inputs, add func(Requirement)) {
 	r.Notes = append(r.Notes,
 		"The ims session of requirement 1 serves Wi-Fi too: the same QCI 5 / ARP 1 default bearer and PCC rules. Keep the ims DNN IPv4-only: over Wi-Fi a phone prefers IPv6 when the APN offers it (GSMA IR.51 5.1), and the EasyIMS P-CSCF listens on "+pcscf+" only.",
 		"No NAT between the ims pool and EasyIMS (requirement 3): it holds for traffic that comes in through the ePDG as well.",
-		fmt.Sprintf("QoS for UEs on Wi-Fi is %s (IMS setup → Packet core → Wi-Fi calling). Off: EasyIMS sends no per-call Rx/N5 for them and their calls use the default bearer, the safe choice with open ePDGs. Same as cellular: the PCRF installs the QCI 1 rule and the SMF sends a Create Bearer Request over S2b, which the ePDG must accept.", wifiQoSWord(s.WiFi.QoS)))
+		fmt.Sprintf("QoS for UEs on Wi-Fi is %s (IMS setup → Packet core → Wi-Fi calling). Off: EasyIMS sends no per-call Rx/N5 for them and their calls use the default bearer, the safe choice when the ePDG has no dedicated bearers (osmo-epdg). Same as cellular: the PCRF installs the QCI 1 rule and the SMF sends a Create Bearer Request over S2b, which the ePDG must accept.", wifiQoSWord(s.WiFi.QoS)))
 	if o5 {
 		r.Notes = append(r.Notes, "The SMF opens Gx to the PCRF for an S2b session (RAT-Type WLAN, IP-CAN-Type NON_3GPP_EPS, AN-Trusted UNTRUSTED). The P-CSCF's Rx binds to it by the phone's address, as on LTE; there is no N7/N5 for it.",
 			"Open5GS's PCRF answers Rx with RAT-Type EUTRAN and IP-CAN-Type 3GPP-EPS even for a Wi-Fi session (fixed values in its Rx code): read the access from Gx or from the phone's P-Access-Network-Info, not from the Rx answer.")
@@ -138,6 +138,7 @@ peers: the ePDG (SWm), the SMF/PGW-C (S6b) and the core's HSS (SWx)`, aaa, realm
 			"vectorcore-ePDG takes the APN from the phone's IDr and asks the PGW for the P-CSCF in APCO, so the phone gets "+pcscf+" from the core's p-cscf list: nothing to set in EasyIMS.",
 			"Its IKE certificate must carry keyUsage digitalSignature (TS 33.402 8.2.4.3) or it refuses to start; phones authenticate the ePDG with it, so it should chain to a CA the phones trust or the phones be set to accept it.",
 			"vectorcore-aaa listens for its Diameter peers: the HSS (SWx) and the SMF (S6b) connect to it with the ConnectPeer lines above.",
+			"It carries dedicated bearers: in the EasyIMS lab (Open5GS 2.8.0) it accepted the S2b Create Bearer Request for each call's voice bearer and the Delete Bearer at hang-up, so QoS for Wi-Fi \"same as cellular\" works with it.",
 			"It is young (first commit June 2026, one maintainer) and needs root, kernel 5.15 or later and an XDP-capable interface for its GTP-U data plane.")
 	}
 	add(r)
