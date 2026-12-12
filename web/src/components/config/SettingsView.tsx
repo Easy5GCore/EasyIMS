@@ -577,7 +577,7 @@ function ValueEditor({
           set(e.target.value);
           if (e.target.value !== "" || !unset) onCommit(e.target.value);
         }}
-        className={cn("h-7.5 w-48", unset && v === "" && "text-fg-subtle")}
+        className={cn("h-7.5 w-48 max-w-full", unset && v === "" && "text-fg-subtle")}
       >
         {unset ? (
           <option value="">{def ? `${def} (default)` : "not set"}</option>
@@ -616,7 +616,7 @@ function ValueEditor({
         aria-invalid={bad || undefined}
         className={cn(
           "mono h-7.5 text-[12.5px] placeholder:text-fg-subtle/70",
-          kind === "int" ? "w-36" : "w-full",
+          kind === "int" ? "w-36 max-w-full" : "w-full",
           type === "raw" && "text-info",
           bad && "border-err focus-visible:ring-err/30",
         )}
@@ -756,8 +756,10 @@ function ConditionChips({ condition }: { condition?: string[] | null }) {
   );
 }
 
+// The name column takes at most 32% of a narrow pane, so the value keeps
+// room; the value's "default …" marker wraps under it when they don't fit.
 const rowGrid =
-  "grid grid-cols-[34px_minmax(180px,320px)_1fr_auto] items-center gap-3 px-4 py-1.5";
+  "grid grid-cols-[34px_minmax(140px,min(320px,32%))_minmax(0,1fr)_auto] items-center gap-3 px-4 py-1.5";
 
 /** RowToggle is the enable switch of a row, with the reason when it's locked. */
 function RowToggle({
@@ -861,8 +863,8 @@ function RowShell({
           <div className="flex items-center gap-1.5">{name}</div>
           <div className="mt-0.5 flex min-h-4 min-w-0 items-center gap-1">{sub}</div>
         </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <div className={cn("min-w-0 flex-1", dim && "opacity-60")}>{value}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <div className={cn("min-w-[9.5rem] flex-1", dim && "opacity-60")}>{value}</div>
           {marker}
         </div>
         {actions}
@@ -994,7 +996,7 @@ function SetRow({
       marker={
         def && s.type !== "flag" && !secret ? (
           <span
-            className={cn("max-w-48 shrink-0 truncate text-[11px]", isDefault ? "text-ok" : "text-fg-subtle")}
+            className={cn("min-w-0 max-w-48 truncate text-[11px]", isDefault ? "text-ok" : "text-fg-subtle")}
             title={`Default: ${def}`}
           >
             {isDefault ? "default" : `default ${def}`}

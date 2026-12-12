@@ -261,16 +261,19 @@ export function TracePage() {
               : "Start tracing, then make the call or registration you want to look at."}
           </Empty>
         ) : (
-          <Table>
+          // Fixed columns: From and To share what is left and truncate, so
+          // the result stays in the card; below xl the date, message count
+          // and duration give way (the call's page has them).
+          <Table className="min-w-[640px] table-fixed">
             <thead>
               <tr>
-                <Th>Time</Th>
-                <Th>Kind</Th>
+                <Th className="w-28 xl:w-[11.75rem]">Time</Th>
+                <Th className="w-28 2xl:w-48">Kind</Th>
                 <Th>From</Th>
                 <Th>To</Th>
-                <Th>Result</Th>
-                <Th className="text-right">Msgs</Th>
-                <Th className="text-right">Duration</Th>
+                <Th className="w-56 2xl:w-72">Result</Th>
+                <Th className="hidden w-16 text-right xl:table-cell">Msgs</Th>
+                <Th className="hidden w-24 text-right xl:table-cell">Duration</Th>
               </tr>
             </thead>
             <tbody>
@@ -286,43 +289,54 @@ export function TracePage() {
                   }
                 >
                   <Td className="mono text-[12px] whitespace-nowrap text-fg-muted">
-                    {new Date(d.first_ts).toLocaleDateString()}{" "}
+                    <span className="hidden xl:inline">
+                      {new Date(d.first_ts).toLocaleDateString()}{" "}
+                    </span>
                     {fmtTime(d.first_ts)}
                   </Td>
-                  <Td className="whitespace-nowrap">
+                  <Td className="truncate" title={kindLabel[d.kind] ?? d.kind}>
                     <span className="font-medium">{d.method}</span>{" "}
-                    <span className="text-[12px] text-fg-subtle">
+                    <span className="hidden text-[12px] text-fg-subtle 2xl:inline">
                       {kindLabel[d.kind] ?? d.kind}
                     </span>
                   </Td>
                   <Td
-                    className="mono max-w-64 truncate text-[12px]"
+                    className="mono truncate text-[12px]"
                     title={d.from}
                   >
                     {d.from}
                   </Td>
                   <Td
-                    className="mono max-w-64 truncate text-[12px]"
+                    className="mono truncate text-[12px]"
                     title={d.to}
                   >
                     {d.to}
                   </Td>
-                  <Td className="whitespace-nowrap">
-                    <Badge tone={stateTone(d.state, d.failed)}>
-                      {d.state || "—"}
-                    </Badge>{" "}
-                    {d.final_status > 0 && (
-                      <span
-                        className="text-[12px] text-fg-muted"
-                        title={d.final_reason}
+                  <Td>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <Badge
+                        tone={stateTone(d.state, d.failed)}
+                        className="shrink-0"
                       >
-                        {d.final_status} {d.final_reason}
+                        {d.state || "—"}
+                      </Badge>
+                      {d.final_status > 0 && (
+                        <span
+                          className="min-w-0 truncate text-[12px] text-fg-muted"
+                          title={`${d.final_status} ${d.final_reason}`}
+                        >
+                          {d.final_status} {d.final_reason}
+                        </span>
+                      )}
+                      <span className="shrink-0">
+                        <WhyButton id={d.id} d={d} fmt={fmtTime} />
                       </span>
-                    )}
-                    <WhyButton id={d.id} d={d} fmt={fmtTime} />
+                    </div>
                   </Td>
-                  <Td className="text-right tabular-nums">{d.messages}</Td>
-                  <Td className="text-right whitespace-nowrap tabular-nums text-fg-muted">
+                  <Td className="hidden text-right tabular-nums xl:table-cell">
+                    {d.messages}
+                  </Td>
+                  <Td className="hidden text-right whitespace-nowrap tabular-nums text-fg-muted xl:table-cell">
                     {fmtDuration(d.duration_ms)}
                   </Td>
                 </tr>

@@ -292,7 +292,8 @@ export function OverviewPage() {
                     <span className="min-w-0 flex-1 truncate text-[12px] text-fg-muted">
                       {[ch.author_name, ch.reason].filter(Boolean).join(" · ")}
                     </span>
-                    <Badge tone={ch.status === "applied" ? "ok" : "err"}>
+                    {/* "deployed": written by the IMS deploy, PSTN and address workflows; a failed job's status otherwise. */}
+                    <Badge tone={ch.status === "applied" || ch.status === "deployed" ? "ok" : "err"}>
                       {ch.status.replace("_", " ")}
                     </Badge>
                     <span className="w-16 text-right text-[11.5px] text-fg-subtle">
