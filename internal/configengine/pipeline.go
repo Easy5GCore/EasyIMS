@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -42,6 +43,15 @@ type Review struct {
 	Disruptive string                     `json:"disruptive,omitempty"`
 	Validation *agentapi.ValidateResponse `json:"validation,omitempty"`
 	Conflicts  bool                       `json:"conflicts"`
+}
+
+// changedPaths are the paths of the files a review changes.
+func changedPaths(files []FileChange) []string {
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = f.Path
+	}
+	return out
 }
 
 func diffStats(d string) (added, removed int) {
@@ -126,6 +136,8 @@ func (e *Engine) diffFiles(ctx context.Context, c Component, content map[string]
 	if len(r.Files) == 0 {
 		return nil, ErrNoChanges
 	}
+	ac := c.withFollowers(changedPaths(r.Files))
+	r.Units, r.Action, r.Disruptive = ac.Units, ac.Apply, ac.Disruptive
 	return r, nil
 }
 
@@ -330,6 +342,10 @@ type applyPlan struct {
 // release is called when the job ends (or if it can't start).
 func (e *Engine) runPlan(ctx context.Context, p *applyPlan, pre *jobs.Log, release func()) (uint64, error) {
 	c, files, content, req := p.c, p.files, p.content, p
+	// Services of other components that read a changed file restart after
+	// the component's own (restore and verification include them).
+	own := c.Units
+	c = c.withFollowers(changedPaths(files))
 	var (
 		snapshot []snapshotFile
 		written  []agentapi.FileInfo
@@ -512,6 +528,11 @@ func (e *Engine) runPlan(ctx context.Context, p *applyPlan, pre *jobs.Log, relea
 						action := c.Apply
 						if st, ok := before[u]; ok && st.ActiveState != "active" && action == "reload" {
 							action = "restart"
+						}
+						if !slices.Contains(own, u) {
+							// A follower: its restart picks the changed file up.
+							action = "restart"
+							sc.Log.Infof("Restarting %s too: it reads a changed file of %s", u, c.Title)
 						}
 						sc.Detail(action + " " + u)
 						res, err := e.agent.UnitAction(sc, u, action)

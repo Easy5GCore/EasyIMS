@@ -446,6 +446,7 @@ func (e *Engine) rollbackPlan(ctx context.Context, c Component, t RollbackTarget
 		return nil, err
 	}
 	st.review = rev
+	pv.Units, pv.Action, pv.Disruptive = rev.Units, rev.Action, rev.Disruptive
 	draft, err := e.loadDraft(ctx, c.Name)
 	if err != nil {
 		return nil, err

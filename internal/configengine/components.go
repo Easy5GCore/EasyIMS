@@ -1,5 +1,10 @@
 package configengine
 
+import (
+	"slices"
+	"strings"
+)
+
 // Component is a managed IMS component: a set of config files, the units
 // that use them, and how changes are validated and applied.
 type Component struct {
@@ -29,6 +34,52 @@ type Component struct {
 	// own name, not its section). The settings catalog's secret settings
 	// count too; any other key is judged by its name (internal/secretkey).
 	SecretKeys []string `json:"-"`
+	// Followers are services of other components that read one of this
+	// component's files: an apply or rollback that changes the file
+	// restarts them after Units, and its review says so.
+	Followers []Follower `json:"-"`
+}
+
+// Follower is a service of another component that reads one of a
+// component's files.
+type Follower struct {
+	Path string
+	Unit string
+	// Why says what its restart does, for the review.
+	Why string
+}
+
+// followers returns the units that follow the changed paths, each once and
+// none of c's own, and why they restart.
+func (c Component) followers(paths []string) (units []string, why string) {
+	var whys []string
+	for _, f := range c.Followers {
+		if !slices.Contains(paths, f.Path) || slices.Contains(c.Units, f.Unit) {
+			continue
+		}
+		if !slices.Contains(units, f.Unit) {
+			units = append(units, f.Unit)
+		}
+		if f.Why != "" && !slices.Contains(whys, f.Why) {
+			whys = append(whys, f.Why)
+		}
+	}
+	return units, strings.Join(whys, " ")
+}
+
+// withFollowers is c as a change of paths applies it: the followers of the
+// changed paths restart after c's own units, and Disruptive says why.
+func (c Component) withFollowers(paths []string) Component {
+	units, why := c.followers(paths)
+	if len(units) == 0 {
+		return c
+	}
+	c.Units = append(slices.Clone(c.Units), units...)
+	if c.Apply != "restart" && c.Apply != "reload" {
+		c.Apply = "restart"
+	}
+	c.Disruptive = strings.TrimSpace(c.Disruptive + " " + why)
+	return c
 }
 
 // DefaultComponents follows the layout of the reference server (VM 103,
@@ -56,6 +107,13 @@ func DefaultComponents() []Component {
 			Units: []string{"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"}, Apply: "restart",
 			Disruptive: "Restarting the HSS drops Diameter peers until they reconnect.",
 			Validator:  "yaml", Entry: "config.yaml",
+			// The S-CSCF keeps the profile it stored with each registration.
+			// Its restart, as in an IMS deployment that changes the file,
+			// tells the registered UEs their registration was deactivated
+			// and drops the stored profiles (scscf-profile-reset in its
+			// unit), so each UE registers again at once with the new iFC.
+			Followers: []Follower{{Path: "/opt/pyhss/default_ifc.xml", Unit: "kamailio-scscf.service",
+				Why: "The default iFC changes: the S-CSCF restarts after the HSS and tells each registered UE that its registration was deactivated, so the UE registers again at once and loads the new profile."}},
 		},
 		{
 			Name: "rtpengine", Title: "RTPengine", Group: "media",
