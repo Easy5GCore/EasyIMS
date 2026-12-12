@@ -23,12 +23,17 @@
 #   unreachable until its next re-registration;
 # - start (ExecStartPre): the stored registrations are dropped, so each UE's
 #   next registration loads the new profile from the HSS.
+#
+# The state also holds the version of the stored profiles' content: profiles
+# stored before patches/0012 lack the AS include-register flags, so the
+# first restart after it counts as a change too.
 set -eu
 ifc=/opt/pyhss/default_ifc.xml
 state=/var/lib/easyims/scscf-default-ifc.sha256
 ctl=unix:/run/kamailio_scscf/kamailio_ctl
+storage=2
 [ -f "$ifc" ] || exit 0
-now=$(sha256sum "$ifc" | cut -d' ' -f1)
+now=$({ cat "$ifc"; echo "profile-storage=$storage"; } | sha256sum | cut -d' ' -f1)
 [ "$(cat "$state" 2>/dev/null || true)" = "$now" ] && exit 0
 
 if [ "${1:-}" = deactivate ]; then
@@ -43,14 +48,14 @@ if [ "${1:-}" = deactivate ]; then
 			failed=$((failed + 1))
 		fi
 	done
-	echo "the HSS's default iFC changed: deactivated $ok registered public identities (reg-event \"deactivated\": each UE registers again and loads the new profile)"
+	echo "the stored service profiles are out of date (the HSS's default iFC, or how they are stored, changed): deactivated $ok registered public identities (reg-event \"deactivated\": each UE registers again and loads the new profile)"
 	[ "$failed" -eq 0 ] || echo "$failed public identities were not deactivated (not registered any more, or an S-CSCF without regscscf.deactivate_impu): their UEs load the new profile at their next registration"
 	# The S-CSCF's reg-event workers send the NOTIFYs.
 	[ "$ok" -eq 0 ] || sleep 2
 	exit 0
 fi
 
-echo "the HSS's default iFC changed: dropping the S-CSCF's stored registrations (each UE loads the new profile when it registers again)"
+echo "the stored service profiles are out of date (the HSS's default iFC, or how they are stored, changed): dropping the S-CSCF's stored registrations (each UE loads the new profile when it registers again)"
 mariadb --database=scscf -e "DELETE FROM impu_contact; DELETE FROM impu_subscriber; DELETE FROM contact; DELETE FROM subscriber_scscf; DELETE FROM impu"
 install -d -m 0755 "$(dirname "$state")"
 echo "$now" >"$state"

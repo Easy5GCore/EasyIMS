@@ -127,6 +127,20 @@ added it in November and December 2026 (e7110c2979, 8eaccfb447, with
 `ims_usrloc_scscf` changes in 098ddb4779 that change structures
 `ims_isc` uses too), and pyHSS does not send PPRs.
 
+## Also: the AS include-register flags in stored profiles
+
+`patches/0012` (EasyIMS's own) builds Ubuntu's `ims_usrloc_scscf` so the
+profile it stores with a registration (binary, in the `impu` table) keeps
+each application server's `IncludeRegisterRequest` and
+`IncludeRegisterResponse`. 6.0.5 (and master) drop them, so after an S-CSCF
+restart every restored registration lost them: the third-party REGISTER no
+longer carried the UE's REGISTER, and the MMTel TAS no longer learnt the
+UE's address for Ut (seen on VM 110). The flags ride in the default-handling
+byte, so profiles stored before the patch still load (without the flags).
+`scscf-profile-reset` includes a profile-storage version in its state, so
+the first S-CSCF restart after the change treats the stored profiles as
+changed: UEs are deactivated and register again with complete profiles.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -142,9 +156,9 @@ nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
    upstream ones in `upstream/` and applies `patches/` (master code 6.0.5's
    core does not offer yet: the Min-Requested-Bandwidth AVP codes and
    `get_body_str()`, copied from upstream; then `ims_auth`, `auth`, `cdp`,
-   `nghttp2` and `ims_registrar_scscf`);
+   `nghttp2`, `ims_registrar_scscf` and `ims_usrloc_scscf`);
 4. configures the tree the way Ubuntu's `debian/rules` does and builds the
-   nine modules, so they get the core's exact version string and compile
+   ten modules, so they get the core's exact version string and compile
    flags, which Kamailio checks at load time; the build stops if either
    differs from the installed core's;
 5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and

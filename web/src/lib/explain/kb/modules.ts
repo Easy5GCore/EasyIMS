@@ -161,7 +161,7 @@ export const moduleEntries: Entry[] = [
     match: /^IMPU <[^>]*> deactivated: \d+ contact\(s\) ended/,
     scope: { module: "ims_registrar_scscf", fn: "reg_rpc_end_impu" },
     title: "Registration deactivated by the network",
-    text: 'The S-CSCF ended this public identity\'s registration (RPC regscscf.deactivate_impu) and queued reg-event NOTIFYs saying "deactivated" (TS 24.229 5.4.1.5) to its subscribers: the P-CSCF removes the registration and the phone starts a new one (TS 24.229 5.1.1.7). EasyIMS does this as the S-CSCF stops when the HSS\'s default iFC changed, so that each phone\'s new registration loads the new profile.',
+    text: 'The S-CSCF ended this public identity\'s registration (RPC regscscf.deactivate_impu) and queued reg-event NOTIFYs saying "deactivated" (TS 24.229 5.4.1.5) to its subscribers: the P-CSCF removes the registration and the phone starts a new one (TS 24.229 5.1.1.7). EasyIMS does this as the S-CSCF stops when the HSS\'s default iFC (or how the S-CSCF stores profiles) changed, so that each phone\'s new registration loads the complete, current profile.',
     severity: "info",
     action:
       "Expect a REGISTER from each phone within seconds (or after its retry delay if the S-CSCF was still starting). A phone that does not re-register on its own gets the new profile with flight mode on and off.",
