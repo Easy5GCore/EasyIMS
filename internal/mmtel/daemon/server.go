@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/mmtel/conf"
 	"github.com/paulmataruso/easyims/internal/mmtel/engine"
 	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
 	"github.com/paulmataruso/easyims/internal/mmtel/store"
@@ -55,6 +56,11 @@ type Server struct {
 	subnets  []netip.Prefix
 	stats    atomic.Pointer[stats]
 	now      func() time.Time
+	// calls remembers recent calls' parties for the conference focus;
+	// conf and events run conferences (nil while they are off).
+	calls  *conf.Calls
+	conf   *conf.Controller
+	events *conf.Events
 }
 
 type stats struct {
@@ -78,8 +84,29 @@ func New(cfg Config, be Backend, dir Directory, log *slog.Logger) *Server {
 		}
 	}
 	s.stats.Store(&stats{active: map[string]int{}})
+	if cfg.Conference.Enabled {
+		s.calls = conf.NewCalls(12*time.Hour, 100000)
+	}
 	s.describeMetrics()
 	return s
+}
+
+// Conference builds the conference focus's controller and events listener
+// (ADR-0029); Run starts them.
+func (s *Server) Conference() (*conf.Controller, *conf.Events, error) {
+	cc := s.cfg.Conference
+	ari := &conf.ARI{Base: cc.ARI, User: cc.ARIUser, Password: cc.ARIPassword, App: cc.App}
+	ctl := conf.NewController(conf.Config{Domain: s.cfg.Domain, FocusHost: s.cfg.Engine.FocusHost, Endpoint: cc.Endpoint,
+		MaxParticipants: cc.MaxParticipants, KeepWithoutCreator: cc.KeepWithoutCreator, JoinTones: cc.JoinTones}, ari, s.calls, s.log)
+	ctl.Count = s.m.inc
+	ev, err := conf.NewEvents(cc.Events, s.cfg.Engine.FocusHost, ctl, s.calls, s.log)
+	if err != nil {
+		return nil, nil, fmt.Errorf("conference events %s: %w", cc.Events, err)
+	}
+	ev.Count = s.m.inc
+	ctl.Changed = ev.RoomChanged
+	s.conf, s.events = ctl, ev
+	return ctl, ev, nil
 }
 
 // ---- documents ----
@@ -579,6 +606,17 @@ type MMTelStatus struct {
 	UtReqs    float64        `json:"ut_requests"`
 	UtDenied  float64        `json:"ut_denied"`
 	Errors    float64        `json:"decide_errors"`
+	// Conference is the focus's state; absent while conferences are off.
+	Conference *ConferenceStatus `json:"conference,omitempty"`
+}
+
+// ConferenceStatus is the conference focus's state.
+type ConferenceStatus struct {
+	// Connected says easyims-mmtel reaches the focus over ARI.
+	Connected     bool `json:"connected"`
+	Conferences   int  `json:"conferences"`
+	Participants  int  `json:"participants"`
+	Subscriptions int  `json:"subscriptions"`
 }
 
 // Status reports the counters EasyIMS shows next to the units.
@@ -599,6 +637,11 @@ func (s *Server) Status(ctx context.Context) MMTelStatus {
 	st.UtReqs = s.m.total("easyims_mmtel_ut_requests_total", "")
 	st.UtDenied = s.m.total("easyims_mmtel_ut_auth_total", `result="denied"`)
 	st.Errors = s.m.total("easyims_mmtel_decide_errors_total", "")
+	if s.conf != nil {
+		cs := s.conf.Stats()
+		st.Conference = &ConferenceStatus{Connected: cs.Up, Conferences: cs.Conferences, Participants: cs.Participants,
+			Subscriptions: s.events.Subscriptions()}
+	}
 	return st
 }
 
@@ -638,6 +681,7 @@ func (s *Server) serveDecide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.m.inc("easyims_mmtel_decisions_total", "case", req.Case, "action", d.Action, "service", orDash(d.Service))
+	s.calls.Record(req.CallID, req.Case, req.Served, req.RURI, req.From, req.PAI)
 	if d.Action != "continue" || d.Service != "" {
 		s.log.Info("decide", "case", req.Case, "served", req.Served, "callid", req.CallID, "action", d.Action,
 			"service", d.Service, "code", d.Code, "target", d.Target)
@@ -703,6 +747,42 @@ func (s *Server) describeMetrics() {
 		"easyims_mmtel_registrations_total":     "Third-party REGISTERs received by kind.",
 	} {
 		s.m.describe(name, help)
+	}
+	if s.cfg.Conference.Enabled {
+		for name, help := range map[string]string{
+			"easyims_mmtel_conferences_created_total": "Conferences created through the factory URI.",
+			"easyims_mmtel_conference_joins_total":    "Calls to an existing conference URI, by result (joined, full, unknown).",
+			"easyims_mmtel_conference_invites_total":  "Participants the focus dialled for a REFER, by result (answered, busy, declined, no_answer, unavailable, full, bad_target, error).",
+			"easyims_mmtel_conference_removals_total": "Participants removed by a REFER.",
+			"easyims_mmtel_conference_events_total":   "Requests to the conference events listener, by method and response code.",
+			"easyims_mmtel_conference_notifies_total": "NOTIFYs sent, by event package (conference, refer).",
+		} {
+			s.m.describe(name, help)
+		}
+		s.m.gauge("easyims_mmtel_conference_up", "1 while easyims-mmtel reaches the conference focus over ARI.", func() []sample {
+			if s.conf != nil && s.conf.Up() {
+				return []sample{{value: 1}}
+			}
+			return []sample{{value: 0}}
+		})
+		s.m.gauge("easyims_mmtel_conferences", "Conferences in progress.", func() []sample {
+			if s.conf == nil {
+				return []sample{{value: 0}}
+			}
+			return []sample{{value: float64(s.conf.Stats().Conferences)}}
+		})
+		s.m.gauge("easyims_mmtel_conference_participants", "Participants connected to conferences.", func() []sample {
+			if s.conf == nil {
+				return []sample{{value: 0}}
+			}
+			return []sample{{value: float64(s.conf.Stats().Participants)}}
+		})
+		s.m.gauge("easyims_mmtel_conference_subscriptions", "Conference event package subscriptions.", func() []sample {
+			if s.events == nil {
+				return []sample{{value: 0}}
+			}
+			return []sample{{value: float64(s.events.Subscriptions())}}
+		})
 	}
 	s.m.gauge("easyims_mmtel_up", "1 while easyims-mmtel runs.", func() []sample { return []sample{{value: 1}} })
 	s.m.gauge("easyims_mmtel_ut_bindings", "Registered UE addresses that may use Ut without a challenge.", func() []sample {

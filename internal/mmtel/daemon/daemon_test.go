@@ -483,4 +483,25 @@ func TestConfigValidate(t *testing.T) {
 			t.Errorf("missing %q in %v", want, err)
 		}
 	}
+
+	// The conference focus.
+	c = testConfig()
+	c.Conference = Conference{Enabled: true, ARI: "http://192.0.2.1:8088", Events: "0.0.0.0:5062", App: "a,b", MaxParticipants: 40}
+	err = c.Validate()
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{"engine.conference", "ari must be on a loopback address", "ari_user and ari_password",
+		"events must be a loopback", "without commas", "max_participants"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+	c = testConfig()
+	c.Engine.Conference, c.Engine.FocusHost = true, "conf.example.org"
+	c.Conference = Conference{Enabled: true, ARI: "http://127.0.0.1:8089", ARIUser: "u", ARIPassword: "p", Events: "127.0.1.27:5062",
+		App: "easyims-conf", Endpoint: "tas", MaxParticipants: 6}
+	if err := c.Validate(); err != nil {
+		t.Errorf("valid conference config refused: %v", err)
+	}
 }

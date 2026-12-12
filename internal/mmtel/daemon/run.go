@@ -121,6 +121,19 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 			}
 		}()
 	}
+	if cfg.Conference.Enabled {
+		ctl, ev, err := srv.Conference()
+		if err != nil {
+			return err
+		}
+		go ctl.Run(ctx)
+		go func() {
+			if err := ev.Serve(ctx); err != nil {
+				errc <- fmt.Errorf("conference events: %w", err)
+			}
+		}()
+		log.Info("conference focus", "ari", cfg.Conference.ARI, "events", ev.Addr())
+	}
 	serve(cfg.Control, srv.Control(), nil)
 	if cfg.Ut.Enabled {
 		for _, l := range cfg.Ut.Listen {

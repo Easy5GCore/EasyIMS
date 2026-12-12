@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"strings"
 
@@ -36,6 +37,8 @@ type Config struct {
 	Control string `yaml:"control"`
 	Ut      Ut     `yaml:"ut"`
 	Engine  Engine `yaml:"engine"`
+	// Conference is the conference focus easyims-mmtel runs over ARI.
+	Conference Conference `yaml:"conference"`
 	// Provision is what a new subscriber document carries.
 	Provision Provision `yaml:"provision"`
 	Log       struct {
@@ -102,6 +105,33 @@ type Engine struct {
 	Emergency []string `yaml:"emergency"`
 }
 
+// Conference is the ad-hoc conference focus (TS 24.147, TS 24.605): a
+// second Asterisk the TAS sends conference calls to. easyims-mmtel runs
+// every conference over ARI (one mixing bridge each), dials the people a
+// phone REFERs to it, and answers the conference event package itself.
+type Conference struct {
+	Enabled bool `yaml:"enabled"`
+	// ARI is the focus's HTTP base URL (loopback); ARIUser and ARIPassword
+	// its ARI account.
+	ARI         string `yaml:"ari"`
+	ARIUser     string `yaml:"ari_user"`
+	ARIPassword string `yaml:"ari_password"`
+	// App is the Stasis application the focus's dialplan hands calls to.
+	App string `yaml:"app"`
+	// Events is the UDP address (host:port) where SUBSCRIBEs for the
+	// conference event package and out-of-dialog REFERs arrive from the TAS.
+	Events string `yaml:"events"`
+	// Endpoint is the focus's PJSIP endpoint for calls to participants.
+	Endpoint string `yaml:"endpoint"`
+	// MaxParticipants caps each conference (its creator included).
+	MaxParticipants int `yaml:"max_participants"`
+	// KeepWithoutCreator keeps a conference going after its creator hangs
+	// up, while two others remain.
+	KeepWithoutCreator bool `yaml:"keep_without_creator"`
+	// JoinTones plays a tone to everyone when someone joins or leaves.
+	JoinTones bool `yaml:"join_tones"`
+}
+
 // Provision mirrors simservs.Provision.
 type Provision struct {
 	Services      []string `yaml:"services"`
@@ -163,6 +193,15 @@ func (c *Config) defaults() {
 	if c.Provision.NoReplyTimer == 0 {
 		c.Provision.NoReplyTimer = 20
 	}
+	if c.Conference.App == "" {
+		c.Conference.App = "easyims-conf"
+	}
+	if c.Conference.Endpoint == "" {
+		c.Conference.Endpoint = "tas"
+	}
+	if c.Conference.MaxParticipants == 0 {
+		c.Conference.MaxParticipants = 6
+	}
 }
 
 // Validate reports every problem.
@@ -216,6 +255,28 @@ func (c Config) Validate() error {
 	}
 	if c.Engine.Conference && c.Engine.FocusHost == "" {
 		bad("engine: the conference needs focus_host")
+	}
+	if cf := c.Conference; cf.Enabled {
+		if !c.Engine.Conference {
+			bad("conference: on, but the engine does not route conference factory requests (engine.conference)")
+		}
+		if u, err := url.Parse(cf.ARI); err != nil || u.Scheme != "http" || u.Host == "" {
+			bad("conference: ari must be an http:// URL, got %q", cf.ARI)
+		} else if a, err := netip.ParseAddr(u.Hostname()); err != nil || !a.IsLoopback() {
+			bad("conference: ari must be on a loopback address, got %q", cf.ARI)
+		}
+		if cf.ARIUser == "" || cf.ARIPassword == "" {
+			bad("conference: ari_user and ari_password are required")
+		}
+		if ap, err := netip.ParseAddrPort(cf.Events); err != nil || !ap.Addr().IsLoopback() || ap.Port() == 0 {
+			bad("conference: events must be a loopback address:port, got %q", cf.Events)
+		}
+		if strings.ContainsAny(cf.App, ",/ ") || strings.ContainsAny(cf.Endpoint, ",/ ") {
+			bad("conference: app and endpoint are names, without commas, slashes or spaces")
+		}
+		if cf.MaxParticipants < 3 || cf.MaxParticipants > 32 {
+			bad("conference: max_participants must be 3–32")
+		}
 	}
 	for _, d := range c.Engine.Disable {
 		switch d {
