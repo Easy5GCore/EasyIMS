@@ -109,7 +109,7 @@ The interface that faces the router: an ethernet, bond or VLAN interface with a 
 
 | Setting | What it does | Default |
 |---|---|---|
-| **Router ID** | An IPv4 address that names this router in OSPF and BGP | Empty: one of the host's addresses, a service address first |
+| **Router ID** | An IPv4 address that names this router in OSPF and BGP | Empty: picked when routing is first applied (an announced /32 service address first, else the transit address) and kept from then on, because a new router ID resets every session |
 | **OSPF** on, then per transit: **Area** | The area of the link, dotted quad or number | `0.0.0.0` (the backbone) |
 | **Link type** | **Point-to-point** (one router on the link) or **Broadcast** (a shared segment with a DR election) | From the prefix length |
 | **Authentication** | **HMAC-SHA-256** (recommended), HMAC-SHA-1/-384/-512 (key chains), **MD5** or none | HMAC-SHA-256 |
@@ -167,7 +167,7 @@ The neighbor dialog has three views: **Advertised** (what this host sends), **Re
 
 ### The Advanced snippet
 
-FRR lines EasyIMS has no setting for (for example a route-map or a BGP neighbor option) can be added in Advanced mode. They are appended after EasyIMS's lines and checked by FRR in the review. Lines that set addresses, link settings, forwarding, the hostname, passwords or keys, or that save the running configuration, are refused: passwords and keys belong in the link and neighbor settings, where they are kept in the secret store. The guard runs before any route-map added here.
+FRR lines EasyIMS has no setting for (for example a route-map or a BGP neighbor option) can be added in Advanced mode. They are appended after EasyIMS's lines and checked by FRR in the review. Lines that set addresses, link settings, forwarding, the hostname, passwords or keys, or that save the running configuration, are refused: passwords and keys belong in the link and neighbor settings, where they are kept in the secret store. Lines that could weaken the guard or make the host announce more are refused too: anything naming EasyIMS's own route-maps, prefix-lists, key chains or BFD profile (`EASYIMS-...`), a neighbor's `route-map`, `default-originate` or `maximum-prefix`, `ip protocol ... route-map`, `redistribute`, `default-information`, `aggregate-address`, BGP `network` statements and `max-metric`.
 
 ## Worked examples
 

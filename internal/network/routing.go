@@ -622,6 +622,15 @@ var advancedForbidden = []struct {
 	{regexp.MustCompile(`^\s*network\s+\S+\s+area\b`), "OSPF runs per interface here; mixing 'network … area' with it is unsupported by FRR"},
 	{regexp.MustCompile(`^\s*frr\s+(version|defaults)\b`), "EasyIMS pins the FRR profile"},
 	{regexp.MustCompile(`^\s*write\b|^\s*copy\b`), "EasyIMS never saves the running configuration"},
+	// The guard and the host-only rules (ADR-0023) can't be weakened
+	// from here: the snippet may add policy, never replace EasyIMS's.
+	{regexp.MustCompile(`(?i)\bEASYIMS-|\bprofile\s+easyims\b`), "EasyIMS's own route-maps, prefix-lists, key chains and BFD profile are reserved (the import guard lives in them); use names of your own"},
+	{regexp.MustCompile(`^\s*(no\s+)?neighbor\s+\S+\s+(route-map|unsuppress-map|default-originate)\b`), "a neighbor's import and export route-maps are EasyIMS's: the guard runs first in them, and only Advertised networks are announced"},
+	{regexp.MustCompile(`^\s*(no\s+)?neighbor\s+\S+\s+maximum-prefix\b`), "the max-prefix limit is a neighbor setting"},
+	{regexp.MustCompile(`^\s*(no\s+)?(ip|ipv6)\s+protocol\b`), "zebra's import filter applies the guard to OSPF routes"},
+	{regexp.MustCompile(`^\s*(no\s+)?(redistribute|default-information|aggregate-address)\b`), "this host announces only its Advertised networks (it is not a router)"},
+	{regexp.MustCompile(`^\s*(no\s+)?network\s+\S+\s*$`), "announce prefixes under Advertised networks"},
+	{regexp.MustCompile(`^\s*(no\s+)?max-metric\b`), "max-metric keeps neighbors from routing through this host (ADR-0023)"},
 }
 
 var routerBGPRe = regexp.MustCompile(`^\s*router bgp\s+(\d+)`)

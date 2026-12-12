@@ -445,8 +445,7 @@ export function AdvertisedCard({
           <tr>
             <Th>Prefix</Th>
             <Th>What</Th>
-            <Th>Via</Th>
-            <Th>Announced to</Th>
+            <Th>Announced over</Th>
             <Th />
           </tr>
         </thead>
@@ -454,7 +453,7 @@ export function AdvertisedCard({
           {routing.advertise.map((a, i) => (
             <tr key={a.prefix}>
               <Td className="mono">{a.prefix}</Td>
-              <Td className="min-w-[14rem] text-[12.5px] text-fg-muted">
+              <Td className="min-w-[11rem] text-[12.5px] text-fg-muted">
                 {a.kind === "service-address"
                   ? `service address on ${a.interface}`
                   : a.kind === "interface-subnet"
@@ -462,22 +461,17 @@ export function AdvertisedCard({
                     : `custom${a.anchor ? ", anchored" : ""}`}
                 {a.description && <span className="block text-fg-subtle">{a.description}</span>}
               </Td>
-              <Td>
-                <span className="inline-flex gap-1">
-                  {a.via.map((v) => (
-                    <Badge key={v} tone={v === "bgp" ? "info" : "accent"}>
-                      {v.toUpperCase()}
-                    </Badge>
-                  ))}
-                </span>
-              </Td>
               <Td className="text-[12.5px] text-fg-muted">
-                {[
-                  a.via.includes("bgp") && routing.bgp ? `${established} BGP neighbor${established === 1 ? "" : "s"}` : "",
-                  a.via.includes("ospf") && routing.ospf ? `${full} OSPF neighbor${full === 1 ? "" : "s"}` : "",
-                ]
-                  .filter(Boolean)
-                  .join(", ") || "—"}
+                {a.via.map((v) => {
+                  const on = v === "bgp" ? !!routing.bgp : !!routing.ospf;
+                  const n = v === "bgp" ? established : full;
+                  return (
+                    <span key={v} className="flex items-center gap-1.5 whitespace-nowrap py-0.5">
+                      <Badge tone={v === "bgp" ? "info" : "accent"}>{v.toUpperCase()}</Badge>
+                      {on ? `to ${n} neighbor${n === 1 ? "" : "s"}` : "off"}
+                    </span>
+                  );
+                })}
               </Td>
               <Td className="w-24 text-right whitespace-nowrap">
                 {writable && (
@@ -495,7 +489,7 @@ export function AdvertisedCard({
           ))}
           {routing.advertise.length === 0 && (
             <tr>
-              <Td colSpan={5} className="text-fg-muted">
+              <Td colSpan={4} className="text-fg-muted">
                 Nothing is announced: the neighbors don't learn how to reach this host's services.
               </Td>
             </tr>

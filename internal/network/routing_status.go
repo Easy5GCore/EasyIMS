@@ -632,7 +632,9 @@ func parseRIB(raw json.RawMessage) ([]RIBRoute, error) {
 				active = active || nh.Active
 			}
 			switch {
-			case e.Selected && e.Installed:
+			case e.Installed:
+				// Also an installed route zebra didn't select: a local
+				// route, or one connected subnet on two interfaces.
 				r.Explanation = "in use"
 			case e.Selected:
 				r.Explanation = "selected, but not installed in the kernel"

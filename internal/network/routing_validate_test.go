@@ -78,6 +78,24 @@ func TestRoutingValidation(t *testing.T) {
 		{"advanced password", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router bgp 65010\n neighbor 10.0.100.1 password x\nexit" }, "Advanced line 2"},
 		{"advanced other asn", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router bgp 65011\nexit" }, "must use the local AS"},
 		{"advanced shutdown", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "interface vlan100\n shutdown\nexit" }, "networkd owns links"},
+		// The snippet can't weaken the guard or announce more (L12, live).
+		{"advanced guard bypass", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "route-map EASYIMS-IN permit 1\nexit" }, "are reserved"},
+		{"advanced guard list", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "no ip prefix-list EASYIMS-GUARD-V4" }, "are reserved"},
+		{"advanced inbound map", "advanced-snippet", func(m *Model) {
+			m.Routing.Advanced = "router bgp 65010\n neighbor 10.0.100.1 route-map OPEN in\nexit"
+		}, "import and export route-maps are EasyIMS's"},
+		{"advanced default originate", "advanced-snippet", func(m *Model) {
+			m.Routing.Advanced = "router bgp 65010\n address-family ipv4 unicast\n  neighbor 10.0.100.1 default-originate\n exit-address-family\nexit"
+		}, "import and export route-maps are EasyIMS's"},
+		{"advanced max-prefix", "advanced-snippet", func(m *Model) {
+			m.Routing.Advanced = "router bgp 65010\n address-family ipv4 unicast\n  no neighbor 10.0.100.1 maximum-prefix 1000\n exit-address-family\nexit"
+		}, "max-prefix limit is a neighbor setting"},
+		{"advanced zebra filter", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "no ip protocol ospf route-map EASYIMS-IN" }, "zebra's import filter"},
+		{"advanced redistribute", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router ospf\n redistribute connected\nexit" }, "announces only its Advertised networks"},
+		{"advanced bgp network", "advanced-snippet", func(m *Model) {
+			m.Routing.Advanced = "router bgp 65010\n address-family ipv4 unicast\n  network 172.16.0.0/24\n exit-address-family\nexit"
+		}, "announce prefixes under Advertised networks"},
+		{"advanced max-metric", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router ospf\n no max-metric router-lsa administrative\nexit" }, "max-metric keeps neighbors"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
