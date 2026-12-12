@@ -179,7 +179,7 @@ function callPhrase(name: string, args: Expr[]): [string, string] | undefined {
     case "is_present_hf":
       return [`has a ${a0} header`, `no ${a0} header`];
     case "has_body":
-      return [a0 ? `has a ${a0} body` : "has a body", a0 ? `no ${a0} body` : "no body"];
+      return [a0 ? `has a body of type ${a0}` : "has a body", a0 ? `has no body of type ${a0}` : "has no body"];
     case "sdp_content":
       return ["has an SDP body", "no SDP body"];
     case "is_known_dlg":

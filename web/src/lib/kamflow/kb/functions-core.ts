@@ -118,7 +118,7 @@ export const coreFunctions: FnDoc[] = [
     details:
       "EasyIMS flag numbers come from defines. P-CSCF: `FLT_MOBILE_ORIG` 1 (the request came from the UE: MO side), `FLT_DIALOG` 2 (the ims_dialog module tracks this dialog: `dlg_flag`), `FLT_NAT` 3 (the UE is behind NAT/alias handling needed), `FLT_RTP` 4 (rtpengine is engaged for this transaction), `FLT_CAPTURE` 5 (HEP capture by siptrace). I-/S-CSCF: `FLT_CAPTURE` 1, `FLT_DIALOG` 2, `FLT_ACCT` 3.\n\n" +
       "The flags drive later decisions: `route[NATMANAGE]` checks `FLT_MOBILE_ORIG` to choose offer/answer direction and `FLT_RTP` on replies; the P-CSCF sets `FLT_DIALOG` for every request except REGISTER/SUBSCRIBE so calls are tracked.",
-    params: [{ name: "flag", doc: "Flag number 0–31 (EasyIMS passes FLT_* defines)." }],
+    params: [{ name: "flag", doc: "Flag number 0–31 (EasyIMS passes FLT_* defines).", as: "flag" }],
     returns: "1.",
     pitfalls:
       "Flags set after the transaction exists (after t_relay/t_newtran) are not copied into it, so reply/failure routes will not see them.",
@@ -130,7 +130,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Tests a message flag (in reply/failure routes: the flag as stored on the transaction).",
     details:
       "Most uses are in the P-CSCF: `isflagset(FLT_MOBILE_ORIG)` in `route[NATMANAGE]` and the main route (MO vs MT direction for rtpengine and the P-Charging-Vector), `isflagset(FLT_RTP)` to know a reply belongs to a transaction where rtpengine was engaged, `isflagset(FLT_NAT)`.",
-    params: [{ name: "flag", doc: "Flag number 0–31." }],
+    params: [{ name: "flag", doc: "Flag number 0–31.", as: "flag" }],
     returns: "1 (true) if set, -1 (false) if not.",
     docUrl: CORE + "#isflagset",
   },
@@ -150,6 +150,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Expression operator: true when its argument evaluates to an empty string.",
     details:
       "P-CSCF: `if (!strempty($(ct{tobody.params})))` copies the Contact header's parameters (e.g. `+sip.instance`, `+g.3gpp.icsi-ref`) into a `C-Params` helper header so they can be restored after the Contact is rewritten. S-CSCF: `if (!strempty($(ou{uri.params})))` re-appends the original Request-URI parameters after the R-URI is rewritten towards a TRF.",
+    params: [{ name: "value", doc: "The value tested, usually a variable with a transformation, e.g. the Contact header parameters `$(ct{tobody.params})`." }],
     docUrl: CORE,
   },
   {
@@ -227,8 +228,8 @@ export const coreFunctions: FnDoc[] = [
     details:
       "Form `xlog(\"L_LEVEL\", \"text $rm $ru ...\\n\")`; without a level it logs at L_ERR. EasyIMS runs with `debug=2`, so L_ALERT, L_ERR, L_WARN, L_NOTICE and L_INFO lines are written and L_DBG lines are not. Every line carries the log_prefix `{<message type> <CSeq> <Call-ID> <current route>}` and the `<script>:` module tag, goes to syslog/journald as `pcscf`, `icscf` or `scscf`, and appears in EasyIMS's live logs and SIP traces.",
     params: [
-      { name: "level", doc: "L_ALERT, L_BUG, L_CRIT, L_ERR, L_WARN, L_NOTICE, L_INFO or L_DBG." },
-      { name: "format", doc: "Text with pseudo-variables; needs its own \\n." },
+      { name: "level", doc: "L_ALERT, L_BUG, L_CRIT, L_ERR, L_WARN, L_NOTICE, L_INFO or L_DBG.", as: "level" },
+      { name: "format", doc: "Text with pseudo-variables; needs its own \\n.", as: "format" },
     ],
     returns: "1.",
     pitfalls: "An L_DBG line never shows at debug=2. Printing large SDP or JSON bodies on every message is costly under load.",
@@ -240,6 +241,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Logs at L_NOTICE (always visible at EasyIMS's debug=2).",
     details:
       "The P-CSCF uses it for its readable trace of each message: method, R-URI, `$du`, source and received address, Route-URI, Contact, and in NATMANAGE the direction (mo/mt, upstream/downstream) and the rtpengine offer/answer flags.",
+    params: [{ name: "format", doc: "The text to log, with variables expanded; it needs its own \\n.", as: "format" }],
     returns: "1.",
     docUrl: MOD + "xlog.html#xlog.f.xnotice",
   },
@@ -247,6 +249,7 @@ export const coreFunctions: FnDoc[] = [
     name: "xwarn",
     module: "xlog",
     summary: "Logs at L_WARN.",
+    params: [{ name: "format", doc: "The text to log, with variables expanded; it needs its own \\n.", as: "format" }],
     returns: "1.",
     docUrl: MOD + "xlog.html#xlog.f.xwarn",
   },
@@ -254,6 +257,7 @@ export const coreFunctions: FnDoc[] = [
     name: "xdbg",
     module: "xlog",
     summary: "Logs at L_DBG; suppressed at EasyIMS's debug=2.",
+    params: [{ name: "format", doc: "The text to log, with variables expanded; it needs its own \\n.", as: "format" }],
     returns: "1.",
     docUrl: MOD + "xlog.html#xlog.f.xdbg",
   },
@@ -267,7 +271,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Changes the log level of the current Kamailio process only, until resetdebug().",
     details:
       "P-CSCF natping event: before `ipsec_destroy_by_contact()`/`pcscf_unregister()` of a UE that missed 10 keepalives it raises the level to 9. EasyIMS guards it with `WITH_DEBUG` (\"debug level 9 logs IMS security data\"), which is not defined, so the call is inactive.",
-    params: [{ name: "level", doc: "Debug level (EasyIMS: \"9\")." }],
+    params: [{ name: "level", doc: "Debug level (EasyIMS: \"9\").", values: {"9":"the highest debug level, so every log line of this message's processing is printed."} }],
     returns: "1.",
     docUrl: MOD + "kex.html#kex.f.setdebug",
   },
@@ -298,7 +302,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Tests the SIP method; several methods can be given separated by `|` (for replies: the method in CSeq).",
     details:
       "The main dispatcher in every script: e.g. `is_method(\"REGISTER\")`, `is_method(\"INVITE|SUBSCRIBE\")` (dialog-forming: record-route), `is_method(\"BYE|PRACK\")`, `is_method(\"CANCEL\")`, `is_method(\"ACK\")`, `is_method(\"OPTIONS\")`, `is_method(\"NOTIFY\")`, `is_method(\"MESSAGE\")` (SMS over IMS).",
-    params: [{ name: "method", doc: "Method name or `|`-separated list." }],
+    params: [{ name: "method", doc: "Method name or `|`-separated list.", as: "methods" }],
     returns: "1 (true) on match, -1 otherwise.",
     docUrl: MOD + "textops.html#textops.f.is_method",
   },
@@ -308,7 +312,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "True when the message has at least one header with the given name.",
     details:
       "Examples: P-CSCF `is_present_hf(\"Contact\")` (REGISTER without Contact gets 403), `P-Visited-Network-ID`, `Feature-Caps` (TRF), `P-Access-Network-Info` (the access type: decides Rx vs N5 for the UE), `Security-Client`; S-CSCF `P-Asserted-Identity` (add one if missing), `Privacy`, `P-Early-Media`.",
-    params: [{ name: "name", doc: "Header name (compact forms are matched too)." }],
+    params: [{ name: "name", doc: "Header name (compact forms are matched too).", as: "header" }],
     returns: "1 (true) if present, -1 otherwise.",
     pitfalls: "Headers added in the same pass with append_hf() are not visible to it until msg_apply_changes().",
     docUrl: MOD + "textops.html#textops.f.is_present_hf",
@@ -319,7 +323,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Adds a header line after the last header of the message being forwarded.",
     details:
       "The text must end with `\\r\\n`; pseudo-variables are expanded. EasyIMS examples: P-CSCF REGISTER `Supported: path`/`Require: path` and `Path: <sip:term@...;lr>` (so MT requests come back through this P-CSCF), `P-Visited-Network-ID`, `Feature-Caps: ...;+g.3gpp.trf=...` towards the TRF, `C-Params` for Contact parameters; S-CSCF `P-Asserted-Identity: <sip:$fU@$fd>` when none was asserted.",
-    params: [{ name: "txt", doc: "Full header line(s) ending in CRLF." }],
+    params: [{ name: "txt", doc: "Full header line(s) ending in CRLF.", as: "hfline" }],
     returns: "1 on success, -1 on error.",
     pitfalls:
       "The change is a pending edit (a lump): `$hdr()`, `is_present_hf()` and other readers still see the original message until `msg_apply_changes()`. Removing and re-adding the same header in one pass therefore works, but reading it back does not.",
@@ -335,7 +339,7 @@ export const coreFunctions: FnDoc[] = [
       "- REGISTER: replace `Supported`/`Require` to add `path`; in the 401 towards the UE, rebuild `WWW-Authenticate` without the `ck`/`ik` parameters (the P-CSCF keeps the keys for the IPsec SAs and never forwards or logs them).\n" +
       "- MT: rewrite `Require`/`Supported` (precondition option-tags). `P-Route` and the SBC Contact rewrite only run with WITH_SBC (not set).\n" +
       "S-CSCF: `P-Asserted-Identity` when `Privacy: id` is requested.",
-    params: [{ name: "name", doc: "Header name." }],
+    params: [{ name: "name", doc: "Header name.", as: "header" }],
     returns: "Number of removed headers (true) or -1 if none was found.",
     pitfalls: "Like append_hf(), the removal is only visible to readers after msg_apply_changes().",
     docUrl: MOD + "textops.html#textops.f.remove_hf",
@@ -347,9 +351,9 @@ export const coreFunctions: FnDoc[] = [
     details:
       "P-CSCF rtp.cfg (precondition/timer clean-up for UEs that do not support them): `subst_hf(\"Require\", \"/,\\\\s*timer//\", \"g\")` and `subst_hf(\"Require\", \"/timer\\\\s*,\\\\s*//\", \"g\")` remove the `timer` option-tag from Require.",
     params: [
-      { name: "hf", doc: "Header name." },
-      { name: "subexp", doc: "`/regex/replacement/flags` expression." },
-      { name: "flags", doc: "Which header instances: `a` all, `f` first, `l` last." },
+      { name: "hf", doc: "Header name.", as: "header" },
+      { name: "subexp", doc: "`/regex/replacement/flags` expression.", as: "subst" },
+      { name: "flags", doc: "Which header instances: `a` all, `f` first, `l` last.", values: {"g":"the module only recognises f (first header) and l (last header); any other letter, such as this g, means every header of that name."} },
     ],
     returns: "1 if a substitution was made, -1 otherwise.",
     pitfalls:
@@ -362,7 +366,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "True when the message has a non-empty body, optionally of a given content type.",
     details:
       "The scripts test `has_body(\"application/sdp\")` before media handling: rtpengine offer/answer in NATMANAGE, Rx AAR / N5 authorization on 180/183/200 with SDP, early-media checks in the S-CSCF (`18x` with SDP and no `P-Early-Media`).",
-    params: [{ name: "mime", doc: "Optional content type, e.g. `application/sdp`." }],
+    params: [{ name: "mime", doc: "Optional content type, e.g. `application/sdp`.", as: "mime" }],
     returns: "1 (true) if a matching body exists, -1 otherwise.",
     pitfalls: "With a type it checks the top-level Content-Type: SDP inside a multipart body does not match `application/sdp`.",
     docUrl: MOD + "textops.html#textops.f.has_body",
@@ -373,7 +377,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Searches the whole message (headers and body) for a regular expression.",
     details:
       "EasyIMS uses it to recognise reg-event traffic: `search(\"^(Event|o)([ \\\\t]*):([ \\\\t]*)reg\")` matches an `Event: reg` header (or its compact form `o:`) in NOTIFY at the I-CSCF and in SUBSCRIBE/PUBLISH at the S-CSCF, which then go to the registrar's reg-event handling.",
-    params: [{ name: "re", doc: "POSIX extended regex, case-insensitive, `^`/`$` match at line boundaries." }],
+    params: [{ name: "re", doc: "POSIX extended regex, case-insensitive, `^`/`$` match at line boundaries.", as: "regex" }],
     returns: "1 (true) on match, -1 otherwise.",
     docUrl: MOD + "textops.html#textops.f.search",
   },
@@ -386,7 +390,7 @@ export const coreFunctions: FnDoc[] = [
     params: [
       { name: "subject", doc: "The value to look for (EasyIMS: `$var(n5x_host)`)." },
       { name: "list", doc: "The list (EasyIMS: `$var(n5x_active)`, hosts each followed by a comma)." },
-      { name: "separator", doc: "One-character separator (\",\")." },
+      { name: "separator", doc: "One-character separator (\",\").", values: {",":"the list items are separated by commas."} },
     ],
     returns: "1 (true) if the subject is one of the items, -1 otherwise.",
     pitfalls: "Matching is exact per item (no prefix or case folding); an IPv6 host must be written the same way in both lists.",
@@ -398,7 +402,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Queues a header to be added to the next reply this instance generates locally for the request.",
     details:
       "S-CSCF: `Retry-After: 30` on the 503 sent when every PSTN gateway failed, `Contact: <sip:$Ri:$Rp>` on local replies; I-CSCF: `Allow: INVITE,SUBSCRIBE,MESSAGE,INFO,PUBLISH,CANCEL` on the 406 for a method it does not accept.",
-    params: [{ name: "txt", doc: "Header line(s) ending in CRLF." }],
+    params: [{ name: "txt", doc: "Header line(s) ending in CRLF.", as: "hfline" }],
     returns: "1 on success, -1 on error.",
     docUrl: MOD + "textops.html#textops.f.append_to_reply",
   },
@@ -409,8 +413,8 @@ export const coreFunctions: FnDoc[] = [
     details:
       "S-CSCF `route[EMERGENCY]` (pstn.cfg.tmpl): EasyIMS does not route emergency calls (ADR 0020). An emergency request is answered with `380 Alternative Service` whose body is the 3GPP `application/3gpp-ims+xml` document `<ims-3gpp><alternative-service><type>emergency</type>...`, telling the UE to retry as an emergency call over another domain.",
     params: [
-      { name: "text", doc: "Body text." },
-      { name: "content_type", doc: "Content-Type of the body." },
+      { name: "text", doc: "Body text.", as: "format" },
+      { name: "content_type", doc: "Content-Type of the body.", as: "mime" },
     ],
     returns: "1 on success, -1 on error.",
     ims: "TS 24.229 §5.1.6.1 / Annex: 380 (Alternative Service) with an IM CN subsystem XML body of type \"emergency\".",
@@ -475,7 +479,7 @@ export const coreFunctions: FnDoc[] = [
     params: [
       { name: "uri", doc: "The tel: URI (EasyIMS: `$ru`)." },
       { name: "hostpart", doc: "Host for the SIP URI (EasyIMS: `$fd`, the From domain)." },
-      { name: "result", doc: "Where to store the result (EasyIMS: `$ru`)." },
+      { name: "result", doc: "Where to store the result (EasyIMS: `$ru`).", as: "pvname" },
     ],
     returns: "1 on success, and also when the URI is not a tel: URI (left unchanged); -1 on error.",
     docUrl: MOD + "siputils.html#siputils.f.tel2sip2",
@@ -523,7 +527,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Tests the parameters of this proxy's own Route entry (after loose_route) against a regex.",
     details:
       "P-CSCF `route[NATMANAGE]`: `check_route_param(\"rm=\")` is true for in-dialog requests of a dialog whose Record-Route carried a media-mode marker; together with `FLT_RTP` it decides whether rtpengine has to handle the request/reply at all (`if (!check_route_param(\"rm=\") && !isflagset(FLT_RTP)) return;`).",
-    params: [{ name: "re", doc: "Regular expression matched against the Route URI parameters." }],
+    params: [{ name: "re", doc: "Regular expression matched against the Route URI parameters.", as: "regex" }],
     returns: "1 (true) on match, -1 otherwise.",
     pitfalls:
       "Documented for request routes and only meaningful after loose_route() on the same request; for a reply there is no local Route to check, which is why NATMANAGE also tests the transaction flag FLT_RTP.",
@@ -535,7 +539,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Tells whether an in-dialog request flows from caller to callee (\"downstream\") or back (\"upstream\"), using the ftag in the Route.",
     details:
       "P-CSCF `route[NATMANAGE]` logs the direction for each in-dialog message. Relies on `append_fromtag` 1 (set) and on `loose_route()` having run for the request.",
-    params: [{ name: "dir", doc: "\"downstream\" or \"upstream\"." }],
+    params: [{ name: "dir", doc: "\"downstream\" or \"upstream\".", values: {"downstream":"the request travels in the same direction as the dialog's initial request (from the caller towards the callee); upstream would be the other way."} }],
     returns: "1 (true) if the direction matches, -1 otherwise.",
     docUrl: MOD + "rr.html#rr.f.is_direction",
   },
@@ -549,7 +553,7 @@ export const coreFunctions: FnDoc[] = [
     summary: "Decrements Max-Forwards (or adds it with the given value if missing) and fails when it has reached 0.",
     details:
       "First check in every `route[REQINIT]`: `if (!mf_process_maxfwd_header(\"10\")) { sl_send_reply(\"483\", \"Too Many Hops\"); exit; }`. Stops routing loops between the CSCFs, the TAS and the PSTN gateway (EasyIMS hit such a loop on in-dialog ACKs to a PSTN call before the S-CSCF self-route fix).",
-    params: [{ name: "max_value", doc: "Value for a missing header (EasyIMS: 10)." }],
+    params: [{ name: "max_value", doc: "Value for a missing header (EasyIMS: 10).", values: {"10":"a request without Max-Forwards gets Max-Forwards: 10; one that has the header is decremented instead, and at 0 the function fails (the script answers 483 Too Many Hops)."} }],
     returns: "2 header added, 1 decremented; -1 the value was already 0 (reply 483); -2 error.",
     docUrl: MOD + "maxfwd.html#maxfwd.f.mf_process_maxfwd_header",
   },
@@ -561,8 +565,8 @@ export const coreFunctions: FnDoc[] = [
       "All CSCFs call `sanity_check(\"1511\", \"7\")`. 1511 = 1 R-URI SIP version + 2 R-URI scheme + 4 required headers + 32 CSeq method + 64 CSeq value + 128 Content-Length + 256 Expires value + 1024 parse URIs; the URI mask 7 = Request-URI + From + To. Proxy-Require (512) and digest credential (2048) checks are left out: IMS UEs send `Proxy-Require: sec-agree`, which this proxy would otherwise reject.\n\n" +
       "With the module's default `autodrop` 1 (P-CSCF, I-CSCF) a failed check makes the module answer (e.g. 400) and return 0, which ends the script before the `if` body runs. The S-CSCF sets `autodrop` 0: the function returns -1 and the script logs \"Malformed SIP message\" and exits.",
     params: [
-      { name: "msg_checks", doc: "Bitmask of message checks (EasyIMS: 1511)." },
-      { name: "uri_checks", doc: "Bitmask of URIs to parse (EasyIMS: 7)." },
+      { name: "msg_checks", doc: "Bitmask of message checks (EasyIMS: 1511).", values: {"1511":"1 + 2 + 4 + 32 + 64 + 128 + 256 + 1024: the R-URI SIP version (1), the R-URI scheme (2), the required headers are present (4), the CSeq method matches (32), the CSeq number is valid (64), Content-Length matches the body (128), Expires values are valid (256) and every URI parses (1024). Not checked: Via SIP version (8), Via protocol (16), Proxy-Require (512) and the rest."} },
+      { name: "uri_checks", doc: "Bitmask of URIs to parse (EasyIMS: 7).", values: {"7":"1 + 2 + 4: parse the Request-URI (1), the From URI (2) and the To URI (4); the Contact URI (8) is not checked here."} },
     ],
     returns: "1 all checks passed; -1 failed (autodrop 0); 0 failed and already rejected (autodrop 1: script ends).",
     docUrl: MOD + "sanity.html#sanity.f.sanity_check",

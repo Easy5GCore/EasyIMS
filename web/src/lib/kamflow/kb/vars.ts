@@ -526,4 +526,22 @@ export const vars: VarDoc[] = [
     summary: "All parameters of a URI as one string.",
     details: "The S-CSCF appends the original R-URI parameters (`$(ou{uri.params})`) to a rewritten PSTN/TRF R-URI.",
   },
+  {
+    name: "{s.corehash,...}",
+    summary: "`{s.corehash,size}`: the number Kamailio core_hash() gives the text, reduced to 0..size-1 (size is a power of two): the hash-table slot the text falls into.",
+    details: "N5 call end: the Call-ID hashed with DLG_HASH_SIZE gives the ims_dialog hash entry of the call, which the dlg2.end_dlg RPC needs (Kamailio 6.0.5 pv_trans.c TR_S_COREHASH).",
+  },
+  {
+    name: "{s.encode.hexa}",
+    summary: "The text written as hexadecimal digits, two per byte (e.g. \"ab\" becomes \"6162\").",
+    details: "Makes a Call-ID or IMPU safe to put in an N5 notification URL path; the notification handler turns it back with {s.decode.hexa}.",
+  },
+  {
+    name: "{s.decode.hexa}",
+    summary: "Turns hexadecimal digits back into the original text (the reverse of {s.encode.hexa}).",
+  },
+  {
+    name: "{s.trim}",
+    summary: "The text without spaces, tabs and line breaks at its start and end.",
+  },
 ];

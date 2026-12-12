@@ -3,21 +3,24 @@
 // FnDoc, RouteDoc, VarDoc, DefineDoc) under any name; entries are told
 // apart by shape, so a new file is picked up without touching this one.
 
-import type { Component, DefineDoc, FnDoc, RouteDoc, RouteKind, VarDoc } from "./types.ts";
+import type { ArgAs, Component, DefineDoc, FnDoc, NameDoc, NameKind, ParamDoc, RouteDoc, RouteKind, VarDoc } from "./types.ts";
 
-export type { Component, DefineDoc, FnDoc, RouteDoc, RouteKind, VarDoc };
+export type { ArgAs, Component, DefineDoc, FnDoc, NameDoc, NameKind, ParamDoc, RouteDoc, RouteKind, VarDoc };
 
 export interface Kb {
   fns: Map<string, FnDoc>;
   routes: RouteDoc[];
   vars: Map<string, VarDoc>;
   defines: Map<string, DefineDoc>;
+  /** Named things by kind; several entries may share a name (per component, per route, patterns). */
+  names: Map<NameKind, NameDoc[]>;
 }
 
 type Obj = Record<string, unknown>;
 const str = (v: unknown) => typeof v === "string";
 
-function classify(v: Obj): "fn" | "route" | "var" | "define" | undefined {
+function classify(v: Obj): "fn" | "route" | "var" | "define" | "name" | undefined {
+  if (str(v.type) && str(v.name) && str(v.summary)) return "name";
   if (str(v.component) && str(v.kind) && str(v.name) && str(v.title)) return "route";
   if (str(v.name) && str(v.module) && str(v.summary)) return "fn";
   if (str(v.name) && str(v.summary)) {
@@ -30,7 +33,7 @@ function classify(v: Obj): "fn" | "route" | "var" | "define" | undefined {
 
 /** buildKb merges content modules (or any nesting of arrays/records of entries). */
 export function buildKb(modules: unknown[]): Kb {
-  const kb: Kb = { fns: new Map(), routes: [], vars: new Map(), defines: new Map() };
+  const kb: Kb = { fns: new Map(), routes: [], vars: new Map(), defines: new Map(), names: new Map() };
   const seen = new Set<unknown>();
   const visit = (v: unknown, depth: number) => {
     if (depth > 4 || v === null || typeof v !== "object" || seen.has(v)) return;
@@ -41,7 +44,12 @@ export function buildKb(modules: unknown[]): Kb {
     }
     const o = v as Obj;
     const kind = classify(o);
-    if (kind === "fn") {
+    if (kind === "name") {
+      const d = o as unknown as NameDoc;
+      const list = kb.names.get(d.type) ?? [];
+      list.push(d);
+      kb.names.set(d.type, list);
+    } else if (kind === "fn") {
       const d = o as unknown as FnDoc;
       const prev = kb.fns.get(d.name);
       // Merge duplicates: later files may only add per-component overloads.
@@ -123,7 +131,7 @@ export function varDoc(pv: string): VarDoc | undefined {
 /** transformDocs finds explanations for the transformations inside a PV, e.g. {re.subst,...}. */
 export function transformDocs(pv: string): VarDoc[] {
   const out: VarDoc[] = [];
-  for (const m of pv.matchAll(/\{([a-z]+\.[a-z0-9_]+)/g)) {
+  for (const m of pv.matchAll(/\{([a-z]+\.[a-z0-9_.]+)/g)) {
     const key = m[1];
     for (const [k, d] of current.vars) {
       if (k.startsWith("{" + key) && !out.includes(d)) out.push(d);
@@ -133,5 +141,55 @@ export function transformDocs(pv: string): VarDoc[] {
 }
 
 export function defineDoc(name: string): DefineDoc | undefined {
-  return current.defines.get(name);
+  const d = current.defines.get(name);
+  if (d) return d;
+  // Flags are defines too (#!define FLT_NAT 3): fall back to their flag entry.
+  const f = nameDoc("flag", name);
+  return f ? { name, summary: f.summary, setting: f.setting } : undefined;
+}
+
+const CASELESS = new Set<NameKind>(["header", "httpheader", "method", "mime"]);
+
+export interface NameContext {
+  component?: string;
+  /** The route block the name is used in ("" for request_route). */
+  route?: string;
+}
+
+const compOk = (d: NameDoc, c?: string) => !d.component || !c || (Array.isArray(d.component) ? d.component.includes(c as Component) : d.component === c);
+
+/**
+ * nameDoc finds the explanation of a named thing. The most specific entry
+ * wins: same route, then same component, then any; exact names before patterns.
+ */
+export function nameDoc(type: NameKind, name: string, ctx: NameContext = {}): NameDoc | undefined {
+  const list = current.names.get(type);
+  if (!list) return undefined;
+  const eq = CASELESS.has(type) ? (a: string, b: string) => a.toLowerCase() === b.toLowerCase() : (a: string, b: string) => a === b;
+  const hits: NameDoc[] = [];
+  for (const d of list) {
+    if (!compOk(d, ctx.component)) continue;
+    if (d.route !== undefined && ctx.route !== undefined && d.route !== ctx.route) continue;
+    if (d.route !== undefined && ctx.route === undefined) continue;
+    if (d.pattern) {
+      try {
+        if (!new RegExp(`^(?:${d.name})$`, "s").test(name)) continue;
+      } catch {
+        continue;
+      }
+    } else if (!eq(d.name, name)) continue;
+    hits.push(d);
+  }
+  const score = (d: NameDoc) => (d.route !== undefined ? 4 : 0) + (d.component ? 2 : 0) + (d.pattern ? 0 : 1);
+  hits.sort((a, b) => score(b) - score(a));
+  return hits[0];
+}
+
+/** paramDoc is the doc of the argument at position i (a `rest` entry covers later positions). */
+export function paramDoc(fn: string, i: number, component?: string): ParamDoc | undefined {
+  const ps = fnDoc(fn, component)?.doc.params;
+  if (!ps?.length) return undefined;
+  if (ps[i]) return ps[i];
+  const last = ps[ps.length - 1];
+  return last.rest ? last : undefined;
 }

@@ -31,7 +31,7 @@ export const miscFunctions: FnDoc[] = [
       "`msg_apply_changes()` runs, so EasyIMS calls that straight after these lines and before " +
       "`rtpengine_manage()`.",
     params: [
-      { name: "string", doc: "Line prefix to match, e.g. `a=curr:qos`." },
+      { name: "string", doc: "Line prefix to match, e.g. `a=curr:qos`.", as: "sdp" },
       { name: "mtype (optional)", doc: "Restrict to streams with this m= type. Not used by EasyIMS." },
     ],
     returns: "1 when lines were removed; false when none matched or the message has no SDP.",
@@ -58,8 +58,8 @@ export const miscFunctions: FnDoc[] = [
       "route[REMOVE_BITALIGNED] calls it with `m=` to fetch the first media line and walk its payload type " +
       "numbers. That route only runs when `REMOVE_BITALIGNED_AMR` is defined, and EasyIMS does not define it.",
     params: [
-      { name: "avpvar", doc: "AVP that receives the line, here `$avp(mline)`." },
-      { name: "string", doc: "Line prefix to look for (may contain variables)." },
+      { name: "avpvar", doc: "AVP that receives the line, here `$avp(mline)`.", as: "pvname" },
+      { name: "string", doc: "Line prefix to look for (may contain variables).", as: "sdp" },
     ],
     returns:
       "1 if a line with the prefix was found; -1 on error; -2 if the message has no SDP body. Both negative " +
@@ -77,7 +77,7 @@ export const miscFunctions: FnDoc[] = [
       "\"a=inactive\")` found an inactive stream on an initial INVITE transaction. The loop finds the first " +
       "`a=inactive` line, removes it, appends `a=sendrecv` in its place, then stops.\n\n" +
       "Up to four iterators may be open at once, each with its own name.",
-    params: [{ name: "iname", doc: "Iterator name (`mlineit`)." }],
+    params: [{ name: "iname", doc: "Iterator name (`mlineit`).", as: "iterator" }],
     returns: "1 on success, -1 if the body cannot be read.",
     pitfalls:
       "A newly started iterator does not point at a line yet. Call `sdp_iterator_next()` once to reach the first line.",
@@ -92,7 +92,7 @@ export const miscFunctions: FnDoc[] = [
       "The `while(sdp_iterator_next(\"mlineit\"))` loop in route[NATMANAGE] tests each line " +
       "(`$sdpitval(mlineit) =~ \"a=inactive\"`) and stops with `break` after the first rewrite. " +
       "`$sdpitval()` includes the line's CRLF.",
-    params: [{ name: "iname", doc: "Iterator name." }],
+    params: [{ name: "iname", doc: "Iterator name.", as: "iterator" }],
     returns: "true while a line is available; false when there are no more lines.",
     docUrl: DOC + "sdpops.html#sdpops.f.sdp_iterator_next",
   },
@@ -105,7 +105,7 @@ export const miscFunctions: FnDoc[] = [
       "route[NATMANAGE] the change is deliberately left staged: calling `msg_apply_changes()` at this point, " +
       "before the request's destination is resolved, raised a CRITICAL \"null send_sock\" error for calls " +
       "routed by the dispatcher to the PSTN gateway. It is applied by the `msg_apply_changes()` calls further down.",
-    params: [{ name: "iname", doc: "Iterator name." }],
+    params: [{ name: "iname", doc: "Iterator name.", as: "iterator" }],
     returns: "1 on success, -1 on error.",
     docUrl: DOC + "sdpops.html#sdpops.f.sdp_iterator_rm",
   },
@@ -117,8 +117,8 @@ export const miscFunctions: FnDoc[] = [
       "Together with `sdp_iterator_rm()` this replaces `a=inactive` with `a=sendrecv` in the first stream of an " +
       "initial offer or answer, so rtpengine and the far end treat the stream as active. The text must include its own CRLF.",
     params: [
-      { name: "iname", doc: "Iterator name." },
-      { name: "text", doc: "Text to insert, including the line ending." },
+      { name: "iname", doc: "Iterator name.", as: "iterator" },
+      { name: "text", doc: "Text to insert, including the line ending.", as: "sdp" },
     ],
     returns: "1 on success, -1 on error.",
     docUrl: DOC + "sdpops.html#sdpops.f.sdp_iterator_append",
@@ -128,7 +128,7 @@ export const miscFunctions: FnDoc[] = [
     module: "sdpops",
     summary: "Closes the named SDP iterator.",
     details: "Always called after the loop in route[NATMANAGE], whether or not a line was rewritten.",
-    params: [{ name: "iname", doc: "The same name given to `sdp_iterator_start()`." }],
+    params: [{ name: "iname", doc: "The same name given to `sdp_iterator_start()`.", as: "iterator" }],
     returns: "1 on success.",
     docUrl: DOC + "sdpops.html#sdpops.f.sdp_iterator_end",
   },
@@ -140,7 +140,7 @@ export const miscFunctions: FnDoc[] = [
       "Used only in route[REMOVE_BITALIGNED], which stores the SDP in `$avp(sdp)` and searches it with the " +
       "`{line.sw,...}` transformation for each payload type's `a=fmtp:` line. That route is compiled in only " +
       "with `REMOVE_BITALIGNED_AMR`, which EasyIMS does not define.",
-    params: [{ name: "avpvar", doc: "AVP that receives the SDP text (`$avp(sdp)`)." }],
+    params: [{ name: "avpvar", doc: "AVP that receives the SDP text (`$avp(sdp)`).", as: "pvname" }],
     returns: "1 if SDP was found; -1 on error; -2 if the body has no SDP part.",
     pitfalls:
       "It reads the parsed body, which is cached. Staged edits (lumps) from earlier SDP functions are not " +
@@ -160,7 +160,7 @@ export const miscFunctions: FnDoc[] = [
       "in EasyIMS (`REMOVE_BITALIGNED_AMR` is not defined).",
     params: [
       { name: "list", doc: "One payload type number, or a comma-separated list (`$var(remove)`)." },
-      { name: "mtype (optional)", doc: "Restrict to m=<mtype> streams; EasyIMS passes `audio`." },
+      { name: "mtype (optional)", doc: "Restrict to m=<mtype> streams; EasyIMS passes `audio`.", values: {"audio":"only the audio stream (m=audio) is touched."} },
     ],
     returns: "1 on success, -1 on error (no SDP, parse failure).",
     ims:
@@ -191,7 +191,7 @@ export const miscFunctions: FnDoc[] = [
       "workers handling a retransmission could both call `rtpengine_manage()` and get two relays for one offer.\n" +
       "- `n5_auth_dedup=>mo::<Call-ID>` and `mt::<Call-ID>`: here the locked key is the data key, so the " +
       "check of the last CSeq and the write of the new one happen as one atomic step.",
-    params: [{ name: "htable=>key", doc: "Table name and key whose slot is locked (may contain variables)." }],
+    params: [{ name: "htable=>key", doc: "Table name and key whose slot is locked (may contain variables).", as: "htkey" }],
     returns: "1 on success; -1 if the table does not exist.",
     pitfalls:
       "The lock is re-entrant only within the same process, so the same process must unlock it: always pair " +
@@ -207,7 +207,7 @@ export const miscFunctions: FnDoc[] = [
       "Every `sht_lock()` in the P-CSCF script has a matching `sht_unlock()` a few lines later. If one were " +
       "missed, every other worker that needs the same lock would block, and the P-CSCF would stop processing " +
       "those requests.",
-    params: [{ name: "htable=>key", doc: "The same table and key given to `sht_lock()`." }],
+    params: [{ name: "htable=>key", doc: "The same table and key given to `sht_lock()`.", as: "htkey" }],
     returns: "1 on success; -1 if the table does not exist.",
     docUrl: DOC + "htable.html#htable.f.sht_unlock",
   },
@@ -227,7 +227,7 @@ export const miscFunctions: FnDoc[] = [
       "- `n5_gone`, keyed by AppSessionId (the queue of sessions to delete at the PCF): route[N5_REAPER] " +
       "removes each entry it takes before sending the delete.",
     params: [
-      { name: "htname", doc: "Table name." },
+      { name: "htname", doc: "Table name.", as: "htable" },
       { name: "itname", doc: "Item key (may contain variables, e.g. `$ci`)." },
     ],
     returns: "1 on success (also when the key did not exist); -1 if the table is unknown.",
@@ -247,8 +247,8 @@ export const miscFunctions: FnDoc[] = [
       "- route[N5_REAPER] (rtimer, every 10 s, iterator `n5g`): takes one entry from `n5_gone` per pass, closes " +
       "the iterator, then deletes that application session at the PCF. It handles up to 20 entries per run.",
     params: [
-      { name: "iname", doc: "Iterator name (`nat_iterator`, `n5f`, `n5g`)." },
-      { name: "hname", doc: "Table to walk (may be a variable, e.g. `$var(n5f_map)`)." },
+      { name: "iname", doc: "Iterator name (`nat_iterator`, `n5f`, `n5g`).", as: "iterator" },
+      { name: "hname", doc: "Table to walk (may be a variable, e.g. `$var(n5f_map)`).", as: "htable" },
     ],
     returns: "1 on success; -1 if the table does not exist or no iterator slot is free (at most 4).",
     pitfalls:
@@ -266,7 +266,7 @@ export const miscFunctions: FnDoc[] = [
       "outbound proxy) and the value (the UE Contact, used as R-URI and To). In route[N5_FIND_SESSION] the " +
       "loop compares the first `;`-separated field of each value with the notified AppSessionId and stops at " +
       "the first match with `break`. In route[N5_REAPER] it is called once inside an `if`, to take a single entry.",
-    params: [{ name: "iname", doc: "Iterator name." }],
+    params: [{ name: "iname", doc: "Iterator name.", as: "iterator" }],
     returns: "true when an item is available; false when there are no more items.",
     docUrl: DOC + "htable.html#htable.f.sht_iterator_next",
   },
@@ -274,7 +274,7 @@ export const miscFunctions: FnDoc[] = [
     name: "sht_iterator_end",
     module: "htable",
     summary: "Closes the htable iterator and releases the slot lock it holds.",
-    params: [{ name: "iname", doc: "The name given to `sht_iterator_start()`." }],
+    params: [{ name: "iname", doc: "The name given to `sht_iterator_start()`.", as: "iterator" }],
     returns: "1 on success.",
     pitfalls: "If it is skipped (e.g. by an early `exit`), a slot stays locked and other workers using that table block.",
     docUrl: DOC + "htable.html#htable.f.sht_iterator_end",
@@ -300,8 +300,8 @@ export const miscFunctions: FnDoc[] = [
       "(`ds_probing_mode` 1). A 2xx, 404 or 480 reply keeps the gateway active; a gateway that stops " +
       "answering is marked inactive and is not selected.",
     params: [
-      { name: "set", doc: "Dispatcher set id: \"1\" = PSTN gateway (S-CSCF dispatcher.list)." },
-      { name: "alg", doc: "\"4\" = round-robin." },
+      { name: "set", doc: "Dispatcher set id: \"1\" = PSTN gateway (S-CSCF dispatcher.list).", values: {"1":"dispatcher set 1, which on the S-CSCF holds the PSTN gateway(s) (dispatcher.list, written from the PSTN settings)."} },
+      { name: "alg", doc: "\"4\" = round-robin.", values: {"4":"round-robin: each call takes the next gateway in the set."} },
       { name: "limit (optional)", doc: "Maximum number of destinations to keep for failover. Not used." },
     ],
     returns:
@@ -345,8 +345,8 @@ export const miscFunctions: FnDoc[] = [
       "- I-CSCF: route[PSTN] calls `ds_select_dst(\"1\", \"4\")` only under PEERING, which is not defined. " +
       "In EasyIMS, PSTN breakout happens in the S-CSCF.",
     params: [
-      { name: "set", doc: "Dispatcher set id." },
-      { name: "alg", doc: "\"4\" = round-robin." },
+      { name: "set", doc: "Dispatcher set id.", values: {"1":"dispatcher set 1, which on the S-CSCF holds the PSTN gateway(s) (dispatcher.list, written from the PSTN settings)."} },
+      { name: "alg", doc: "\"4\" = round-robin.", values: {"4":"round-robin: each call takes the next destination in the set."} },
     ],
     returns:
       "true when `$du` was set; false when no active destination exists. The scripts then answer 503.",
@@ -486,9 +486,9 @@ export const miscFunctions: FnDoc[] = [
       "decides whether requests and replies go through `ipsec_forward()`.\n\n" +
       "The module is loaded only when WITH_NATPING or WITH_IPSEC needs it (WITH_SQLOPS).",
     params: [
-      { name: "connection", doc: "`pcscf` (sqlcon to the local pcscf database)." },
-      { name: "query", doc: "SQL text." },
-      { name: "result (optional)", doc: "Result name (`resultset`, `ipsecc`)." },
+      { name: "connection", doc: "`pcscf` (sqlcon to the local pcscf database).", as: "sqlcon" },
+      { name: "query", doc: "SQL text.", as: "sql" },
+      { name: "result (optional)", doc: "Result name (`resultset`, `ipsecc`).", as: "sqlres" },
     ],
     returns:
       "1 = success with at least one row; 2 = success with no rows; 3 = rows returned but no result name " +
@@ -504,7 +504,7 @@ export const miscFunctions: FnDoc[] = [
     module: "sqlops",
     summary: "Frees the stored result of an earlier `sql_query()`.",
     details: "Called at the end of route[preload_pcscf] (`resultset`) and event_route[core:worker-one-init] (`ipsecc`).",
-    params: [{ name: "result", doc: "Result name." }],
+    params: [{ name: "result", doc: "Result name.", as: "sqlres" }],
     returns: "1 on success.",
     pitfalls: "The result stays in the worker's private (pkg) memory until it is freed.",
     docUrl: DOC + "sqlops.html",
@@ -552,9 +552,9 @@ export const miscFunctions: FnDoc[] = [
       "scrape and exits. Any other HTTP request, on any socket, gets `404 Not Found` (text/plain) and the " +
       "connection is closed (`set_reply_close()`). xhttp is loaded when WITH_PROMETHEUS (or WITH_WEBSOCKET) is set.",
     params: [
-      { name: "code", doc: "HTTP status, \"404\"." },
-      { name: "reason", doc: "Reason phrase." },
-      { name: "ctype", doc: "Content-Type." },
+      { name: "code", doc: "HTTP status, \"404\".", as: "httpcode" },
+      { name: "reason", doc: "Reason phrase.", as: "reason" },
+      { name: "ctype", doc: "Content-Type.", as: "mime" },
       { name: "body", doc: "Response body." },
     ],
     returns: "1 when the reply was sent; -1 on error.",
@@ -599,8 +599,8 @@ export const miscFunctions: FnDoc[] = [
       "delete in `n5_gone`) does not wait for the PCF.\n" +
       "- Anything else: `404` with an empty body, then `exit`.",
     params: [
-      { name: "code", doc: "HTTP status as a string (\"204\", \"404\")." },
-      { name: "body", doc: "Response body; EasyIMS sends an empty string." },
+      { name: "code", doc: "HTTP status as a string (\"204\", \"404\").", as: "httpcode" },
+      { name: "body", doc: "Response body; EasyIMS sends an empty string.", values: {"":"an empty body."} },
     ],
     returns: "1 when the reply was queued for the stream; -1 on error (e.g. called outside the nghttp2 event route).",
     ims:
@@ -686,7 +686,7 @@ export const miscFunctions: FnDoc[] = [
       "EasyIMS leaves this compiled out: tracing uses `trace_mode` 1 (every message sent or received at the " +
       "network layer is mirrored while `siptrace.status` is on), which can be switched by RPC without a " +
       "restart. Script transaction tracing would keep mirroring replies even when the status is off.",
-    params: [{ name: "tmode", doc: "\"m\" message, \"t\" transaction, \"d\" dialog (first letter counts)." }],
+    params: [{ name: "tmode", doc: "\"m\" message, \"t\" transaction, \"d\" dialog (first letter counts).", values: {"t":"transaction mode: the request and every reply of its transaction are mirrored to the capture node."} }],
     returns: "1 on success, -1 on error.",
     docUrl: DOC + "siptrace.html#siptrace.f.sip_trace_mode",
   },
@@ -741,7 +741,7 @@ export const miscFunctions: FnDoc[] = [
       "not answer (route[MO/MT_N5_CALL_PCF_POLICY_AUTH]).\n\n" +
       "Prometheus scrapes them as `kamailio_script_<name>`. The Overview error count uses `n5_auth_failed`.",
     params: [
-      { name: "variable", doc: "Statistic name." },
+      { name: "variable", doc: "Statistic name.", as: "stat" },
       { name: "value", doc: "Signed amount to add, as a string (\"+1\", \"+<ms>\")." },
     ],
     returns: "1 on success; -1 if the statistic is unknown or the value is not a number.",

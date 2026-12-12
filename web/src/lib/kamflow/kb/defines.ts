@@ -486,7 +486,7 @@ export const defines: DefineDoc[] = [
   {
     name: "RR_CUSTOM_USER_AVP",
     summary:
-      "The AVP (P-CSCF `i:5`, S-CSCF `i:2`) given to rr `custom_user_avp`: its value (`mo` / `mt`) becomes the user part of the Record-Route the CSCF inserts, which is how `$route_uri` later tells the legs apart.",
+      "Meant to name the AVP that rr `custom_user_avp` writes into the Record-Route user part (`mo` / `mt`, which is how `$route_uri` later tells the legs apart). Its value (P-CSCF `i:5`, S-CSCF `i:2`) is never used: Kamailio does not expand defines inside `$avp(...)` or inside the modparam string, so both the script and rr use an AVP literally named `RR_CUSTOM_USER_AVP`. That still works, because both sides use the same name.",
   },
   {
     name: "DLG_TIMEOUT_AVP",
@@ -542,5 +542,9 @@ export const defines: DefineDoc[] = [
   {
     name: "RO_RELEASE",
     summary: "S-CSCF: 3GPP release (8) in the Ro Service-Context-Id. Only with WITH_RO: inactive.",
+  },
+  {
+    name: "DLG_HASH_SIZE",
+    summary: "P-CSCF: the size of ims_dialog's dialog table (4096 slots, ims_dialog's default; a power of two). A dialog's slot is the core hash of its Call-ID reduced to this size, which route N5_END_CALL recomputes with {s.corehash} to name the dialog in the dlg2.end_dlg RPC. Fixed by EasyIMS, not a GUI setting. The script computes the slot itself because ims_dialog's $dlg(h_entry) is compiled out in Kamailio 6.0.5 (it returns the reference count).",
   },
 ];

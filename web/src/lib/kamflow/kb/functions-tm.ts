@@ -41,7 +41,7 @@ export const tmFunctions: FnDoc[] = [
       "EasyIMS (S-CSCF `route[orig]`, the TRF branch) arms `failure_route[TRF_failure]`, stores the real PSTN target in `$dlg_var(pstn_target)` and calls `t_relay_to(\"0x02\")`: on an internal error tm stays silent so the script can log \"Relay to $du failed\", clear `$du` and carry on with its own handling instead of the caller getting an automatic 5xx.",
     params: [
       { name: "proxy", doc: "Optional `proto:host:port` target; not used by EasyIMS (the target comes from $du/$ru)." },
-      { name: "flags", doc: "Bitmask: 0x01 no 100 Trying, 0x02 no reply on internal error, 0x04 no DNS failover." },
+      { name: "flags", doc: "Bitmask: 0x01 no 100 Trying, 0x02 no reply on internal error, 0x04 no DNS failover.", values: {"0x02":"0x02: if forwarding fails inside tm, send no automatic error reply; the script handles the failure itself."} },
     ],
     returns: "Positive when the request was sent; negative on failure (with 0x02 no reply has been sent, the script must decide).",
     docUrl: TM + "#tm.f.t_relay_to",
@@ -68,8 +68,8 @@ export const tmFunctions: FnDoc[] = [
       "The transaction must already exist (created by `t_newtran()`, `t_relay()` or by an async Diameter function that suspended it). If none exists Kamailio logs \"cannot send a t_reply to a message for which no T-state has been established\" and returns false. In a `failure_route` it answers the original request with the given code instead of the losing branch's reply.\n\n" +
       "EasyIMS sites: the I-CSCF `REG_UAR_REPLY`/`LIR_REPLY` and failure routes (`500 Error forwarding to SCSCF`, `500 Server error on SCSCF Select (UAR)`, `403`, `404`, and `604 Does not exist anywhere - HSS User Unknown` for an unknown terminating IMPU, which the S-CSCF's `ONNET_failure` turns into PSTN breakout).",
     params: [
-      { name: "code", doc: "SIP status code (100–699)." },
-      { name: "reason", doc: "Reason phrase; may contain pseudo-variables." },
+      { name: "code", doc: "SIP status code (100–699).", as: "code" },
+      { name: "reason", doc: "Reason phrase; may contain pseudo-variables.", as: "reason" },
     ],
     returns: "1 reply sent; -1 no transaction or send error.",
     docUrl: TM + "#tm.f.t_reply",
@@ -84,8 +84,8 @@ export const tmFunctions: FnDoc[] = [
       "- P-CSCF: `t_set_fr(120000, 30000)` for requests from the UE (before `route(MO)`), so an unanswered next hop gets 30 s and a ringing INVITE 120 s before failover/408.\n" +
       "- I-CSCF `route[register]`: `t_set_fr(5000, 5000)` so a dead S-CSCF times out after 5 s and `register_failure` can try the next one before the UE's own REGISTER timer (64*T1) fires.",
     params: [
-      { name: "fr_inv_timeout", doc: "ms to wait for a final reply to an INVITE after a provisional reply (0 = module default)." },
-      { name: "fr_timeout", doc: "ms to wait for any reply (0 = module default)." },
+      { name: "fr_inv_timeout", doc: "ms to wait for a final reply to an INVITE after a provisional reply (0 = module default).", as: "ms" },
+      { name: "fr_timeout", doc: "ms to wait for any reply (0 = module default).", as: "ms" },
     ],
     returns: "1 on success, -1 on error.",
     docUrl: TM + "#tm.f.t_set_fr",
@@ -105,7 +105,7 @@ export const tmFunctions: FnDoc[] = [
       "- P-CSCF: `REGISTER_reply` (IPsec SAs on 401, contact save on 200), `MO_reply`, `MO_indialog_reply`, `MT_reply`, `MT_indialog_reply` (SDP, rtpengine answer, Rx/N5 QoS), `NAT_REPLY` (only if no reply route was set yet), `SBC_GET_CPARAMS`.\n" +
       "- I-CSCF: `register_reply`, `initial_request_reply`.\n" +
       "- S-CSCF: `orig_reply`, `orig_subsequent_reply`, `pstn_reply`.",
-    params: [{ name: "route", doc: "Name of the onreply_route block." }],
+    params: [{ name: "route", doc: "Name of the onreply_route block.", as: "route" }],
     returns: "1.",
     docUrl: TM + "#tm.f.t_on_reply",
   },
@@ -120,7 +120,7 @@ export const tmFunctions: FnDoc[] = [
       "- P-CSCF: `REGISTER_failure`, `NATMANAGE` (rtpengine clean-up on failure, only if no failure route was set yet), `WITHINDLG_STALE_ROUTE`, `SBC_failure` (inactive: WITH_SBC is not set).\n" +
       "- I-CSCF: `register_failure` and `initial_request_failure` (try the next S-CSCF), `PSTN_failure`.\n" +
       "- S-CSCF: `isc_orig_failure`/`isc_term_failure` (TAS did not answer: default handling), `ONNET_failure` (604 HSS User Unknown from the I-CSCF: retry towards the PSTN gateway), `PSTN_failure` (next gateway in dispatcher set 1), `TRF_failure`.",
-    params: [{ name: "route", doc: "Name of the failure_route block." }],
+    params: [{ name: "route", doc: "Name of the failure_route block.", as: "route" }],
     returns: "1.",
     docUrl: TM + "#tm.f.t_on_failure",
   },
@@ -131,7 +131,7 @@ export const tmFunctions: FnDoc[] = [
       "Tests whether a route of the given type is already armed on the transaction (\"branch_route\", \"failure_route\" or \"onreply_route\").",
     details:
       "The P-CSCF `route[NATMANAGE]` runs from many places (MO, MT, in-dialog); it only arms its own fallbacks `t_on_reply(\"NAT_REPLY\")` and `t_on_failure(\"NATMANAGE\")` when `t_is_set()` says the caller has not armed `MO_reply`/`MT_reply` etc. already, so it never overrides them.",
-    params: [{ name: "target", doc: "\"branch_route\", \"failure_route\" or \"onreply_route\"." }],
+    params: [{ name: "target", doc: "\"branch_route\", \"failure_route\" or \"onreply_route\".", values: {"onreply_route":"is an onreply_route armed for this transaction (t_on_reply)?","failure_route":"is a failure_route armed for this transaction (t_on_failure)?"} }],
     returns: "1 (true) if a route of that type is set, -1 (false) if not.",
     docUrl: TM + "#tm.f.t_is_set",
   },
@@ -190,7 +190,7 @@ export const tmFunctions: FnDoc[] = [
       "- P-CSCF: `\"180|183|200\"` with an SDP body -> rtpengine answer and Rx/N5 QoS; `\"200\"` in `REGISTER_reply` -> `pcscf_save()` and `ipsec_forward()`; `\"401\"` -> `ipsec_create()` for the AKA challenge; `\"403|[5-6][0-9][0-9]\"` in `REGISTER_failure` -> count failed registrations per source IP (only with WITH_IPBLOCK, not set by EasyIMS); `\"408\"` -> `504 Server Time-Out`; `\"477\"` in `WITHINDLG_STALE_ROUTE` (local send failure on a stale route: retry straight to the R-URI).\n" +
       "- I-CSCF: `\"([5-6][0-9][0-9])\"`, `\"(408)|(480)\"`, `\"[5-6]..\"` to decide on S-CSCF failover.\n" +
       "- S-CSCF: `\"604\"` with `$T_reply_reason =~ \"HSS User Unknown\"` -> PSTN breakout; `\"(408)|(5..)\"`, `\"503\"`, `\"18[0-9]\"` (early media).",
-    params: [{ name: "re", doc: "POSIX extended regular expression matched against the 3-digit code." }],
+    params: [{ name: "re", doc: "POSIX extended regular expression matched against the 3-digit code.", as: "codes" }],
     returns: "1 (true) if the code matches, -1 otherwise.",
     pitfalls:
       "The expression is not anchored, so a short pattern such as \"18\" matches every 18x reply; write full codes or explicit ranges. In a failure route the code is the selected best reply, which is a locally generated 408 when the branch timed out.",
@@ -260,8 +260,8 @@ export const tmFunctions: FnDoc[] = [
       "Used everywhere EasyIMS answers locally, e.g. `100 Trying` for INVITE in REQINIT (RFC 4320 forbids an immediate 100 to a non-INVITE over UDP), `403 No contact header` and `503 Service Unavailable (Create ipsec failed)` in the P-CSCF REGISTER path, `504 Server Time-Out`, `503 Server overloaded`, `406 Initial Request Method not allowed at the I-CSCF`, `402 Payment required` after a failed Ro CCR (WITH_RO only, which EasyIMS does not set), `403 Forbidden - Originating subsequent requests outside dialog not allowed`.\n\n" +
       "Headers queued with `append_to_reply()` and a body set with `set_reply_body()` are added to the reply.",
     params: [
-      { name: "code", doc: "Status code." },
-      { name: "reason", doc: "Reason phrase (pseudo-variables allowed)." },
+      { name: "code", doc: "Status code.", as: "code" },
+      { name: "reason", doc: "Reason phrase (pseudo-variables allowed).", as: "reason" },
     ],
     returns: "1 on success, -1 on error.",
     pitfalls:
@@ -275,8 +275,8 @@ export const tmFunctions: FnDoc[] = [
     details:
       "Used for early rejections before any transaction exists: `483 Too Many Hops` after `mf_process_maxfwd_header()`, `481 Call/Transaction Does Not Exist`, `403 Forbidden - Domain not served` (S-CSCF), `403 SMS routed via SGs only` (S-CSCF when IMS SMS is blocked), `403 Forbidden - Websocket-request received on SIP/<port>`, `404 Not here` for an in-dialog request the P-CSCF cannot route. The sl module remembers nothing about the request: a retransmission runs the script again and gets the same reply; sl only recognises and absorbs the ACK to its own negative reply (by the to-tag it generated).",
     params: [
-      { name: "code", doc: "Status code." },
-      { name: "reason", doc: "Reason phrase." },
+      { name: "code", doc: "Status code.", as: "code" },
+      { name: "reason", doc: "Reason phrase.", as: "reason" },
     ],
     returns: "1 on success, -1 on error.",
     pitfalls:
@@ -290,8 +290,8 @@ export const tmFunctions: FnDoc[] = [
     details:
       "Exported by the sl module under both names (same C function). The S-CSCF uses it as `sl_reply(\"500\", \"Could not create transaction\")` when `t_newtran()` fails in `route[PUBLISH]`, and in `route[SUBSCRIBE]` for the same case. (The `402 Payment required` rejections of the Ro charging path use `sl_send_reply`/`send_reply` and are compiled out: WITH_RO is not set.)",
     params: [
-      { name: "code", doc: "Status code." },
-      { name: "reason", doc: "Reason phrase." },
+      { name: "code", doc: "Status code.", as: "code" },
+      { name: "reason", doc: "Reason phrase.", as: "reason" },
     ],
     returns: "1 on success, -1 on error.",
     docUrl: SL,
