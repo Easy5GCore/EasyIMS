@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+
+	"github.com/paulmataruso/easyims/internal/secretkey"
 )
 
 // Redacted is the placeholder written instead of a secret value.
@@ -40,7 +42,9 @@ var secretKeys = []string{
 	"k", "ki", "op", "opc", "amf_key", "ha1", "xres", "ck", "ik", "kek", "dek", "private_key",
 }
 
-// IsSecretKey reports whether an attribute key must be redacted.
+// IsSecretKey reports whether an attribute key must be redacted: one of
+// secretKeys (exact or as a suffix) or a name the config engine takes for
+// a secret (internal/secretkey: provisioning_key, md5_cred, ...).
 func IsSecretKey(key string) bool {
 	k := strings.ToLower(key)
 	for _, s := range secretKeys {
@@ -48,11 +52,11 @@ func IsSecretKey(key string) bool {
 			return true
 		}
 	}
-	return false
+	return secretkey.Is(key)
 }
 
 func redactAttr(_ []string, a slog.Attr) slog.Attr {
-	if IsSecretKey(a.Key) {
+	if IsSecretKey(a.Key) && a.Value.Kind() != slog.KindBool {
 		return slog.String(a.Key, Redacted)
 	}
 	return a

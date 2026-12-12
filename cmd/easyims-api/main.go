@@ -234,8 +234,21 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(4)
+	bg.Add(5)
 	go func() { defer bg.Done(); engine.Watch(ctx, 20*time.Second) }()
+	// Re-mask secret values stored in the history under older masking
+	// rules, once per rules version (counts only in the log and audit).
+	go func() {
+		defer bg.Done()
+		rep, err := engine.ScrubHistoryOnce(ctx)
+		switch {
+		case err != nil:
+			log.Error("history scrub failed", "err", err)
+		case rep != nil:
+			log.Info("history scrub done", "rules_version", rep.RulesVersion, "rows_changed", rep.RowsChanged,
+				"values_masked", rep.ValuesMasked, "kept_in_store", rep.Kept, "remaining", rep.Remaining, "audit_records_flagged", rep.AuditRecords)
+		}
+	}()
 	// The Overview's trends of calls and IPsec SAs, which Prometheus lacks.
 	go func() { defer bg.Done(); provisioner.RecordOverview(ctx, agent) }()
 	// Log shipping runs here, reading the journal through the agent: the

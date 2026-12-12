@@ -81,7 +81,7 @@ func Redact(v any) any {
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, val := range t {
-			if logging.IsSecretKey(k) {
+			if _, isBool := val.(bool); logging.IsSecretKey(k) && !isBool { // has_password: true stays
 				out[k] = logging.Redacted
 			} else {
 				out[k] = Redact(val)
