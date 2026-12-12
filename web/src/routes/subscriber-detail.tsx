@@ -22,6 +22,7 @@ import { api, ApiError, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { SubscriberDIDs } from "@/components/pstn/dids";
 import {
   emptyKeys,
   KeyFields,
@@ -622,6 +623,9 @@ function OverviewTab({ s, domain }: { s: Detail; domain?: string }) {
           </Link>
         </div>
       </Card>
+      <SubscriberDIDs
+        msisdns={[s.msisdn, ...s.extra_msisdns].filter(Boolean)}
+      />
       {!ims && (
         <Callout tone="warn">
           pyHSS has no IMS subscriber record for this IMSI, so it can't register

@@ -234,6 +234,7 @@ const GROUP_LABELS: Record<string, string> = {
   ims: "IMS",
   hss: "Subscriber data",
   media: "Media",
+  pstn: "PSTN Breakout",
   data: "Data stores",
   host: "Host",
   management: "Management",

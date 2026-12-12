@@ -24,6 +24,7 @@ import { UsersPage } from "@/routes/users";
 import { ProfilePage } from "@/routes/profile";
 import { SecretsPage } from "@/routes/secrets";
 import { IMSSetupPage } from "@/routes/ims-setup";
+import { PSTNPage, validatePSTNSearch } from "@/routes/pstn";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
 import { HealthPage } from "@/routes/health";
@@ -147,6 +148,12 @@ export function makeRouter(qc: QueryClient) {
           typeof s.view === "string" ? { view: s.view } : {},
       }),
       route("/ims", IMSSetupPage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/pstn",
+        component: PSTNPage,
+        validateSearch: validatePSTNSearch,
+      }),
       route("/subscribers", SubscribersPage),
       route("/network", NetworkPage),
       route("/health", HealthPage),

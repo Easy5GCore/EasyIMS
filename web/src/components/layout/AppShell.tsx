@@ -17,6 +17,7 @@ import {
   UserCircle,
   Users,
   Phone,
+  PhoneOutgoing,
   Database,
   Radio,
   Network,
@@ -47,6 +48,7 @@ const groupIcon: Record<string, ReactNode> = {
   ims: <Phone className="size-3.5" />,
   hss: <Database className="size-3.5" />,
   media: <Radio className="size-3.5" />,
+  pstn: <PhoneOutgoing className="size-3.5" />,
   data: <Database className="size-3.5" />,
   host: <Network className="size-3.5" />,
   monitoring: <LineChart className="size-3.5" />,
@@ -271,6 +273,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/ims",
       label: "IMS setup",
       icon: <Radio className="size-4" />,
+      perm: "config.read",
+    },
+    {
+      to: "/pstn",
+      label: "PSTN Breakout",
+      icon: <PhoneOutgoing className="size-4" />,
       perm: "config.read",
     },
     {
