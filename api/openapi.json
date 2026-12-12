@@ -4313,6 +4313,7 @@
         "additionalProperties": false,
         "properties": {
           "bind_port": {
+            "description": "TCP port on the P-CSCF's address for the PCF's notifications (HTTP/2, no TLS)",
             "format": "int64",
             "type": "integer"
           },
@@ -4320,6 +4321,7 @@
             "type": "boolean"
           },
           "pcf_ip": {
+            "description": "The PCF's address, when not the SCP's: publishes pcf.\u003c5GC domain\u003e and lets its notifications through the firewall",
             "type": "string"
           },
           "qos_reference_audio": {
@@ -4327,6 +4329,10 @@
           },
           "qos_reference_video": {
             "type": "string"
+          },
+          "registration_session": {
+            "description": "Create an N5 application session for each registered UE's IMS signalling (no media, no QoS flow change); default on",
+            "type": "boolean"
           },
           "scp_ip": {
             "type": "string"
@@ -8941,7 +8947,7 @@
             "type": "integer"
           },
           "invalid": {
-            "description": "Packets that were not HEP or not SIP",
+            "description": "Packets that were not HEP, or neither SIP nor an N5 record of the P-CSCF",
             "format": "int64",
             "type": "integer"
           },
@@ -9146,9 +9152,11 @@
             "type": "string"
           },
           "proto": {
+            "description": "n5: a request or answer between the P-CSCF and the PCF (the P-CSCF's through the SCP, the PCF's notifications directly), reported by the P-CSCF",
             "enum": [
               "sip",
-              "diameter"
+              "diameter",
+              "n5"
             ],
             "type": "string"
           },
@@ -9353,7 +9361,7 @@
             "type": "string"
           },
           "raw": {
-            "description": "SIP text, or the Diameter AVPs as text. Keys and vectors are masked",
+            "description": "SIP text, the Diameter AVPs as text, or the N5 request or answer (HTTP/2 shown as text). Keys and vectors are masked",
             "type": "string"
           },
           "source": {

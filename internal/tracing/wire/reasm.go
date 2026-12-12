@@ -14,6 +14,9 @@ const (
 	KindUnknown Kind = iota
 	KindSIP
 	KindDiameter
+	// KindN5 is an N5 request or answer the P-CSCF reports itself (a HEP
+	// log record, see ParseN5); captures never produce it.
+	KindN5
 )
 
 func (k Kind) String() string {
@@ -22,6 +25,8 @@ func (k Kind) String() string {
 		return "sip"
 	case KindDiameter:
 		return "diameter"
+	case KindN5:
+		return "n5"
 	}
 	return "unknown"
 }

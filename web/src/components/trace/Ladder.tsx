@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Empty } from "@/components/ui";
 import {
   diameterStyle,
+  n5Style,
   families,
   messageLook,
   statusClasses,
@@ -117,11 +118,16 @@ export function Ladder({
               const dir = p.direction;
               const s = p.subscriber;
               const tip = [
-                roles.ueText(i) + (dir ? ` · ${dir === "MO" ? "originating (MO)" : "terminating (MT)"}` : ""),
+                roles.ueText(i) +
+                  (dir
+                    ? ` · ${dir === "MO" ? "originating (MO)" : "terminating (MT)"}`
+                    : ""),
                 s?.imsi && `IMSI ${s.imsi}`,
                 s?.msisdn && `MSISDN +${s.msisdn}`,
                 s?.impu && `IMPU ${s.impu}`,
-                s && !s.known && "Not found in the HSS: identity from the messages",
+                s &&
+                  !s.known &&
+                  "Not found in the HSS: identity from the messages",
                 ...p.addrs,
               ].filter(Boolean);
               const room = Math.floor((colW - 20) / CHAR_W) - (dir ? 4 : 0);
@@ -292,8 +298,10 @@ function Legend({ flow }: { flow: Flow }) {
   const fams = new Set<Family>();
   const classes = new Set<StatusClass>();
   let dia = false;
+  let n5 = false;
   for (const m of flow.messages) {
     if (m.proto === "diameter") dia = true;
+    else if (m.proto === "n5") n5 = true;
     else if (m.is_request) {
       const t = messageLook(m).tag;
       const f = (Object.keys(families) as Family[]).find(
@@ -352,6 +360,26 @@ function Legend({ flow }: { flow: Flow }) {
           </svg>
           <span className="text-fg-muted">
             Diameter (dashed; dotted when related by user and time)
+          </span>
+        </span>
+      )}
+      {n5 && (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <svg width="22" height="6" aria-hidden className={n5Style.text}>
+            <line
+              x1="0"
+              x2="22"
+              y1="3"
+              y2="3"
+              stroke="currentColor"
+              strokeDasharray="5 3"
+            />
+          </svg>
+          <span className="mono text-[10px] font-bold text-info">
+            {n5Style.tag}
+          </span>
+          <span className="text-fg-muted">
+            HTTP/2 to the PCF via the SCP, as the P-CSCF reported it
           </span>
         </span>
       )}

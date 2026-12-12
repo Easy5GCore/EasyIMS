@@ -112,20 +112,31 @@ func (p *Provisioner) Load(ctx context.Context) (State, error) {
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return State{}, err
 	}
-	// A site saved before the PSTN gateway existed gets it as installed
-	// (on, no carriers): it answers the test short codes.
+	backfillSite(&st.Site, []byte(raw))
+	return st, nil
+}
+
+// backfillSite gives a site saved by an older version the defaults of the
+// settings it did not have yet; raw is the saved state.
+func backfillSite(s *Site, raw []byte) {
 	var keys struct {
 		Site map[string]json.RawMessage `json:"site"`
 	}
-	if json.Unmarshal([]byte(raw), &keys) == nil {
+	if json.Unmarshal(raw, &keys) == nil {
+		// Saved before the PSTN gateway existed: it is installed (on, no
+		// carriers), so it answers the test short codes.
 		if _, ok := keys.Site["pstn"]; !ok {
-			st.Site.PSTN = DefaultPSTN()
+			s.PSTN = DefaultPSTN()
+		}
+		// Saved before the N5 registration session existed: on, its default.
+		var n5 map[string]json.RawMessage
+		if json.Unmarshal(keys.Site["n5"], &n5) != nil || n5["registration_session"] == nil {
+			s.N5.RegistrationSession = true
 		}
 	}
 	// A site saved before monitoring existed has no metrics section: show
 	// it with the defaults, so saving it again keeps monitoring on.
-	st.Site.Metrics.normalize()
-	return st, nil
+	s.Metrics.normalize()
 }
 
 func (p *Provisioner) save(ctx context.Context, st State) error {
@@ -1071,7 +1082,9 @@ type dbSpec struct {
 func databases(s Site) []dbSpec {
 	return []dbSpec{
 		{"pcscf", "/etc/kamailio_pcscf/pcscf.cfg", "url_pcscf", agentapi.DBProvisionRequest{Database: "pcscf", User: "pcscf",
-			Schemas: []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_dialog", "htable"}}},
+			Schemas: []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_dialog", "htable"},
+			// The table N5 registration sessions are saved to (htable n5_reg).
+			Fixups: []string{"pcscf_n5_reg_table"}}},
 		{"icscf", "/etc/kamailio_icscf/icscf.cfg", "url_icscf", agentapi.DBProvisionRequest{Database: "icscf", User: "icscf",
 			Schemas: []string{"standard", "ims_icscf"},
 			Seed: []agentapi.DBSeed{

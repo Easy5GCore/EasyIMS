@@ -10,6 +10,7 @@ import {
   explainAvp,
   explainDiameterField,
   headerValueTokens,
+  tokenizeN5,
   tokenizeSip,
 } from "@/lib/explain/tokenize";
 import type { Roles } from "@/lib/explain/roles";
@@ -39,7 +40,12 @@ export function MessagePanel({
   const m = msg.data;
   const ctx = React.useMemo(() => ({ who: roles.describe }), [roles]);
   const lines = React.useMemo(
-    () => (m && m.proto !== "diameter" ? tokenizeSip(m.raw, ctx) : []),
+    () =>
+      !m || m.proto === "diameter"
+        ? []
+        : m.proto === "n5"
+          ? tokenizeN5(m.raw, ctx)
+          : tokenizeSip(m.raw, ctx),
     [m, ctx],
   );
   if (!m)
@@ -182,6 +188,7 @@ function fieldEx(
 ): Explanation {
   if (m.proto === "diameter")
     return explainDiameterField(name, value, method, ctx);
+  if (m.proto === "n5") return n5FieldEx(name, value, ctx);
   if (name === "Method") return explain("sip-method", value, ctx);
   if (name === "Status") {
     const code = Number(/^\d+/.exec(value)?.[0] ?? 0);
@@ -194,6 +201,48 @@ function fieldEx(
       ctx,
     );
   return explain("sip-header", name.replace(/ \d+$/, ""), ctx);
+}
+
+/** An N5 detail field, from the N5 KB where it has an entry. */
+function n5FieldEx(
+  name: string,
+  value: string,
+  ctx: { who: (a: string) => string | undefined },
+): Explanation {
+  switch (name) {
+    case "Request":
+      return explain("n5", value, ctx);
+    case "Status":
+      return explain("n5", `status ${value}`, ctx);
+    case "Cause":
+      return explain("n5", `cause ${value}`, ctx);
+    case "Title":
+      return explain("n5", `title ${value}`, ctx);
+    case "Location":
+      return explain("n5", "header location", ctx);
+    case "Content-Type":
+      return explain("n5", "header content-type", ctx);
+    case "UE address":
+      return explain("n5", "key ueIpv4", ctx);
+    case "GPSI":
+      return explain("n5", "key gpsi", ctx);
+    case "Session":
+      return explain(
+        "n5",
+        value.includes("/events-subscription") ? "key evSubsUri" : "key resUri",
+        ctx,
+      );
+    case "Termination cause":
+      return explain("n5", "key termCause", ctx);
+    case "Events":
+      return explain("n5", "key events", ctx);
+    case "RAT type":
+    case "Access type":
+      return explain("n5", "key ratType", ctx);
+    case "PCF address":
+      return explain("n5", "header x-easyims-from", ctx);
+  }
+  return explain("n5", `key ${name}`, ctx);
 }
 
 /** Decoded fields that are SIP headers (tokenized like the raw text). */

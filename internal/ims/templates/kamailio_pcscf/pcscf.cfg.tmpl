@@ -47,6 +47,13 @@ alias=pcscf.[[.Domain]]
 // the P-CSCF tries Rx first and falls back to N5 when Rx fails.
 [[if .Rx.Enabled]]#!define WITH_RX[[else]]##!define WITH_RX[[end]]
 [[if .N5.Enabled]]#!define WITH_N5[[else]]##!define WITH_N5[[end]]
+// N5 at registration: an application session for each UE's IMS signalling
+// (no media), kept while the UE stays registered.
+[[if and .N5.Enabled .N5.RegistrationSession]]#!define WITH_N5_REG[[else]]##!define WITH_N5_REG[[end]]
+// The reg event (TS 24.229 5.2.3): after a UE's first registration the
+// P-CSCF subscribes to its registration state at the S-CSCF, whose NOTIFYs
+// tell it when the network de-registers the UE.
+#!define WITH_REGINFO
 #!define WITH_NAT
 #!define FORCE_RTPRELAY
 #!define WITH_TCP

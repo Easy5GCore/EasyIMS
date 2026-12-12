@@ -94,7 +94,7 @@ type CollectorStatus struct {
 	Listening  bool   `json:"listening"`
 	Error      string `json:"error,omitempty" required:"false"`
 	Received   int64  `json:"received" doc:"HEP packets received"`
-	Invalid    int64  `json:"invalid" doc:"Packets that were not HEP or not SIP"`
+	Invalid    int64  `json:"invalid" doc:"Packets that were not HEP, or neither SIP nor an N5 record of the P-CSCF"`
 	Ignored    int64  `json:"ignored" doc:"Received while no session was active, or outside its scope"`
 	Duplicates int64  `json:"duplicates" doc:"Copies of a message already stored (reported by both ends or by the capture)"`
 	Dropped    int64  `json:"dropped" doc:"Lost because the database could not keep up"`
@@ -109,6 +109,7 @@ type rawMsg struct {
 	transport string
 	src, dst  netip.AddrPort
 	data      []byte
+	corr      string // HEP correlation id (N5 records: the SIP Call-ID)
 }
 
 // Service runs the collector, the capture reader and the store.
@@ -554,6 +555,10 @@ func (s *Service) collect(ctx context.Context) {
 			}
 			s.received.Add(1)
 			h, err := wire.ParseHEP(buf[:n])
+			if err == nil && h.Version == 3 && h.ProtoType == wire.HEPProtoLog {
+				s.collectLog(ctx, h)
+				continue
+			}
 			if err != nil || (h.Version == 3 && h.ProtoType != wire.HEPProtoSIP && h.ProtoType != 0) {
 				s.invalid.Add(1)
 				continue
@@ -583,6 +588,41 @@ func (s *Service) collect(ctx context.Context) {
 				transport: tr, src: src, dst: dst, data: append([]byte(nil), h.Payload...)})
 		}
 	}
+}
+
+// collectLog takes a HEP log record (siptrace hlog()). The P-CSCF reports
+// its N5 requests and answers that way; anything else is not traced. The
+// record's addresses are the P-CSCF's and the collector's: the arrow is
+// drawn between the P-CSCF and the SCP from the site instead, the PCF's
+// column (answers and the PCF's notifications are turned round in prepare).
+func (s *Service) collectLog(ctx context.Context, h *wire.HEP) {
+	node := captureIDs[h.CaptureID]
+	if node != "pcscf" || !wire.IsN5(h.Payload) {
+		s.invalid.Add(1)
+		return
+	}
+	if sess := s.session(); !sess.Active || !slices.Contains(sess.Roles, node) {
+		s.ignored.Add(1)
+		return
+	}
+	ts := h.TS
+	if ts.IsZero() {
+		ts = time.Now()
+	}
+	t := s.cachedTopology(ctx)
+	src := h.Src
+	if t != nil && t.pcscf.IsValid() {
+		src = t.pcscf
+	}
+	var host string
+	if m, err := wire.ParseN5(h.Payload); err == nil {
+		host = m.Host
+		if m.From != "" {
+			host = m.From // a notification's URL is the P-CSCF's own
+		}
+	}
+	s.enqueue(rawMsg{ts: ts.UTC(), source: "siptrace", node: node, kind: wire.KindN5, transport: "http2",
+		src: src, dst: t.n5Peer(host), data: append([]byte(nil), h.Payload...), corr: h.CorrelationID})
 }
 
 // pollCapture reads what the agent captured since the last poll.
@@ -710,10 +750,29 @@ func (s *Service) prepare(m rawMsg) *msgRow {
 		}
 		row.Payload = data
 		r = row
+	case wire.KindN5:
+		data := wire.MaskN5(m.data)
+		row, nm, err := decodeN5(data, m.corr)
+		if err != nil {
+			s.invalid.Add(1)
+			return nil
+		}
+		row.Payload = data
+		r = row
+		// Collected as P-CSCF -> PCF: turned round for the PCF's answers
+		// and for its notifications (but not the P-CSCF's answers to them).
+		if row.IsRequest == (nm.From != "") {
+			m.src, m.dst = m.dst, m.src
+		}
 	default:
 		return nil
 	}
 	sum := sha256.Sum256(r.Payload)
+	if r.Proto == "n5" {
+		// An N5 record does not name its call: two calls' identical
+		// answers are not copies.
+		sum = sha256.Sum256(append([]byte(r.CallID+"\x00"), r.Payload...))
+	}
 	var key [16]byte
 	copy(key[:], sum[:])
 	if t, ok := s.seen[key]; ok && m.ts.Sub(t).Abs() < dedupeWindow {

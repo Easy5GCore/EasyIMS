@@ -134,15 +134,31 @@ type Rx struct {
 type N5 struct {
 	Enabled bool   `json:"enabled"`
 	SCPIP   string `json:"scp_ip"`
-	// PCFIP is optional: it only gives the PCF a DNS name.
-	PCFIP    string `json:"pcf_ip" required:"false"`
-	SCPPort  int    `json:"scp_port"`
-	BindPort int    `json:"bind_port"`
+	// PCFIP is optional: it gives the PCF a DNS name and lets the PCF's
+	// own address through the firewall. The PCF sends its notifications
+	// straight to BindPort, not through the SCP, so set it when the PCF is
+	// not on the SCP's address.
+	PCFIP   string `json:"pcf_ip" required:"false" doc:"The PCF's address, when not the SCP's: publishes pcf.<5GC domain> and lets its notifications through the firewall"`
+	SCPPort int    `json:"scp_port"`
+	// BindPort is where the P-CSCF listens (HTTP/2 without TLS, on its SIP
+	// address) for the PCF's notifications: {notifUri}/terminate and
+	// {notifUri}/notify (TS 29.514 5.5.1).
+	BindPort int `json:"bind_port" doc:"TCP port on the P-CSCF's address for the PCF's notifications (HTTP/2, no TLS)"`
 	// QoSRefAudio and QoSRefVideo are the qosReference sent per media
 	// component. Blank leaves it out, so the PCF maps by media type; a
 	// value must exist in the PCF's qos_profiles or it answers 403.
 	QoSRefAudio string `json:"qos_reference_audio" required:"false"`
 	QoSRefVideo string `json:"qos_reference_video" required:"false"`
+	// RegistrationSession makes the P-CSCF create an application session
+	// for the IMS signalling of each UE that registers (TS 29.514 4.2.6.7
+	// and B.4, B.12): it subscribes to the loss of the signalling path and
+	// access type changes, and the PCF tells it when the PDU session ends.
+	// It carries no media, so the PCF installs no PCC rule and the RAN sees
+	// no PDU session modification (Open5GS 2.8: the ims DNN's default
+	// 5QI 5, ARP 1 already serves signalling). Kept over re-registrations,
+	// deleted at de-registration or when the registration expires. With Rx
+	// on as well, only UEs on NR use it (Rx covers LTE).
+	RegistrationSession bool `json:"registration_session" required:"false" doc:"Create an N5 application session for each registered UE's IMS signalling (no media, no QoS flow change); default on"`
 }
 
 // SMSC is the external SMS centre for SMS over IMS.
@@ -165,7 +181,7 @@ func Defaults() Site {
 		HSS:      HSS{IP: "127.0.1.3", DiameterPort: 3868},
 		Media:    Media{PortMin: 20000, PortMax: 30000, TOS: 184},
 		Rx:       Rx{Enabled: true, Port: 3868},
-		N5:       N5{Enabled: false, SCPPort: 7777, BindPort: 7777},
+		N5:       N5{Enabled: false, SCPPort: 7777, BindPort: 7777, RegistrationSession: true},
 		SMSC:     SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
 		DNS:      DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
 		Database: Database{MaxConnections: DefaultMaxConnections},

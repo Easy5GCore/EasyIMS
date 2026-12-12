@@ -21,9 +21,13 @@ srclist=/etc/apt/sources.list.d/easyims-kamailio-src.sources
 # From upstream/ (IPsec fixes) ...
 VENDORED="ims_ipsec_pcscf ims_usrloc_pcscf ims_registrar_pcscf ims_qos"
 # ... and Ubuntu's sources with patches/ only (no secrets in the log; cdp's
-# peer socket race, fixed upstream after 6.0.5).
-MODS="$VENDORED ims_auth auth cdp"
-BUILD_DEPS=(build-essential pkg-config dpkg-dev bison flex libmnl-dev libxml2-dev libssl-dev)
+# peer socket race and nghttp2's cleartext HTTP/2, fixed upstream after
+# 6.0.5). Ubuntu does not package nghttp2: the P-CSCF's listener for the
+# PCF's N5 notifications.
+MODS="$VENDORED ims_auth auth cdp nghttp2"
+BUILD_DEPS=(build-essential pkg-config dpkg-dev bison flex libmnl-dev libxml2-dev libssl-dev libnghttp2-dev libevent-dev)
+# What nghttp2.so links at run time: installed before the build and kept.
+RUNTIME_DEPS=(libnghttp2-14 libevent-2.1-7t64 libevent-openssl-2.1-7t64)
 REF=/usr/lib/x86_64-linux-gnu/kamailio/modules/tm.so
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 --no-install-recommends)
@@ -40,7 +44,14 @@ inputs=$(cd "$here" && find upstream patches build-pcscf-modules.sh -type f | LC
 install -d -m 0755 "$dst"
 install -m 0755 "$here/pcscf-location-reset" "$dst/pcscf-location-reset"
 
-if [ -f "$dst/BUILD_INFO" ] &&
+runtime_ok() {
+	local p
+	for p in "${RUNTIME_DEPS[@]}"; do
+		dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q '^install ok installed$' || return 1
+	done
+}
+
+if runtime_ok && [ -f "$dst/BUILD_INFO" ] &&
 	grep -qx "kamailio_deb=$kam" "$dst/BUILD_INFO" &&
 	grep -qx "inputs=$inputs" "$dst/BUILD_INFO" &&
 	(cd "$dst" && sed -n 's/^\([0-9a-f]\{64\}  .*\)$/\1/p' BUILD_INFO | sha256sum -c --quiet) 2>/dev/null; then
@@ -49,6 +60,13 @@ if [ -f "$dst/BUILD_INFO" ] &&
 fi
 
 say "building Kamailio master ${pin:0:10} for kamailio $kam"
+# Installed as wanted packages, before the snapshot of what is installed:
+# the clean-up below must not purge them with the build dependencies.
+if ! runtime_ok; then
+	"${APT[@]}" install "${RUNTIME_DEPS[@]}" >/dev/null 2>&1 ||
+		{ "${APT[@]}" update >/dev/null && "${APT[@]}" install "${RUNTIME_DEPS[@]}" >/dev/null; } ||
+		die "installing ${RUNTIME_DEPS[*]} failed"
+fi
 before=$(dpkg-query -W -f='${Package}\n' | LC_ALL=C sort)
 cleanup() {
 	rm -f "$srclist"

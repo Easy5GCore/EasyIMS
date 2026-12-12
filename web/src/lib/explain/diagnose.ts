@@ -109,8 +109,12 @@ export function explainResultNamed(code: number, name: string): Explanation {
   return base.known ? base : exp;
 }
 
+// SIP statuses only: Diameter result codes and N5 HTTP statuses are
+// other numbers.
 const has = (errs: HopLite[], code: number) =>
-  errs.some((h) => h.status === code && h.proto !== "diameter");
+  errs.some(
+    (h) => h.status === code && h.proto !== "diameter" && h.proto !== "n5",
+  );
 
 const rules: Rule[] = [
   {

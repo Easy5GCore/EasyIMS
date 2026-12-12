@@ -29,7 +29,7 @@ const (
 )
 
 // columnOrder is the left-to-right order of the ladder.
-var columnOrder = []string{RoleUE, RolePCSCF, RoleICSCF, RoleSCSCF, RolePSTN, RoleCarrier, RoleTAS, RoleSMSC, RoleHSS, RolePCRF, RoleOCS}
+var columnOrder = []string{RoleUE, RolePCSCF, RoleICSCF, RoleSCSCF, RolePSTN, RoleCarrier, RoleTAS, RoleSMSC, RoleHSS, RolePCRF, RolePCF, RoleOCS}
 
 // roleUnits are the systemd units whose logs explain a role's behaviour.
 var roleUnits = map[string][]string{
@@ -59,6 +59,9 @@ type topology struct {
 	// trunks, to put right what Asterisk's HEP says about its own side.
 	pstnIMS netip.AddrPort
 	trunks  []trunk
+	// pcscf is the P-CSCF's SIP address and n5 the SCP it sends N5 to:
+	// the two ends of the N5 records the P-CSCF reports.
+	pcscf, n5 netip.AddrPort
 }
 
 // trunk is one carrier trunk: the gateway's address for it and the
@@ -86,14 +89,18 @@ func (t *topology) carrierName(a netip.Addr) string {
 // test carrier) is not that function.
 var sipRoles = map[string]bool{RolePCSCF: true, RoleICSCF: true, RoleSCSCF: true, RoleTAS: true, RoleSMSC: true, RolePSTN: true}
 
-// roleProto is role for a message of proto.
+// roleProto is role for a message of proto. N5 has two ends only: the
+// P-CSCF, and the PCF (through the SCP) at the other.
 func (t *topology) roleProto(ap netip.AddrPort, proto string) string {
 	ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
-	if r, ok := t.byAddr[ap]; ok {
-		return r
+	r, ok := t.byAddr[ap]
+	if !ok {
+		r = t.byIP[ap.Addr()]
 	}
-	r := t.byIP[ap.Addr()]
-	if proto == "sip" && !sipRoles[r] {
+	switch {
+	case proto == "n5" && r != RolePCSCF:
+		return RolePCF
+	case !ok && proto == "sip" && !sipRoles[r]:
 		return ""
 	}
 	return r
@@ -171,6 +178,9 @@ func newTopology(site ims.Site) *topology {
 	}
 	add := func(role, ip string, port int, kind string) { addPort(role, ip, port, kind, true) }
 	add(RolePCSCF, site.PCSCF.IP, site.PCSCF.Port, "sip")
+	if a, err := netip.ParseAddr(site.PCSCF.IP); err == nil && site.PCSCF.Port > 0 && site.PCSCF.Port <= 65535 {
+		t.pcscf = netip.AddrPortFrom(a.Unmap(), uint16(site.PCSCF.Port))
+	}
 	if site.PCSCF.IPsec {
 		// Every protected port pair, not just the first: each UE gets its
 		// own (5100+n, 6100+n).
@@ -196,6 +206,14 @@ func newTopology(site ims.Site) *topology {
 	}
 	if site.SMSC.Enabled {
 		add(RoleSMSC, site.SMSC.IP, site.SMSC.Port, "sip")
+	}
+	// The SCP by its address and port only: it is no capture port, and its
+	// host often runs the PCRF too.
+	if a, err := netip.ParseAddr(site.N5.SCPIP); err == nil && site.N5.Enabled && site.N5.SCPPort > 0 && site.N5.SCPPort <= 65535 {
+		t.n5 = netip.AddrPortFrom(a.Unmap(), uint16(site.N5.SCPPort))
+		if _, taken := t.byAddr[t.n5]; !taken {
+			t.byAddr[t.n5] = RolePCF
+		}
 	}
 	t.pstn = site.PSTN.Enabled
 	if site.PSTN.Enabled {

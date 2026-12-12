@@ -15,6 +15,7 @@ type dbFixup func(ctx context.Context, db string) (string, error)
 var dbFixups = map[string]dbFixup{
 	"scscf_subscriber_view": fixScscfSubscriberView,
 	"scscf_acc_extra":       fixScscfAccExtra,
+	"pcscf_n5_reg_table":    fixPcscfN5RegTable,
 }
 
 // fixScscfSubscriberView: ims_usrloc_scscf keeps reginfo subscriptions in
@@ -62,4 +63,16 @@ func fixScscfAccExtra(ctx context.Context, db string) (string, error) {
 		return "", err
 	}
 	return "acc and missed_calls have src_user and dst_user", nil
+}
+
+// fixPcscfN5RegTable creates the table the P-CSCF's n5_reg htable (its N5
+// application sessions of registered UEs) is saved to at shutdown and loaded
+// from at start. It has the htable schema; a table of its own because
+// htable's dbmode=1 empties its table before saving, which would wipe the
+// ue_access entries kept in the shared "htable" table.
+func fixPcscfN5RegTable(ctx context.Context, db string) (string, error) {
+	if _, err := mariadb(ctx, db, "CREATE TABLE IF NOT EXISTS `n5_reg` LIKE `htable`;"); err != nil {
+		return "", err
+	}
+	return "n5_reg exists", nil
 }

@@ -366,7 +366,7 @@ type FlowMessage struct {
 	From      int       `json:"from" doc:"Index in participants"`
 	To        int       `json:"to"`
 	Label     string    `json:"label"`
-	Proto     string    `json:"proto" enum:"sip,diameter"`
+	Proto     string    `json:"proto" enum:"sip,diameter,n5" doc:"n5: a request or answer between the P-CSCF and the PCF (the P-CSCF's through the SCP, the PCF's notifications directly), reported by the P-CSCF"`
 	Method    string    `json:"method"`
 	Status    int       `json:"status"`
 	IsRequest bool      `json:"is_request"`
@@ -411,6 +411,9 @@ func (l *labeller) roleOf(ap netip.AddrPort, proto string) string {
 // the reporting CSCF of a siptrace copy, and Diameter Origin-Host.
 func (l *labeller) learn(msgs []*msgRow) {
 	for _, m := range msgs {
+		if m.Proto == "n5" {
+			continue
+		}
 		if m.Proto == "diameter" {
 			if dm, err := wire.ParseDiameter(m.Payload); err == nil {
 				if r := l.t.hostRoleOf(dm.OriginHost); r != "" && l.t.role(m.Src) == "" {
@@ -498,10 +501,16 @@ func isError(m *msgRow) bool {
 	if m.Proto == "diameter" {
 		return m.Status != 0 && (m.Status < 2000 || m.Status >= 3000)
 	}
+	if m.Proto == "n5" {
+		return n5Error(m)
+	}
 	return m.Status >= 300 && m.Status != 401 && m.Status != 407
 }
 
 func flowLabel(m *msgRow) string {
+	if m.Proto == "n5" {
+		return n5Label(m)
+	}
 	if m.Proto == "diameter" {
 		if m.IsRequest {
 			return m.Method
@@ -600,7 +609,7 @@ type MessageDetail struct {
 	SrcRole   string    `json:"src_role"`
 	DstRole   string    `json:"dst_role"`
 	Summary   string    `json:"summary"`
-	Raw       string    `json:"raw" doc:"SIP text, or the Diameter AVPs as text. Keys and vectors are masked"`
+	Raw       string    `json:"raw" doc:"SIP text, the Diameter AVPs as text, or the N5 request or answer (HTTP/2 shown as text). Keys and vectors are masked"`
 	Fields    []Field   `json:"fields"`
 	AVPs      []AVPRow  `json:"avps"`
 	Masked    bool      `json:"masked" doc:"Some authentication material was hidden"`
@@ -630,6 +639,10 @@ func (s *Service) Message(ctx context.Context, id uint64) (*MessageDetail, error
 		if strings.TrimSpace(v) != "" {
 			md.Fields = append(md.Fields, Field{Name: n, Value: v})
 		}
+	}
+	if m.Proto == "n5" {
+		n5Detail(md, m.Payload)
+		return md, nil
 	}
 	if m.Proto == "sip" {
 		md.Raw = string(m.Payload)
@@ -724,6 +737,8 @@ func (s *Service) Message(ctx context.Context, id uint64) (*MessageDetail, error
 
 // DialogPcap writes a dialog (with related Diameter) as a pcap file built
 // from the stored, masked messages: SIP as UDP (or TCP), Diameter as TCP.
+// N5 records are left out: they are the P-CSCF's account of HTTP/2
+// exchanges, not packets.
 func (s *Service) DialogPcap(ctx context.Context, id uint64, w io.Writer) error {
 	_, msgs, _, err := s.flowData(ctx, id)
 	if err != nil {
@@ -735,7 +750,7 @@ func (s *Service) DialogPcap(ctx context.Context, id uint64, w io.Writer) error 
 	}
 	seq := map[[2]netip.AddrPort]uint32{}
 	for _, m := range msgs {
-		if len(m.Payload) > 65000 || !m.Src.Addr().IsValid() || !m.Dst.Addr().IsValid() || m.Src.Addr().Is4() != m.Dst.Addr().Is4() {
+		if m.Proto == "n5" || len(m.Payload) > 65000 || !m.Src.Addr().IsValid() || !m.Dst.Addr().IsValid() || m.Src.Addr().Is4() != m.Dst.Addr().Is4() {
 			continue
 		}
 		proto := uint8(wire.ProtoUDP)

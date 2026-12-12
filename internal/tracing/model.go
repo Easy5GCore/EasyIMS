@@ -26,13 +26,13 @@ type msgRow struct {
 	TS        time.Time
 	Source    string // siptrace | capture
 	Node      string // reporting CSCF role (siptrace)
-	Proto     string // sip | diameter
+	Proto     string // sip | diameter | n5
 	Transport string
 	Src, Dst  netip.AddrPort
 	CallID    string
 	SessionID string
-	Method    string // SIP method (CSeq method for responses) or Diameter command abbreviation
-	Status    int    // SIP status, Diameter result code
+	Method    string // SIP method (CSeq method for responses), Diameter command abbreviation or N5 operation
+	Status    int    // SIP status, Diameter result code, HTTP status
 	IsRequest bool
 	CSeq      int
 	Summary   string
@@ -257,6 +257,39 @@ func (d *dialogRow) apply(m *msgRow) {
 	}
 	if m.TS.After(d.LastTS) {
 		d.LastTS = m.TS
+	}
+	if m.Proto == "n5" {
+		// N5 belongs to the call or registration of its Call-ID and does not
+		// change its state. A dialog with nothing else is an N5 one until
+		// SIP arrives.
+		if d.Method == "" || d.Method == n5DialogMethod {
+			d.Kind, d.Method = "other", n5DialogMethod
+			if d.From == "" {
+				d.From, d.To = m.from, m.to
+				d.SrcAddr, d.DstAddr = m.Src.String(), m.Dst.String()
+				if !m.IsRequest {
+					d.SrcAddr, d.DstAddr = d.DstAddr, d.SrcAddr
+				}
+			}
+			switch {
+			case m.IsRequest:
+				if d.State == "" {
+					d.State = "trying"
+				}
+			case n5Error(m):
+				d.State, d.FinalStatus, d.FinalReason = "failed", m.Status, clip(m.reason, 255)
+			default:
+				d.State, d.FinalStatus, d.FinalReason = "ok", m.Status, clip(m.reason, 255)
+			}
+			d.Failed = d.State == "failed"
+		}
+		d.addSearch(m)
+		return
+	}
+	if d.Method == n5DialogMethod {
+		// The first SIP message of a dialog that began with N5 records.
+		d.Method, d.Kind, d.From, d.To, d.SrcAddr, d.DstAddr = "", "", "", "", "", ""
+		d.State, d.FinalStatus, d.FinalReason = "", 0, ""
 	}
 	if m.Proto == "diameter" {
 		d.Kind = "diameter"

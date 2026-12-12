@@ -3402,12 +3402,18 @@ export interface components {
             params: number;
         };
         N5: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description TCP port on the P-CSCF's address for the PCF's notifications (HTTP/2, no TLS)
+             */
             bind_port: number;
             enabled: boolean;
+            /** @description The PCF's address, when not the SCP's: publishes pcf.<5GC domain> and lets its notifications through the firewall */
             pcf_ip?: string;
             qos_reference_audio?: string;
             qos_reference_video?: string;
+            /** @description Create an N5 application session for each registered UE's IMS signalling (no media, no QoS flow change); default on */
+            registration_session?: boolean;
             scp_ip: string;
             /** Format: int64 */
             scp_port: number;
@@ -4900,7 +4906,7 @@ export interface components {
             ignored: number;
             /**
              * Format: int64
-             * @description Packets that were not HEP or not SIP
+             * @description Packets that were not HEP, or neither SIP nor an N5 record of the P-CSCF
              */
             invalid: number;
             listening: boolean;
@@ -4969,8 +4975,11 @@ export interface components {
             label: string;
             method: string;
             node: string;
-            /** @enum {string} */
-            proto: "sip" | "diameter";
+            /**
+             * @description n5: a request or answer between the P-CSCF and the PCF (the P-CSCF's through the SCP, the PCF's notifications directly), reported by the P-CSCF
+             * @enum {string}
+             */
+            proto: "sip" | "diameter" | "n5";
             /** @description Diameter related by identity, UE address and time */
             related: boolean;
             source: string;
@@ -5035,7 +5044,7 @@ export interface components {
             masked: boolean;
             node: string;
             proto: string;
-            /** @description SIP text, or the Diameter AVPs as text. Keys and vectors are masked */
+            /** @description SIP text, the Diameter AVPs as text, or the N5 request or answer (HTTP/2 shown as text). Keys and vectors are masked */
             raw: string;
             source: string;
             src: string;

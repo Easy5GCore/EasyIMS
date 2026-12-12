@@ -194,6 +194,20 @@ export function messageLook(m: {
       dashed: true,
     };
   }
+  if (m.proto === "n5") {
+    // The server decides what an N5 failure is (a 404 to a delete is fine).
+    const bad =
+      !m.is_request && (m.error ?? (m.status < 200 || m.status >= 300));
+    return {
+      text: bad ? "text-err" : n5Style.text,
+      bg: bad ? "bg-err-soft" : n5Style.bg,
+      tag: bad ? "N5!" : n5Style.tag,
+      label: bad ? "N5 error" : n5Style.label,
+      weight: m.is_request ? "font-semibold" : "font-normal",
+      severity: bad ? "error" : "info",
+      dashed: true,
+    };
+  }
   if (m.is_request) {
     const f = families[methodFamily(m.method)];
     return {

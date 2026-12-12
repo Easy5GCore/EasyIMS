@@ -977,7 +977,7 @@ function CoreStep({ site, set }: StepProps) {
             </Field>
             <Field
               label="PCF address"
-              hint={`Optional; publishes pcf.${d.fivegc || "…"}`}
+              hint={`Optional; publishes pcf.${d.fivegc || "…"}. Set it when the PCF is not on the SCP's address: its notifications come straight from it`}
             >
               <Input
                 className="mono"
@@ -1019,6 +1019,26 @@ function CoreStep({ site, set }: StepProps) {
                 }
               />
             </Field>
+            <div className="flex items-start gap-3 sm:col-span-3">
+              <Switch
+                checked={site.n5.registration_session ?? true}
+                onCheckedChange={(v) =>
+                  set((s) => void (s.n5.registration_session = v))
+                }
+                label="Signalling session at registration"
+              />
+              <div className="text-[13px]">
+                <div className="font-medium">
+                  Signalling session at registration
+                </div>
+                <p className="text-fg-muted">
+                  Create an N5 application session for each registered 5G
+                  UE&apos;s IMS signalling (no media, no QoS flow change), kept
+                  while it stays registered. The PCF then tells the P-CSCF when
+                  the UE&apos;s PDU session ends.
+                </p>
+              </div>
+            </div>
           </div>
         )}
       </Card>

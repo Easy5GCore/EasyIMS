@@ -1,0 +1,132 @@
+package ims
+
+import (
+	"encoding/json"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestN5RegistrationSessionDefault(t *testing.T) {
+	if !Defaults().N5.RegistrationSession {
+		t.Fatal("the N5 registration session is off by default")
+	}
+	for name, c := range map[string]struct {
+		raw  string
+		want bool
+	}{
+		"saved before the setting": {`{"site":{"n5":{"enabled":true,"scp_ip":"192.0.2.40"}}}`, true},
+		"saved before N5":          {`{"site":{}}`, true},
+		"switched off":             {`{"site":{"n5":{"enabled":true,"registration_session":false}}}`, false},
+		"switched on":              {`{"site":{"n5":{"enabled":true,"registration_session":true}}}`, true},
+	} {
+		var st State
+		if err := json.Unmarshal([]byte(c.raw), &st); err != nil {
+			t.Fatal(err)
+		}
+		backfillSite(&st.Site, []byte(c.raw))
+		if st.Site.N5.RegistrationSession != c.want {
+			t.Errorf("%s: registration session %v, want %v", name, st.Site.N5.RegistrationSession, c.want)
+		}
+	}
+}
+
+// Kamailio creates an empty route for a name that is called but never
+// defined, and kamailio -c does not complain: every route the P-CSCF calls
+// (or an rtimer runs) must be defined.
+func TestPCSCFRoutesDefined(t *testing.T) {
+	s := Defaults()
+	s.PCSCF.IP, s.Rx.PeerIP = "203.0.113.20", "192.0.2.30"
+	s.N5.Enabled, s.N5.SCPIP = true, "192.0.2.40"
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defRe := regexp.MustCompile(`(?m)^\s*route\[(\w+)\]`)
+	callRe := regexp.MustCompile(`\broute\((\w+)\)|route=(\w+)"`)
+	defs, calls := map[string]bool{}, map[string]string{}
+	for _, f := range files {
+		if !strings.Contains(f.Path, "/kamailio_pcscf/") {
+			continue
+		}
+		for _, l := range strings.Split(f.Content, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(l), "#") && !strings.HasPrefix(strings.TrimSpace(l), "#!") {
+				continue // a comment
+			}
+			for _, m := range defRe.FindAllStringSubmatch(l, -1) {
+				defs[m[1]] = true
+			}
+			for _, m := range callRe.FindAllStringSubmatch(l, -1) {
+				calls[m[1]+m[2]] = f.Path
+			}
+		}
+	}
+	for _, want := range []string{"N5_REG_SIGNALLING", "N5_REG_NOTIFY", "N5_REG_NOTIFY_HOSTS", "N5_DELETE", "N5_REAPER",
+		"N5_SBI_HEADERS", "N5_FIND_SESSION", "N5_SESSION_GONE", "N5_END_CALL", "N5_EVENT", "N5_TRACE_REQ", "N5_TRACE_RSP", "N5_TRACE_FROM"} {
+		if _, ok := calls[want]; !ok {
+			t.Errorf("route %s is never called", want)
+		}
+	}
+	for name, path := range calls {
+		if !defs[name] {
+			t.Errorf("%s calls route %s, which is not defined", path, name)
+		}
+	}
+}
+
+// The P-CSCF's n5_reg htable is saved to a table of its own, which the
+// database provisioning creates.
+func TestPCSCFDatabaseHasN5RegTable(t *testing.T) {
+	for _, d := range databases(Defaults()) {
+		if d.req.Database == "pcscf" {
+			if !slices.Contains(d.req.Fixups, "pcscf_n5_reg_table") {
+				t.Errorf("pcscf fixups %v", d.req.Fixups)
+			}
+			return
+		}
+	}
+	t.Fatal("no pcscf database")
+}
+
+// The P-CSCF subscribes to the reg event (TS 24.229 5.2.3), so the S-CSCF's
+// NOTIFYs reach route[NOTIFY] and the network's de-registrations end the
+// UEs' N5 registration sessions.
+func TestPCSCFSubscribesToRegEvent(t *testing.T) {
+	files, err := Render(testSite())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg, main string
+	for _, f := range files {
+		switch f.Path {
+		case "/etc/kamailio_pcscf/pcscf.cfg":
+			cfg = f.Content
+		case "/etc/kamailio_pcscf/kamailio_pcscf.cfg":
+			main = f.Content
+		}
+	}
+	if !regexp.MustCompile(`(?m)^#!define WITH_REGINFO$`).MatchString(cfg) {
+		t.Error("pcscf.cfg does not define WITH_REGINFO")
+	}
+	for _, want := range []string{
+		`modparam("ims_registrar_pcscf", "subscribe_to_reginfo", 1)`,
+		`modparam("ims_registrar_pcscf", "publish_reginfo", 0)`,
+		`modparam("ims_registrar_pcscf", "pcscf_uri", "sip:HOSTNAME")`,
+		`append_hf("Path: <sip:term@HOSTNAME;lr>\r\n");`,
+	} {
+		if !strings.Contains(main, want) && !strings.Contains(cfgRoutes(files), want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+}
+
+func cfgRoutes(files []File) string {
+	var b strings.Builder
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, "/etc/kamailio_pcscf/route/") {
+			b.WriteString(f.Content)
+		}
+	}
+	return b.String()
+}

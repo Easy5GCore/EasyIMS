@@ -1,7 +1,9 @@
 // N5 knowledge base: Npcf_PolicyAuthorization (TS 29.514) as our P-CSCF uses
 // it, through the Open5GS SCP to the Open5GS 2.8 PCF, when N5 is enabled.
-// The P-CSCF only uses N5 as a fallback, for a call whose Rx AAR failed
-// (kamailio_pcscf route/mo.cfg and mt.cfg, WITH_N5).
+// The P-CSCF uses N5 for a call's media when Rx is off or its AAR failed
+// (kamailio_pcscf route/mo.cfg and mt.cfg, WITH_N5), and, with the site's
+// registration session on, for each registered 5G UE's IMS signalling
+// (route/register.cfg, WITH_N5_REG: no media, no new QoS flow).
 //
 // Value conventions for lookups of kind "n5" (all matched case-insensitively):
 // - request line:   "POST /npcf-policyauthorization/v1/app-sessions"
@@ -28,7 +30,7 @@ export const n5Entries: Entry[] = [
     match:
       /^POST (?:https?:\/\/(?<host>[^/\s]+))?\/npcf-policyauthorization\/v1\/app-sessions\/?$/,
     title: "Create an application session (Npcf_PolicyAuthorization_Create)",
-    text: "The P-CSCF, acting as the AF, asks the PCF to authorize the call's media for the UE address in ueIpv4: the PCF finds the UE's IMS PDU session by that address and installs PCC rules so the SMF sets up a 5QI 1 (voice) or 5QI 2 (video) QoS flow. Our script sends it to the SCP, which discovers the PCF; success is 201 with a Location header holding the new application session id.",
+    text: "The P-CSCF, acting as the AF, asks the PCF for an application session for the UE address in ueIpv4; the PCF finds the UE's IMS PDU session by that address. For a call it authorizes the media: the PCF installs PCC rules so the SMF sets up a 5QI 1 (voice) or 5QI 2 (video) QoS flow. At registration (one media component flagged AF_SIGNALLING, no flows) it covers the IMS signalling only: no PCC rule, no QoS flow change. Our script sends it to the SCP, which discovers the PCF; success is 201 with a Location header holding the new application session id.",
     source:
       "TS 29.514 §4.2.2.2, §5.3.2.3.1; EasyIMS kamailio_pcscf/route/mo.cfg, mt.cfg",
   },
@@ -846,15 +848,16 @@ export const n5Entries: Entry[] = [
     kind: "n5",
     match: "key evSubsc",
     title: "evSubsc: event subscription",
-    text: "Events the AF wants the PCF to report to notifUri. Ours asks for QOS_NOTIF (PERIODIC) and ANI_REPORT (ONE_TIME).",
-    source: "TS 29.514 §5.6.2.6; EasyIMS kamailio_pcscf/route/mt.cfg",
+    text: "Events the AF wants the PCF to report, posted to the notifUri followed by /notify. A call's session asks for FAILED_RESOURCES_ALLOCATION (the P-CSCF then ends the call); the registration session also for ACCESS_TYPE_CHANGE. Open5GS's PCF accepts the subscription and sends no events.",
+    source:
+      "TS 29.514 §5.6.2.6, §4.2.5; EasyIMS kamailio_pcscf/route/mo.cfg, mt.cfg, register.cfg",
   },
   {
     id: "n5.key.events",
     kind: "n5",
     match: ["key events", "key event"],
     title: "Subscribed events",
-    text: "AfEvent values, for example QOS_NOTIF (the GBR QoS targets of a flow are no longer, or again, guaranteed) and ANI_REPORT (access network information report).",
+    text: "AfEvent values, for example FAILED_RESOURCES_ALLOCATION (the resources of the media, or of the signalling, could not be set up or were lost), ACCESS_TYPE_CHANGE (the UE moved to another access or RAT), QOS_NOTIF (the GBR QoS targets of a flow are no longer, or again, guaranteed) and ANI_REPORT (access network information report).",
     source: "TS 29.514 §5.6.2.10, §5.6.3.7",
   },
   {
@@ -870,7 +873,7 @@ export const n5Entries: Entry[] = [
     kind: "n5",
     match: "key notifUri",
     title: "notifUri: where the PCF sends notifications",
-    text: "Required on create. Ours points at the P-CSCF's N5 bind address and port, but nothing listens there, so PCF notifications (QoS, access network info, session termination) are lost.",
+    text: "Required on create. Ours points at the P-CSCF's own address and N5 notification port (http://, HTTP/2 without TLS), where its nghttp2 listener takes the PCF's notifications: POST …/terminate when the session ends and POST …/notify for subscribed events. The PCF posts them directly, not through the SCP, so the firewall lets the SCP's and the PCF's addresses in.",
     severity: "warn",
     source:
       "TS 29.514 §5.6.2.3; EasyIMS kamailio_pcscf/route/mt.cfg, kamailio_pcscf.cfg",
@@ -1052,5 +1055,88 @@ export const n5Entries: Entry[] = [
     title: "Content-Type",
     text: "application/json for a create, application/merge-patch+json for a PATCH, application/problem+json for an error body.",
     source: "TS 29.514 §5.2.2.2; RFC 7396; RFC 9457",
+  },
+  {
+    id: "n5.header.easyims-n5",
+    kind: "n5",
+    match: "header x-easyims-n5",
+    title: "x-easyims-n5: what the request was for (EasyIMS trace only)",
+    text: 'Not sent to the PCF: the P-CSCF adds it to the copy it reports to the trace. "call" is a call\'s media session (route/mo.cfg, mt.cfg), "registration" the UE\'s registration session for its IMS signalling (route/register.cfg), "unknown" a notification for a session the P-CSCF does not know. N5 runs over HTTP/2 the P-CSCF does not capture as packets, so the trace shows the script\'s own record of each request and answer.',
+    source:
+      "EasyIMS kamailio_pcscf.cfg route[N5_TRACE_REQ], route[N5_TRACE_RSP]",
+  },
+  {
+    id: "n5.header.easyims-request",
+    kind: "n5",
+    match: "header x-easyims-request",
+    title: "x-easyims-request: the request answered (EasyIMS trace only)",
+    text: "Not from the PCF: the P-CSCF adds the method and URL of the request this answer belongs to. The answer's body is what the PCF (or the SCP) returned, and a status under 100 is curl's error code when no answer came at all.",
+    source: "EasyIMS kamailio_pcscf.cfg route[N5_TRACE_RSP]",
+  },
+  {
+    id: "n5.notify-terminate",
+    kind: "n5",
+    match: /^POST (?:https?:\/\/(?<host>[^/\s]+))?(?:\/[^\s]*)?\/terminate$/,
+    title: "The PCF ends the application session (termination request)",
+    text: "Npcf_PolicyAuthorization_Notify, termination: the PCF tells the P-CSCF that an application session is no longer valid, normally because the UE's PDU session ended (termCause PDU_SESSION_TERMINATION). The PCF posts it straight to the notifUri the P-CSCF gave, not through the SCP. The P-CSCF answers 204, ends the call of a call's session (BYE both ways, or 488 and CANCEL while it is being set up, Reason SIP 503), forgets a registration's session, and sends the Npcf_PolicyAuthorization_Delete the PCF asked for (a 404 then is normal).",
+    source:
+      "TS 29.514 §4.2.5.3, §5.5.1; TS 24.229 §5.2.8.1; EasyIMS kamailio_pcscf.cfg event_route[nghttp2:request]",
+  },
+  {
+    id: "n5.notify-events",
+    kind: "n5",
+    match: /^POST (?:https?:\/\/(?<host>[^/\s]+))?(?:\/[^\s]*)?\/notify$/,
+    title: "The PCF reports events (event notification)",
+    text: "Npcf_PolicyAuthorization_Notify, events: what the session subscribed to in evSubsc, listed in evNotifs. The P-CSCF answers 204 and logs each event; FAILED_RESOURCES_ALLOCATION on a call's session ends the call, ACCESS_TYPE_CHANGE with a ratType updates what the P-CSCF knows of the UE's access (NR or not).",
+    source:
+      "TS 29.514 §4.2.5.2, §5.5.1; EasyIMS kamailio_pcscf.cfg event_route[nghttp2:request]",
+  },
+  {
+    id: "n5.key.resUri",
+    kind: "n5",
+    match: "key resUri",
+    title: "resUri: the session that ends",
+    text: "The URI of the Individual Application Session Context (…/app-sessions/ and its id) the termination is about; the P-CSCF finds its call or registration by that id.",
+    source: "TS 29.514 §5.6.2.5",
+  },
+  {
+    id: "n5.key.termCause",
+    kind: "n5",
+    match: "key termCause",
+    title: "termCause: why the session ends",
+    text: "PDU_SESSION_TERMINATION (the SMF ended the UE's PDU session), ALL_SDF_DEACTIVATION (all its service data flows were removed), or PS_TO_CS_HO (handover to circuit switched).",
+    source: "TS 29.514 §5.6.3.6",
+  },
+  {
+    id: "n5.key.evSubsUri",
+    kind: "n5",
+    match: "key evSubsUri",
+    title: "evSubsUri: the subscription that reports",
+    text: "The URI of the session's events subscription (…/app-sessions/, its id, /events-subscription); the P-CSCF finds its call or registration by that id.",
+    source: "TS 29.514 §5.6.2.10",
+  },
+  {
+    id: "n5.key.evNotifs",
+    kind: "n5",
+    match: "key evNotifs",
+    title: "evNotifs: the events",
+    text: "One entry per event (AfEventNotification), each with its event name.",
+    source: "TS 29.514 §5.6.2.10",
+  },
+  {
+    id: "n5.key.ratType",
+    kind: "n5",
+    match: ["key ratType", "key accessType"],
+    title: "Access and RAT type",
+    text: "With ACCESS_TYPE_CHANGE: the UE's access (3GPP_ACCESS, NON_3GPP_ACCESS) and RAT (NR, EUTRA, WLAN, …). The P-CSCF counts the UE as on NR only for ratType NR.",
+    source: "TS 29.514 §5.6.2.10; TS 29.571 §5.4.3.2",
+  },
+  {
+    id: "n5.header.easyims-from",
+    kind: "n5",
+    match: "header x-easyims-from",
+    title: "x-easyims-from: a notification from the PCF (EasyIMS trace only)",
+    text: "Not from the PCF: the P-CSCF adds the address the notification came from to the copy it reports to the trace, which tells the PCF's requests from its own.",
+    source: "EasyIMS kamailio_pcscf.cfg route[N5_TRACE_FROM]",
   },
 ];

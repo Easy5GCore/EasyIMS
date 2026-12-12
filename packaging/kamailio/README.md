@@ -61,6 +61,26 @@ was connected again. On VM 110 that happened on a few in 1000 CSCF starts,
 towards the HSS and the PCRF. All three CSCFs load this `cdp`: their `mpath`
 lists EasyIMS's directory first.
 
+## Also: nghttp2, for the PCF's N5 notifications
+
+With N5 on, the PCF sends the P-CSCF its notifications for an application
+session: `POST {notifUri}/terminate` when the UE's PDU session ends, and
+`POST {notifUri}/notify` for subscribed events (TS 29.514 5.5.1). The
+P-CSCF answers them with Kamailio's `nghttp2` module, which Ubuntu does not
+package. The same build compiles it from Ubuntu's 6.0.5 source with three
+upstream fixes (master only, in no release Ubuntu ships yet):
+
+| patch | commit | fix |
+|---|---|---|
+| 0006 | bcfe1d1538 | serve cleartext HTTP/2 with prior knowledge (h2c) when no TLS key is set: 6.0.5 only accepted TLS with ALPN, and SBI peers such as the Open5GS PCF use `http://` |
+| 0007 | 2397e1eeb0 | no second (default 204) response after the script replied |
+| 0008 | a081e8795e | `nghttp2_reply()` outside its event route, or twice, returns an error instead of crashing or corrupting the stream |
+
+It links `libnghttp2` and `libevent`/`libevent_openssl`; the build script
+installs those runtime libraries (`libnghttp2-14`, `libevent-2.1-7t64`,
+`libevent-openssl-2.1-7t64`) as wanted packages, so the clean-up of the
+build dependencies keeps them. Only a P-CSCF with N5 on loads the module.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -75,9 +95,10 @@ nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
 3. replaces the four P-CSCF modules' `.c` and `.h` files with the vendored
    upstream ones in `upstream/` and applies `patches/` (master code 6.0.5's
    core does not offer yet: the Min-Requested-Bandwidth AVP codes and
-   `get_body_str()`, copied from upstream; then `ims_auth`, `auth` and `cdp`);
+   `get_body_str()`, copied from upstream; then `ims_auth`, `auth`, `cdp`
+   and `nghttp2`);
 4. configures the tree the way Ubuntu's `debian/rules` does and builds the
-   seven modules, so they get the core's exact version string and compile
+   eight modules, so they get the core's exact version string and compile
    flags, which Kamailio checks at load time; the build stops if either
    differs from the installed core's;
 5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and

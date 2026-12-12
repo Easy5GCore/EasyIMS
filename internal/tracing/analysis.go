@@ -176,6 +176,20 @@ func (s *Service) Analysis(ctx context.Context, id uint64) (*Analysis, error) {
 		if x.m.Proto == "diameter" && x.m.IsRequest && !answered[x.m.SessionID+"|"+strings.TrimSuffix(x.m.Method, "R")] {
 			diaErrs = append(diaErrs, fmt.Sprintf("%s sent %s to %s and got no answer", x.from, x.m.Method, x.to))
 		}
+		// N5 failures: the P-CSCF carries on without them (no QoS flow for
+		// a call, no N5 session for a registration).
+		if x.m.Proto == "n5" && isError(x.m) {
+			var e string
+			if x.m.Status < 100 {
+				e = fmt.Sprintf("The N5 %s from %s to %s got %s", x.m.Method, x.to, x.from, x.m.Summary)
+			} else {
+				e = fmt.Sprintf("%s answered the N5 %s from %s with %s", x.from, x.m.Method, x.to, x.m.Summary)
+			}
+			if p := n5Problem(x.m.Payload); p != "" {
+				e += " (" + p + ")"
+			}
+			diaErrs = append(diaErrs, e+"; "+x.to+" went on without it.")
+		}
 	}
 
 	if d.Kind == "diameter" {
@@ -206,7 +220,7 @@ func (s *Service) Analysis(ctx context.Context, id uint64) (*Analysis, error) {
 		var provisional []lab
 		for _, x := range all {
 			if x.m.Proto != "sip" || x.m.Method != method || x.m.CSeq != last {
-				if x.m.Proto == "diameter" {
+				if x.m.Proto == "diameter" || x.m.Proto == "n5" {
 					a.Path = append(a.Path, hop(x))
 				}
 				continue

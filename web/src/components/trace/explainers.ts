@@ -17,6 +17,7 @@ const roleText: Record<string, string> = {
     "Serving-CSCF: registrar and session controller. It authenticates the UE (AKA, MAR), registers it with the HSS (SAR), applies the service profile's iFCs and routes calls.",
   HSS: "Home Subscriber Server (pyHSS): subscriber identities, authentication vectors and service profiles, reached over Diameter Cx and Sh.",
   PCRF: "Policy and Charging Rules Function: authorises QoS for the IMS sessions over Rx.",
+  PCF: "Policy Control Function of the 5G core, reached over N5 (HTTP/2) through the SCP shown here. The P-CSCF asks it for the call's media QoS and, while a 5G UE is registered, keeps an application session for its IMS signalling. The arrows are the P-CSCF's own account of each request and answer, not captured packets.",
   "AS/TAS":
     "Application server (telephony AS): services triggered by the iFCs, e.g. supplementary services.",
   SMSC: "SMS centre for SMS over IP.",
@@ -105,7 +106,8 @@ export function messageEx(
           source: [base.source, res.source].filter(Boolean).join("; "),
         };
     }
-  } else if (m.is_request) base = explain("sip-method", m.method);
+  } else if (m.proto === "n5") base = n5Ex(m.is_request, m.label, m.status);
+  else if (m.is_request) base = explain("sip-method", m.method);
   else base = explainStatus(m.status, reason || m.label.replace(/^\d+\s*/, ""));
   const a = r.who(m.src);
   const b = r.who(m.dst);
@@ -151,6 +153,17 @@ export function messageEx(
   };
 }
 
+/** An N5 request ("POST app-sessions/3/delete", as the ladder labels it)
+ *  or answer, from the N5 KB. */
+function n5Ex(request: boolean, label: string, status: number): Explanation {
+  if (!request) return explain("n5", `status ${status}`);
+  const [verb, rest = ""] = label.split(" ");
+  // The PCF's notifications go to the P-CSCF's notifUri, not the API root.
+  if (rest === "terminate" || rest === "notify")
+    return explain("n5", `${verb} /${rest}`);
+  return explain("n5", `${verb} /npcf-policyauthorization/v1/${rest}`);
+}
+
 /** A hop of the analysis path ("UE 10.62.0.244 → P-CSCF: 401 …"). */
 export function hopEx(h: {
   from: string;
@@ -163,7 +176,8 @@ export function hopEx(h: {
   if (h.proto === "diameter") {
     const [cmd] = h.label.split(" ");
     e = explain("diameter-command", cmd);
-  } else if (h.status)
+  } else if (h.proto === "n5") e = n5Ex(!h.status, h.label, h.status);
+  else if (h.status)
     e = explainStatus(h.status, h.label.replace(/^\d+\s*/, ""));
   else e = explain("sip-method", h.label.split(" ")[0]);
   return {

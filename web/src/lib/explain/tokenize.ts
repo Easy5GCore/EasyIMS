@@ -676,6 +676,73 @@ export function tokenizeSip(raw: string, ctx: ExplainContext): TLine[] {
   return out;
 }
 
+/**
+ * An N5 record as the P-CSCF reported it: "POST <url> HTTP/2" or
+ * "HTTP/2 <status>", headers, then the JSON body. The request line,
+ * status, headers and JSON keys explain themselves from the N5 KB.
+ */
+export function tokenizeN5(raw: string, ctx: ExplainContext): TLine[] {
+  const lines = maskSecrets(raw).replace(/\r/g, "").split("\n");
+  let body = false;
+  return lines.map((line, i): TLine => {
+    if (i === 0) {
+      const ans = /^(HTTP\/2)(\s+)(\d+)$/.exec(line);
+      if (ans) {
+        const ex = () => explain("n5", `status ${ans[3]}`, ctx);
+        const cls = statusCls(Number(ans[3]));
+        return {
+          tokens: [tok(ans[1], tc.punct), tok(ans[2]), tok(ans[3], cls, ex)],
+          ex,
+        };
+      }
+      const req = /^([A-Z]+)(\s+)(\S+)(\s+)(HTTP\/2)$/.exec(line);
+      if (req) {
+        const ex = () => explain("n5", `${req[1]} ${req[3]}`, ctx);
+        return {
+          tokens: [
+            tok(req[1], "text-info font-semibold", ex),
+            tok(req[2]),
+            tok(req[3], tc.uri, ex),
+            tok(req[4]),
+            tok(req[5], tc.punct),
+          ],
+          ex,
+        };
+      }
+      return { tokens: [tok(line)] };
+    }
+    if (!body) {
+      if (line === "") {
+        body = true;
+        return { tokens: [] };
+      }
+      const h = headerRe.exec(line);
+      if (!h) return { tokens: [tok(line)] };
+      const ex = () => explain("n5", `header ${h[1].toLowerCase()}`, ctx);
+      return {
+        tokens: [
+          tok(h[1], tc.header, ex),
+          tok(h[2], tc.punct),
+          tok(h[3], tc.value),
+        ],
+        ex,
+      };
+    }
+    const k = /^(\s*)"([^"]+)"(\s*:\s*)(.*)$/.exec(line);
+    if (!k) return { tokens: [tok(line, tc.value)] };
+    const ex = () => explain("n5", `key ${k[2]}`, ctx);
+    return {
+      tokens: [
+        tok(k[1]),
+        tok(`"${k[2]}"`, tc.header, ex),
+        tok(k[3], tc.punct),
+        tok(k[4], /^"/.test(k[4]) ? tc.quoted : tc.value),
+      ],
+      ex,
+    };
+  });
+}
+
 export function startLine(line: string, ctx: ExplainContext): TLine {
   const res = /^(SIP\/2\.0)(\s+)(\d{3})(\s*)(.*)$/.exec(line);
   if (res) {
