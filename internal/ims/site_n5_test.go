@@ -176,3 +176,29 @@ func TestN5EndCallComputesDialogEntry(t *testing.T) {
 		t.Errorf("N5_END_CALL must hash the Call-ID over DLG_HASH_SIZE")
 	}
 }
+
+// ims_registrar_scscf answers a reg SUBSCRIBE with the IMPU as Contact; the
+// P-CSCF's own subscription gets the S-CSCF as route set so its in-dialog
+// SUBSCRIBEs do not go through the I-CSCF (which loops on them once the
+// IMPU is de-registered).
+func TestSCSCFRouteSetForRegSubscription(t *testing.T) {
+	b, err := templates.ReadFile("templates/kamailio_scscf/kamailio_scscf.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	i := strings.Index(s, "route[SUBSCRIBE]\n{")
+	if i < 0 {
+		t.Fatal("no route SUBSCRIBE")
+	}
+	r := s[i:]
+	r = r[:strings.Index(r, "\n}\n")]
+	j := strings.Index(r, `if (!is_present_hf("Record-Route")) {`)
+	k := strings.Index(r, `append_to_reply("$var(sub_rr)");`)
+	if j < 0 || k < j || !strings.Contains(r, `$var(sub_rr) = "Record-Route: <" + URI + ";lr>\r\n";`) {
+		t.Errorf("route SUBSCRIBE must add this S-CSCF's Record-Route to the 200 when the request has none")
+	}
+	if strings.Index(r, "can_subscribe_to_reg") > j {
+		t.Errorf("the Record-Route must only be added after can_subscribe_to_reg")
+	}
+}
