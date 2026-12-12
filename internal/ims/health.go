@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
 	"github.com/paulmataruso/easyims/internal/sms"
 )
 
@@ -114,6 +115,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.SMSC.Builtin() {
 		units = append(units, SMSCUnit)
 	}
+	if s.MMTel.Enabled {
+		units = append(units, MMTelUnits...)
+	}
 	us, err := ag.Units(ctx, units)
 	if err != nil {
 		return nil, err
@@ -144,7 +148,13 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		smscFn = &NFHealth{Key: "smsc", Name: "SMSC (VectorCore SMSC)", Component: smscComponent, FQDN: "smsc." + s.Domain}
 		fns = append(fns, smscFn)
 	}
+	var mmtelFn *NFHealth
+	if s.MMTel.Enabled {
+		mmtelFn = &NFHealth{Key: "mmtel", Name: "MMTel services (TAS, Ut)", Component: TASComponent, FQDN: "tas." + s.Domain}
+		fns = append(fns, mmtelFn)
+	}
 	unitsOf := map[string][]string{
+		"mmtel": MMTelUnits,
 		"pcscf": {"kamailio-pcscf.service"}, "icscf": {"kamailio-icscf.service"}, "scscf": {"kamailio-scscf.service"},
 		"hss":   {"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"},
 		"media": {"rtpengine-daemon.service"}, "dns": {"named.service"},
@@ -200,6 +210,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	}
 	if pstnFn != nil && running(pstnFn) {
 		run(func() { pstnHealth(cctx, ag, s.PSTN, pstnFn) })
+	}
+	if mmtelFn != nil && running(mmtelFn) {
+		run(func() { mmtelHealth(cctx, s.MMTel, mmtelFn) })
 	}
 	wg.Wait()
 
@@ -627,5 +640,45 @@ func pstnHealth(ctx context.Context, ag HealthAgent, p PSTN, f *NFHealth) {
 		Metric{Label: "Calls", Value: strconv.Itoa(st.Calls)},
 		Metric{Label: "Channels", Value: strconv.Itoa(st.Channels)},
 		Metric{Label: "Carriers up", Value: fmt.Sprintf("%d of %d", up, total), Tone: tone},
+	)
+}
+
+// MMTelStatus asks easyims-mmtel for its summary (loopback control API).
+func MMTelStatus(ctx context.Context, m MMTel) (daemon.MMTelStatus, error) {
+	var st daemon.MMTelStatus
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/v1/status", m.ControlPort), nil)
+	if err != nil {
+		return st, err
+	}
+	resp, err := (&http.Client{Timeout: 4 * time.Second}).Do(req)
+	if err != nil {
+		return st, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return st, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&st)
+	return st, err
+}
+
+func mmtelHealth(ctx context.Context, m MMTel, f *NFHealth) {
+	st, err := MMTelStatus(ctx, m)
+	if err != nil {
+		f.Problems = append(f.Problems, "easyims-mmtel is not answering: "+err.Error())
+		return
+	}
+	if st.Database != "ok" {
+		f.Problems = append(f.Problems, "easyims-mmtel database: "+st.Database)
+	}
+	tone := ""
+	if st.Errors > 0 {
+		tone = "warn"
+	}
+	f.Metrics = append(f.Metrics,
+		Metric{Label: "Subscribers with services", Value: strconv.Itoa(st.Documents)},
+		Metric{Label: "Phones registered for Ut", Value: strconv.Itoa(st.Bindings)},
+		Metric{Label: "Call decisions", Value: strconv.FormatFloat(st.Decisions, 'f', 0, 64)},
+		Metric{Label: "Decision errors", Value: strconv.FormatFloat(st.Errors, 'f', 0, 64), Tone: tone},
 	)
 }

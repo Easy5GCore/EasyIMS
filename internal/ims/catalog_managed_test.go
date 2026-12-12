@@ -26,7 +26,7 @@ func TestManagedKeysMatchTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	projected := map[string]map[string]bool{}
-	for _, m := range layout() {
+	for _, m := range append(layout(), tasLayout()...) {
 		if !strings.HasSuffix(m.src, ".tmpl") {
 			continue
 		}

@@ -54,6 +54,8 @@ var unitNames = map[string]string{
 	"kamailio-pcscf.service":             "P-CSCF",
 	AsteriskUnit:                         "PSTN gateway (Asterisk)",
 	SMSCUnit:                             "SMSC (VectorCore SMSC)",
+	TASUnit:                              "TAS (MMTel)",
+	MMTelUnit:                            "MMTel services (easyims-mmtel)",
 	"pyhss-metric.service":               "HSS metrics (pyHSS)",
 	"prometheus-node-exporter.service":   "Node exporter",
 	"prometheus-mysqld-exporter.service": "MariaDB exporter",
@@ -199,6 +201,12 @@ func planServices(in planInput) []ServiceAction {
 			// The SMSC reads its configuration at start; its queue is on
 			// disk, so a restart loses no message.
 			need(SMSCUnit).add(true, "its configuration changed", path)
+		case TASComponent:
+			// The TAS and easyims-mmtel restart alone: registrations and
+			// calls keep running (without supplementary services meanwhile).
+			need(TASUnit).add(true, "its configuration changed", path)
+		case MMTelComponent:
+			need(MMTelUnit).add(true, "its configuration changed", path)
 		default:
 			// Not a file this planner knows: restart the IMS services.
 			for _, u := range StartOrder {
@@ -217,6 +225,11 @@ func planServices(in planInput) []ServiceAction {
 		if s.PSTN.Enabled {
 			for _, p := range namesChanged {
 				need(AsteriskUnit).add(false, "host names changed", p)
+			}
+		}
+		if s.MMTel.Enabled {
+			for _, p := range namesChanged {
+				need(TASUnit).add(true, "host names changed", p)
 			}
 		}
 	}
@@ -262,6 +275,9 @@ func planServices(in planInput) []ServiceAction {
 	if !s.SMSC.Builtin() {
 		off = append(off, SMSCUnit)
 	}
+	if !s.MMTel.Enabled {
+		off = append(off, MMTelUnits...)
+	}
 	for _, u := range off {
 		known, active := running(u)
 		if known && !active {
@@ -275,6 +291,8 @@ func planServices(in planInput) []ServiceAction {
 			reason = "SMS goes to an external SMSC"
 		case u == SMSCUnit:
 			reason = "SMS over IMS is off"
+		case slices.Contains(MMTelUnits, u):
+			reason = "MMTel is off"
 		}
 		add(u, actStop, reason, nil)
 	}
@@ -445,6 +463,9 @@ func planUnits(s Site) []string {
 	}
 	if !s.SMSC.Builtin() {
 		us = append(us, SMSCUnit)
+	}
+	if !s.MMTel.Enabled {
+		us = append(us, MMTelUnits...)
 	}
 	return us
 }

@@ -13,15 +13,13 @@ import (
 )
 
 func TestCatalog(t *testing.T) {
-	comps := append(configengine.DefaultComponents(), configengine.Component{
-		Name: "tas", Title: "TAS", Group: "ims", Units: []string{"kamailio-tas.service"},
-	})
-	c := NewCatalog(comps)
+	// The MMTel components (tas, mmtel) appear under their own names.
+	c := NewCatalog(configengine.DefaultComponents())
 	var ids []string
 	for _, f := range c.Functions {
 		ids = append(ids, f.ID)
 	}
-	want := []string{"pcscf", "icscf", "scscf", "hss", "media", "database", "cache", "dns", "time", "monitoring", "pstn", "smsc", "grafana", "tas", "network", "firewall", "easyims"}
+	want := []string{"pcscf", "icscf", "scscf", "hss", "media", "database", "cache", "dns", "time", "monitoring", "pstn", "smsc", "tas", "mmtel", "grafana", "network", "firewall", "easyims"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("functions %v, want %v", ids, want)
 	}
@@ -32,7 +30,7 @@ func TestCatalog(t *testing.T) {
 	for unit, fn := range map[string]string{
 		"kamailio-pcscf.service": "pcscf", "rtpengine-daemon.service": "media", "named.service": "dns",
 		"chrony.service": "time", "systemd-resolved.service": "network", "easyims-net-guard.service": "easyims",
-		"kamailio-tas.service": "tas", "sshd.service": "",
+		"kamailio-tas.service": "tas", "easyims-mmtel.service": "mmtel", "sshd.service": "",
 	} {
 		if got := c.FunctionOf(agentapi.LogEntry{Unit: unit}); got != fn {
 			t.Errorf("FunctionOf(%s) = %q, want %q", unit, got, fn)

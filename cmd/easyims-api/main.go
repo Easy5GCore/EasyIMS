@@ -32,6 +32,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/logs"
+	mmtel "github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secrets"
@@ -116,6 +117,15 @@ func run(cfgPath string) error {
 	engine := configengine.New(database, traced, store, runner, auditLog, hub, log, configengine.DefaultComponents())
 	provisioner := ims.NewProvisioner(database, traced, store, runner, auditLog, engine, log)
 	subs := subscribers.New(store, log)
+	// MMTel services: the GUI reads and writes the documents easyims-mmtel
+	// serves to phones, in the mmtel database the IMS deployment creates.
+	mmtelSvc := mmtel.New("127.0.0.1:3306", func(ctx context.Context) (string, error) {
+		pw, err := store.Get(ctx, ims.MMTelDBSecret())
+		if errors.Is(err, secretstore.ErrNotFound) {
+			return "", mmtel.ErrNotDeployed
+		}
+		return pw, err
+	})
 	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
 		out := network.Services{}
 		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
@@ -215,7 +225,7 @@ func run(cfgPath string) error {
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
-		Logs: logSvc, Trace: traceSvc,
+		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc,
 	})
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})

@@ -23,7 +23,7 @@ import (
 // Read-only status queries to the IMS daemons. Only the methods listed here
 // can be called: nothing that changes state goes through this path.
 
-var kamRoles = map[string]bool{"pcscf": true, "icscf": true, "scscf": true}
+var kamRoles = map[string]bool{"pcscf": true, "icscf": true, "scscf": true, "tas": true}
 
 var kamMethods = map[string]bool{
 	"core.uptime": true, "core.version": true, "core.info": true, "core.shmmem": true,

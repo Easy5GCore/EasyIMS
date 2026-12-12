@@ -80,6 +80,17 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		p.Group = agentapi.PrereqSMSC
 		items = append(items, p)
 	}
+	// The MMTel application server (kamailio-tas and easyims-mmtel); needed
+	// only while it is on.
+	for _, p := range []agentapi.Prerequisite{
+		file("easyims-mmtel", "/usr/bin/easyims-mmtel", "reinstall EasyIMS (install.sh installs easyims-mmtel)"),
+		file("kamailio http_client", "/usr/lib/x86_64-linux-gnu/kamailio/modules/http_client.so", "install kamailio-utils-modules"),
+		file("kamailio jansson", "/usr/lib/x86_64-linux-gnu/kamailio/modules/jansson.so", "install kamailio-extra-modules"),
+		file("kamailio uac", "/usr/lib/x86_64-linux-gnu/kamailio/modules/uac.so", "install the kamailio package"),
+	} {
+		p.Group = agentapi.PrereqMMTel
+		items = append(items, p)
+	}
 	writeJSON(w, map[string]any{"items": items})
 }
 

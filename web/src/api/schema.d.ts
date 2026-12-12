@@ -1227,6 +1227,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mmtel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** MMTel settings: the TAS, the services it offers, subscribers' defaults and Ut */
+        get: operations["getMMTel"];
+        /** Save the MMTel settings without deploying */
+        put: operations["saveMMTel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mmtel/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy the saved settings. A change to MMTel alone restarts only the TAS and easyims-mmtel; turning it on or off also changes the HSS's iFCs and DNS */
+        post: operations["deployMMTel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mmtel/provision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give every HSS subscriber without supplementary services the default ones (phones may then change them over Ut) */
+        post: operations["provisionMMTel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mmtel/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live state of easyims-mmtel: documents, phones registered for Ut, decisions and errors */
+        get: operations["getMMTelStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network": {
         parameters: {
             query?: never;
@@ -1958,6 +2027,109 @@ export interface paths {
         get?: never;
         /** Replace K/OPc (SIM swap); the values are written to the HSS only */
         put: operations["setSubscriberKeys"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A subscriber's supplementary services (forwarding, barring, caller ID) as phones see them over Ut */
+        get: operations["getSubscriberServices"];
+        /** Save a subscriber's supplementary services from the form; services may be added or removed (phones cannot) */
+        put: operations["setSubscriberServices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/services/dnd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch Do Not Disturb: calls to the subscriber are refused with the configured response */
+        put: operations["setSubscriberDND"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/services/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 50 changes to a subscriber's services, from phones (Ut) and from EasyIMS */
+        get: operations["getSubscriberServicesHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/services/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore an earlier version of a subscriber's services (as a new version) */
+        post: operations["rollbackSubscriberServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/services/ut-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or remove the subscriber's Ut password (HTTP Digest, for phones that use Ut from an address they did not register from); only a hash is stored */
+        put: operations["setSubscriberUtPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/services/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a subscriber's simservs document (checked against the same rules as Ut) */
+        put: operations["setSubscriberServicesXML"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2996,7 +3168,34 @@ export interface components {
             job_status?: string;
             reason: string;
             /** @enum {string} */
-            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
+            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
+        };
+        Conference: {
+            /**
+             * Format: int64
+             * @description Conference focus ARI port (loopback)
+             */
+            ari_port: number;
+            /** @description Three-way calling and conferences through the conference focus */
+            enabled: boolean;
+            /** @description Extra conference factory URIs; sip:mmtel@conf-factory.<domain> always works */
+            factory_uris: string[];
+            /** @description Conference focus SIP address (loopback) */
+            ip: string;
+            /**
+             * Format: int64
+             * @description Most participants in one conference
+             */
+            max_participants: number;
+            /** Format: int64 */
+            port: number;
+            /** Format: int64 */
+            rtp_port_max: number;
+            /**
+             * Format: int64
+             * @description Conference RTP ports; must not overlap other media ports
+             */
+            rtp_port_min: number;
         };
         CoreAck: {
             at: string;
@@ -3426,6 +3625,62 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        Form: {
+            /** @description Anonymous call rejection */
+            acr: boolean;
+            /** @description Bar all incoming calls */
+            baic: boolean;
+            /** @description Bar all outgoing calls */
+            baoc: boolean;
+            /** @description Bar outgoing international calls */
+            boic: boolean;
+            /** @description Bar outgoing international calls except to the home country */
+            boic_exhc: boolean;
+            /** @description Communication diversion service active */
+            cdiv_active: boolean;
+            /** @description Call forwarding on busy */
+            cfb: components["schemas"]["Forward"];
+            /** @description Call forwarding on not logged in (not registered) */
+            cfnl: components["schemas"]["Forward"];
+            /** @description Call forwarding on no reply */
+            cfnr: components["schemas"]["Forward"];
+            /** @description Call forwarding on not reachable */
+            cfnrc: components["schemas"]["Forward"];
+            /** @description Call forwarding unconditional */
+            cfu: components["schemas"]["Forward"];
+            /** @description Call waiting (terminal-based: the phone keeps it in step over Ut) */
+            cw: boolean;
+            /** @description Incoming barring service active */
+            icb_active: boolean;
+            /**
+             * Format: int64
+             * @description Seconds of ringing before call forwarding on no reply (5–180)
+             */
+            no_reply_timer: number;
+            /** @description Outgoing barring service active */
+            ocb_active: boolean;
+            /** @description Show callers' numbers (originating identity presentation) */
+            oip: boolean;
+            /**
+             * @description Caller ID restriction (CLIR): off, hide by default, or show by default with per-call hiding
+             * @enum {string}
+             */
+            oir: "off" | "restricted" | "not-restricted";
+            /** @description Rules that are not standard ones, described in words */
+            other: string[];
+            /** @description Services present in the document (simservs element names) */
+            provisioned: string[];
+            /** @description Show the answering party's number (terminating identity presentation) */
+            tip: boolean;
+            /** @description Hide this subscriber's number from callers when answering (terminating identity restriction) */
+            tir: boolean;
+        };
+        Forward: {
+            /** @description The rule is on (no rule-deactivated condition) */
+            active: boolean;
+            /** @description Forward-to number or SIP/tel URI; blank when none is registered */
+            target: string;
+        };
         GrafanaStatus: {
             database?: string;
             error?: string;
@@ -3570,7 +3825,7 @@ export interface components {
             id: number;
             /** Format: int64 */
             job_id?: number;
-            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
+            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
             source: string;
             summary: string;
         };
@@ -4047,6 +4302,130 @@ export interface components {
             /** @description Redeem with a passkey or a one-time code */
             ticket: string;
         };
+        MMTel: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTel.json
+             */
+            readonly $schema?: string;
+            conference: components["schemas"]["Conference"];
+            /**
+             * Format: int64
+             * @description easyims-mmtel's loopback HTTP port (TAS decisions, metrics)
+             */
+            control_port: number;
+            defaults: components["schemas"]["MMTelDefaults"];
+            /** @description Run the MMTel application server: call forwarding, barring, caller ID and the other supplementary services */
+            enabled: boolean;
+            /** @description TAS SIP address (loopback, beside the CSCFs) */
+            ip: string;
+            /** Format: int64 */
+            port: number;
+            services: components["schemas"]["MMTelServices"];
+            ut: components["schemas"]["Ut"];
+        };
+        MMTelDefaults: {
+            /** @description Call waiting on (the phone enforces it) */
+            cw: boolean;
+            /**
+             * Format: int64
+             * @description Seconds of ringing before forwarding on no reply (5–180)
+             */
+            no_reply_timer: number;
+            /** @description Callers' numbers shown */
+            oip: boolean;
+            /**
+             * @description Caller ID shown or hidden by default
+             * @enum {string}
+             */
+            oir: "restricted" | "not-restricted";
+            /** @description The answering party's number shown */
+            tip: boolean;
+        };
+        MMTelServices: {
+            /** @description Call forwarding: unconditional, busy, no reply, not reachable, not logged in */
+            cdiv: boolean;
+            /**
+             * Format: int64
+             * @description Milliseconds the TAS waits for a decision before letting the call continue untouched
+             */
+            decision_timeout_ms: number;
+            /** @description Add a Diversion header (RFC 5806) besides History-Info, for PSTN carriers and voicemail systems that need it */
+            diversion_header: boolean;
+            /**
+             * Format: int64
+             * @description SIP response to callers of a subscriber in Do Not Disturb
+             * @enum {integer}
+             */
+            dnd_code: 480 | 486 | 603;
+            /** @description Numbers calls may never be forwarded to, besides the emergency numbers */
+            forbidden_targets: string[];
+            /** @description Incoming call barring, including anonymous call rejection */
+            icb: boolean;
+            /**
+             * Format: int64
+             * @description Most times one call may be forwarded
+             */
+            max_diversions: number;
+            /** @description Tell the caller the call is being forwarded (181) when the rule asks for it */
+            notify_181: boolean;
+            /** @description Forwarding targets must be telephone numbers (no SIP URIs) */
+            numbers_only: boolean;
+            /** @description Outgoing call barring: all, international, international except home country */
+            ocb: boolean;
+            /** @description Caller ID presentation can be switched off per subscriber (OIP) */
+            oip: boolean;
+            /** @description Caller ID restriction (OIR/CLIR) */
+            oir: boolean;
+            /** @description Connected-number restriction (TIR) and presentation (TIP) */
+            tir: boolean;
+            /** @description Forward calls to an unregistered phone with its not-reachable rule when it has no not-logged-in rule */
+            unregistered_is_unreachable: boolean;
+        };
+        MMTelState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelState.json
+             */
+            readonly $schema?: string;
+            addresses: components["schemas"]["AddressOption"][];
+            conference_available: boolean;
+            deployed: boolean;
+            domain: string;
+            emergency_numbers: string[];
+            external_as: string;
+            factory_uris: string[];
+            mmtel: components["schemas"]["MMTel"];
+            pcscf_ip: string;
+            problems: string[];
+            xcap_names: string[];
+        };
+        MMTelStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelStatus.json
+             */
+            readonly $schema?: string;
+            active: {
+                [key: string]: number;
+            };
+            database: string;
+            /** Format: double */
+            decide_errors: number;
+            /** Format: double */
+            decisions: number;
+            /** Format: int64 */
+            documents: number;
+            /** Format: int64 */
+            ut_bindings: number;
+            /** Format: double */
+            ut_denied: number;
+            /** Format: double */
+            ut_requests: number;
+        };
         ManagedFile: {
             drift: boolean;
             exists: boolean;
@@ -4165,6 +4544,11 @@ export interface components {
              * @description S-CSCF statistics (Kamailio xhttp_prom)
              */
             scscf: number;
+            /**
+             * Format: int64
+             * @description TAS statistics (Kamailio xhttp_prom)
+             */
+            tas?: number;
         };
         ModuleState: {
             condition?: string[];
@@ -4854,6 +5238,24 @@ export interface components {
             up: boolean;
             version?: string;
         };
+        ProvisionOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ProvisionOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Subscribers that got the default services
+             */
+            created: number;
+            /**
+             * Format: int64
+             * @description Subscribers in the HSS
+             */
+            total: number;
+        };
         PstnDeployOutputBody: {
             /**
              * Format: uri
@@ -5519,6 +5921,76 @@ export interface components {
             title: string;
             unit_file_state: string;
         };
+        ServicesDNDInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ServicesDNDInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            expect: number;
+            on: boolean;
+        };
+        ServicesFormInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ServicesFormInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The version the change is based on (0 when the services did not exist yet)
+             */
+            expect: number;
+            form: components["schemas"]["Form"];
+        };
+        ServicesHistory: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ServicesHistory.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["ServicesVersion"][];
+        };
+        ServicesRollbackInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ServicesRollbackInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            expect: number;
+            /** Format: int64 */
+            version: number;
+        };
+        ServicesVersion: {
+            actor: string;
+            /** Format: date-time */
+            created_at: string;
+            dnd: boolean;
+            /** @enum {string} */
+            source: "ut" | "gui" | "provision" | "rollback";
+            summary: string;
+            /** Format: int64 */
+            version: number;
+            xml: string;
+        };
+        ServicesXMLInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ServicesXMLInputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            expect: number;
+            /** @description A whole simservs document */
+            xml: string;
+        };
         ServingAPN: {
             apn: string | null;
             /** Format: int64 */
@@ -5644,6 +6116,7 @@ export interface components {
             mcc: string;
             media: components["schemas"]["Media"];
             metrics?: components["schemas"]["Metrics"];
+            mmtel?: components["schemas"]["MMTel"];
             /** @description Mobile network code (2 or 3 digits) */
             mnc: string;
             n5: components["schemas"]["N5"];
@@ -5665,7 +6138,7 @@ export interface components {
             /** Format: int64 */
             job_id?: number;
             /** @enum {string} */
-            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
+            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
             summary: string;
         };
         StaticIP: {
@@ -5827,6 +6300,38 @@ export interface components {
             ue_ambr_dl: number | null;
             /** Format: int64 */
             ue_ambr_ul: number | null;
+        };
+        SubscriberServices: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberServices.json
+             */
+            readonly $schema?: string;
+            bindings: components["schemas"]["UtBinding"][];
+            /** @description Do Not Disturb (network-side, not part of the document) */
+            dnd: boolean;
+            etag: string;
+            exists: boolean;
+            form: components["schemas"]["Form"];
+            has_ut_password: boolean;
+            imsi: string;
+            last_ut_agent: string;
+            /** Format: date-time */
+            last_ut_at?: string;
+            last_ut_ip: string;
+            msisdn: string;
+            /** Format: date-time */
+            updated_at?: string;
+            /** @description source:actor of the last change (ut, gui, provision, rollback) */
+            updated_by: string;
+            /**
+             * Format: int64
+             * @description Pass back as expect when saving
+             */
+            version: number;
+            /** @description The simservs document (TS 24.623) as phones read it over Ut */
+            xml: string;
         };
         SystemInfo: {
             /**
@@ -6278,7 +6783,7 @@ export interface components {
             duration_min: number;
             /** @description Interfaces to capture on */
             interfaces?: string[];
-            /** @description Nodes to trace: pcscf, icscf, scscf, and pstn (the PSTN gateway, when it is on). Default: all */
+            /** @description Nodes to trace: pcscf, icscf, scscf, pstn (the PSTN gateway) and tas (the MMTel TAS), the last two when they are on. Default: all */
             roles?: string[];
             /** @enum {string} */
             scope?: "all" | "user" | "callid" | "ip";
@@ -6489,6 +6994,50 @@ export interface components {
             roles: string[];
             totp_enabled: boolean;
             username: string;
+        };
+        Ut: {
+            /** @description How a phone proves who it is: ims (it registered from the same address), digest (a Ut password per subscriber), subnet (any address in the trusted pools; labs only) */
+            auth: ("ims" | "digest" | "subnet")[];
+            /** @description Create the default service settings on a phone's first Ut request */
+            auto_create: boolean;
+            /** @description Let phones read and change their supplementary services over Ut (XCAP) */
+            enabled: boolean;
+            /** @description Address phones reach Ut on; blank uses the P-CSCF address */
+            ip?: string;
+            /** @description Accept the non-standard request forms some phones send */
+            lenient: boolean;
+            /**
+             * Format: int64
+             * @description HTTP port (phones default to 80)
+             */
+            port: number;
+            /**
+             * Format: int64
+             * @description Requests per minute per phone address
+             */
+            rate_limit: number;
+            /** @description Also serve HTTPS (self-signed certificate; phones rarely check it) */
+            tls: boolean;
+            /** Format: int64 */
+            tls_port: number;
+            /** @description UE address pools trusted without proof (subnet authentication) */
+            trusted_subnets: string[];
+        };
+        UtBinding: {
+            address: string;
+            /** Format: date-time */
+            expires: string;
+            impu: string;
+        };
+        UtPasswordInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UtPasswordInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description New Ut password (8–128 characters); empty removes it */
+            password: string;
         };
         ValidateResponse: {
             command: string;
@@ -9066,6 +9615,158 @@ export interface operations {
             };
         };
     };
+    getMMTel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveMMTel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMTel"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deployMMTel: {
+        parameters: {
+            query?: {
+                /** @description Files where the new configuration replaces your conflicting edits */
+                overwrite?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PstnDeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    provisionMMTel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisionOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMMTelStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getNetwork: {
         parameters: {
             query?: never;
@@ -10615,6 +11316,241 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSubscriberServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberServices"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setSubscriberServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServicesFormInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberServices"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setSubscriberDND: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServicesDNDInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberServices"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSubscriberServicesHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesHistory"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rollbackSubscriberServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServicesRollbackInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberServices"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setSubscriberUtPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UtPasswordInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setSubscriberServicesXML: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServicesXMLInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberServices"];
+                };
             };
             /** @description Error */
             default: {

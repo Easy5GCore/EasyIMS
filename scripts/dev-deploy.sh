@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 make go smsc >/dev/null
 stage=$(mktemp -d); out=$(mktemp -d)
 trap 'rm -rf "$stage" "$out"' EXIT
-cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc packaging/vectorcore-smsc/install-smsc.sh "$stage/"
+cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/easyims-mmtel packaging/vectorcore-smsc/install-smsc.sh "$stage/"
 cp packaging/systemd/*.service packaging/etc/easyims.yaml packaging/sql/bootstrap.sql "$stage/"
 mkdir -p "$stage/kamailio"
 cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/scscf-profile-reset packaging/kamailio/upstream packaging/kamailio/patches "$stage/kamailio/"
@@ -20,7 +20,7 @@ scp "${ssh_opts[@]}" -q "$out/bundle.tgz" "$target:/tmp/easyims-bundle.tgz"
 ssh "${ssh_opts[@]}" "$target" 'bash -s' <<'REMOTE'
 set -euo pipefail
 d=$(mktemp -d); tar -C "$d" -xzf /tmp/easyims-bundle.tgz; rm -f /tmp/easyims-bundle.tgz
-sudo install -m 0755 "$d"/easyims-api "$d"/easyims-agent "$d"/easyimsctl /usr/bin/
+sudo install -m 0755 "$d"/easyims-api "$d"/easyims-agent "$d"/easyimsctl "$d"/easyims-mmtel /usr/bin/
 sudo install -m 0644 "$d"/easyims-api.service "$d"/easyims-agent.service "$d"/easyims-net-guard.service "$d"/easyims-firewall.service /etc/systemd/system/
 getent group easyims >/dev/null || sudo groupadd --system easyims
 getent passwd easyims >/dev/null || sudo useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims

@@ -562,7 +562,44 @@ func (s *Server) Control() http.Handler {
 		}
 		_, _ = io.WriteString(w, "ok\n")
 	})
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(s.Status(r.Context()))
+	})
 	return mux
+}
+
+// MMTelStatus is the daemon's summary for EasyIMS's health page.
+type MMTelStatus struct {
+	Database  string         `json:"database"` // "ok" or the error
+	Documents int            `json:"documents"`
+	Bindings  int            `json:"ut_bindings"`
+	Active    map[string]int `json:"active"`
+	Decisions float64        `json:"decisions"`
+	UtReqs    float64        `json:"ut_requests"`
+	UtDenied  float64        `json:"ut_denied"`
+	Errors    float64        `json:"decide_errors"`
+}
+
+// Status reports the counters EasyIMS shows next to the units.
+func (s *Server) Status(ctx context.Context) MMTelStatus {
+	st := MMTelStatus{Database: "ok", Active: map[string]int{}}
+	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := s.be.Ping(cctx); err != nil {
+		st.Database = err.Error()
+	}
+	if p := s.stats.Load(); p != nil {
+		st.Documents, st.Bindings = p.documents, p.bindings
+		for k, v := range p.active {
+			st.Active[k] = v
+		}
+	}
+	st.Decisions = s.m.total("easyims_mmtel_decisions_total", "")
+	st.UtReqs = s.m.total("easyims_mmtel_ut_requests_total", "")
+	st.UtDenied = s.m.total("easyims_mmtel_ut_auth_total", `result="denied"`)
+	st.Errors = s.m.total("easyims_mmtel_decide_errors_total", "")
+	return st
 }
 
 func (s *Server) subscriberLookup(ctx context.Context) engine.Lookup {

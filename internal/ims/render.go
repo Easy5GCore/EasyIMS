@@ -98,6 +98,11 @@ func Render(s Site) ([]File, error) {
 	out = append(out, dnsFiles(s)...)
 	out = append(out, asteriskFiles(s)...)
 	out = append(out, smscFiles(s)...)
+	mm, err := mmtelFiles(s)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, mm...)
 	return out, nil
 }
 

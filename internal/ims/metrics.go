@@ -49,6 +49,7 @@ type MetricsPorts struct {
 	MariaDB    int `json:"mariadb" doc:"MariaDB exporter"`
 	Redis      int `json:"redis" doc:"Redis exporter"`
 	Asterisk   int `json:"asterisk" required:"false" doc:"PSTN gateway (Asterisk) metrics"`
+	TAS        int `json:"tas" required:"false" doc:"TAS statistics (Kamailio xhttp_prom)"`
 }
 
 // metricsAddr is where every metrics endpoint listens.
@@ -59,7 +60,7 @@ const metricsAddr = "127.0.0.1"
 func DefaultMetrics() Metrics {
 	return Metrics{
 		Enabled: true, RetentionDays: 15, RetentionSizeGB: 0, ScrapeInterval: 15,
-		Ports: MetricsPorts{Prometheus: 9090, Node: 9100, PCSCF: 9161, ICSCF: 9162, SCSCF: 9163, Media: 9164, HSS: 9191, MariaDB: 9104, Redis: 9121, Asterisk: 9188},
+		Ports: MetricsPorts{Prometheus: 9090, Node: 9100, PCSCF: 9161, ICSCF: 9162, SCSCF: 9163, Media: 9164, HSS: 9191, MariaDB: 9104, Redis: 9121, Asterisk: 9188, TAS: 9165},
 	}
 }
 
@@ -92,6 +93,7 @@ func (m *Metrics) normalize() {
 	fill(&m.Ports.MariaDB, d.Ports.MariaDB)
 	fill(&m.Ports.Redis, d.Ports.Redis)
 	fill(&m.Ports.Asterisk, d.Ports.Asterisk)
+	fill(&m.Ports.TAS, d.Ports.TAS)
 }
 
 type metricsEndpoint struct {
@@ -107,6 +109,7 @@ func (m Metrics) endpoints() []metricsEndpoint {
 		{"rtpengine metrics", p.Media}, {"HSS metrics", p.HSS},
 		{"MariaDB exporter", p.MariaDB}, {"Redis exporter", p.Redis},
 		{"PSTN gateway metrics", p.Asterisk},
+		{"TAS metrics", p.TAS},
 	}
 }
 

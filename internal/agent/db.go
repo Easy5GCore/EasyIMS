@@ -19,7 +19,7 @@ import (
 var (
 	dbIdentRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	// Databases the agent may create, and the schemas it may load.
-	allowedDatabases = []string{"pcscf", "icscf", "scscf", "ims_hss_db", "easyims"}
+	allowedDatabases = []string{"pcscf", "icscf", "scscf", "ims_hss_db", "easyims", "mmtel"}
 	allowedSchemas   = []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_usrloc_scscf", "ims_dialog",
 		"ims_charging", "ims_icscf", "acc", "auth_db", "dialog", "dispatcher", "htable", "siptrace", "permissions", "sca"}
 	// Tables seed rows may go into.

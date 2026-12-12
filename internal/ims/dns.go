@@ -35,12 +35,13 @@ func hostNames(s Site) []hostName {
 		{"icscf." + d, s.ICSCF.IP},
 		{"scscf." + d, s.SCSCF.IP},
 		{"hss." + d, s.HSS.IP},
-		{"tas." + d, s.SCSCF.ASIP},
+		{"tas." + d, tasIP(s)},
 		{"ims-agw." + d, "127.0.0.1"}, // rtpengine control (media is on the P-CSCF address)
 	}
 	if s.SMSC.Enabled {
 		n = append(n, hostName{"smsc." + d, s.SMSC.IP})
 	}
+	n = append(n, mmtelHostNames(s)...)
 	if s.PSTN.Enabled {
 		// The PSTN gateway: a SIP trunk is IBCF + TrGW (the BGCF is inside
 		// the S-CSCF), so there are no bgcf. or mgcf. names.
@@ -79,7 +80,13 @@ func inZone(fqdn, zone string) (string, bool) {
 }
 
 // zones are the zones BIND serves: the IMS domain, the EPC realm and the 5GC domain.
-func zones(s Site) []string { return []string{s.Domain, s.EPCRealm, s.Domain5GC} }
+func zones(s Site) []string {
+	z := []string{s.Domain, s.EPCRealm, s.Domain5GC}
+	if p := utPubZone(s); p != "" {
+		z = append(z, p)
+	}
+	return z
+}
 
 // outOfZone are names no managed zone covers; they go to /etc/hosts.
 func outOfZone(s Site) []hostName {
@@ -140,8 +147,8 @@ func renderZone(s Site, zone string) string {
 		for _, r := range []struct {
 			name string
 			port int
-		}{{"pcscf", s.PCSCF.Port}, {"icscf", s.ICSCF.Port}, {"scscf", s.SCSCF.Port}, {"tas", s.SCSCF.ASPort}, {"smsc", s.SMSC.Port}, {"ibcf", s.PSTN.Port}} {
-			if (r.name == "smsc" && !s.SMSC.Enabled) || (r.name == "tas" && s.SCSCF.ASIP == "") || (r.name == "ibcf" && !s.PSTN.Enabled) {
+		}{{"pcscf", s.PCSCF.Port}, {"icscf", s.ICSCF.Port}, {"scscf", s.SCSCF.Port}, {"tas", tasPort(s)}, {"smsc", s.SMSC.Port}, {"ibcf", s.PSTN.Port}} {
+			if (r.name == "smsc" && !s.SMSC.Enabled) || (r.name == "tas" && tasIP(s) == "") || (r.name == "ibcf" && !s.PSTN.Enabled) {
 				continue
 			}
 			rr("_sip._udp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))

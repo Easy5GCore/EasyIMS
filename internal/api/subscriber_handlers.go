@@ -9,6 +9,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	mmadmin "github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 )
 
@@ -84,7 +85,8 @@ func (s *Server) registerSubscribers() {
 	huma.Register(s.api, huma.Operation{OperationID: "createSubscriber", Method: http.MethodPost, Path: "/subscribers",
 		Summary: "Add a subscriber to the HSS (keys are written to the HSS only)", Tags: tags, DefaultStatus: http.StatusCreated},
 		func(ctx context.Context, in *createInput) (*struct{ Body subscribers.Subscriber }, error) {
-			if _, err := require(ctx, auth.PermSubscribersWrite); err != nil {
+			p, err := require(ctx, auth.PermSubscribersWrite)
+			if err != nil {
 				return nil, err
 			}
 			x, err := svc.Create(ctx, in.Body)
@@ -94,6 +96,10 @@ func (s *Server) registerSubscribers() {
 				return nil, subErr(err)
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "subscriber.create", TargetType: "subscriber", TargetID: x.IMSI, Details: details})
+			s.mmtelHook(ctx, "create", x.IMSI, func(set mmadmin.Settings) error {
+				_, err := s.d.MMTel.Provision(ctx, map[string]string{x.IMSI: x.MSISDN}, p.Username, set)
+				return err
+			})
 			return &struct{ Body subscribers.Subscriber }{Body: *x}, nil
 		})
 
@@ -116,6 +122,7 @@ func (s *Server) registerSubscribers() {
 			}
 			if len(fields) > 0 {
 				s.auditWrite(ctx, audit.Entry{Action: "subscriber.update", TargetType: "subscriber", TargetID: in.IMSI, Details: map[string]any{"fields": fields}})
+				s.mmtelHook(ctx, "update", in.IMSI, func(mmadmin.Settings) error { return s.d.MMTel.SyncMSISDN(ctx, in.IMSI, x.MSISDN) })
 			}
 			return &struct{ Body subscribers.SubscriberDetail }{Body: *x}, nil
 		})
@@ -169,6 +176,7 @@ func (s *Server) registerSubscribers() {
 				return nil, subErr(err)
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "subscriber.delete", TargetType: "subscriber", TargetID: in.IMSI})
+			s.mmtelHook(ctx, "delete", in.IMSI, func(mmadmin.Settings) error { return s.d.MMTel.Delete(ctx, in.IMSI) })
 			return nil, nil
 		})
 }

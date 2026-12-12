@@ -13,6 +13,7 @@ const versionSources: Record<string, SourceInfo> = {
   ims_deploy: { label: 'IMS deploy', tone: 'info' },
   pstn_deploy: { label: 'PSTN deploy', tone: 'info' },
   sms_deploy: { label: 'SMS deploy', tone: 'info' },
+  mmtel_deploy: { label: 'MMTel deploy', tone: 'info' },
   addresses: { label: 'Service addresses', tone: 'info' },
   rollback: { label: 'Rollback', tone: 'neutral' },
   external: { label: 'Changed outside EasyIMS', tone: 'warn' },
@@ -32,7 +33,7 @@ export function revisionSource(source: string, component: string, restorable: bo
       return { label: 'EasyIMS', tone: 'accent' }
     case 'base':
       return restorable
-        ? { label: component === 'asterisk' ? 'PSTN deploy' : 'IMS deploy', tone: 'info' }
+        ? { label: component === 'asterisk' ? 'PSTN deploy' : component === 'tas' || component === 'mmtel' ? 'MMTel deploy' : 'IMS deploy', tone: 'info' }
         : { label: 'IMS rendering', tone: 'neutral' }
     case 'restore':
       return { label: 'Rollback', tone: 'neutral' }
@@ -110,6 +111,7 @@ const settingsSources: Record<string, SourceInfo> = {
   ims_deploy: { label: 'IMS deploy', tone: 'info' },
   pstn_deploy: { label: 'PSTN deploy', tone: 'info' },
   sms_deploy: { label: 'SMS deploy', tone: 'info' },
+  mmtel_deploy: { label: 'MMTel deploy', tone: 'info' },
   addresses_apply: { label: 'Service addresses', tone: 'info' },
   live_snapshot: { label: 'In force before a change', tone: 'neutral' },
   auto_rollback: { label: 'Automatic rollback', tone: 'warn' },

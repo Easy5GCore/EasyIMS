@@ -148,6 +148,7 @@ func Bindings(s Site) []BindingSlot {
 			Address: p.IP, Port: p.Port, Ports: strconv.Itoa(p.Port), Proto: "udp+tcp", Active: true})
 	}
 	out = append(out, smscSlots(s)...)
+	out = append(out, mmtelSlots(s)...)
 	out = append(out,
 		BindingSlot{ID: "icscf", Component: "I-CSCF", Purpose: "SIP between the CSCFs", Face: FaceInternal,
 			Address: s.ICSCF.IP, Port: s.ICSCF.Port, Ports: strconv.Itoa(s.ICSCF.Port), Proto: "udp+tcp", Active: true},
@@ -240,6 +241,10 @@ func ApplyBindings(s Site, changes []BindingChange) (Site, error) {
 					}
 				}
 				s.DNS.ServeIPs = list
+			}
+		case ch.ID == "ut":
+			if err := applyMMTelBinding(&s, ch); err != nil {
+				return s, err
 			}
 		case ch.ID == "pstn.media":
 			if ch.Port != nil || ch.Public != nil {
@@ -615,6 +620,9 @@ func FirewallBindings(site Site) []network.Binding {
 		add(network.Binding{Address: c.IP, UsedBy: "The SMSC (Diameter, no peers)", Proto: "tcp", Ports: fmt.Sprint(c.DiameterPort), From: network.FromLocal})
 		add(network.Binding{Address: SMSCAPIAddr, UsedBy: "The SMSC (API and metrics)", Proto: "tcp", Ports: fmt.Sprint(c.APIPort), From: network.FromLocal})
 		add(network.Binding{Address: SMSCAPIAddr, UsedBy: "The SMSC (SMPP)", Proto: "tcp", Ports: fmt.Sprint(c.SMPPPort), From: network.FromLocal})
+	}
+	for _, b := range mmtelFirewall(site) {
+		add(b)
 	}
 	return out
 }

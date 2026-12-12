@@ -54,6 +54,9 @@ var validators = map[string]validator{
 	"promtool": func(entry string, _ []string) ([]string, error) {
 		return []string{"promtool", "check", "config", entry}, nil
 	},
+	"easyims-mmtel": func(entry string, _ []string) ([]string, error) {
+		return []string{"/usr/bin/easyims-mmtel", "-check", "-config", entry}, nil
+	},
 	"systemd-analyze": func(entry string, _ []string) ([]string, error) {
 		return []string{"systemd-analyze", "verify", entry}, nil
 	},

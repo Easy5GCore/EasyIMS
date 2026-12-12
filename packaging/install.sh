@@ -76,7 +76,7 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyims-api bin/easyims-agent bin/easyimsctl packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
 
@@ -219,7 +219,7 @@ step "Installing EasyIMS $(cat "$HERE/VERSION" 2>/dev/null || true)"
 getent group easyims >/dev/null || run groupadd --system easyims
 getent passwd easyims >/dev/null ||
 	run useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims
-run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl /usr/bin/
+run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl "$HERE"/bin/easyims-mmtel /usr/bin/
 run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
 run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials

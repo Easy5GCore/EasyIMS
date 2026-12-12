@@ -20,6 +20,7 @@ var allowedPathPrefixes = []string{
 	"/etc/kamailio_icscf/",
 	"/etc/kamailio_scscf/",
 	"/etc/kamailio_tas/",
+	"/etc/easyims-mmtel/",
 	"/etc/kamailio_sbc/",
 	"/etc/pyhss/",
 	"/opt/pyhss/config.yaml",

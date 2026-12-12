@@ -1825,6 +1825,7 @@
               "ims_deploy",
               "pstn_deploy",
               "sms_deploy",
+              "mmtel_deploy",
               "addresses",
               "rollback",
               "external",
@@ -1842,6 +1843,60 @@
           "created_at",
           "files",
           "current"
+        ],
+        "type": "object"
+      },
+      "Conference": {
+        "additionalProperties": false,
+        "properties": {
+          "ari_port": {
+            "description": "Conference focus ARI port (loopback)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Three-way calling and conferences through the conference focus",
+            "type": "boolean"
+          },
+          "factory_uris": {
+            "description": "Extra conference factory URIs; sip:mmtel@conf-factory.\u003cdomain\u003e always works",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "description": "Conference focus SIP address (loopback)",
+            "type": "string"
+          },
+          "max_participants": {
+            "description": "Most participants in one conference",
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rtp_port_max": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rtp_port_min": {
+            "description": "Conference RTP ports; must not overlap other media ports",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "ip",
+          "port",
+          "ari_port",
+          "rtp_port_min",
+          "rtp_port_max",
+          "factory_uris",
+          "max_participants"
         ],
         "type": "object"
       },
@@ -3156,6 +3211,149 @@
         ],
         "type": "object"
       },
+      "Form": {
+        "additionalProperties": false,
+        "properties": {
+          "acr": {
+            "description": "Anonymous call rejection",
+            "type": "boolean"
+          },
+          "baic": {
+            "description": "Bar all incoming calls",
+            "type": "boolean"
+          },
+          "baoc": {
+            "description": "Bar all outgoing calls",
+            "type": "boolean"
+          },
+          "boic": {
+            "description": "Bar outgoing international calls",
+            "type": "boolean"
+          },
+          "boic_exhc": {
+            "description": "Bar outgoing international calls except to the home country",
+            "type": "boolean"
+          },
+          "cdiv_active": {
+            "description": "Communication diversion service active",
+            "type": "boolean"
+          },
+          "cfb": {
+            "$ref": "#/components/schemas/Forward",
+            "description": "Call forwarding on busy"
+          },
+          "cfnl": {
+            "$ref": "#/components/schemas/Forward",
+            "description": "Call forwarding on not logged in (not registered)"
+          },
+          "cfnr": {
+            "$ref": "#/components/schemas/Forward",
+            "description": "Call forwarding on no reply"
+          },
+          "cfnrc": {
+            "$ref": "#/components/schemas/Forward",
+            "description": "Call forwarding on not reachable"
+          },
+          "cfu": {
+            "$ref": "#/components/schemas/Forward",
+            "description": "Call forwarding unconditional"
+          },
+          "cw": {
+            "description": "Call waiting (terminal-based: the phone keeps it in step over Ut)",
+            "type": "boolean"
+          },
+          "icb_active": {
+            "description": "Incoming barring service active",
+            "type": "boolean"
+          },
+          "no_reply_timer": {
+            "description": "Seconds of ringing before call forwarding on no reply (5–180)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ocb_active": {
+            "description": "Outgoing barring service active",
+            "type": "boolean"
+          },
+          "oip": {
+            "description": "Show callers' numbers (originating identity presentation)",
+            "type": "boolean"
+          },
+          "oir": {
+            "description": "Caller ID restriction (CLIR): off, hide by default, or show by default with per-call hiding",
+            "enum": [
+              "off",
+              "restricted",
+              "not-restricted"
+            ],
+            "type": "string"
+          },
+          "other": {
+            "description": "Rules that are not standard ones, described in words",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "provisioned": {
+            "description": "Services present in the document (simservs element names)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tip": {
+            "description": "Show the answering party's number (terminating identity presentation)",
+            "type": "boolean"
+          },
+          "tir": {
+            "description": "Hide this subscriber's number from callers when answering (terminating identity restriction)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provisioned",
+          "cdiv_active",
+          "no_reply_timer",
+          "cfu",
+          "cfb",
+          "cfnr",
+          "cfnrc",
+          "cfnl",
+          "icb_active",
+          "baic",
+          "acr",
+          "ocb_active",
+          "baoc",
+          "boic",
+          "boic_exhc",
+          "oip",
+          "oir",
+          "tip",
+          "tir",
+          "cw",
+          "other"
+        ],
+        "type": "object"
+      },
+      "Forward": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The rule is on (no rule-deactivated condition)",
+            "type": "boolean"
+          },
+          "target": {
+            "description": "Forward-to number or SIP/tel URI; blank when none is registered",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "target"
+        ],
+        "type": "object"
+      },
       "GrafanaStatus": {
         "additionalProperties": false,
         "properties": {
@@ -3612,7 +3810,7 @@
             "type": "integer"
           },
           "source": {
-            "description": "How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, addresses_apply, live_snapshot, rollback, auto_rollback",
+            "description": "How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, addresses_apply, live_snapshot, rollback, auto_rollback",
             "type": "string"
           },
           "summary": {
@@ -4987,6 +5185,322 @@
         ],
         "type": "object"
       },
+      "MMTel": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTel.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "conference": {
+            "$ref": "#/components/schemas/Conference"
+          },
+          "control_port": {
+            "description": "easyims-mmtel's loopback HTTP port (TAS decisions, metrics)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/MMTelDefaults"
+          },
+          "enabled": {
+            "description": "Run the MMTel application server: call forwarding, barring, caller ID and the other supplementary services",
+            "type": "boolean"
+          },
+          "ip": {
+            "description": "TAS SIP address (loopback, beside the CSCFs)",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "services": {
+            "$ref": "#/components/schemas/MMTelServices"
+          },
+          "ut": {
+            "$ref": "#/components/schemas/Ut"
+          }
+        },
+        "required": [
+          "enabled",
+          "ip",
+          "port",
+          "control_port",
+          "services",
+          "defaults",
+          "ut",
+          "conference"
+        ],
+        "type": "object"
+      },
+      "MMTelDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "cw": {
+            "description": "Call waiting on (the phone enforces it)",
+            "type": "boolean"
+          },
+          "no_reply_timer": {
+            "description": "Seconds of ringing before forwarding on no reply (5–180)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "oip": {
+            "description": "Callers' numbers shown",
+            "type": "boolean"
+          },
+          "oir": {
+            "description": "Caller ID shown or hidden by default",
+            "enum": [
+              "restricted",
+              "not-restricted"
+            ],
+            "type": "string"
+          },
+          "tip": {
+            "description": "The answering party's number shown",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "no_reply_timer",
+          "oir",
+          "oip",
+          "tip",
+          "cw"
+        ],
+        "type": "object"
+      },
+      "MMTelServices": {
+        "additionalProperties": false,
+        "properties": {
+          "cdiv": {
+            "description": "Call forwarding: unconditional, busy, no reply, not reachable, not logged in",
+            "type": "boolean"
+          },
+          "decision_timeout_ms": {
+            "description": "Milliseconds the TAS waits for a decision before letting the call continue untouched",
+            "format": "int64",
+            "type": "integer"
+          },
+          "diversion_header": {
+            "description": "Add a Diversion header (RFC 5806) besides History-Info, for PSTN carriers and voicemail systems that need it",
+            "type": "boolean"
+          },
+          "dnd_code": {
+            "description": "SIP response to callers of a subscriber in Do Not Disturb",
+            "enum": [
+              480,
+              486,
+              603
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "forbidden_targets": {
+            "description": "Numbers calls may never be forwarded to, besides the emergency numbers",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "icb": {
+            "description": "Incoming call barring, including anonymous call rejection",
+            "type": "boolean"
+          },
+          "max_diversions": {
+            "description": "Most times one call may be forwarded",
+            "format": "int64",
+            "type": "integer"
+          },
+          "notify_181": {
+            "description": "Tell the caller the call is being forwarded (181) when the rule asks for it",
+            "type": "boolean"
+          },
+          "numbers_only": {
+            "description": "Forwarding targets must be telephone numbers (no SIP URIs)",
+            "type": "boolean"
+          },
+          "ocb": {
+            "description": "Outgoing call barring: all, international, international except home country",
+            "type": "boolean"
+          },
+          "oip": {
+            "description": "Caller ID presentation can be switched off per subscriber (OIP)",
+            "type": "boolean"
+          },
+          "oir": {
+            "description": "Caller ID restriction (OIR/CLIR)",
+            "type": "boolean"
+          },
+          "tir": {
+            "description": "Connected-number restriction (TIR) and presentation (TIP)",
+            "type": "boolean"
+          },
+          "unregistered_is_unreachable": {
+            "description": "Forward calls to an unregistered phone with its not-reachable rule when it has no not-logged-in rule",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cdiv",
+          "icb",
+          "ocb",
+          "oir",
+          "oip",
+          "tir",
+          "max_diversions",
+          "unregistered_is_unreachable",
+          "notify_181",
+          "diversion_header",
+          "dnd_code",
+          "numbers_only",
+          "forbidden_targets",
+          "decision_timeout_ms"
+        ],
+        "type": "object"
+      },
+      "MMTelState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/AddressOption"
+            },
+            "type": "array"
+          },
+          "conference_available": {
+            "type": "boolean"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "emergency_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "external_as": {
+            "type": "string"
+          },
+          "factory_uris": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mmtel": {
+            "$ref": "#/components/schemas/MMTel"
+          },
+          "pcscf_ip": {
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "xcap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mmtel",
+          "deployed",
+          "problems",
+          "addresses",
+          "domain",
+          "pcscf_ip",
+          "xcap_names",
+          "factory_uris",
+          "conference_available",
+          "emergency_numbers",
+          "external_as"
+        ],
+        "type": "object"
+      },
+      "MMTelStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "active": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "database": {
+            "type": "string"
+          },
+          "decide_errors": {
+            "format": "double",
+            "type": "number"
+          },
+          "decisions": {
+            "format": "double",
+            "type": "number"
+          },
+          "documents": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ut_bindings": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ut_denied": {
+            "format": "double",
+            "type": "number"
+          },
+          "ut_requests": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "database",
+          "documents",
+          "ut_bindings",
+          "active",
+          "decisions",
+          "ut_requests",
+          "ut_denied",
+          "decide_errors"
+        ],
+        "type": "object"
+      },
       "ManagedFile": {
         "additionalProperties": false,
         "properties": {
@@ -5224,6 +5738,11 @@
           },
           "scscf": {
             "description": "S-CSCF statistics (Kamailio xhttp_prom)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tas": {
+            "description": "TAS statistics (Kamailio xhttp_prom)",
             "format": "int64",
             "type": "integer"
           }
@@ -7375,6 +7894,35 @@
         ],
         "type": "object"
       },
+      "ProvisionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ProvisionOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created": {
+            "description": "Subscribers that got the default services",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Subscribers in the HSS",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "total"
+        ],
+        "type": "object"
+      },
       "PstnDeployOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9210,6 +9758,187 @@
         ],
         "type": "object"
       },
+      "ServicesDNDInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServicesDNDInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expect": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "expect"
+        ],
+        "type": "object"
+      },
+      "ServicesFormInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServicesFormInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expect": {
+            "description": "The version the change is based on (0 when the services did not exist yet)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "form": {
+            "$ref": "#/components/schemas/Form"
+          }
+        },
+        "required": [
+          "form",
+          "expect"
+        ],
+        "type": "object"
+      },
+      "ServicesHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServicesHistory.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ServicesVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ServicesRollbackInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServicesRollbackInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expect": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "expect"
+        ],
+        "type": "object"
+      },
+      "ServicesVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dnd": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "ut",
+              "gui",
+              "provision",
+              "rollback"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "xml": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "source",
+          "actor",
+          "summary",
+          "dnd",
+          "xml",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ServicesXMLInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServicesXMLInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expect": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "xml": {
+            "description": "A whole simservs document",
+            "maxLength": 65536,
+            "type": "string"
+          }
+        },
+        "required": [
+          "xml",
+          "expect"
+        ],
+        "type": "object"
+      },
       "ServingAPN": {
         "additionalProperties": false,
         "properties": {
@@ -9607,6 +10336,9 @@
           "metrics": {
             "$ref": "#/components/schemas/Metrics"
           },
+          "mmtel": {
+            "$ref": "#/components/schemas/MMTel"
+          },
           "mnc": {
             "description": "Mobile network code (2 or 3 digits)",
             "type": "string"
@@ -9677,6 +10409,7 @@
               "ims_deploy",
               "pstn_deploy",
               "sms_deploy",
+              "mmtel_deploy",
               "addresses_apply",
               "live_snapshot",
               "rollback",
@@ -10269,6 +11002,91 @@
           "last_seen_mnc",
           "last_location_update_timestamp",
           "last_modified"
+        ],
+        "type": "object"
+      },
+      "SubscriberServices": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberServices.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/UtBinding"
+            },
+            "type": "array"
+          },
+          "dnd": {
+            "description": "Do Not Disturb (network-side, not part of the document)",
+            "type": "boolean"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "form": {
+            "$ref": "#/components/schemas/Form"
+          },
+          "has_ut_password": {
+            "type": "boolean"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "last_ut_agent": {
+            "type": "string"
+          },
+          "last_ut_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_ut_ip": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_by": {
+            "description": "source:actor of the last change (ut, gui, provision, rollback)",
+            "type": "string"
+          },
+          "version": {
+            "description": "Pass back as expect when saving",
+            "format": "int64",
+            "type": "integer"
+          },
+          "xml": {
+            "description": "The simservs document (TS 24.623) as phones read it over Ut",
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "exists",
+          "form",
+          "xml",
+          "etag",
+          "version",
+          "dnd",
+          "updated_by",
+          "has_ut_password",
+          "last_ut_ip",
+          "last_ut_agent",
+          "bindings"
         ],
         "type": "object"
       },
@@ -11545,7 +12363,7 @@
             "type": "array"
           },
           "roles": {
-            "description": "Nodes to trace: pcscf, icscf, scscf, and pstn (the PSTN gateway, when it is on). Default: all",
+            "description": "Nodes to trace: pcscf, icscf, scscf, pstn (the PSTN gateway) and tas (the MMTel TAS), the last two when they are on. Default: all",
             "items": {
               "type": "string"
             },
@@ -12087,6 +12905,120 @@
           "passkeys",
           "disabled",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "Ut": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "description": "How a phone proves who it is: ims (it registered from the same address), digest (a Ut password per subscriber), subnet (any address in the trusted pools; labs only)",
+            "items": {
+              "enum": [
+                "ims",
+                "digest",
+                "subnet"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "auto_create": {
+            "description": "Create the default service settings on a phone's first Ut request",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Let phones read and change their supplementary services over Ut (XCAP)",
+            "type": "boolean"
+          },
+          "ip": {
+            "description": "Address phones reach Ut on; blank uses the P-CSCF address",
+            "type": "string"
+          },
+          "lenient": {
+            "description": "Accept the non-standard request forms some phones send",
+            "type": "boolean"
+          },
+          "port": {
+            "description": "HTTP port (phones default to 80)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rate_limit": {
+            "description": "Requests per minute per phone address",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tls": {
+            "description": "Also serve HTTPS (self-signed certificate; phones rarely check it)",
+            "type": "boolean"
+          },
+          "tls_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "trusted_subnets": {
+            "description": "UE address pools trusted without proof (subnet authentication)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "port",
+          "tls",
+          "tls_port",
+          "auth",
+          "trusted_subnets",
+          "lenient",
+          "auto_create",
+          "rate_limit"
+        ],
+        "type": "object"
+      },
+      "UtBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "impu": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "impu",
+          "expires"
+        ],
+        "type": "object"
+      },
+      "UtPasswordInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UtPasswordInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "password": {
+            "description": "New Ut password (8–128 characters); empty removes it",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
         ],
         "type": "object"
       },
@@ -16016,6 +16948,189 @@
         "x-permission": "logs.read"
       }
     },
+    "/mmtel": {
+      "get": {
+        "operationId": "getMMTel",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "MMTel settings: the TAS, the services it offers, subscribers' defaults and Ut",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "config.read"
+      },
+      "put": {
+        "operationId": "saveMMTel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMTel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the MMTel settings without deploying",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/mmtel/deploy": {
+      "post": {
+        "operationId": "deployMMTel",
+        "parameters": [
+          {
+            "description": "Files where the new configuration replaces your conflicting edits",
+            "explode": false,
+            "in": "query",
+            "name": "overwrite",
+            "schema": {
+              "description": "Files where the new configuration replaces your conflicting edits",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PstnDeployOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Deploy the saved settings. A change to MMTel alone restarts only the TAS and easyims-mmtel; turning it on or off also changes the HSS's iFCs and DNS",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/mmtel/provision": {
+      "post": {
+        "operationId": "provisionMMTel",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give every HSS subscriber without supplementary services the default ones (phones may then change them over Ut)",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/mmtel/status": {
+      "get": {
+        "operationId": "getMMTelStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Live state of easyims-mmtel: documents, phones registered for Ut, decisions and errors",
+        "tags": [
+          "mmtel"
+        ],
+        "x-permission": "config.read"
+      }
+    },
     "/network": {
       "get": {
         "operationId": "getNetwork",
@@ -18084,6 +19199,348 @@
           }
         },
         "summary": "Replace K/OPc (SIM swap); the values are written to the HSS only",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/{imsi}/services": {
+      "get": {
+        "operationId": "getSubscriberServices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberServices"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A subscriber's supplementary services (forwarding, barring, caller ID) as phones see them over Ut",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.read"
+      },
+      "put": {
+        "operationId": "setSubscriberServices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServicesFormInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberServices"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save a subscriber's supplementary services from the form; services may be added or removed (phones cannot)",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/{imsi}/services/dnd": {
+      "put": {
+        "operationId": "setSubscriberDND",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServicesDNDInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberServices"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch Do Not Disturb: calls to the subscriber are refused with the configured response",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/{imsi}/services/history": {
+      "get": {
+        "operationId": "getSubscriberServicesHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The last 50 changes to a subscriber's services, from phones (Ut) and from EasyIMS",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.read"
+      }
+    },
+    "/subscribers/{imsi}/services/rollback": {
+      "post": {
+        "operationId": "rollbackSubscriberServices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServicesRollbackInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberServices"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore an earlier version of a subscriber's services (as a new version)",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/{imsi}/services/ut-password": {
+      "put": {
+        "operationId": "setSubscriberUtPassword",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UtPasswordInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set or remove the subscriber's Ut password (HTTP Digest, for phones that use Ut from an address they did not register from); only a hash is stored",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/{imsi}/services/xml": {
+      "put": {
+        "operationId": "setSubscriberServicesXML",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServicesXMLInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberServices"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace a subscriber's simservs document (checked against the same rules as Ut)",
         "tags": [
           "subscribers"
         ],

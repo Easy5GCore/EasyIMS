@@ -92,7 +92,7 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent, TASComponent, MMTelComponent}
 
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
@@ -106,6 +106,9 @@ func startOrder(s Site) []string {
 	}
 	if s.SMSC.Builtin() {
 		out = append(out, SMSCUnit)
+	}
+	if s.MMTel.Enabled {
+		out = append(out, MMTelUnits...)
 	}
 	if s.Metrics.Enabled {
 		out = append(out, MonitoringUnits...)
@@ -359,7 +362,7 @@ func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool)
 	// safe because the account and every file using it are rewritten by
 	// the same deployment.
 	owned := map[string]bool{}
-	for _, d := range databases(Site{}) {
+	for _, d := range databases(Site{MMTel: MMTel{Enabled: true}}) {
 		owned[configengine.SecretName(d.component, d.secretPath, d.secretKey)] = true
 	}
 	out := map[string]string{}
@@ -415,7 +418,11 @@ func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool)
 // validateRoles runs kamailio -c for each role against the rendered files.
 func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets map[string]string) []RoleValidation {
 	var out []RoleValidation
-	for _, role := range []string{"pcscf", "icscf", "scscf"} {
+	roles := []string{"pcscf", "icscf", "scscf"}
+	if len(overlayUnder(files, "/etc/kamailio_tas/")) > 0 {
+		roles = append(roles, TASComponent)
+	}
+	for _, role := range roles {
 		root := "/etc/kamailio_" + role
 		overlay := map[string]string{}
 		for _, f := range files {
@@ -437,6 +444,16 @@ func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets m
 		if strings.HasPrefix(f.Path, "/etc/bind/") && !f.Delete {
 			overlay[strings.TrimPrefix(f.Path, "/etc/bind/")] = f.Content
 		}
+	}
+	if mm := overlayUnder(files, mmtelDir); len(mm) > 0 {
+		rv := RoleValidation{Component: MMTelComponent}
+		res, err := p.agent.Validate(ctx, agentapi.ValidateRequest{Validator: "easyims-mmtel", Root: strings.TrimSuffix(mmtelDir, "/"), Entry: "mmtel.yaml", Overlay: mm, Secrets: secrets})
+		if err != nil {
+			rv.Error = err.Error()
+		} else {
+			rv.Result = res
+		}
+		out = append(out, rv)
 	}
 	if prom := overlayUnder(files, "/etc/prometheus/"); len(prom) > 0 {
 		rv := RoleValidation{Component: MonitoringComponent}
@@ -1218,7 +1235,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 
 // versionSummary describes a deployed site in one line.
 func versionSummary(source string, s Site) string {
-	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionAddresses: "Service-address change",
+	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionMMTelDeploy: "MMTel deployment", VersionAddresses: "Service-address change",
 		VersionSnapshot: "Configuration in force before a change", VersionRollback: "Rollback", VersionAutoRollback: "Automatic rollback"}[source]
 	if what == "" {
 		what = source
@@ -1283,7 +1300,7 @@ type dbSpec struct {
 }
 
 func databases(s Site) []dbSpec {
-	return []dbSpec{
+	out := []dbSpec{
 		{"pcscf", "/etc/kamailio_pcscf/pcscf.cfg", "url_pcscf", agentapi.DBProvisionRequest{Database: "pcscf", User: "pcscf",
 			Schemas: []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_dialog", "htable"},
 			// The table N5 registration sessions are saved to (htable n5_reg).
@@ -1302,6 +1319,11 @@ func databases(s Site) []dbSpec {
 			Fixups:  []string{"scscf_subscriber_view", "scscf_acc_extra"}}},
 		{"pyhss", "/etc/pyhss/config.yaml", "password", agentapi.DBProvisionRequest{Database: "ims_hss_db", User: "pyhss"}},
 	}
+	if s.MMTel.Enabled {
+		// easyims-mmtel creates its own tables (goose migrations).
+		out = append(out, dbSpec{MMTelComponent, mmtelConfig, "db_password", agentapi.DBProvisionRequest{Database: "mmtel", User: "mmtel"}})
+	}
+	return out
 }
 
 func firstLine(s string) string {
@@ -1334,6 +1356,9 @@ func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.
 			continue
 		}
 		if x.Group == agentapi.PrereqMonitoring && !s.Metrics.Enabled {
+			continue
+		}
+		if x.Group == agentapi.PrereqMMTel && !s.MMTel.Enabled {
 			continue
 		}
 		if x.Group == agentapi.PrereqPSTN && !s.PSTN.Enabled {

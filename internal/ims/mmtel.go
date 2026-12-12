@@ -1,0 +1,636 @@
+package ims
+
+import (
+	"fmt"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/goccy/go-yaml"
+
+	"github.com/paulmataruso/easyims/internal/configengine"
+	mmadmin "github.com/paulmataruso/easyims/internal/mmtel/admin"
+	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
+	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+	"github.com/paulmataruso/easyims/internal/network"
+)
+
+// MMTel is the multimedia telephony application server (ADR-0029):
+// kamailio-tas, a proxy-mode AS on ISC, asks easyims-mmtel what to do with
+// each call (forwarding, barring, caller-ID rules); easyims-mmtel also
+// serves Ut, where phones read and change their settings over XCAP.
+type MMTel struct {
+	Enabled bool `json:"enabled" doc:"Run the MMTel application server: call forwarding, barring, caller ID and the other supplementary services"`
+	// IP and Port are kamailio-tas's SIP address (loopback, beside the CSCFs).
+	IP   string `json:"ip" doc:"TAS SIP address (loopback, beside the CSCFs)"`
+	Port int    `json:"port"`
+	// ControlPort is easyims-mmtel's loopback HTTP port: the TAS asks it
+	// for decisions and Prometheus reads its metrics there.
+	ControlPort int           `json:"control_port" doc:"easyims-mmtel's loopback HTTP port (TAS decisions, metrics)"`
+	Services    MMTelServices `json:"services"`
+	Defaults    MMTelDefaults `json:"defaults"`
+	Ut          Ut            `json:"ut"`
+	Conference  Conference    `json:"conference"`
+}
+
+// MMTelServices are the network-wide service switches and rules.
+type MMTelServices struct {
+	CDIV bool `json:"cdiv" doc:"Call forwarding: unconditional, busy, no reply, not reachable, not logged in"`
+	ICB  bool `json:"icb" doc:"Incoming call barring, including anonymous call rejection"`
+	OCB  bool `json:"ocb" doc:"Outgoing call barring: all, international, international except home country"`
+	OIR  bool `json:"oir" doc:"Caller ID restriction (OIR/CLIR)"`
+	OIP  bool `json:"oip" doc:"Caller ID presentation can be switched off per subscriber (OIP)"`
+	TIR  bool `json:"tir" doc:"Connected-number restriction (TIR) and presentation (TIP)"`
+	// MaxDiversions stops forwarding loops (TS 24.604 §4.5.2.6.1).
+	MaxDiversions int `json:"max_diversions" doc:"Most times one call may be forwarded"`
+	// UnregisteredIsUnreachable lets a not-reachable rule forward calls to a
+	// phone that is not registered when it has no not-logged-in rule.
+	UnregisteredIsUnreachable bool `json:"unregistered_is_unreachable" doc:"Forward calls to an unregistered phone with its not-reachable rule when it has no not-logged-in rule"`
+	Notify181                 bool `json:"notify_181" doc:"Tell the caller the call is being forwarded (181) when the rule asks for it"`
+	DiversionHeader           bool `json:"diversion_header" doc:"Add a Diversion header (RFC 5806) besides History-Info, for PSTN carriers and voicemail systems that need it"`
+	// DNDCode is the reply when Do Not Disturb is on.
+	DNDCode int `json:"dnd_code" enum:"480,486,603" doc:"SIP response to callers of a subscriber in Do Not Disturb"`
+	// NumbersOnly limits forwarding targets to telephone numbers.
+	NumbersOnly bool `json:"numbers_only" doc:"Forwarding targets must be telephone numbers (no SIP URIs)"`
+	// ForbiddenTargets are numbers calls may never be forwarded to, besides
+	// the emergency numbers.
+	ForbiddenTargets []string `json:"forbidden_targets" doc:"Numbers calls may never be forwarded to, besides the emergency numbers"`
+	// DecisionTimeoutMS is how long the TAS waits for easyims-mmtel before
+	// it lets the call continue without services.
+	DecisionTimeoutMS int `json:"decision_timeout_ms" doc:"Milliseconds the TAS waits for a decision before letting the call continue untouched"`
+}
+
+// MMTelDefaults is the document a new subscriber starts with.
+type MMTelDefaults struct {
+	NoReplyTimer int    `json:"no_reply_timer" doc:"Seconds of ringing before forwarding on no reply (5–180)"`
+	OIR          string `json:"oir" enum:"restricted,not-restricted" doc:"Caller ID shown or hidden by default"`
+	OIP          bool   `json:"oip" doc:"Callers' numbers shown"`
+	TIP          bool   `json:"tip" doc:"The answering party's number shown"`
+	CW           bool   `json:"cw" doc:"Call waiting on (the phone enforces it)"`
+}
+
+// Ut is the XCAP server phones use to manage their services (TS 24.623).
+type Ut struct {
+	Enabled bool `json:"enabled" doc:"Let phones read and change their supplementary services over Ut (XCAP)"`
+	// IP is a UE-facing address of this host; blank uses the P-CSCF's.
+	IP      string `json:"ip" required:"false" doc:"Address phones reach Ut on; blank uses the P-CSCF address"`
+	Port    int    `json:"port" doc:"HTTP port (phones default to 80)"`
+	TLS     bool   `json:"tls" doc:"Also serve HTTPS (self-signed certificate; phones rarely check it)"`
+	TLSPort int    `json:"tls_port"`
+	// Auth lists the accepted authentication methods, tried in order.
+	Auth []string `json:"auth" enum:"ims,digest,subnet" doc:"How a phone proves who it is: ims (it registered from the same address), digest (a Ut password per subscriber), subnet (any address in the trusted pools; labs only)"`
+	// TrustedSubnets are UE pools whose phones may manage any subscriber's
+	// services when "subnet" is on.
+	TrustedSubnets []string `json:"trusted_subnets" doc:"UE address pools trusted without proof (subnet authentication)"`
+	// Lenient accepts selectors without namespace prefixes or without the
+	// simservs step (some phones send them).
+	Lenient bool `json:"lenient" doc:"Accept the non-standard request forms some phones send"`
+	// AutoCreate gives a subscriber the default document on its phone's
+	// first Ut request.
+	AutoCreate bool `json:"auto_create" doc:"Create the default service settings on a phone's first Ut request"`
+	RateLimit  int  `json:"rate_limit" doc:"Requests per minute per phone address"`
+}
+
+// Conference is the ad-hoc conference focus (TS 24.147): a second
+// Asterisk instance driven over ARI by easyims-mmtel.
+type Conference struct {
+	Enabled bool `json:"enabled" doc:"Three-way calling and conferences through the conference focus"`
+	// IP and Port are the focus's SIP address (loopback).
+	IP   string `json:"ip" doc:"Conference focus SIP address (loopback)"`
+	Port int    `json:"port"`
+	// ARIPort is the focus's loopback ARI (HTTP) port.
+	ARIPort int `json:"ari_port" doc:"Conference focus ARI port (loopback)"`
+	RTPMin  int `json:"rtp_port_min" doc:"Conference RTP ports; must not overlap other media ports"`
+	RTPMax  int `json:"rtp_port_max"`
+	// FactoryURIs are extra conference factory URIs besides the 3GPP
+	// default sip:mmtel@conf-factory.<domain>.
+	FactoryURIs     []string `json:"factory_uris" doc:"Extra conference factory URIs; sip:mmtel@conf-factory.<domain> always works"`
+	MaxParticipants int      `json:"max_participants" doc:"Most participants in one conference"`
+}
+
+// Component and unit names.
+const (
+	TASComponent   = "tas"
+	MMTelComponent = "mmtel"
+	TASUnit        = "kamailio-tas.service"
+	MMTelUnit      = "easyims-mmtel.service"
+	mmtelDir       = "/etc/easyims-mmtel/"
+	mmtelConfig    = mmtelDir + "mmtel.yaml"
+	// HEPCaptureIDTAS is the TAS's HEP capture id in the SIP trace.
+	HEPCaptureIDTAS = 105
+)
+
+// ConferenceFocusAvailable says whether this build ships the conference
+// focus (ADR-0029 option C). The TAS side is in place; the focus is not.
+var ConferenceFocusAvailable = false
+
+// MMTelUnits are the services MMTel adds.
+var MMTelUnits = []string{MMTelUnit, TASUnit}
+
+// MMTelDBSecret is the secret-store name of the mmtel database password.
+func MMTelDBSecret() string {
+	return configengine.SecretName(MMTelComponent, mmtelConfig, "db_password")
+}
+
+// DefaultMMTel returns the MMTel defaults (off).
+func DefaultMMTel() MMTel {
+	return MMTel{
+		IP: "127.0.1.6", Port: 5060, ControlPort: 9166,
+		Services: MMTelServices{CDIV: true, ICB: true, OCB: true, OIR: true, OIP: true, TIR: true, MaxDiversions: 5,
+			UnregisteredIsUnreachable: true, Notify181: true, DNDCode: 486, ForbiddenTargets: []string{}, DecisionTimeoutMS: 800},
+		Defaults: MMTelDefaults{NoReplyTimer: 20, OIR: "not-restricted", OIP: true, TIP: true, CW: true},
+		Ut: Ut{Port: 80, TLSPort: 443, Auth: []string{"ims", "digest"}, TrustedSubnets: []string{}, Lenient: true,
+			AutoCreate: true, RateLimit: 120},
+		Conference: Conference{IP: "127.0.1.7", Port: 5060, ARIPort: 8089, RTPMin: 31000, RTPMax: 31999,
+			FactoryURIs: []string{}, MaxParticipants: 6},
+	}
+}
+
+func (m *MMTel) normalize(s *Site) {
+	d := DefaultMMTel()
+	fillS := func(p *string, v string) {
+		*p = strings.TrimSpace(*p)
+		if *p == "" {
+			*p = v
+		}
+	}
+	fillI := func(p *int, v int) {
+		if *p == 0 {
+			*p = v
+		}
+	}
+	fillS(&m.IP, d.IP)
+	fillI(&m.Port, d.Port)
+	fillI(&m.ControlPort, d.ControlPort)
+	fillI(&m.Services.MaxDiversions, d.Services.MaxDiversions)
+	fillI(&m.Services.DNDCode, d.Services.DNDCode)
+	fillI(&m.Services.DecisionTimeoutMS, d.Services.DecisionTimeoutMS)
+	fillI(&m.Defaults.NoReplyTimer, d.Defaults.NoReplyTimer)
+	fillS(&m.Defaults.OIR, d.Defaults.OIR)
+	fillI(&m.Ut.Port, d.Ut.Port)
+	fillI(&m.Ut.TLSPort, d.Ut.TLSPort)
+	fillI(&m.Ut.RateLimit, d.Ut.RateLimit)
+	if len(m.Ut.Auth) == 0 {
+		m.Ut.Auth = append([]string{}, d.Ut.Auth...)
+	}
+	m.Ut.IP = strings.TrimSpace(m.Ut.IP)
+	fillS(&m.Conference.IP, d.Conference.IP)
+	fillI(&m.Conference.Port, d.Conference.Port)
+	fillI(&m.Conference.ARIPort, d.Conference.ARIPort)
+	fillI(&m.Conference.RTPMin, d.Conference.RTPMin)
+	fillI(&m.Conference.RTPMax, d.Conference.RTPMax)
+	fillI(&m.Conference.MaxParticipants, d.Conference.MaxParticipants)
+	if m.Services.ForbiddenTargets == nil {
+		m.Services.ForbiddenTargets = []string{}
+	}
+	if m.Ut.TrustedSubnets == nil {
+		m.Ut.TrustedSubnets = []string{}
+	}
+	if m.Conference.FactoryURIs == nil {
+		m.Conference.FactoryURIs = []string{}
+	}
+	for i, n := range m.Services.ForbiddenTargets {
+		m.Services.ForbiddenTargets[i] = digitsOnly(n)
+	}
+}
+
+// utIP is the address Ut listens on.
+func utIP(s Site) string { return firstNonEmpty(s.MMTel.Ut.IP, s.PCSCF.IP) }
+
+func (m MMTel) validate(s Site) []error {
+	if !m.Enabled {
+		return nil
+	}
+	var errs []error
+	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf("MMTel: "+f, a...)) }
+	loop := func(what, ip string) {
+		if a, err := netip.ParseAddr(ip); err != nil || !a.IsLoopback() {
+			bad("the %s address %q must be a loopback address", what, ip)
+		}
+	}
+	port := func(what string, p int) {
+		if p < 1 || p > 65535 {
+			bad("%s port %d is out of range", what, p)
+		}
+	}
+	loop("TAS", m.IP)
+	port("TAS", m.Port)
+	if m.ControlPort < 1024 || m.ControlPort > 65535 || slices.Contains(reservedLoopbackTCP, m.ControlPort) {
+		bad("control port %d must be 1024–65535 and free on 127.0.0.1", m.ControlPort)
+	}
+	if s.Metrics.Enabled {
+		for _, ep := range s.Metrics.endpoints() {
+			if ep.port == m.ControlPort {
+				bad("control port %d is also the %s port", m.ControlPort, ep.name)
+			}
+		}
+	}
+	sv := m.Services
+	if sv.MaxDiversions < 1 || sv.MaxDiversions > 10 {
+		bad("the forwarding limit must be 1–10")
+	}
+	switch sv.DNDCode {
+	case 480, 486, 603:
+	default:
+		bad("the Do Not Disturb response must be 480, 486 or 603")
+	}
+	if sv.DecisionTimeoutMS < 100 || sv.DecisionTimeoutMS > 5000 {
+		bad("the decision timeout must be 100–5000 ms")
+	}
+	for _, n := range sv.ForbiddenTargets {
+		if n == "" || len(n) > 20 {
+			bad("forbidden forwarding target %q is not a number", n)
+		}
+	}
+	df := m.Defaults
+	if df.NoReplyTimer < 5 || df.NoReplyTimer > 180 {
+		bad("the default no-reply time must be 5–180 seconds")
+	}
+	if df.OIR != "restricted" && df.OIR != "not-restricted" {
+		bad("the default caller ID setting must be restricted or not-restricted")
+	}
+	if m.Ut.Enabled {
+		u := m.Ut
+		if a, err := netip.ParseAddr(utIP(s)); err != nil || a.IsUnspecified() {
+			bad("the Ut address %q must be an address of this host", utIP(s))
+		}
+		port("Ut HTTP", u.Port)
+		if u.TLS {
+			port("Ut HTTPS", u.TLSPort)
+			if u.TLSPort == u.Port {
+				bad("Ut HTTP and HTTPS need different ports")
+			}
+		}
+		if utIP(s) == s.PCSCF.IP && (u.Port == s.PCSCF.Port || (u.TLS && u.TLSPort == s.PCSCF.Port)) {
+			bad("Ut cannot use the P-CSCF's port %d", s.PCSCF.Port)
+		}
+		if len(u.Auth) == 0 {
+			bad("choose at least one Ut authentication method")
+		}
+		for _, a := range u.Auth {
+			if a != "ims" && a != "digest" && a != "subnet" {
+				bad("unknown Ut authentication method %q", a)
+			}
+		}
+		if slices.Contains(u.Auth, "subnet") && len(u.TrustedSubnets) == 0 {
+			bad("subnet authentication needs at least one trusted subnet")
+		}
+		for _, p := range u.TrustedSubnets {
+			if _, err := netip.ParsePrefix(p); err != nil {
+				bad("trusted subnet %q is not an address/prefix", p)
+			}
+		}
+		if u.RateLimit < 10 || u.RateLimit > 10000 {
+			bad("the Ut rate limit must be 10–10000 requests a minute")
+		}
+	}
+	if c := m.Conference; c.Enabled {
+		// ADR-0029: the focus (Asterisk + ARI) comes after the TAS and Ut
+		// are verified with phones; until then the switch stays off.
+		if !ConferenceFocusAvailable {
+			bad("the conference focus is not available in this version yet: leave conferences off (phones then merge calls themselves where they can)")
+		}
+		loop("conference focus", c.IP)
+		port("conference focus", c.Port)
+		if c.ARIPort < 1024 || c.ARIPort > 65535 || slices.Contains(reservedLoopbackTCP, c.ARIPort) || c.ARIPort == m.ControlPort {
+			bad("conference ARI port %d must be 1024–65535 and free on 127.0.0.1", c.ARIPort)
+		}
+		if c.RTPMin < 1024 || c.RTPMax > 65535 || c.RTPMin >= c.RTPMax {
+			bad("conference RTP ports %d–%d are invalid", c.RTPMin, c.RTPMax)
+		} else {
+			if c.RTPMin <= s.Media.PortMax && s.Media.PortMin <= c.RTPMax {
+				bad("conference RTP ports overlap the media ports %d–%d", s.Media.PortMin, s.Media.PortMax)
+			}
+			if s.PSTN.Enabled && c.RTPMin <= s.PSTN.RTPMax && s.PSTN.RTPMin <= c.RTPMax {
+				bad("conference RTP ports overlap the PSTN gateway's %d–%d", s.PSTN.RTPMin, s.PSTN.RTPMax)
+			}
+		}
+		if c.MaxParticipants < 3 || c.MaxParticipants > 32 {
+			bad("conference size must be 3–32")
+		}
+		for _, u := range c.FactoryURIs {
+			if !strings.HasPrefix(strings.ToLower(u), "sip:") || !strings.Contains(u, "@") {
+				bad("factory URI %q must be a sip: URI with a user part", u)
+			}
+		}
+	}
+	return errs
+}
+
+// tasEndpoint is the TAS's SIP listener, when it runs.
+func tasEndpoint(s Site) string {
+	if !s.MMTel.Enabled {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d", s.MMTel.IP, s.MMTel.Port)
+}
+
+// confEndpoint is the conference focus's SIP listener, when it runs.
+func confEndpoint(s Site) string {
+	if !s.MMTel.Enabled || !s.MMTel.Conference.Enabled {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d", s.MMTel.Conference.IP, s.MMTel.Conference.Port)
+}
+
+// tasIP is the address tas.<domain> resolves to: the built-in TAS, else
+// an external application server ("" when there is none).
+func tasIP(s Site) string {
+	if s.MMTel.Enabled {
+		return s.MMTel.IP
+	}
+	return s.SCSCF.ASIP
+}
+
+// tasPort is the TAS's SIP port (the SRV record).
+func tasPort(s Site) int {
+	if s.MMTel.Enabled {
+		return s.MMTel.Port
+	}
+	return s.SCSCF.ASPort
+}
+
+// mnc3 is the MNC padded to three digits (TS 23.003).
+func mnc3(s Site) string {
+	if len(s.MNC) == 2 {
+		return "0" + s.MNC
+	}
+	return s.MNC
+}
+
+// utPubZone is the zone the 3GPP XCAP root name lives in
+// (xcap.ims.mncXXX.mccYYY.pub.3gppnetwork.org, TS 23.003 §13.9), served
+// while Ut is on.
+func utPubZone(s Site) string {
+	if !s.MMTel.Enabled || !s.MMTel.Ut.Enabled || s.MCC == "" || s.MNC == "" {
+		return ""
+	}
+	return fmt.Sprintf("ims.mnc%s.mcc%s.pub.3gppnetwork.org", mnc3(s), s.MCC)
+}
+
+// XCAPNames are the host names phones may use as the XCAP root.
+func XCAPNames(s Site) []string {
+	var out []string
+	if z := utPubZone(s); z != "" {
+		out = append(out, "xcap."+z)
+	}
+	if s.MMTel.Enabled && s.MMTel.Ut.Enabled {
+		out = append(out, "xcap."+s.Domain)
+	}
+	return out
+}
+
+// mmtelHostNames are the DNS names MMTel adds.
+func mmtelHostNames(s Site) []hostName {
+	if !s.MMTel.Enabled {
+		return nil
+	}
+	var n []hostName
+	for _, x := range XCAPNames(s) {
+		n = append(n, hostName{x, utIP(s)})
+	}
+	if s.MMTel.Conference.Enabled {
+		// The conference URIs (sip:conf-…@conf.<domain>): out-of-dialog
+		// requests to them reach the TAS, which knows the focus.
+		n = append(n, hostName{"conf." + s.Domain, s.MMTel.IP})
+	}
+	return n
+}
+
+// FactoryURIs are the conference factory URIs the TAS recognises.
+func FactoryURIs(s Site) []string {
+	out := []string{"sip:mmtel@conf-factory." + s.Domain}
+	if s.MCC != "" && s.MNC != "" {
+		def := fmt.Sprintf("sip:mmtel@conf-factory.ims.mnc%s.mcc%s.3gppnetwork.org", mnc3(s), s.MCC)
+		if def != out[0] {
+			out = append(out, def)
+		}
+	}
+	for _, u := range s.MMTel.Conference.FactoryURIs {
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// mmtelSlots are MMTel's service-address slots.
+func mmtelSlots(s Site) []BindingSlot {
+	m := s.MMTel
+	if !m.Enabled {
+		return nil
+	}
+	out := []BindingSlot{{ID: "tas", Component: "TAS (MMTel)", Purpose: "SIP from the S-CSCF (ISC, tas." + s.Domain + ")", Face: FaceInternal,
+		Address: m.IP, Port: m.Port, Ports: strconv.Itoa(m.Port), Proto: "udp+tcp", Active: true}}
+	if m.Ut.Enabled {
+		ports := strconv.Itoa(m.Ut.Port)
+		if m.Ut.TLS {
+			ports += "," + strconv.Itoa(m.Ut.TLSPort)
+		}
+		out = append(out, BindingSlot{ID: "ut", Component: "Ut (XCAP)", Purpose: "Supplementary-service settings from phones", Face: FaceUE,
+			Address: utIP(s), Inherited: m.Ut.IP == "", Inherit: "pcscf", Port: m.Ut.Port, Ports: ports, Proto: "tcp", Editable: true, PortEditable: true, Active: true,
+			Note: "Phones reach this over their IMS, internet or xcap APN; the packet core must route that APN's UE pool here. " +
+				"Names: " + strings.Join(XCAPNames(s), ", ") + "."})
+	}
+	if m.Conference.Enabled {
+		out = append(out, BindingSlot{ID: "conf", Component: "Conference focus (Asterisk)", Purpose: "SIP from the TAS", Face: FaceInternal,
+			Address: m.Conference.IP, Port: m.Conference.Port, Ports: strconv.Itoa(m.Conference.Port), Proto: "udp+tcp", Active: true},
+			BindingSlot{ID: "conf.media", Component: "Conference focus (Asterisk)", Purpose: "Media towards rtpengine", Face: FaceInternal,
+				Address: s.Media.IP, Inherited: true, Inherit: "media", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), Proto: "udp", Active: true})
+	}
+	return out
+}
+
+// applyMMTelBinding handles the "ut" slot in ApplyBindings.
+func applyMMTelBinding(s *Site, ch BindingChange) error {
+	if ch.Public != nil {
+		return fmt.Errorf("%s: %w (Ut has no NAT address)", ch.ID, ErrBindingNotEditable)
+	}
+	if ch.Address != nil {
+		a := strings.TrimSpace(*ch.Address)
+		if a == s.PCSCF.IP {
+			a = "" // follows the P-CSCF
+		}
+		s.MMTel.Ut.IP = a
+	}
+	if ch.Port != nil {
+		s.MMTel.Ut.Port = *ch.Port
+	}
+	return nil
+}
+
+// mmtelFirewall are the openings MMTel needs.
+func mmtelFirewall(s Site) []network.Binding {
+	m := s.MMTel
+	if !m.Enabled {
+		return nil
+	}
+	out := []network.Binding{{Address: m.IP, UsedBy: "The TAS", Proto: "tcp+udp", Ports: strconv.Itoa(m.Port), From: network.FromLocal}}
+	if m.Ut.Enabled {
+		ports := strconv.Itoa(m.Ut.Port)
+		if m.Ut.TLS {
+			ports += "," + strconv.Itoa(m.Ut.TLSPort)
+		}
+		out = append(out, network.Binding{Address: utIP(s), UsedBy: "Ut (XCAP) for phones", Proto: "tcp", Ports: ports, From: network.FromUE})
+	}
+	if m.Conference.Enabled {
+		out = append(out,
+			network.Binding{Address: m.Conference.IP, UsedBy: "The conference focus", Proto: "tcp+udp", Ports: strconv.Itoa(m.Conference.Port), From: network.FromLocal},
+			network.Binding{Address: s.Media.IP, UsedBy: "The conference focus (media)", Proto: "udp", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), From: network.FromLocal})
+	}
+	return out
+}
+
+// mmtelDaemonConfig is easyims-mmtel's configuration for the site.
+func mmtelDaemonConfig(s Site) daemon.Config {
+	m := s.MMTel
+	var c daemon.Config
+	c.Domain = s.Domain
+	c.Database.Address = "127.0.0.1:3306"
+	c.Database.Password = "«secret:" + MMTelDBSecret() + "»"
+	c.Control = fmt.Sprintf("127.0.0.1:%d", m.ControlPort)
+	c.Ut.Enabled = m.Ut.Enabled
+	if m.Ut.Enabled {
+		c.Ut.Listen = []string{netJoin(utIP(s), m.Ut.Port)}
+		if m.Ut.TLS {
+			c.Ut.TLSListen = []string{netJoin(utIP(s), m.Ut.TLSPort)}
+			c.Ut.Cert = "/var/lib/easyims-mmtel/ut-cert.pem"
+			c.Ut.Key = "/var/lib/easyims-mmtel/ut-key.pem"
+			c.Ut.Names = XCAPNames(s)
+		}
+	}
+	c.Ut.Root = "/"
+	c.Ut.Auth = append([]string{}, m.Ut.Auth...)
+	c.Ut.Realm = s.Domain
+	c.Ut.TrustedSubnets = append([]string{}, m.Ut.TrustedSubnets...)
+	c.Ut.Lenient = m.Ut.Lenient
+	c.Ut.AutoCreate = m.Ut.AutoCreate
+	c.Ut.HSS = "http://127.0.0.1:8080"
+	c.Ut.HSSKey = "«secret:" + configengine.SecretName("pyhss", "/etc/pyhss/config.yaml", "provisioning_key") + "»"
+	c.Ut.RateLimit = m.Ut.RateLimit
+	sv := m.Services
+	e := &c.Engine
+	e.CountryCode = s.PSTN.Numbering.CountryCode
+	e.IntlPrefix = s.PSTN.Numbering.IntlPrefix
+	e.TrunkPrefix = s.PSTN.Numbering.TrunkPrefix
+	e.MaxDiversions = sv.MaxDiversions
+	e.UnregisteredIsUnreachable = sv.UnregisteredIsUnreachable
+	e.DefaultNoReplyTimer = m.Defaults.NoReplyTimer
+	e.Notify181 = sv.Notify181
+	e.DiversionHeader = sv.DiversionHeader
+	e.Conference = m.Conference.Enabled
+	if m.Conference.Enabled {
+		e.FactoryURIs = FactoryURIs(s)
+		e.FocusHost = "conf." + s.Domain
+	}
+	e.DNDCode = sv.DNDCode
+	e.NumbersOnly = sv.NumbersOnly
+	e.Forbidden = append(append([]string{}, s.PSTN.Emergency.Numbers...), sv.ForbiddenTargets...)
+	for svc, on := range map[string]bool{"cdiv": sv.CDIV, "icb": sv.ICB, "ocb": sv.OCB, "oir": sv.OIR, "oip": sv.OIP, "tir": sv.TIR} {
+		if !on {
+			e.Disable = append(e.Disable, svc)
+		}
+	}
+	slices.Sort(e.Disable)
+	c.Provision.Services = append([]string{}, simservs.ServiceNames...)
+	c.Provision.CW = m.Defaults.CW
+	c.Provision.OIP = m.Defaults.OIP
+	c.Provision.TIP = m.Defaults.TIP
+	c.Provision.OIRRestricted = m.Defaults.OIR == "restricted"
+	c.Provision.NoReplyTimer = m.Defaults.NoReplyTimer
+	c.Log.Level = "info"
+	return c
+}
+
+func netJoin(ip string, port int) string {
+	if a, err := netip.ParseAddr(ip); err == nil && a.Is6() {
+		return fmt.Sprintf("[%s]:%d", ip, port)
+	}
+	return fmt.Sprintf("%s:%d", ip, port)
+}
+
+// MMTelProvision is what a new subscriber's document holds.
+func MMTelProvision(s Site) simservs.Provision {
+	s.Normalize()
+	return mmtelDaemonConfig(s).ProvisionOf()
+}
+
+// MMTelSettings are the site's rules for the GUI's service editor: the
+// same template and target rules easyims-mmtel applies to phones.
+func MMTelSettings(s Site) mmadmin.Settings {
+	s.Normalize()
+	c := mmtelDaemonConfig(s)
+	return mmadmin.Settings{Domain: s.Domain, Provision: c.ProvisionOf(), Forbidden: c.Engine.Forbidden, NumbersOnly: c.Engine.NumbersOnly}
+}
+
+const mmtelUnit = `# Generated by EasyIMS (MMTel). easyims-mmtel: Ut (XCAP) for phones and the
+# per-call decisions of kamailio-tas.
+[Unit]
+Description=EasyIMS MMTel service engine and Ut server
+Documentation=https://github.com/paulmataruso/EasyIMS
+After=network-online.target mariadb.service pyhss-api.service
+Wants=network-online.target
+Requires=mariadb.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=easyims-mmtel
+LoadCredential=mmtel.yaml:/etc/easyims-mmtel/mmtel.yaml
+ExecStartPre=/usr/bin/easyims-mmtel -check -config ${CREDENTIALS_DIRECTORY}/mmtel.yaml
+ExecStart=/usr/bin/easyims-mmtel -config ${CREDENTIALS_DIRECTORY}/mmtel.yaml
+Restart=on-failure
+RestartSec=3
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+`
+
+// mmtelFiles renders MMTel's files while it is on.
+func mmtelFiles(s Site) ([]File, error) {
+	if !s.MMTel.Enabled {
+		return nil, nil
+	}
+	cfg := mmtelDaemonConfig(s)
+	y, err := yaml.Marshal(cfg)
+	if err != nil {
+		return nil, err
+	}
+	out := []File{
+		{Path: mmtelConfig, Component: MMTelComponent, Mode: 0o600, Owner: "root", Group: "root",
+			Content: "# Generated by EasyIMS (MMTel). Edit in Configuration → MMTel services, or here in Advanced mode.\n" + string(y)},
+		{Path: "/etc/systemd/system/" + MMTelUnit, Component: MMTelComponent, Content: mmtelUnit, Mode: 0o644, Owner: "root", Group: "root", Unit: true},
+	}
+	tas, err := renderMappings(tasLayout(), s)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, tas...), nil
+}
+
+// tasLayout maps the kamailio-tas templates.
+func tasLayout() []mapping {
+	dir := "/etc/kamailio_tas"
+	return []mapping{
+		{"kamailio_tas/kamailio_tas.cfg", dir + "/kamailio_tas.cfg", TASComponent, 0o640, "root", "kamailio"},
+		{"kamailio_tas/tas.cfg.tmpl", dir + "/tas.cfg", TASComponent, 0o640, "root", "kamailio"},
+		{"systemd/kamailio-tas.service", "/etc/systemd/system/kamailio-tas.service", TASComponent, 0o644, "root", "root"},
+	}
+}

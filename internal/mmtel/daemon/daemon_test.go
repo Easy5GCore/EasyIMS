@@ -458,6 +458,14 @@ func TestMetricsAndHealth(t *testing.T) {
 	if r := do(t, s.Control(), "GET", "/healthz", "127.0.0.1", ""); r.Code != 200 {
 		t.Fatalf("healthz: %d", r.Code)
 	}
+	var st MMTelStatus
+	r = do(t, s.Control(), "GET", "/v1/status", "127.0.0.1", "")
+	if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Database != "ok" || st.Documents != 1 || st.UtReqs != 1 || st.UtDenied != 1 {
+		t.Fatalf("status: %+v", st)
+	}
 }
 
 func TestConfigValidate(t *testing.T) {

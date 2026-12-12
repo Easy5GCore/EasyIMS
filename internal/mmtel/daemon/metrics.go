@@ -71,6 +71,19 @@ func sanitizeLabel(s string) string {
 	}, s)
 }
 
+// total sums a counter over the label sets containing match ("" for all).
+func (m *metrics) total(name, match string) float64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var t float64
+	for l, v := range m.counters[name] {
+		if match == "" || strings.Contains(l, match) {
+			t += v
+		}
+	}
+	return t
+}
+
 func (m *metrics) gauge(name, help string, fn func() []sample) {
 	m.mu.Lock()
 	m.gauges = append(m.gauges, gauge{name, help, fn})

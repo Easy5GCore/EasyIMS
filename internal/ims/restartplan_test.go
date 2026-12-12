@@ -11,11 +11,13 @@ import (
 	"github.com/paulmataruso/easyims/internal/jobs"
 )
 
-// planSite is a site with the PSTN gateway and monitoring on.
+// planSite is a site with the PSTN gateway, MMTel and monitoring on.
 func planSite() Site {
 	s := testSite()
 	s.PSTN.Enabled = true
 	s.Metrics.Enabled = true
+	s.MMTel.Enabled = true
+	s.MMTel.Ut.Enabled = true
 	s.Normalize()
 	return s
 }
@@ -100,8 +102,10 @@ func TestPlanOnlyWhatChanged(t *testing.T) {
 		{"dashboards", []string{"/etc/grafana/dashboards/easyims/ims-cscf.json"}, nil, nil},
 		{"Grafana", []string{"/etc/grafana/grafana.ini"}, []string{"grafana-server.service"}, nil},
 		{"BIND options", []string{BindOptionsPath}, nil, []string{"named.service"}},
-		{"zone", []string{zonePath(s.Domain)}, cscfSorted(), []string{AsteriskUnit, "named.service"}},
-		{"/etc/hosts", []string{"/etc/hosts"}, cscfSorted(), []string{AsteriskUnit}},
+		{"zone", []string{zonePath(s.Domain)}, append(cscfSorted(), TASUnit), []string{AsteriskUnit, "named.service"}},
+		{"/etc/hosts", []string{"/etc/hosts"}, append(cscfSorted(), TASUnit), []string{AsteriskUnit}},
+		{"TAS", []string{"/etc/kamailio_tas/tas.cfg"}, []string{TASUnit}, nil},
+		{"easyims-mmtel", []string{mmtelConfig}, []string{MMTelUnit}, nil},
 	}
 	for _, c := range cases {
 		plan := planFor(t, s, c.changed...)
@@ -189,6 +193,29 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	}
 	if !slices.Equal(stops, []string{SMSCUnit + ": SMS goes to an external SMSC"}) {
 		t.Errorf("SMSC external: stops %v", stops)
+	}
+	// MMTel off: the TAS and easyims-mmtel stop, nothing else restarts.
+	s = planSite()
+	s.MMTel.Enabled = false
+	in = planInput{Site: s, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{}}
+	for _, u := range planUnits(s) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
+	}
+	stops = nil
+	for _, a := range planServices(in) {
+		switch a.Action {
+		case actStop:
+			stops = append(stops, a.Unit)
+			if a.Reason != "MMTel is off" {
+				t.Errorf("stop reason %q", a.Reason)
+			}
+		case actNone:
+		default:
+			t.Errorf("MMTel off: %+v", a)
+		}
+	}
+	if !slices.Equal(sorted(stops), sorted(MMTelUnits)) {
+		t.Errorf("MMTel off stops %v", stops)
 	}
 
 	// Unknown states: start, which leaves a running service alone.

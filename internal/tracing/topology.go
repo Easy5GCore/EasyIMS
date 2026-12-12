@@ -38,14 +38,15 @@ var roleUnits = map[string][]string{
 	RoleSCSCF: {"kamailio-scscf.service"},
 	RoleHSS:   {"pyhss-diameter.service", "pyhss-hss.service"},
 	RolePSTN:  {"asterisk.service"},
+	RoleTAS:   {"kamailio-tas.service", "easyims-mmtel.service"},
 }
 
 // nodeRoles maps siptrace HEP capture ids / node names to roles.
-var nodeRoles = map[string]string{"pcscf": RolePCSCF, "icscf": RoleICSCF, "scscf": RoleSCSCF, "pstn": RolePSTN}
+var nodeRoles = map[string]string{"pcscf": RolePCSCF, "icscf": RoleICSCF, "scscf": RoleSCSCF, "pstn": RolePSTN, "tas": RoleTAS}
 
 // captureIDs are the HEP capture ids set in the CSCF templates and the
 // PSTN gateway's hep.conf.
-var captureIDs = map[uint32]string{101: "pcscf", 102: "icscf", 103: "scscf", ims.HEPCaptureIDPSTN: "pstn"}
+var captureIDs = map[uint32]string{101: "pcscf", 102: "icscf", 103: "scscf", ims.HEPCaptureIDPSTN: "pstn", ims.HEPCaptureIDTAS: "tas"}
 
 // topology resolves addresses to IMS functions from the saved site.
 type topology struct {
@@ -55,6 +56,7 @@ type topology struct {
 	sip      []agentapi.CapturePorts
 	diameter []agentapi.CapturePorts
 	pstn     bool // the PSTN gateway is on
+	tas      bool // the built-in TAS is on
 	// pstnIMS is the gateway's IMS-side address and trunks its carrier
 	// trunks, to put right what Asterisk's HEP says about its own side.
 	pstnIMS netip.AddrPort
@@ -197,7 +199,10 @@ func newTopology(site ims.Site) *topology {
 	add(RoleSCSCF, site.SCSCF.IP, site.SCSCF.Port, "sip")
 	add(RoleSCSCF, site.SCSCF.IP, site.SCSCF.DiameterPort, "diameter")
 	add(RoleHSS, site.HSS.IP, site.HSS.DiameterPort, "diameter")
-	if site.SCSCF.ASIP != "" {
+	t.tas = site.MMTel.Enabled
+	if site.MMTel.Enabled {
+		add(RoleTAS, site.MMTel.IP, site.MMTel.Port, "sip")
+	} else if site.SCSCF.ASIP != "" {
 		add(RoleTAS, site.SCSCF.ASIP, site.SCSCF.ASPort, "sip")
 	}
 	if site.Rx.Enabled {

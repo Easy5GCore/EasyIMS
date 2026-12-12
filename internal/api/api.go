@@ -27,6 +27,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logs"
+	"github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secretstore"
@@ -59,6 +60,7 @@ type Deps struct {
 	TLS         *tlsutil.Store
 	Logs        *logs.Service // central logging and log shipping
 	Trace       *tracing.Service
+	MMTel       *admin.Service // subscribers' supplementary services (MMTel)
 	Log         *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
@@ -235,6 +237,7 @@ func (s *Server) handler() http.Handler {
 		s.registerIMS()
 		s.registerPSTN()
 		s.registerSMS()
+		s.registerMMTel()
 		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()

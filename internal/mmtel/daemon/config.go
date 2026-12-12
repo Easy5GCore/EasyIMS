@@ -52,6 +52,9 @@ type Ut struct {
 	TLSListen []string `yaml:"tls_listen"`
 	Cert      string   `yaml:"cert"`
 	Key       string   `yaml:"key"`
+	// Names go into the certificate generated when Cert does not exist
+	// yet (a self-signed one; replace the files to use a real one).
+	Names []string `yaml:"names"`
 	// Root is the XCAP root path ("/" by default; TS 23.003 §13.9 puts
 	// it at the host root).
 	Root string `yaml:"root"`
@@ -109,13 +112,22 @@ type Provision struct {
 
 // Load reads and checks a configuration file.
 func Load(path string) (Config, error) {
-	var c Config
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return c, err
+		return Config{}, err
 	}
-	if err := yaml.UnmarshalWithOptions(b, &c, yaml.Strict()); err != nil {
+	c, err := Parse(b)
+	if err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
+}
+
+// Parse reads and checks a configuration (unknown keys are errors).
+func Parse(b []byte) (Config, error) {
+	var c Config
+	if err := yaml.UnmarshalWithOptions(b, &c, yaml.Strict()); err != nil {
+		return c, err
 	}
 	c.defaults()
 	return c, c.Validate()

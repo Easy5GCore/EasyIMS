@@ -31,6 +31,18 @@ scrape_configs:
       - targets: ["127.0.0.1:[[.Metrics.Ports.SCSCF]]"]
         labels:
           role: scscf
+[[- if .MMTel.Enabled]]
+      - targets: ["127.0.0.1:[[.Metrics.Ports.TAS]]"]
+        labels:
+          role: tas
+[[- end]]
+[[- if .MMTel.Enabled]]
+
+  # MMTel services and Ut (easyims-mmtel): easyims_mmtel_*.
+  - job_name: mmtel
+    static_configs:
+      - targets: ["127.0.0.1:[[.MMTel.ControlPort]]"]
+[[- end]]
 
   # Media (rtpengine listen-http).
   - job_name: rtpengine

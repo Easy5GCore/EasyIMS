@@ -41,6 +41,9 @@ type Site struct {
 	Database Database `json:"database" required:"false"`
 	// PSTN is the PSTN gateway: SIP trunks, DIDs and the test short codes.
 	PSTN PSTN `json:"pstn" required:"false"`
+	// MMTel is the multimedia telephony application server (TAS, Ut,
+	// conference); omitted, it is off.
+	MMTel MMTel `json:"mmtel" required:"false"`
 }
 
 // Database is the MariaDB tuning the IMS needs.
@@ -188,6 +191,7 @@ func Defaults() Site {
 		Database: Database{MaxConnections: DefaultMaxConnections},
 		Metrics:  DefaultMetrics(),
 		PSTN:     DefaultPSTN(),
+		MMTel:    DefaultMMTel(),
 	}
 }
 
@@ -237,6 +241,7 @@ func (s *Site) Normalize() {
 	s.Metrics.normalize()
 	s.PSTN.normalize()
 	s.SMSC.normalize(s.PSTN.Numbering.CountryCode)
+	s.MMTel.normalize(s)
 }
 
 var (
@@ -379,6 +384,10 @@ func (s Site) Validate() error {
 	errs = append(errs, s.Metrics.validate()...)
 	errs = append(errs, s.PSTN.validate(s)...)
 	errs = append(errs, s.SMSC.validate(s)...)
+	errs = append(errs, s.MMTel.validate(s)...)
+	if s.MMTel.Enabled && s.SCSCF.ASIP != "" {
+		bad("the built-in MMTel application server replaces the external one: clear the application server address")
+	}
 	if s.ASPortsClash() {
 		bad("two services use the same address and port")
 	}
@@ -398,6 +407,8 @@ func (s Site) ASPortsClash() bool {
 		fmt.Sprintf("%s:%d/d", s.SCSCF.IP, s.SCSCF.DiameterPort),
 		fmt.Sprintf("%s:%d/d", s.HSS.IP, s.HSS.DiameterPort),
 		pstnEndpoint(s),
+		tasEndpoint(s),
+		confEndpoint(s),
 		asEndpoint(s),
 	}, smscEndpoints(s)...) {
 		if ep == "" {

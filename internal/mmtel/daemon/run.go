@@ -127,6 +127,13 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 			serve(l, srv.Ut(), nil)
 		}
 		if len(cfg.Ut.TLSListen) > 0 {
+			made, err := EnsureCertificate(cfg.Ut.Cert, cfg.Ut.Key, cfg.Ut.Names, cfg.Ut.TLSListen)
+			if err != nil {
+				return fmt.Errorf("ut certificate: %w", err)
+			}
+			if made {
+				log.Info("created a self-signed Ut certificate", "cert", cfg.Ut.Cert)
+			}
 			cert, err := tls.LoadX509KeyPair(cfg.Ut.Cert, cfg.Ut.Key)
 			if err != nil {
 				return fmt.Errorf("ut certificate: %w", err)

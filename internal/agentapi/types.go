@@ -253,6 +253,9 @@ const PrereqPSTN = "pstn"
 // PrereqSMSC marks the built-in SMSC's prerequisites.
 const PrereqSMSC = "smsc"
 
+// PrereqMMTel marks the MMTel application server's prerequisites.
+const PrereqMMTel = "mmtel"
+
 // AsteriskRequest is a read-only query of the PSTN gateway: one of the
 // agent's fixed commands, with an optional object name.
 type AsteriskRequest struct {

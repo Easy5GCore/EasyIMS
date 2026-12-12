@@ -75,5 +75,81 @@
       </ApplicationServer>
     </InitialFilterCriteria>
 [[- end]]
+[[- if .MMTel.Enabled]]
+    <!-- MMTel TAS (ADR-0029): the UE's registrations, so Ut knows its address -->
+    <InitialFilterCriteria>
+      <Priority>30</Priority>
+      <TriggerPoint>
+        <ConditionTypeCNF>1</ConditionTypeCNF>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>0</Group>
+          <Method>REGISTER</Method>
+          <Extension></Extension>
+        </SPT>
+      </TriggerPoint>
+      <ApplicationServer>
+        <ServerName>sip:tas.[[.Domain]]:[[.MMTel.Port]]</ServerName>
+        <DefaultHandling>0</DefaultHandling>
+        <Extension>
+          <IncludeRegisterRequest/>
+        </Extension>
+      </ApplicationServer>
+    </InitialFilterCriteria>
+
+    <!-- MMTel TAS: the caller's services (barring, caller ID restriction, conferences) -->
+    <InitialFilterCriteria>
+      <Priority>40</Priority>
+      <TriggerPoint>
+        <ConditionTypeCNF>1</ConditionTypeCNF>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>0</Group>
+          <Method>INVITE</Method>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>1</Group>
+          <SessionCase>0</SessionCase>
+          <Extension></Extension>
+        </SPT>
+      </TriggerPoint>
+      <ApplicationServer>
+        <ServerName>sip:tas.[[.Domain]]:[[.MMTel.Port]]</ServerName>
+        <DefaultHandling>0</DefaultHandling>
+      </ApplicationServer>
+    </InitialFilterCriteria>
+
+    <!-- MMTel TAS: the called party's services (forwarding, barring, caller ID), registered or not -->
+    <InitialFilterCriteria>
+      <Priority>50</Priority>
+      <TriggerPoint>
+        <ConditionTypeCNF>1</ConditionTypeCNF>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>0</Group>
+          <Method>INVITE</Method>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>1</Group>
+          <SessionCase>1</SessionCase>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>1</Group>
+          <SessionCase>2</SessionCase>
+          <Extension></Extension>
+        </SPT>
+      </TriggerPoint>
+      <ApplicationServer>
+        <ServerName>sip:tas.[[.Domain]]:[[.MMTel.Port]]</ServerName>
+        <DefaultHandling>0</DefaultHandling>
+      </ApplicationServer>
+    </InitialFilterCriteria>
+[[- end]]
   </ServiceProfile>
 </IMSSubscription>

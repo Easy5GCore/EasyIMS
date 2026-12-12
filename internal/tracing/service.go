@@ -242,14 +242,18 @@ func (s *Service) cachedTopology(ctx context.Context) *topology {
 // StartRequest starts a session.
 type StartRequest struct {
 	Sources     []string `json:"sources" doc:"siptrace (Kamailio mirrors every SIP message it handles) and/or capture (packets on the chosen interfaces, also decodes Diameter)"`
-	Roles       []string `json:"roles,omitempty" required:"false" doc:"Nodes to trace: pcscf, icscf, scscf, and pstn (the PSTN gateway, when it is on). Default: all"`
+	Roles       []string `json:"roles,omitempty" required:"false" doc:"Nodes to trace: pcscf, icscf, scscf, pstn (the PSTN gateway) and tas (the MMTel TAS), the last two when they are on. Default: all"`
 	Interfaces  []string `json:"interfaces,omitempty" required:"false" doc:"Interfaces to capture on"`
 	Scope       string   `json:"scope,omitempty" required:"false" enum:"all,user,callid,ip"`
 	Value       string   `json:"value,omitempty" required:"false" maxLength:"255"`
 	DurationMin int      `json:"duration_min" minimum:"0" maximum:"1440" doc:"0: until stopped (siptrace only; captures are limited to 60 minutes each and are restarted while the session lasts)"`
 }
 
-var allRoles = []string{"pcscf", "icscf", "scscf", "pstn"}
+var allRoles = []string{"pcscf", "icscf", "scscf", "pstn", "tas"}
+
+// roleTAS is the built-in MMTel TAS (kamailio-tas); it is traced like a
+// CSCF while it is on.
+const roleTAS = "tas"
 
 // rolePSTN is the PSTN gateway: Asterisk mirrors over HEP all the time (it
 // has no runtime switch), so the collector, not the agent, turns it on and
@@ -376,6 +380,10 @@ func (s *Service) stop(ctx context.Context, save bool) {
 			s.setRole(r, &agentapi.SiptraceResponse{Role: r}, nil)
 			continue
 		}
+		if t := s.cachedTopology(ctx); r == roleTAS && (t == nil || !t.tas) {
+			s.setRole(r, &agentapi.SiptraceResponse{Role: r}, nil)
+			continue
+		}
 		res, err := s.agent.Siptrace(ctx, r, "off")
 		s.setRole(r, res, err)
 	}
@@ -423,6 +431,16 @@ func (s *Service) reconcileRoles(ctx context.Context, sess Session) {
 			}
 			s.setRole(r, &agentapi.SiptraceResponse{Role: r, Enabled: want}, err)
 			continue
+		}
+		if r == roleTAS {
+			if t := s.cachedTopology(ctx); t == nil || !t.tas {
+				var err error
+				if want {
+					err = errors.New("the MMTel TAS is off")
+				}
+				s.setRole(r, &agentapi.SiptraceResponse{Role: r}, err)
+				continue
+			}
 		}
 		res, err := s.agent.Siptrace(ctx, r, "check")
 		if err == nil && res.Enabled != want {
