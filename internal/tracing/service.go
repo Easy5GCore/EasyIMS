@@ -600,9 +600,10 @@ func (s *Service) collect(ctx context.Context) {
 
 // collectLog takes a HEP log record (siptrace hlog()). The P-CSCF reports
 // its N5 requests and answers that way; anything else is not traced. The
-// record's addresses are the P-CSCF's and the collector's: the arrow is
-// drawn between the P-CSCF and the SCP from the site instead, the PCF's
-// column (answers and the PCF's notifications are turned round in prepare).
+// record's addresses are the P-CSCF's SIP socket and the collector's: the
+// arrow is drawn between the P-CSCF's N5 end (its address with the N5
+// listener's port) and the SCP from the site instead, the PCF's column
+// (answers and the PCF's notifications are turned round in prepare).
 func (s *Service) collectLog(ctx context.Context, h *wire.HEP) {
 	node := captureIDs[h.CaptureID]
 	if node != "pcscf" || !wire.IsN5(h.Payload) {
@@ -619,7 +620,10 @@ func (s *Service) collectLog(ctx context.Context, h *wire.HEP) {
 	}
 	t := s.cachedTopology(ctx)
 	src := h.Src
-	if t != nil && t.pcscf.IsValid() {
+	switch {
+	case t != nil && t.pcscfN5.IsValid():
+		src = t.pcscfN5
+	case t != nil && t.pcscf.IsValid():
 		src = t.pcscf
 	}
 	var host string

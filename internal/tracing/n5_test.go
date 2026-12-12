@@ -91,7 +91,7 @@ func TestN5Collector(t *testing.T) {
 	if req == nil {
 		t.Fatal("request not collected")
 	}
-	pcscf, scp := netip.MustParseAddrPort("203.0.113.20:5060"), netip.MustParseAddrPort("192.0.2.40:7777")
+	pcscf, scp := netip.MustParseAddrPort("203.0.113.20:7777"), netip.MustParseAddrPort("192.0.2.40:7777")
 	if req.Proto != "n5" || !req.IsRequest || req.CallID != "call-1@ue" || req.dkey != "call-1@ue" || req.Method != "Create" ||
 		req.Src != pcscf || req.Dst != scp || req.UEIP != "10.45.0.7" || req.Node != "pcscf" || req.Transport != "http2" {
 		t.Errorf("request row %+v", req)
@@ -294,7 +294,7 @@ func TestN5Notification(t *testing.T) {
 	const ans = "HTTP/2 204\r\nx-easyims-n5: registration\r\nx-easyims-from: 192.0.2.41\r\n" +
 		"x-easyims-request: POST http://203.0.113.20:7777/n5/reg/31302e34352e302e32/terminate\r\n\r\n"
 	s := n5Service(t, Session{Active: true, Scope: "all", Roles: allRoles})
-	pcscf, scp := netip.MustParseAddrPort("203.0.113.20:5060"), netip.MustParseAddrPort("192.0.2.40:7777")
+	pcscf, scp := netip.MustParseAddrPort("203.0.113.20:7777"), netip.MustParseAddrPort("192.0.2.40:7777")
 	req := collectOne(t, s, hlogPacket(101, "reg-7", term))
 	if req == nil || !req.IsRequest || req.Src != scp || req.Dst != pcscf || req.Method != "Terminate" || flowLabel(req) != "POST terminate" {
 		t.Fatalf("notification row %+v", req)
@@ -346,5 +346,41 @@ func TestN5Notification(t *testing.T) {
 	}
 	if got["Events"] != "ACCESS_TYPE_CHANGE" || got["RAT type"] != "NR" {
 		t.Errorf("event fields %v", got)
+	}
+}
+
+// The P-CSCF's end of an N5 row is its N5 listener (the site's bind
+// port), not its SIP port, and it stays in the P-CSCF's column.
+func TestN5PCSCFEndIsTheListener(t *testing.T) {
+	site := n5Site()
+	site.N5.BindPort = 7780
+	s := New(nil, nil, nil, nil, slog.New(slog.DiscardHandler))
+	s.sess = Session{Active: true, Scope: "all", Roles: allRoles}
+	s.topo, s.topoAt = newTopology(site), time.Now().Add(time.Hour)
+	req := collectOne(t, s, hlogPacket(101, "call-9@ue", n5ReqText))
+	if req == nil {
+		t.Fatal("request not collected")
+	}
+	want := netip.MustParseAddrPort("203.0.113.20:7780")
+	if req.Src != want {
+		t.Errorf("P-CSCF end %s, want %s (not the SIP port)", req.Src, want)
+	}
+	if r := s.topo.roleProto(want, "n5"); r != RolePCSCF {
+		t.Errorf("the N5 listener is %q, want the P-CSCF", r)
+	}
+	// Not a capture port: nothing listens for SIP there.
+	for _, p := range s.topo.sip {
+		if p.From == 7780 {
+			t.Error("the N5 listener became a SIP capture port")
+		}
+	}
+	l := newLabeller(s.topo)
+	if p := l.parts[l.column(req.Src, RolePCF, "n5")]; p.Role != RolePCSCF {
+		t.Errorf("column %+v", p)
+	}
+	// N5 off: no N5 end, the SIP address is used.
+	site.N5.Enabled = false
+	if tp := newTopology(site); tp.pcscfN5.IsValid() {
+		t.Errorf("N5 end %s with N5 off", tp.pcscfN5)
 	}
 }

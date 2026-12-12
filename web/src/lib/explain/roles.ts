@@ -167,8 +167,9 @@ export class Roles {
 
   /**
    * Describes an address by its role; undefined when unknown. N5 (HTTP/2)
-   * rows carry the P-CSCF's SIP address only to place the arrow, so they
-   * get no port note.
+   * rows get no port note: their P-CSCF end is its N5 listener (traces
+   * recorded before that used its SIP address, only to place the arrow),
+   * where the SIP port notes say nothing useful.
    */
   who(addr: string, proto?: string): Who | undefined {
     const { ip, port } = splitAddr(addr);

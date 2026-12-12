@@ -59,9 +59,11 @@ type topology struct {
 	// trunks, to put right what Asterisk's HEP says about its own side.
 	pstnIMS netip.AddrPort
 	trunks  []trunk
-	// pcscf is the P-CSCF's SIP address and n5 the SCP it sends N5 to:
-	// the two ends of the N5 records the P-CSCF reports.
-	pcscf, n5 netip.AddrPort
+	// pcscf is the P-CSCF's SIP address, pcscfN5 its N5 end (the SIP
+	// address with the N5 notification listener's port) and n5 the SCP it
+	// sends N5 to: pcscfN5 and n5 are the two ends of the N5 records the
+	// P-CSCF reports.
+	pcscf, pcscfN5, n5 netip.AddrPort
 }
 
 // trunk is one carrier trunk: the gateway's address for it and the
@@ -213,6 +215,15 @@ func newTopology(site ims.Site) *topology {
 		t.n5 = netip.AddrPortFrom(a.Unmap(), uint16(site.N5.SCPPort))
 		if _, taken := t.byAddr[t.n5]; !taken {
 			t.byAddr[t.n5] = RolePCF
+		}
+	}
+	// The P-CSCF's N5 end: its address with the notification listener's
+	// port (no capture port either). Its N5 requests leave from ephemeral
+	// ports; the listener is the port the PCF knows it by.
+	if a, err := netip.ParseAddr(site.PCSCF.IP); err == nil && site.N5.Enabled && site.N5.BindPort > 0 && site.N5.BindPort <= 65535 {
+		t.pcscfN5 = netip.AddrPortFrom(a.Unmap(), uint16(site.N5.BindPort))
+		if _, taken := t.byAddr[t.pcscfN5]; !taken {
+			t.byAddr[t.pcscfN5] = RolePCSCF
 		}
 	}
 	t.pstn = site.PSTN.Enabled
