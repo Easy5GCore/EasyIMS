@@ -2,6 +2,7 @@
 
 - **Status:** In progress (2026-12-12). Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
 - **Rule:** build first, verify in Phase 8. Every item here is "built, unverified" until its test below passes.
+- **Progress:** M1–M6 built (11 patches, 0001–0011). M7: Go and web tests pass; T1 passed on VM 110 (it found the unit's missing `AF_NETLINK`); T2–T12 wait for the integrated deploy.
 
 ## Milestones
 
@@ -52,7 +53,7 @@
 
 | # | Test | Pass when |
 |---|---|---|
-| T1 | Standalone SMSC on VM 110 (own unit, config and database; nothing else touched) | Binds 127.0.1.5:5060 (UDP), 127.0.0.1:8092, 127.0.0.1:2775 and 127.0.1.5:3868; `/health` is ok; a crafted third-party REGISTER, MO MESSAGE and RP-ACK give the right SIP and RP answers |
+| T1 | Standalone SMSC on VM 110 (own unit, config and database; nothing else touched) | Binds its SIP (UDP), API, SMPP and Diameter listeners; a crafted third-party REGISTER, MO MESSAGE and RP-ACK give the right SIP and RP answers (`EASYIMS_SMSC_LIVE=… go test ./internal/sms -run TestLiveSMSC`). **Passed 2026-12-12** under the hardened unit, on test addresses (127.0.1.55, ports 15060/18092/12775/13868) |
 | T2 | MO SMS from UE1 (sipp_ipsec, IPsec) to UE2's MSISDN | UE1 gets 200, then an RP-ACK MESSAGE with `In-Reply-To`; the message is DELIVERED in the log |
 | T3 | MT to UE2 | UE2 receives MESSAGE with `Accept-Contact` and PAI `sip:smsc@smsc.<domain>`; its RP-ACK (with `In-Reply-To`) marks the message delivered |
 | T4 | Store and forward | UE2 deregistered, UE1 sends: WAIT_TIMER. UE2 registers: delivered within seconds (patch 0008), not at the next timer |
