@@ -244,6 +244,21 @@ type Prerequisite struct {
 // PrereqMonitoring marks the monitoring stack's prerequisites.
 const PrereqMonitoring = "monitoring"
 
+// PrereqPSTN marks the PSTN gateway's prerequisites.
+const PrereqPSTN = "pstn"
+
+// AsteriskRequest is a read-only query of the PSTN gateway: one of the
+// agent's fixed commands, with an optional object name.
+type AsteriskRequest struct {
+	Command string `json:"command"`
+	Arg     string `json:"arg,omitempty"`
+}
+
+// AsteriskResponse is the CLI output, with password lines removed.
+type AsteriskResponse struct {
+	Output string `json:"output"`
+}
+
 // NetAddr is one address on a link.
 type NetAddr struct {
 	CIDR    string `json:"cidr"`

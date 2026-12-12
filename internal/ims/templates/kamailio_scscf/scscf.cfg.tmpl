@@ -8,6 +8,9 @@ listen=tcp:[[.SCSCF.IP]]:[[.SCSCF.Port]]
 [[if .Metrics.Enabled]]listen=tcp:127.0.0.1:[[.Metrics.Ports.SCSCF]]
 #!define WITH_PROMETHEUS
 #!define PROM_PORT [[.Metrics.Ports.SCSCF]][[else]]##!define WITH_PROMETHEUS[[end]]
+// PSTN breakout: dispatcher set 1 is the PSTN gateway while it is on.
+[[if .PSTN.Enabled]]#!define WITH_PSTN_GW[[else]]##!define WITH_PSTN_GW[[end]]
+#!define ICSCF_URI "sip:[[.ICSCF.IP]]:[[.ICSCF.Port]]"
 #!define NETWORKNAME "[[.Domain]]"
 #!define NETWORKNAME_ESC "[[.Domain]]"
 #!define HOSTNAME "scscf.[[.Domain]]"

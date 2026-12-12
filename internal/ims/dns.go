@@ -41,6 +41,11 @@ func hostNames(s Site) []hostName {
 	if s.SMSC.Enabled {
 		n = append(n, hostName{"smsc." + d, s.SMSC.IP})
 	}
+	if s.PSTN.Enabled {
+		// The PSTN gateway: a SIP trunk is IBCF + TrGW (the BGCF is inside
+		// the S-CSCF), so there are no bgcf. or mgcf. names.
+		n = append(n, hostName{"ibcf." + d, s.PSTN.IP})
+	}
 	if s.Rx.Enabled && s.Rx.PeerFQDN != "" {
 		n = append(n, hostName{s.Rx.PeerFQDN, s.Rx.PeerIP})
 	}
@@ -135,8 +140,8 @@ func renderZone(s Site, zone string) string {
 		for _, r := range []struct {
 			name string
 			port int
-		}{{"pcscf", s.PCSCF.Port}, {"icscf", s.ICSCF.Port}, {"scscf", s.SCSCF.Port}, {"tas", s.SCSCF.ASPort}, {"smsc", s.SMSC.Port}} {
-			if (r.name == "smsc" && !s.SMSC.Enabled) || (r.name == "tas" && s.SCSCF.ASIP == "") {
+		}{{"pcscf", s.PCSCF.Port}, {"icscf", s.ICSCF.Port}, {"scscf", s.SCSCF.Port}, {"tas", s.SCSCF.ASPort}, {"smsc", s.SMSC.Port}, {"ibcf", s.PSTN.Port}} {
+			if (r.name == "smsc" && !s.SMSC.Enabled) || (r.name == "tas" && s.SCSCF.ASIP == "") || (r.name == "ibcf" && !s.PSTN.Enabled) {
 				continue
 			}
 			rr("_sip._udp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))

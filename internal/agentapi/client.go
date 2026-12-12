@@ -224,6 +224,13 @@ func (c *Client) Rtpengine(ctx context.Context, command string) (json.RawMessage
 	return out, c.do(ctx, "POST", "/v1/ims/rtpengine", RtpengineRequest{Command: command}, &out)
 }
 
+// Asterisk runs a read-only PSTN gateway query.
+func (c *Client) Asterisk(ctx context.Context, command, arg string) (string, error) {
+	var out AsteriskResponse
+	err := c.do(ctx, "POST", "/v1/ims/asterisk", AsteriskRequest{Command: command, Arg: arg}, &out)
+	return out.Output, err
+}
+
 // IPsec counts the P-CSCF's IPsec security associations with UEs.
 func (c *Client) IPsec(ctx context.Context, req IPsecRequest) (*IPsecCounts, error) {
 	var out IPsecCounts

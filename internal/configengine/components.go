@@ -95,6 +95,14 @@ func DefaultComponents() []Component {
 			Validator:  "promtool", Entry: "prometheus.yml",
 		},
 		{
+			Name: "asterisk", Title: "PSTN gateway (Asterisk)", Group: "pstn",
+			Root:       "/etc/asterisk",
+			Files:      []string{"/etc/systemd/system/asterisk.service.d/easyims.conf"},
+			Units:      []string{"asterisk.service"},
+			Apply:      "reload",
+			Disruptive: "A reload keeps calls up. After a modules.conf or rtp.conf change the gateway restarts, which drops PSTN and short-code calls.",
+		},
+		{
 			Name: "grafana", Title: "Dashboards (Grafana)", Group: "monitoring",
 			Root:       "/etc/grafana",
 			Units:      []string{"grafana-server.service"},

@@ -1,4 +1,5 @@
-# S-CSCF dispatcher set 1: the telephony application server (TAS).
-# Empty until one is set in IMS setup, so nothing is probed.
-[[if .SCSCF.ASIP]]1 sip:tas.[[.Domain]]:[[.SCSCF.ASPort]]
+# S-CSCF dispatcher set 1: the PSTN gateway (the S-CSCF is the BGCF; the
+# gateway is the IBCF/MGCF). Numbers the HSS doesn't know, and short codes,
+# go here. Empty while the gateway is off, so nothing is probed.
+[[if .PSTN.Enabled]]1 sip:ibcf.[[.Domain]]:[[.PSTN.Port]]
 [[end]]

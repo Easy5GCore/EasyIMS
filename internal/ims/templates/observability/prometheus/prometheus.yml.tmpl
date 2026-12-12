@@ -42,6 +42,13 @@ scrape_configs:
     static_configs:
       - targets: ["127.0.0.1:[[.Metrics.Ports.HSS]]"]
 
+[[- if .PSTN.Enabled]]
+  # PSTN gateway (Asterisk res_prometheus).
+  - job_name: asterisk
+    static_configs:
+      - targets: ["127.0.0.1:[[.Metrics.Ports.Asterisk]]"]
+[[- end]]
+
   # Data stores.
   - job_name: mariadb
     static_configs:

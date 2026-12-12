@@ -54,7 +54,7 @@ func layout() []mapping {
 	}
 	kam("pcscf", "dispatcher.list.tmpl", "route/register.cfg", "route/rtp.cfg", "route/mo.cfg", "route/mt.cfg")
 	kam("icscf")
-	kam("scscf", "dispatcher.list.tmpl", "CxDataType_Rel7.xsd")
+	kam("scscf", "dispatcher.list.tmpl", "CxDataType_Rel7.xsd", "pstn.cfg.tmpl")
 	m = append(m,
 		mapping{"pyhss/config.yaml.tmpl", "/etc/pyhss/config.yaml", "pyhss", 0o640, "root", "pyhss"},
 		mapping{"pyhss/default_ifc.xml.tmpl", "/opt/pyhss/default_ifc.xml", "pyhss", 0o644, "root", "root"},
@@ -96,6 +96,7 @@ func Render(s Site) ([]File, error) {
 	}
 	out = append(out, mon...)
 	out = append(out, dnsFiles(s)...)
+	out = append(out, asteriskFiles(s)...)
 	return out, nil
 }
 

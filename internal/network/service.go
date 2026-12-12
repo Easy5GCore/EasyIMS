@@ -30,6 +30,9 @@ type Services struct {
 	Bindings []Binding
 	// CorePeers are packet-core addresses known from the IMS site (Rx/N5 peers).
 	CorePeers []string
+	// CarrierPeers are the PSTN carriers' addresses (resolved hosts and
+	// their extra source networks).
+	CarrierPeers []string
 }
 
 // Service manages the host network.
@@ -48,7 +51,7 @@ func NewService(db *sql.DB, agent Agent, al *audit.Logger, services func(ctx con
 }
 
 func (s *Service) auto(svc Services) map[string][]string {
-	return map[string][]string{"core": svc.CorePeers}
+	return map[string][]string{"core": svc.CorePeers, "carriers": svc.CarrierPeers}
 }
 
 // State is everything the network pages show.

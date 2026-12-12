@@ -197,6 +197,7 @@ func (s *Server) handler() http.Handler {
 		s.registerJobs()
 		s.registerConfig()
 		s.registerIMS()
+		s.registerPSTN()
 		s.registerSubscribers()
 		s.registerOpen5GS()
 		s.registerNetwork()

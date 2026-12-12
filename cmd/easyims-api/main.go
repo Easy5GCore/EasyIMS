@@ -170,6 +170,24 @@ func run(cfgPath string) error {
 				add(network.Binding{Address: ip, UsedBy: "The DNS server", Proto: "tcp+udp", Ports: "53", From: network.FromAny})
 			}
 		}
+		if site.PSTN.Enabled {
+			// SIP trunks: signalling only from the carriers; media from
+			// anywhere (carriers' media servers aren't listed), guarded by
+			// Asterisk's strict RTP.
+			for _, c := range site.PSTN.Carriers {
+				if !c.Enabled {
+					continue
+				}
+				proto := "udp"
+				if c.Transport != "udp" {
+					proto = "tcp"
+				}
+				add(network.Binding{Address: c.BindIP, UsedBy: "PSTN trunk to " + c.Name, Proto: proto, Ports: fmt.Sprint(c.BindPort), From: network.FromCarriers})
+				add(network.Binding{Address: c.BindIP, UsedBy: "PSTN gateway media (trunks)", Proto: "udp", Ports: fmt.Sprintf("%d-%d", site.PSTN.RTPMin, site.PSTN.RTPMax), From: network.FromAny})
+				out.CarrierPeers = append(out.CarrierPeers, ims.CarrierSources(ctx, c)...)
+			}
+			add(network.Binding{Address: site.PSTN.IP, UsedBy: "The PSTN gateway (IMS side)", Proto: "tcp+udp", Ports: fmt.Sprint(site.PSTN.Port), From: network.FromLocal})
+		}
 		return out
 	})
 	provisioner.SetFirewallRefresh(netSvc.RefreshFirewall)
@@ -237,6 +255,13 @@ func run(cfgPath string) error {
 	}
 
 	traceSvc := tracing.New(database, provisioner, agent, hub, log)
+	traceSvc.SetSubscriberFinder(func(ctx context.Context, id string) (string, string, bool) {
+		x, err := subs.Find(ctx, id)
+		if err != nil {
+			return "", "", false
+		}
+		return x.IMSI, x.MSISDN, true
+	})
 	handler := api.New(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,

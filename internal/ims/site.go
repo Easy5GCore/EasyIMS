@@ -39,6 +39,8 @@ type Site struct {
 	Metrics Metrics `json:"metrics" required:"false"`
 	// Database tunes the local MariaDB for the IMS; omitted, the defaults apply.
 	Database Database `json:"database" required:"false"`
+	// PSTN is the PSTN gateway: SIP trunks, DIDs and the test short codes.
+	PSTN PSTN `json:"pstn" required:"false"`
 }
 
 // Database is the MariaDB tuning the IMS needs.
@@ -168,6 +170,7 @@ func Defaults() Site {
 		DNS:      DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
 		Database: Database{MaxConnections: DefaultMaxConnections},
 		Metrics:  DefaultMetrics(),
+		PSTN:     DefaultPSTN(),
 	}
 }
 
@@ -215,6 +218,7 @@ func (s *Site) Normalize() {
 		s.Media.IP = s.PCSCF.IP
 	}
 	s.Metrics.normalize()
+	s.PSTN.normalize()
 }
 
 var (
@@ -352,6 +356,7 @@ func (s Site) Validate() error {
 		port("Application server", s.SCSCF.ASPort)
 	}
 	errs = append(errs, s.Metrics.validate()...)
+	errs = append(errs, s.PSTN.validate(s)...)
 	if s.ASPortsClash() {
 		bad("two services use the same address and port")
 	}
@@ -370,7 +375,12 @@ func (s Site) ASPortsClash() bool {
 		fmt.Sprintf("%s:%d", s.SCSCF.IP, s.SCSCF.Port),
 		fmt.Sprintf("%s:%d/d", s.SCSCF.IP, s.SCSCF.DiameterPort),
 		fmt.Sprintf("%s:%d/d", s.HSS.IP, s.HSS.DiameterPort),
+		pstnEndpoint(s),
+		asEndpoint(s),
 	} {
+		if ep == "" {
+			continue
+		}
 		k := strings.TrimSuffix(ep, "/d")
 		if seen[k] {
 			return true
@@ -389,6 +399,22 @@ func (s Site) ASPortsClash() bool {
 		seen[k] = true
 	}
 	return false
+}
+
+// asEndpoint is the application server's SIP address, when there is one.
+func asEndpoint(s Site) string {
+	if s.SCSCF.ASIP == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d", s.SCSCF.ASIP, s.SCSCF.ASPort)
+}
+
+// pstnEndpoint is the gateway's IMS-side SIP listener, when it runs.
+func pstnEndpoint(s Site) string {
+	if !s.PSTN.Enabled {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d", s.PSTN.IP, s.PSTN.Port)
 }
 
 // Problems lists validation problems, one per entry.

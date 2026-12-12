@@ -157,6 +157,9 @@ IMS_PKGS=(
 	kamailio-utils-modules kamailio-extra-modules kamailio-sctp-modules
 	rtpengine-daemon rtpengine-utils
 	bind9 bind9-utils
+	# The PSTN gateway (research note 14): Asterisk 22 with AMR transcoding
+	# and the English prompts its short codes use.
+	asterisk asterisk-modules asterisk-core-sounds-en-wav
 )
 
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q '^install ok installed$'; }
@@ -168,7 +171,7 @@ run apt-get -q -o DPkg::Lock::Timeout=900 update
 run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service redis-server.service chrony.service
 
-step "Installing the IMS software (Kamailio 6.0, rtpengine, BIND)"
+step "Installing the IMS software (Kamailio 6.0, rtpengine, BIND, Asterisk)"
 # The packages' own services must not start with their stock configuration:
 # a stock Kamailio or BIND listens on every address. EasyIMS writes their
 # configuration and starts them when the IMS is deployed from the web UI.
@@ -185,6 +188,7 @@ for p in "${newly[@]}"; do
 	kamailio) units=(kamailio.service) ;;
 	rtpengine-daemon) units=(rtpengine-daemon.service) ;;
 	bind9) units=(named.service) ;;
+	asterisk) units=(asterisk.service) ;;
 	*) units=() ;;
 	esac
 	for u in "${units[@]}"; do

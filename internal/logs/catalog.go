@@ -19,7 +19,7 @@ import (
 type Function struct {
 	ID    string   `json:"id"`
 	Title string   `json:"title"`
-	Group string   `json:"group" doc:"ims, hss, media, data, host or management"`
+	Group string   `json:"group" doc:"ims, hss, media, pstn, data, host or management"`
 	Units []string `json:"units"`
 	// Kernel functions read EasyIMS's firewall messages from the kernel log.
 	Kernel bool `json:"kernel,omitempty"`
@@ -34,6 +34,7 @@ var componentFunctions = map[string]struct{ id, title string }{
 	"mariadb":   {"database", "Database"},
 	"redis":     {"cache", "Cache"},
 	"dns":       {"dns", "DNS"},
+	"asterisk":  {"pstn", "PSTN gateway"},
 }
 
 // hostFunctions are log sources that are not configuration components.

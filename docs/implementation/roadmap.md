@@ -104,12 +104,29 @@ See [08](../architecture/08-core-network-integration.md).
 - **Conference focus:** build behind a `ConferenceFocus` adapter against the **provisional choice, SylkServer**. It is packaged for 26.04 and handles REFER and conference natively. The handset comparison against the exit criteria in [05 §2](../architecture/05-tas-mmtel.md) moves to Phase 8; FreeSWITCH `mod_conference` is the fallback adapter.
 - **Ut (optional module):** the OpenXCAP simservs patch set plus a package for 26.04, the pre-commit hook, `easyims-utgw` (source-IP binding and digest), and Ut diagnostics.
 
-## Phase 6: PSTN breakout (≈4–5 wk)
+## Phase 6: PSTN breakout (≈5–7 wk)
 
-- The `kamailio@sbc` script; rtpengine@interconnect; the opt-in codec pack.
-- The **carrier wizard:** registration and IP-auth trunks; dispatcher failover; dialplan normalisation and routes; number management (DIDs); caller-ID and privacy policy; restrictions and CPS limits.
+Design: research note 14, approved by the owner on 2026-12-11. It replaces the earlier Kamailio SBC + rtpengine@interconnect plan.
+
+- The S-CSCF acts as BGCF. It normalises dialled numbers, asks the HSS (through the I-CSCF) whether a number is on-net, and sends everything else to the gateway.
+- **One Asterisk 22 PSTN gateway** from the Ubuntu archive: IBCF/MGCF plus TrGW B2BUA, with AMR ↔ G.711/G.722 transcoding on by default.
+- The **carrier wizard:** registration and IP-auth trunks over UDP, TCP or TLS; ordered routes with failover; dialplan normalisation; number management (inbound DID → subscriber; outbound caller ID from the subscriber's DID, else the MSISDN); caller-ID and privacy policy; channel limits.
+- Test short codes `*991`–`*999`, plus `999` as a stand-in emergency number that is answered locally. 911 is rejected and never routed (ADR-0020).
 - Carrier diagnostics and the PSTN overview.
-- The optional per-carrier Asterisk B2BUA. It is built only if the generic SBC can't meet a known carrier requirement.
+- `kamailio@sbc` in front of the trunks becomes an optional hardening step for later.
+
+## Phase 6b: Full SMSC and SMS over IMS (owner request, 2026-12-12)
+
+The SMSC setting today only points the iFCs at an external SMSC. This phase makes EasyIMS a complete SMS service. Research comes first (a note, then an ADR choosing the SMSC software).
+
+- **SMS over IP** (TS 24.341): an IP-SM-GW/SMSC application server reached through the iFCs, handling SIP MESSAGE with `application/vnd.3gpp.sms` (RP/TP encoding).
+- **MO and MT SMS**, store-and-forward with retries, and delivery on re-registration (third-party REGISTER). Delivery reports and status reports.
+- **SMS between subscribers, and to and from the PSTN** through the carriers (SIP MESSAGE or SMPP, per carrier).
+- **SMPP** for external applications.
+- **GUI:** SMSC settings, a message log with delivery state, a "send a test SMS" tool, and per-subscriber SMS history. SMS appears in the call trace.
+- **Health and metrics:** queue depth, delivery rate and failures.
+- **Lab tests** with sipp_ipsec UEs and real handsets.
+- SMS over NAS/SGs for UEs without IMS SMS is out of scope: it would need an MSC/VLR beside the packet core. The research note decides whether any of it is needed.
 
 ## Phase 7: Dashboard and polish (≈4–6 wk)
 

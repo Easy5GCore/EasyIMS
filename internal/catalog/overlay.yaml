@@ -116,6 +116,8 @@ managed:
     - "subst:NETWORKNAME"
     - "substdef:UE_REGISTRATION_EXPIRES"
     - "define:PROM_PORT"
+    - "define:WITH_PSTN_GW"
+    - "define:ICSCF_URI"
   pyhss:
     - "yaml:hss.bind_ip"
     - "yaml:hss.bind_port"
@@ -1550,6 +1552,29 @@ entries:
       shipped: "{Metrics.Ports} (9161 P-CSCF, 9162 I-CSCF, 9163 S-CSCF)"
       roles: ["pcscf", "icscf", "scscf"]
       description: "Loopback TCP port the CSCF serves its Prometheus metrics on, with WITH_PROMETHEUS. The site file also adds listen=tcp:127.0.0.1:PROM_PORT after the SIP listen lines."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
+    - key: "define:WITH_PSTN_GW"
+      kind: "define"
+      name: "WITH_PSTN_GW"
+      section: "Defines"
+      group: "Script switches"
+      type: "flag"
+      default_text: "defined while the PSTN gateway is on"
+      shipped: "wizard"
+      roles: ["scscf"]
+      description: "The PSTN gateway runs. route[PSTN] sends short codes and numbers the HSS doesn't know to dispatcher set 1 (sip:ibcf.<domain>), failing over on a timeout or 503. Without it such numbers get 404 Not Found."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
+    - key: "define:ICSCF_URI"
+      kind: "define"
+      name: "ICSCF_URI"
+      section: "Defines"
+      group: "Script values"
+      type: "string"
+      shipped: "sip:{ICSCF.IP}:{ICSCF.Port}"
+      roles: ["scscf"]
+      description: "Where the S-CSCF sends originating requests for the terminating lookup (the I-CSCF)."
       impact: "restart"
       source: "EasyIMS routing scripts"
   pyhss:

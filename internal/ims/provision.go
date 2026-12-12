@@ -66,7 +66,7 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent}
 
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
@@ -75,6 +75,9 @@ func startOrder(s Site) []string {
 		out = append(out, "named.service")
 	}
 	out = append(out, StartOrder...)
+	if s.PSTN.Enabled {
+		out = append(out, AsteriskUnit)
+	}
 	if s.Metrics.Enabled {
 		out = append(out, MonitoringUnits...)
 	}
@@ -109,6 +112,16 @@ func (p *Provisioner) Load(ctx context.Context) (State, error) {
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return State{}, err
 	}
+	// A site saved before the PSTN gateway existed gets it as installed
+	// (on, no carriers): it answers the test short codes.
+	var keys struct {
+		Site map[string]json.RawMessage `json:"site"`
+	}
+	if json.Unmarshal([]byte(raw), &keys) == nil {
+		if _, ok := keys.Site["pstn"]; !ok {
+			st.Site.PSTN = DefaultPSTN()
+		}
+	}
 	// A site saved before monitoring existed has no metrics section: show
 	// it with the defaults, so saving it again keeps monitoring on.
 	st.Site.Metrics.normalize()
@@ -124,14 +137,47 @@ func (p *Provisioner) save(ctx context.Context, st State) error {
 	return err
 }
 
-// SaveDraft stores wizard input without deploying it.
+// SaveDraft stores wizard input without deploying it. Carrier passwords
+// go to the secret store, never into the saved site.
 func (p *Provisioner) SaveDraft(ctx context.Context, s Site) error {
 	st, err := p.Load(ctx)
 	if err != nil {
 		return err
 	}
+	if err := p.storeCarrierSecrets(ctx, &s, st.Site); err != nil {
+		return err
+	}
 	st.Site = s
 	return p.save(ctx, st)
+}
+
+// storeCarrierSecrets moves entered carrier passwords into the secret
+// store (encrypted) and removes the passwords of carriers that are gone.
+func (p *Provisioner) storeCarrierSecrets(ctx context.Context, s *Site, prev Site) error {
+	keep := map[string]bool{}
+	for i := range s.PSTN.Carriers {
+		c := &s.PSTN.Carriers[i]
+		id := strings.ToLower(strings.TrimSpace(c.ID))
+		keep[id] = true
+		if c.Password == "" {
+			continue
+		}
+		if strings.ContainsAny(c.Password, "\r\n") {
+			return fmt.Errorf("carrier %s: the password can't contain line breaks", id)
+		}
+		if _, err := p.secrets.Put(ctx, CarrierSecretName(id), c.Password, "PSTN carrier "+id+" password"); err != nil {
+			return err
+		}
+		c.Password, c.HasPassword = "", true
+	}
+	for _, c := range prev.PSTN.Carriers {
+		if !keep[c.ID] && c.HasPassword {
+			if err := p.secrets.Delete(ctx, CarrierSecretName(c.ID)); err != nil && !errors.Is(err, secretstore.ErrNotFound) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // PreviewFile is a rendered file compared with the live one.
@@ -239,6 +285,13 @@ func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool)
 		if err == nil && create && owned[n] && len(v) < 16 {
 			jl.Secret(n, v)
 			err, weak = secretstore.ErrNotFound, true
+		}
+		if errors.Is(err, secretstore.ErrNotFound) && userSecret(n) {
+			if !create {
+				out[n] = "preview-secret-" + strings.Repeat("x", 16)
+				continue
+			}
+			return nil, fmt.Errorf("no password is stored for «secret:%s»: enter the carrier's password in PSTN → Carriers", n)
 		}
 		if errors.Is(err, secretstore.ErrNotFound) {
 			if !create {
@@ -519,6 +572,11 @@ type snapshot struct {
 // services restarted with the previous configuration.
 func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, error) {
 	s := req.Site
+	if prev, err := p.Load(ctx); err == nil {
+		if err := p.storeCarrierSecrets(ctx, &s, prev.Site); err != nil {
+			return 0, err
+		}
+	}
 	s.Normalize()
 	if err := s.Validate(); err != nil {
 		return 0, err
@@ -823,12 +881,52 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 					_, _ = p.agent.UnitAction(tc, u, "stop")
 				}
 			}
+			// What changed decides what restarts. A change to the PSTN
+			// gateway alone leaves the IMS running (calls and registrations
+			// stay up); the gateway reloads unless a file it only reads at
+			// start changed.
+			comp := map[string]string{}
+			for _, f := range files {
+				comp[f.Path] = f.Component
+			}
+			imsChanged, gwChanged, gwRestart := len(changed) == 0, false, false
+			for path := range changed {
+				if comp[path] == asteriskComponent {
+					gwChanged = true
+					gwRestart = gwRestart || asteriskRestartFiles[path]
+				} else {
+					imsChanged = true
+				}
+			}
+			if !s.PSTN.Enabled {
+				tc := jobs.Tolerant(sc)
+				_, _ = p.agent.UnitAction(tc, AsteriskUnit, "disable")
+				_, _ = p.agent.UnitAction(tc, AsteriskUnit, "stop")
+			}
+			if !imsChanged {
+				sc.Log.Info("Only the PSTN gateway's configuration changed: the IMS services keep running")
+			}
 			for _, u := range startOrder(s) {
-				sc.Detail("starting " + u)
+				action := "restart"
+				switch {
+				case u == AsteriskUnit:
+					action = "reload"
+					if gwRestart {
+						action = "restart"
+					} else if !gwChanged {
+						action = "start"
+					}
+					if st, err := p.agent.Units(sc, []string{u}); err == nil && (len(st) == 0 || st[0].ActiveState != "active") {
+						action = "restart"
+					}
+				case !imsChanged:
+					action = "start"
+				}
+				sc.Detail(action + " " + u)
 				if _, err := p.agent.UnitAction(sc, u, "enable"); err != nil {
 					return fmt.Errorf("enable %s: %w", u, err)
 				}
-				res, err := p.agent.UnitAction(sc, u, "restart")
+				res, err := p.agent.UnitAction(sc, u, action)
 				if err != nil {
 					return fmt.Errorf("start %s: %w", u, err)
 				}
@@ -1020,6 +1118,9 @@ func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.
 			continue
 		}
 		if x.Group == agentapi.PrereqMonitoring && !s.Metrics.Enabled {
+			continue
+		}
+		if x.Group == agentapi.PrereqPSTN && !s.PSTN.Enabled {
 			continue
 		}
 		out = append(out, x)

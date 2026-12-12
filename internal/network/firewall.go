@@ -31,6 +31,10 @@ const (
 	FromCore  = "core"
 	FromAny   = "any"
 	FromLocal = "local"
+	// FromCarriers is the PSTN carriers' addresses. Unlike the other sets,
+	// an empty carrier set means nobody: a trunk port is never open to
+	// everyone.
+	FromCarriers = "carriers"
 )
 
 // Firewall is the firewall part of the model.
@@ -62,7 +66,7 @@ type Binding struct {
 	UsedBy  string `json:"used_by"`
 	Proto   string `json:"proto,omitempty" required:"false" doc:"tcp, udp, tcp+udp, sctp or esp"`
 	Ports   string `json:"ports,omitempty" required:"false"`
-	From    string `json:"from,omitempty" required:"false" enum:"mgmt,ue,core,any,local,"`
+	From    string `json:"from,omitempty" required:"false" enum:"mgmt,ue,core,carriers,any,local,"`
 }
 
 // DefaultFirewall is what a new installation starts with.
@@ -201,9 +205,10 @@ func (s addrSet) empty() bool { return len(s.v4) == 0 && len(s.v6) == 0 }
 // FirewallSets are the effective sets: configured entries plus automatic ones.
 func FirewallSets(f *Firewall, auto map[string][]string) map[string]addrSet {
 	return map[string]addrSet{
-		"mgmt": splitFamilies(f.MgmtSources),
-		"ue":   splitFamilies(f.UEPools),
-		"core": splitFamilies(append(slices.Clone(f.CorePeers), auto["core"]...)),
+		"mgmt":     splitFamilies(f.MgmtSources),
+		"ue":       splitFamilies(f.UEPools),
+		"core":     splitFamilies(append(slices.Clone(f.CorePeers), auto["core"]...)),
+		"carriers": splitFamilies(auto["carriers"]),
 	}
 }
 
@@ -279,6 +284,9 @@ func sourceMatches(sources []string, sets map[string]addrSet) []string {
 		if strings.HasPrefix(s, "@") {
 			name := strings.TrimPrefix(s, "@")
 			set := sets[name]
+			if set.empty() && name == FromCarriers {
+				continue // no carrier addresses: nobody
+			}
 			if set.empty() {
 				return []string{""} // an empty set means anywhere
 			}
@@ -338,7 +346,7 @@ func RenderFirewall(m Model, bindings []Binding, auto map[string][]string) strin
 	w("table inet easyims")
 	w("delete table inet easyims")
 	w("table inet easyims {")
-	names := []string{"mgmt", "ue", "core"}
+	names := []string{"mgmt", "ue", "core", "carriers"}
 	for _, n := range names {
 		s := sets[n]
 		if len(s.v4) > 0 {
@@ -440,6 +448,8 @@ func fromToSources(from string) []string {
 		return []string{"@ue"}
 	case FromCore:
 		return []string{"@core"}
+	case FromCarriers:
+		return []string{"@carriers"}
 	}
 	return nil
 }

@@ -98,6 +98,9 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 			return n
 		}
 	}
+	if component == "asterisk" {
+		content = maskAsterisk(component, path, content, pick)
+	}
 	out := urlCredRe.ReplaceAllStringFunc(content, func(m string) string {
 		sm := urlCredRe.FindStringSubmatch(m)
 		if ignorableSecret(sm[3]) {
@@ -131,6 +134,41 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 		return sm[1] + `"«secret:` + name + `»"`
 	})
 	return out, found
+}
+
+// asteriskSecretRe is an Asterisk secret line: password, secret or a
+// wizard's outbound_auth/password, inbound_auth/password.
+var asteriskSecretRe = regexp.MustCompile(`(?i)^(\s*)((?:(?:outbound|inbound)_auth/)?(?:password|secret))(\s*=>?\s*)(\S.*?)\s*$`)
+
+// maskAsterisk names Asterisk secrets after their section, so each
+// carrier's password keeps its own placeholder ([carrier-x] password →
+// «secret:asterisk.<file>.carrier-x-password»), whatever order the
+// sections are in.
+func maskAsterisk(component, path, content string, pick func(base, val string) string) string {
+	lines := strings.Split(content, "\n")
+	section := ""
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "[") {
+			if j := strings.Index(t, "]"); j > 0 {
+				section = t[1:j]
+			}
+			continue
+		}
+		sm := asteriskSecretRe.FindStringSubmatch(l)
+		if sm == nil || strings.HasPrefix(t, ";") || strings.Contains(sm[4], "«secret:") || ignorableSecret(sm[4]) {
+			continue
+		}
+		key := sm[2]
+		if k := strings.LastIndex(key, "/"); k >= 0 {
+			key = key[k+1:]
+		}
+		if section != "" {
+			key = section + "-" + key
+		}
+		lines[i] = sm[1] + sm[2] + sm[3] + "«secret:" + pick(secretName(component, path, key), sm[4]) + "»"
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Placeholders lists the secret names referenced by content.

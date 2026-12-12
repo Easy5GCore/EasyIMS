@@ -24,6 +24,7 @@ type HealthAgent interface {
 	Units(ctx context.Context, names []string) ([]agentapi.UnitStatus, error)
 	KamailioRPC(ctx context.Context, role, method string, params ...any) (json.RawMessage, error)
 	Rtpengine(ctx context.Context, command string) (json.RawMessage, error)
+	Asterisk(ctx context.Context, command, arg string) (string, error)
 }
 
 // Health is the live state of every IMS function.
@@ -126,11 +127,17 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.Metrics.Enabled {
 		fns = append(fns, &NFHealth{Key: "monitoring", Name: "Monitoring (Prometheus, Grafana)", Component: MonitoringComponent})
 	}
+	var pstnFn *NFHealth
+	if s.PSTN.Enabled {
+		pstnFn = &NFHealth{Key: "pstn", Name: "PSTN gateway (Asterisk)", Component: asteriskComponent, FQDN: "ibcf." + s.Domain}
+		fns = append(fns, pstnFn)
+	}
 	unitsOf := map[string][]string{
 		"pcscf": {"kamailio-pcscf.service"}, "icscf": {"kamailio-icscf.service"}, "scscf": {"kamailio-scscf.service"},
 		"hss":   {"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"},
 		"media": {"rtpengine-daemon.service"}, "dns": {"named.service"},
 		"monitoring": MonitoringUnits,
+		"pstn":       {AsteriskUnit},
 	}
 	for _, f := range fns {
 		f.Metrics, f.Problems, f.Units = []Metric{}, []string{}, []UnitBrief{}
@@ -171,9 +178,12 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.DNS.Mode == "bind" && running(fns[5]) || s.DNS.Mode != "bind" {
 		run(func() { h.DNS = dnsHealth(cctx, s, fns[5]) })
 	}
-	if len(fns) > 6 {
+	if s.Metrics.Enabled {
 		_ = running(fns[6])
 		run(func() { monitoringHealth(cctx, s, fns[6]) })
+	}
+	if pstnFn != nil && running(pstnFn) {
+		run(func() { pstnHealth(cctx, ag, s.PSTN, pstnFn) })
 	}
 	wg.Wait()
 
@@ -552,4 +562,34 @@ func agentMessage(err error) string {
 		return re.Msg
 	}
 	return err.Error()
+}
+
+// pstnHealth summarises the PSTN gateway: calls and the carriers' state.
+func pstnHealth(ctx context.Context, ag HealthAgent, p PSTN, f *NFHealth) {
+	st := PSTNState(ctx, ag, p)
+	if st.Error != "" {
+		f.Problems = append(f.Problems, "gateway: "+st.Error)
+		return
+	}
+	up, total := 0, 0
+	for _, c := range st.Carriers {
+		if !c.Enabled {
+			continue
+		}
+		total++
+		if c.State == "ok" {
+			up++
+		} else {
+			f.Problems = append(f.Problems, "carrier "+c.ID+": "+c.Detail)
+		}
+	}
+	tone := ""
+	if up < total {
+		tone = "warn"
+	}
+	f.Metrics = append(f.Metrics,
+		Metric{Label: "Calls", Value: strconv.Itoa(st.Calls)},
+		Metric{Label: "Channels", Value: strconv.Itoa(st.Channels)},
+		Metric{Label: "Carriers up", Value: fmt.Sprintf("%d of %d", up, total), Tone: tone},
+	)
 }

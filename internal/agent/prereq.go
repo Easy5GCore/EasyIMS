@@ -61,6 +61,17 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		p.Group = agentapi.PrereqMonitoring
 		items = append(items, p)
 	}
+	// The PSTN gateway; needed only while it is on.
+	for _, p := range []agentapi.Prerequisite{
+		file("asterisk", "/usr/sbin/asterisk", "install asterisk"),
+		file("asterisk PJSIP", "/usr/lib/x86_64-linux-gnu/asterisk/modules/chan_pjsip.so", "install asterisk-modules"),
+		file("asterisk AMR codec", "/usr/lib/x86_64-linux-gnu/asterisk/modules/codec_amr.so", "install asterisk-modules"),
+		file("asterisk prompts", "/usr/share/asterisk/sounds/en/demo-echotest.wav", "install asterisk-core-sounds-en-wav"),
+		account("asterisk"),
+	} {
+		p.Group = agentapi.PrereqPSTN
+		items = append(items, p)
+	}
 	writeJSON(w, map[string]any{"items": items})
 }
 
