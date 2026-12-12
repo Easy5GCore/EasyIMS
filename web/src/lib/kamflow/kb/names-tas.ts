@@ -289,6 +289,14 @@ export const tasNames: NameDoc[] = [
   },
   {
     type: "avp",
+    name: "cf_notify",
+    component: T,
+    summary:
+      "`1`: the busy, no-answer or not-reachable forward that fires sends `181 Call Is Being Forwarded` to the caller first (the rule's notify-caller, with MMTel → Services → Send 181 on).",
+    values: { "0": "no 181", "1": "send 181" },
+  },
+  {
+    type: "avp",
     name: "cfb_hi",
     component: T,
     summary: "History-Info for a busy forward (cause 486).",
@@ -433,6 +441,12 @@ export const tasNames: NameDoc[] = [
     name: "notify",
     component: T,
     summary: `${DECIDE}: 1 to send 181 to the caller.`,
+  },
+  {
+    type: "json",
+    name: "ev_notify",
+    component: T,
+    summary: `${DECIDE}: 1 to send 181 to the caller when an armed forward (busy, no answer, not reachable) fires.`,
   },
   {
     type: "json",

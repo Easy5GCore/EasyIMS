@@ -98,8 +98,8 @@ export const tasRoutes: RouteDoc[] = [
       "3. **Timeout after a provisional reply** (the phone rang for the no-reply time) with a no-reply target: CFNRy.\n" +
       "4. **Timeout without any reply**, or **408/480/500/503**, with a not-reachable target: CFNRc.\n" +
       "5. Otherwise the failure goes back to the caller unchanged.\n" +
-      "6. Forwarding: the target becomes the Request-URI, `$du` the S-CSCF again (`$avp(isc_du)`), History-Info gets the entry easyims-mmtel prepared (causes 486, 408, 503), an optional Diversion header, the timers are reset (`t_reset_fr`) and the new branch is relayed.",
-    ims: "TS 24.604 §4.5.2.6 (CFB, CFNR, CFNRc) and the History-Info cause values of RFC 4458.",
+      "6. Forwarding: `181 Call Is Being Forwarded` to the caller when the rule asks for it (`$avp(cf_notify)`), then the target becomes the Request-URI, `$du` the S-CSCF again (`$avp(isc_du)`), History-Info gets the entry easyims-mmtel prepared (causes 486, 408, 503), an optional Diversion header, the timers are reset (`t_reset_fr`) and the new branch is relayed.",
+    ims: "TS 24.604 §4.5.2.6 (CFB, CFNR, CFNRc, and the 181 to the caller) and the History-Info cause values of RFC 4458.",
   },
   {
     component: "tas",
