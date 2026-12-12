@@ -18,7 +18,7 @@ func fixtureSite() ims.Site {
 	s := ims.Defaults()
 	s.PCSCF.IP = "203.0.113.20"
 	s.Rx.PeerIP = "192.0.2.30"
-	s.SCSCF.ASIP = "127.0.1.4" // a TAS, so its role resolves
+	s.SCSCF.ASIP = "127.0.1.6" // a TAS, so its role resolves
 	return s
 }
 
@@ -148,7 +148,7 @@ func TestLadderLabels(t *testing.T) {
 	l.learn(rows)
 	seen := map[string]bool{}
 	for _, m := range rows {
-		sr, dr := l.roleOf(m.Src), l.roleOf(m.Dst)
+		sr, dr := l.roleOf(m.Src, m.Proto), l.roleOf(m.Dst, m.Proto)
 		from := l.parts[l.column(m.Src, dr, m.Proto)].Label
 		to := l.parts[l.column(m.Dst, sr, m.Proto)].Label
 		seen[m.Method+" "+from+"→"+to] = true
@@ -163,7 +163,7 @@ func TestLadderLabels(t *testing.T) {
 func TestTopologyPorts(t *testing.T) {
 	tp := newTopology(fixtureSite())
 	if tp.role(netip.MustParseAddrPort("127.0.1.3:3868")) != RoleHSS || tp.role(netip.MustParseAddrPort("192.0.2.30:3868")) != RolePCRF ||
-		tp.role(netip.MustParseAddrPort("203.0.113.20:5100")) != RolePCSCF || tp.role(netip.MustParseAddrPort("127.0.1.4:5060")) != RoleTAS {
+		tp.role(netip.MustParseAddrPort("203.0.113.20:5100")) != RolePCSCF || tp.role(netip.MustParseAddrPort("127.0.1.6:5060")) != RoleTAS || tp.role(netip.MustParseAddrPort("127.0.1.4:5060")) != RolePSTN {
 		t.Error("site addresses not resolved")
 	}
 	if tp.classify(netip.MustParseAddrPort("127.0.0.1:40000"), netip.MustParseAddrPort("127.0.1.3:3868"), "tcp") != wire.KindDiameter ||
@@ -247,5 +247,61 @@ func TestLocalAddrs(t *testing.T) {
 	}
 	if !canBind(netip.MustParseAddr("127.0.0.1")) || canBind(netip.MustParseAddr("192.0.2.1")) {
 		t.Error("canBind: 127.0.0.1 must bind and 192.0.2.1 (TEST-NET-1) must not")
+	}
+}
+
+func TestPSTNHEPCollector(t *testing.T) {
+	if ims.HEPCollector != CollectorAddr.String() {
+		t.Fatalf("hep.conf sends to %s, the collector listens on %s", ims.HEPCollector, CollectorAddr)
+	}
+	if captureIDs[ims.HEPCaptureIDPSTN] != rolePSTN || nodeRoles[rolePSTN] != RolePSTN {
+		t.Fatal("the PSTN gateway's HEP capture id doesn't map to its role")
+	}
+}
+
+func TestFixPSTN(t *testing.T) {
+	s := fixtureSite()
+	s.PSTN.Carriers = []ims.Carrier{
+		{ID: "a", Enabled: true, BindIP: "203.0.113.20", BindPort: 5080, Hosts: []string{"198.51.100.7:5060"}},
+		{ID: "b", Enabled: true, BindIP: "203.0.113.20", BindPort: 5082, Hosts: []string{"sip.carrier.example"}, Match: []string{"192.0.2.128/25"}},
+	}
+	tp := newTopology(s)
+	ap := netip.MustParseAddrPort
+	for _, c := range []struct{ src, dst, wantSrc, wantDst string }{
+		// to the I-CSCF: Asterisk says 127.0.0.1:5060
+		{"127.0.0.1:5060", "127.0.1.1:4060", "127.0.1.4:5060", "127.0.1.1:4060"},
+		{"127.0.1.2:6060", "127.0.0.1:5060", "127.0.1.2:6060", "127.0.1.4:5060"},
+		// from carrier a: Asterisk says the P-CSCF's address
+		{"198.51.100.7:5060", "203.0.113.20:5060", "198.51.100.7:5060", "203.0.113.20:5080"},
+		// to carrier b, matched by CIDR
+		{"203.0.113.20:5060", "192.0.2.200:5060", "203.0.113.20:5082", "192.0.2.200:5060"},
+	} {
+		src, dst := tp.fixPSTN(ap(c.src), ap(c.dst))
+		if src != ap(c.wantSrc) || dst != ap(c.wantDst) {
+			t.Errorf("%s > %s: got %s > %s, want %s > %s", c.src, c.dst, src, dst, c.wantSrc, c.wantDst)
+		}
+	}
+}
+
+// A carrier trunk on the P-CSCF's address must not hide the P-CSCF's
+// protected ports, and a carrier sharing the PCRF's host is a carrier.
+func TestTrunkOnPCSCFAddress(t *testing.T) {
+	s := fixtureSite()
+	s.Rx.Enabled = true
+	s.PSTN.Carriers = []ims.Carrier{{ID: "lab", Name: "Lab", Enabled: true, BindIP: s.PCSCF.IP, BindPort: 5080, Hosts: []string{s.Rx.PeerIP + ":5062"}}}
+	tp := newTopology(s)
+	ap := netip.MustParseAddrPort
+	if r := tp.roleProto(ap(s.PCSCF.IP+":6104"), "sip"); r != RolePCSCF {
+		t.Errorf("protected port 6104: %q", r)
+	}
+	if r := tp.roleProto(ap(s.PCSCF.IP+":5080"), "sip"); r != RolePSTN {
+		t.Errorf("trunk port: %q", r)
+	}
+	if r := tp.roleProto(ap(s.Rx.PeerIP+":5062"), "sip"); r != "" {
+		t.Errorf("SIP from the PCRF's host: %q", r)
+	}
+	l := newLabeller(tp)
+	if p := l.parts[l.column(ap(s.Rx.PeerIP+":5062"), RolePSTN, "sip")]; p.Role != RoleCarrier || p.Label != "Carrier Lab" {
+		t.Errorf("carrier column: %+v", p)
 	}
 }

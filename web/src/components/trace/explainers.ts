@@ -23,6 +23,11 @@ const roleText: Record<string, string> = {
   OCS: "Online charging system (Ro).",
 };
 
+function ueTitle(r: Roles, i: number) {
+  const d = r.parts[i]?.direction;
+  return r.ueText(i) + (d ? ` · ${d}` : "");
+}
+
 export function participantEx(r: Roles, i: number): Explanation {
   const p = r.parts[i];
   const name = r.nameOf(i);
@@ -31,13 +36,35 @@ export function participantEx(r: Roles, i: number): Explanation {
     value: `${a}${r.who(a)?.text && r.who(a)?.text !== name ? ` (${r.who(a)?.text})` : ""}`,
   }));
   const ue = p.role === "UE";
+  const s = p.subscriber;
+  if (s) {
+    if (s.msisdn) facts.unshift({ label: "MSISDN", value: `+${s.msisdn}` });
+    if (s.imsi) facts.unshift({ label: "IMSI", value: s.imsi });
+    if (s.impu) facts.push({ label: "IMPU", value: s.impu });
+  }
+  if (p.direction)
+    facts.unshift({
+      label: "Side",
+      value:
+        p.direction === "MO"
+          ? "MO: originated this call or SMS"
+          : "MT: the call or SMS was delivered to it",
+    });
+  const who = ue
+    ? s?.known
+      ? ` It is subscriber ${s.msisdn ? `+${s.msisdn}` : s.imsi}${s.imsi && s.msisdn ? ` (IMSI ${s.imsi})` : ""}, found in the HSS from the identities in this dialog.`
+      : s
+        ? " The HSS has no subscriber with the identities this dialog uses; what is shown comes from the messages."
+        : " This dialog doesn't say which subscriber it is."
+    : "";
   return adhoc(
     "log-field",
-    ue ? `${name}: ${p.key.slice(3)}` : name,
+    ue ? ueTitle(r, i) : name + (p.direction ? ` (${p.direction})` : ""),
     (roleText[p.role] ?? "A peer the trace could not map to an IMS function.") +
       (ue
         ? ` ${name} is numbered by order of appearance in this trace, so UE1 is the side that started the dialog.`
-        : ""),
+        : "") +
+      who,
     p.addrs.join(", "),
     facts,
   );

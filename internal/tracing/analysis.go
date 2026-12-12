@@ -142,7 +142,7 @@ func (s *Service) Analysis(ctx context.Context, id uint64) (*Analysis, error) {
 	}
 	var all []lab
 	for _, m := range msgs {
-		sr, dr := l.roleOf(m.Src), l.roleOf(m.Dst)
+		sr, dr := l.roleOf(m.Src, m.Proto), l.roleOf(m.Dst, m.Proto)
 		all = append(all, lab{m, name(l.column(m.Src, dr, m.Proto)), name(l.column(m.Dst, sr, m.Proto))})
 	}
 	a := &Analysis{Details: []string{}, Path: []Hop{}, Units: []string{}, Logs: []LogLine{}}

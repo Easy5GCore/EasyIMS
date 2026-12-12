@@ -208,6 +208,26 @@ func (s *Service) Get(ctx context.Context, imsi string) (*Subscriber, error) {
 	return &x, err
 }
 
+// Find returns the subscriber an IMSI or a phone number (main or extra
+// MSISDN) belongs to.
+func (s *Service) Find(ctx context.Context, id string) (*Subscriber, error) {
+	id = strings.TrimPrefix(strings.TrimSpace(id), "+")
+	if !msisdnRe.MatchString(id) && !imsiRe.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	db, err := s.conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	x, err := scanSub(db.QueryRowContext(ctx, `SELECT `+selectCols+
+		` WHERE s.imsi = ? OR s.msisdn = ? OR i.msisdn = ? OR CONCAT(',', i.msisdn_list, ',') LIKE ? ORDER BY s.imsi LIMIT 1`,
+		id, id, id, "%,"+id+",%"))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &x, err
+}
+
 var (
 	imsiRe   = regexp.MustCompile(`^[0-9]{15}$`)
 	msisdnRe = regexp.MustCompile(`^[0-9]{1,14}$`)

@@ -54,8 +54,15 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	if st.Session.Interfaces == nil {
 		st.Session.Interfaces = []string{}
 	}
+	pstnOn := false
+	if t := s.cachedTopology(ctx); t != nil {
+		pstnOn = t.pstn
+	}
 	s.mu.Lock()
 	for _, r := range allRoles {
+		if r == rolePSTN && !pstnOn {
+			continue // no gateway to trace
+		}
 		rs, ok := s.roles[r]
 		if !ok {
 			rs = RoleStatus{Role: r, Label: nodeRoles[r]}
@@ -345,6 +352,11 @@ type Participant struct {
 	Label string   `json:"label"`
 	Role  string   `json:"role" doc:"IMS function, empty if unknown"`
 	Addrs []string `json:"addrs"`
+	// Direction is MO for the party that originated the call or SMS and MT
+	// for one it reached: a UE, the PSTN gateway or a carrier.
+	Direction string `json:"direction,omitempty" required:"false" doc:"MO (originating) or MT (terminating) party of the call or SMS"`
+	// Subscriber is who a UE is.
+	Subscriber *SubscriberRef `json:"subscriber,omitempty" required:"false"`
 }
 
 // FlowMessage is an arrow on the ladder.
@@ -388,8 +400,8 @@ func newLabeller(t *topology) *labeller {
 	return &labeller{t: t, learned: map[netip.AddrPort]string{}, index: map[string]int{}}
 }
 
-func (l *labeller) roleOf(ap netip.AddrPort) string {
-	if r := l.t.role(ap); r != "" {
+func (l *labeller) roleOf(ap netip.AddrPort, proto string) string {
+	if r := l.t.roleProto(ap, proto); r != "" {
 		return r
 	}
 	return l.learned[ap]
@@ -414,7 +426,7 @@ func (l *labeller) learn(msgs []*msgRow) {
 		if nr == "" {
 			continue
 		}
-		sr, dr := l.roleOf(m.Src), l.roleOf(m.Dst)
+		sr, dr := l.roleOf(m.Src, m.Proto), l.roleOf(m.Dst, m.Proto)
 		switch {
 		case sr == "" && dr != nr:
 			l.learned[m.Src] = nr
@@ -427,11 +439,16 @@ func (l *labeller) learn(msgs []*msgRow) {
 // column returns the participant index for an endpoint; peer is the role
 // at the other end (an unknown SIP peer of the P-CSCF is a UE).
 func (l *labeller) column(ap netip.AddrPort, peer, proto string) int {
-	role := l.roleOf(ap)
+	role := l.roleOf(ap, proto)
 	key, label := role, role
 	if role == "" {
 		ip := ap.Addr().String()
-		if proto == "sip" && (peer == RolePCSCF || peer == "") {
+		if n := l.t.carrierName(ap.Addr()); proto == "sip" && n != "" {
+			role, key, label = RoleCarrier, "Carrier "+n, "Carrier "+n
+		} else if proto == "sip" && peer == RolePSTN {
+			// The far side of a SIP trunk.
+			role, key, label = RoleCarrier, "Carrier "+ip, "Carrier "+ip
+		} else if proto == "sip" && (peer == RolePCSCF || peer == "") {
 			role, key, label = RoleUE, "UE "+ip, "UE "+ip
 		} else {
 			key, label = ip, ip
@@ -534,7 +551,7 @@ func (s *Service) Flow(ctx context.Context, id uint64) (*Flow, error) {
 	type arrow struct{ from, to int }
 	arrows := make([]arrow, len(msgs))
 	for i, m := range msgs {
-		sr, dr := l.roleOf(m.Src), l.roleOf(m.Dst)
+		sr, dr := l.roleOf(m.Src, m.Proto), l.roleOf(m.Dst, m.Proto)
 		arrows[i] = arrow{l.column(m.Src, dr, m.Proto), l.column(m.Dst, sr, m.Proto)}
 	}
 	order := l.order()
@@ -544,6 +561,7 @@ func (s *Service) Flow(ctx context.Context, id uint64) (*Flow, error) {
 		pos[old] = newIdx
 		f.Participants = append(f.Participants, l.parts[old])
 	}
+	s.annotate(ctx, f.Participants, msgs, func(i int) (int, int) { return pos[arrows[i].from], pos[arrows[i].to] })
 	for i, m := range msgs {
 		f.Messages = append(f.Messages, FlowMessage{ID: m.ID, TS: m.TS, From: pos[arrows[i].from], To: pos[arrows[i].to],
 			Label: flowLabel(m), Proto: m.Proto, Method: m.Method, Status: m.Status, IsRequest: m.IsRequest, Error: isError(m),
@@ -606,7 +624,7 @@ func (s *Service) Message(ctx context.Context, id uint64) (*MessageDetail, error
 	}
 	l.learn(msgs)
 	md := &MessageDetail{ID: m.ID, DialogID: m.DialogID, TS: m.TS, Source: m.Source, Node: m.Node, Proto: m.Proto,
-		Transport: m.Transport, Src: m.Src.String(), Dst: m.Dst.String(), SrcRole: l.roleOf(m.Src), DstRole: l.roleOf(m.Dst),
+		Transport: m.Transport, Src: m.Src.String(), Dst: m.Dst.String(), SrcRole: l.roleOf(m.Src, m.Proto), DstRole: l.roleOf(m.Dst, m.Proto),
 		Summary: m.Summary, Fields: []Field{}, AVPs: []AVPRow{}}
 	add := func(n, v string) {
 		if strings.TrimSpace(v) != "" {

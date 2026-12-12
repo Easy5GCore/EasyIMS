@@ -503,7 +503,7 @@ function StartDialog({
 }) {
   const [siptrace, setSiptrace] = useState(true);
   const [capture, setCapture] = useState(false);
-  const [roles, setRoles] = useState<string[]>(["pcscf", "icscf", "scscf"]);
+  const [roles, setRoles] = useState<string[]>(st.roles.map((r) => r.role));
   const [ifaces, setIfaces] = useState<string[]>(
     st.interfaces.filter((i) => i.suggested).map((i) => i.name),
   );
@@ -563,7 +563,7 @@ function StartDialog({
           <Switch
             checked={siptrace}
             onCheckedChange={setSiptrace}
-            label="Kamailio siptrace — every SIP message each CSCF sends and receives, including IPsec-protected traffic at the P-CSCF"
+            label="Mirrored SIP — every SIP message each CSCF (siptrace) and the PSTN gateway (HEP) sends and receives, including IPsec-protected traffic at the P-CSCF and the carrier side of PSTN calls"
           />
           {siptrace && (
             <div className="ml-11 flex gap-3">

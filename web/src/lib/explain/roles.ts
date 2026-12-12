@@ -7,6 +7,17 @@ export interface Participant {
   label: string;
   role: string;
   addrs: string[];
+  /** MO: originated the call or SMS; MT: was reached by it. */
+  direction?: string;
+  /** Who a UE is: from the dialog's SIP, resolved against the HSS. */
+  subscriber?: SubscriberRef | null;
+}
+
+export interface SubscriberRef {
+  imsi?: string;
+  msisdn?: string;
+  impu?: string;
+  known: boolean;
 }
 
 /** The parts of the IMS site settings the descriptions use. */
@@ -97,12 +108,30 @@ export class Roles {
     return this.names[i] ?? this.parts[i]?.label ?? "?";
   }
 
-  /** Full column label for the ladder header: "UE1 10.62.0.244". */
+  /** Column label for the ladder header: "UE1", "PSTN GW". */
   columnLabel(i: number) {
     const p = this.parts[i];
     if (!p) return "?";
-    if (p.role === "UE") return `${this.names[i]} ${p.key.slice(3)}`;
-    return p.label;
+    return p.role === "UE" ? this.names[i] : p.label;
+  }
+
+  /** The header's second line: a UE's number (else IMSI, else address). */
+  columnSub(i: number) {
+    const p = this.parts[i];
+    if (!p || p.role !== "UE") return "";
+    const s = p.subscriber;
+    if (s?.msisdn) return `+${s.msisdn}`;
+    if (s?.imsi) return s.imsi;
+    return p.key.slice(3);
+  }
+
+  /** "UE1 +15550009901 (10.62.0.244)" style text naming a UE fully. */
+  ueText(i: number) {
+    const p = this.parts[i];
+    if (!p || p.role !== "UE") return this.nameOf(i);
+    const sub = this.columnSub(i);
+    const ip = p.key.slice(3);
+    return sub && sub !== ip ? `${this.names[i]} ${sub} (${ip})` : `${this.names[i]} (${ip})`;
   }
 
   private portNote(

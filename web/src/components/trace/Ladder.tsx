@@ -20,7 +20,7 @@ type Flow = Schemas["TraceFlow"];
 // scrolls sideways instead of squeezing further.
 const MIN_COL_W = 112;
 const ROW_H = 30;
-const HEAD_H = 46;
+const HEAD_H = 58;
 const TIME_W = 78;
 const TAG_W = 44;
 const CHAR_W = 6.4;
@@ -113,6 +113,18 @@ export function Ladder({
             </defs>
             {parts.map((p, i) => {
               const label = roles.columnLabel(i);
+              const sub = roles.columnSub(i);
+              const dir = p.direction;
+              const s = p.subscriber;
+              const tip = [
+                roles.ueText(i) + (dir ? ` · ${dir === "MO" ? "originating (MO)" : "terminating (MT)"}` : ""),
+                s?.imsi && `IMSI ${s.imsi}`,
+                s?.msisdn && `MSISDN +${s.msisdn}`,
+                s?.impu && `IMPU ${s.impu}`,
+                s && !s.known && "Not found in the HSS: identity from the messages",
+                ...p.addrs,
+              ].filter(Boolean);
+              const room = Math.floor((colW - 20) / CHAR_W) - (dir ? 4 : 0);
               return (
                 <g
                   key={p.key}
@@ -124,12 +136,12 @@ export function Ladder({
                     )
                   }
                 >
-                  <title>{`${label}\n${p.addrs.join("\n")}`}</title>
+                  <title>{tip.join("\n")}</title>
                   <rect
                     x={x(i) - colW / 2 + 8}
                     y={6}
                     width={colW - 16}
-                    height={28}
+                    height={40}
                     rx={5}
                     className={cn(
                       "stroke-line hover:stroke-accent",
@@ -138,12 +150,30 @@ export function Ladder({
                   />
                   <text
                     x={x(i)}
-                    y={24}
+                    y={sub ? 22 : 30}
                     textAnchor="middle"
                     className="pointer-events-none fill-fg font-semibold"
                   >
-                    {clip(label, Math.floor((colW - 20) / CHAR_W))}
+                    {clip(label, room)}
+                    {dir && (
+                      <tspan
+                        dx={5}
+                        className={dir === "MO" ? "fill-accent" : "fill-ok"}
+                      >
+                        {dir}
+                      </tspan>
+                    )}
                   </text>
+                  {sub && (
+                    <text
+                      x={x(i)}
+                      y={37}
+                      textAnchor="middle"
+                      className="mono pointer-events-none fill-fg-subtle text-[10.5px]"
+                    >
+                      {clip(sub, Math.floor((colW - 20) / 6))}
+                    </text>
+                  )}
                   <line
                     x1={x(i)}
                     x2={x(i)}

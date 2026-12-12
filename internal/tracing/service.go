@@ -69,7 +69,7 @@ var DefaultSettings = Settings{MaxMessages: 100000, MaxAgeHours: 72}
 type Session struct {
 	Active     bool       `json:"active"`
 	Sources    []string   `json:"sources" doc:"siptrace and/or capture"`
-	Roles      []string   `json:"roles" doc:"CSCFs whose siptrace is switched on"`
+	Roles      []string   `json:"roles" doc:"Nodes whose SIP is mirrored: the CSCFs (siptrace) and pstn, the PSTN gateway (HEP)"`
 	Interfaces []string   `json:"interfaces" doc:"Interfaces captured on (capture source)"`
 	Scope      string     `json:"scope" enum:"all,user,callid,ip"`
 	Value      string     `json:"value" doc:"User (number, IMSI, IMPU), Call-ID or IP address for the scope"`
@@ -113,11 +113,12 @@ type rawMsg struct {
 
 // Service runs the collector, the capture reader and the store.
 type Service struct {
-	db    *sql.DB
-	ims   *ims.Provisioner
-	agent Agent
-	hub   *ws.Hub
-	log   *slog.Logger
+	db      *sql.DB
+	ims     *ims.Provisioner
+	agent   Agent
+	hub     *ws.Hub
+	log     *slog.Logger
+	findSub SubscriberFinder // names UEs on the ladder; may be nil
 
 	in chan rawMsg
 
@@ -232,14 +233,19 @@ func (s *Service) cachedTopology(ctx context.Context) *topology {
 // StartRequest starts a session.
 type StartRequest struct {
 	Sources     []string `json:"sources" doc:"siptrace (Kamailio mirrors every SIP message it handles) and/or capture (packets on the chosen interfaces, also decodes Diameter)"`
-	Roles       []string `json:"roles,omitempty" required:"false" doc:"CSCFs to trace (default: all three)"`
+	Roles       []string `json:"roles,omitempty" required:"false" doc:"Nodes to trace: pcscf, icscf, scscf, and pstn (the PSTN gateway, when it is on). Default: all"`
 	Interfaces  []string `json:"interfaces,omitempty" required:"false" doc:"Interfaces to capture on"`
 	Scope       string   `json:"scope,omitempty" required:"false" enum:"all,user,callid,ip"`
 	Value       string   `json:"value,omitempty" required:"false" maxLength:"255"`
 	DurationMin int      `json:"duration_min" minimum:"0" maximum:"1440" doc:"0: until stopped (siptrace only; captures are limited to 60 minutes each and are restarted while the session lasts)"`
 }
 
-var allRoles = []string{"pcscf", "icscf", "scscf"}
+var allRoles = []string{"pcscf", "icscf", "scscf", "pstn"}
+
+// rolePSTN is the PSTN gateway: Asterisk mirrors over HEP all the time (it
+// has no runtime switch), so the collector, not the agent, turns it on and
+// off.
+const rolePSTN = "pstn"
 
 // Start begins a session (replacing a running one).
 func (s *Service) Start(ctx context.Context, req StartRequest, by string) (*Status, error) {
@@ -357,6 +363,10 @@ func (s *Service) Stop(ctx context.Context) (*Status, error) {
 func (s *Service) stop(ctx context.Context, save bool) {
 	sess := s.session()
 	for _, r := range allRoles {
+		if r == rolePSTN {
+			s.setRole(r, &agentapi.SiptraceResponse{Role: r}, nil)
+			continue
+		}
 		res, err := s.agent.Siptrace(ctx, r, "off")
 		s.setRole(r, res, err)
 	}
@@ -397,6 +407,14 @@ func (s *Service) setRole(role string, res *agentapi.SiptraceResponse, err error
 func (s *Service) reconcileRoles(ctx context.Context, sess Session) {
 	for _, r := range allRoles {
 		want := sess.Active && slices.Contains(sess.Roles, r)
+		if r == rolePSTN {
+			var err error
+			if t := s.cachedTopology(ctx); want && (t == nil || !t.pstn) {
+				err, want = errors.New("the PSTN gateway is off"), false
+			}
+			s.setRole(r, &agentapi.SiptraceResponse{Role: r, Enabled: want}, err)
+			continue
+		}
 		res, err := s.agent.Siptrace(ctx, r, "check")
 		if err == nil && res.Enabled != want {
 			state := "off"
@@ -540,7 +558,9 @@ func (s *Service) collect(ctx context.Context) {
 				s.invalid.Add(1)
 				continue
 			}
-			if !s.session().Active {
+			sess := s.session()
+			node := captureIDs[h.CaptureID]
+			if !sess.Active || node == rolePSTN && !slices.Contains(sess.Roles, rolePSTN) {
 				s.ignored.Add(1)
 				continue
 			}
@@ -555,8 +575,12 @@ func (s *Service) collect(ctx context.Context) {
 			case 132:
 				tr = "sctp"
 			}
-			s.enqueue(rawMsg{ts: ts.UTC(), source: "siptrace", node: captureIDs[h.CaptureID], kind: wire.KindSIP,
-				transport: tr, src: h.Src, dst: h.Dst, data: append([]byte(nil), h.Payload...)})
+			src, dst := h.Src, h.Dst
+			if node == rolePSTN {
+				src, dst = s.cachedTopology(ctx).fixPSTN(src, dst)
+			}
+			s.enqueue(rawMsg{ts: ts.UTC(), source: "siptrace", node: node, kind: wire.KindSIP,
+				transport: tr, src: src, dst: dst, data: append([]byte(nil), h.Payload...)})
 		}
 	}
 }
