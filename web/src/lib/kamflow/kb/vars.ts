@@ -133,6 +133,12 @@ export const vars: VarDoc[] = [
       "pv module. The P-CSCF logs it, matches `;expires=0` in it to detect a de-registration, tests it for `g.3gpp` feature tags (`$ct =~ \".*g.3gpp.*\"` separates a real UE from the Asterisk B2BUA in rtp.cfg) and stores `$(T_req($ct){nameaddr.uri})` as the NAT-ping target.",
   },
   {
+    name: "$cT",
+    summary: "The Content-Type header value (the body's media type).",
+    details:
+      "pv module. The S-CSCF tests it for `application/vnd.3gpp.sms` to recognise an SMS MESSAGE and relay it to the SMSC. Not to be confused with `$ct`, the Contact.",
+  },
+  {
     name: "$ua",
     summary: "The User-Agent header value.",
     details: "pv module. Only logged (pike/IP-ban alerts in the P-CSCF, the S-CSCF REGISTER log line).",
@@ -208,7 +214,7 @@ export const vars: VarDoc[] = [
     name: "$si",
     summary: "The source IP address of the message.",
     details:
-      "pv module. For the P-CSCF this is the UE's address (inside the IPsec tunnel when one is up). It keys `ipban`, `failedauth`, `ipsec_clients` and `ue_access`, and is the UE address of the N5 registration session (`$T_req($si)` in a reply route).",
+      "pv module. For the P-CSCF this is the UE's address (inside the IPsec tunnel when one is up). It keys `ipban`, `failedauth`, `ipsec_clients` and `ue_access`, and is the UE address of the N5 registration session (`$T_req($si)` in a reply route). The S-CSCF compares it with `SMSC_SOURCE_IP`: a MESSAGE from the SMSC's address is an SMS for a phone, not one to relay to the SMSC.",
   },
   {
     name: "$sp",

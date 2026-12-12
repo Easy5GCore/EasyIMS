@@ -375,6 +375,15 @@ export const scscfIcscfNames: NameDoc[] = [
   },
   {
     type: "regex",
+    name: "^application/vnd.3gpp.sms",
+    component: "scscf",
+    summary:
+      "Matches a Content-Type that starts with `application/vnd.3gpp.sms`: a MESSAGE carrying SMS over IP (RP and TP layers, TS 24.341), whether a phone's submitted message or its RP-ACK/RP-ERROR for a delivered one. Such a MESSAGE from anywhere but the SMSC is relayed to the SMSC (ROUTE_SMS_TO_VECTORCORE).",
+    details: "Anchored at the start, case-insensitive (`=~`); the dots match any character, which only widens the match to look-alike types no phone sends.",
+    ref: "TS 24.341 5.3.1.2",
+  },
+  {
+    type: "regex",
     name: "tel:.*",
     component: "scscf",
     summary:

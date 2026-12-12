@@ -261,7 +261,7 @@ export function SMSPage() {
           </div>
         }
       />
-      <ErrorBox error={save.error ?? deploy.error} className="mb-4" />
+      <ErrorBox error={save.error} className="mb-4" />
       {state.problems.length > 0 && (
         <Callout tone="warn" title="The saved SMS settings have problems" className="mb-4">
           <ul className="list-disc space-y-0.5 pl-5">
@@ -330,6 +330,7 @@ export function SMSPage() {
               problems={state.problems}
               deploying={deploy.isPending}
               onDeploy={(o) => deploy.mutate(o)}
+              error={deploy.error}
             />
           )}
           {section === "deploy" && <DeploySection jobId={jobId} onBack={() => void review()} />}
@@ -1122,11 +1123,13 @@ function ReviewSection({
   problems,
   deploying,
   onDeploy,
+  error,
 }: {
   writable: boolean;
   problems: string[];
   deploying: boolean;
   onDeploy: (overwrite: string[]) => void;
+  error?: unknown;
 }) {
   const q = useQuery({ queryKey: ["ims-site"], queryFn: () => unwrap(api.GET("/ims/site")), refetchOnMount: "always" });
   const site = useMemo<Site | undefined>(() => {
@@ -1170,8 +1173,10 @@ function ReviewSection({
         canDeploy={writable && missing.length === 0}
         deploying={deploying}
         onDeploy={onDeploy}
+        error={error}
         confirmTitle="Deploy the SMS settings?"
-        confirmDescription="Writes the files above. An SMSC-only change restarts the SMSC (messages in the queue are kept); other IMS changes restart the IMS services and drop calls in progress."
+        confirmLead="Writes the files above."
+        confirmNote="A restart of the SMSC keeps the messages in its queue."
       />
     </div>
   );
