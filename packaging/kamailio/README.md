@@ -169,6 +169,24 @@ the reference it takes too, and so does the reply callback of a BYE that
 `dlg_terminate()`, a timeout): the callback that deleted the dialog kept
 its BYE's reference, which the `dialog` module releases (`unref + 1`).
 
+## Also: a timed-out reg-event NOTIFY
+
+`patches/0015` (EasyIMS's own) stops the S-CSCF's timer process crashing
+when a reg-event NOTIFY gets no answer (the UE went away): tm completes it
+with a local 408 and `FAKED_REPLY` as the reply, whose headers
+`uac_request_cb()` read (SIGSEGV, seen on VM 110). It now treats that as no
+reply and drops the subscription with the dialog read from the NOTIFY.
+
+## Also: no IMPU slot left locked
+
+`patches/0016` (EasyIMS's own) fixes `update_contacts()`, which left an
+IMPU's usrloc hash slot locked when a contact of the REGISTER was already
+gone (a de-registration racing the usrloc timer, seen on VM 110): the
+usrloc timer and the cdp worker then waited on it for ever, and every later
+REGISTER timed out (504) until the S-CSCF was restarted. A contact that is
+gone is now skipped, and the implicit de-registration loop's error paths
+release the slot they locked, once.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and

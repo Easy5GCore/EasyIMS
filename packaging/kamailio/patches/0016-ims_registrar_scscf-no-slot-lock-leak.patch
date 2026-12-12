@@ -1,0 +1,97 @@
+ims_registrar_scscf: update_contacts() no longer leaves an IMPU's hash slot
+locked. EasyIMS fix, not upstream (master is the same as 6.0.5).
+
+update_contacts() locks the IMPU's usrloc slot, then looks up each contact
+of the REGISTER to send its reg event, and on a contact it cannot find did
+"goto error" with the slot still locked. The lock is recursive per
+process, so the SIP worker that leaked it went on, but every other process
+that touched the slot waited for ever: the usrloc timer, and the cdp
+worker that resumes REGISTERs after their MAA/SAA, so every later
+REGISTER of every user timed out (504) until the S-CSCF was restarted.
+Seen on VM 110: a de-registration of one of ue1's contacts got a 500, and
+gdb showed the slot of ue1's implicit IMPU sip:15550009901@... held by that
+idle SIP worker, the timer and the cdp worker waiting on it. A contact can
+be gone at that point: in a de-registration, the usrloc timer may move it
+to CONTACT_DELAYED_DELETE (which lookups skip) after an earlier IMPU of the
+implicit set marked it CONTACT_DELETED, or it was removed before.
+
+A contact that is gone is now skipped (nothing to notify or remove), in the
+three loops (registration, re-registration, implicit de-registration). In
+the implicit de-registration loop the q-value error path no longer
+releases the slot a second time, and the sos error path releases the slot
+it locked (the implicit IMPU's) instead of the explicit IMPU's.
+
+--- a/src/modules/ims_registrar_scscf/save.c
++++ b/src/modules/ims_registrar_scscf/save.c
+@@ -952,9 +952,11 @@
+ 						if(ul.get_ucontact(
+ 								   &chi->uri, &callid, &path, 0, &ucontact)
+ 								!= 0) {
++							/* EasyIMS: skip it; "goto error" left the
++							 * IMPU's slot locked for good */
+ 							LM_DBG("Contact does not exist <%.*s>\n",
+ 									chi->uri.len, chi->uri.s);
+-							goto error;
++							continue;
+ 						}
+ 						event_reg(0, impu_rec, ucontact,
+ 								IMS_REGISTRAR_CONTACT_REGISTERED, 0, 0,
+@@ -1089,9 +1091,11 @@
+ 						if(ul.get_ucontact(
+ 								   &chi->uri, &callid, &path, 0, &ucontact)
+ 								!= 0) {
++							/* EasyIMS: skip it; "goto error" left the
++							 * IMPU's slot locked for good */
+ 							LM_DBG("Contact does not exist <%.*s>\n",
+ 									chi->uri.len, chi->uri.s);
+-							goto error;
++							continue;
+ 						}
+ 						event_reg(0, impu_rec, ucontact,
+ 								IMS_REGISTRAR_CONTACT_REFRESHED, 0, 0,
+@@ -1226,10 +1230,16 @@
+ 									if(ul.get_ucontact(&chi->uri, &callid,
+ 											   &path, 0, &ucontact)
+ 											!= 0) {
++										/* EasyIMS: already gone, nothing
++										 * to notify or remove; "goto
++										 * error" left this IMPU's slot
++										 * locked for good, which stalled
++										 * every later request for it and
++										 * the usrloc timer */
+ 										LM_DBG("Contact does not exist "
+ 											   "<%.*s>\n",
+ 												chi->uri.len, chi->uri.s);
+-										goto error;
++										continue;
+ 									}
+ 									notify_subscribers(tmp_impu_rec, ucontact,
+ 											(str *)explicit_dereg_contact,
+@@ -1238,10 +1248,12 @@
+ 									ul.release_ucontact(ucontact);
+ 
+ 									if(calc_contact_q(chi->q, &qvalue) != 0) {
++										/* EasyIMS: the slot stays locked
++										 * (it is released after the loop;
++										 * releasing it here as well
++										 * released it twice) */
+ 										LM_ERR("error on <%.*s>\n",
+ 												chi->uri.len, chi->uri.s);
+-										ul.unlock_udomain(
+-												_d, &pi->public_identity);
+ 										LM_ERR("no q value of implicit "
+ 											   "de-reg....continuing\n");
+ 										continue;
+@@ -1251,7 +1263,11 @@
+ 										LM_ERR("Error trying to determine if "
+ 											   "this is a sos contact <%.*s>\n",
+ 												chi->uri.len, chi->uri.s);
+-										ul.unlock_udomain(_d, public_identity);
++										/* EasyIMS: release the slot this
++										 * loop locked (pi's), not the
++										 * explicit IMPU's */
++										ul.unlock_udomain(
++												_d, &pi->public_identity);
+ 										goto error;
+ 									}
+ 									calc_contact_expires(chi, expires_hdr, sos);
