@@ -119,7 +119,7 @@ Cross-cutting rules, taken from the owner's master prompt and enforced in code r
 
 | systemd unit | Runs as | Binds (default) | Purpose |
 |---|---|---|---|
-| `easyims-api.service` | `easyims` | mgmt address `:443`; `127.0.10.80:8080` (internal API for hooks) | REST/OpenAPI, WebSockets, UI static files, config engine, provisioning saga, diagnostics, metrics collector |
+| `easyims-api.service` | `easyims` | mgmt address `:8443` (HTTPS; `install.sh --listen/--port`, `http.listen` in the app config); `127.0.10.80:8080` (internal API for hooks) | REST/OpenAPI, WebSockets, UI static files, config engine, provisioning saga, diagnostics, metrics collector |
 | `easyims-agent.service` | root (capability-bounded) | Unix socket `/run/easyims/agent.sock` | Allow-listed privileged operations: write rendered files, apply network/nft transactions, unit control over D-Bus, journald streams |
 | `easyims-kamailio@pcscf` | `kamailio-pcscf` (+`CAP_NET_ADMIN`, `CAP_NET_RAW` for IPsec) | access `:5060`, IPsec 5100–5131/6100–6131; core `127.0.10.13:5060`; Diameter `:3871` | P-CSCF, IPsec sec-agree, Rx/N5 AF |
 | `easyims-kamailio@icscf` | `kamailio-icscf` | `127.0.10.11:4060`; Diameter `127.0.10.11:3869` | I-CSCF (S-CSCF selection, LIR) |
