@@ -111,7 +111,19 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 	if component == "asterisk" {
 		content = maskAsterisk(component, path, content, pick)
 	}
-	out := urlCredRe.ReplaceAllStringFunc(content, func(m string) string {
+	// Each pass runs its regular expression only on the lines that can
+	// match (a cheap test first): over whole files Go's regexp engine is
+	// far too slow for the history scrub.
+	lines := strings.Split(content, "\n")
+	pass := func(may func(string) bool, re *regexp.Regexp, fn func(string) string) {
+		for i, l := range lines {
+			if may(l) {
+				lines[i] = re.ReplaceAllStringFunc(l, fn)
+			}
+		}
+	}
+	sec := secretKeyTest(component, path)
+	pass(func(l string) bool { return strings.Contains(l, "://") && strings.Contains(l, "@") }, urlCredRe, func(m string) string {
 		sm := urlCredRe.FindStringSubmatch(m)
 		if ignorableSecret(sm[3]) {
 			return m
@@ -119,8 +131,7 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 		name := pick(secretName(component, path, "url_"+sm[2]), sm[3])
 		return sm[1] + sm[2] + ":«secret:" + name + "»@"
 	})
-	sec := secretKeyTest(component, path)
-	out = kvLineRe.ReplaceAllStringFunc(out, func(m string) string {
+	pass(func(l string) bool { k := lineKey(l); return k != "" && sec(k, "x") }, kvLineRe, func(m string) string {
 		sm := kvLineRe.FindStringSubmatch(m)
 		key, val := sm[3], sm[6]
 		if sm[2] != sm[4] || !sec(key, val) || strings.Contains(val, "«secret:") {
@@ -137,7 +148,7 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 		name := pick(secretName(component, path, key), val)
 		return sm[1] + sm[2] + key + sm[4] + sm[5] + q + "«secret:" + name + "»" + q
 	})
-	out = modParamRe.ReplaceAllStringFunc(out, func(m string) string {
+	pass(func(l string) bool { return strings.Contains(l, "modparam") }, modParamRe, func(m string) string {
 		sm := modParamRe.FindStringSubmatch(m)
 		if !sec(sm[3], sm[4]) || strings.Contains(sm[4], "«secret:") {
 			return m
@@ -145,7 +156,7 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 		name := pick(secretName(component, path, sm[2]+"_"+sm[3]), sm[4])
 		return sm[1] + `"«secret:` + name + `»"`
 	})
-	out = substLineRe.ReplaceAllStringFunc(out, func(m string) string {
+	pass(func(l string) bool { return strings.Contains(l, "#!subst") }, substLineRe, func(m string) string {
 		sm := substLineRe.FindStringSubmatch(m)
 		body := sm[2] // /NAME/value/flags
 		if len(body) < 3 {
@@ -159,7 +170,7 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 		parts[1] = "«secret:" + pick(secretName(component, path, parts[0]), parts[1]) + "»"
 		return sm[1] + d + strings.Join(parts, d) + sm[3]
 	})
-	out = envLineRe.ReplaceAllStringFunc(out, func(m string) string {
+	pass(func(l string) bool { return strings.Contains(l, "Environment") }, envLineRe, func(m string) string {
 		sm := envLineRe.FindStringSubmatch(m)
 		changed := false
 		toks := splitEnvAssignments(sm[2])
@@ -180,7 +191,34 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 		}
 		return sm[1] + strings.Join(toks, " ")
 	})
-	return out, found
+	return strings.Join(lines, "\n"), found
+}
+
+// lineKey returns the key a "key: value" style line starts with, after
+// indentation, a YAML list dash, #!define (#!trydef, #!redefine) or export
+// and an opening quote; "" when the line starts otherwise.
+func lineKey(l string) string {
+	t := strings.TrimLeft(l, " \t")
+	if strings.HasPrefix(t, "- ") || strings.HasPrefix(t, "-\t") {
+		t = strings.TrimLeft(t[1:], " \t")
+	}
+	for _, p := range []string{"#!define", "#!trydef", "#!redefine", "export"} {
+		if strings.HasPrefix(t, p) && len(t) > len(p) && (t[len(p)] == ' ' || t[len(p)] == '\t') {
+			t = strings.TrimLeft(t[len(p):], " \t")
+			break
+		}
+	}
+	t = strings.TrimLeft(t, `"'`)
+	end := 0
+	for end < len(t) {
+		c := t[end]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-' || c == '/' {
+			end++
+			continue
+		}
+		break
+	}
+	return t[:end]
 }
 
 // secretKeyTest returns the test of whether a key holds a secret in a
