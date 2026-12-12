@@ -583,7 +583,7 @@
     {
       "type": "timeseries",
       "title": "Decisions by service",
-      "description": "Calls per minute where a service applied (CFU, CFNL, CDIV armed for busy or no answer, OCB, ICB, ACR, DND, OIR); '-' means none did.",
+      "description": "Calls per minute where a service applied (CFU, CFNL, CDIV armed for busy or no answer, OCB, ICB, ACR, DND, OIR); calls no service touched are left out.",
       "id": 9,
       "datasource": {
         "type": "prometheus",
@@ -652,7 +652,7 @@
             "type": "prometheus",
             "uid": "easyims-prometheus"
           },
-          "expr": "sum by (service) (rate(easyims_mmtel_decisions_total{service!=\"-\"}[$__rate_interval])) * 60",
+          "expr": "sum by (service) (rate(easyims_mmtel_decisions_total{service!=\"none\"}[$__rate_interval])) * 60",
           "legendFormat": "{{service}}",
           "range": true,
           "instant": false,

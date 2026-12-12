@@ -637,8 +637,8 @@ b.ts("Decisions by action", "What the TAS did with calls: continue unchanged, di
     (f"sum by (action) (rate(easyims_mmtel_decisions_total[{RI}])) * 60", "{{action}}"),
 ], w=12, stack=True, decimals=1)
 b.ts("Decisions by service", "Calls per minute where a service applied (CFU, CFNL, CDIV armed for busy or no answer, "
-     "OCB, ICB, ACR, DND, OIR); '-' means none did.", [
-    (f'sum by (service) (rate(easyims_mmtel_decisions_total{{service!="-"}}[{RI}])) * 60', "{{service}}"),
+     "OCB, ICB, ACR, DND, OIR); calls no service touched are left out.", [
+    (f'sum by (service) (rate(easyims_mmtel_decisions_total{{service!="none"}}[{RI}])) * 60', "{{service}}"),
 ], w=12, stack=True, decimals=1)
 b.ts("Decision time", "Average time easyims-mmtel takes per decision. Calls wait for it; the TAS gives up after the "
      "decision timeout (800 ms by default).", [
