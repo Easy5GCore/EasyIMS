@@ -25,7 +25,7 @@ The owner asked four things:
 | SWx in the HSS that holds the SIM keys and the APN profile | **Packet core** | |
 | S2b and S6b in the PGW-C/SMF; Wi-Fi↔LTE handover with IP preservation | **Packet core** | |
 | P-CSCF discovery over Wi-Fi: IKEv2 configuration payload, filled from the PGW's APCO | Packet core | The same `smf.p-cscf` list EasyIMS already prescribes |
-| The phone registers to IMS **inside the tunnel**, from a core UE pool through the UPF, with IMS-AKA and IPsec sec-agree as on LTE | **IMS** | It adds `P-Access-Network-Info: IEEE-802.11…` and a `Cellular-Network-Info` header |
+| The phone registers to IMS **inside the tunnel**. The ePDG asks for the IMS APN (the UE names it in IKEv2 `IDr`), so the PGW/SMF gives the phone an address from the **same IMS APN pool as on LTE** (kept on handover), through the UPF, with IMS-AKA and IPsec sec-agree as on LTE | **IMS** | It adds `P-Access-Network-Info: IEEE-802.11…` and a `Cellular-Network-Info` header |
 
 **What exists (research note 17):**
 - **Open5GS** has the core half:
@@ -61,7 +61,7 @@ The owner asked four things:
 
 | Option | Pros | Cons |
 |---|---|---|
-| A. Skip VoWiFi | No cost | Operators who add an ePDG anyway hit IMS-side problems: the wrong pool, Rx on Wi-Fi, iPhone TCP. Nothing in EasyIMS helps them |
+| A. Skip VoWiFi | No cost | Operators who add an ePDG anyway hit IMS-side problems: Rx on Wi-Fi, iPhone TCP, no way to see which UEs are on Wi-Fi. Nothing in EasyIMS helps them |
 | **B. Wi-Fi-ready IMS, external ePDG** | Small (≈ 2–3 engineer-weeks). Keeps ADR-0008 and ADR-0003. Works with any standards ePDG, open or commercial | The operator builds and runs the ePDG. EasyIMS can't fix ePDG bugs. Handset enablement stays the operator's problem |
 | C. EasyIMS owns an optional ePDG + AAA module | One GUI for everything | Breaks ADR-0008. Still needs Open5GS changes (two Diameter peers, PCC rules). Carries patched forks (osmo-epdg) or a six-month-old single-maintainer project (vectorcore). An internet-facing IKE endpoint and kernel GTP/XFRM beside the P-CSCF's SAs. ≈ 7–10 wk build + 3–4 wk device testing, for few usable handsets |
 | D. EasyIMS owns a "local breakout" Wi-Fi gateway (own address pool straight to the P-CSCF, local Milenage, no S2b) | No Open5GS change at all | Non-standard. A third copy of the SIM keys and a third SQN source. No handover. Stale LTE sessions and contacts when the phone also uses the core. It is a different product (Wi-Fi-only test lines) |
@@ -79,7 +79,7 @@ The owner asked four things:
    - **same as cellular**: Rx, then N5.
 
    Open ePDGs can't carry a dedicated bearer, and a failed bearer can end a call. Registration-time Rx on Wi-Fi needs Open5GS ≥ 2.7.7.
-3. **UE pools.** A declared UE pool can be marked "used by Wi-Fi calling (ePDG)". The P-CSCF route, the `ue_pools` firewall set and the "REGISTER from a declared pool" check then include it. This is opt-in: upstream osmo-epdg puts IMS traffic on the `internet` APN's pool.
+3. **No Wi-Fi pool.** VoWiFi is not its own APN: the ePDG's tunnel carries the UE's IMS APN, so Wi-Fi UEs come from the IMS pool EasyIMS already routes and allows, with nothing new to declare. (Amended 2026-12-12 at the owner's review: an earlier draft added a "used by Wi-Fi calling" pool flag, which only worked around upstream osmo-epdg forcing every S2b session onto `internet`, issue #665.) Instead, when a REGISTER that says Wi-Fi comes from an undeclared address, the GUI explains the likely cause: the ePDG is not honouring the IMS APN. Fix the ePDG; if that can't be done, the operator can declare the pool it really uses with the existing UE-pool card.
 4. **Transport.** Re-test and fix the P-CSCF's TCP handling for iPhones (`tcp_reuse_port=yes` with `udp_mtu_try_proto=TCP` gives `EADDRINUSE` on the phone's TCP INVITE). The fix must not break other UEs. Wi-Fi makes the TCP switch more frequent, because the tunnel shrinks the path MTU.
 5. **IPv6 warning.** Over Wi-Fi the UE prefers IPv6 (IR.51 §5.1), so the GUI warns when the IMS APN is dual-stack and the P-CSCF has no IPv6 access leg.
 6. **Requirements sheet: a "Wi-Fi calling (ePDG)" section**, Open5GS first:
@@ -119,7 +119,7 @@ The owner asked four things:
 |---|---|---|---|
 | W1 | Scope | (a) skip; (b) Wi-Fi-ready IMS + external ePDG; (c) own an ePDG now | (b) |
 | W2 | QoS for Wi-Fi UEs | (a) off (default bearer); (b) same as cellular | (a) as default, (b) selectable |
-| W3 | Registrations from a non-IMS pool used by the ePDG | (a) allowed, opt-in per pool; (b) refused | (a) |
+| W3 | Registrations from a non-IMS pool used by the ePDG | Withdrawn: standard ePDGs use the IMS APN and its pool; a misbehaving ePDG gets a diagnostic, not a feature | n/a |
 | W4 | When | (a) before Phase 8; (b) after PSTN, open bugs and SMSC | (b) |
 | W5 | Lab PLMN and handsets | (a) 001-01 with an iPhone and a CoIMS Pixel; (b) the owner's PLMN | (a) |
 | W6 | ePDG FQDN DNS for Wi-Fi LANs | (a) documented record; (b) an EasyIMS Wi-Fi DNS view | (a) |
@@ -127,7 +127,7 @@ The owner asked four things:
 ## Consequences
 
 - **Easier:**
-  - Operators who add an ePDG, open or commercial, to their core get an IMS that recognises Wi-Fi UEs, picks the right policy, accepts the right pool, and explains what it sees.
+  - Operators who add an ePDG, open or commercial, to their core get an IMS that recognises Wi-Fi UEs, picks the right policy, and explains what it sees.
   - The packet-core boundary and pyHSS's IMS-only role stay as they are.
 - **Harder or new:**
   - About 2–3 engineer-weeks of IMS-side work, plus 2–3 weeks of lab time in Phase 8.
