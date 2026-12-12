@@ -4608,6 +4608,7 @@ export interface components {
             files: components["schemas"]["PreviewFile"][];
             prerequisites: components["schemas"]["Prerequisite"][];
             ready: boolean;
+            services: components["schemas"]["ServiceAction"][];
             site: components["schemas"]["Site"];
             validation: components["schemas"]["RoleValidation"][];
         };
@@ -4934,12 +4935,15 @@ export interface components {
             realm?: string;
         };
         SCSCF: {
-            /** @description Application server (TAS) dispatcher target; empty when there is none */
+            /** @description Telephony application server (TAS) address: published as tas.<domain> (A and SIP SRV records) for the iFCs that name it, and labelled in the SIP trace. Nothing is sent there unless a subscriber's iFC names it. Empty when there is none */
             as_ip: string;
             /** Format: int64 */
             as_port: number;
-            /** @enum {string} */
-            auth_algorithm: "HSS-Selected" | "AKAv1-MD5" | "MD5";
+            /**
+             * @description Authentication scheme the S-CSCF requests from the HSS for REGISTER challenges: HSS-Selected lets the HSS choose (pyHSS: IMS AKA), AKAv1-MD5 asks for IMS AKA. MD5 is not offered: pyHSS would answer it with the subscriber's secret key K.
+             * @enum {string}
+             */
+            auth_algorithm: "HSS-Selected" | "AKAv1-MD5";
             /** Format: int64 */
             diameter_port: number;
             ip: string;
@@ -5045,6 +5049,14 @@ export interface components {
             /** @description The policy requires two-factor sign-in and this session has none yet */
             setup_required: boolean;
             totp_enabled: boolean;
+        };
+        ServiceAction: {
+            /** @enum {string} */
+            action: "restart" | "reload" | "start" | "stop" | "none";
+            files: string[];
+            name: string;
+            reason: string;
+            unit: string;
         };
         ServiceInfo: {
             /** Format: date-time */

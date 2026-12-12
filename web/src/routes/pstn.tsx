@@ -1084,7 +1084,7 @@ function ReviewSection({
         onDeploy={onDeploy}
         error={error}
         confirmTitle="Deploy the PSTN settings?"
-        confirmDescription="Writes the files above. A PSTN-only change reloads the gateway without restarting the IMS; changes to other IMS settings restart its services and drop calls in progress."
+        confirmLead="Writes the files above."
       />
     </div>
   );

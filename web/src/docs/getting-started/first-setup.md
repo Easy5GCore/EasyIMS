@@ -121,8 +121,10 @@ version; a conflict must be resolved before you can deploy. Click a file to see 
 7. saves the site as deployed and refreshes the firewall.
 
 > [!WARNING]
-> Deploying restarts the IMS services: calls in progress are dropped. If any step fails, the
-> previous files are put back and the services restarted with them.
+> The first deployment starts every service. Later ones restart only the services whose files
+> change (the review step's **Services** table lists them, and the confirmation says whether
+> calls in progress are dropped). If any step fails, the previous files are put back and the
+> services the deployment restarted are restarted with them.
 
 The job page shows every step with its log. When it ends, **Health** should show every function
 green. See [Configuration and deploy](/docs/operations/configuration-and-deploy) for how later

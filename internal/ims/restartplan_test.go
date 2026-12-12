@@ -1,0 +1,303 @@
+package ims
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/jobs"
+)
+
+// planSite is a site with the PSTN gateway and monitoring on.
+func planSite() Site {
+	s := testSite()
+	s.PSTN.Enabled = true
+	s.Metrics.Enabled = true
+	s.Normalize()
+	return s
+}
+
+// planFor plans a deployment of s that changes the given paths, with every
+// service of s running.
+func planFor(t *testing.T, s Site, changed ...string) map[string]ServiceAction {
+	t.Helper()
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := planInput{Site: s, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{}}
+	for _, f := range files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+	}
+	in.Files = append(in.Files, planFile{Path: "/etc/hosts", Component: "hosts"})
+	for _, p := range changed {
+		in.Changed[p] = true
+	}
+	for _, u := range planUnits(s) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active", CanReload: u == AsteriskUnit || u == "named.service" || u == "prometheus.service"}
+	}
+	out := map[string]ServiceAction{}
+	for _, a := range planServices(in) {
+		out[a.Unit] = a
+	}
+	return out
+}
+
+func actionsOf(plan map[string]ServiceAction, action string) []string {
+	var out []string
+	for u, a := range plan {
+		if a.Action == action {
+			out = append(out, u)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestPlanNothingChanged(t *testing.T) {
+	plan := planFor(t, planSite())
+	for u, a := range plan {
+		if a.Action != actNone {
+			t.Errorf("%s: %s (%s), want none", u, a.Action, a.Reason)
+		}
+	}
+	if len(plan) != len(startOrder(planSite())) {
+		t.Errorf("plan has %d services, want %d", len(plan), len(startOrder(planSite())))
+	}
+	var list []ServiceAction
+	for _, a := range plan {
+		list = append(list, a)
+	}
+	if sum := PlanSummary(list); sum != "" {
+		t.Errorf("summary %q, want empty", sum)
+	}
+}
+
+func TestPlanOnlyWhatChanged(t *testing.T) {
+	s := planSite()
+	cases := []struct {
+		name            string
+		changed         []string
+		restart, reload []string
+	}{
+		{"PSTN dialplan", []string{asteriskDir + "extensions.conf"}, nil, []string{AsteriskUnit}},
+		{"PSTN modules", []string{asteriskDir + "modules.conf", asteriskDir + "pjsip.conf"}, []string{AsteriskUnit}, nil},
+		{"P-CSCF", []string{"/etc/kamailio_pcscf/pcscf.cfg"}, []string{"kamailio-pcscf.service"}, nil},
+		{"S-CSCF unit file", []string{"/etc/systemd/system/kamailio-scscf.service"}, []string{"kamailio-scscf.service"}, nil},
+		{"pyHSS", []string{"/etc/pyhss/config.yaml"}, []string{"pyhss-api.service", "pyhss-diameter.service", "pyhss-hss.service", "pyhss-metric.service"}, nil},
+		{"pyHSS unit", []string{"/etc/systemd/system/pyhss-api.service"}, []string{"pyhss-api.service"}, nil},
+		{"rtpengine", []string{"/etc/rtpengine/rtpengine.conf"}, []string{"rtpengine-daemon.service"}, nil},
+		{"MariaDB limit", []string{"/etc/mysql/mariadb.conf.d/90-easyims.cnf"}, nil, nil},
+		{"Prometheus", []string{"/etc/prometheus/prometheus.yml"}, nil, []string{"prometheus.service"}},
+		{"exporter", []string{"/etc/default/prometheus-node-exporter"}, []string{"prometheus-node-exporter.service"}, nil},
+		{"dashboards", []string{"/etc/grafana/dashboards/easyims/ims-cscf.json"}, nil, nil},
+		{"Grafana", []string{"/etc/grafana/grafana.ini"}, []string{"grafana-server.service"}, nil},
+		{"BIND options", []string{BindOptionsPath}, nil, []string{"named.service"}},
+		{"zone", []string{zonePath(s.Domain)}, cscfSorted(), []string{AsteriskUnit, "named.service"}},
+		{"/etc/hosts", []string{"/etc/hosts"}, cscfSorted(), []string{AsteriskUnit}},
+	}
+	for _, c := range cases {
+		plan := planFor(t, s, c.changed...)
+		if got := actionsOf(plan, actRestart); !slices.Equal(got, sorted(c.restart)) {
+			t.Errorf("%s: restarts %v, want %v", c.name, got, sorted(c.restart))
+		}
+		if got := actionsOf(plan, actReload); !slices.Equal(got, sorted(c.reload)) {
+			t.Errorf("%s: reloads %v, want %v", c.name, got, sorted(c.reload))
+		}
+		for _, u := range c.restart {
+			if len(plan[u].Files) == 0 || plan[u].Reason == "" {
+				t.Errorf("%s: %s has no files or reason: %+v", c.name, u, plan[u])
+			}
+		}
+	}
+}
+
+func cscfSorted() []string { return sorted(cscfUnits) }
+
+func sorted(in []string) []string {
+	out := append([]string(nil), in...)
+	slices.Sort(out)
+	if out == nil {
+		return nil
+	}
+	return out
+}
+
+func TestPlanStatesAndSwitches(t *testing.T) {
+	s := planSite()
+	files, _ := Render(s)
+	in := planInput{Site: s, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{}}
+	for _, f := range files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+	}
+	for _, u := range planUnits(s) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
+	}
+	// Not running: started; a reload of a service that can't reload is a
+	// restart; a database that got tables restarts its CSCF.
+	in.Status["pyhss-api.service"] = agentapi.UnitStatus{Name: "pyhss-api.service", ActiveState: "failed"}
+	in.Changed["/etc/prometheus/prometheus.yml"] = true
+	in.DB = map[string]string{"icscf": "its database was filled in"}
+	plan := map[string]ServiceAction{}
+	for _, a := range planServices(in) {
+		plan[a.Unit] = a
+	}
+	if a := plan["pyhss-api.service"]; a.Action != actStart {
+		t.Errorf("failed unit: %+v", a)
+	}
+	if a := plan["prometheus.service"]; a.Action != actRestart || !strings.Contains(a.Reason, "cannot reload") {
+		t.Errorf("prometheus without reload: %+v", a)
+	}
+	if a := plan["kamailio-icscf.service"]; a.Action != actRestart || a.Reason != "its database was filled in" {
+		t.Errorf("I-CSCF after seeding: %+v", a)
+	}
+
+	// Monitoring and the gateway off: their running services stop, the
+	// ones that don't run are left out.
+	s.Metrics.Enabled, s.PSTN.Enabled = false, false
+	in = planInput{Site: s, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{
+		"prometheus.service": {Name: "prometheus.service", ActiveState: "active"},
+		AsteriskUnit:         {Name: AsteriskUnit, ActiveState: "active"},
+	}}
+	var stops []string
+	for _, a := range planServices(in) {
+		if a.Action == actStop {
+			stops = append(stops, a.Unit)
+		}
+	}
+	if !slices.Equal(stops, []string{"prometheus.service", AsteriskUnit}) {
+		t.Errorf("stops %v", stops)
+	}
+
+	// Unknown states: start, which leaves a running service alone.
+	in = planInput{Site: s, Changed: map[string]bool{}}
+	for _, a := range planServices(in) {
+		if a.Action != actStart && a.Action != actStop {
+			t.Errorf("unknown state: %+v", a)
+		}
+	}
+}
+
+// fakeUnitAgent answers unit queries and records unit actions.
+type fakeUnitAgent struct {
+	Agent
+	states  map[string]agentapi.UnitStatus
+	actions []string
+}
+
+func (f *fakeUnitAgent) Units(_ context.Context, names []string) ([]agentapi.UnitStatus, error) {
+	var out []agentapi.UnitStatus
+	for _, n := range names {
+		st, ok := f.states[n]
+		if !ok {
+			st = agentapi.UnitStatus{Name: n, ActiveState: "active", UnitFileState: "enabled", CanReload: true}
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+func (f *fakeUnitAgent) UnitAction(_ context.Context, unit, action string) (*agentapi.UnitActionResponse, error) {
+	f.actions = append(f.actions, action+" "+unit)
+	return &agentapi.UnitActionResponse{Result: "done"}, nil
+}
+
+func stepCtx() *jobs.StepContext {
+	return &jobs.StepContext{Context: context.Background(), Detail: func(string) {}, Values: map[string]any{}}
+}
+
+func TestSettleKamailio(t *testing.T) {
+	var waited time.Duration
+	old := settleWait
+	settleWait = func(_ context.Context, d time.Duration) error { waited += d; return nil }
+	defer func() { settleWait = old }()
+
+	f := &fakeUnitAgent{states: map[string]agentapi.UnitStatus{
+		"kamailio-pcscf.service":   {Name: "kamailio-pcscf.service", ActiveState: "active", ActiveSince: time.Now().Add(-2 * time.Second)},
+		"kamailio-icscf.service":   {Name: "kamailio-icscf.service", ActiveState: "active", ActiveSince: time.Now().Add(-time.Minute)},
+		"rtpengine-daemon.service": {Name: "rtpengine-daemon.service", ActiveState: "active", ActiveSince: time.Now()},
+	}}
+	p := &Provisioner{agent: f}
+	p.settleKamailio(context.Background(), "kamailio-icscf.service")
+	p.settleKamailio(context.Background(), "rtpengine-daemon.service")
+	if waited != 0 {
+		t.Fatalf("waited %s for settled or non-Kamailio units", waited)
+	}
+	// The fake clock doesn't move, so the wait is bounded by the deadline
+	// check; time it from the waits asked for instead: the first is under
+	// a second, each the rest of the settle time capped at a second.
+	settleWait = func(_ context.Context, d time.Duration) error {
+		waited += d
+		if waited >= 8*time.Second {
+			st := f.states["kamailio-pcscf.service"]
+			st.ActiveSince = time.Now().Add(-kamailioSettle)
+			f.states["kamailio-pcscf.service"] = st
+		}
+		return nil
+	}
+	p.settleKamailio(context.Background(), "kamailio-pcscf.service")
+	if waited < 7*time.Second || waited > 9*time.Second {
+		t.Errorf("waited %s for a P-CSCF started 2 s ago, want about 8 s", waited)
+	}
+}
+
+func TestRunPlanAndRestoreUnits(t *testing.T) {
+	old := settleWait
+	settleWait = func(context.Context, time.Duration) error { return nil }
+	defer func() { settleWait = old }()
+
+	s := planSite()
+	f := &fakeUnitAgent{states: map[string]agentapi.UnitStatus{}}
+	p := &Provisioner{agent: f}
+	plan := planFor(t, s, asteriskDir+"extensions.conf")
+	var list []ServiceAction
+	for _, u := range startOrder(s) {
+		list = append(list, plan[u])
+	}
+	done, err := p.runPlan(stepCtx(), list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acted []string
+	for _, a := range f.actions {
+		if !strings.HasPrefix(a, "enable ") {
+			acted = append(acted, a)
+		}
+	}
+	if !slices.Equal(acted, []string{"reload " + AsteriskUnit}) || len(done) != 1 {
+		t.Errorf("a PSTN-only change did %v (done %+v)", acted, done)
+	}
+
+	// A rollback that restores only the P-CSCF's files restarts only the
+	// P-CSCF; the other services that ran are started (no-ops).
+	v := &SiteVersion{Site: s}
+	files, _ := Render(s)
+	for _, fl := range files {
+		v.Files = append(v.Files, VersionFile{Path: fl.Path, Component: fl.Component, Exists: true})
+	}
+	for _, u := range startOrder(s) {
+		v.Units = append(v.Units, VersionUnit{Name: u, Active: true, FileState: "enabled"})
+	}
+	f.actions = nil
+	if err := p.restoreUnits(stepCtx(), v, map[string]bool{"/etc/kamailio_pcscf/kamailio_pcscf.cfg": true}); err != nil {
+		t.Fatal(err)
+	}
+	var restarts, starts []string
+	for _, a := range f.actions {
+		switch {
+		case strings.HasPrefix(a, "restart "):
+			restarts = append(restarts, strings.TrimPrefix(a, "restart "))
+		case strings.HasPrefix(a, "start "):
+			starts = append(starts, strings.TrimPrefix(a, "start "))
+		}
+	}
+	if !slices.Equal(restarts, []string{"kamailio-pcscf.service"}) {
+		t.Errorf("restore restarted %v", restarts)
+	}
+	if len(starts) != len(startOrder(s))-1 {
+		t.Errorf("restore started %v", starts)
+	}
+}

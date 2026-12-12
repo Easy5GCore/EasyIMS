@@ -56,7 +56,7 @@ const SITE = {
   epc_realm: `epc.${PLMN}`,
   pcscf: { ip: "192.0.2.10", port: 5060, ipsec: true },
   icscf: { ip: "192.0.2.10", port: 4060 },
-  scscf: { ip: "192.0.2.10", port: 6060, auth_algorithm: "AKAv1-MD5" },
+  scscf: { ip: "192.0.2.10", port: 6060, auth_algorithm: "HSS-Selected" },
   hss: { ip: "192.0.2.10", diameter_port: 3875 },
   media: { ip: "192.0.2.10", port_min: 20000, port_max: 30000 },
   rx: { enabled: true, peer_fqdn: `pcrf.epc.${PLMN}`, peer_ip: "192.0.2.20", port: 3868 },

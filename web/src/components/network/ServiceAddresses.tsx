@@ -790,7 +790,8 @@ function ApplyDialog({
             onDeploy={(overwrite) => apply.mutate(overwrite)}
             error={apply.error}
             confirmTitle="Apply the new service addresses?"
-            confirmDescription={`Writes the files above, updates the firewall and restarts the affected services; calls in progress may drop. Then you have ${timeout / 60} minutes to keep the change, or it is rolled back.`}
+            confirmLead="Writes the files above and updates the firewall."
+            confirmNote={`Then you have ${timeout / 60} minutes to keep the change, or it is rolled back (which restarts the same services again).`}
           />
         </div>
       )}

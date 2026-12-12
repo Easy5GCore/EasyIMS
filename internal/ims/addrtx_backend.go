@@ -424,7 +424,7 @@ func (p *Provisioner) restoreSpec(v *SiteVersion, source string, actor audit.Act
 			return nil
 		}},
 		{Name: "Restart the services with the restored configuration", Do: func(sc *jobs.StepContext) error {
-			return p.restoreUnits(sc, v, len(changed) > 0, changed[ResolvedDropIn])
+			return p.restoreUnits(sc, v, changed)
 		}},
 		{Name: "Verify the services stay up", Do: func(sc *jobs.StepContext) error {
 			var up []string
@@ -465,14 +465,25 @@ func (p *Provisioner) restoreSpec(v *SiteVersion, source string, actor audit.Act
 }
 
 // restoreUnits brings the services to the version's state: those that ran
-// are restarted (started when nothing changed), the others stopped, and
-// enablement put back. Failures are collected so every unit is tried.
-func (p *Provisioner) restoreUnits(sc *jobs.StepContext, v *SiteVersion, filesChanged, resolved bool) error {
+// are restarted or reloaded when files they read were restored (the plan a
+// deployment of those files would make) and otherwise started (a no-op
+// when they run), the others stopped, and enablement put back. Failures
+// are collected so every unit is tried.
+func (p *Provisioner) restoreUnits(sc *jobs.StepContext, v *SiteVersion, changed map[string]bool) error {
 	tc := jobs.Tolerant(sc)
 	var failed []string
-	if resolved {
-		if _, err := p.agent.UnitAction(tc, "systemd-resolved.service", "restart"); err != nil {
-			failed = append(failed, "systemd-resolved.service: "+err.Error())
+	in := planInput{Site: v.Site, Changed: changed}
+	for _, f := range v.Files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+	}
+	planned := map[string]ServiceAction{}
+	for _, a := range planServices(in) {
+		planned[a.Unit] = a
+	}
+	if a, ok := planned[resolvedUnit]; ok {
+		sc.Detail("restart " + resolvedUnit + " (" + a.Reason + ")")
+		if _, err := p.agent.UnitAction(tc, resolvedUnit, "restart"); err != nil {
+			failed = append(failed, resolvedUnit+": "+err.Error())
 		}
 	}
 	names := make([]string, len(v.Units))
@@ -514,6 +525,7 @@ func (p *Provisioner) restoreUnits(sc *jobs.StepContext, v *SiteVersion, filesCh
 		w, cur := want[u], now[u]
 		if !w.Active && (cur.ActiveState == "active" || cur.ActiveState == "activating" || cur.ActiveState == "reloading") {
 			sc.Detail("stop " + u)
+			p.settleKamailio(tc, u)
 			act(u, "stop")
 		}
 		if w.FileState == "disabled" && cur.UnitFileState == "enabled" {
@@ -528,11 +540,17 @@ func (p *Provisioner) restoreUnits(sc *jobs.StepContext, v *SiteVersion, filesCh
 		if !w.Active {
 			continue
 		}
-		action := "restart"
-		if !filesChanged {
-			action = "start"
+		action, why := actStart, ""
+		if a, ok := planned[u]; ok && (a.Action == actRestart || a.Action == actReload) {
+			action, why = a.Action, " ("+a.Reason+")"
 		}
-		sc.Detail(action + " " + u)
+		if action == actReload && (cur.ActiveState != "active" || !cur.CanReload) {
+			action = actRestart
+		}
+		sc.Detail(action + " " + u + why)
+		if action == actRestart {
+			p.settleKamailio(tc, u)
+		}
 		act(u, action)
 	}
 	if len(failed) > 0 {

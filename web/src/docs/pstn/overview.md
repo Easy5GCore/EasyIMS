@@ -78,7 +78,7 @@ PSTN settings are part of the IMS site. You edit them on the **PSTN Breakout** p
 
 - A deployment that changes only the gateway **reloads** it and leaves the IMS running. Calls in progress continue.
 - A change to the gateway's modules, RTP ports, HTTP or service files **restarts** it, which drops PSTN calls and short-code calls in progress.
-- A change to other IMS settings restarts the IMS services, which drops calls in progress.
+- A change to other IMS settings restarts only the services whose files change (the review step lists them under **Services**); restarting the P-CSCF, S-CSCF or rtpengine drops the calls through it.
 
 Asterisk has no offline configuration checker like `kamailio -c`. EasyIMS's own validation checks every setting before it saves anything, but an edit you make to the gateway's files in Advanced mode is only checked when Asterisk loads it. A mistake shows up in the logs and in the PSTN status, not before the deployment. See [Configuration and deploy](/docs/operations/configuration-and-deploy).
 

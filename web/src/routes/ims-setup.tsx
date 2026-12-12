@@ -1107,7 +1107,7 @@ function ServicesStep({ site, set }: StepProps) {
         <div className="grid gap-4 p-4 sm:grid-cols-2">
           <Field
             label="Authentication"
-            hint="HSS-Selected lets the HSS pick per subscriber (AKA for SIMs, MD5 for soft clients)."
+            hint="What the S-CSCF asks the HSS for when it challenges a REGISTER. HSS-Selected lets the HSS choose (pyHSS chooses IMS AKA); AKAv1-MD5 asks for IMS AKA. MD5 digest is not offered: pyHSS would answer it with the subscriber's secret key K, and SIM-based UEs use IMS AKA."
           >
             <Select
               value={site.scscf.auth_algorithm}
@@ -1121,7 +1121,6 @@ function ServicesStep({ site, set }: StepProps) {
             >
               <option value="HSS-Selected">HSS-Selected</option>
               <option value="AKAv1-MD5">AKAv1-MD5</option>
-              <option value="MD5">MD5 (digest)</option>
             </Select>
           </Field>
           <Field label="Maximum registration time (s)">
@@ -1166,7 +1165,7 @@ function ServicesStep({ site, set }: StepProps) {
       <Card>
         <CardHeader
           title="Application server"
-          description="Where the S-CSCF dispatches calls for the telephony application server. Leave the address empty until you run one."
+          description="Published in DNS as tas.<domain> (A and SIP SRV records) and named in the SIP trace. The S-CSCF sends a request there only when a subscriber's iFC names sip:tas.<domain>; EasyIMS's default iFCs don't. Leave the address empty until you run one."
         />
         <div className="grid gap-4 p-4 sm:grid-cols-2">
           <Field label="AS address">

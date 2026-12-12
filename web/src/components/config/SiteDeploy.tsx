@@ -29,6 +29,7 @@ const DiffViewer = lazy(() =>
 type Site = Schemas["Site"];
 type Preview = Schemas["Preview"];
 type PreviewFile = Schemas["PreviewFile"];
+type ServiceAction = Schemas["ServiceAction"];
 
 const statusTone = {
   new: "info",
@@ -37,6 +38,66 @@ const statusTone = {
   delete: "err",
   conflict: "err",
 } as const;
+
+const actionTone = {
+  restart: "warn",
+  reload: "info",
+  start: "info",
+  stop: "err",
+  none: "neutral",
+} as const;
+
+const actionLabel: Record<ServiceAction["action"], string> = {
+  restart: "restart",
+  reload: "reload",
+  start: "start",
+  stop: "stop",
+  none: "keeps running",
+};
+
+// Services whose restart drops the calls they carry.
+const callUnits = new Set([
+  "kamailio-pcscf.service",
+  "kamailio-scscf.service",
+  "rtpengine-daemon.service",
+  "asterisk.service",
+]);
+
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * planSentence says what deploying does to the services, from the
+ * preview's plan: only the services whose files changed restart (or
+ * reload), so it also says whether calls in progress survive.
+ */
+export function planSentence(services: ServiceAction[]): string {
+  const named = (a: ServiceAction["action"], f?: (s: ServiceAction) => boolean) =>
+    services.filter((s) => s.action === a && (!f || f(s))).map((s) => s.name);
+  const restart = named("restart");
+  const reload = named("reload");
+  // A start of a service whose state is unknown is a no-op when it runs.
+  const start = named("start", (s) => s.reason.startsWith("not running"));
+  const stop = named("stop");
+  const parts: string[] = [];
+  if (restart.length) parts.push(`restarts ${listNames(restart)}`);
+  if (reload.length) parts.push(`reloads ${listNames(reload)}`);
+  if (start.length) parts.push(`starts ${listNames(start)}`);
+  if (stop.length) parts.push(`stops ${listNames(stop)}`);
+  if (!parts.length) {
+    return "No service restarts: calls and registrations in progress stay up.";
+  }
+  const drops = services.some(
+    (s) => s.action === "restart" && callUnits.has(s.unit),
+  );
+  return `It ${parts.join(", ")}; every other service keeps running. ${
+    drops
+      ? "Calls in progress through a restarted service are dropped."
+      : "Calls in progress stay up."
+  }`;
+}
 
 const editsLabel: Record<string, string> = {
   kept: "your edits kept",
@@ -47,7 +108,9 @@ const editsLabel: Record<string, string> = {
 
 /**
  * ReviewStep renders and validates the site (POST /ims/site/preview), lists
- * the files it would write, and asks for confirmation before onDeploy.
+ * the files it would write and what that does to each service, and asks
+ * for confirmation before onDeploy. The confirmation is confirmLead, the
+ * plan in words (planSentence) and confirmNote.
  */
 export function ReviewStep({
   site,
@@ -55,7 +118,8 @@ export function ReviewStep({
   deploying,
   onDeploy,
   confirmTitle = "Deploy the IMS core?",
-  confirmDescription = "Creates the databases, writes the files above and (re)starts the IMS services. Calls in progress are dropped.",
+  confirmLead = "Creates the databases and writes the files above.",
+  confirmNote,
   error,
 }: {
   site: Site;
@@ -63,7 +127,8 @@ export function ReviewStep({
   deploying: boolean;
   onDeploy: (overwrite: string[]) => void;
   confirmTitle?: string;
-  confirmDescription?: string;
+  confirmLead?: string;
+  confirmNote?: string;
   /** Why the deployment was refused, shown next to the Deploy button. */
   error?: unknown;
 }) {
@@ -217,6 +282,51 @@ export function ReviewStep({
               </tbody>
             </Table>
           </Card>
+          <Card>
+            <CardHeader
+              title="Services"
+              description={`What deploying does to each service, judged from the files that change and what runs now. ${planSentence(p.services)}`}
+            />
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Service</Th>
+                  <Th>Action</Th>
+                  <Th>Why</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.services.map((s) => (
+                  <tr key={s.unit}>
+                    <Td>
+                      <div className="text-[13px]">{s.name}</div>
+                      <div className="mono text-[11.5px] text-fg-subtle">
+                        {s.unit}
+                      </div>
+                    </Td>
+                    <Td>
+                      <Badge tone={actionTone[s.action]}>
+                        {actionLabel[s.action]}
+                      </Badge>
+                    </Td>
+                    <Td className="text-[12.5px] text-fg-muted">
+                      {s.reason}
+                      {s.files.length > 0 && (
+                        <div
+                          className="mono mt-0.5 truncate text-[11.5px] text-fg-subtle"
+                          title={s.files.join("\n")}
+                        >
+                          {s.files.length === 1
+                            ? s.files[0]
+                            : `${s.files[0]} and ${s.files.length - 1} more`}
+                        </div>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
           <ErrorBox error={error} />
           <div className="flex items-center justify-end gap-3">
             {!valid && (
@@ -263,7 +373,9 @@ export function ReviewStep({
         open={confirm}
         onOpenChange={setConfirm}
         title={confirmTitle}
-        description={confirmDescription}
+        description={[confirmLead, p ? planSentence(p.services) : "", confirmNote]
+          .filter(Boolean)
+          .join(" ")}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirm(false)}>
@@ -282,7 +394,7 @@ export function ReviewStep({
       >
         <p className="text-[13px] text-fg-muted">
           If any step fails, the previous files are put back and the services
-          restarted.
+          the deployment restarted or reloaded are restarted with them.
         </p>
       </Dialog>
     </div>

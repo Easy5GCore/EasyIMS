@@ -66,7 +66,11 @@ If any step fails, the previous files are restored and the services restarted au
 
 ### Deploying the site
 
-**IMS setup** and **PSTN Breakout** save to the IMS site draft. Their **Deploy** step renders every affected component's files and shows each file's status: new, changed, unchanged, delete, or conflict. If you had edited a file by hand, the deploy merges: your edits are kept, merged in, or replaced, and a real conflict is marked "conflicts with your edits", with **Replace my edits with the new version** to resolve it. A PSTN-only change reloads the gateway; other changes restart the IMS services and drop calls in progress.
+**IMS setup** and **PSTN Breakout** save to the IMS site draft. Their **Deploy** step renders every affected component's files and shows each file's status: new, changed, unchanged, delete, or conflict. If you had edited a file by hand, the deploy merges: your edits are kept, merged in, or replaced, and a real conflict is marked "conflicts with your edits", with **Replace my edits with the new version** to resolve it.
+
+The **Services** table under the files is the restart plan: for each service, **restart**, **reload**, **start**, **stop** or **keeps running**, with why and which changed files cause it. Only the services whose files change restart (or reload, where that is enough: BIND, Prometheus, the PSTN gateway's dialplan and endpoints). A deployment that changes nothing restarts nothing; a PSTN-only change reloads the gateway and leaves the IMS running. A changed DNS zone or `/etc/hosts` also restarts the three CSCFs (Kamailio resolves names at start and caches them) and reloads the gateway, and a CSCF whose database got new tables restarts. MariaDB's connection limit is raised live and Grafana picks up dashboards by itself, so neither restarts. The confirmation says the same in words, including whether calls in progress survive: restarting the P-CSCF, S-CSCF, rtpengine or the gateway drops the calls through it.
+
+A Kamailio CSCF is never stopped or restarted within 10 seconds of its last start (Kamailio stopped that early can hang in its shutdown): the deployment waits, and says so in its log. If a stop hangs anyway, systemd kills it after 20 seconds (`TimeoutStopSec`). If a deployment fails, it puts the previous files back and restarts the services it had restarted or reloaded; the rest were never touched.
 
 ### Conflicts and outside edits
 

@@ -87,7 +87,7 @@ The **Service addresses** card on the Network page lists each address of the hos
 - Changes are checked as you go; problems appear before you can save.
 - **Save** stores the change in the IMS site draft (**Saved, not applied yet**); **Discard** drops it.
 
-**Review and apply** shows the files that change, the firewall rules that open and close ("No rule changes." when none do) and any warnings you must acknowledge. Choose **Roll back unless kept within** 1, 2, 3, 5 or 10 minutes (default **3 minutes**), then apply. EasyIMS deploys the IMS configuration with the new addresses, updates the firewall and restarts the affected services; calls in progress may drop.
+**Review and apply** shows the files that change, the firewall rules that open and close ("No rule changes." when none do) and any warnings you must acknowledge. Choose **Roll back unless kept within** 1, 2, 3, 5 or 10 minutes (default **3 minutes**), then apply. EasyIMS deploys the IMS configuration with the new addresses, updates the firewall and restarts the services whose files change (the **Services** table in the review lists them, and the confirmation says whether calls in progress drop). A rollback restores those files and restarts the same services.
 
 Then **Keep these service addresses?** asks you to confirm that phones register, calls work and the page still loads. **Keep changes** makes it permanent; **Revert now**, or letting the time run out, puts the previous configuration back ("The service addresses were reverted"). The draft still holds the new addresses so you can fix and try again. Each step is recorded in the audit log (actions starting `ims.addresses.`), and each applied change in the deployed-configuration history.
 

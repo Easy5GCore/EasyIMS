@@ -175,6 +175,12 @@ func backfillSite(s *Site, raw []byte) {
 			s.N5.RegistrationSession = true
 		}
 	}
+	// MD5 is no longer offered (see SCSCF.AuthAlgorithm). The S-CSCF has
+	// always challenged with AKAv1-MD5 whatever was chosen, so a site saved
+	// with MD5 keeps exactly what it had.
+	if s.SCSCF.AuthAlgorithm == "MD5" {
+		s.SCSCF.AuthAlgorithm = "AKAv1-MD5"
+	}
 	// A site saved before monitoring existed has no metrics section: show
 	// it with the defaults, so saving it again keeps monitoring on.
 	s.Metrics.normalize()
@@ -262,6 +268,10 @@ type Preview struct {
 	Prerequisites []agentapi.Prerequisite `json:"prerequisites"`
 	Ready         bool                    `json:"ready"`
 	Validation    []RoleValidation        `json:"validation"`
+	// Services is what deploying would do to each service, judged from the
+	// files that change and what runs now. The deployment decides again
+	// when it runs (a database that gets new tables restarts its CSCF too).
+	Services []ServiceAction `json:"services"`
 }
 
 // RoleValidation is a native config check of one Kamailio role.
@@ -508,6 +518,16 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwr
 		out.Files = append(out.Files, pf)
 	}
 	sort.SliceStable(out.Files, func(i, j int) bool { return out.Files[i].Component < out.Files[j].Component })
+	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s))}
+	for _, f := range files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+	}
+	for _, pf := range out.Files {
+		if pf.Status != "unchanged" {
+			in.Changed[pf.Path] = true
+		}
+	}
+	out.Services = planServices(in)
 	if validate {
 		secrets, err := p.secretsFor(ctx, files, false)
 		if err != nil {
@@ -716,6 +736,10 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 		// started is set once services may have been (re)started with the
 		// new files.
 		started bool
+		// dbChanged names the CSCFs whose database got new tables or seed
+		// rows; done is what the start step did, undone on a rollback.
+		dbChanged = map[string]string{}
+		done      []ServiceAction
 	)
 	actor := audit.Actor{Type: "user", ID: req.ActorID, Name: req.ActorName, IP: req.ActorIP}
 	step := func(name string, do func(*jobs.StepContext) error, undo func(*jobs.StepContext) error) jobs.Step {
@@ -834,6 +858,13 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 					return fmt.Errorf("%s: %w", d.req.Database, err)
 				}
 				sc.Detail(fmt.Sprintf("%s: schemas %v", d.req.Database, res.LoadedSchemas))
+				switch {
+				case d.component != "pcscf" && d.component != "icscf" && d.component != "scscf":
+				case len(res.LoadedSchemas) > 0:
+					dbChanged[d.component] = "its database got new tables"
+				case len(res.SeededTables) > 0:
+					dbChanged[d.component] = "its database was filled in"
+				}
 			}
 			return nil
 		}, nil),
@@ -993,15 +1024,23 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			}
 			if started {
 				// Compensation runs in reverse step order, so the services
-				// are restarted here, once their files are back.
-				sc.Log.Info("Restarting the services with the restored configuration (failures are recorded and ignored)")
+				// are restarted here, once their files are back: the ones
+				// the start step restarted or reloaded (and started with
+				// changed files), in reverse. The others never saw the new
+				// files.
+				sc.Log.Info("Restarting the services the deployment restarted, with the restored configuration (failures are recorded and ignored)")
 				tc := jobs.Tolerant(sc)
-				if changed[ResolvedDropIn] {
-					_, _ = p.agent.UnitAction(tc, "systemd-resolved.service", "restart")
-				}
-				order := startOrder(s)
-				for i := len(order) - 1; i >= 0; i-- {
-					_, _ = p.agent.UnitAction(tc, order[i], "restart")
+				for i := len(done) - 1; i >= 0; i-- {
+					a := done[i]
+					if a.Action == actNone || a.Action == actStop || (a.Action == actStart && len(a.Files) == 0) {
+						continue
+					}
+					action := actRestart
+					if a.Action == actReload {
+						action = actReload
+					}
+					p.settleKamailio(tc, a.Unit)
+					_, _ = p.agent.UnitAction(tc, a.Unit, action)
 				}
 			}
 			return nil
@@ -1012,76 +1051,27 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 		}, nil),
 		step("Start the IMS services", func(sc *jobs.StepContext) error {
 			started = true
-			if changed[ResolvedDropIn] {
-				sc.Detail("restarting systemd-resolved")
-				if _, err := p.agent.UnitAction(sc, "systemd-resolved.service", "restart"); err != nil {
-					return fmt.Errorf("restart systemd-resolved: %w", err)
-				}
-			}
-			if !s.Metrics.Enabled {
-				// Monitoring is off: stop whatever of it runs. Units that
-				// aren't installed are fine.
-				sc.Log.Info("Monitoring is off: disabling and stopping its services (units that aren't installed are fine)")
-				tc := jobs.Tolerant(sc)
-				for _, u := range MonitoringUnits {
-					_, _ = p.agent.UnitAction(tc, u, "disable")
-					_, _ = p.agent.UnitAction(tc, u, "stop")
-				}
-			}
-			// What changed decides what restarts. A change to the PSTN
-			// gateway alone leaves the IMS running (calls and registrations
-			// stay up); the gateway reloads unless a file it only reads at
-			// start changed.
-			comp := map[string]string{}
+			// What changed decides what restarts: only the services whose
+			// files changed restart (or reload), so a change to one part
+			// (the PSTN gateway, say) leaves the calls and registrations
+			// the others carry up.
+			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s))}
 			for _, f := range files {
-				comp[f.Path] = f.Component
+				in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
 			}
-			imsChanged, gwChanged, gwRestart := len(changed) == 0, false, false
-			for path := range changed {
-				if comp[path] == asteriskComponent {
-					gwChanged = true
-					gwRestart = gwRestart || asteriskRestartFiles[path]
-				} else {
-					imsChanged = true
-				}
+			plan := planServices(in)
+			var list strings.Builder
+			for _, a := range plan {
+				fmt.Fprintf(&list, "%-8s %-36s %s\n", a.Action, a.Unit, a.Reason)
 			}
-			if !s.PSTN.Enabled {
-				tc := jobs.Tolerant(sc)
-				_, _ = p.agent.UnitAction(tc, AsteriskUnit, "disable")
-				_, _ = p.agent.UnitAction(tc, AsteriskUnit, "stop")
+			msg := "Nothing a running service reads changed: every service keeps running"
+			if sum := PlanSummary(plan); sum != "" {
+				msg = "This deployment " + sum
 			}
-			if !imsChanged {
-				sc.Log.Info("Only the PSTN gateway's configuration changed: the IMS services keep running")
-			}
-			for _, u := range startOrder(s) {
-				action := "restart"
-				switch {
-				case u == AsteriskUnit:
-					action = "reload"
-					if gwRestart {
-						action = "restart"
-					} else if !gwChanged {
-						action = "start"
-					}
-					if st, err := p.agent.Units(sc, []string{u}); err == nil && (len(st) == 0 || st[0].ActiveState != "active") {
-						action = "restart"
-					}
-				case !imsChanged:
-					action = "start"
-				}
-				sc.Detail(action + " " + u)
-				if _, err := p.agent.UnitAction(sc, u, "enable"); err != nil {
-					return fmt.Errorf("enable %s: %w", u, err)
-				}
-				res, err := p.agent.UnitAction(sc, u, action)
-				if err != nil {
-					return fmt.Errorf("start %s: %w", u, err)
-				}
-				if res.Result != "done" {
-					return fmt.Errorf("start %s: %s", u, res.Result)
-				}
-			}
-			return nil
+			sc.Log.Record(jobs.Event{Kind: jobs.KindInfo, Level: jobs.LevelInfo, Output: list.String(), Message: msg})
+			var err error
+			done, err = p.runPlan(sc, plan)
+			return err
 		}, nil),
 		step("Verify the services stay up", func(sc *jobs.StepContext) error {
 			return p.verify(sc, startOrder(s), 15*time.Second)

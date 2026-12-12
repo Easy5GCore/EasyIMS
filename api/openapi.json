@@ -7220,6 +7220,12 @@
           "ready": {
             "type": "boolean"
           },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceAction"
+            },
+            "type": "array"
+          },
           "site": {
             "$ref": "#/components/schemas/Site"
           },
@@ -7235,7 +7241,8 @@
           "files",
           "prerequisites",
           "ready",
-          "validation"
+          "validation",
+          "services"
         ],
         "type": "object"
       },
@@ -8224,7 +8231,7 @@
         "additionalProperties": false,
         "properties": {
           "as_ip": {
-            "description": "Application server (TAS) dispatcher target; empty when there is none",
+            "description": "Telephony application server (TAS) address: published as tas.\u003cdomain\u003e (A and SIP SRV records) for the iFCs that name it, and labelled in the SIP trace. Nothing is sent there unless a subscriber's iFC names it. Empty when there is none",
             "type": "string"
           },
           "as_port": {
@@ -8232,10 +8239,10 @@
             "type": "integer"
           },
           "auth_algorithm": {
+            "description": "Authentication scheme the S-CSCF requests from the HSS for REGISTER challenges: HSS-Selected lets the HSS choose (pyHSS: IMS AKA), AKAv1-MD5 asks for IMS AKA. MD5 is not offered: pyHSS would answer it with the subscriber's secret key K.",
             "enum": [
               "HSS-Selected",
-              "AKAv1-MD5",
-              "MD5"
+              "AKAv1-MD5"
             ],
             "type": "string"
           },
@@ -8535,6 +8542,44 @@
           "totp_enabled",
           "passkeys",
           "policy"
+        ],
+        "type": "object"
+      },
+      "ServiceAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "restart",
+              "reload",
+              "start",
+              "stop",
+              "none"
+            ],
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "name",
+          "action",
+          "reason",
+          "files"
         ],
         "type": "object"
       },

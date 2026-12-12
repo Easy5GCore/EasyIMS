@@ -98,9 +98,14 @@ type PCSCF struct {
 // SCSCF is the serving CSCF.
 type SCSCF struct {
 	SIPRole
-	TCPProcesses  int    `json:"tcp_processes"`
-	AuthAlgorithm string `json:"auth_algorithm" enum:"HSS-Selected,AKAv1-MD5,MD5"`
-	ASIP          string `json:"as_ip" doc:"Application server (TAS) dispatcher target; empty when there is none"`
+	TCPProcesses int `json:"tcp_processes"`
+	// AuthAlgorithm is what the S-CSCF asks the HSS for in the MAR of a
+	// REGISTER challenge: HSS-Selected (scheme "Unknown", the HSS picks;
+	// pyHSS picks IMS AKA) or AKAv1-MD5. MD5 is not offered: pyHSS answers
+	// a Digest-MD5 MAR with the subscriber's K, and the UEs authenticate
+	// with IMS AKA anyway.
+	AuthAlgorithm string `json:"auth_algorithm" enum:"HSS-Selected,AKAv1-MD5" doc:"Authentication scheme the S-CSCF requests from the HSS for REGISTER challenges: HSS-Selected lets the HSS choose (pyHSS: IMS AKA), AKAv1-MD5 asks for IMS AKA. MD5 is not offered: pyHSS would answer it with the subscriber's secret key K."`
+	ASIP          string `json:"as_ip" doc:"Telephony application server (TAS) address: published as tas.<domain> (A and SIP SRV records) for the iFCs that name it, and labelled in the SIP trace. Nothing is sent there unless a subscriber's iFC names it. Empty when there is none"`
 	ASPort        int    `json:"as_port"`
 }
 
@@ -325,7 +330,9 @@ func (s Site) Validate() error {
 		bad("TOS must be 0–255")
 	}
 	switch s.SCSCF.AuthAlgorithm {
-	case "HSS-Selected", "AKAv1-MD5", "MD5":
+	case "HSS-Selected", "AKAv1-MD5":
+	case "MD5":
+		bad("authentication algorithm MD5 is not supported: pyHSS would answer it with the subscriber's secret key K; use HSS-Selected or AKAv1-MD5 (IMS AKA)")
 	default:
 		bad("authentication algorithm %q is not supported", s.SCSCF.AuthAlgorithm)
 	}
