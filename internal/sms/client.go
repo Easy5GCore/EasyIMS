@@ -266,6 +266,15 @@ func reasonText(r string) string {
 		return "the route is unavailable"
 	case "sgd_alert_retry":
 		return "retrying after the recipient became reachable"
+	case "sip_timeout":
+		// EasyIMS's SMSC patch 0015: a SIP delivery was tried.
+		return "delivery failed: no final SIP response to the MESSAGE (the transaction timed out, as SIP 408)"
+	}
+	if code, ok := strings.CutPrefix(r, "sip_response:"); ok {
+		return "delivery failed: the network answered SIP " + code
+	}
+	if e, ok := strings.CutPrefix(r, "sip_error: "); ok {
+		return "delivery failed: the MESSAGE could not be sent (" + e + ")"
 	}
 	return r
 }

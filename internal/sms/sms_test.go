@@ -311,6 +311,21 @@ func TestSendSMPPBadPassword(t *testing.T) {
 	}
 }
 
+// A failed SIP delivery shows what the network answered, not "no route".
+func TestReasonText(t *testing.T) {
+	for in, want := range map[string]string{
+		"route_lookup":                     "no route: the recipient has no SMS over IMS registration (not registered, or not a subscriber)",
+		"sip_response:408 Request Timeout": "delivery failed: the network answered SIP 408 Request Timeout",
+		"sip_timeout":                      "delivery failed: no final SIP response to the MESSAGE (the transaction timed out, as SIP 408)",
+		"sip_error: send SIP MESSAGE: x":   "delivery failed: the MESSAGE could not be sent (send SIP MESSAGE: x)",
+		"something new":                    "something new",
+	} {
+		if got := reasonText(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestClient(t *testing.T) {
 	var gotPut, gotRetry bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
