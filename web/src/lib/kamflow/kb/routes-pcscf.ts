@@ -94,6 +94,22 @@ export const pcscfRoutes: RouteDoc[] = [
   {
     component: "pcscf",
     kind: "route",
+    name: "UE_SEND_SOCKET",
+    title: "Requests to a UE without IPsec: no forced send socket",
+    purpose:
+      "Called last by `MT`, `MT_indialog` and `MO_indialog`. `loose_route()` forces the socket of the P-CSCF's own Route entry (rr `force_send_socket`), its SIP port 5060, and with `tcp_reuse_port=yes` a TCP connection Kamailio opens on a forced socket leaves from that port. " +
+      "A request too large for UDP (`udp_mtu_try_proto=TCP`) to a UE registered over UDP from its port 5060 therefore opened P-CSCF:5060 → UE:5060, the same four-tuple the UE's own TCP connection for its next large request needs: iOS then fails that connect with EADDRINUSE and the INVITE never leaves the phone. " +
+      "Un-forced (`$fs = $null`), the P-CSCF connects from an ephemeral port (a connection the UE opened is still reused) and UDP leaves from the first SIP socket, the same 5060.",
+    steps:
+      "1. A request with one Via (it came from the UE) or no forced socket: nothing to do.\n" +
+      "2. `WITH_IPSEC` and the next hop is an IPsec client: keep the socket `ipsec_forward()` forced. The P-CSCF's TCP connections to such a UE must start at its protected client port (TS 33.203 §7.1, port_pc to port_us), which is why `tcp_reuse_port` stays on.\n" +
+      "3. Otherwise `$fs = $null`.",
+    ims: "TS 33.203 §7.1 (ports of the security associations); RFC 3261 §18.1.1 (switching to TCP for large requests).",
+    related: ["MT", "MT_indialog", "MO_indialog", "RELAY"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
     name: "WITHINDLG",
     title: "Requests inside an established dialog",
     purpose:
@@ -695,8 +711,9 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "Called from `WITHINDLG` for requests in a dialog the UE started (Record-Route user `mo`) or requests the UE sends in its dialogs. " +
       "`WITH_N5`: a BYE or CANCEL deletes the call's N5 session. Sets `FLT_MOBILE_ORIG`, arms `MO_indialog_reply`, adds rport for a request that came straight from the UE (one Via), " +
-      "and with `WITH_IPSEC` calls `ipsec_forward()` when the next hop is an IPsec client (a request towards another UE served by this P-CSCF).",
-    related: ["WITHINDLG", "MO_indialog_reply", "MO_N5_CALL_PCF_POLICY_AUTH_DELETE"],
+      "and with `WITH_IPSEC` calls `ipsec_forward()` when the next hop is an IPsec client (a request towards another UE served by this P-CSCF). " +
+      "Last, `route(UE_SEND_SOCKET)` un-forces the send socket of a request towards a UE without IPsec.",
+    related: ["WITHINDLG", "MO_indialog_reply", "MO_N5_CALL_PCF_POLICY_AUTH_DELETE", "UE_SEND_SOCKET"],
   },
   {
     component: "pcscf",
@@ -775,9 +792,10 @@ export const pcscfRoutes: RouteDoc[] = [
       "3. INVITE: removes the `precondition` option tag from Require and Supported, so the UE does not wait for resource reservation signalling before alerting.\n" +
       "4. `WITH_IPSEC`: when the next hop is an IPsec client, `ipsec_forward(\"pcscf_location\", IPSEC_FORWARD_FLAGS)`. " +
       "Earlier scripts OR-ed in a bit 1024 meant to add Security-Verify to the INVITE; no ims_ipsec_pcscf implements it, and in sec-agree Security-Verify only goes from the UE to the P-CSCF, so it was removed.\n" +
-      "5. Arms `onreply_route[MT_reply]`.",
+      "5. `route(UE_SEND_SOCKET)`: a UE without IPsec gets no forced send socket, so a TCP connection to it leaves from an ephemeral port.\n" +
+      "6. Arms `onreply_route[MT_reply]`.",
     ims: "TS 24.229 §5.2.6.4 (requests terminated by the UE) and §5.2.7.3 (UE-terminating INVITE).",
-    related: ["", "MT_reply", "NATMANAGE", "ENC_RTP"],
+    related: ["", "MT_reply", "NATMANAGE", "ENC_RTP", "UE_SEND_SOCKET"],
   },
   {
     component: "pcscf",
@@ -815,8 +833,8 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "Called from `WITHINDLG` when the Route user is `mt`: requests from the far end towards the UE in a dialog it receives. " +
       "`WITH_N5`: BYE or CANCEL deletes the call's N5 session. Arms `MT_indialog_reply`, adds rport for a request that came straight from a UE, and with `WITH_IPSEC` sends the request into the UE's SA with `ipsec_forward()` " +
-      "(without the Security-Verify bit: that is only for initial requests).",
-    related: ["WITHINDLG", "MT_indialog_reply", "MT_N5_CALL_PCF_POLICY_AUTH_DELETE"],
+      "and, for a UE without IPsec, `route(UE_SEND_SOCKET)` un-forces the send socket.",
+    related: ["WITHINDLG", "MT_indialog_reply", "MT_N5_CALL_PCF_POLICY_AUTH_DELETE", "UE_SEND_SOCKET"],
   },
   {
     component: "pcscf",

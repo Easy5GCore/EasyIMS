@@ -52,6 +52,12 @@ export const vars: VarDoc[] = [
       "pv module; writable; `$du = $null` clears it. EasyIMS sets it to force the next hop: the P-CSCF sends REGISTER to the I-CSCF (ICSCF_URI, `sip:icscf.<domain>:<port>`), the S-CSCF sends to ICSCF_URI or to the SMSC (VECTORCORE_SMSC_IP/PORT), and dispatcher/ipsec_forward()/loose_route() set it implicitly.",
   },
   {
+    name: "$fs",
+    summary: "The forced send socket (`proto:ip:port`) of the request, or null when Kamailio picks one.",
+    details:
+      "pv module; writable; `$fs = $null` un-forces it. `loose_route()` (rr `force_send_socket`) and `ipsec_forward()` force it. The P-CSCF's route UE_SEND_SOCKET clears it for requests to a UE without IPsec, so that with `tcp_reuse_port` a TCP connection to that UE does not leave from port 5060.",
+  },
+  {
     name: "$dd",
     summary: "The host part of the destination URI (`$du`).",
     details: "pv module. Only logged (P-CSCF route[MT]: the UE address the request goes to).",
