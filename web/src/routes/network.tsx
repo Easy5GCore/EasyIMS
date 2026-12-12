@@ -224,6 +224,7 @@ export function NetworkPage() {
 
       {st.pending && !followed && (
         <PendingTx
+          key={st.pending.id}
           tx={st.pending}
           writable={writable}
           onDone={() => setDraft(null)}

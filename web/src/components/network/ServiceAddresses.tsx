@@ -819,11 +819,12 @@ export function AddressTxDialog({ writable }: { writable: boolean }) {
   // stays in its place.
   const [hidden, setHidden] = useState("");
   const [now, setNow] = useState(Date.now());
+  const ticking = activeTx(tx);
   useEffect(() => {
-    if (!activeTx(tx)) return;
+    if (!ticking) return;
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
-  }, [tx]);
+  }, [ticking]);
   const done = () => {
     void qc.invalidateQueries({ queryKey: ["bindings-tx"] });
     void qc.invalidateQueries({ queryKey: ["bindings"] });
