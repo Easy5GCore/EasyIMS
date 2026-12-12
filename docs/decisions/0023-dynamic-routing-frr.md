@@ -7,7 +7,7 @@
 > - **Lab:** reuse 172.16.0.0/24 (two reserved IPs, OSPF area 0.0.0.51, HMAC authentication).
 > - **Defaults kept:** FRR from the Ubuntu 26.04 archive; IPv6 in phase R3.
 
-- **Status:** Accepted (owner answers, 2026-12-11). Built 2026-12-12 (R0–R3 and the R4 tooling; see the plan's §15 for what was checked and the deviations); unverified until the lab runs on the dev VM pass
+- **Status:** Accepted (owner answers, 2026-12-11). Built 2026-12-12 (R0–R3 and the R4 tooling; see the plan's §15 for what was checked and the deviations). The integration and lab runs on the dev VM passed the same day, except the cases the plan's §15 lists as unverified
 - **Date:** 2026-12-11
 - **Deciders:** project owner, architect
 - **Research:** [15-l3-routing-ospf-bgp.md](../research/15-l3-routing-ospf-bgp.md) (local), [09-host-os-networking.md](../research/09-host-os-networking.md) §A2/A4

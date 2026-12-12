@@ -7,7 +7,7 @@
 > - **Lab:** reuse 172.16.0.0/24 (two reserved IPs, OSPF area 0.0.0.51, HMAC authentication).
 > - **Defaults kept:** FRR from the Ubuntu 26.04 archive; IPv6 in phase R3.
 
-- **Status:** Accepted (owner answers to §14, 2026-12-11). R0–R3 and the R4 tooling built 2026-12-12 (§15); built, unverified until the §11.2 and §11.3 runs on the dev VM pass.
+- **Status:** Accepted (owner answers to §14, 2026-12-11). R0–R3 and the R4 tooling built 2026-12-12; §11.2 and most of §11.3 passed live on the dev VM the same day (§15 lists what is still unverified).
 - **Date:** 2026-12-11
 - **Decision:** [ADR-0023](../decisions/0023-dynamic-routing-frr.md)
 - **Research:** [15-l3-routing-ospf-bgp.md](../research/15-l3-routing-ospf-bgp.md) (local)
@@ -721,7 +721,7 @@ A Playwright flow: wizard → review → apply → pending (live panel) → keep
 
 ## 15. Build status and deviations (2026-12-12)
 
-**Built** (every item "built, unverified" until the VM runs below pass):
+**Built.** Items the live runs below don't cover stay "built, unverified".
 - **R0:** `packaging/frr/install-frr.sh` (FRR, `frr-pythontools` and `prometheus-frr-exporter` installed and left stopped); agent allow-lists and the routing RPCs (`routing/check`, `routing/query`, `routing/disable`); `ManageForeignNextHops=no`; the boot guard ordered before `frr.service`; the logs catalog entry "Dynamic routing".
 - **R1:** the `Routing` model, normalisation and validation; the canonical renderer with golden fixtures; the guard and import prefix-lists; the firewall additions; FRR in the network transaction (check, delta classification, apply, re-check, rollback); write-only secrets with pending names promoted on Keep; routing risks and lock-out rails; the API; the UI tab, setup wizard, edit dialogs, review panel and pending panel.
 - **R2:** per-neighbor route views (advertised, received with the filter reason, accepted), OSPF routes and the RIB with "why (not) used"; the status watcher and events; the Prometheus `frr` job (file_sd) and the "IMS: Dynamic routing" Grafana dashboard (metric names from a live exporter 1.10.0 scrape); drift detection with Capture into Advanced; the Advanced snippet; UE pool route sources with floating statics; soft refresh; `easyimsctl routing disable`.
@@ -729,6 +729,42 @@ A Playwright flow: wizard → review → apply → pending (live panel) → keep
 - **R4 tooling:** `TestFRRCanonical` (Docker FRR golden test), the lab under `EasyIMS-lab/routing` (§11.3) with its self-test, and the admin guide page `web/src/docs/network/dynamic-routing.md`.
 
 **Checked so far:** unit and golden tests; `TestFRRCanonical` (all nine fixtures, dual-stack included) against FRR 10.5.1 and 10.7.1; the secret lifecycle and the recovery model change against MariaDB; the status, route and RIB parsers against a live FRR 10.5.1; zebra reading the floating static's metric as distance 250 and a BGP default winning over it (live, in containers); the UI layout through a GET-only proxy to the dev VM with the routing endpoints served from the real parsers over a live FRR container; the lab self-test (OSPF Full with HMAC-SHA-256, BGP with MD5, BFD up, the routers keep the LAN out of their tables).
+
+**Live on the dev VM (2026-12-12, FRR 10.5.1, against lab routers r1 and r2 on FRR 10.7.1).** Every case ran through the API with confirm-or-rollback; results are in `EasyIMS-lab/routing/runs/`.
+
+| Case | Result |
+|---|---|
+| L1 | Pass: OSPF Full with HMAC-SHA-256 on the management link, BGP with TCP-MD5 Established to both routers, BFD up; `frr.conf` 0640 root:frr; no secret in FRR's journal; IP forwarding off; `ManageForeignNextHops=no` written |
+| L2 | Pass: both announced prefixes reach r1 and r2, and the host sends nothing else over BGP |
+| L3 | Pass: an announcement removed in the GUI is gone from r1 in about 5.5 s, API time included, with no session reset |
+| L4 | Pass: a more-specific of the management LAN (the hijack) is filtered by the guard, never in the RIB or the kernel |
+| L5 | Pass: learned defaults are in the RIB but not used; the static default gateway stays |
+| L6 | Pass: four neighbor edits (description, max-prefix, timers, back) with no session reset |
+| L7 | Pass: max-prefix trips on r1 only, r2 unaffected, the session comes back |
+| L8 | Pass: a wrong BGP password stays in Connect; a wrong OSPF key drops the adjacency |
+| L9 | Pass after a fix: BFD takes the session down in about a second (see below) |
+| L12 | Pass, by preview: the rails warn or refuse as designed (the automatic revert itself is I2 and I3) |
+| L14 | Pass: an out-of-band `vtysh` change shows as drift, Capture copies it into the Advanced snippet, and re-applying EasyIMS's configuration removes it |
+| L15 | Pass: turning routing off stops FRR, leaves no learned route and no routing firewall rule, and the routers see the sessions go down; the dummy interface, forwarding and FRR's daemons file were checked on the host afterwards |
+| L17 | Pass: the exporter runs, listening on 127.0.0.1 |
+| I1 | Pass: turning OSPF off and on is a daemon-set change (`ospfd=no`, labelled as an FRR restart) |
+| I2 | Pass: an unconfirmed change reverts by itself after its window |
+| I3 | Pass, simulated: with a change pending, FRR stopped, `easyims-agent net-guard` run as at boot, FRR started: the old `frr.conf` is back and the change is `rolled_back` |
+| I4 | Pass: `networkctl reload` and `networkctl reconfigure` on the transit keep or restore the learned routes |
+
+With routing on, the IMS regression passed: a two-way VoLTE call between two IPsec-registered UEs, an inbound PSTN call to a DID, a call to the 999 test number, and an SMS.
+
+**Fixed because of the live runs:**
+- The transit check refused router advertisements and DHCPv6 on any link; it now refuses only DHCPv4, and RA/DHCPv6 only when the link carries IPv6 routing (L1).
+- `frr-reload.py` tries `no interface X` to drop a whole interface stanza, which FRR refuses for an existing interface; the agent now reloads in two stages, first with an empty stanza (L3).
+- An empty router ID followed the host's addresses, so adding a service address changed it and reset every session; it is now chosen on the first apply and kept (L3).
+- An apply that didn't change `frr.conf` skipped the reload, so a removed out-of-band line stayed; every apply now reloads (L14).
+- Capture took the wrong side of the delta; it now takes the running-only lines (L14).
+- FRR 10.5's bgpd ignores BFD Down for a neighbor without its own timers (it starts the 180 s strict hold timer; fixed upstream in 10.7). The timers are now always written for a BFD neighbor (L9).
+- That two-stage reload ran `frr-reload.py` on a file other than `/etc/frr/frr.conf`, after which it runs `write`: FRR's running configuration overwrote the rendered `frr.conf` and a `frr.conf.sav` copy (secrets included) was left behind. The stage file is now `frr.conf` in a private directory passed as `--confdir` (found by checking the host after L15).
+- The Advanced snippet could have bypassed the guard (an `EASYIMS-IN` entry or a neighbor route-map); such lines are now refused, and announcing the management network warns (L12).
+
+**Not verified live:** L10 (not-a-transit), L11 (an unconfigured third router: the owner's rule allows two lab addresses), L13 and a real reboot inside the confirm window (I3 simulates it), L16, L18 (IPv6 and OSPFv3: their status parsing is written from FRR's documentation), and L12 as the plan wrote it (a black-holed learned default cutting the admin's path; the lab's admin is on the LAN, which the guard protects).
 
 **Deviations from this plan:**
 - **Daemon-set change: restart, not `systemctl reload frr`.** The reload path runs `frr-reload.py`, which logs the whole file, secrets included. A daemon-set change restarts FRR (every session drops); the review says so.
@@ -738,4 +774,6 @@ A Playwright flow: wizard → review → apply → pending (live panel) → keep
 - **`easyimsctl network rollback --last` doesn't exist** (§6.2). Recovery is the History tab's previewed rollback, the boot guard, and `easyimsctl routing disable`, which acts through the agent under the network lock (refused while a change is pending) rather than as a transaction: it stops FRR, removes the routing firewall rules, restores FRR's package files, then turns routing off in the saved model, with history and audit entries.
 - **Import default `all`** (owner, Q1) instead of default-plus-UE-pools.
 - **OSPFv3 status parsing** (`show ipv6 ospf6 neighbor json`) is written from FRR's documentation and not yet checked against a live OSPFv3 adjacency.
+- **The router ID is pinned.** When it is left empty, the first apply picks one (an announced /32 service address first) and later applies keep it while the host still has it.
+- **The Advanced snippet is narrower than §7 suggests.** Besides secrets and file-level commands it refuses EasyIMS's own names (`EASYIMS-...`), neighbor route-maps, `default-originate`, `maximum-prefix`, `ip protocol` route-maps, `redistribute`, `default-information`, `aggregate-address`, BGP `network` and `max-metric`, so it can add policy but never weaken the guard or the host-only rules.
 - **No owner sub-choices were left open.** Where the plan offered options, the recommended one was taken: point-to-point for /30 and /31 transits, HMAC-SHA-256 key ID 1, max-prefix 1000 with restart after 15 minutes, BFD 3 × 300 ms.
