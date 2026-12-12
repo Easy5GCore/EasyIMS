@@ -1,0 +1,566 @@
+// Package engine decides what the TAS does with a call: the MMTel service
+// logic of TS 24.604 (diversion), TS 24.607/24.608 (identity
+// presentation and restriction), TS 24.611 (barring, anonymous call
+// rejection) and the conference factory of TS 24.147. kamailio-tas asks
+// for a Decision on every initial INVITE it gets over ISC and carries it
+// out; the SIP mechanics (timers, failure routes, headers) stay in the
+// Kamailio script. Decisions are pure functions of the request and the
+// subscriber's simservs document, so every rule here is unit-tested.
+package engine
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+)
+
+// Config is the network-wide service configuration.
+type Config struct {
+	Domain string
+	// Numbering classifies dialled numbers for barring.
+	CountryCode string // home country calling code, e.g. "1"
+	IntlPrefix  string // e.g. "011" or "00"
+	TrunkPrefix string // national trunk prefix, e.g. "0"; may be blank
+	// MaxDiversions stops forwarding loops (TS 24.604 §4.5.2.6.1).
+	MaxDiversions int
+	// UnregisteredIsUnreachable lets a not-reachable rule cover users
+	// who are not registered when no not-registered rule matches.
+	UnregisteredIsUnreachable bool
+	// DefaultNoReplyTimer applies when the document sets none.
+	DefaultNoReplyTimer int
+	// Notify181 sends "181 Call Is Being Forwarded" to the caller.
+	Notify181 bool
+	// DiversionHeader also adds an RFC 5806 Diversion header (for
+	// carriers that ignore History-Info).
+	DiversionHeader bool
+	// Conference: the factory URIs UEs dial (TS 24.147, TS 23.003
+	// §13.10) and where the focus listens.
+	ConferenceEnabled bool
+	FactoryURIs       []string
+	FocusHost         string // host[:port] of the conference focus
+	// DNDCode is the response for Do Not Disturb.
+	DNDCode int
+	// EnforceOCB, EnforceICB, EnforceCDIV, EnforceOIR switch service
+	// families off network-wide (the document is kept).
+	DisableCDIV, DisableICB, DisableOCB, DisableOIR, DisableOIP, DisableTIR bool
+}
+
+// Request is what kamailio-tas tells the engine about an initial request.
+type Request struct {
+	Case     string // "orig" or "term" (P-Served-User sescase)
+	RegState string // "reg" or "unreg"
+	Served   string // P-Served-User URI
+	RURI     string
+	From     string // From URI
+	PAI      string // P-Asserted-Identity URI (first), "" when absent
+	Privacy  string // Privacy header value of the request
+	History  string // History-Info header values, comma-joined
+	Video    bool   // the offer has a video m-line
+	CallID   string
+}
+
+// Subscriber is the served user's service data.
+type Subscriber struct {
+	IMSI   string
+	MSISDN string
+	Doc    simservs.Services
+	DND    bool
+}
+
+// Decision is the flat JSON the Kamailio script reads with jansson.
+type Decision struct {
+	V      int    `json:"v"`
+	Known  bool   `json:"known"`  // the served user has service data
+	Action string `json:"action"` // continue, reject, divert, conference
+	Code   int    `json:"code,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Service names the service behind the action, for logs and metrics.
+	Service string `json:"service,omitempty"`
+
+	// Divert (now, or on an event below): new Request-URI and the
+	// History-Info / Diversion headers to put in place of the old ones.
+	Target    string `json:"target,omitempty"`
+	History   string `json:"hi,omitempty"`
+	Diversion string `json:"div,omitempty"`
+	Notify    int    `json:"notify,omitempty"` // send 181 first
+
+	// Event diversions for the terminating leg (CFB, CFNR, CFNRc).
+	Busy        string `json:"busy,omitempty"`
+	BusyHI      string `json:"busy_hi,omitempty"`
+	BusyDiv     string `json:"busy_div,omitempty"`
+	NoAnswer    string `json:"noans,omitempty"`
+	NoAnswerHI  string `json:"noans_hi,omitempty"`
+	NoAnswerDiv string `json:"noans_div,omitempty"`
+	Timer       int    `json:"timer,omitempty"` // no-reply timer, seconds
+	Unreach     string `json:"unreach,omitempty"`
+	UnreachHI   string `json:"unreach_hi,omitempty"`
+	UnreachDiv  string `json:"unreach_div,omitempty"`
+	EventNotify int    `json:"ev_notify,omitempty"`
+
+	// Identity: Privacy to add (orig, OIR), hide the caller (term, OIP
+	// off), hide the answering party (TIR) or strip the connected
+	// identity (TIP off).
+	Privacy    string `json:"privacy,omitempty"`
+	Anonymize  int    `json:"anon,omitempty"`
+	HideCaller int    `json:"hide_caller,omitempty"`
+	TIR        int    `json:"tir,omitempty"`
+	StripCOLP  int    `json:"strip_colp,omitempty"`
+
+	// Conference: where the factory request goes.
+	Focus string `json:"focus,omitempty"`
+	Room  string `json:"room,omitempty"`
+}
+
+// Lookup finds a subscriber by an identity (IMPU, MSISDN or IMSI form).
+type Lookup func(identity string) (Subscriber, bool, error)
+
+// Decide runs the service logic for one request.
+func Decide(cfg Config, req Request, lookup Lookup) (Decision, error) {
+	d := Decision{V: 1, Action: "continue"}
+	if req.Case != "orig" && req.Case != "term" {
+		return d, fmt.Errorf("case %q is neither orig nor term", req.Case)
+	}
+	if req.Case == "orig" && cfg.ConferenceEnabled && isFactory(cfg, req.RURI) {
+		room := "conf-" + roomID(req.CallID)
+		d.Action, d.Service = "conference", "CONF"
+		d.Room = room
+		d.Focus = "sip:" + room + "@" + cfg.FocusHost
+		return d, nil
+	}
+	sub, ok, err := lookup(req.Served)
+	if err != nil {
+		return d, err
+	}
+	if !ok {
+		return d, nil
+	}
+	d.Known = true
+	if req.Case == "orig" {
+		return decideOrig(cfg, req, sub, d), nil
+	}
+	return decideTerm(cfg, req, sub, d), nil
+}
+
+func decideOrig(cfg Config, req Request, sub Subscriber, d Decision) Decision {
+	s := sub.Doc
+	if !cfg.DisableOCB && s.OCB.Present && s.OCB.Active {
+		called := uriUser(req.RURI)
+		class := classify(cfg, called)
+		in := evalIn{Called: called, Class: class, Video: req.Video}
+		if r, ok := firstBarring(s.OCB.Rules, in, false); ok && r.Allow != nil && !*r.Allow {
+			d.Action, d.Code, d.Reason, d.Service = "reject", 603, "Decline", "OCB"
+			d.Privacy = ""
+			return d
+		}
+	}
+	if !cfg.DisableOIR && s.OIR.Present && s.OIR.Active && s.OIR.Restricted {
+		// Temporary mode: the UE may ask for presentation per call with
+		// Privacy: none (TS 24.607 §4.5.2.4).
+		if !privacyHas(req.Privacy, "none") && !privacyHas(req.Privacy, "id") {
+			d.Privacy, d.Anonymize, d.Service = "id", 1, "OIR"
+		}
+	}
+	if !cfg.DisableTIR && s.TIP.Present && !s.TIP.Active {
+		d.StripCOLP = 1
+	}
+	return d
+}
+
+func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
+	s := sub.Doc
+	caller := req.PAI
+	if caller == "" {
+		caller = req.From
+	}
+	anonymous := req.PAI == "" || privacyHas(req.Privacy, "id") || isAnonymousURI(req.From) && req.PAI == ""
+	diverted := strings.Contains(req.History, "cause=")
+	in := evalIn{Caller: caller, Anonymous: anonymous, Diverted: diverted, Video: req.Video}
+
+	if !cfg.DisableICB && s.ICB.Present && s.ICB.Active {
+		if r, ok := firstBarring(s.ICB.Rules, in, true); ok && r.Allow != nil && !*r.Allow {
+			d.Action, d.Service = "reject", "ICB"
+			if r.Cond.Anonymous {
+				d.Code, d.Reason, d.Service = 433, "Anonymity Disallowed", "ACR"
+			} else {
+				d.Code, d.Reason = 603, "Decline"
+			}
+			return d
+		}
+	}
+	if sub.DND {
+		code := cfg.DNDCode
+		if code == 0 {
+			code = 486
+		}
+		d.Action, d.Code, d.Reason, d.Service = "reject", code, reasonFor(code), "DND"
+		return d
+	}
+	if !cfg.DisableOIP && s.OIP.Present && !s.OIP.Active {
+		d.HideCaller = 1
+	}
+	if !cfg.DisableTIR && s.TIR.Present && s.TIR.Active {
+		d.TIR = 1
+	}
+	if cfg.DisableCDIV || !s.CDIV.Present || !s.CDIV.Active {
+		return d
+	}
+	hist := parseHistory(req.History)
+	if diversions(hist) >= maxDiv(cfg) {
+		return d // TS 24.604 §4.5.2.6.1: no further diversion
+	}
+	served := servedURI(req.Served, req.RURI)
+	unreg := req.RegState == "unreg"
+	// Setup-time rules: unconditional ones, and not-registered ones when
+	// the user is not registered. A not-reachable rule then covers an
+	// unregistered user when the network says so and nothing else
+	// matched (IR.92 phones set CFNL and CFNRc together, others only
+	// CFNRc).
+	r, ok := firstForward(s.CDIV.Rules, in, func(c simservs.Conditions) bool {
+		return !c.HasEvent() && (!c.NotRegistered || unreg)
+	})
+	if !ok && unreg && cfg.UnregisteredIsUnreachable {
+		r, ok = firstForward(s.CDIV.Rules, in, func(c simservs.Conditions) bool {
+			return c.NotReachable && !c.Busy && !c.NoAnswer
+		})
+	}
+	if ok {
+		if r.Target == "" {
+			return d // an empty target ends the rule set (TS 24.604 §4.9.1.4)
+		}
+		if target, okT := targetURI(cfg, r.Target, sub, served); okT {
+			cause, svc := 302, "CFU"
+			switch {
+			case r.Cond.NotRegistered:
+				cause, svc = 404, "CFNL"
+			case r.Cond.NotReachable:
+				cause, svc = 503, "CFNRc"
+			}
+			d.Action, d.Service = "divert", svc
+			d.Target = target
+			d.History = historyWith(hist, served, target, cause)
+			if cfg.DiversionHeader {
+				d.Diversion = diversionHeader(served, cause, diversions(hist)+1)
+			}
+			if cfg.Notify181 && r.NotifyCaller {
+				d.Notify = 1
+			}
+			return d
+		}
+	}
+	if unreg {
+		return d
+	}
+	event := func(pick func(simservs.Conditions) bool, cause int) (string, string, string, bool) {
+		r, ok := firstForward(s.CDIV.Rules, in, func(c simservs.Conditions) bool {
+			return pick(c) && !c.NotRegistered
+		})
+		if !ok || r.Target == "" {
+			return "", "", "", false
+		}
+		t, okT := targetURI(cfg, r.Target, sub, served)
+		if !okT {
+			return "", "", "", false
+		}
+		div := ""
+		if cfg.DiversionHeader {
+			div = diversionHeader(served, cause, diversions(hist)+1)
+		}
+		return t, historyWith(hist, served, t, cause), div, r.NotifyCaller
+	}
+	var notify bool
+	var n bool
+	d.Busy, d.BusyHI, d.BusyDiv, n = event(func(c simservs.Conditions) bool { return c.Busy }, 486)
+	notify = notify || n
+	d.NoAnswer, d.NoAnswerHI, d.NoAnswerDiv, n = event(func(c simservs.Conditions) bool { return c.NoAnswer }, 408)
+	notify = notify || n
+	d.Unreach, d.UnreachHI, d.UnreachDiv, n = event(func(c simservs.Conditions) bool { return c.NotReachable }, 503)
+	notify = notify || n
+	if d.NoAnswer != "" {
+		d.Timer = s.CDIV.NoReplyTimer
+		if d.Timer == 0 {
+			d.Timer = cfg.DefaultNoReplyTimer
+		}
+		if d.Timer < 5 || d.Timer > 180 {
+			d.Timer = 20
+		}
+	}
+	if notify && cfg.Notify181 {
+		d.EventNotify = 1
+	}
+	if d.Busy != "" || d.NoAnswer != "" || d.Unreach != "" {
+		d.Service = "CDIV"
+	}
+	return d
+}
+
+func maxDiv(cfg Config) int {
+	if cfg.MaxDiversions <= 0 {
+		return 5
+	}
+	return cfg.MaxDiversions
+}
+
+func reasonFor(code int) string {
+	switch code {
+	case 480:
+		return "Temporarily Unavailable"
+	case 486:
+		return "Busy Here"
+	case 603:
+		return "Decline"
+	}
+	return "Rejected"
+}
+
+// evalIn is what conditions are evaluated against.
+type evalIn struct {
+	Caller, Called string
+	Anonymous      bool
+	Diverted       bool
+	Video          bool
+	Class          numberClass
+}
+
+// condsHold evaluates the conditions that are known at setup.
+func condsHold(c simservs.Conditions, in evalIn, incoming bool) bool {
+	if c.Deactivated || len(c.Unsupported) > 0 {
+		return false
+	}
+	if c.Anonymous && !in.Anonymous {
+		return false
+	}
+	if c.Diverted && !in.Diverted {
+		return false
+	}
+	if c.Roaming {
+		return false // EasyIMS serves one home network: nobody roams
+	}
+	if c.International && !(in.Class == classIntl || in.Class == classIntlHome) {
+		return false
+	}
+	if c.InternationalExHC && in.Class != classIntl {
+		return false
+	}
+	if len(c.Media) > 0 {
+		match := false
+		for _, m := range c.Media {
+			if m == "audio" || m == "video" && in.Video {
+				match = true
+			}
+		}
+		if !match {
+			return false
+		}
+	}
+	if len(c.Identities) > 0 {
+		other := in.Caller
+		if !incoming {
+			other = in.Called
+		}
+		match := false
+		for _, id := range c.Identities {
+			if sameIdentity(id, other) {
+				match = true
+			}
+		}
+		if !match {
+			return false
+		}
+	}
+	return true
+}
+
+func firstBarring(rules []simservs.Rule, in evalIn, incoming bool) (simservs.Rule, bool) {
+	for _, r := range rules {
+		if condsHold(r.Cond, in, incoming) {
+			return r, true
+		}
+	}
+	return simservs.Rule{}, false
+}
+
+// firstForward returns the first forwarding rule the filter admits whose
+// other conditions hold.
+func firstForward(rules []simservs.Rule, in evalIn, filter func(simservs.Conditions) bool) (simservs.Rule, bool) {
+	for _, r := range rules {
+		if !r.Forward || !filter(r.Cond) {
+			continue
+		}
+		c := r.Cond
+		// Event and registration conditions were checked by filter;
+		// evaluate the rest.
+		c.Busy, c.NoAnswer, c.NotReachable, c.NotRegistered = false, false, false, false
+		if condsHold(c, in, true) {
+			return r, true
+		}
+	}
+	return simservs.Rule{}, false
+}
+
+type numberClass int
+
+const (
+	classLocal    numberClass = iota // national or not a number
+	classIntlHome                    // international form, home country
+	classIntl                        // international, another country
+)
+
+// classify sorts a dialled user part for the barring conditions.
+func classify(cfg Config, user string) numberClass {
+	u := strings.TrimSpace(user)
+	if i := strings.IndexByte(u, ';'); i >= 0 {
+		u = u[:i]
+	}
+	var intl string
+	switch {
+	case strings.HasPrefix(u, "+"):
+		intl = u[1:]
+	case cfg.IntlPrefix != "" && strings.HasPrefix(u, cfg.IntlPrefix):
+		intl = u[len(cfg.IntlPrefix):]
+	default:
+		return classLocal
+	}
+	if !allDigits(intl) || intl == "" {
+		return classLocal
+	}
+	if cfg.CountryCode != "" && strings.HasPrefix(intl, cfg.CountryCode) {
+		return classIntlHome
+	}
+	return classIntl
+}
+
+func allDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// uriUser is the user part of a SIP URI or the number of a tel URI.
+func uriUser(u string) string {
+	u = strings.TrimSpace(strings.Trim(strings.TrimSpace(u), "<>"))
+	low := strings.ToLower(u)
+	switch {
+	case strings.HasPrefix(low, "tel:"):
+		n := u[4:]
+		if i := strings.IndexByte(n, ';'); i >= 0 {
+			n = n[:i]
+		}
+		return n
+	case strings.HasPrefix(low, "sip:") || strings.HasPrefix(low, "sips:"):
+		rest := u[strings.IndexByte(u, ':')+1:]
+		if at := strings.IndexByte(rest, '@'); at >= 0 {
+			user := rest[:at]
+			if i := strings.IndexByte(user, ';'); i >= 0 {
+				user = user[:i]
+			}
+			if d, err := url.PathUnescape(user); err == nil {
+				return d
+			}
+			return user
+		}
+	}
+	return ""
+}
+
+func isAnonymousURI(u string) bool {
+	low := strings.ToLower(u)
+	return strings.Contains(low, "anonymous@") || strings.Contains(low, "anonymous.invalid")
+}
+
+func privacyHas(v, tok string) bool {
+	for _, p := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ';' || r == ',' || r == ' ' }) {
+		if p == tok {
+			return true
+		}
+	}
+	return false
+}
+
+// sameIdentity compares a rule identity with a party URI by number when
+// both are numbers, else case-insensitively without parameters.
+func sameIdentity(id, party string) bool {
+	a, b := simservs.TargetNumber(id), simservs.TargetNumber(party)
+	if a != "" && b != "" {
+		return strings.TrimPrefix(a, "+") == strings.TrimPrefix(b, "+")
+	}
+	strip := func(s string) string {
+		s = strings.ToLower(strings.Trim(strings.TrimSpace(s), "<>"))
+		if i := strings.IndexByte(s, ';'); i >= 0 {
+			s = s[:i]
+		}
+		return s
+	}
+	return strip(id) == strip(party)
+}
+
+// servedURI is the served user's identity for History-Info.
+func servedURI(psu, ruri string) string {
+	if psu != "" {
+		return strings.Trim(psu, "<>")
+	}
+	return ruri
+}
+
+// targetURI turns a forwarding target into a Request-URI the S-CSCF
+// routes: numbers become sip:<number>@<domain>;user=phone so the S-CSCF's
+// number normalisation and on-net/PSTN routing apply.
+func targetURI(cfg Config, t string, sub Subscriber, served string) (string, bool) {
+	t = strings.TrimSpace(t)
+	if n := simservs.TargetNumber(t); n != "" {
+		if sameIdentity(n, sub.MSISDN) || sameIdentity(n, served) {
+			return "", false
+		}
+		return "sip:" + n + "@" + cfg.Domain + ";user=phone", true
+	}
+	low := strings.ToLower(t)
+	if strings.HasPrefix(low, "sip:") || strings.HasPrefix(low, "sips:") {
+		if sameIdentity(t, served) {
+			return "", false
+		}
+		return t, true
+	}
+	return "", false
+}
+
+// roomID makes a conference room name from the Call-ID: unique per
+// factory request, stable for retransmissions.
+func roomID(callID string) string {
+	h := uint64(1469598103934665603)
+	for i := 0; i < len(callID); i++ {
+		h ^= uint64(callID[i])
+		h *= 1099511628211
+	}
+	return strconv.FormatUint(h, 36)
+}
+
+func isFactory(cfg Config, ruri string) bool {
+	norm := func(s string) string {
+		s = strings.ToLower(strings.Trim(strings.TrimSpace(s), "<>"))
+		if i := strings.IndexByte(s, ';'); i >= 0 {
+			s = s[:i]
+		}
+		if i := strings.IndexByte(s, '?'); i >= 0 {
+			s = s[:i]
+		}
+		// Ignore a port.
+		if at := strings.IndexByte(s, '@'); at >= 0 {
+			if c := strings.LastIndexByte(s, ':'); c > at {
+				s = s[:c]
+			}
+		}
+		return strings.Replace(s, "sips:", "sip:", 1)
+	}
+	r := norm(ruri)
+	for _, f := range cfg.FactoryURIs {
+		if r == norm(f) {
+			return true
+		}
+	}
+	return false
+}
