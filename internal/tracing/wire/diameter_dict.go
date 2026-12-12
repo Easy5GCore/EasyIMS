@@ -208,7 +208,8 @@ var avpDict = map[avpKey]avpDef{
 	{Vendor3GPP, 1016}: {name: "QoS-Information", typ: tGrouped},
 	{Vendor3GPP, 1027}: {name: "IP-CAN-Type", typ: tEnum, enum: map[uint32]string{0: "3GPP-GPRS", 1: "DOCSIS", 2: "xDSL", 3: "WiMAX", 4: "3GPP2", 5: "3GPP-EPS", 6: "Non-3GPP-EPS", 7: "FBA", 8: "3GPP-5GS", 9: "Non-3GPP-5GS"}},
 	{Vendor3GPP, 1028}: {name: "QoS-Class-Identifier", typ: tEnum},
-	{Vendor3GPP, 1032}: {name: "RAT-Type", typ: tEnum, enum: map[uint32]string{0: "WLAN", 1000: "UTRAN", 1001: "GERAN", 1004: "EUTRAN", 1005: "EUTRAN-NB-IoT", 1006: "NR", 1007: "LTE-M"}},
+	{Vendor3GPP, 1032}: {name: "RAT-Type", typ: tEnum, enum: map[uint32]string{0: "WLAN", 1: "VIRTUAL", 2: "TRUSTED-N3GA", 3: "TRUSTED-WLAN", 1000: "UTRAN", 1001: "GERAN", 1002: "GAN", 1003: "HSPA-EVOLUTION", 1004: "EUTRAN", 1005: "EUTRAN-NB-IoT", 1006: "NR", 1007: "LTE-M"}},
+	{Vendor3GPP, 1503}: {name: "AN-Trusted", typ: tEnum, enum: map[uint32]string{0: "TRUSTED", 1: "UNTRUSTED"}},
 	{Vendor3GPP, 1040}: {name: "APN-Aggregate-Max-Bitrate-DL", typ: tU32},
 	{Vendor3GPP, 1041}: {name: "APN-Aggregate-Max-Bitrate-UL", typ: tU32},
 	// Charging (TS 32.299)

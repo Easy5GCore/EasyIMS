@@ -63,6 +63,8 @@ checks for what can be verified from the EasyIMS side.
 | Open5GS release | 2.8.x | 2.8.x or 2.7.x; the snippets follow that release's syntax. |
 | VoLTE (EPC) | on | Include the 4G requirements (Rx to the PCRF). |
 | VoNR (5GC) | off | Include the 5G requirements (N5 to the PCF). |
+| Wi-Fi calling (VoWiFi) | off | Include the Wi-Fi calling (ePDG) requirements and checks. See [Wi-Fi Calling](/docs/ims/wifi-calling). |
+| ePDG | vectorcore-ePDG | The ePDG the Wi-Fi requirements are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG. |
 
 At least one of VoLTE and VoNR must be on.
 
@@ -120,6 +122,7 @@ smf:
 | Rx | The P-CSCF's Diameter peer is connected, or a capabilities exchange with the PCRF is accepted. |
 | N5 | The SCP answers an NRF discovery for a PCF with at least one instance. |
 | Confirmed by you | The core advertises IMS voice; the RAN has a QCI 1 profile; SIM keys match; phones have VoLTE or VoNR on. |
+| Wi-Fi calling (with VoWiFi on) | The IMS APN is IPv4-only (a warning when an IPv6 UE pool is declared and the P-CSCF has no IPv6 address); no Wi-Fi registration was refused for a wrong APN in the last day; the ePDG answers phones (the ePDG check, skipped while it is off). Two more items are confirmed by you: the Wi-Fi networks' DNS resolves the ePDG name, and the handsets have Wi-Fi calling enabled. |
 
 The result is **Ready**, **Ready, QoS degraded** (Rx or N5 off or failing) or **Not ready**. Items
 you confirm are recorded with your name and the time. The last result is kept until the API
@@ -169,6 +172,7 @@ let phones reach the P-CSCF, the IPsec ports and the media ports. See
 ## See also
 
 - [QoS and policy](/docs/ims/qos-and-policy)
+- [Wi-Fi Calling](/docs/ims/wifi-calling)
 - [Subscribers and the HSS](/docs/ims/subscribers-and-hss)
 - [Routing](/docs/network/routing)
 - [Building a test lab](/docs/getting-started/lab)

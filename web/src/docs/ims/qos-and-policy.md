@@ -100,8 +100,8 @@ address.
   is being set up, with `Reason: SIP;cause=503`) or forgets a registration session, then deletes the
   app session as the PCF asks.
 - **Events** (`POST …/notify`): call sessions subscribe to `FAILED_RESOURCES_ALLOCATION`, which ends
-  the call; registration sessions also to `ACCESS_TYPE_CHANGE`, which updates whether the phone is on
-  NR. Other events are logged. Open5GS's PCF sends terminations only.
+  the call; registration sessions also to `ACCESS_TYPE_CHANGE`, which updates the phone's access
+  (`ratType` NR, WLAN for Wi-Fi, or another RAT counted as LTE). Other events are logged. Open5GS's PCF sends terminations only.
 - Notifications and the P-CSCF's answers appear in the SIP trace as arrows from the PCF column. That
   column shows the SCP's address: the P-CSCF's requests go there, and a PCF on the SCP's host
   behind NAT (Open5GS in containers) notifies from it. The message's **PCF address** field says so.
@@ -115,6 +115,9 @@ address.
 | Rx only | Every phone uses Rx. A failed request releases the call. |
 | N5 only | Every phone uses N5. A failed request leaves the call best effort. |
 | Rx and N5 | Phones on NR (seen from their `P-Access-Network-Info`) use N5. Others try Rx first and fall back to N5. |
+
+Phones on Wi-Fi calling get no per-call Rx or N5 by default, whichever is enabled: see
+[Wi-Fi Calling](/docs/ims/wifi-calling#wi-fi-calling-settings-in-ims-setup).
 
 Use Rx for VoLTE on an EPC (Open5GS's PCRF), N5 for VoNR on a 5G standalone core (Open5GS's PCF
 has no Rx). Open5GS has no N26 interface, so there is no fallback from 5G to 4G during a call.
@@ -183,6 +186,7 @@ These are in **IMS setup, step 3 (Packet core)**.
 ## See also
 
 - [Packet core integration](/docs/ims/packet-core-integration)
+- [Wi-Fi Calling](/docs/ims/wifi-calling)
 - [Calls and media](/docs/ims/calls-and-media)
 - [Registration and security](/docs/ims/registration-and-security)
 - [DNS and naming](/docs/ims/dns-and-naming)

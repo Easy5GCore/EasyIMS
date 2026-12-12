@@ -168,15 +168,21 @@ export const pcscfRoutes: RouteDoc[] = [
     component: "pcscf",
     kind: "route",
     name: "UE_ON_NR",
-    title: "Is the UE on 5G NR?",
+    title: "Which access is the UE on: LTE, NR or Wi-Fi?",
     purpose:
-      "Decides whether a UE is attached over NR, which selects N5 (PCF) rather than Rx (PCRF) for its QoS when both are enabled. " +
-      "Input: `$var(pani)` (a P-Access-Network-Info value, possibly empty) and `$var(ue_ip)`. Output: `$var(ue_nr)`, 1 on NR, otherwise 0.\n\n" +
-      "A P-Access-Network-Info value starting with `3GPP-NR` means NR. The answer is remembered per UE IP in htable `ue_access` " +
-      "(expires with the registration; saved to the database table `htable` at shutdown and loaded at start). " +
-      "When the message carries no P-Access-Network-Info, the stored answer is used.",
-    ims: "Access types such as `3GPP-NR-FDD`, `3GPP-NR-TDD` and `3GPP-E-UTRAN-FDD` are defined for P-Access-Network-Info in TS 24.229 §7.2A.4.",
-    related: ["UE_ACCESS_FROM_MSG", "UE_ACCESS_FROM_TREQ"],
+      "Classifies a UE's access, which selects N5 (PCF) rather than Rx (PCRF) for a UE on NR when both are enabled, and the Wi-Fi calling QoS policy for a UE on Wi-Fi (ADR-0028). " +
+      "Input: `$var(pani)` (a P-Access-Network-Info value, possibly empty) and `$var(ue_ip)`. " +
+      "Output: `$var(ue_acc)` 0 LTE (or another 3GPP access), 1 NR, 2 Wi-Fi; `$var(ue_acc_name)` `lte`, `nr` or `wifi`; `$var(ue_nr)` 1 on NR, otherwise 0. The name is older than Wi-Fi support and was kept.",
+    steps:
+      "1. With a P-Access-Network-Info: a value starting with `3GPP-NR` (after any spaces) is NR; `IEEE-802.11` (any variant), `3GPP-WLAN` or `untrusted-non-3GPP-VIRTUAL-EPC` is Wi-Fi; anything else LTE.\n" +
+      "2. When htable `ue_access` already holds a different access for the UE's address, the change is logged once at NOTICE (\"IMS: UE ... changed access from X to Y\"): a phone that moves between LTE, NR and Wi-Fi re-registers over its new access.\n" +
+      "3. The access is stored in `ue_access` (expires with the registration; saved to the database table `htable` at shutdown and loaded at start).\n" +
+      "4. Without a P-Access-Network-Info, the stored access is used (else LTE).\n" +
+      "5. `$var(ue_acc_name)` and `$var(ue_nr)` are set from `$var(ue_acc)`.",
+    ims:
+      "Access types such as `3GPP-NR-FDD`, `3GPP-E-UTRAN-FDD` and `IEEE-802.11`, and the access classes `3GPP-WLAN` and `untrusted-non-3GPP-VIRTUAL-EPC`, are defined for P-Access-Network-Info in TS 24.229 §7.2A.4. " +
+      "A UE re-registers when its access changes (GSMA IR.51 §2.2.1, IR.92); it keeps its IMS address only when the ePDG and the PGW hand the session over.",
+    related: ["UE_ACCESS_FROM_MSG", "UE_ACCESS_FROM_TREQ", "WIFI_CALL_QOS", "UE_ACCESS_RECORD", "N5_EVENT"],
   },
   {
     component: "pcscf",
@@ -185,8 +191,8 @@ export const pcscfRoutes: RouteDoc[] = [
     title: "Access type from the current message",
     purpose:
       "Takes P-Access-Network-Info and the source IP from the message being processed and calls `UE_ON_NR`. " +
-      "Used where the UE itself sent the message: the REGISTER (`REGISTER`), and replies from the called UE (`MT_reply`, `MT_indialog_reply`).",
-    related: ["UE_ON_NR", "REGISTER", "MT_reply", "MT_indialog_reply"],
+      "Used where the UE itself sent the message: the REGISTER (`REGISTER`), and replies from the called UE (`MT_reply`, `MT_indialog_reply`, both for the Wi-Fi calling QoS check and for Rx versus N5).",
+    related: ["UE_ON_NR", "REGISTER", "MT_reply", "MT_indialog_reply", "WIFI_CALL_QOS"],
   },
   {
     component: "pcscf",
@@ -195,8 +201,66 @@ export const pcscfRoutes: RouteDoc[] = [
     title: "Access type from the transaction's request",
     purpose:
       "Takes P-Access-Network-Info and the source IP from the request stored in the transaction (`$T_req(...)`) and calls `UE_ON_NR`. " +
-      "Used on replies where the UE sent the request: `MO_reply`, `MO_indialog_reply`, and the 200 OK of a REGISTER in `N5_REG_SIGNALLING`.",
-    related: ["UE_ON_NR", "MO_reply", "MO_indialog_reply", "N5_REG_SIGNALLING"],
+      "Used on replies where the UE sent the request: `MO_reply`, `MO_indialog_reply` (the Wi-Fi calling QoS check, then Rx versus N5), and the 200 OK of a REGISTER in `UE_ACCESS_RECORD` and `N5_REG_SIGNALLING`.",
+    related: ["UE_ON_NR", "MO_reply", "MO_indialog_reply", "UE_ACCESS_RECORD", "N5_REG_SIGNALLING", "WIFI_CALL_QOS"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "WIFI_CALL_QOS",
+    title: "Per-call QoS for a UE on Wi-Fi?",
+    purpose:
+      "Wi-Fi calling (ADR-0028): decides whether this call leg gets per-call QoS (Rx, then N5) when the UE is on Wi-Fi. " +
+      "Input: `$var(ue_acc)` and `$var(ue_ip)` from `UE_ON_NR` (called just before through `UE_ACCESS_FROM_TREQ` or `UE_ACCESS_FROM_MSG`). Output: `$var(wifi_noqos)`, 1 when the leg gets none.\n\n" +
+      "Without `WITH_WIFI_QOS` (Wi-Fi calling QoS **off**, the default) a UE on Wi-Fi gets `$var(wifi_noqos)` 1 and an INFO line; its calls then use the default bearer of the ePDG's session. " +
+      "Open ePDGs carry no dedicated bearer, so the PCRF's bearer request would fail, and a failed bearer can end the call. " +
+      "With `WITH_WIFI_QOS` (**same as cellular**) the body is compiled out and every UE gets `$var(wifi_noqos)` 0: Rx, then N5, as on LTE; the ePDG must then accept the PGW's Create Bearer Request over S2b.",
+    steps:
+      "1. `$var(wifi_noqos)` = 0.\n" +
+      "2. Without `WITH_WIFI_QOS`, and when `$var(ue_acc)` is 2 (Wi-Fi): `$var(wifi_noqos)` = 1 and \"QoS: UE ... is on Wi-Fi and Wi-Fi calling QoS is off\" is logged.\n\n" +
+      "The callers (`MO_reply`, `MO_indialog_reply`, `MT_reply`, `MT_indialog_reply`) `exit` the reply route when it is 1, before any Rx or N5 request; the reply itself still goes on to the UE (its IPsec forwarding and rtpengine rewrite were done before).",
+    ims:
+      "TS 23.402 §7 (S2b over an untrusted WLAN) and TS 29.212 (Gx with RAT-Type WLAN, IP-CAN-Type Non-3GPP-EPS): the policy function can bind Rx to an S2b session, but the dedicated bearer depends on the ePDG. Registration-time Rx is separate and always sent (route `REGISTER`).",
+    related: ["UE_ON_NR", "MO_reply", "MO_indialog_reply", "MT_reply", "MT_indialog_reply"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "UE_ACCESS_RECORD",
+    title: "Record the UE's access for the GUI",
+    purpose:
+      "Runs on the 200 OK of every REGISTER (from `REGISTER_reply`, right after `pcscf_save`). It keeps what the GUI shows of each registered UE's access in htable `ue_acc`, keyed by the UE's address: " +
+      "`<lte|nr|wifi>|<updated>|<expires>|<transport>|<IMPU>|<Cellular-Network-Info>|<P-Access-Network-Info>` (times in Unix seconds). " +
+      "The Subscribers page (access badge, Wi-Fi access point MAC, last cell), the Overview (registered UEs split by access) and Health read it through easyims-agent.",
+    steps:
+      "1. `$var(uar_ip)` = the REGISTER's source address (`$T_req($si)`).\n" +
+      "2. De-registration (`Expires: 0` in the REGISTER, or `expires=0` on its Contact, the same test as the keepalives): the record is removed (`sht_rm`) and the route returns.\n" +
+      "3. `UE_ACCESS_FROM_TREQ`: the access from the REGISTER's P-Access-Network-Info (also notes an access change).\n" +
+      "4. Lifetime: the expiry the 200 OK grants (`$expires(max)`), else the REGISTER's (`$T_req($expires(max))`), else `UE_REGISTRATION_EXPIRES`; plus 60 s, so a late refresh does not lose the record. `$var(uar_until)` = now (`$Ts`) + that.\n" +
+      "5. `$var(uar_cni)` = the REGISTER's Cellular-Network-Info (the last cell a UE on Wi-Fi saw, TS 24.229 §7.2.15), any `|` turned into `/` with `{s.replace,|,/}` so it cannot split the record; empty when absent.\n" +
+      "6. Writes the record: the access name, `$Ts`, the expiry time, the REGISTER's transport (`$T_req($pr)`), the To URI without parameters (`$(tu{s.select,0,;})`), the Cellular-Network-Info and the P-Access-Network-Info; then sets its own expiry with `$shtex`.",
+    ims: "TS 24.229 §7.2A.4 (P-Access-Network-Info) and §7.2.15 (Cellular-Network-Info).",
+    related: ["REGISTER_reply", "UE_ACCESS_FROM_TREQ", "UE_ON_NR"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "WIFI_POOL_CHECK",
+    title: "Refuse a Wi-Fi REGISTER from outside the UE pools",
+    purpose:
+      "`WITH_WIFI_POOL_CHECK` (defined when at least one UE pool is declared under Network). Called first in `REGISTER`. " +
+      "An ePDG gives the phone an address of the APN its tunnel names, which for Wi-Fi calling is the IMS APN, so a phone on Wi-Fi registers from the same IMS pool as on LTE (ADR-0028: there is no Wi-Fi APN or pool). " +
+      "A REGISTER that says Wi-Fi but comes from outside every declared pool means the ePDG put the session on another APN (upstream osmo-epdg sends every S2b session to `internet`): " +
+      "it is refused with 403, never silently accepted, and recorded in htable `wifi_bad_apn` for a day, which Health, the subscriber page and the Packet core checks explain.",
+    steps:
+      "1. No P-Access-Network-Info, or one that doesn't say Wi-Fi (`IEEE-802.11...`, `3GPP-WLAN`, `untrusted-non-3GPP-VIRTUAL-EPC`): return, nothing checked.\n" +
+      "2. `is_in_subnet(\"$si\", UE_POOLS)`: the source address is in a declared UE pool: return, the REGISTER goes on.\n" +
+      "3. Otherwise the `wifi_bad_apn` record of the address is written: first time (kept from an earlier record), last time (`$Ts`), count (plus one), the To URI without parameters and the P-Access-Network-Info.\n" +
+      "4. Logs a WARNING, adds `Warning: 399 pcscf.<IMS domain> \"Wi-Fi access from outside the IMS UE pools: the ePDG is not using the IMS APN\"` to the reply, answers `403 Forbidden - Wi-Fi access outside the IMS UE pools` and exits: no contact is saved, nothing reaches the I-CSCF.",
+    ims:
+      "TS 23.402 §7.2 (the ePDG asks the PGW for the APN the UE requests in IKEv2), TS 24.302 §7.2.2 (the UE names the APN in IDr), RFC 3261 §20.43 (Warning 399). " +
+      "Fix the ePDG; if that can't be done, declare the pool it really uses (Network → Routes → UE pool routing) and deploy the IMS again.",
+    related: ["REGISTER", "UE_ON_NR"],
   },
   {
     component: "pcscf",
@@ -315,10 +379,10 @@ export const pcscfRoutes: RouteDoc[] = [
       "`WITH_N5`. Called by `event_route[nghttp2:request]` for each event of an EventsNotification, with what `N5_FIND_SESSION` found.",
     steps:
       "- FAILED_RESOURCES_ALLOCATION on a call session: the call's media cannot get its QoS, so `N5_SESSION_GONE` ends the call. On a registration session the UE's signalling path is lost: counted in `n5_signalling_lost`, logged, and `N5_SESSION_GONE` deletes the session (as Rx does, TS 29.214 4.4.6.3); the UE's next REGISTER creates a new one.\n" +
-      "- ACCESS_TYPE_CHANGE: reads `ratType`; `NR` sets the UE's entry in htable `ue_access` to 1, any other RAT to 0, which steers later QoS requests between N5 and Rx (`UE_ON_NR`).\n" +
+      "- ACCESS_TYPE_CHANGE: reads `ratType`; `NR` sets the UE's entry in htable `ue_access` to 1, `WLAN` (Wi-Fi) to 2, any other RAT to 0, which steers later QoS requests between N5 and Rx and the Wi-Fi calling QoS policy (`UE_ON_NR`, `WIFI_CALL_QOS`). An empty or null `ratType` changes nothing.\n" +
       "- Any other event: logged.",
     ims: "TS 29.514 §4.2.5.2 (notification about an application session context event), §4.2.5.8 (resources allocation outcome), §4.2.5.10 (signalling path status) and Annex B.12 (access type change for IMS); event names from the AfEvent enumeration (§5.6.3.7).",
-    related: ["nghttp2:request", "N5_SESSION_GONE", "UE_ON_NR"],
+    related: ["nghttp2:request", "N5_SESSION_GONE", "UE_ON_NR", "WIFI_CALL_QOS"],
   },
   {
     component: "pcscf",
@@ -467,7 +531,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "The IPsec part happens on the replies: the 401 creates the security associations (`REGISTER_reply` calls `ipsec_create()`), and the protected REGISTER and the 200 OK then travel through them.",
     steps:
       "1. Stores the start time in htable `a` (per Call-ID) for the `register_time` statistic.\n" +
-      "2. Strips any `;transport=` parameter from the R-URI.\n" +
+      "2. Strips any `;transport=` parameter from the R-URI. `WITH_WIFI_POOL_CHECK`: then `WIFI_POOL_CHECK` refuses (403) a REGISTER that says Wi-Fi from outside the declared UE pools (the ePDG is not using the IMS APN).\n" +
       "3. With a Contact: `pcscf_save_pending(\"pcscf_location\")` stores the contact as pending (it becomes registered on the 200 OK). Without one: 403 No contact header.\n" +
       "4. Reduces the R-URI to `sip:[user@]domain`.\n" +
       "5. `WITH_RX`: unless the UE is on NR (`UE_ACCESS_FROM_MSG`, with `WITH_N5`), and unless this is a de-registration, `Rx_AAR_Register(\"REG_AAR_REPLY\", \"pcscf_location\")` asks the PCRF to report the signalling bearer status. " +
@@ -475,7 +539,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "6. Without `WITH_RX` the rest of the work (`REGISTER_CONTINUE`'s body) is part of this route: the `#!ifdef WITH_RX` block spans the end of this route and the start of `REGISTER_CONTINUE`.",
     ims:
       "TS 24.229 §5.2.2 (P-CSCF registration procedures) and TS 33.203 §7 (security association set-up). The P-CSCF adds itself to Path (RFC 3327) and negotiates IPsec with Security-Client / Security-Server / Security-Verify (RFC 3329, sec-agree).",
-    related: ["", "REG_AAR_REPLY", "REGISTER_CONTINUE", "REGISTER_reply", "REGISTER_failure", "UE_ACCESS_FROM_MSG"],
+    related: ["", "REG_AAR_REPLY", "REGISTER_CONTINUE", "REGISTER_reply", "REGISTER_failure", "UE_ACCESS_FROM_MSG", "WIFI_POOL_CHECK"],
   },
   {
     component: "pcscf",
@@ -484,7 +548,8 @@ export const pcscfRoutes: RouteDoc[] = [
     title: "Rx answer for the registration's signalling subscription",
     purpose:
       "`WITH_RX`. The async reply route named in `Rx_AAR_Register()`: runs when the PCRF's AA-Answer arrives (or the request times out), with `$avp(s:aar_return_code)` 1 on success. " +
-      "Success and failure are only logged differently; both continue with `REGISTER_CONTINUE`. A PCRF answer such as IP-CAN_SESSION_NOT_AVAILABLE (a client with no Gx session, like a SIP test tool) must not fail the registration.",
+      "Success and failure are only logged differently; both continue with `REGISTER_CONTINUE`. A PCRF answer such as IP-CAN_SESSION_NOT_AVAILABLE (a client with no Gx session, like a SIP test tool) must not fail the registration.\n\n" +
+      "On a failure for a UE on Wi-Fi (`ue_access` 2) a WARNING adds the two usual causes: the Open5GS PCRF before 2.7.7 refuses it on Wi-Fi (it wants a QCI 5 / ARP 1 default bearer, which from 2.7.7 an S2b session over WLAN is not checked for), and any PCRF refuses it when the ePDG's session is not on the IMS APN. The phone registers either way, without the signalling-path subscription.",
     ims: "TS 29.214 §4.4.5: subscription to notification of signalling path status.",
     related: ["REGISTER", "REGISTER_CONTINUE"],
   },
@@ -517,6 +582,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "1. `WITH_IMS_HDR_CACHE`: caches Service-Route and P-Associated-URI per Call-ID in htables, and puts them back into a later reply that lacks them.\n" +
       "2. **200 OK**:\n" +
       "   - `pcscf_save(\"pcscf_location\")` turns the pending contact into a registered one, with the Service-Route, the associated URIs and the security parameters;\n" +
+      "   - `UE_ACCESS_RECORD` keeps the UE's access (LTE, NR or Wi-Fi, with its P-Access-Network-Info and Cellular-Network-Info) in htable `ue_acc` for the GUI, or removes it on a de-registration;\n" +
       "   - `WITH_NATPING`: parses port-c and port-s from the request's Security-Client and Security-Verify and adds the UE to `natping` / `natpingfrom` for the transport used (UDP and TCP; TLS only with `WITH_PING_TLS`); a de-registration (Expires 0) removes it instead;\n" +
       "   - updates the `register_success` and `register_time` statistics;\n" +
       "   - `WITH_IPSEC`: for an IPsec client, `ipsec_forward(\"pcscf_location\", IPSEC_FORWARD_FLAGS)` sends the 200 OK through the UE's SA; a de-registration also clears the UE from `ipsec_clients`;\n" +
@@ -527,7 +593,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "   - removes the `ck` and `ik` parameters from WWW-Authenticate before the 401 goes to the UE. The UE derives the keys itself; they are never logged.",
     ims:
       "TS 33.203 §7.1–7.2 (SA parameters and set-up) and §7.4 (re-registration hand-over); TS 24.229 §5.2.2.1: the P-CSCF removes CK and IK from the 401 and stores the registration on the 200 OK.",
-    related: ["REGISTER_CONTINUE", "N5_REG_SIGNALLING", "NATPING", "core:worker-one-init"],
+    related: ["REGISTER_CONTINUE", "N5_REG_SIGNALLING", "NATPING", "UE_ACCESS_RECORD", "core:worker-one-init"],
   },
   {
     component: "pcscf",
@@ -683,13 +749,14 @@ export const pcscfRoutes: RouteDoc[] = [
       "2. `WITH_N5`: a 4xx, 5xx or 6xx deletes the call's N5 session (`MO_N5_CALL_PCF_POLICY_AUTH_DELETE`).\n" +
       "3. `WITH_IPSEC`: when the next hop (`$nh(d)`, the UE) is in `ipsec_clients`, `ipsec_forward()` sends the reply through the UE's SA.\n" +
       "4. 1xx/2xx: `NATMANAGE` (rtpengine answer handling), then `msg_apply_changes()` so the SDP read below is the rewritten one.\n" +
-      "5. 180, 183 or 200 with SDP: a retransmission of a reply still suspended by an async Rx request is dropped. The call's tags and Call-ID are kept in AVPs. Then QoS:\n" +
+      "5. 180, 183 or 200 with SDP: a retransmission of a reply still suspended by an async Rx request is dropped. The call's tags and Call-ID are kept in AVPs. " +
+      "`UE_ACCESS_FROM_TREQ` and `WIFI_CALL_QOS`: a calling UE on Wi-Fi with Wi-Fi calling QoS off ends the route here (`exit`), with no Rx or N5. Then QoS:\n" +
       "   - `WITH_RX` + `WITH_N5`: a UE on NR (`UE_ACCESS_FROM_TREQ`) goes straight to `MO_N5_CALL_PCF_POLICY_AUTH`;\n" +
       "   - `WITH_RX` (LTE): once per dialog (guarded by `$dlg_var(mo_aar_dispatched)` under an htable lock) `Rx_AAR(\"MO_aar_reply\", \"orig\", \"\", -1)` sends the AA-Request and suspends the reply until `MO_aar_reply`; when it cannot be sent, N5 is tried (with `WITH_N5`) and the route exits;\n" +
       "   - `WITH_N5` only: `MO_N5_CALL_PCF_POLICY_AUTH`.",
     ims:
       "TS 24.229 §5.2.7.2 (UE-originating INVITE at the P-CSCF) and TS 29.214 §4.4.1 (initial provisioning of session information, Rx) or TS 29.514 §4.2.2 (Npcf_PolicyAuthorization_Create, N5).",
-    related: ["MO", "MO_aar_reply", "MO_N5_CALL_PCF_POLICY_AUTH", "MO_N5_CALL_PCF_POLICY_AUTH_DELETE", "NATMANAGE", "UE_ACCESS_FROM_TREQ"],
+    related: ["MO", "MO_aar_reply", "MO_N5_CALL_PCF_POLICY_AUTH", "MO_N5_CALL_PCF_POLICY_AUTH_DELETE", "NATMANAGE", "UE_ACCESS_FROM_TREQ", "WIFI_CALL_QOS"],
   },
   {
     component: "pcscf",
@@ -726,9 +793,9 @@ export const pcscfRoutes: RouteDoc[] = [
       "1. `WITH_N5`: only replies that end the dialog (404, 408, 410, 416, 481, 482, 483, 484, 485, 502, 604 per RFC 5057) delete the N5 session; other errors (491 glare, 488) leave the call up.\n" +
       "2. `WITH_IPSEC`: `ipsec_forward()` when the next hop is an IPsec client.\n" +
       "3. 1xx/2xx: a retransmitted SDP reply still suspended by Rx is dropped (`t_is_retr_async_reply()`), then `NATMANAGE` and `msg_apply_changes()`.\n" +
-      "4. 180/183/200 with SDP (not PRACK), or any UPDATE reply: QoS as in `MO_reply`, with `Rx_AAR(\"MO_indialog_aar_reply\", ...)` for LTE and `MO_N5_CALL_PCF_POLICY_AUTH` for NR or N5 only (it PATCHes the existing app session).",
+      "4. 180/183/200 with SDP (not PRACK), or any UPDATE reply: QoS as in `MO_reply` (a UE on Wi-Fi with Wi-Fi calling QoS off exits first, `WIFI_CALL_QOS`), with `Rx_AAR(\"MO_indialog_aar_reply\", ...)` for LTE and `MO_N5_CALL_PCF_POLICY_AUTH` for NR or N5 only (it PATCHes the existing app session).",
     ims: "TS 29.214 §4.4.2 (modification of session information) or TS 29.514 §4.2.3 (Npcf_PolicyAuthorization_Update).",
-    related: ["MO_indialog", "MO_indialog_aar_reply", "MO_N5_CALL_PCF_POLICY_AUTH", "NATMANAGE"],
+    related: ["MO_indialog", "MO_indialog_aar_reply", "MO_N5_CALL_PCF_POLICY_AUTH", "NATMANAGE", "UE_ACCESS_FROM_TREQ", "WIFI_CALL_QOS"],
   },
   {
     component: "pcscf",
@@ -808,12 +875,12 @@ export const pcscfRoutes: RouteDoc[] = [
       "1. Adds C-Params with the Contact's parameters (used only with an SBC).\n" +
       "2. `WITH_N5`: a 4xx, 5xx or 6xx deletes the call's N5 session (`MT_N5_CALL_PCF_POLICY_AUTH_DELETE`).\n" +
       "3. 1xx/2xx with SDP: saves the UE's own audio and video ports in `$dlg_var(mt_callee_*_rtp_port)` before rtpengine rewrites the SDP (the N5 flow descriptions need them), then `NATMANAGE`.\n" +
-      "4. 180/183/200 with SDP: drops a retransmission still suspended by Rx, keeps tags and Call-ID in AVPs, then QoS:\n" +
+      "4. 180/183/200 with SDP: drops a retransmission still suspended by Rx, keeps tags and Call-ID in AVPs; `UE_ACCESS_FROM_MSG` and `WIFI_CALL_QOS`: a called UE on Wi-Fi with Wi-Fi calling QoS off ends the route here (`exit`), with no Rx or N5. Then QoS:\n" +
       "   - `WITH_RX` + `WITH_N5`: a UE on NR (`UE_ACCESS_FROM_MSG`) goes to `MT_N5_CALL_PCF_POLICY_AUTH`;\n" +
       "   - `WITH_RX` (LTE): once per dialog (`$dlg_var(mt_aar_dispatched)`), `Rx_AAR(\"MT_aar_reply\", \"term\", \"\", -1)`; skipped for the IMS test-number bot (Contact port 15100–15149), which has no Gx session; when the AAR cannot be sent, N5 is tried;\n" +
       "   - `WITH_N5` only: `MT_N5_CALL_PCF_POLICY_AUTH`.",
     ims: "TS 24.229 §5.2.7.3; TS 29.214 §4.4.1 (Rx) or TS 29.514 §4.2.2 (N5).",
-    related: ["MT", "MT_aar_reply", "MT_N5_CALL_PCF_POLICY_AUTH", "MT_N5_CALL_PCF_POLICY_AUTH_DELETE", "NATMANAGE", "UE_ACCESS_FROM_MSG"],
+    related: ["MT", "MT_aar_reply", "MT_N5_CALL_PCF_POLICY_AUTH", "MT_N5_CALL_PCF_POLICY_AUTH_DELETE", "NATMANAGE", "UE_ACCESS_FROM_MSG", "WIFI_CALL_QOS"],
   },
   {
     component: "pcscf",
@@ -847,8 +914,8 @@ export const pcscfRoutes: RouteDoc[] = [
       "1. `WITH_N5`: dialog-ending errors (RFC 5057 list) delete the N5 session.\n" +
       "2. `WITH_IPSEC`: `ipsec_forward()` when the next hop is an IPsec client.\n" +
       "3. 1xx/2xx: drops a retransmission still suspended by Rx, saves the UE's media ports in dialog variables, `NATMANAGE`.\n" +
-      "4. 180/183/200 with SDP (not PRACK) or an UPDATE reply: QoS update, Rx `MT_indialog_aar_reply` for LTE (not for the test-number bot), N5 for NR or N5 only.",
-    related: ["MT_indialog", "MT_indialog_aar_reply", "MT_N5_CALL_PCF_POLICY_AUTH", "NATMANAGE", "UE_ACCESS_FROM_MSG"],
+      "4. 180/183/200 with SDP (not PRACK) or an UPDATE reply: a UE on Wi-Fi with Wi-Fi calling QoS off exits first (`WIFI_CALL_QOS`); otherwise QoS update, Rx `MT_indialog_aar_reply` for LTE (not for the test-number bot), N5 for NR or N5 only.",
+    related: ["MT_indialog", "MT_indialog_aar_reply", "MT_N5_CALL_PCF_POLICY_AUTH", "NATMANAGE", "UE_ACCESS_FROM_MSG", "WIFI_CALL_QOS"],
   },
   {
     component: "pcscf",

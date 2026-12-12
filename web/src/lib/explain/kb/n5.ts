@@ -1087,7 +1087,7 @@ export const n5Entries: Entry[] = [
     kind: "n5",
     match: /^POST (?:https?:\/\/(?<host>[^/\s]+))?(?:\/[^\s]*)?\/notify$/,
     title: "The PCF reports events (event notification)",
-    text: "Npcf_PolicyAuthorization_Notify, events: what the session subscribed to in evSubsc, listed in evNotifs. The P-CSCF answers 204 and logs each event; FAILED_RESOURCES_ALLOCATION on a call's session ends the call, ACCESS_TYPE_CHANGE with a ratType updates what the P-CSCF knows of the UE's access (NR or not).",
+    text: "Npcf_PolicyAuthorization_Notify, events: what the session subscribed to in evSubsc, listed in evNotifs. The P-CSCF answers 204 and logs each event; FAILED_RESOURCES_ALLOCATION on a call's session ends the call, ACCESS_TYPE_CHANGE with a ratType updates what the P-CSCF knows of the UE's access (NR, WLAN for Wi-Fi, or another RAT counted as LTE).",
     source:
       "TS 29.514 §4.2.5.2, §5.5.1; EasyIMS kamailio_pcscf.cfg event_route[nghttp2:request]",
   },
@@ -1126,10 +1126,18 @@ export const n5Entries: Entry[] = [
   {
     id: "n5.key.ratType",
     kind: "n5",
-    match: ["key ratType", "key accessType"],
-    title: "Access and RAT type",
-    text: "With ACCESS_TYPE_CHANGE: the UE's access (3GPP_ACCESS, NON_3GPP_ACCESS) and RAT (NR, EUTRA, WLAN, …). The P-CSCF counts the UE as on NR only for ratType NR.",
-    source: "TS 29.514 §5.6.2.10; TS 29.571 §5.4.3.2",
+    match: "key ratType",
+    title: "ratType: the UE's radio access",
+    text: "With ACCESS_TYPE_CHANGE: the RAT the UE moved to (RatType: NR, EUTRA, WLAN, VIRTUAL, …). The P-CSCF records NR as NR (N5 for the UE's next calls), WLAN as Wi-Fi (the Wi-Fi calling QoS policy for its next calls; ACCESS_TYPE_CHANGE to WLAN is a move to Wi-Fi calling) and any other value as LTE. A null or absent ratType changes nothing. The phone also re-registers over its new access, with a new P-Access-Network-Info, which updates the same record.",
+    source: "TS 29.514 §5.6.2.10; TS 29.571 §5.4.3.2; EasyIMS kamailio_pcscf.cfg route[N5_EVENT]",
+  },
+  {
+    id: "n5.key.accessType",
+    kind: "n5",
+    match: "key accessType",
+    title: "accessType: 3GPP or non-3GPP access",
+    text: "With ACCESS_TYPE_CHANGE: 3GPP_ACCESS (LTE or NR radio) or NON_3GPP_ACCESS (Wi-Fi, through an N3IWF or ePDG). The P-CSCF does not read it (it shows in the trace): it decides from ratType.",
+    source: "TS 29.514 §5.6.2.10; TS 29.571 §5.4.3.1",
   },
   {
     id: "n5.header.easyims-from",

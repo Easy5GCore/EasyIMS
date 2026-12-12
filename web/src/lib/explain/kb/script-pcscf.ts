@@ -477,6 +477,53 @@ export const pcscfScriptEntries: Entry[] = [
   },
 
   // ------------------------------------------------------------------
+  // UE access and Wi-Fi calling (ADR-0028): route[UE_ON_NR],
+  // route[WIFI_CALL_QOS], route[WIFI_POOL_CHECK] (kamailio_pcscf.cfg)
+  // ------------------------------------------------------------------
+  {
+    id: "log.pcscf.access.changed",
+    kind: "log",
+    scope: S,
+    match:
+      /^IMS: UE (?<ue>\S+) changed access from (?<from>\S+) to (?<to>\S+) \(0 LTE, 1 NR, 2 Wi-Fi\): (?<pani>.*)$/,
+    title: "{ue|who} changed access ({from} to {to})",
+    text: "The UE's message says another access than the P-CSCF last stored for its address in htable ue_access: 0 is LTE (or another 3GPP access), 1 NR, 2 Wi-Fi. A phone that moves between LTE, NR and Wi-Fi re-registers over its new access with a new P-Access-Network-Info ({pani}); it keeps the same IMS-pool address only when the ePDG and the PGW hand the session over, otherwise it registers again from a new address and no change is seen for this one. From now on the UE's calls follow the new access: N5 on NR, the Wi-Fi calling QoS policy on Wi-Fi, Rx on LTE. Logged once per change, at NOTICE.",
+    severity: "info",
+    where: "P-CSCF route[UE_ON_NR] in kamailio_pcscf.cfg (from REGISTER, the 200 OK's access record and the call replies)",
+    source: `${MAIN} route[UE_ON_NR]; TS 24.229 §7.2A.4; GSMA IR.51 §2.2.1, IR.92`,
+    fields: { ue: "UE address", from: "Was (0 LTE, 1 NR, 2 Wi-Fi)", to: "Now (0 LTE, 1 NR, 2 Wi-Fi)", pani: "P-Access-Network-Info" },
+  },
+  {
+    id: "log.pcscf.wifi.no-call-qos",
+    kind: "log",
+    scope: S,
+    match: /^QoS: UE (?<ue>\S+) is on Wi-Fi and Wi-Fi calling QoS is off/,
+    title: "No per-call QoS for {ue|who}: on Wi-Fi",
+    text: "The UE is on Wi-Fi calling (an ePDG's tunnel) and Wi-Fi calling QoS is off, the default: the P-CSCF sends no Rx AA-Request and no N5 request for this call leg, and the call's media stays on the default bearer of the ePDG's session. Expected for every Wi-Fi call with that setting: open ePDGs carry no dedicated bearer, and a failed bearer request can end the call. The reply itself goes on to the UE.",
+    severity: "info",
+    action:
+      "Only if the ePDG accepts the PGW's Create Bearer Request over S2b: set IMS setup → Packet core → Wi-Fi calling → QoS for UEs on Wi-Fi to same as cellular and deploy.",
+    where:
+      "P-CSCF route[WIFI_CALL_QOS] in kamailio_pcscf.cfg, from onreply_route[MO_reply], [MO_indialog_reply] (route/mo.cfg), [MT_reply], [MT_indialog_reply] (route/mt.cfg)",
+    source: `${MAIN} route[WIFI_CALL_QOS]; EasyIMS ADR-0028`,
+    fields: { ue: "UE address" },
+  },
+  {
+    id: "log.pcscf.wifi.wrong-apn",
+    kind: "log",
+    scope: S,
+    match:
+      /^IMS: refused the Wi-Fi REGISTER of (?<impu>\S+) from (?<ue>[^,\s]+), outside the declared UE pools/,
+    title: "Wi-Fi REGISTER of {impu} refused: not from an IMS UE pool",
+    text: "The REGISTER says Wi-Fi (P-Access-Network-Info IEEE-802.11, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC) but came from {ue}, which is in none of the UE pools declared under Network. A phone's Wi-Fi calling tunnel names the IMS APN, and the ePDG must ask the PGW/SMF for that APN, so the phone gets an address from the same IMS pool as on LTE. This one did not: the ePDG is not using the IMS APN (upstream osmo-epdg sends every session to \"internet\"). The P-CSCF answered 403 with Warning: 399, saved no contact and recorded the refusal in htable wifi_bad_apn for a day (Health, the subscriber page and the Packet core checks list it).",
+    severity: "error",
+    action:
+      "Fix the ePDG so its S2b session asks for the APN the phone names (ims); with osmo-epdg use a build that does. If that can't be done, declare the pool it really uses in Network → Routes → UE pool routing, give that APN the ims PCC rules, and deploy the IMS again (the pools are rendered into the P-CSCF at deployment).",
+    where: "P-CSCF route[WIFI_POOL_CHECK] in kamailio_pcscf.cfg, called first in route[REGISTER] (route/register.cfg)",
+    source: `${MAIN} route[WIFI_POOL_CHECK]; EasyIMS ADR-0028; TS 23.402 §7.2; docker_open5gs issue #665`,
+    fields: { impu: "Public identity (To)", ue: "Source address" },
+  },
+  // ------------------------------------------------------------------
   // route[REGISTER], REG_AAR_REPLY, onreply_route[REGISTER_reply]
   // ------------------------------------------------------------------
   // route[N5_REG_SIGNALLING], N5_REG_NOTIFY (WITH_N5_REG)
@@ -643,7 +690,7 @@ export const pcscfScriptEntries: Entry[] = [
     match:
       /^N5: UE (?<ue>\S+) changed access \(RAT (?<rat>[^,]*), session (?<id>[^)]*)\)$/,
     title: "N5: {ue} changed access ({rat})",
-    text: "ACCESS_TYPE_CHANGE: the UE moved to another access or RAT. The P-CSCF records whether it is on NR, which decides between N5 and Rx for its next calls when both are on.",
+    text: "ACCESS_TYPE_CHANGE: the UE moved to another access or RAT. The P-CSCF records NR as NR (N5 rather than Rx for its next calls when both are on), WLAN as Wi-Fi (the Wi-Fi calling QoS policy for its next calls) and any other RAT as LTE; an empty RAT changes nothing.",
     severity: "info",
     where: "P-CSCF route[N5_EVENT] in kamailio_pcscf.cfg",
     source: `${MAIN}; TS 29.514 §4.2.5.6`,
@@ -779,13 +826,27 @@ export const pcscfScriptEntries: Entry[] = [
     scope: S,
     match: /^Diameter: AAR failed on subscription to signalling/,
     title: "Rx signalling-path subscription failed; registration continues",
-    text: "At registration the P-CSCF (as AF) asks the PCRF over Rx (AA-Request) to report loss or release of the UE's IMS signalling bearer. This line means the PCRF answered with a failure or did not answer in time (route[REG_AAR_REPLY]), or the request could not be sent (route[REGISTER]). The script ignores it on purpose and forwards the REGISTER to the I-CSCF anyway: registration is not affected, only bearer-loss notification is missing. Logged at ERROR, but expected whenever the PCRF has no Gx session for the UE's IP: every 5G (NR) UE, whose policy is in the PCF, and SIP test clients without a bearer (answer IP-CAN_SESSION_NOT_AVAILABLE, 5065).",
+    text: "At registration the P-CSCF (as AF) asks the PCRF over Rx (AA-Request) to report loss or release of the UE's IMS signalling bearer. This line means the PCRF answered with a failure or did not answer in time (route[REG_AAR_REPLY]), or the request could not be sent (route[REGISTER]). The script ignores it on purpose and forwards the REGISTER to the I-CSCF anyway: registration is not affected, only bearer-loss notification is missing. Logged at ERROR, but expected whenever the PCRF has no Gx session for the UE's IP: every 5G (NR) UE, whose policy is in the PCF, and SIP test clients without a bearer (answer IP-CAN_SESSION_NOT_AVAILABLE, 5065). For a UE on Wi-Fi calling a WARNING line follows with the Wi-Fi causes (Open5GS older than 2.7.7, or an ePDG not on the IMS APN).",
     severity: "warn",
     action:
       "Only worth checking for a 4G UE that should have a Gx session: look at the Rx AAA in the trace (Result-Code / Experimental-Result-Code) and the PCRF log; ims_qos logs the negative answer only at debug level. With Rx disabled in the P-CSCF settings this request is not sent at all.",
     where:
       "P-CSCF route[REG_AAR_REPLY] (asynchronous PCRF answer) and route[REGISTER] (send error) in route/register.cfg",
     source: `${REG} route[REGISTER], route[REG_AAR_REPLY]; kamailio 6.0.5 ims_qos/rx_aar.c; TS 29.214 §4.4.5, §5.5.1`,
+  },
+  {
+    id: "log.pcscf.register.rx-subscribe-failed-wifi",
+    kind: "log",
+    scope: S,
+    match: /^Diameter: the registration Rx of Wi-Fi UE (?<ue>\S+) was refused/,
+    title: "Registration Rx refused for {ue|who} on Wi-Fi",
+    text: "Follows \"AAR failed on subscription to signalling\" when the UE is on Wi-Fi calling (htable ue_access 2). Two usual causes: the Open5GS PCRF before 2.7.7 refuses the registration-time Rx for an S2b session over WLAN (it looks for a QCI 5 / ARP 1 default bearer, \"Even the Default Bearer(QCI:…) cannot support IMS signalling\"), and any PCRF refuses it when the ePDG's session is not on the IMS APN (no Gx session for that address under ims). The phone registers anyway, without the signalling-path subscription; its calls are not affected by this line.",
+    severity: "warn",
+    action:
+      "Upgrade Open5GS to 2.7.7 or later, and check that the ePDG asks for the IMS APN (a wrong APN usually also shows as refused Wi-Fi registrations under Health). In an Open5GS 2.8.0 Rx answer the RAT-Type and IP-CAN-Type always read EUTRAN and 3GPP-EPS; the Gx request from the SMF shows the real WLAN / Non-3GPP-EPS.",
+    where: "P-CSCF route[REG_AAR_REPLY] in route/register.cfg",
+    source: `${REG} route[REG_AAR_REPLY]; Open5GS 2.7.7 release notes; TS 29.214 §4.4.5; EasyIMS ADR-0028`,
+    fields: { ue: "UE address" },
   },
   {
     id: "log.pcscf.register.rx-subscribe-ok",

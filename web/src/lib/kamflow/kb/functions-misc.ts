@@ -1,6 +1,7 @@
 // Routing-flow explanations: functions from the "utility" modules the CSCF
 // scripts call (sdpops, htable, dispatcher, nathelper, rtpengine, sqlops,
-// uac, xhttp, xhttp_prom, xmlrpc, siptrace, pike, enum, statistics, corex).
+// uac, xhttp, xhttp_prom, xmlrpc, siptrace, pike, enum, statistics, corex,
+// ipops).
 // Sources: Kamailio 6.0.5 module docs (src/modules/<mod>/doc) and source,
 // read against the call sites in internal/ims/templates/kamailio_{pcscf,
 // icscf,scscf}/.
@@ -225,7 +226,10 @@ export const miscFunctions: FnDoc[] = [
       "network de-registration seen in a reg-event NOTIFY (route[N5_REG_NOTIFY]), and on a PCF termination. " +
       "Removing it explicitly means its later expiry does not queue a second delete.\n" +
       "- `n5_gone`, keyed by AppSessionId (the queue of sessions to delete at the PCF): route[N5_REAPER] " +
-      "removes each entry it takes before sending the delete.",
+      "removes each entry it takes before sending the delete.\n" +
+      "- `ue_acc`, keyed by UE address (the access record the GUI shows): route[UE_ACCESS_RECORD] removes it " +
+      "on the 200 OK of a de-registration (Expires 0 in the REGISTER, or `expires=0` on its Contact), so a " +
+      "UE that left stops being counted at once.",
     params: [
       { name: "htname", doc: "Table name.", as: "htable" },
       { name: "itname", doc: "Item key (may contain variables, e.g. `$ci`)." },
@@ -763,5 +767,37 @@ export const miscFunctions: FnDoc[] = [
     ],
     returns: "1 when the branch was added; -1 on error (e.g. too many branches).",
     docUrl: DOC + "corex.html#corex.f.append_branch",
+  },
+
+  /* ------------------------------------------------------------------ */
+  /* ipops                                                              */
+  /* ------------------------------------------------------------------ */
+  {
+    name: "is_in_subnet",
+    module: "ipops",
+    summary: "True when an IP address is inside one of a comma-separated list of CIDR prefixes.",
+    details:
+      "P-CSCF route[WIFI_POOL_CHECK] (only with WITH_WIFI_POOL_CHECK, Wi-Fi calling, ADR-0028): " +
+      "`is_in_subnet(\"$si\", UE_POOLS)` asks whether a REGISTER that says Wi-Fi comes from one of the UE " +
+      "pools declared under Network. An ePDG that uses the IMS APN gives the phone an address from the IMS " +
+      "pool, as on LTE; an address outside every pool means the ePDG put the phone's session on another APN, " +
+      "and the REGISTER is refused with 403.\n\n" +
+      "IPv4 and IPv6 both work, but an address is only compared with prefixes of its own family: an IPv6 " +
+      "address against a list of IPv4 pools is never inside. Spaces around the list items are ignored. " +
+      "Kamailio 6.0.5 ipops_mod.c ki_ip_is_in_subnet() stops at the first prefix that matches.",
+    params: [
+      {
+        name: "ip",
+        doc: "The address to test, as text: here `$si`, the source address of the REGISTER (the phone's address inside the ePDG's tunnel).",
+      },
+      {
+        name: "subnets_list",
+        doc: "One CIDR prefix or a comma-separated list of them: here the define UE_POOLS, every declared UE pool.",
+      },
+    ],
+    returns: "1 (true) when the address is inside one of the prefixes; -1 (false) when it is in none, is not an IP address, or is an IPv6 reference (`[::1]`). 0 (which would end the script) only if the address passes the parser but not inet_pton().",
+    reads: ["{0} is inside {1}", "{0} is outside {1}"],
+    ims: "ADR-0028: a phone on Wi-Fi calling gets its address from the APN its tunnel names (IKEv2 IDr, normally `ims`), so the same IMS pool as on LTE (TS 23.402 7.2).",
+    docUrl: DOC + "ipops.html#ipops.f.is_in_subnet",
   },
 ];

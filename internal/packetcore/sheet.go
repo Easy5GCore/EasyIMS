@@ -204,7 +204,7 @@ Slice 1: SST 1, default S-NSSAI
 				Text: fmt.Sprintf("Identity = \"%s\";\nRealm = \"%s\";\nListenOn = \"%s\";\nConnectPeer = \"%s\" { ConnectTo = \"%s\"; Port = %d; No_TLS; };",
 					s.Rx.PeerFQDN, rxRealm(s), orPlaceholder(s.Rx.PeerIP, "<PCRF address>"), identity, pcscf, s.PCSCF.DiameterPort)})
 			r.Notes = append(r.Notes,
-				fmt.Sprintf("Identity and Realm must be what EasyIMS expects (IMS setup → Policy): %s in realm %s. Open5GS's defaults are pcrf.localdomain and localdomain; change one side to match the other.", s.Rx.PeerFQDN, rxRealm(s)),
+				fmt.Sprintf("Identity and Realm must be what EasyIMS expects (IMS setup → Packet core): %s in realm %s. Open5GS's defaults are pcrf.localdomain and localdomain; change one side to match the other.", s.Rx.PeerFQDN, rxRealm(s)),
 				"The default pcrf.conf listens on 127.0.0.9 only, and freeDiameter rejects peers it has no ConnectPeer for (DIAMETER_UNKNOWN_PEER).",
 				"A policy: section in pcrf.yaml whose supi_range matches a subscriber overrides the database, and its PCC rules are ignored.")
 		}

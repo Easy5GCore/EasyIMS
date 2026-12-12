@@ -513,6 +513,18 @@ const statusPhrases: Entry[] = [
   },
   // ----- P-CSCF (script and ims_ipsec_pcscf) -----
   {
+    id: "sip.status.403.wifi-pool",
+    kind: "sip-status",
+    match: /^403 (?:Forbidden - )?Wi-Fi access outside the IMS UE pools/i,
+    title: "403 from the P-CSCF: Wi-Fi REGISTER from outside the IMS UE pools",
+    text: "The REGISTER says Wi-Fi (its P-Access-Network-Info is IEEE-802.11, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC) but its source address is in none of the UE pools declared under Network. A phone on Wi-Fi calling gets its address from the APN its ePDG tunnel names, the IMS APN, so from the same IMS pool as on LTE: this one came from another pool, so the ePDG is not using the IMS APN (upstream osmo-epdg, for one, sends every session to \"internet\"). The reply carries Warning: 399 with the same text. The P-CSCF records the refusal for a day and Health, the subscriber page and the Packet core checks show it.",
+    severity: "error",
+    action:
+      "Make the ePDG ask the PGW/SMF for the APN the phone names (ims). If that can't be done, declare the pool it really uses in Network → Routes → UE pool routing, give that APN the ims PCC rules, and deploy the IMS again.",
+    source:
+      "EasyIMS kamailio_pcscf/kamailio_pcscf.cfg route[WIFI_POOL_CHECK] (ADR-0028); TS 23.402 §7.2; TS 24.302 §7.2.2",
+  },
+  {
     id: "sip.status.403.register-first",
     kind: "sip-status",
     match: /^403 (?:Forbidden - )?You must register first/i,
@@ -1690,8 +1702,16 @@ const headers: Entry[] = [
     kind: "sip-header",
     match: "P-Access-Network-Info",
     title: "P-Access-Network-Info: radio access and cell of the UE",
-    text: "Inserted by the UE: the access type (3GPP-E-UTRAN-FDD, 3GPP-NR-FDD, ...) and the cell identity (utran-cell-id-3gpp). Used for location-dependent services, emergency calls and charging. A copy with ;network-provided may only come from the network. The I-CSCF strips it from requests from untrusted domains.",
-    source: "RFC 7315; TS 24.229 §7.2A.4; kamailio 6.0.5 ims_icscf/nds.c",
+    text: "Inserted by the UE: the access type (3GPP-E-UTRAN-FDD, 3GPP-NR-FDD, IEEE-802.11 on Wi-Fi, ...) and the cell identity (utran-cell-id-3gpp) or, on Wi-Fi, the access point (i-wlan-node-id). Used for location-dependent services, emergency calls and charging. The EasyIMS P-CSCF reads it to tell LTE, NR and Wi-Fi apart (N5 for NR; the Wi-Fi calling QoS policy and the UE pool check for Wi-Fi) and shows it on the subscriber page. A phone that moves between LTE and Wi-Fi re-registers with a new value; it keeps the same IMS-pool address only when the ePDG and the PGW hand the session over (otherwise it registers again from a new address). A copy with ;network-provided may only come from the network. The I-CSCF strips it from requests from untrusted domains.",
+    source: "RFC 7315; TS 24.229 §7.2A.4; GSMA IR.51 §2.2.1; kamailio 6.0.5 ims_icscf/nds.c; EasyIMS kamailio_pcscf.cfg route[UE_ON_NR]",
+  },
+  {
+    id: "sip.hdr.cellular-network-info",
+    kind: "sip-header",
+    match: "Cellular-Network-Info",
+    title: "Cellular-Network-Info: the last cell a phone on Wi-Fi saw",
+    text: "Sent by a phone that reaches the IMS over a non-cellular access (Wi-Fi calling through an ePDG): the cellular access type and cell identity (utran-cell-id-3gpp) of the cell it last camped on, and cell-info-age, how many seconds ago it saw it. Its P-Access-Network-Info then names the Wi-Fi access instead. It gives the network a location hint without a radio; EasyIMS only stores it and shows it on the subscriber page as the last cell.",
+    source: "TS 24.229 §7.2.15; EasyIMS kamailio_pcscf.cfg route[UE_ACCESS_RECORD]",
   },
   {
     id: "sip.hdr.p-visited-network-id",
@@ -1907,8 +1927,8 @@ const headers: Entry[] = [
     kind: "sip-header",
     match: "Warning",
     title: "Warning: extra detail on a problem",
-    text: "Warn-code, agent and text, mostly about the session description: 301/302 incompatible address/transport, 304 media type not available, 305 incompatible media format, 306/307 attribute or parameter not understood, 370 insufficient bandwidth, 399 miscellaneous.",
-    source: "RFC 3261 §20.43",
+    text: "Warn-code, agent and text, mostly about the session description: 301/302 incompatible address/transport, 304 media type not available, 305 incompatible media format, 306/307 attribute or parameter not understood, 370 insufficient bandwidth, 399 miscellaneous (free text for a person). The EasyIMS P-CSCF sends `399 pcscf.<IMS domain> \"Wi-Fi access from outside the IMS UE pools: the ePDG is not using the IMS APN\"` with the 403 it gives a Wi-Fi REGISTER from outside the declared UE pools.",
+    source: "RFC 3261 §20.43; EasyIMS kamailio_pcscf.cfg route[WIFI_POOL_CHECK]",
   },
   {
     id: "sip.hdr.user-agent",
@@ -2647,10 +2667,32 @@ const params: Entry[] = [
     id: "sip.param.pani.wlan",
     kind: "sip-param",
     scope: { header: "p-access-network-info" },
-    match: /^IEEE-802\.11/i,
+    match: /^IEEE-802\.11(?:[a-z]+)?$/i,
     title: "{name}: Wi-Fi access",
-    text: "The UE is on WLAN (for example VoWiFi through an ePDG); i-wlan-node-id may carry the access point's MAC address.",
-    source: "TS 24.229 §7.2A.4",
+    text: "The UE is on Wi-Fi (IEEE-802.11, or the variant it uses: IEEE-802.11a, b, g, n, ac, ax): Wi-Fi calling through an ePDG's IPsec tunnel. i-wlan-node-id carries the access point's BSSID (its MAC address) when the phone knows it, and a Cellular-Network-Info header may give the last cell it saw. The EasyIMS P-CSCF counts the UE as on Wi-Fi: per-call QoS only if Wi-Fi calling QoS is set to same as cellular, and a REGISTER from outside the declared UE pools is refused (the ePDG is not using the IMS APN).",
+    source: "TS 24.229 §7.2A.4.2, §7.2A.4.3; EasyIMS ADR-0028",
+  },
+  {
+    id: "sip.param.pani.wlan-class",
+    kind: "sip-param",
+    scope: { header: "p-access-network-info" },
+    match: ["3GPP-WLAN", "untrusted-non-3GPP-VIRTUAL-EPC"],
+    title: "{name}: Wi-Fi access class",
+    text: "An access class rather than an access type, normally in a network-provided value: 3GPP-WLAN is a WLAN access; untrusted-non-3GPP-VIRTUAL-EPC is what a P-CSCF writes for a UE behind an ePDG when the PCRF reports IP-CAN-Type Non-3GPP-EPS (6), RAT-Type VIRTUAL (1) and AN-Trusted UNTRUSTED (1). The EasyIMS P-CSCF counts both as Wi-Fi.",
+    source: "TS 24.229 §5.2.1, §7.2A.4.2",
+  },
+  {
+    id: "sip.param.pani.wlan-node",
+    kind: "sip-param",
+    scope: { header: "p-access-network-info" },
+    match: [
+      /^i-wlan-node-id=(?<bssid>(?:[0-9a-f]{2}[:-]?){5}[0-9a-f]{2})$/i,
+      "i-wlan-node-id",
+    ],
+    title: "i-wlan-node-id: the Wi-Fi access point",
+    text: "The BSSID of the access point the UE is attached to, which is the access point's MAC address (12 hexadecimal digits, often without separators). The subscriber page shows it as the AP MAC of a UE on Wi-Fi.",
+    source: "TS 24.229 §7.2A.4.3; EasyIMS internal/ims/access.go",
+    fields: { bssid: "Access point BSSID (MAC)" },
   },
   {
     id: "sip.param.pani.cell.eutran16",
@@ -2744,8 +2786,8 @@ const params: Entry[] = [
     scope: { header: "p-access-network-info" },
     match: "network-provided",
     title: "network-provided: inserted by the network",
-    text: "This copy of the header was added by a network node (P-CSCF, S-CSCF, AS, MGCF) rather than the UE, so it can be trusted for location.",
-    source: "TS 24.229 §7.2A.4.2; RFC 7315",
+    text: "This copy of the header was added by a network node (P-CSCF, S-CSCF, AS, MGCF) rather than the UE, so it can be trusted for location. A P-CSCF builds it from what the PCRF reports (IP-CAN-Type, RAT-Type, AN-Trusted); for a UE behind an ePDG that gives the access class untrusted-non-3GPP-VIRTUAL-EPC. The EasyIMS P-CSCF adds none: it classifies the UE's own value (the first one in the header).",
+    source: "TS 24.229 §5.2.1, §7.2A.4.2; RFC 7315",
   },
   {
     id: "sip.param.pani.misc",
@@ -2755,11 +2797,10 @@ const params: Entry[] = [
       "local-time-zone",
       "daylight-saving-time",
       "eps-fallback",
-      "i-wlan-node-id",
       "cgi-3gpp",
     ],
     title: "{name}",
-    text: "local-time-zone / daylight-saving-time: UE time zone (network-provided only). eps-fallback=1: the call fell back from NR to LTE (set by the P-CSCF). i-wlan-node-id: WLAN AP MAC address. cgi-3gpp: GERAN cell global identity.",
+    text: "local-time-zone / daylight-saving-time: UE time zone (network-provided only). eps-fallback=1: the call fell back from NR to LTE (set by the P-CSCF). cgi-3gpp: GERAN cell global identity.",
     source: "TS 24.229 §7.2A.4.2, §7.2A.4.3",
   },
   // ----- Session-Expires / Subscription-State / Event / Reason -----
@@ -3739,12 +3780,41 @@ const featureTags: Entry[] = [
   },
 ];
 
+/**
+ * Cellular-Network-Info (TS 24.229 §7.2.15) names the last cell with the
+ * same utran-cell-id-3gpp parameter as P-Access-Network-Info: the same
+ * decoders, scoped to it.
+ */
+const cniParams: Entry[] = [
+  ...params
+    .filter((e) => e.id.startsWith("sip.param.pani.cell"))
+    .map((e) => ({
+      ...e,
+      id: e.id.replace("sip.param.pani.", "sip.param.cni."),
+      scope: { header: "cellular-network-info" },
+      title: `Last cell: ${e.title}`,
+      text: `The cellular cell the phone last camped on, before it went to Wi-Fi. ${e.text}`,
+      source: `TS 24.229 §7.2.15.3; ${e.source}`,
+    })),
+  {
+    id: "sip.param.cni.age",
+    kind: "sip-param",
+    scope: { header: "cellular-network-info" },
+    match: [/^cell-info-age=(?<age>\d+)$/, "cell-info-age"],
+    title: "cell-info-age: how old the last cell is",
+    text: "How many seconds ago the phone collected this cell identity: the older it is, the less it says about where the phone is now. How the phone counts is up to the phone. The subscriber page shows it with the last cell.",
+    source: "TS 24.229 §7.2.15.3",
+    fields: { age: "Seconds since the phone saw the cell" },
+  },
+];
+
 export const sipEntries: Entry[] = [
   ...methods,
   ...statusPhrases,
   ...statusCodes,
   ...headers,
   ...params,
+  ...cniParams,
   ...uriParams,
   ...optionTags,
   ...featureTags,

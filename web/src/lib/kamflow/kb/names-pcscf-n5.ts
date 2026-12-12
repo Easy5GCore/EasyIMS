@@ -1,7 +1,8 @@
 // P-CSCF N5 (Npcf_PolicyAuthorization, TS 29.514) and 5G access code: the
 // variables, hash tables, iterators, JSON paths, regexes and statistic of the
 // N5 routes (registration session, MO/MT call sessions, PCF notifications,
-// N5_REAPER, the N5 trace) and of the UE_ACCESS / UE_ON_NR helpers.
+// N5_REAPER, the N5 trace). The UE access helpers (UE_ON_NR, UE_ACCESS_*,
+// Wi-Fi calling) are in names-pcscf-access.ts.
 import type { NameDoc } from "./types.ts";
 
 const P = "pcscf";
@@ -44,14 +45,6 @@ export const pcscfN5Names: NameDoc[] = [
     details:
       "Checked and set under `sht_lock` at the start of MO_/MT_N5_CALL_PCF_POLICY_AUTH: when the stored CSeq equals the reply's `$cs` the route returns without contacting the PCF. A call looping through this P-CSCF twice (both UEs here, ims_dialog `detect_spirals=0`) ran the route twice for one 183, and the second run PATCHed the session with relay-to-relay filters. Keyed by CSeq, so a re-INVITE or UPDATE still gets its own PATCH. A htable and not a `$dlg_var` on purpose: with two identical dialogs the dialog lookup is not reliable. `size=8;autoexpire=300` (5 minutes), memory only.",
     setting: N5_ON,
-  },
-  {
-    type: "htable",
-    name: "ue_access",
-    component: P,
-    summary: "The access each UE is on, by UE IP address: `1` = NR (5G), `0` = another access (LTE...).",
-    details:
-      "Written by route UE_ON_NR from the P-Access-Network-Info of a message from the UE (`3GPP-NR...` gives 1, any other value 0) and by route N5_EVENT when the PCF reports ACCESS_TYPE_CHANGE (ratType `NR` gives 1, another RAT type 0). Read by UE_ON_NR when a message carries no P-Access-Network-Info. Decides whether a UE's media and signalling go to N5 directly instead of Rx (REGISTER, MO_reply, MT_reply and their in-dialog replies, N5_REG_SIGNALLING). `autoexpire=UE_REGISTRATION_EXPIRES`; saved to the database table `htable` at shutdown and reloaded with the expiry at start (`dbmode=1`, `db_expires`), so a restart does not take a UE on NR for LTE.",
   },
   {
     type: "htable",
@@ -130,7 +123,7 @@ export const pcscfN5Names: NameDoc[] = [
     name: "ratType",
     component: P,
     summary:
-      "The `ratType` of an EventsNotification (sent with ACCESS_TYPE_CHANGE): the UE's new radio access, e.g. `NR` or `EUTRA` (TS 29.571 RatType). Route N5_EVENT records `NR` as 1 in `ue_access`, any other RAT type as 0 (an empty or null `ratType` changes nothing).",
+      "The `ratType` of an EventsNotification (sent with ACCESS_TYPE_CHANGE): the UE's new radio access, e.g. `NR`, `EUTRA` or `WLAN` (TS 29.571 RatType). Route N5_EVENT records `NR` as 1 in `ue_access`, `WLAN` (Wi-Fi) as 2, any other RAT type as 0 (an empty or null `ratType` changes nothing).",
   },
   {
     type: "json",
@@ -218,34 +211,14 @@ export const pcscfN5Names: NameDoc[] = [
   },
 
   /* ---------------------------------------------------------------- */
-  /* UE access (NR or not)                                              */
+  /* UE address (UE access helpers and N5 calls)                        */
   /* ---------------------------------------------------------------- */
-  {
-    type: "var",
-    name: "pani",
-    component: P,
-    summary: "The P-Access-Network-Info of the UE's message (or of the request of the transaction, on the MO side), or empty when it carries none.",
-    details: "Set by UE_ACCESS_FROM_MSG (`$hdr(P-Access-Network-Info)`) and UE_ACCESS_FROM_TREQ (`$T_req(...)`); read by UE_ON_NR.",
-    phrase: "the P-Access-Network-Info",
-    values: { "": "the message carried no P-Access-Network-Info (the stored access in `ue_access` is used)" },
-    ref: "TS 24.229 7.2A.4",
-  },
-  {
-    type: "var",
-    name: "ue_nr",
-    component: P,
-    summary: "Whether the UE is on NR (5G): 1 on NR, 0 otherwise. The output of route UE_ON_NR.",
-    details:
-      "From the message's P-Access-Network-Info when it has one (and stored in `ue_access`), else from `ue_access`, else 0. A UE on NR has no PCRF session, so the REGISTER skips the Rx subscription and the call replies go to N5 straight away instead of Rx.",
-    phrase: "the UE is on NR",
-    values: { "1": "the UE is on NR (5G): use N5", "0": "not on NR, or unknown: use Rx" },
-  },
   {
     type: "var",
     name: "ue_ip",
     component: P,
     summary:
-      "The UE's IP address. In UE_ACCESS_FROM_MSG / UE_ACCESS_FROM_TREQ: the source address of the UE's message (the `ue_access` key). In MO_/MT_N5_CALL_PCF_POLICY_AUTH: the host of the UE's Contact, sent as `ueIpv4` and used as the UE end of every flow filter.",
+      "The UE's IP address. In UE_ACCESS_FROM_MSG / UE_ACCESS_FROM_TREQ: the source address of the UE's message (the `ue_access` key, read by UE_ON_NR and logged by WIFI_CALL_QOS). In MO_/MT_N5_CALL_PCF_POLICY_AUTH: the host of the UE's Contact, sent as `ueIpv4` and used as the UE end of every flow filter.",
     details:
       "MO: the Contact of the request (`$T_req($ct)`, the calling UE). MT: the Contact of the reply (the called UE). Also stored as the second field of the call's entry in the mo_/mt_ call tables.",
   },
@@ -992,7 +965,7 @@ export const pcscfN5Names: NameDoc[] = [
     values: {
       FAILED_RESOURCES_ALLOCATION:
         "one or more of the session's service data flows were deactivated at the SMF, or their resources could not be allocated: a call is ended (N5_SESSION_GONE), a registration session's loss only logged",
-      ACCESS_TYPE_CHANGE: "the UE's access type changed: its `ratType` is recorded in `ue_access`",
+      ACCESS_TYPE_CHANGE: "the UE's access type changed: its `ratType` is recorded in `ue_access` (NR 1, WLAN 2, another RAT 0)",
     },
     ref: "TS 29.514 5.6.3.7",
   },
@@ -1000,8 +973,13 @@ export const pcscfN5Names: NameDoc[] = [
     type: "var",
     name: "n5n_rat",
     component: P,
-    summary: "The `ratType` of an ACCESS_TYPE_CHANGE notification: `NR` sets the UE's `ue_access` to 1, any other non-empty value (EUTRA, ...) to 0; empty or `0` (absent or null) changes nothing.",
+    summary: "The `ratType` of an ACCESS_TYPE_CHANGE notification: `NR` sets the UE's `ue_access` to 1, `WLAN` (Wi-Fi) to 2, any other non-empty value (EUTRA, ...) to 0; empty or `0` (absent or null) changes nothing.",
     phrase: "the new RAT type",
+    values: {
+      NR: "5G NR: `ue_access` 1 (N5 for its next calls)",
+      WLAN: "Wi-Fi (an ePDG's or N3IWF's untrusted non-3GPP access): `ue_access` 2 (Wi-Fi calling QoS policy for its next calls)",
+      "0": "`ratType` absent or null (the JSON read gives 0): nothing changes",
+    },
   },
 
   /* ---------------------------------------------------------------- */
@@ -1232,14 +1210,6 @@ export const pcscfN5Names: NameDoc[] = [
     component: P,
     summary:
       "Replaces a `registration ...` tag (to the end of its line) with the value of its `aor=\"...\"` attribute: the registration's public identity (then trimmed).",
-  },
-  {
-    type: "regex",
-    name: "^3GPP-NR",
-    component: P,
-    summary:
-      "Matches a P-Access-Network-Info whose access type starts with `3GPP-NR` (3GPP-NR-FDD, 3GPP-NR-TDD, ...; case-insensitive): the UE is on NR (5G).",
-    ref: "TS 24.229 7.2A.4",
   },
   {
     type: "regex",

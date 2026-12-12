@@ -94,7 +94,8 @@ export const vars: VarDoc[] = [
   {
     name: "$tu",
     summary: "The To URI.",
-    details: "pv module. Only logged.",
+    details:
+      "pv module. In a REGISTER it is the public identity being registered. The P-CSCF logs it, and Wi-Fi calling keeps it, without parameters (`$(tu{s.select,0,;})`), as the IMPU field of the `ue_acc` record (route UE_ACCESS_RECORD, on the 200 OK, where the To of the reply is the REGISTER's) and of the `wifi_bad_apn` record (route WIFI_POOL_CHECK).",
   },
   {
     name: "$tU",
@@ -153,7 +154,7 @@ export const vars: VarDoc[] = [
     name: "$hdr(...)",
     summary: "The value of a named header (the first one); `$null` when absent.",
     details:
-      "pv module. Read-only (headers are changed with `append_hf`/`remove_hf`). Headers EasyIMS reads:\n\n- P-CSCF: `Service-Route` and `P-Associated-URI` (cached per Call-ID with WITH_IMS_HDR_CACHE), `P-Access-Network-Info` (route UE_ON_NR: `3GPP-NR...` means the UE is on 5G), `Security-Client`/`Security-Verify` (IPsec ports for NAT ping), `Require`/`Proxy-Require`/`Supported` (stripping `sec-agree` and `precondition`), `WWW-Authenticate` (removing `ck=`/`ik=` before the 401 reaches the UE), `P-Preferred-Identity`, `P-Asserted-Identity`, `P-Visited-Network-ID`, `P-Route`, `Route`, `Feature-Caps`, `C-Params`, `CSeq` (log prefix), `Expires`.\n- I-CSCF: `User-Agent`, `CSeq`.\n- S-CSCF: `Privacy` (route apply_privacy), `Feature-Caps` (TRF), `User-Agent`, `CSeq`.",
+      "pv module. Read-only (headers are changed with `append_hf`/`remove_hf`). Headers EasyIMS reads:\n\n- P-CSCF: `Service-Route` and `P-Associated-URI` (cached per Call-ID with WITH_IMS_HDR_CACHE), `P-Access-Network-Info` (route UE_ON_NR: `3GPP-NR...` means the UE is on 5G, `IEEE-802.11...`, `3GPP-WLAN` or `untrusted-non-3GPP-VIRTUAL-EPC` on Wi-Fi; route WIFI_POOL_CHECK), `Cellular-Network-Info` (route UE_ACCESS_RECORD: the last cell a UE on Wi-Fi saw), `Security-Client`/`Security-Verify` (IPsec ports for NAT ping), `Require`/`Proxy-Require`/`Supported` (stripping `sec-agree` and `precondition`), `WWW-Authenticate` (removing `ck=`/`ik=` before the 401 reaches the UE), `P-Preferred-Identity`, `P-Asserted-Identity`, `P-Visited-Network-ID`, `P-Route`, `Route`, `Feature-Caps`, `C-Params`, `CSeq` (log prefix), `Expires`.\n- I-CSCF: `User-Agent`, `CSeq`.\n- S-CSCF: `Privacy` (route apply_privacy), `Feature-Caps` (TRF), `User-Agent`, `CSeq`.",
   },
   {
     name: "$hdrc(...)",
@@ -187,7 +188,7 @@ export const vars: VarDoc[] = [
     name: "$expires(...)",
     summary: "`$expires(min)` / `$expires(max)`: the smallest / largest expiry among the Contact `expires` parameters and the Expires header.",
     details:
-      "pv module. `$null` when the message has neither. The P-CSCF treats `$expires(min) == 0` as a de-registration (no Rx_AAR_Register, IPsec client forgotten) and takes `$expires(max)` from the 200 OK (or the REGISTER via `$T_req`) as the lifetime of the N5 registration session.",
+      "pv module. `$null` when the message has neither. The P-CSCF treats `$expires(min) == 0` as a de-registration (no Rx_AAR_Register, IPsec client forgotten) and takes `$expires(max)` from the 200 OK (or the REGISTER via `$T_req`) as the lifetime of the N5 registration session and of the UE's `ue_acc` access record (route UE_ACCESS_RECORD).",
   },
   {
     name: "$sdp(...)",
@@ -214,7 +215,7 @@ export const vars: VarDoc[] = [
     name: "$si",
     summary: "The source IP address of the message.",
     details:
-      "pv module. For the P-CSCF this is the UE's address (inside the IPsec tunnel when one is up). It keys `ipban`, `failedauth`, `ipsec_clients` and `ue_access`, and is the UE address of the N5 registration session (`$T_req($si)` in a reply route). The S-CSCF compares it with `SMSC_SOURCE_IP`: a MESSAGE from the SMSC's address is an SMS for a phone, not one to relay to the SMSC.",
+      "pv module. For the P-CSCF this is the UE's address (inside the IPsec tunnel when one is up). It keys `ipban`, `failedauth`, `ipsec_clients`, `ue_access`, `ue_acc` and `wifi_bad_apn`, and is the UE address of the N5 registration session (`$T_req($si)` in a reply route). The S-CSCF compares it with `SMSC_SOURCE_IP`: a MESSAGE from the SMSC's address is an SMS for a phone, not one to relay to the SMSC.",
   },
   {
     name: "$sp",
@@ -225,7 +226,7 @@ export const vars: VarDoc[] = [
     name: "$pr",
     summary: "The transport protocol the message arrived on (`udp`, `tcp`, `tls`, `ws`...).",
     details:
-      "pv module. The P-CSCF onreply_route[REGISTER_reply] chooses the NAT-ping record type (WITH_PING_UDP / WITH_PING_TCP / WITH_PING_TLS) from `$var(ue_pr) = $T_req($pr)`: the transport the UE's REGISTER arrived on.\n\nIn that reply route `$pr` alone would be the transport of the I-CSCF's reply (UDP, or TCP when the forwarded REGISTER exceeded `udp_mtu` 1300), not the UE's; a UE on UDP could then get a TCP keepalive record. Earlier scripts made that mistake.",
+      "pv module. The P-CSCF onreply_route[REGISTER_reply] chooses the NAT-ping record type (WITH_PING_UDP / WITH_PING_TCP / WITH_PING_TLS) from `$var(ue_pr) = $T_req($pr)`: the transport the UE's REGISTER arrived on. Route UE_ACCESS_RECORD keeps the same `$T_req($pr)` as the `<transport>` field of the UE's `ue_acc` record (the GUI shows it).\n\nIn that reply route `$pr` alone would be the transport of the I-CSCF's reply (UDP, or TCP when the forwarded REGISTER exceeded `udp_mtu` 1300), not the UE's; a UE on UDP could then get a TCP keepalive record. Earlier scripts made that mistake.",
   },
   {
     name: "$Ri",
@@ -283,7 +284,7 @@ export const vars: VarDoc[] = [
     name: "$T_req(...)",
     summary: "Evaluates a pseudo-variable against the transaction's request, from a reply or failure route.",
     details:
-      "tmx module. In onreply/failure routes the message in hand is the reply; `$T_req(pv)` reads the original request instead. The P-CSCF uses it on the REGISTER reply for the UE's address and port (`$si`, `$sp`), the local socket (`$Ri`, `$Rp`), `$ct`, `$expires(min|max)`, `$hdr(Expires)`, `$hdr(Security-Client)`, `$hdr(Security-Verify)`, `$hdr(P-Access-Network-Info)`, `$tt`, and in MO/MT for the offer's `$sdp(body)`.",
+      "tmx module. In onreply/failure routes the message in hand is the reply; `$T_req(pv)` reads the original request instead. The P-CSCF uses it on the REGISTER reply for the UE's address and port (`$si`, `$sp`), the local socket (`$Ri`, `$Rp`), `$ct`, `$expires(min|max)`, `$hdr(Expires)`, `$hdr(Security-Client)`, `$hdr(Security-Verify)`, `$hdr(P-Access-Network-Info)`, `$hdr(Cellular-Network-Info)` and `$pr` (route UE_ACCESS_RECORD, the access record the GUI shows), `$tt`, and in MO/MT for the offer's `$sdp(body)`.",
   },
   {
     name: "$T_rpl(...)",
@@ -327,13 +328,13 @@ export const vars: VarDoc[] = [
     name: "$sht(...)",
     summary: "An item of a shared-memory hash table (htable module): `$sht(table=>key)`; assigning `$null` deletes it.",
     details:
-      "htable module. Shared by all processes; items expire after the table's `autoexpire`. P-CSCF tables:\n\n- `ipban`, `failedauth`: anti-flood and failed-authentication counters by source IP (WITH_ANTIFLOOD / WITH_IPBLOCK).\n- `a`: `<Call-ID>::start_time` of a REGISTER, for the `register_time` statistic.\n- `serviceroutes`, `associateduris`: Service-Route and P-Associated-URI by Call-ID, re-added to a 200 OK that lacks them (WITH_IMS_HDR_CACHE).\n- `ue_access`: 1 if the UE (by IP) is on NR, else 0; kept in the database across restarts.\n- `natping`, `natpingfail`, `natpingfrom`: NAT-ping targets, failure counts and source sockets (WITH_NATPING).\n- `ipsec_clients`: UE addresses that registered with IPsec; refilled from pcscf_location at start.\n- `n5_reg`: N5 registration sessions, UE address → `<appSessionId>;<REGISTER Call-ID>`, expiring with the registration and kept in the database across restarts (WITH_N5_REG).\n- `n5_gone`: sessions waiting to be deleted, appSessionId → `<registration|call>;<Call-ID>;<UE address>;<why>`, emptied by the rtimer route N5_REAPER.\n- `mo_/mt_call_id_to_call_app_session_and_ue_ip_map`: Call-ID → `<appSessionId>;<UE IP>;<From tag>;<To tag>` of each call's N5 session (the tags let a PCF notification end the call); `ue_ip_to_call_app_session_map` is declared but not used by the routes.\n- `n5_auth_dedup`: `mo::<Call-ID>` / `mt::<Call-ID>` → the CSeq that already ran N5 authorisation.\n- `rtp_manage_lock`: only used for `sht_lock()`.",
+      "htable module. Shared by all processes; items expire after the table's `autoexpire`. P-CSCF tables:\n\n- `ipban`, `failedauth`: anti-flood and failed-authentication counters by source IP (WITH_ANTIFLOOD / WITH_IPBLOCK).\n- `a`: `<Call-ID>::start_time` of a REGISTER, for the `register_time` statistic.\n- `serviceroutes`, `associateduris`: Service-Route and P-Associated-URI by Call-ID, re-added to a 200 OK that lacks them (WITH_IMS_HDR_CACHE).\n- `ue_access`: the access each UE (by IP) is on, 0 LTE (or another 3GPP access), 1 NR, 2 Wi-Fi; kept in the database across restarts.\n- `ue_acc`: what the GUI shows of each registered UE's access, UE IP → `<lte|nr|wifi>|<updated>|<expires>|<transport>|<IMPU>|<Cellular-Network-Info>|<P-Access-Network-Info>` (route UE_ACCESS_RECORD).\n- `wifi_bad_apn`: Wi-Fi REGISTERs refused because they came from outside the declared UE pools, UE IP → `<first>|<last>|<count>|<IMPU>|<P-Access-Network-Info>` (route WIFI_POOL_CHECK, WITH_WIFI_POOL_CHECK).\n- `natping`, `natpingfail`, `natpingfrom`: NAT-ping targets, failure counts and source sockets (WITH_NATPING).\n- `ipsec_clients`: UE addresses that registered with IPsec; refilled from pcscf_location at start.\n- `n5_reg`: N5 registration sessions, UE address → `<appSessionId>;<REGISTER Call-ID>`, expiring with the registration and kept in the database across restarts (WITH_N5_REG).\n- `n5_gone`: sessions waiting to be deleted, appSessionId → `<registration|call>;<Call-ID>;<UE address>;<why>`, emptied by the rtimer route N5_REAPER.\n- `mo_/mt_call_id_to_call_app_session_and_ue_ip_map`: Call-ID → `<appSessionId>;<UE IP>;<From tag>;<To tag>` of each call's N5 session (the tags let a PCF notification end the call); `ue_ip_to_call_app_session_map` is declared but not used by the routes.\n- `n5_auth_dedup`: `mo::<Call-ID>` / `mt::<Call-ID>` → the CSeq that already ran N5 authorisation.\n- `rtp_manage_lock`: only used for `sht_lock()`.",
   },
   {
     name: "$shtex(...)",
     summary: "The expiry, in seconds, of one htable item; writing it restarts the item's lifetime.",
     details:
-      "htable module. The P-CSCF sets `$shtex(n5_reg=>$var(n5r_ue))` to the granted registration time plus 60 s on every 200 OK, so the N5 registration session outlives the registration by a minute and then expires into event_route[htable:expired:n5_reg].",
+      "htable module. The P-CSCF sets `$shtex(n5_reg=>$var(n5r_ue))` to the granted registration time plus 60 s on every 200 OK, so the N5 registration session outlives the registration by a minute and then expires into event_route[htable:expired:n5_reg]. Route UE_ACCESS_RECORD does the same for `$shtex(ue_acc=>$var(uar_ip))`: the UE's access record lives as long as its registration plus a minute, instead of the table's `autoexpire`.",
   },
   {
     name: "$shtrecord(...)",
@@ -391,6 +392,12 @@ export const vars: VarDoc[] = [
     summary: "The Unix time (seconds) at which this Kamailio instance started.",
     details:
       "pv module. The P-CSCF's event_route[htable:mod-init] stores it in `$shv(n5_reg_loaded)`: htable loads `n5_reg` from the database during the start, so it is the time the saved entries were loaded and every row that had expired by then was skipped.",
+  },
+  {
+    name: "$Ts",
+    summary: "The current Unix time, in seconds.",
+    details:
+      "pv module. Not to be confused with `$TS` (the time Kamailio started). The P-CSCF's Wi-Fi routes write it into their records: route UE_ACCESS_RECORD as the `<updated>` time of the `ue_acc` record and, plus the registration's lifetime, as its `<expires>` time; route WIFI_POOL_CHECK as the `<first>` and `<last>` times of a `wifi_bad_apn` record. The GUI reads them as Unix seconds.",
   },
   {
     name: "$utimef(...)",
@@ -456,7 +463,13 @@ export const vars: VarDoc[] = [
     name: "{s.select,...}",
     summary: "`{s.select,index,separator}`: the index-th field of a string split on a separator (negative index counts from the end).",
     details:
-      "Splits the N5 records (`appSessionId;Call-ID;...` with `;`), the REGISTER start time (`sec.usec` with `.`), SDP lines on spaces (port of `m=` lines, address of `c=` lines) and the codec list of an m-line.",
+      "Splits the N5 records (`appSessionId;Call-ID;...` with `;`), the REGISTER start time (`sec.usec` with `.`), SDP lines on spaces (port of `m=` lines, address of `c=` lines) and the codec list of an m-line. Wi-Fi calling: `$(tu{s.select,0,;})` is the To URI without its parameters, and route WIFI_POOL_CHECK reads the first-seen time (field 0) and the count (field 2) of a `wifi_bad_apn` record with `|`.",
+  },
+  {
+    name: "{s.replace,...}",
+    summary: "`{s.replace,match,repl}`: the text with every occurrence of `match` replaced by `repl` (plain text, not a regular expression).",
+    details:
+      "Route UE_ACCESS_RECORD writes the REGISTER's Cellular-Network-Info with `{s.replace,|,/}`: the `ue_acc` record separates its fields with `|`, so any `|` in the header (none is expected) becomes `/` and cannot shift the fields after it.",
   },
   {
     name: "{s.substr,...}",

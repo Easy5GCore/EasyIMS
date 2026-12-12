@@ -37,6 +37,20 @@ export const defines: DefineDoc[] = [
       SETUP + " → Packet core → N5 to the PCF (5G) → Signalling session at registration (site `n5.registration_session`, on by default; needs N5 on)",
   },
   {
+    name: "WITH_WIFI_QOS",
+    summary:
+      "P-CSCF, Wi-Fi calling (ADR-0028): a UE on Wi-Fi (an ePDG's tunnel) gets per-call QoS like a cellular UE: Rx to the PCRF, then N5, from MO_reply, MT_reply and their in-dialog routes. Without it (the default) route WIFI_CALL_QOS sets `$var(wifi_noqos)` for a UE on Wi-Fi, so those routes skip Rx and N5 for its calls and its media stays on the default bearer of the ePDG's session: an open ePDG carries no dedicated bearer, the request would fail, and a failed bearer can end the call. Registration-time Rx (`Rx_AAR_Register`) is sent either way.",
+    setting:
+      SETUP + " → Packet core → Wi-Fi calling → QoS for UEs on Wi-Fi (site `wifi.qos`: `off`, the default, leaves it undefined; `cellular` defines it)",
+  },
+  {
+    name: "WITH_WIFI_POOL_CHECK",
+    summary:
+      "P-CSCF, Wi-Fi calling (ADR-0028): route REGISTER first calls route WIFI_POOL_CHECK, which refuses with 403 (and a `Warning: 399`) a REGISTER whose P-Access-Network-Info says Wi-Fi but whose source address is outside UE_POOLS, and records it in htable `wifi_bad_apn` for the GUI. Loads ipops for `is_in_subnet()`. An ePDG that uses the IMS APN gives the phone an address from the same IMS pool as on LTE, so a Wi-Fi REGISTER from elsewhere means the ePDG put the phone on another APN. Defined only when at least one UE pool is declared; with none there is no check.",
+    setting:
+      "Network → Routes → UE pool routing, and the firewall's UE pools: defined when any pool is declared, at the next IMS deployment",
+  },
+  {
     name: "WITH_NATPING",
     summary:
       "P-CSCF: keep UE NAT bindings and detect dead UEs. Loads uac (and turns on WITH_SQLOPS); the REGISTER 200 OK records each UE in the `natping` / `natpingfrom` tables, the rtimer route NATPING sends an OPTIONS to every entry every 30 s, and event_route[uac:reply] unregisters a UE (and removes its IPsec SAs) after more than 10 failed pings. route preload_pcscf rebuilds the table from pcscf_location after a restart.",
@@ -304,6 +318,12 @@ export const defines: DefineDoc[] = [
     summary:
       "The maximum registration time, as a `#!substdef` in all three CSCFs. S-CSCF: default/max registration expiry, reg-event subscription expiry, auth-vector timeouts; P-CSCF: autoexpire of the per-UE htables, ims_registrar_pcscf subscription expiry, `rx_auth_expiry`, fallback lifetime of the N5 registration session; I-CSCF and S-CSCF: `tcp_connection_lifetime`.",
     setting: SETUP + " → Services → Registration → Maximum registration time (s) (site `pcscf.registration_expires`, default 7200)",
+  },
+  {
+    name: "UE_POOLS",
+    summary:
+      "P-CSCF: the UE address pools declared under Network, as one comma-separated list of CIDR prefixes (IPv4 and IPv6), e.g. `\"10.62.0.0/16,10.45.0.0/16\"`: the second argument of `is_in_subnet($si, UE_POOLS)` in route WIFI_POOL_CHECK. Defined only together with WITH_WIFI_POOL_CHECK, when at least one pool is declared. The pools are rendered into the P-CSCF's configuration, so a pool added or removed takes effect at the next IMS deployment.",
+    setting: "Network → Routes → UE pool routing, and the firewall's UE pools (each pool once, in that order)",
   },
   {
     name: "CONTACT_DELETE_DELAY",

@@ -317,6 +317,10 @@ export const logFieldEntries: Entry[] = [
     "http_client",
     "HTTP client used by the P-CSCF script for N5 (Npcf_PolicyAuthorization) requests to the PCF through the SCP.",
   ),
+  mod(
+    "ipops",
+    "IP address helpers. The P-CSCF loads it only when UE pools are declared, for is_in_subnet(): a REGISTER that says Wi-Fi must come from one of those pools (route WIFI_POOL_CHECK, Wi-Fi calling).",
+  ),
   mod("acc", "Accounting: writes call records (CDRs) to the database."),
   mod("db_mysql", "MySQL/MariaDB database driver."),
   mod(

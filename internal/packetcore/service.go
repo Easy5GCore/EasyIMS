@@ -210,7 +210,7 @@ func (s *Service) RunChecks(ctx context.Context) (*Checks, error) {
 	if p.VoLTE {
 		if !site.Rx.Enabled {
 			degraded = true
-			add(Check{ID: "rx", Title: "Rx to the PCRF", Result: "warn", Detail: "Rx is turned off: VoLTE calls get no voice bearer (QoS degraded).", Fix: "Turn Rx on in IMS setup → Policy."})
+			add(Check{ID: "rx", Title: "Rx to the PCRF", Result: "warn", Detail: "Rx is turned off: VoLTE calls get no voice bearer (QoS degraded).", Fix: "Turn Rx on in IMS setup → Packet core."})
 		} else {
 			c := s.rxCheck(ctx, site)
 			if c.Result != "pass" {
@@ -223,7 +223,7 @@ func (s *Service) RunChecks(ctx context.Context) (*Checks, error) {
 	if p.VoNR {
 		if !site.N5.Enabled {
 			degraded = true
-			add(Check{ID: "n5", Title: "N5 to the PCF", Result: "warn", Detail: "N5 is turned off: VoNR calls get no voice flow (QoS degraded).", Fix: "Turn N5 on in IMS setup → Policy."})
+			add(Check{ID: "n5", Title: "N5 to the PCF", Result: "warn", Detail: "N5 is turned off: VoNR calls get no voice flow (QoS degraded).", Fix: "Turn N5 on in IMS setup → Packet core."})
 		} else {
 			c := n5Check(ctx, site)
 			if c.Result != "pass" {
@@ -371,7 +371,7 @@ func (s *Service) rxCheck(ctx context.Context, site ims.Site) Check {
 		}
 	}
 	if site.Rx.PeerIP == "" {
-		c.Result, c.Detail, c.Fix = "fail", "No PCRF address is set.", "Set the PCRF address in IMS setup → Policy."
+		c.Result, c.Detail, c.Fix = "fail", "No PCRF address is set.", "Set the PCRF address in IMS setup → Packet core."
 		return c
 	}
 	addr := net.JoinHostPort(site.Rx.PeerIP, strconv.Itoa(site.Rx.Port))
@@ -386,11 +386,11 @@ func (s *Service) rxCheck(ctx context.Context, site ims.Site) Check {
 		if r.PeerHost != "" && r.PeerHost != site.Rx.PeerFQDN {
 			c.Result = "fail"
 			c.Detail = fmt.Sprintf("The PCRF at %s calls itself %s, but EasyIMS expects %s, so the P-CSCF won't use it.", addr, r.PeerHost, site.Rx.PeerFQDN)
-			c.Fix = "Make the PCRF identity in IMS setup → Policy match pcrf.conf's Identity (or the other way round)."
+			c.Fix = "Make the PCRF identity in IMS setup → Packet core match pcrf.conf's Identity (or the other way round)."
 		} else if r.PeerRealm != "" && r.PeerRealm != rxRealm(site) {
 			c.Result = "fail"
 			c.Detail = fmt.Sprintf("The PCRF's realm is %s, but EasyIMS sends Rx requests to realm %s.", r.PeerRealm, rxRealm(site))
-			c.Fix = "Set the PCRF realm in IMS setup → Policy to " + r.PeerRealm + "."
+			c.Fix = "Set the PCRF realm in IMS setup → Packet core to " + r.PeerRealm + "."
 		}
 	case "unknown_peer":
 		c.Detail = "The PCRF at " + addr + " answers but rejects the P-CSCF: " + r.Message + "."
@@ -411,7 +411,7 @@ func (s *Service) rxCheck(ctx context.Context, site ims.Site) Check {
 func n5Check(ctx context.Context, site ims.Site) Check {
 	c := Check{ID: "n5", Title: "N5 to the PCF (through the SCP)"}
 	if site.N5.SCPIP == "" {
-		c.Result, c.Detail, c.Fix = "fail", "No SCP address is set.", "Set the SCP address in IMS setup → Policy."
+		c.Result, c.Detail, c.Fix = "fail", "No SCP address is set.", "Set the SCP address in IMS setup → Packet core."
 		return c
 	}
 	base := "http://" + net.JoinHostPort(site.N5.SCPIP, strconv.Itoa(site.N5.SCPPort))
