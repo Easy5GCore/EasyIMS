@@ -313,6 +313,16 @@ func (p *Provisioner) kamailioHealth(ctx context.Context, ag HealthAgent, f *NFH
 		add("Active calls", num("dialog_ng.active"), "")
 		add("Rx sessions", num("ims_qos.active_registration_rx_sessions")+num("ims_qos.active_media_rx_sessions"), "")
 		add("Rx AAR failures", num("ims_qos.failed_registration_aars")+num("ims_qos.failed_media_aars"), warnIf(num("ims_qos.failed_registration_aars")+num("ims_qos.failed_media_aars")))
+		// The P-CSCF script's N5 statistics exist while N5 is on.
+		if _, ok := stats["script.n5_auth_failed"]; ok {
+			add("N5 authorization failures", num("script.n5_auth_failed"), warnIf(num("script.n5_auth_failed")))
+		}
+		// Events since the P-CSCF started, not a standing problem: the
+		// Overview counts the recent ones as errors.
+		if _, ok := stats["script.n5_signalling_lost"]; ok {
+			lost := num("script.n5_signalling_lost")
+			add("N5 signalling lost", lost, warnIf(lost))
+		}
 		if raw, err := ag.KamailioRPC(ctx, f.Key, "rtpengine.show", "all"); err == nil {
 			var rs []struct {
 				URL      string `json:"url"`

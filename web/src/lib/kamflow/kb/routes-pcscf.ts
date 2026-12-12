@@ -314,10 +314,10 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "`WITH_N5`. Called by `event_route[nghttp2:request]` for each event of an EventsNotification, with what `N5_FIND_SESSION` found.",
     steps:
-      "- FAILED_RESOURCES_ALLOCATION on a call session: the call's media cannot get its QoS, so `N5_SESSION_GONE` ends the call. On a registration session it is only logged (signalling resources lost).\n" +
+      "- FAILED_RESOURCES_ALLOCATION on a call session: the call's media cannot get its QoS, so `N5_SESSION_GONE` ends the call. On a registration session the UE's signalling path is lost: counted in `n5_signalling_lost`, logged, and `N5_SESSION_GONE` deletes the session (as Rx does, TS 29.214 4.4.6.3); the UE's next REGISTER creates a new one.\n" +
       "- ACCESS_TYPE_CHANGE: reads `ratType`; `NR` sets the UE's entry in htable `ue_access` to 1, any other RAT to 0, which steers later QoS requests between N5 and Rx (`UE_ON_NR`).\n" +
       "- Any other event: logged.",
-    ims: "TS 29.514 §4.2.5.2 (notification about an application session context event), §4.2.5.8 (resources allocation outcome) and Annex B.12 (access type change for IMS); event names from the AfEvent enumeration (§5.6.3.7).",
+    ims: "TS 29.514 §4.2.5.2 (notification about an application session context event), §4.2.5.8 (resources allocation outcome), §4.2.5.10 (signalling path status) and Annex B.12 (access type change for IMS); event names from the AfEvent enumeration (§5.6.3.7).",
     related: ["nghttp2:request", "N5_SESSION_GONE", "UE_ON_NR"],
   },
   {

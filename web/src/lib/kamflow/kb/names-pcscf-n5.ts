@@ -162,6 +162,16 @@ export const pcscfN5Names: NameDoc[] = [
       "Counter of N5 call authorizations that failed: the PCF answered anything but 200/201 to the POST or PATCH, or it was not reached (a curl error). The call goes on without dedicated QoS.",
     details: "Incremented in the default branch of MO_/MT_N5_CALL_PCF_POLICY_AUTH. Prometheus reads it as `kamailio_script_n5_auth_failed` for the Overview's error count.",
   },
+  {
+    type: "stat",
+    name: "n5_signalling_lost",
+    component: P,
+    summary:
+      "Counter of lost signalling paths: the PCF sent FAILED_RESOURCES_ALLOCATION for a UE's registration session (the resources of its SIP signalling are gone). The P-CSCF then deletes that session; the UE's next REGISTER creates a new one.",
+    details:
+      "Incremented in N5_EVENT. The Health page shows it on the P-CSCF as \"N5 signalling lost\" (since the P-CSCF started); Prometheus reads it as `kamailio_script_n5_signalling_lost`, counted in the Overview's N5 errors.",
+    ref: "TS 29.514 4.2.5.10",
+  },
 
   /* ---------------------------------------------------------------- */
   /* AVP and dialog variables                                           */

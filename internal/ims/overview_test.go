@@ -73,7 +73,7 @@ func TestErrorParts(t *testing.T) {
 	if !strings.Contains(parts[1].Expr, "kamailio_ims_qos_failed_media_aars") || !strings.Contains(parts[1].Expr, `diameter_application_id="16777216"`) {
 		t.Errorf("Diameter: %s", parts[1].Expr)
 	}
-	if !strings.Contains(parts[2].Expr, "kamailio_script_n5_auth_failed") {
+	if !strings.Contains(parts[2].Expr, "kamailio_script_n5_auth_failed") || !strings.Contains(parts[2].Expr, "kamailio_script_n5_signalling_lost") {
 		t.Errorf("N5: %s", parts[2].Expr)
 	}
 

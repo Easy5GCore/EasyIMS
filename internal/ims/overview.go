@@ -505,8 +505,11 @@ func ErrorParts(s Site, window time.Duration) []ErrorPart {
 		// The P-CSCF counts failed authorizations in n5_auth_failed. A
 		// P-CSCF whose configuration predates that statistic has only its
 		// HTTP client's connection failures (the client serves N5 alone).
-		parts = append(parts, ErrorPart{Label: "N5", Expr: fmt.Sprintf(`%s or %s or vector(0)`,
-			inc(`kamailio_script_n5_auth_failed{role="pcscf"}`), inc(`kamailio_httpclient_connfail{role="pcscf"}`))})
+		// Signalling paths the PCF reported lost (n5_signalling_lost) count
+		// too.
+		parts = append(parts, ErrorPart{Label: "N5", Expr: fmt.Sprintf(`(%s or %s or vector(0)) + (%s or vector(0))`,
+			inc(`kamailio_script_n5_auth_failed{role="pcscf"}`), inc(`kamailio_httpclient_connfail{role="pcscf"}`),
+			inc(`kamailio_script_n5_signalling_lost{role="pcscf"}`))})
 	}
 	return parts
 }
