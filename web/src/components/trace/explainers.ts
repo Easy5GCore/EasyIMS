@@ -109,8 +109,8 @@ export function messageEx(
   } else if (m.proto === "n5") base = n5Ex(m.is_request, m.label, m.status);
   else if (m.is_request) base = explain("sip-method", m.method);
   else base = explainStatus(m.status, reason || m.label.replace(/^\d+\s*/, ""));
-  const a = r.who(m.src);
-  const b = r.who(m.dst);
+  const a = r.who(m.src, m.proto);
+  const b = r.who(m.dst, m.proto);
   const leg =
     m.proto === "sip" && a && b
       ? legPhrase(a.role, b.role, m.method, m.is_request)

@@ -114,8 +114,8 @@ export function MessagePanel({
               </h3>
             </div>
             <p className="mono mt-1 text-[12px] text-fg-muted">
-              {roles.who(m.src)?.text ?? m.src} →{" "}
-              {roles.who(m.dst)?.text ?? m.dst}
+              {roles.who(m.src, m.proto)?.text ?? m.src} →{" "}
+              {roles.who(m.dst, m.proto)?.text ?? m.dst}
             </p>
             <p className="mono text-[11px] text-fg-subtle">
               {m.src} → {m.dst} · {m.transport.toUpperCase()} · {fmtTime(m.ts)}{" "}

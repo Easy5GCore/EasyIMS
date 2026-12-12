@@ -201,7 +201,7 @@ export function Ladder({
               const look = messageLook(m);
               const dt = (new Date(m.ts).getTime() - t0) / 1000;
               const span = self ? colW - 40 : Math.abs(x2 - x1) - 14;
-              const who = `${roles.who(m.src)?.text ?? m.src} → ${roles.who(m.dst)?.text ?? m.dst}`;
+              const who = `${roles.who(m.src, m.proto)?.text ?? m.src} → ${roles.who(m.dst, m.proto)?.text ?? m.dst}`;
               return (
                 <g
                   key={m.id + "-" + r}

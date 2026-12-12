@@ -165,8 +165,12 @@ export class Roles {
     return { note: `port ${port}` };
   }
 
-  /** Describes an address by its role; undefined when unknown. */
-  who(addr: string): Who | undefined {
+  /**
+   * Describes an address by its role; undefined when unknown. N5 (HTTP/2)
+   * rows carry the P-CSCF's SIP address only to place the arrow, so they
+   * get no port note.
+   */
+  who(addr: string, proto?: string): Who | undefined {
     const { ip, port } = splitAddr(addr);
     if (!ip) return undefined;
     let i = port !== undefined ? this.byAddr.get(`${ip}:${port}`) : undefined;
@@ -182,11 +186,11 @@ export class Roles {
         };
       }
     }
-    if (i === undefined) return this.siteWho(ip, port);
+    if (i === undefined) return this.siteWho(ip, proto === "n5" ? undefined : port);
     const p = this.parts[i];
     const name = this.nameOf(i);
     if (p.role === "UE") return { name, role: "UE", text: `${name} (${ip})` };
-    const pn = this.portNote(p.role, port);
+    const pn = this.portNote(p.role, proto === "n5" ? undefined : port);
     return {
       name,
       role: p.role,
@@ -245,8 +249,8 @@ export function hopPhrase(
     status: number;
   },
 ): string {
-  const a = r.who(m.src);
-  const b = r.who(m.dst);
+  const a = r.who(m.src, m.proto);
+  const b = r.who(m.dst, m.proto);
   const from = a?.text ?? m.src;
   const to = b?.text ?? m.dst;
   const t = m.transport ? ` over ${m.transport.toUpperCase()}` : "";
