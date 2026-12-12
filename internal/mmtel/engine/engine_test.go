@@ -78,7 +78,10 @@ func TestCFU(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 	// Service inactive: no diversion.
-	s = subWith(t, func(f *simservs.Form) { f.CFU = simservs.Forward{Active: true, Target: "+15125550111"}; f.CDIVActive = false })
+	s = subWith(t, func(f *simservs.Form) {
+		f.CFU = simservs.Forward{Active: true, Target: "+15125550111"}
+		f.CDIVActive = false
+	})
 	if d := decide(t, s, term(bob)); d.Action != "continue" {
 		t.Fatalf("%+v", d)
 	}

@@ -64,11 +64,11 @@ const (
 
 // Conditions are a rule's <cp:conditions>.
 type Conditions struct {
-	Busy, NoAnswer, NotReachable, NotRegistered bool
+	Busy, NoAnswer, NotReachable, NotRegistered          bool
 	Anonymous, Roaming, International, InternationalExHC bool
-	Diverted    bool // communication-diverted (ICB)
-	Deactivated bool // rule-deactivated
-	Media       []string
+	Diverted                                             bool // communication-diverted (ICB)
+	Deactivated                                          bool // rule-deactivated
+	Media                                                []string
 	// Identities are cp:identity/cp:one ids, matched against the
 	// other party.
 	Identities []string

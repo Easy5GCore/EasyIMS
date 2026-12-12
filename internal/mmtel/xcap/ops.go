@@ -67,7 +67,9 @@ func (e *Error) Body() []byte {
 }
 
 // Conflict builds a 409 with an xcap-error condition.
-func Conflict(tag, phrase string) *Error { return &Error{Status: http.StatusConflict, Tag: tag, Phrase: phrase} }
+func Conflict(tag, phrase string) *Error {
+	return &Error{Status: http.StatusConflict, Tag: tag, Phrase: phrase}
+}
 
 // NotFound is a 404 without a body.
 func NotFound(phrase string) *Error { return &Error{Status: http.StatusNotFound, Phrase: phrase} }

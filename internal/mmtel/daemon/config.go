@@ -1,0 +1,261 @@
+// Package daemon is easyims-mmtel: the Ut server phones use to read and
+// change their supplementary services over XCAP (TS 24.623), the
+// decision endpoint kamailio-tas calls for every initial request on ISC,
+// and the registration table the TAS feeds from third-party REGISTERs.
+// Its configuration is rendered by the IMS deployment into
+// /etc/easyims-mmtel/mmtel.yaml.
+package daemon
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"strings"
+
+	"github.com/goccy/go-yaml"
+
+	"github.com/paulmataruso/easyims/internal/mmtel/engine"
+	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+)
+
+// DefaultPath is where the deployment writes the configuration.
+const DefaultPath = "/etc/easyims-mmtel/mmtel.yaml"
+
+// Config is the daemon's configuration file.
+type Config struct {
+	Domain string `yaml:"domain"`
+	// Database is the local MariaDB ("mmtel" database).
+	Database struct {
+		Address  string `yaml:"address"`
+		Password string `yaml:"password"`
+	} `yaml:"database"`
+	// Control is the loopback listener for kamailio-tas (/v1/decide,
+	// /v1/register), Prometheus (/metrics) and health (/healthz).
+	Control string `yaml:"control"`
+	Ut      Ut     `yaml:"ut"`
+	Engine  Engine `yaml:"engine"`
+	// Provision is what a new subscriber document carries.
+	Provision Provision `yaml:"provision"`
+	Log       struct {
+		Level string `yaml:"level"`
+	} `yaml:"log"`
+}
+
+// Ut is the XCAP server phones reach.
+type Ut struct {
+	Enabled bool `yaml:"enabled"`
+	// Listen are host:port pairs for plain HTTP.
+	Listen []string `yaml:"listen"`
+	// TLSListen are host:port pairs for HTTPS with Cert and Key.
+	TLSListen []string `yaml:"tls_listen"`
+	Cert      string   `yaml:"cert"`
+	Key       string   `yaml:"key"`
+	// Root is the XCAP root path ("/" by default; TS 23.003 §13.9 puts
+	// it at the host root).
+	Root string `yaml:"root"`
+	// Auth lists the accepted authentication methods in order: "ims"
+	// (the source address is a registered contact of the XUI), "digest"
+	// (HTTP Digest with a Ut password), "subnet" (any request from
+	// TrustedSubnets: lab only).
+	Auth           []string `yaml:"auth"`
+	Realm          string   `yaml:"realm"`
+	TrustedSubnets []string `yaml:"trusted_subnets"`
+	// Lenient accepts node selectors that leave out namespace prefixes.
+	Lenient bool `yaml:"lenient"`
+	// AutoCreate builds the provisioned document the first time a known
+	// subscriber's phone asks for it.
+	AutoCreate bool `yaml:"auto_create"`
+	// HSS is pyHSS's REST API, used to find a subscriber for an XUI
+	// that has no document yet.
+	HSS string `yaml:"hss"`
+	// HSSKey is pyHSS's provisioning key, when it has one.
+	HSSKey string `yaml:"hss_key"`
+	// RateLimit is requests per minute per source address (0: 120).
+	RateLimit int `yaml:"rate_limit"`
+}
+
+// Engine mirrors engine.Config in the file.
+type Engine struct {
+	CountryCode               string   `yaml:"country_code"`
+	IntlPrefix                string   `yaml:"intl_prefix"`
+	TrunkPrefix               string   `yaml:"trunk_prefix"`
+	MaxDiversions             int      `yaml:"max_diversions"`
+	UnregisteredIsUnreachable bool     `yaml:"unregistered_is_unreachable"`
+	DefaultNoReplyTimer       int      `yaml:"default_no_reply_timer"`
+	Notify181                 bool     `yaml:"notify_181"`
+	DiversionHeader           bool     `yaml:"diversion_header"`
+	Conference                bool     `yaml:"conference"`
+	FactoryURIs               []string `yaml:"factory_uris"`
+	FocusHost                 string   `yaml:"focus_host"`
+	DNDCode                   int      `yaml:"dnd_code"`
+	Disable                   []string `yaml:"disable"`
+	// NumbersOnly limits forwarding targets to telephone numbers.
+	NumbersOnly bool `yaml:"numbers_only"`
+	// Forbidden are numbers calls may not be forwarded to.
+	Forbidden []string `yaml:"forbidden"`
+}
+
+// Provision mirrors simservs.Provision.
+type Provision struct {
+	Services      []string `yaml:"services"`
+	CW            bool     `yaml:"cw"`
+	OIP           bool     `yaml:"oip"`
+	TIP           bool     `yaml:"tip"`
+	OIRRestricted bool     `yaml:"oir_restricted"`
+	NoReplyTimer  int      `yaml:"no_reply_timer"`
+}
+
+// Load reads and checks a configuration file.
+func Load(path string) (Config, error) {
+	var c Config
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return c, err
+	}
+	if err := yaml.UnmarshalWithOptions(b, &c, yaml.Strict()); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	c.defaults()
+	return c, c.Validate()
+}
+
+func (c *Config) defaults() {
+	if c.Database.Address == "" {
+		c.Database.Address = "127.0.0.1:3306"
+	}
+	if c.Control == "" {
+		c.Control = "127.0.0.1:8095"
+	}
+	if c.Ut.Root == "" {
+		c.Ut.Root = "/"
+	}
+	if c.Ut.Realm == "" {
+		c.Ut.Realm = c.Domain
+	}
+	if len(c.Ut.Auth) == 0 {
+		c.Ut.Auth = []string{"ims", "digest"}
+	}
+	if c.Ut.RateLimit == 0 {
+		c.Ut.RateLimit = 120
+	}
+	if c.Engine.MaxDiversions == 0 {
+		c.Engine.MaxDiversions = 5
+	}
+	if c.Engine.DefaultNoReplyTimer == 0 {
+		c.Engine.DefaultNoReplyTimer = 20
+	}
+	if c.Provision.NoReplyTimer == 0 {
+		c.Provision.NoReplyTimer = 20
+	}
+}
+
+// Validate reports every problem.
+func (c Config) Validate() error {
+	var errs []error
+	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
+	if c.Domain == "" {
+		bad("domain is required")
+	}
+	if c.Database.Password == "" {
+		bad("database.password is required")
+	}
+	if ap, err := netip.ParseAddrPort(c.Control); err != nil || !ap.Addr().IsLoopback() {
+		bad("control must be a loopback address:port, got %q", c.Control)
+	}
+	if c.Ut.Enabled {
+		if len(c.Ut.Listen)+len(c.Ut.TLSListen) == 0 {
+			bad("ut: no listen address")
+		}
+		for _, l := range append(append([]string{}, c.Ut.Listen...), c.Ut.TLSListen...) {
+			host, _, err := net.SplitHostPort(l)
+			if err != nil {
+				bad("ut: listen %q is not host:port", l)
+				continue
+			}
+			if a, err := netip.ParseAddr(host); err != nil || a.IsUnspecified() {
+				bad("ut: listen %q must be an explicit address", l)
+			}
+		}
+		if len(c.Ut.TLSListen) > 0 && (c.Ut.Cert == "" || c.Ut.Key == "") {
+			bad("ut: HTTPS needs cert and key")
+		}
+		if !strings.HasPrefix(c.Ut.Root, "/") {
+			bad("ut: root must start with /")
+		}
+		for _, a := range c.Ut.Auth {
+			switch a {
+			case "ims", "digest", "subnet":
+			default:
+				bad("ut: unknown auth method %q", a)
+			}
+		}
+		for _, s := range c.Ut.TrustedSubnets {
+			if _, err := netip.ParsePrefix(s); err != nil {
+				bad("ut: trusted subnet %q is not a CIDR", s)
+			}
+		}
+	}
+	if c.Engine.MaxDiversions < 1 || c.Engine.MaxDiversions > 10 {
+		bad("engine: max_diversions must be 1–10")
+	}
+	if c.Engine.Conference && c.Engine.FocusHost == "" {
+		bad("engine: the conference needs focus_host")
+	}
+	for _, d := range c.Engine.Disable {
+		switch d {
+		case "cdiv", "icb", "ocb", "oir", "oip", "tir":
+		default:
+			bad("engine: unknown service %q in disable", d)
+		}
+	}
+	for _, s := range c.Provision.Services {
+		if !contains(simservs.ServiceNames, s) {
+			bad("provision: unknown service %q", s)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// EngineConfig is the engine's view.
+func (c Config) EngineConfig() engine.Config {
+	e := c.Engine
+	return engine.Config{
+		Domain: c.Domain, CountryCode: e.CountryCode, IntlPrefix: e.IntlPrefix, TrunkPrefix: e.TrunkPrefix,
+		MaxDiversions: e.MaxDiversions, UnregisteredIsUnreachable: e.UnregisteredIsUnreachable,
+		DefaultNoReplyTimer: e.DefaultNoReplyTimer, Notify181: e.Notify181, DiversionHeader: e.DiversionHeader,
+		ConferenceEnabled: e.Conference, FactoryURIs: e.FactoryURIs, FocusHost: e.FocusHost, DNDCode: e.DNDCode,
+		DisableCDIV: contains(e.Disable, "cdiv"), DisableICB: contains(e.Disable, "icb"), DisableOCB: contains(e.Disable, "ocb"),
+		DisableOIR: contains(e.Disable, "oir"), DisableOIP: contains(e.Disable, "oip"), DisableTIR: contains(e.Disable, "tir"),
+	}
+}
+
+// ProvisionOf is the document template.
+func (c Config) ProvisionOf() simservs.Provision {
+	p := c.Provision
+	svcs := p.Services
+	if len(svcs) == 0 {
+		svcs = simservs.ServiceNames
+	}
+	return simservs.Provision{
+		CDIV: contains(svcs, simservs.CDIV), OIP: contains(svcs, simservs.OIP), OIR: contains(svcs, simservs.OIR),
+		TIP: contains(svcs, simservs.TIP), TIR: contains(svcs, simservs.TIR), CW: contains(svcs, simservs.CW),
+		ICB: contains(svcs, simservs.ICB), OCB: contains(svcs, simservs.OCB),
+		CWActive: p.CW, OIPActive: p.OIP, TIPActive: p.TIP, OIRRestricted: p.OIRRestricted, NoReplyTimer: p.NoReplyTimer,
+	}
+}
+
+// PolicyFor is the document policy for one subscriber.
+func (c Config) PolicyFor(own ...string) simservs.Policy {
+	return simservs.Policy{Own: own, Forbidden: c.Engine.Forbidden, NumbersOnly: c.Engine.NumbersOnly}
+}

@@ -146,6 +146,15 @@ func Decide(cfg Config, req Request, lookup Lookup) (Decision, error) {
 
 func decideOrig(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	s := sub.Doc
+	// A request this TAS diverted comes back through the S-CSCF's
+	// originating route (Kamailio re-runs the caller's originating iFCs
+	// after a retarget). The caller's services already ran on the first
+	// pass, and the new target was not dialled by the caller, so barring
+	// it would be wrong: pass it through.
+	if strings.Contains(req.History, "cause=") {
+		d.Reason = "diverted"
+		return d
+	}
 	if !cfg.DisableOCB && s.OCB.Present && s.OCB.Active {
 		called := uriUser(req.RURI)
 		class := classify(cfg, called)
@@ -515,6 +524,14 @@ func targetURI(cfg Config, t string, sub Subscriber, served string) (string, boo
 	if n := simservs.TargetNumber(t); n != "" {
 		if sameIdentity(n, sub.MSISDN) || sameIdentity(n, served) {
 			return "", false
+		}
+		// The diverting user's outgoing barring covers the forwarded leg
+		// (TS 24.611): a barred target is not used.
+		if !cfg.DisableOCB && sub.Doc.OCB.Present && sub.Doc.OCB.Active {
+			in := evalIn{Called: n, Class: classify(cfg, n)}
+			if r, ok := firstBarring(sub.Doc.OCB.Rules, in, false); ok && r.Allow != nil && !*r.Allow {
+				return "", false
+			}
 		}
 		return "sip:" + n + "@" + cfg.Domain + ";user=phone", true
 	}
