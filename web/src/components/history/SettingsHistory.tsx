@@ -8,6 +8,7 @@ import { cn, fmtRelative, fmtTime } from '@/lib/utils'
 import { countdown, markChangeMine, settingsRollbackBlocked, settingsSource, type SettingsKind } from '@/lib/history'
 import { Badge, Button, Callout, Dialog, Empty, ErrorBox, Input, Segmented, Spinner } from '@/components/ui'
 import { DiffViewer } from '@/components/monaco/editors'
+import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { JobSteps, useJob } from '@/components/config/JobProgress'
 
 type Version = Schemas['HistoryVersion']
@@ -126,16 +127,17 @@ export function SettingsHistoryDialog({ kind, open, onOpenChange }: { kind: Sett
             </p>
           )}
           <div className="flex min-h-0 flex-1 overflow-hidden rounded-md border border-line">
-            <div className="w-80 shrink-0 overflow-y-auto border-r border-line">
+            <SideNav title="Versions" label="version list" count={versions.length} auto={false} defaultWidth={320} min={248} className="border-r border-line">
               {versions.map((x) => {
                 const s = settingsSource(x.source)
                 return (
                   <button
                     key={x.id}
                     onClick={() => setSel(x.id)}
+                    aria-current={v?.id === x.id ? 'true' : undefined}
                     className={cn('block w-full border-b border-line/60 px-3 py-2 text-left', v?.id === x.id ? 'bg-surface-3' : 'hover:bg-surface-2')}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="mono text-[12px] text-fg">#{x.id}</span>
                       <Badge tone={s.tone}>{s.label}</Badge>
                       {x.current && <Badge tone="ok">current</Badge>}
@@ -147,7 +149,7 @@ export function SettingsHistoryDialog({ kind, open, onOpenChange }: { kind: Sett
                   </button>
                 )
               })}
-            </div>
+            </SideNav>
             {v && src && (
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3">
@@ -392,23 +394,36 @@ function SettingsRollbackDialog({
           )}
           {p.files.length > 0 && (
             <div className="flex min-h-[320px] flex-1 overflow-hidden rounded-md border border-line">
-              <div className="w-72 shrink-0 overflow-y-auto border-r border-line">
+              <SideNav count={p.files.length} className="border-r border-line">
                 {p.files.map((x, i) => (
                   <button
                     key={x.path}
                     onClick={() => setFileSel(i)}
+                    aria-current={i === fileSel ? 'true' : undefined}
                     className={cn('flex w-full items-center gap-2 border-b border-line/60 px-3 py-1.5 text-left', i === fileSel ? 'bg-surface-3' : 'hover:bg-surface-2')}
                     title={x.path}
                   >
                     <FileDiff className="size-3.5 shrink-0 text-fg-muted" />
-                    <span className="mono min-w-0 flex-1 truncate text-[12px]">{x.path}</span>
-                    {x.status !== 'changed' && <Badge tone={x.status === 'removed' ? 'warn' : 'accent'}>{x.status === 'removed' ? 'removed' : 're-created'}</Badge>}
-                    {x.external && <Badge tone="warn">outside</Badge>}
+                    <SideNavLabel name={x.path} className="mono text-[12px]" />
+                    {x.status !== 'changed' && <Badge tone={x.status === 'removed' ? 'warn' : 'accent'} className="shrink-0">{x.status === 'removed' ? 'removed' : 're-created'}</Badge>}
+                    {x.external && <Badge tone="warn" className="shrink-0">outside</Badge>}
                   </button>
                 ))}
-              </div>
-              <div className="min-w-0 flex-1">
-                {f && <DiffViewer original={f.before} modified={f.after} language={f.language} path={`/rollback${f.path}`} />}
+              </SideNav>
+              <div className="flex min-w-0 flex-1 flex-col">
+                {f && (
+                  <>
+                    <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[12px] text-fg-muted">
+                      <span className="mono truncate" title={f.path}>
+                        {f.path}
+                      </span>
+                      <span className="ml-auto shrink-0">live ← → version #{version.id}</span>
+                    </div>
+                    <div className="min-h-0 flex-1">
+                      <DiffViewer original={f.before} modified={f.after} language={f.language} path={`/rollback${f.path}`} />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}

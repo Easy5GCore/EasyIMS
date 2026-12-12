@@ -9,6 +9,7 @@ import { cn, fmtRelative, fmtTime } from '@/lib/utils'
 import { currentRevisionId, fileSummary, revisionSource, versionSource } from '@/lib/history'
 import { Badge, Button, Dialog, Empty, Segmented, Spinner } from '@/components/ui'
 import { DiffViewer } from '@/components/monaco/editors'
+import { SideNav } from '@/components/layout/SidePanel'
 import { jobStatusLabel, jobTone } from './JobProgress'
 import { RollbackDialog, type RollbackTarget } from './RollbackDialog'
 
@@ -86,12 +87,17 @@ function VersionsTab({
   const f = v?.files[Math.min(fileSel, v.files.length - 1)]
   return (
     <div className="flex h-full min-h-0 overflow-hidden rounded-md border border-line">
-      <div className="w-80 shrink-0 overflow-y-auto border-r border-line">
+      <SideNav title="Versions" label="version list" count={versions.length} auto={false} defaultWidth={320} min={248} className="border-r border-line">
         {versions.map((x) => {
           const s = versionSource(x.source)
           return (
-            <button key={x.id} onClick={() => setSel(x.id)} className={cn('block w-full border-b border-line/60 px-3 py-2 text-left', v?.id === x.id ? 'bg-surface-3' : 'hover:bg-surface-2')}>
-              <div className="flex items-center gap-2">
+            <button
+              key={x.id}
+              onClick={() => setSel(x.id)}
+              aria-current={v?.id === x.id ? 'true' : undefined}
+              className={cn('block w-full border-b border-line/60 px-3 py-2 text-left', v?.id === x.id ? 'bg-surface-3' : 'hover:bg-surface-2')}
+            >
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="mono text-[12px] text-fg">#{x.id}</span>
                 <Badge tone={s.tone}>{s.label}</Badge>
                 {x.current && <Badge tone="ok">current</Badge>}
@@ -107,7 +113,7 @@ function VersionsTab({
             </button>
           )
         })}
-      </div>
+      </SideNav>
       {v && src && (
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3">
@@ -204,13 +210,13 @@ function FileTab({
   if (list.isLoading) return <Spinner className="m-6" />
   return (
     <div className="flex h-full min-h-0 overflow-hidden rounded-md border border-line">
-      <div className="w-80 shrink-0 overflow-y-auto border-r border-line">
+      <SideNav title="Revisions" label="revision list" count={revs.length} auto={false} defaultWidth={320} min={248} className="border-r border-line">
         {revs.map((r) => {
           const s = revisionSource(r.source, component, r.restorable)
           return (
             <div key={r.id} className={cn('group flex border-b border-line/60', sel === r.id ? 'bg-surface-3' : 'hover:bg-surface-2')}>
-              <button onClick={() => setSel(r.id)} className="min-w-0 flex-1 px-3 py-2 text-left">
-                <div className="flex items-center gap-2">
+              <button onClick={() => setSel(r.id)} aria-current={sel === r.id ? 'true' : undefined} className="min-w-0 flex-1 px-3 py-2 text-left">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="mono text-[12px] text-fg">#{r.id}</span>
                   <Badge tone={s.tone}>{s.label}</Badge>
                   {r.deleted && <Badge tone="warn">removed</Badge>}
@@ -234,7 +240,7 @@ function FileTab({
             </div>
           )
         })}
-      </div>
+      </SideNav>
       <div className="flex min-w-0 flex-1 flex-col">
         {rev.data && meta ? (
           <>

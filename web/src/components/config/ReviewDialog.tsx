@@ -7,6 +7,7 @@ import { api, errorMessage, unwrap, type ComponentInfo } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Badge, Button, Callout, Dialog, ErrorBox, Input, Spinner } from '@/components/ui'
 import { DiffViewer } from '@/components/monaco/editors'
+import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { JobSteps, JobSummary, useJob } from './JobProgress'
 
 export function ReviewDialog({ component, open, onOpenChange, onJump }: { component: ComponentInfo; open: boolean; onOpenChange: (v: boolean) => void; onJump?: (path: string, line: number) => void }) {
@@ -168,20 +169,22 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
             </div>
           )}
           <div className="flex min-h-0 flex-1 overflow-hidden rounded-md border border-line">
-            <div className="w-64 shrink-0 overflow-y-auto border-r border-line bg-surface-2/50">
+            <SideNav count={files.length} className="border-r border-line bg-surface-2/50">
               {files.map((x, i) => (
                 <button
                   key={x.path}
                   onClick={() => setSel(i)}
+                  aria-current={i === sel ? 'true' : undefined}
+                  title={x.path}
                   className={cn('flex w-full items-center gap-2 border-b border-line/60 px-3 py-2 text-left', i === sel ? 'bg-surface-3' : 'hover:bg-surface-2')}
                 >
                   <FileDiff className={cn('size-3.5 shrink-0', x.conflict ? 'text-warn' : 'text-fg-subtle')} />
-                  <span className="mono min-w-0 flex-1 truncate text-[12px]">{x.rel}</span>
-                  <span className="mono text-[11px] text-ok">+{x.added}</span>
-                  <span className="mono text-[11px] text-err">−{x.removed}</span>
+                  <SideNavLabel name={x.rel} title={x.path} className="mono text-[12px]" />
+                  <span className="mono shrink-0 text-[11px] text-ok">+{x.added}</span>
+                  <span className="mono shrink-0 text-[11px] text-err">−{x.removed}</span>
                 </button>
               ))}
-            </div>
+            </SideNav>
             <div className="min-w-0 flex-1">
               {f ? (
                 <div className="flex h-full flex-col">
