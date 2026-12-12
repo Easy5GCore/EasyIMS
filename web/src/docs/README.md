@@ -21,7 +21,8 @@ the rules below.
   - `ims`: architecture, registration-and-security, calls-and-media, qos-and-policy,
     subscribers-and-hss, packet-core-integration, dns-and-naming, sms-over-ims, mmtel
   - `pstn`: overview, carriers, numbering-and-routes, dids, short-codes, emergency
-  - `network`: interfaces-and-addresses, service-addresses, firewall, changes-and-rollback, routing
+  - `network`: interfaces-and-addresses, service-addresses, firewall, changes-and-rollback, routing,
+    dynamic-routing
   - `operations`: configuration-and-deploy, call-trace, observability, logs,
     users-roles-and-tokens, audit, security-best-practices, troubleshooting
 - Section metadata: `web/src/docs/<section>/_section.md`, front matter only: `title`, `order`,

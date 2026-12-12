@@ -30,6 +30,8 @@
 | **Host-local** | `127.0.0.0/8` or `::1` | grey "host-local" | Cannot leave the host. 127/8 is martian on the wire, and `route_localnet` is never enabled. |
 | **Internal** | An address on `ims0` (ULA /128 or a private /32 with `AddPrefixRoute=no`) that is not covered by any route advertised or exported off the host | blue "internal" | Reachable only on the host. The nftables anti-leak rule drops non-`lo` ingress to these addresses. |
 | **Private network** | RFC 1918 / ULA / CGNAT address on a physical, VLAN or bond interface, or a routed `ims0` address the operator routes to | amber "private" | Reachable from the site network. |
+
+**Routed `ims0` addresses.** An `ims0` address becomes routed either by a static route on the site's routers or by dynamic routing ([ADR-0023](../decisions/0023-dynamic-routing-frr.md)): ticking it under **Advertised networks** announces it over OSPF or BGP. An announced address is no longer *internal*; it counts as *private network* (or *external* for a global address), and the review of the change that first announces it warns that hosts beyond the neighbors can now reach it, so the services on it must allow only the sources they should. The host still never forwards: only its own addresses are announced.
 | **Externally routable** | A global unicast address | red "external" | Reachable from wherever upstream routing allows. |
 
 Each **binding slot** in a service definition declares what it *requires*:

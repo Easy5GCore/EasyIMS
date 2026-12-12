@@ -7,7 +7,7 @@
 > - **Lab:** reuse 172.16.0.0/24 (two reserved IPs, OSPF area 0.0.0.51, HMAC authentication).
 > - **Defaults kept:** FRR from the Ubuntu 26.04 archive; IPv6 in phase R3.
 
-- **Status:** Proposed (2026-12-11). Waits for the owner's answers to §14.
+- **Status:** Accepted (owner answers to §14, 2026-12-11). R0–R3 and the R4 tooling built 2026-12-12 (§15); built, unverified until the §11.2 and §11.3 runs on the dev VM pass.
 - **Date:** 2026-12-11
 - **Decision:** [ADR-0023](../decisions/0023-dynamic-routing-frr.md)
 - **Research:** [15-l3-routing-ospf-bgp.md](../research/15-l3-routing-ospf-bgp.md) (local)
@@ -642,6 +642,7 @@ The agent transaction with FRR:
 **Topology.**
 - **Peers:** `EasyIMS-lab/routing/docker-compose.yml` on the dev host (172.16.0.45) runs **r1** (FRR 10.5.1, AS 65001) and **r2** (FRR 10.7.1, AS 65002, for interop) on a Docker **ipvlan L2** network. ipvlan L2 shares the host NIC's MAC, so no promiscuous mode is needed, and it delivers multicast, so OSPF hellos reach the VM.
 - **Segment:** recommended is a dedicated VLAN (parent `ens33.<VID>` on the dev host, the same VID tagged toward the dev VM). This also exercises the wizard's "New VLAN" transit. Transit 10.199.1.0/29: VM .1, r1 .2, r2 .3, OSPF broadcast (DR/BDR election). The alternative is in §14 Q6.
+  - *As built (owner answer to Q6):* the office LAN 172.16.0.0/24 itself, with r1 on 172.16.0.251 and r2 on 172.16.0.252 (both checked free by ARP on 2026-12-12), ipvlan L2 on `ens33`, OSPF broadcast in area 0.0.0.51 with HMAC-SHA-256, TCP-MD5 for BGP. The VM's transit is its management interface (the wizard's warning case). Case L11's third router needs a third address and is left manual.
 - **System under test:** EasyIMS on the dev VM (172.16.0.220), configured through its API exactly as the wizard does: preview, apply, confirm.
 - **Test prefixes**, chosen so they don't disturb the VoLTE lab:
   - lab routers announce a default route, test UE pool 10.199.45.0/24, junk 198.51.100.0/24, and 172.16.0.0/25 (a more-specific of the management LAN, the hijack attempt);
@@ -711,9 +712,30 @@ A Playwright flow: wizard → review → apply → pending (live panel) → keep
 
 | # | Question | Recommended default |
 |---|---|---|
-| Q1 | What should the host accept from routing peers by default? | **Default route + the UE pools configured in EasyIMS. Reject everything else.** The guard is always on. A static default gateway stays primary: the learned default is used only if that link goes down, unless the operator ticks "prefer learned default". `maximum-prefix 1000`, counting everything received, retry after 15 min |
-| Q2 | Where does FRR come from? | **Ubuntu archive FRR 10.5.1 on 26.04** (main, Canonical security updates). FRR's `frr-10.5` stream, mirrored into EasyIMS's repo, on 24.04, whose archive 8.4.4 lacks HMAC-SHA OSPF and BFD strict |
-| Q3 | May the appliance ever forward traffic (act as a transit router), for example re-advertising UE pools with itself as next hop? | **No.** Host-only routing: IP forwarding stays off, OSPF announces max-metric for transit links, and UE pools are learned, never advertised |
-| Q4 | When does IPv6 (OSPFv3, MP-BGP IPv6) ship? | **As phase R3, right after IPv4 and before the module is marked verified.** The model and renderer are IPv6-ready from R1 |
-| Q5 | May the management interface double as a routing transit? | **Allowed with a warning.** The wizard recommends a dedicated transit VLAN; learned routes can never override the path to the management sources |
-| Q6 | Which segment should the routing lab use between the dev host (172.16.0.45) and the dev VM (172.16.0.220)? | **A dedicated VLAN** carried to both. It keeps OSPF multicast off the office LAN and tests VLAN transits. Fallback: two reserved addresses on 172.16.0.0/24 with OSPF in area 0.0.0.51, HMAC authentication mandatory |
+| Q1 | What should the host accept from routing peers by default? **Answered 2026-12-11: everything**, behind the always-on guard and max-prefix (preset `all`, the wizard's default) | **Default route + the UE pools configured in EasyIMS. Reject everything else.** The guard is always on. A static default gateway stays primary: the learned default is used only if that link goes down, unless the operator ticks "prefer learned default". `maximum-prefix 1000`, counting everything received, retry after 15 min |
+| Q2 | Where does FRR come from? **Default taken: the 26.04 archive (10.5.1)** | **Ubuntu archive FRR 10.5.1 on 26.04** (main, Canonical security updates). FRR's `frr-10.5` stream, mirrored into EasyIMS's repo, on 24.04, whose archive 8.4.4 lacks HMAC-SHA OSPF and BFD strict |
+| Q3 | May the appliance ever forward traffic (act as a transit router), for example re-advertising UE pools with itself as next hop? **Answered 2026-12-11: no** | **No.** Host-only routing: IP forwarding stays off, OSPF announces max-metric for transit links, and UE pools are learned, never advertised |
+| Q4 | When does IPv6 (OSPFv3, MP-BGP IPv6) ship? **Default taken: phase R3** (built) | **As phase R3, right after IPv4 and before the module is marked verified.** The model and renderer are IPv6-ready from R1 |
+| Q5 | May the management interface double as a routing transit? **Answered 2026-12-11: yes, with a warning** | **Allowed with a warning.** The wizard recommends a dedicated transit VLAN; learned routes can never override the path to the management sources |
+| Q6 | Which segment should the routing lab use between the dev host (172.16.0.45) and the dev VM (172.16.0.220)? **Answered 2026-12-11: reuse 172.16.0.0/24** with two reserved addresses, area 0.0.0.51 and HMAC; no new VLAN | **A dedicated VLAN** carried to both. It keeps OSPF multicast off the office LAN and tests VLAN transits. Fallback: two reserved addresses on 172.16.0.0/24 with OSPF in area 0.0.0.51, HMAC authentication mandatory |
+
+## 15. Build status and deviations (2026-12-12)
+
+**Built** (every item "built, unverified" until the VM runs below pass):
+- **R0:** `packaging/frr/install-frr.sh` (FRR, `frr-pythontools` and `prometheus-frr-exporter` installed and left stopped); agent allow-lists and the routing RPCs (`routing/check`, `routing/query`, `routing/disable`); `ManageForeignNextHops=no`; the boot guard ordered before `frr.service`; the logs catalog entry "Dynamic routing".
+- **R1:** the `Routing` model, normalisation and validation; the canonical renderer with golden fixtures; the guard and import prefix-lists; the firewall additions; FRR in the network transaction (check, delta classification, apply, re-check, rollback); write-only secrets with pending names promoted on Keep; routing risks and lock-out rails; the API; the UI tab, setup wizard, edit dialogs, review panel and pending panel.
+- **R2:** per-neighbor route views (advertised, received with the filter reason, accepted), OSPF routes and the RIB with "why (not) used"; the status watcher and events; the Prometheus `frr` job (file_sd) and the "IMS: Dynamic routing" Grafana dashboard (metric names from a live exporter 1.10.0 scrape); drift detection with Capture into Advanced; the Advanced snippet; UE pool route sources with floating statics; soft refresh; `easyimsctl routing disable`.
+- **R3:** OSPFv3 and MP-BGP IPv6 in the model, renderer, guard and firewall.
+- **R4 tooling:** `TestFRRCanonical` (Docker FRR golden test), the lab under `EasyIMS-lab/routing` (§11.3) with its self-test, and the admin guide page `web/src/docs/network/dynamic-routing.md`.
+
+**Checked so far:** unit and golden tests; `TestFRRCanonical` (all nine fixtures, dual-stack included) against FRR 10.5.1 and 10.7.1; the secret lifecycle and the recovery model change against MariaDB; the status, route and RIB parsers against a live FRR 10.5.1; zebra reading the floating static's metric as distance 250 and a BGP default winning over it (live, in containers); the UI layout through a GET-only proxy to the dev VM with the routing endpoints served from the real parsers over a live FRR container; the lab self-test (OSPF Full with HMAC-SHA-256, BGP with MD5, BFD up, the routers keep the LAN out of their tables).
+
+**Deviations from this plan:**
+- **Daemon-set change: restart, not `systemctl reload frr`.** The reload path runs `frr-reload.py`, which logs the whole file, secrets included. A daemon-set change restarts FRR (every session drops); the review says so.
+- **`/etc/frr` is not in the generic file allow-list.** FRR's files are read through `GET /network/routing/config` (secrets masked) and written only by the network transaction.
+- **Secrets as write-only model fields** (`key`, `password`), with `key_set`/`password_set` read back, instead of separate secret endpoints. Rotate in the GUI puts a new value in the draft. Secrets are not deleted when routing is turned off, so turning it back on keeps them.
+- **The neighbor "drawer" is a dialog** (Advertised, Received, Accepted, soft refresh).
+- **`easyimsctl network rollback --last` doesn't exist** (§6.2). Recovery is the History tab's previewed rollback, the boot guard, and `easyimsctl routing disable`, which acts through the agent under the network lock (refused while a change is pending) rather than as a transaction: it stops FRR, removes the routing firewall rules, restores FRR's package files, then turns routing off in the saved model, with history and audit entries.
+- **Import default `all`** (owner, Q1) instead of default-plus-UE-pools.
+- **OSPFv3 status parsing** (`show ipv6 ospf6 neighbor json`) is written from FRR's documentation and not yet checked against a live OSPFv3 adjacency.
+- **No owner sub-choices were left open.** Where the plan offered options, the recommended one was taken: point-to-point for /30 and /31 transits, HMAC-SHA-256 key ID 1, max-prefix 1000 with restart after 15 minutes, BFD 3 × 300 ms.

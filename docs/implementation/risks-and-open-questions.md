@@ -41,6 +41,10 @@ Likelihood and impact are rated H (high), M (medium) or L (low).
 | R-31 | Settings catalog incomplete or wrong (types and defaults parsed from upstream docs) | M | M | Generated from upstream sources per pinned version, plus a hand-corrected overlay. Unknown keys in files are still shown and editable | Phase 3 |
 | R-32 | Format-preserving edits corrupt a file or drop comments | M | H | Native validation before every apply. Review diff of every edit. Round-trip property tests in Phase 8 | Phase 8 |
 | R-30 | Scope and effort (≈46–67 engineer-weeks) | M | H | Phase gates. Optional modules (Ut, conference, PSTN B2BUA) can slip without blocking the core | Continuous |
+| R-33 | FRR's canonical form changes between versions (or between the 26.04 archive's 10.5.1 and a 24.04 stream), so EasyIMS's rendered `frr.conf` no longer reloads to an empty delta and every apply resets BGP sessions | M | H | Golden test `TestFRRCanonical` runs every fixture in each pinned FRR image (`vtysh -C`, load, `frr-reload.py --test` must be empty). Post-apply residual check rolls back a renderer mismatch. Pin FRR in the APT snapshot and run the test before promoting a new FRR (ADR-0023) | Continuous |
+| R-34 | systemd-networkd removes zebra's nexthops on `networkctl reload` or `reconfigure`, dropping learned routes | M | M | `ManageForeignNextHops=no` in EasyIMS's networkd drop-in. Lab case L16 (plan §11.3). *Built 2026-12-12, unverified* | Phase 8 (L16) |
+| R-35 | OSPF keys and BGP passwords are in clear text in `/etc/frr/frr.conf` (FRR has no secret indirection) | M | M | Keys live in the secret store; only the agent substitutes them into the file (0640 root:frr). The API, history, logs and GUI see placeholders. FRR is restarted, not reloaded through `systemctl reload frr`, which logs the file. Rotate per link and neighbor | Continuous |
+| R-36 | The Ubuntu archive's FRR lags upstream fixes (security or routing bugs fixed in later 10.x) | M | M | Archive FRR gets Canonical security updates. A critical upstream fix is mirrored from FRR's own stream into the EasyIMS repo after the golden test passes | Continuous |
 
 ## 2. Open questions for the owner
 
@@ -54,6 +58,8 @@ Questions answered by the owner on 2026-12-10, which the design now reflects:
 - Build everything first; testing and refactoring come at the end.
 
 The old questions about `pcrf.conf`, Open5GS provisioning tiers and open5gs-nms are therefore closed.
+
+The dynamic routing questions (OSPF and BGP, [ADR-0023](../decisions/0023-dynamic-routing-frr.md)) were answered by the owner on 2026-12-11: accept every learned route behind the always-on guard; host-only routing with forwarding off; the management interface may be the transit, with a warning; the lab reuses 172.16.0.0/24 with two reserved addresses, OSPF area 0.0.0.51 and HMAC authentication; FRR from the Ubuntu archive; IPv6 in phase R3. See [the plan](l3-routing-plan.md) §14.
 
 | ID | Question | Recommendation |
 |---|---|---|
@@ -80,6 +86,8 @@ The old questions about `pcrf.conf`, Open5GS provisioning tiers and open5gs-nms 
 | BIND9 | archive | Ubuntu main | MPL-2.0 | Own instance |
 | chrony | archive | Ubuntu main | GPL-2.0 | NTS |
 | nftables | archive | Ubuntu main | GPL-2.0 | — |
+| FRRouting (FRR) | 10.5.1 (26.04 archive) | Ubuntu main (`frr`, `frr-pythontools`) | GPL-2.0+ | Dynamic routing (ADR-0023); installed stopped, started when routing is set up |
+| prometheus-frr-exporter | 1.10.0 (archive) | Ubuntu universe | MIT | FRR metrics on 127.0.0.1 for the Prometheus `frr` job |
 | OpenXCAP | 3.2.x + EasyIMS patches | AG Projects (rebuilt) | GPL | Optional (Ut) |
 | SylkServer (provisional) or FreeSWITCH (fallback) | packaged for 26.04 / EasyIMS build | AG Projects / SignalWire | GPL / MPL-1.1 | Optional (conference) |
 | libavcodec-extra | archive | Ubuntu universe | GPL-3.0 | Optional codec pack. *Not used (ADR-0025): the PSTN gateway transcodes* |

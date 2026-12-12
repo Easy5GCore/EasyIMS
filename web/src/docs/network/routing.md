@@ -1,12 +1,12 @@
 ---
 title: Routing
-summary: Routing the packet core's UE pools to the IMS, static routes, and dynamic routing with OSPF and BGP (FRR), including the import guard and host-only design.
+summary: Routing the packet core's UE pools to the IMS, static routes, the live routing table, and where dynamic routing fits.
 order: 5
 routes: [/network]
-tags: [routing, UE pool, static route, default route, metric, on-link, routing table, OSPF, BGP, FRR, BFD, transit, advertise, import, guard, max-prefix, ASN, router ID]
+tags: [routing, UE pool, static route, default route, metric, on-link, routing table, route source, floating route]
 ---
 
-The IMS must be able to reach the phones, and the phones must be able to reach the IMS. Phones get their addresses from the packet core, so the host needs a route to every UE address pool. This page covers that, ordinary static routes, and dynamic routing with OSPF and BGP.
+The IMS must be able to reach the phones, and the phones must be able to reach the IMS. Phones get their addresses from the packet core, so the host needs a route to every UE address pool. This page covers that, ordinary static routes, and the live routing table; [Dynamic routing](/docs/network/dynamic-routing) covers OSPF and BGP.
 
 ![Routing: UE pool routes, and OSPF or BGP neighbours](img/network-routing.svg "Static UE pool routes on top; dynamic routing over a transit link below")
 
@@ -37,9 +37,10 @@ Routes are part of the host network model, written as systemd-networkd files and
 | **UE pool** | The pool in CIDR form, such as `10.45.0.0/16`. In Open5GS it is the session subnet of the SMF and UPF |
 | **Packet core host** | The address of the Open5GS host (UPF or PGW) that owns the pool, reachable from this host |
 | **Interface** | Shown when no interface is on that host's subnet: pick the one to send through, and the route is marked on-link |
+| **Route source** | **Static** (the default), **Learned (OSPF/BGP)**, or **Learned, static fallback** (a learned route wins; this static route, at distance 250, is used while none is learned). The learned choices need [dynamic routing](/docs/network/dynamic-routing) |
 | **Description** | Free text |
 
-Pool routes are marked as such, and the firewall's **UE pools** set can be filled from them in one click (see [Firewall](/docs/network/firewall)).
+The card shows each pool's **live next hop** and whether it is static or learned right now. Pool routes are marked as such, and the firewall's **UE pools** set can be filled from them in one click (see [Firewall](/docs/network/firewall)).
 
 ### Static routes
 
@@ -62,39 +63,7 @@ What the kernel is using now, from every source: connected subnets, static route
 
 ## Dynamic routing: OSPF and BGP
 
-> [!NOTE]
-> Dynamic routing is being built. This section describes the agreed design; screen names may change. <!-- verify: Dynamic routing tab, wizard steps and field names once OSPF/BGP lands -->
-
-EasyIMS uses **FRRouting** (FRR) from the Ubuntu archive for OSPFv2 and BGP (IPv4 first; IPv6 later), with BFD for fast failure detection. FRR is installed but stays off until you set up routing.
-
-### The design
-
-- **Part of the network model.** Routing settings apply in the same transaction as interfaces and the firewall, with the same review, confirm and rollback. The review also shows the exact FRR changes and labels disruptive ones (for example a change that resets a BGP session). The pending dialog shows live neighbour states before you confirm.
-- **A host, not a router.** IP forwarding stays off. EasyIMS announces its own service addresses and uses learned routes for its own traffic. It never re-advertises the UE pools or anything else it learns.
-- **Advertise only what you choose.** You tick the prefixes to announce, typically the P-CSCF, media, trunk and Rx/N5 service addresses (often /32s on a dummy interface). Export always goes through a prefix list; there is no unfiltered redistribution. Loopback addresses, the management subnet and the UE pools can't be advertised.
-- **Import everything, behind a guard.** EasyIMS accepts every route its neighbours offer (UE pools, a default route, anything else), except what an always-on **guard** rejects:
-  - the management sources and your own browser's address;
-  - connected subnets and the host's own advertised prefixes;
-  - loopback, link-local, multicast and `0.0.0.0/8`.
-
-  A **maximum-prefix** limit stops a neighbour from flooding the host with routes.
-- **Static wins.** A static route, including a UE pool route, beats a learned route for the same prefix. A "floating" static route that only applies when the learned one is gone is an explicit option.
-- **Firewall rules are generated** for OSPF (protocol 89) on the transit interface, BGP (TCP 179) from the configured neighbours, and BFD.
-- **Secrets** (OSPF keys, BGP passwords) are kept in the secret store and are write-only in the GUI.
-- **No hand edits.** EasyIMS writes all of FRR's configuration. If someone changes it with `vtysh`, EasyIMS shows the drift and asks before overwriting it; it never saves FRR's running configuration itself.
-
-### The setup wizard
-
-The planned wizard has four steps and a review: <!-- verify: wizard steps and defaults -->
-
-1. **Transit link**: an existing ethernet, bond or VLAN interface, or a new VLAN, with its address (a /30 or /31 is suggested) and MTU. OSPF needs the same MTU on both ends.
-2. **Routing**: OSPF (area, point-to-point or broadcast link, authentication with HMAC-SHA-256 recommended) and/or BGP (local AS, neighbour address and AS, optional password, with keepalive and hold timers, BFD, multihop and maximum prefixes under Advanced). The router ID is pre-filled.
-3. **Advertise**: the service addresses and subnets to announce.
-4. **Learn**: what to accept, with the guard's "never accepted" list shown in plain words.
-
-### The management link
-
-The transit link may be the same link you manage the host through. The wizard allows it with a warning: a routing mistake on that link can cut off your session, and only the confirm window brings it back. Prefer a separate transit link or VLAN.
+EasyIMS can also learn the UE pools and a default route over OSPF or BGP, and announce its own service addresses, with FRR. It stays a host: it never forwards traffic for others, never re-announces what it learns, and an always-on guard rejects any learned route toward the management network, the host's subnets or its own prefixes. Static routes stay primary unless you choose otherwise. Set it up on the **Dynamic routing** tab; [Dynamic routing](/docs/network/dynamic-routing) explains every setting.
 
 ## Best practices
 
@@ -102,7 +71,7 @@ The transit link may be the same link you manage the host through. The wizard al
 - **Make the return path work too.** Check that the packet core host, or the router in between, routes the P-CSCF and media addresses to EasyIMS.
 - **Don't send the pools via the default gateway** unless the default gateway really routes them to the UPF; an explicit pool route is easier to read and to debug.
 - **Use metrics, not duplicate routes**, when you have a primary and a backup path.
-- **For dynamic routing, use authentication** (HMAC-SHA for OSPF, a password for BGP) and a maximum-prefix limit, and keep the management link separate from the transit link.
+- **For dynamic routing, use authentication** (HMAC-SHA-256 for OSPF, a password for BGP) and a maximum-prefix limit, and keep the management link separate from the transit link.
 - **Check the live routing table** after every change, and make a test registration.
 
 ## Common mistakes
@@ -113,7 +82,7 @@ The transit link may be the same link you manage the host through. The wizard al
 | Registration works, but there is no audio | The media address isn't routed back from the UPF, or the UE pool is missing from the firewall's UE pools |
 | Works for one APN/DNN, not another | Only one pool is routed |
 | A gateway "not in any of its subnets" | Use **Gateway is on-link**, or add the right address to the interface |
-| (Dynamic) a neighbour stays down | Area, authentication or MTU mismatch (OSPF); wrong AS or password (BGP); the firewall rules are generated, so check the neighbour's side |
+| (Dynamic) a neighbor stays down | See [Dynamic routing: common mistakes](/docs/network/dynamic-routing#common-mistakes) |
 
 ## See also
 
@@ -121,4 +90,5 @@ The transit link may be the same link you manage the host through. The wizard al
 - [Interfaces and addresses](/docs/network/interfaces-and-addresses)
 - [Firewall](/docs/network/firewall): the UE pools set
 - [Changes and rollback](/docs/network/changes-and-rollback)
+- [Dynamic routing](/docs/network/dynamic-routing): OSPF, BGP and BFD with FRR
 - [Troubleshooting](/docs/operations/troubleshooting#registration-fails)
