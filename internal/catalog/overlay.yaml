@@ -896,6 +896,18 @@ entries:
       description: "ims_dialog dlg_flag. It is set on every initial request except REGISTER and SUBSCRIBE so ims_dialog tracks the dialog (used for dialog profiles, dlg_var and QoS teardown)."
       impact: "restart"
       source: "EasyIMS routing scripts"
+    - key: "define:DLG_HASH_SIZE"
+      kind: "define"
+      name: "DLG_HASH_SIZE"
+      section: "Defines"
+      group: "Script constants"
+      type: "int"
+      shipped: "4096"
+      internal: true
+      roles: ["pcscf"]
+      description: "Size of the P-CSCF's ims_dialog table (hash_size, a power of 2). route[N5_END_CALL] finds a call's dialog entry as the core hash of its Call-ID over this size ({s.corehash}), because ims_dialog's $dlg(h_entry) is compiled out and returns the reference count; dlg2.end_dlg needs the entry and $dlg(h_id)."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
     - key: "define:FLT_NAT"
       kind: "define"
       name: "FLT_NAT"

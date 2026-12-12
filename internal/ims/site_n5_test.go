@@ -150,3 +150,29 @@ func TestRegNotifyScanAvoidsLargeReplacements(t *testing.T) {
 		t.Errorf("N5_REG_NOTIFY_HOSTS must split the body at < and not capture its prefix")
 	}
 }
+
+// ims_dialog's $dlg(h_entry) is compiled out and returns the reference
+// count, so dlg2.end_dlg found no dialog (seen live). N5_END_CALL hashes the
+// Call-ID over the table size set for ims_dialog instead.
+func TestN5EndCallComputesDialogEntry(t *testing.T) {
+	b, err := templates.ReadFile("templates/kamailio_pcscf/kamailio_pcscf.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, `modparam("ims_dialog", "hash_size", DLG_HASH_SIZE)`) {
+		t.Errorf("ims_dialog hash_size must be set from DLG_HASH_SIZE")
+	}
+	i := strings.Index(s, "route[N5_END_CALL] {")
+	if i < 0 {
+		t.Fatal("no route N5_END_CALL")
+	}
+	r := s[i:]
+	r = r[:strings.Index(r, "\n}\n")]
+	if strings.Contains(r, "$dlg(h_entry)") {
+		t.Errorf("N5_END_CALL must not use $dlg(h_entry)")
+	}
+	if !strings.Contains(r, "$var(n5e_size) = DLG_HASH_SIZE;") || !strings.Contains(r, "{s.corehash,$var(n5e_size)}") {
+		t.Errorf("N5_END_CALL must hash the Call-ID over DLG_HASH_SIZE")
+	}
+}
