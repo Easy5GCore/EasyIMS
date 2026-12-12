@@ -98,7 +98,7 @@ These are listed so nobody assumes them:
 - SMS over IMS (SMSC/IP-SM-GW). *(ADR-0022 adds S-CSCF MESSAGE routing to an external SMSC as a setting. Roadmap Phase 6b plans a full SMSC.)*
 - voicemail and MWI
 - presence/RLS
-- VoWiFi (ePDG)
+- VoWiFi (ePDG). *([ADR-0028](../decisions/0028-vowifi.md), proposed: the ePDG and 3GPP AAA stay in the packet core; EasyIMS makes its IMS side Wi-Fi-ready.)*
 - SRVCC
 - roaming and IBCF toward other IMS networks
 - lawful interception
