@@ -67,17 +67,21 @@ The settings live in their own MariaDB database (`mmtel`). Every change, from th
 provisioning, is kept as a version (the last 50 per subscriber).
 
 **Filter criteria.** Turning MMTel on adds three iFCs to every subscriber's default service profile,
-all to `sip:tas.<IMS domain>`:
+all to `sip:tas.<IMS domain>` (Conferences adds a fourth; SMS over IMS uses priorities 10 and 20, so
+both run side by side):
 
 | Priority | Matches | Why |
 |---|---|---|
 | 30 | REGISTER, with the phone's REGISTER included | Third-party registration: the TAS learns the address each phone registered from, which lets the phone use Ut from it. |
 | 40 | INVITE, originating | The caller's services. |
+| 45 | SUBSCRIBE and REFER to the conference factory or a conference URI (Conferences on) | The conference focus. |
 | 50 | INVITE, terminating (registered or not) | The called party's services. |
 
 All three use *session continued* default handling: if the TAS does not answer, calls continue
-without supplementary services rather than fail. The HSS and S-CSCF apply new iFCs at the phones'
-next registration.
+without supplementary services rather than fail. The S-CSCF keeps the iFCs it got with a
+registration, so a deploy that changes them restarts it: it tells the registered phones their
+registration was *deactivated*, and phones that follow TS 24.229 register again at once and get the
+new iFCs (see [SMS over IMS](/docs/ims/sms-over-ims#settings)).
 
 **A call through the TAS.** For each initial INVITE the TAS asks `easyims-mmtel` for a decision
 (within 800 ms by default; without one the call continues untouched) and carries it out:
@@ -289,8 +293,9 @@ redo the change. Deleting a subscriber deletes its document; changing its MSISDN
 
 ## Best practices
 
-- **Deploy MMTel, then re-register a phone** (flight mode on and off) to pick up the new iFCs, and
-  test forwarding from the GUI before relying on phones' Ut.
+- **Deploy MMTel, then check that each phone registered again** (Overview or the call trace); one
+  that did not gets the new iFCs with flight mode on and off. Test forwarding from the GUI before
+  relying on phones' Ut.
 - **Keep the decision timeout short.** Calls wait for the decision; a slow one delays every call.
 - **Prefer the registered-address method over passwords** when phones use the IMS APN for Ut: it
   needs no setup on the phone.

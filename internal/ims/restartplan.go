@@ -163,10 +163,11 @@ func planServices(in planInput) []ServiceAction {
 				need("pyhss-metric.service").add(true, "pyHSS's configuration changed", path)
 			}
 			if path == defaultIFCFile {
-				// The S-CSCF keeps the profile it stored with a registration;
-				// its start drops them when this file changed
-				// (scscf-profile-reset in its unit).
-				need("kamailio-scscf.service").add(true, "the subscribers' default iFC changed: UEs load it when they register again", path)
+				// The S-CSCF keeps the profile it stored with a registration.
+				// When this file changed, its stop tells the registered UEs
+				// their registration was deactivated and its start drops the
+				// stored ones (scscf-profile-reset in its unit).
+				need("kamailio-scscf.service").add(true, "the subscribers' default iFC changed: registered UEs are told to register again and load it", path)
 			}
 		case "rtpengine":
 			need("rtpengine-daemon.service").add(true, "its configuration changed", path)

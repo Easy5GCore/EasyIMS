@@ -151,10 +151,12 @@ alone restarts only the SMSC and keeps its queue. Turning SMS on or off, or chan
 address, also changes the S-CSCF and the iFC, and restarts the IMS services.
 
 The S-CSCF keeps the iFC it got from the HSS with each registration, and keeps it when the phone
-registers again. So when the iFC changes, the S-CSCF drops its stored registrations as it restarts.
-Each phone then gets the new iFC, and with it SMS, at its next registration. Until then the IMS can't
-reach the phone for calls or SMS, and messages for it wait in the queue. A phone that has to be
-reachable sooner can be restarted or put in flight mode and back.
+registers again. So when the iFC changes, the S-CSCF ends the registrations as it restarts: it tells
+each registered phone that its registration was *deactivated* (a reg-event notification), and drops
+the ones it stored. A phone that follows TS 24.229 registers again at once (or, if the S-CSCF is
+still starting, after its retry delay) and gets the new iFC, and with it SMS. Until it does, the IMS
+can't reach it for calls or SMS, and messages for it wait in the queue. A phone that does not
+re-register on its own can be restarted or put in flight mode and back.
 
 | Setting | Default | What it does |
 |---|---|---|

@@ -103,6 +103,30 @@ no dialog state; once the IMPU was de-registered it relayed them to itself
 until Max-Forwards ran out. It is built against Ubuntu's own
 `ims_usrloc_scscf` sources, so it matches the installed `ims_usrloc_scscf`.
 
+## Also: telling UEs to register again
+
+`patches/0011` (EasyIMS's own) adds the RPC `regscscf.deactivate_impu` to
+the same module. Like `regscscf.dereg_impu` it ends an IMPU's contacts, but
+its reg-event NOTIFYs carry the contact event `deactivated` (TS 24.229
+5.4.1.5) instead of `unregistered`: the P-CSCF removes the registration and
+the UE starts an initial registration (TS 24.229 5.1.1.7).
+
+6.0.5's `ims_usrloc_scscf` keeps the service profile it stored with a
+registration when the UE registers again (it compares only the public
+identities), so a changed default iFC reaches nobody who stays registered.
+`scscf-profile-reset` handles it when the S-CSCF restarts after the HSS's
+`default_ifc.xml` changed: at the stop it deactivates every registered IMPU
+with this RPC, at the start it empties the stored registrations, and each
+UE's new registration loads the new profile. Without the RPC (an S-CSCF
+started before this patch) the start still empties them, and the UEs stay
+unreachable until their next re-registration.
+
+A Cx Push-Profile-Request would update the profiles without ending the
+registrations. 6.0.5's S-CSCF does not handle it (only RTR); upstream master
+added it in November and December 2026 (e7110c2979, 8eaccfb447, with
+`ims_usrloc_scscf` changes in 098ddb4779 that change structures
+`ims_isc` uses too), and pyHSS does not send PPRs.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and

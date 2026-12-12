@@ -1,24 +1,55 @@
 #!/bin/sh
-# ExecStartPre of kamailio-scscf (as root, over MariaDB's socket).
+# ExecStartPre of kamailio-scscf (as root, over MariaDB's socket), and with
+# "deactivate" its ExecStop.
 #
 # The S-CSCF keeps each subscriber's service profile (the iFC) from the HSS
-# with the registration, and stores it in its database. Kamailio's
+# with the registration, and stores it in its database. Kamailio 6.0.5's
 # ims_usrloc_scscf keeps that copy when the subscriber registers again (it
-# compares only the public identities, and the S-CSCF has no Push-Profile
-# handling), so a changed profile in the HSS reaches a subscriber only after
-# all of its registrations have ended.
+# compares only the public identities), so a changed profile in the HSS
+# reaches a subscriber only after all of its registrations have ended. A Cx
+# Push-Profile-Request would update it in place, but 6.0.5's S-CSCF does not
+# handle one (upstream master added it in November 2026, with changes to
+# ims_usrloc_scscf's structures) and pyHSS does not send one.
 #
 # EasyIMS gives every subscriber the HSS's default iFC
-# (/opt/pyhss/default_ifc.xml; SMS over IMS adds to it). When that file has
-# changed since the S-CSCF last started, the stored registrations are dropped
-# here: each UE's next registration then loads the new profile from the HSS.
-# Deployments restart the S-CSCF when the file changes.
+# (/opt/pyhss/default_ifc.xml; SMS over IMS and MMTel add to it).
+# Deployments restart the S-CSCF when that file changes. When it has changed
+# since the S-CSCF last started:
+#
+# - deactivate (ExecStop): the running S-CSCF ends each registered public
+#   identity with regscscf.deactivate_impu (patches/0011): its reg-event
+#   NOTIFYs say "deactivated", so the P-CSCF removes the registration and the
+#   UE registers again at once (TS 24.229 5.1.1.7) instead of staying
+#   unreachable until its next re-registration;
+# - start (ExecStartPre): the stored registrations are dropped, so each UE's
+#   next registration loads the new profile from the HSS.
 set -eu
 ifc=/opt/pyhss/default_ifc.xml
 state=/var/lib/easyims/scscf-default-ifc.sha256
+ctl=unix:/run/kamailio_scscf/kamailio_ctl
 [ -f "$ifc" ] || exit 0
 now=$(sha256sum "$ifc" | cut -d' ' -f1)
 [ "$(cat "$state" 2>/dev/null || true)" = "$now" ] && exit 0
+
+if [ "${1:-}" = deactivate ]; then
+	impus=$(mariadb -N -B --database=scscf -e "SELECT DISTINCT i.impu FROM impu i JOIN impu_contact ic ON ic.impu_id = i.id") || exit 0
+	[ -n "$impus" ] || exit 0
+	ok=0
+	failed=0
+	for impu in $impus; do
+		if kamcmd -s "$ctl" regscscf.deactivate_impu "s:$impu" >/dev/null 2>&1; then
+			ok=$((ok + 1))
+		else
+			failed=$((failed + 1))
+		fi
+	done
+	echo "the HSS's default iFC changed: deactivated $ok registered public identities (reg-event \"deactivated\": each UE registers again and loads the new profile)"
+	[ "$failed" -eq 0 ] || echo "$failed public identities were not deactivated (not registered any more, or an S-CSCF without regscscf.deactivate_impu): their UEs load the new profile at their next registration"
+	# The S-CSCF's reg-event workers send the NOTIFYs.
+	[ "$ok" -eq 0 ] || sleep 2
+	exit 0
+fi
+
 echo "the HSS's default iFC changed: dropping the S-CSCF's stored registrations (each UE loads the new profile when it registers again)"
 mariadb --database=scscf -e "DELETE FROM impu_contact; DELETE FROM impu_subscriber; DELETE FROM contact; DELETE FROM subscriber_scscf; DELETE FROM impu"
 install -d -m 0755 "$(dirname "$state")"

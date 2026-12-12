@@ -94,7 +94,8 @@ func TestPlanOnlyWhatChanged(t *testing.T) {
 		{"S-CSCF unit file", []string{"/etc/systemd/system/kamailio-scscf.service"}, []string{"kamailio-scscf.service"}, nil},
 		{"pyHSS", []string{"/etc/pyhss/config.yaml"}, []string{"pyhss-api.service", "pyhss-diameter.service", "pyhss-hss.service", "pyhss-metric.service"}, nil},
 		{"pyHSS unit", []string{"/etc/systemd/system/pyhss-api.service"}, []string{"pyhss-api.service"}, nil},
-		// The S-CSCF drops the profiles it stored when it starts (scscf-profile-reset).
+		// The S-CSCF deactivates the registrations as it stops and drops the
+		// profiles it stored as it starts (scscf-profile-reset).
 		{"default iFC", []string{defaultIFCFile}, []string{"kamailio-scscf.service", "pyhss-api.service", "pyhss-diameter.service", "pyhss-hss.service", "pyhss-metric.service"}, nil},
 		{"rtpengine", []string{"/etc/rtpengine/rtpengine.conf"}, []string{"rtpengine-daemon.service"}, nil},
 		{"MariaDB limit", []string{"/etc/mysql/mariadb.conf.d/90-easyims.cnf"}, nil, nil},
