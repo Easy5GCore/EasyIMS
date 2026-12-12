@@ -352,6 +352,20 @@
   height: auto;
   font-family: inherit;
 }
+/* Diagram labels drawn in the subtle grey sit on tinted boxes (err-soft,
+   violet-soft, info-soft ...), where --fg-subtle reads at 2.6:1 (light) and
+   3.3:1 (dark). Inside diagrams the subtle grey is darker in light and
+   lighter in dark: at least 4.5:1 on every soft fill and on the frame, and
+   still a step quieter than --fg-muted. */
+.docs-svg {
+  --color-fg-subtle: #5e697c;
+  /* Green labels on ok-soft (the routing flow's "yes") read at 4.45:1. */
+  --color-ok: #147a3a;
+}
+.dark .docs-svg {
+  --color-fg-subtle: #8794a8;
+  --color-ok: var(--ok);
+}
 .docs-zoomable {
   cursor: zoom-in;
 }
