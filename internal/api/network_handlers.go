@@ -87,6 +87,10 @@ func (s *Server) registerNetwork() {
 			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
 				return nil, err
 			}
+			in.Body.Model.Normalize()
+			if err := s.requireAdvanced(ctx, in.Body.Model); err != nil {
+				return nil, err
+			}
 			t, p, err := svc.Apply(ctx, network.ApplyRequest{Model: in.Body.Model, Acknowledge: in.Body.Acknowledge,
 				TimeoutSec: in.Body.TimeoutSec, Admin: adminOf(ctx), Actor: actorOf(ctx)})
 			switch {

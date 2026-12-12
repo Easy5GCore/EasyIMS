@@ -1,0 +1,21 @@
+{
+  "neighbors":{
+    "10.199.98.21":[
+      {
+        "nbrState":"Full\/Backup",
+        "nbrPriority":1,
+        "converged":"Full",
+        "role":"Backup",
+        "upTimeInMsec":12296,
+        "routerDeadIntervalTimerDueMsec":34375,
+        "upTime":"12.296s",
+        "deadTime":"34.375s",
+        "ifaceAddress":"10.199.98.21",
+        "ifaceName":"eth0:10.199.98.20",
+        "linkStateRetransmissionListCounter":0,
+        "linkStateRequestListCounter":0,
+        "databaseSummaryListCounter":0
+      }
+    ]
+  }
+}

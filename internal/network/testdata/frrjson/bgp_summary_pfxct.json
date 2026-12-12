@@ -1,0 +1,66 @@
+{
+"ipv4Unicast":{
+  "routerId":"10.250.0.1",
+  "as":65010,
+  "vrfId":0,
+  "vrfName":"default",
+  "tableVersion":7,
+  "ribCount":1,
+  "ribMemory":128,
+  "peerCount":2,
+  "peerMemory":33808,
+  "peers":{
+    "10.199.98.21":{
+      "hostname":"bcddb9d03979",
+      "softwareVersion":"n/a",
+      "remoteAs":65001,
+      "localAs":65010,
+      "version":4,
+      "msgRcvd":12,
+      "msgSent":13,
+      "tableVersion":0,
+      "outq":0,
+      "inq":0,
+      "peerUptime":"00:00:11",
+      "peerUptimeMsec":11000,
+      "peerUptimeEstablishedEpoch":1797110573,
+      "pfxRcd":0,
+      "pfxSnt":0,
+      "state":"Idle (PfxCt)",
+      "peerState":"PfxCt",
+      "connectionsEstablished":2,
+      "connectionsDropped":2,
+      "desc":"core-router-a",
+      "idType":"ipv4"
+    },
+    "10.199.98.29":{
+      "softwareVersion":"n/a",
+      "remoteAs":65002,
+      "localAs":65010,
+      "version":4,
+      "msgRcvd":0,
+      "msgSent":0,
+      "tableVersion":0,
+      "outq":0,
+      "inq":0,
+      "peerUptime":"never",
+      "peerUptimeMsec":0,
+      "pfxRcd":0,
+      "pfxSnt":0,
+      "state":"Active",
+      "peerState":"OK",
+      "connectionsEstablished":0,
+      "connectionsDropped":0,
+      "desc":"absent-peer",
+      "idType":"ipv4"
+    }
+  },
+  "failedPeers":2,
+  "displayedPeers":2,
+  "totalPeers":2,
+  "dynamicPeers":0,
+  "bestPath":{
+    "multiPathRelax":"false"
+  }
+}
+}

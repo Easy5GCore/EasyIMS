@@ -643,6 +643,10 @@ func (s *Server) historyRollback(ctx context.Context, kind string, id uint64, in
 		if _, err := s.settingVersion(ctx, kind, id, &m); err != nil {
 			return nil, err
 		}
+		m.Normalize()
+		if err := s.requireAdvanced(ctx, m); err != nil {
+			return nil, err
+		}
 		tx, _, err := s.d.Network.Apply(ctx, network.ApplyRequest{Model: m, Acknowledge: in.Acknowledge, TimeoutSec: in.TimeoutSec, Admin: adminOf(ctx), Actor: actor, RollbackOf: id})
 		s.auditWrite(ctx, historyAudit("network.rollback", "network", id, in, err, tx))
 		if err != nil {

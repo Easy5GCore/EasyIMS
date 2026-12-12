@@ -243,6 +243,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSubscribers()
 		s.registerOpen5GS()
 		s.registerNetwork()
+		s.registerRouting()
 		s.registerPacketCore()
 		s.registerHost()
 		s.registerLogs()

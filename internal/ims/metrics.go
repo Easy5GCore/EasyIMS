@@ -50,6 +50,7 @@ type MetricsPorts struct {
 	Redis      int `json:"redis" doc:"Redis exporter"`
 	Asterisk   int `json:"asterisk" required:"false" doc:"PSTN gateway (Asterisk) metrics"`
 	TAS        int `json:"tas" required:"false" doc:"TAS statistics (Kamailio xhttp_prom)"`
+	FRR        int `json:"frr" required:"false" doc:"Dynamic routing (prometheus-frr-exporter); scraped while dynamic routing is on"`
 }
 
 // metricsAddr is where every metrics endpoint listens.
@@ -60,7 +61,7 @@ const metricsAddr = "127.0.0.1"
 func DefaultMetrics() Metrics {
 	return Metrics{
 		Enabled: true, RetentionDays: 15, RetentionSizeGB: 0, ScrapeInterval: 15,
-		Ports: MetricsPorts{Prometheus: 9090, Node: 9100, PCSCF: 9161, ICSCF: 9162, SCSCF: 9163, Media: 9164, HSS: 9191, MariaDB: 9104, Redis: 9121, Asterisk: 9188, TAS: 9165},
+		Ports: MetricsPorts{Prometheus: 9090, Node: 9100, PCSCF: 9161, ICSCF: 9162, SCSCF: 9163, Media: 9164, HSS: 9191, MariaDB: 9104, Redis: 9121, Asterisk: 9188, TAS: 9165, FRR: 9342},
 	}
 }
 
@@ -94,6 +95,7 @@ func (m *Metrics) normalize() {
 	fill(&m.Ports.Redis, d.Ports.Redis)
 	fill(&m.Ports.Asterisk, d.Ports.Asterisk)
 	fill(&m.Ports.TAS, d.Ports.TAS)
+	fill(&m.Ports.FRR, d.Ports.FRR)
 }
 
 type metricsEndpoint struct {
@@ -110,6 +112,7 @@ func (m Metrics) endpoints() []metricsEndpoint {
 		{"MariaDB exporter", p.MariaDB}, {"Redis exporter", p.Redis},
 		{"PSTN gateway metrics", p.Asterisk},
 		{"TAS metrics", p.TAS},
+		{"FRR exporter", p.FRR},
 	}
 }
 

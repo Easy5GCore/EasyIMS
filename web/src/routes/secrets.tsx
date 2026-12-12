@@ -154,6 +154,16 @@ export function SecretsPage() {
                       <Link to="/logs" className="text-[12.5px] text-accent hover:underline">
                         Rotate in Logs → Shipping
                       </Link>
+                    ) : s.name.startsWith('network.routing.pending.') ? (
+                      <span className="text-[12.5px] text-fg-muted">entered for a network change awaiting Keep</span>
+                    ) : s.name.startsWith('network.routing.') ? (
+                      <Link
+                        to="/network"
+                        search={{ tab: 'routing', rotate: s.name }}
+                        className="text-[12.5px] text-accent hover:underline"
+                      >
+                        Rotate in Network → Dynamic routing
+                      </Link>
                     ) : (
                       <div className="flex justify-end gap-1">
                         {canRotate && byName.has(s.name) && (

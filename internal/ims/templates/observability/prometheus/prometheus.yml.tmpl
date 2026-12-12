@@ -67,6 +67,12 @@ scrape_configs:
       - targets: ["127.0.0.1:[[.SMSC.APIPort]]"]
 [[- end]]
 
+  # Dynamic routing (prometheus-frr-exporter). The network change that
+  # turns routing on or off writes the target list (empty while off).
+  - job_name: frr
+    file_sd_configs:
+      - files: ["/etc/prometheus/easyims-frr-targets.json"]
+
   # Data stores.
   - job_name: mariadb
     static_configs:

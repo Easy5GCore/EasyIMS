@@ -54,7 +54,7 @@ func isPlaceholder(v string) bool { return placeholderRe.MatchString(v) }
 // any configuration file: a file may never reference them, or an admin could
 // have the agent write, say, a log-shipping private key into a file they
 // can read.
-var reservedSecretPrefixes = []string{"logship.", "open5gs."}
+var reservedSecretPrefixes = []string{"logship.", "open5gs.", "network.routing."}
 
 // ReservedSecret reports whether name is one of EasyIMS's own secrets.
 func ReservedSecret(name string) bool {

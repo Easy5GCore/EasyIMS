@@ -142,6 +142,17 @@ func run(cfgPath string) error {
 		return out
 	})
 	provisioner.SetNetwork(netSvc)
+	// Dynamic routing: keys and passwords in the secret store, each change
+	// as a job, and the FRR exporter's port from the monitoring settings.
+	netSvc.SetSecrets(store)
+	netSvc.SetJobs(runner)
+	netSvc.SetFRRExporterPort(func(ctx context.Context) int {
+		st, err := provisioner.Load(ctx)
+		if err != nil || !st.Deployed {
+			return 0
+		}
+		return st.Live().Metrics.Ports.FRR
+	})
 	// One change waits for confirmation at a time: a network change is
 	// refused while a service-address change is pending.
 	netSvc.SetGuard(provisioner.Addresses().Busy)
@@ -234,8 +245,11 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(5)
+	bg.Add(6)
 	go func() { defer bg.Done(); engine.Watch(ctx, 20*time.Second) }()
+	// Routing neighbor states, for the events list and the pending
+	// change's job log.
+	go func() { defer bg.Done(); netSvc.WatchRouting(ctx) }()
 	// Re-mask secret values stored in the history under older masking
 	// rules, once per rules version (counts only in the log and audit).
 	go func() {

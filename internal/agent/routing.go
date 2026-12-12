@@ -45,8 +45,15 @@ const (
 	frrExpUnit     = "prometheus-frr-exporter.service"
 )
 
+// frrManagedPath marks FRR as managed by EasyIMS; it holds the hash of the
+// frr.conf last applied (the drift baseline).
 func frrManagedPath() string { return filepath.Join(netStateDir, "frr-managed") }
-func frrOrigDir() string     { return filepath.Join(netStateDir, "frr-orig") }
+
+func confHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+func frrOrigDir() string { return filepath.Join(netStateDir, "frr-orig") }
 
 // frrFiles are the files a routing change writes, in snapshot order.
 var frrFiles = []string{frrConf, frrDaemons, frrExporter, frrPromTargets}
@@ -137,9 +144,11 @@ func frrState(ctx context.Context) agentapi.NetRoutingState {
 	_, err := os.Stat(frrManagedPath())
 	st.Managed = err == nil
 	if b, err := os.ReadFile(frrConf); err == nil {
-		sum := sha256.Sum256(b)
-		st.ConfSHA256 = hex.EncodeToString(sum[:])
 		st.FRRConf = redactFRR(string(b))
+		if st.Managed {
+			mark, _ := os.ReadFile(frrManagedPath())
+			st.FileChanged = strings.TrimSpace(string(mark)) != confHash(string(b))
+		}
 	}
 	if b, err := os.ReadFile(frrDaemons); err == nil {
 		st.DaemonsConf = string(b)
@@ -260,10 +269,14 @@ func famOf(a string) string {
 }
 
 var routingQueries = map[string]routingQuery{
-	"bgp_summary":  {build: func([]string) []string { return []string{"show bgp vrf default summary json"} }},
-	"bgp_neighbor": {args: []string{"addr"}, build: func(a []string) []string { return []string{"show bgp neighbors " + a[0] + " json"} }},
+	"bgp_summary":   {build: func([]string) []string { return []string{"show bgp vrf default summary json"} }},
+	"bgp_neighbors": {build: func([]string) []string { return []string{"show bgp neighbors json"} }},
+	"bgp_neighbor":  {args: []string{"addr"}, build: func(a []string) []string { return []string{"show bgp neighbors " + a[0] + " json"} }},
 	"bgp_routes": {args: []string{"addr", "view"}, build: func(a []string) []string {
 		return []string{fmt.Sprintf("show bgp %s unicast neighbors %s %s json", famOf(a[0]), a[0], a[1])}
+	}},
+	"bgp_prefix_counts": {args: []string{"addr"}, build: func(a []string) []string {
+		return []string{fmt.Sprintf("show bgp %s unicast neighbors %s prefix-counts json", famOf(a[0]), a[0])}
 	}},
 	"ospf_neighbors":  {build: func([]string) []string { return []string{"show ip ospf neighbor json"} }},
 	"ospf6_neighbors": {build: func([]string) []string { return []string{"show ipv6 ospf6 neighbor json"} }},
@@ -409,6 +422,7 @@ type frrSnapshot struct {
 	ExporterEnabled bool            `json:"exporter_enabled"`
 	ExporterActive  bool            `json:"exporter_active"`
 	Managed         bool            `json:"managed"`
+	ManagedMark     string          `json:"managed_mark"`
 }
 
 func frrBeforeDir(id string) string { return filepath.Join(txPath(id), "before-frr") }
@@ -417,8 +431,9 @@ func snapshotFRR(ctx context.Context, id string) (frrSnapshot, error) {
 	s := frrSnapshot{Existed: map[string]bool{}}
 	s.Enabled, s.Active = unitState(ctx, frrUnit)
 	s.ExporterEnabled, s.ExporterActive = unitState(ctx, frrExpUnit)
-	_, err := os.Stat(frrManagedPath())
-	s.Managed = err == nil
+	if b, err := os.ReadFile(frrManagedPath()); err == nil {
+		s.Managed, s.ManagedMark = true, string(b)
+	}
 	dir := frrBeforeDir(id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return s, err
@@ -549,7 +564,7 @@ func applyRouting(ctx context.Context, r *agentapi.NetRouting) (string, []string
 	if _, err := writeFRRFile(frrPromTargets, r.PromTargets); err != nil {
 		return "", nil, err
 	}
-	if err := atomicWrite(frrManagedPath(), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600); err != nil {
+	if err := atomicWrite(frrManagedPath(), []byte(confHash(r.FRRConf)+"\n"), 0o600); err != nil {
 		return "", nil, err
 	}
 	action := ""
@@ -665,7 +680,7 @@ func restoreFRRFiles(id string, s frrSnapshot) error {
 		}
 	}
 	if s.Managed {
-		_ = atomicWrite(frrManagedPath(), []byte("restored\n"), 0o600)
+		_ = atomicWrite(frrManagedPath(), []byte(s.ManagedMark), 0o600)
 	} else {
 		_ = os.Remove(frrManagedPath())
 	}

@@ -12,6 +12,8 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
+	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/secretstore"
 )
 
 const modelSetting = "network.model"
@@ -23,6 +25,9 @@ type Agent interface {
 	NetCommit(ctx context.Context, id string) (*agentapi.NetTx, error)
 	NetRollback(ctx context.Context, id string) (*agentapi.NetTx, error)
 	NetTransactions(ctx context.Context) ([]agentapi.NetTx, error)
+	RoutingCheck(ctx context.Context, req agentapi.RoutingCheckRequest) (*agentapi.RoutingCheckResponse, error)
+	RoutingQuery(ctx context.Context, req agentapi.RoutingQueryRequest) (*agentapi.RoutingQueryResponse, error)
+	RoutingDisable(ctx context.Context) (*agentapi.NetRoutingState, error)
 }
 
 // Services describes what EasyIMS runs, for address checks and firewall rules.
@@ -46,6 +51,14 @@ type Service struct {
 	guard func(ctx context.Context) error
 	// history records each confirmed model (see SetHistory).
 	history HistoryFunc
+	// secrets holds routing keys and passwords (see SetSecrets).
+	secrets *secretstore.Store
+	// frrPort is prometheus-frr-exporter's port (see SetFRRExporterPort).
+	frrPort func(ctx context.Context) int
+	// jobs runs each change as a job (see SetJobs).
+	jobs *jobs.Runner
+	// rt is the routing status watcher's state.
+	rt routingWatch
 }
 
 // HistoryFunc records a confirmed model in the settings history. before is
@@ -85,6 +98,9 @@ type State struct {
 	Exposure       []Exposure    `json:"exposure" doc:"Every listening socket and who can reach it"`
 	Ruleset        string        `json:"ruleset" doc:"The nftables ruleset in force"`
 	OtherFirewalls []string      `json:"other_firewalls" doc:"Other firewall tools that are active"`
+	// Dynamic routing (FRR).
+	RoutingService RoutingService `json:"routing_service"`
+	RoutingDrift   RoutingDrift   `json:"routing_drift"`
 }
 
 // Tx is a network transaction as the UI sees it.
@@ -101,6 +117,12 @@ type Tx struct {
 	ActorName string             `json:"actor_name,omitempty" required:"false"`
 	Links     []agentapi.NetLink `json:"links,omitempty" required:"false"`
 	Errors    []string           `json:"errors,omitempty" required:"false"`
+	// Routing is what happened to FRR: started, reloaded, restarted or stopped.
+	Routing string `json:"routing,omitempty" required:"false"`
+	// RoutingResidual are Advanced-snippet lines FRR didn't take as written.
+	RoutingResidual []string `json:"routing_residual,omitempty" required:"false"`
+	// JobID is the job that ran the change (its log has every step).
+	JobID uint64 `json:"job_id,omitempty" required:"false"`
 }
 
 type txMeta struct {
@@ -109,6 +131,15 @@ type txMeta struct {
 	RollbackOf uint64 `json:"rollback_of,omitempty"`
 	// Actor is who started the change.
 	Actor string `json:"actor,omitempty"`
+	// RoutingConf is the frr.conf rendered for the change (placeholders).
+	RoutingConf string `json:"routing_conf,omitempty"`
+	// Secrets are the routing secrets entered with the change (names
+	// only): kept when the change is confirmed.
+	Secrets []string `json:"secrets,omitempty"`
+	// JobID is the job that ran the change.
+	JobID uint64 `json:"job_id,omitempty"`
+	// RoutingTouched is true when the change carried FRR's configuration.
+	RoutingTouched bool `json:"routing_touched,omitempty"`
 }
 
 func toTx(t *agentapi.NetTx) *Tx {
@@ -117,12 +148,13 @@ func toTx(t *agentapi.NetTx) *Tx {
 	}
 	out := &Tx{ID: t.ID, Status: t.Status, Reason: t.Reason, Summary: t.Summary, Takeover: t.Takeover,
 		Created: t.Created.UTC().Format("2006-01-02T15:04:05Z"), Deadline: t.Deadline.UTC().Format("2006-01-02T15:04:05Z"),
-		Links: t.Links, Errors: t.Errors}
+		Links: t.Links, Errors: t.Errors, Routing: t.Routing, RoutingResidual: t.RoutingResidual}
 	var m struct {
 		Actor string `json:"actor"`
+		JobID uint64 `json:"job_id"`
 	}
 	if json.Unmarshal([]byte(t.Meta), &m) == nil {
-		out.ActorName = m.Actor
+		out.ActorName, out.JobID = m.Actor, m.JobID
 	}
 	if !t.Finished.IsZero() {
 		out.Finished = t.Finished.UTC().Format("2006-01-02T15:04:05Z")
@@ -240,6 +272,22 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 		fw = DefaultFirewall()
 	}
 	out.ServiceRules = append(out.ServiceRules, ServiceRules(fw, svc.Bindings)...)
+	out.ServiceRules = append(out.ServiceRules, RoutingServiceRules(m)...)
+	out.RoutingService = routingService(st.Routing)
+	out.RoutingDrift = s.drift(st)
+	if s.secrets != nil {
+		stored, pending, err := s.storedRoutingSecrets(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out.Model.MarkStoredSecrets(func(n string) bool { return stored[n] })
+		if st.Pending == nil && len(pending) > 0 {
+			// The change they were entered for was reverted (by its timer).
+			if err := s.dropPendingSecrets(ctx); err != nil {
+				return nil, err
+			}
+		}
+	}
 	var ls []Listener
 	for _, l := range st.Listeners {
 		ls = append(ls, Listener{Proto: l.Proto, Address: l.Address, Port: l.Port, Process: l.Process})
@@ -265,6 +313,9 @@ type Preview struct {
 	Plan     Plan         `json:"plan"`
 	Takeover bool         `json:"takeover"`
 	Changed  bool         `json:"changed"`
+	// Routing is the dynamic-routing part (nil when routing is off and
+	// stays off).
+	Routing *RoutingPreview `json:"routing,omitempty" required:"false"`
 }
 
 // Admin identifies the browser's connection, for the lock-out check.
@@ -279,14 +330,16 @@ func (s *Service) Preview(ctx context.Context, m Model, admin Admin) (*Preview, 
 	if err != nil {
 		return nil, err
 	}
-	return s.preview(ctx, st, m, admin)
+	entered := m.TakeSecrets()
+	p, _, err := s.preview(ctx, st, m, admin, entered)
+	return p, err
 }
 
-func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, admin Admin) (*Preview, error) {
+func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, admin Admin, entered map[string]string) (*Preview, *routingApply, error) {
 	m.Normalize()
 	old, _, _, err := s.current(ctx, st)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p := &Preview{Problems: m.Validate(), Warnings: []string{}, Takeover: !st.Owned, Files: []FileChange{}}
 	if p.Problems == nil {
@@ -294,7 +347,7 @@ func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, a
 	}
 	p.Warnings = append(p.Warnings, s.risks(ctx, st, old, m, admin)...)
 	if len(p.Problems) > 0 {
-		return p, nil
+		return p, nil, nil
 	}
 	files := Render(m)
 	prev := map[string]string{}
@@ -332,11 +385,15 @@ func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, a
 			p.Changed = true
 		}
 	}
+	ra, err := s.previewRouting(ctx, st, old, m, admin, entered, p)
+	if err != nil {
+		return nil, nil, err
+	}
 	p.Plan = MakePlan(old, m)
 	if p.Takeover {
 		p.Changed = true
 	}
-	return p, nil
+	return p, ra, nil
 }
 
 // firewallRuleset is the ruleset for m, or nil when the firewall isn't managed.
@@ -487,11 +544,13 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 			return nil, nil, err
 		}
 	}
+	// Secrets leave the model here: nothing downstream holds them.
+	entered := req.Model.TakeSecrets()
 	st, err := s.agent.NetState(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	p, err := s.preview(ctx, st, req.Model, req.Admin)
+	p, ra, err := s.preview(ctx, st, req.Model, req.Admin, entered)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -509,13 +568,37 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	for _, f := range Render(req.Model) {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
-	meta, _ := json.Marshal(txMeta{Model: req.Model, RollbackOf: req.RollbackOf, Actor: req.Actor.Name})
+	meta := txMeta{Model: req.Model, RollbackOf: req.RollbackOf, Actor: req.Actor.Name}
+	areq := agentapi.NetApplyRequest{Files: files, Delete: p.Plan.Delete, Reconfigure: p.Plan.Reconfigure,
+		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Firewall: s.firewallRuleset(ctx, req.Model)}
+	if ra != nil {
+		areq.Routing = ra.req
+		meta.RoutingConf, meta.RoutingTouched = ra.conf, true
+		if len(ra.entered) > 0 {
+			if meta.Secrets, err = s.stagePendingSecrets(ctx, ra.entered); err != nil {
+				return nil, p, err
+			}
+		}
+	}
 	summary := summarize(p)
 	if req.RollbackOf != 0 {
 		summary = fmt.Sprintf("roll back to version %d: %s", req.RollbackOf, summary)
 	}
-	t, err := s.agent.NetApply(ctx, agentapi.NetApplyRequest{Files: files, Delete: p.Plan.Delete, Reconfigure: p.Plan.Reconfigure,
-		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Meta: string(meta), Summary: summary, Firewall: s.firewallRuleset(ctx, req.Model)})
+	areq.Summary = summary
+	send := func(ctx context.Context, meta txMeta) (*agentapi.NetTx, error) {
+		mb, _ := json.Marshal(meta)
+		areq.Meta = string(mb)
+		return s.agent.NetApply(ctx, areq)
+	}
+	var t *agentapi.NetTx
+	if s.jobs != nil {
+		t, meta.JobID, err = s.applyJob(ctx, req, p, ra, meta, summary, send)
+	} else {
+		t, err = send(ctx, meta)
+	}
+	if err != nil && len(meta.Secrets) > 0 {
+		_ = s.dropPendingSecrets(context.WithoutCancel(ctx))
+	}
 	result := audit.ResultSuccess
 	errText := ""
 	if err != nil {
@@ -529,14 +612,24 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	if req.RollbackOf != 0 {
 		details["rollback_of"] = req.RollbackOf
 	}
+	if ra != nil {
+		details["routing"] = map[string]any{"enabled": ra.req.Enabled, "secrets_entered": meta.Secrets}
+		if t != nil {
+			details["routing"].(map[string]any)["frr"] = t.Routing
+		}
+	}
+	if meta.JobID != 0 {
+		details["job_id"] = meta.JobID
+	}
 	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: req.Actor, Action: "network.apply", TargetType: "network", TargetID: id,
 		Result: result, Error: errText, Details: details})
 	if err != nil {
 		return nil, p, err
 	}
-	return toTx(t), p, nil
+	tx := toTx(t)
+	tx.JobID = meta.JobID
+	return tx, p, nil
 }
-
 func summarize(p *Preview) string {
 	var add, chg, del []string
 	for _, f := range p.Files {
@@ -607,6 +700,13 @@ func (s *Service) Confirm(ctx context.Context, id string, actor audit.Actor) (*T
 	if err == nil {
 		err = s.save(ctx, meta.Model)
 	}
+	if err == nil && meta.RoutingTouched {
+		// The change is kept: so are the secrets entered with it, and its
+		// frr.conf becomes the drift baseline.
+		if err = s.keepRoutingSecrets(ctx, meta.Model, meta.Secrets); err == nil {
+			err = s.saveRoutingConf(ctx, meta.RoutingConf)
+		}
+	}
 	if err == nil && s.history != nil {
 		s.history(context.WithoutCancel(ctx), before, meta.Model, meta.RollbackOf, actor, st.Pending.Summary)
 	}
@@ -624,6 +724,10 @@ func (s *Service) Confirm(ctx context.Context, id string, actor audit.Actor) (*T
 func (s *Service) Revert(ctx context.Context, id string, actor audit.Actor) (*Tx, error) {
 	t, err := s.agent.NetRollback(ctx, id)
 	result, errText := audit.ResultSuccess, ""
+	if err == nil {
+		// Secrets entered for the reverted change are dropped.
+		err = s.dropPendingSecrets(ctx)
+	}
 	if err != nil {
 		result, errText = audit.ResultFailure, err.Error()
 	}

@@ -57,10 +57,13 @@ type NetRoutingState struct {
 	Daemons []string `json:"daemons"`
 	// Managed is true once EasyIMS wrote frr.conf.
 	Managed bool `json:"managed"`
-	// FRRConf is frr.conf with every secret replaced by a placeholder;
-	// ConfSHA256 is the hash of the file as it is on disk.
-	FRRConf     string `json:"frr_conf"`
-	ConfSHA256  string `json:"conf_sha256"`
+	// FRRConf is frr.conf with every secret replaced by a placeholder.
+	FRRConf string `json:"frr_conf"`
+	// FileChanged is true when frr.conf is no longer the file EasyIMS
+	// last applied (someone edited it, or ran "write" in vtysh). The
+	// agent compares hashes itself: a hash of a file holding secrets
+	// never leaves the host's root-only state directory.
+	FileChanged bool   `json:"file_changed"`
 	DaemonsConf string `json:"daemons_conf"`
 	Exporter    string `json:"exporter"`
 	// ExporterActive is the prometheus-frr-exporter service state.

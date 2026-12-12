@@ -75,7 +75,7 @@ func (s *Server) registerSystem() {
 				return nil, err
 			}
 			if configengine.ReservedSecret(in.Name) {
-				return nil, huma.Error422UnprocessableEntity(in.Name + " belongs to EasyIMS; change it where it is set up (log shipping, Open5GS import)")
+				return nil, huma.Error422UnprocessableEntity(in.Name + " belongs to EasyIMS; change it where it is set up (log shipping, Open5GS import, Network → Dynamic routing)")
 			}
 			changed, err := s.d.Secrets.Put(ctx, in.Name, in.Body.Value, in.Body.Description)
 			if err != nil {
