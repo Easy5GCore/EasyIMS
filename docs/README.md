@@ -18,5 +18,6 @@
 | [`decisions/`](decisions/README.md) | Architecture Decision Records (ADR-0001 … ADR-0029; 0027 reserved), with their current statuses |
 | [`research/`](research/README.md) | Phase 0 research notes with cited sources (the evidence for the ADRs) |
 | [`implementation/`](implementation/roadmap.md) | Roadmap, test strategy, risk register, open questions, dependencies |
+| [`testing/`](testing/final-acceptance-test.md) | The final acceptance test plan: target topology, install from zero, the numbered test checklist, exit criteria and the results template. The dev lab it builds on is in [`test/lab/`](../test/lab/README.md) |
 
 User-facing guides (installation, administration, Open5GS VoLTE/VoNR integration guide with example snippets, API reference, troubleshooting) are drafted under `docs/guides/` in Phase 7 and finalised in Phase 9, claiming only what Phase 8 has verified.

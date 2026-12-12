@@ -8,6 +8,10 @@ The brief's acceptance criteria require proof that things work, not just that th
 
 **When:** the owner wants the product built in full first. This strategy is therefore carried out in **roadmap Phase 8**, after the feature-complete milestone ([roadmap.md](roadmap.md)). The "When" column below describes the cadence **from Phase 9 on**, once tests become merge gates. Until a feature passes the relevant level, it is labelled "built, unverified".
 
+The final, end-to-end check on a separate host with real radio, handsets and every external NF is the
+[final acceptance test](../testing/final-acceptance-test.md). The Docker dev lab used for S1/S2 is in
+[`test/lab/`](../../test/lab/README.md).
+
 ## 1. Levels
 
 | Level | Scope | Where | When |
