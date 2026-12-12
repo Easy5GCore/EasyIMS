@@ -1,6 +1,6 @@
 // Node and edge renderers for the routing-flow canvas.
 import { memo } from "react";
-import { BaseEdge, EdgeLabelRenderer, Handle, Position, getSmoothStepPath, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import {
   AlarmClock,
   AppWindow,
@@ -65,8 +65,14 @@ export type VData = {
   more?: number;
   badges?: { text: string; tone?: Tone; title?: string }[];
   dir: "TB" | "LR";
+  /** First-frame size estimate; the canvas measures the real one. */
   width: number;
   height: number;
+  /** Width limits: the node grows with its text up to maxW, then wraps. */
+  minW: number;
+  maxW: number;
+  /** Side length its ports need (height across LR layers, width across TB ones). */
+  minCross?: number;
   selected?: boolean;
   hot?: boolean;
   follow?: FollowMark;
@@ -81,6 +87,9 @@ export type VData = {
 export type EData = {
   kind: string;
   label?: string;
+  /** The routed corners (layout.ts) and the label's centre. */
+  points?: [number, number][];
+  labelAt?: [number, number];
   tone?: Tone;
   dash?: "dash" | "dot";
   follow?: FollowMark;
@@ -148,8 +157,9 @@ function FlowNodeImpl({ data }: NodeProps<VNode>) {
   const tone = data.tone;
   const decision = data.kind === "decision" || data.kind === "switch" || data.kind === "loop";
   const style = {
-    width: data.width,
-    height: data.height,
+    minWidth: Math.max(data.minW, data.dir === "TB" ? (data.minCross ?? 0) : 0),
+    maxWidth: Math.max(data.maxW, data.dir === "TB" ? (data.minCross ?? 0) : 0),
+    minHeight: data.dir === "LR" ? data.minCross : undefined,
     "--fx-tone": toneVar(tone),
     "--fx-soft": toneSoft(tone),
   } as React.CSSProperties;
@@ -159,8 +169,8 @@ function FlowNodeImpl({ data }: NodeProps<VNode>) {
     <div
       style={style}
       className={cn(
-        "fx-node group relative flex overflow-hidden border bg-surface text-left transition-[opacity,box-shadow,border-color] duration-200",
-        pill ? "items-center rounded-full px-3" : "rounded-xl",
+        "fx-node group relative flex w-max overflow-hidden border bg-surface text-left transition-[opacity,box-shadow,border-color] duration-200",
+        pill ? "min-h-10 items-center rounded-full px-3 py-1.5" : "rounded-xl",
         decision && "fx-decision",
         data.inactive && "fx-inactive",
         data.selected && "fx-selected",
@@ -183,22 +193,22 @@ function FlowNodeImpl({ data }: NodeProps<VNode>) {
         <div className="min-w-0 flex-1">
           {!pill && (
             <div className="flex items-center gap-1.5">
-              <span className="fx-kicker truncate text-[10px] font-semibold uppercase tracking-[0.06em]">{data.kicker}</span>
+              <span className="fx-kicker min-w-0 text-[10px] font-semibold uppercase tracking-[0.06em] [overflow-wrap:anywhere]">{data.kicker}</span>
               {data.decided && <span className="fx-decided ml-auto shrink-0 rounded px-1 text-[10px] font-semibold">{data.decided}</span>}
             </div>
           )}
-          {data.title && <div className={cn("text-[12.5px] font-medium leading-[17px] text-fg", pill ? "truncate" : "line-clamp-2")}>{data.title}</div>}
+          {data.title && <div className="text-[12.5px] font-medium leading-[17px] text-fg [overflow-wrap:anywhere]">{data.title}</div>}
           {data.items ? (
             <ul className="mt-1 space-y-px">
               {data.items.map((it, i) => (
-                <li key={i} className={cn("mono truncate text-[11px] leading-4", it.log ? "text-fg-subtle/70" : "text-fg-muted")}>
+                <li key={i} className={cn("mono text-[11px] leading-4 [overflow-wrap:anywhere]", it.log ? "text-fg-subtle/70" : "text-fg-muted")}>
                   {it.text}
                 </li>
               ))}
               {!!data.more && <li className="text-[11px] leading-4 text-fg-subtle">+{data.more} more</li>}
             </ul>
           ) : (
-            data.sub && !pill && <div className="mono mt-0.5 truncate text-[11px] leading-4 text-fg-subtle">{data.sub}</div>
+            data.sub && !pill && <div className="mono mt-0.5 text-[11px] leading-4 text-fg-subtle [overflow-wrap:anywhere]">{data.sub}</div>
           )}
           {!!data.badges?.length && (
             <div className="mt-1 flex flex-wrap gap-1">
@@ -219,9 +229,33 @@ function FlowNodeImpl({ data }: NodeProps<VNode>) {
 export const FlowNode = memo(FlowNodeImpl);
 
 
-function FlowEdgeImpl({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<VEdge>) {
-  const [path, lx, ly] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 14, offset: 16 });
-  const d = data ?? { kind: "flow" };
+/** roundedPath draws the routed corners as an orthogonal line with rounded turns. */
+export function roundedPath(pts: [number, number][], r = 8): string {
+  if (pts.length < 2) return "";
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i - 1];
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[i + 1];
+    const l1 = Math.hypot(x1 - x0, y1 - y0);
+    const l2 = Math.hypot(x2 - x1, y2 - y1);
+    const k = Math.min(r, l1 / 2, l2 / 2);
+    if (k < 0.5) {
+      d += ` L ${x1} ${y1}`;
+      continue;
+    }
+    d += ` L ${x1 - ((x1 - x0) / l1) * k} ${y1 - ((y1 - y0) / l1) * k} Q ${x1} ${y1} ${x1 + ((x2 - x1) / l2) * k} ${y1 + ((y2 - y1) / l2) * k}`;
+  }
+  const [xe, ye] = pts[pts.length - 1];
+  return `${d} L ${xe} ${ye}`;
+}
+
+function FlowEdgeImpl({ id, data }: EdgeProps<VEdge>) {
+  // Drawn along the layout's route; nothing until the layout has run.
+  if (!data?.points || data.points.length < 2) return null;
+  const path = roundedPath(data.points);
+  const [lx, ly] = data.labelAt ?? data.points[Math.floor(data.points.length / 2)];
+  const d = data;
   const tone = d.tone ?? "neutral";
   const cls = cn(
     "fx-edge",
@@ -240,7 +274,7 @@ function FlowEdgeImpl({ id, sourceX, sourceY, targetX, targetY, sourcePosition, 
       {d.label && (
         <EdgeLabelRenderer>
           <div
-            className={cn("fx-edge-label nodrag nopan pointer-events-none absolute rounded-full border px-1.5 text-[10.5px] font-medium leading-4", d.follow === "off" && "opacity-30")}
+            className={cn("fx-edge-label nodrag nopan pointer-events-none absolute rounded-full border px-1.5 text-[10.5px] font-medium leading-4 whitespace-nowrap", d.follow === "off" && "opacity-30", d.hot && "fx-edge-label-hot")}
             data-tone={tone}
             style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)` }}
           >

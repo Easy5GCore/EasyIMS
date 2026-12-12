@@ -5,13 +5,15 @@ import { routeTitle } from "@/lib/kamflow/cfg";
 import type { FollowResult, Mark } from "@/lib/kamflow/follow";
 import type { Overview, OvNode } from "@/lib/kamflow/overview";
 import { routeDoc } from "@/lib/kamflow/kb";
-import { layout } from "./layout";
+import { portSpan, type Dir, type Link, type LayoutResult } from "./geometry";
 import { ioIcon, type EData, type FollowMark, type VData, type VEdge, type VNode } from "./nodes";
 
 export interface Built {
   nodes: VNode[];
   edges: VEdge[];
-  dir: "TB" | "LR";
+  dir: Dir;
+  /** What the layout connects (edges with their labels and back-edge marks). */
+  links: Link[];
   cfg?: Map<string, CfgNode>;
   ov?: Map<string, OvNode>;
   /** CFG edge id → the deciding statement and branch value. */
@@ -19,8 +21,6 @@ export interface Built {
   /** Overview edge id → the statements (call sites) behind it. */
   sites?: Map<string, number[]>;
   routeId?: string;
-  /** Nodes the first view fits to: the top of a route, or the main entry of the overview. */
-  initial: string[];
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -39,40 +39,54 @@ export function kindLabel(kind: string) {
 
 const ITEMS_SHOWN = 4;
 
-function sized(d: Omit<VData, "width" | "height">): VData {
+/**
+ * sized gives a node its width limits (it grows with its text up to the
+ * maximum and wraps there; the canvas measures the result) and an estimate
+ * of its size for the first frame.
+ */
+function sized(d: Omit<VData, "width" | "height" | "minW" | "maxW">): VData {
   const pill = ["entry", "exit", "end", "reply", "relay"].includes(d.kind);
   let width = 264;
   let height = 64;
+  let minW = 240;
+  let maxW = 340;
   if (pill) {
     width = Math.min(260, Math.max(150, d.title.length * 7 + 64));
     height = 40;
+    minW = 120;
+    maxW = 300;
   } else if (d.kind === "action") {
     height = 34 + (d.title ? 17 : 0) + 16 * Math.min(d.items?.length ?? 0, ITEMS_SHOWN) + (d.more ? 16 : 0);
+    maxW = 380;
   } else if (d.kind === "decision" || d.kind === "switch" || d.kind === "loop") {
     width = 280;
     height = 72;
+    minW = 260;
   } else if (d.kind === "route" || d.kind === "missing") {
     width = 240;
     height = 66;
+    minW = 220;
+    maxW = 300;
   } else if (d.kind === "start") {
     width = 280;
     height = 66;
+    minW = 260;
   }
   if (d.badges?.length) height += 20;
-  return { ...d, width, height };
+  return { ...d, width, height, minW, maxW };
 }
 
-export function buildOverview(ov: Overview, component: string): Built {
+export function buildOverview(ov: Overview, component: string, dir: Dir = "LR"): Built {
   const index = new Map<string, OvNode>();
   const data = new Map<string, VData>();
   for (const n of ov.nodes) {
     index.set(n.id, n);
     if (n.kind === "entry") {
-      data.set(n.id, sized({ kind: "entry", tone: n.tone, icon: n.trigger ?? "event", kicker: "Entry", title: n.title, sub: n.sub, dir: "LR" }));
+      data.set(n.id, sized({ kind: "entry", tone: n.tone, icon: n.trigger ?? "event", kicker: "Entry", title: n.title, sub: n.sub, dir }));
       continue;
     }
     if (n.kind === "missing") {
-      data.set(n.id, sized({ kind: "missing", tone: "err", icon: "missing", kicker: "Not defined", title: n.title, sub: n.sub, dir: "LR" }));
+      data.set(n.id, sized({ kind: "missing", tone: "err", icon: "missing", kicker: "Not defined", title: n.title, sub: n.sub, dir }));
       continue;
     }
     const r = n.route!;
@@ -93,7 +107,7 @@ export function buildOverview(ov: Overview, component: string): Built {
         title: doc?.title ?? name,
         sub: doc?.title ? `${name} · ${r.file}:${r.line}` : `${r.file}:${r.line}`,
         badges: badges.length ? badges : undefined,
-        dir: "LR",
+        dir,
         inactive: r.inactive,
         external: n.external,
         orphan: n.orphan,
@@ -112,15 +126,15 @@ export function buildOverview(ov: Overview, component: string): Built {
     return { id: e.id, source: e.source, target: e.target, type: "flow", data: ed };
   });
   const sites = new Map(ov.edges.map((e) => [e.id, e.sites.map((x) => x.stmt).filter((x): x is number => x !== undefined)]));
-  return place(data, edges, "LR", { ov: index, sites });
+  return place(data, edges, dir, { ov: index, sites });
 }
 
-export function buildRoute(g: CfgGraph, component: string): Built {
+export function buildRoute(g: CfgGraph, component: string, dir: Dir = "TB"): Built {
   const index = new Map<string, CfgNode>();
   const data = new Map<string, VData>();
   for (const n of g.nodes) {
     index.set(n.id, n);
-    data.set(n.id, sized(cfgData(n, g, component)));
+    data.set(n.id, sized(cfgData(n, g, component, dir)));
   }
   const edges: VEdge[] = g.edges.map((e) => {
     const tone: Tone = e.kind === "yes" ? "ok" : e.kind === "case" ? "info" : "neutral";
@@ -134,11 +148,11 @@ export function buildRoute(g: CfgGraph, component: string): Built {
     return { id: e.id, source: e.source, target: e.target, type: "flow", data: ed };
   });
   const branch = new Map(g.edges.filter((e) => e.branch).map((e) => [e.id, e.branch!]));
-  return place(data, edges, "TB", { cfg: index, branch, routeId: g.route.id }, new Set(g.edges.filter((e) => e.kind === "loop").map((e) => e.id)));
+  return place(data, edges, dir, { cfg: index, branch, routeId: g.route.id }, new Set(g.edges.filter((e) => e.kind === "loop").map((e) => e.id)));
 }
 
-function cfgData(n: CfgNode, g: CfgGraph, component: string): Omit<VData, "width" | "height"> {
-  const base = { tone: n.tone, dir: "TB" as const, inactive: n.inactive };
+function cfgData(n: CfgNode, g: CfgGraph, component: string, dir: Dir): Omit<VData, "width" | "height" | "minW" | "maxW"> {
+  const base = { tone: n.tone, dir, inactive: n.inactive };
   const guards: NonNullable<VData["badges"]> = n.guards?.length && !n.inactive ? n.guards.map((x) => ({ text: x, title: `Only while ${x} (#!ifdef)` })) : [];
   switch (n.kind) {
     case "start": {
@@ -195,40 +209,52 @@ function cfgData(n: CfgNode, g: CfgGraph, component: string): Omit<VData, "width
   }
 }
 
-function place(data: Map<string, VData>, edges: VEdge[], dir: "TB" | "LR", idx: Omit<Built, "nodes" | "edges" | "dir" | "initial">, back = new Set<string>()): Built {
-  const pos = layout(
-    [...data.entries()].map(([id, d]) => ({ id, width: d.width, height: d.height })),
-    edges.map((e) => ({ source: e.source, target: e.target, back: back.has(e.id), label: e.data?.label })),
-    dir,
-  );
+function place(data: Map<string, VData>, edges: VEdge[], dir: Dir, idx: Omit<Built, "nodes" | "edges" | "dir" | "links">, back = new Set<string>()): Built {
+  const links: Link[] = edges.map((e) => ({ id: e.id, source: e.source, target: e.target, back: back.has(e.id), label: e.data?.label }));
+  // Every edge end gets its own port: a node is long enough on its sides
+  // for the busier one (back edges arrive on the far side).
+  const near = new Map<string, number>();
+  const far = new Map<string, number>();
+  const add = (m: Map<string, number>, id: string) => m.set(id, (m.get(id) ?? 0) + 1);
+  for (const l of links) {
+    add(l.back ? near : far, l.source);
+    add(l.back ? far : near, l.target);
+  }
   const nodes: VNode[] = [...data.entries()].map(([id, d]) => ({
     id,
     type: "flow",
-    position: pos.get(id) ?? { x: 0, y: 0 },
-    data: d,
-    width: d.width,
-    height: d.height,
+    position: { x: 0, y: 0 },
+    data: { ...d, minCross: portSpan(Math.max(near.get(id) ?? 0, far.get(id) ?? 0)) || undefined },
     draggable: false,
     connectable: false,
   }));
-  return { nodes, edges, dir, ...idx, initial: initialNodes(nodes, edges, dir) };
+  return { nodes, edges, dir, links, ...idx };
 }
 
 /** initialNodes picks what the first view shows at a readable zoom. */
-function initialNodes(nodes: VNode[], edges: VEdge[], dir: "TB" | "LR"): string[] {
-  if (nodes.length <= 14) return nodes.map((n) => n.id);
-  if (dir === "TB") {
-    return [...nodes].sort((a, b) => a.position.y - b.position.y).slice(0, 9).map((n) => n.id);
+export function initialNodes(b: Built, lay: LayoutResult): string[] {
+  const pos = (id: string) => lay.nodes[id] ?? { x: 0, y: 0 };
+  const along = (id: string) => (b.dir === "LR" ? pos(id).x : pos(id).y);
+  const ids = b.nodes.map((n) => n.id);
+  // The overview of a whole component: its SIP entry and request_route.
+  const start = ids.find((id) => id === "entry:sip");
+  if (start && ids.length > 14) {
+    const next = b.edges.find((e) => e.source === start)?.target;
+    return next ? [start, next] : [start];
   }
-  // Overview: start at the SIP entry and request_route, at a readable zoom.
-  const start = nodes.find((n) => n.id === "entry:sip") ?? nodes[0];
-  const next = edges.find((e) => e.source === start.id)?.target;
-  return next ? [start.id, next] : [start.id];
+  if (ids.length <= 14 && b.dir === "TB" && b.cfg) return ids;
+  // Otherwise the first layers, not the whole graph (that zooms out until
+  // nothing is readable).
+  const a0 = Math.min(...ids.map(along));
+  const first = ids.filter((id) => along(id) <= a0 + (b.dir === "LR" ? 760 : 560));
+  return b.dir === "TB" && first.length > 9 ? [...first].sort((x, y) => along(x) - along(y)).slice(0, 9) : first;
 }
 
 export interface ViewState {
   selected?: string;
   hover?: string;
+  /** An edge hovered or clicked: it and its two ends stand out. */
+  edge?: string;
   matches?: Set<string>;
   follow?: FollowResult;
 }
@@ -286,8 +312,14 @@ export function decorate(b: Built, s: ViewState): { nodes: VNode[]; edges: VEdge
   }
 
   const hotEdges = new Set<string>();
+  const hotNodes = new Set<string>();
+  const traced = s.edge ? b.edges.find((e) => e.id === s.edge) : undefined;
   const focus = s.hover ?? s.selected;
-  if (focus) for (const e of b.edges) if (e.source === focus || e.target === focus) hotEdges.add(e.id);
+  if (traced) {
+    hotEdges.add(traced.id);
+    hotNodes.add(traced.source).add(traced.target);
+  } else if (focus) for (const e of b.edges) if (e.source === focus || e.target === focus) hotEdges.add(e.id);
+  if (s.hover) hotNodes.add(s.hover);
   const searching = !!s.matches?.size;
   const nodes = b.nodes.map((n) => {
     const fm: FollowMark | undefined = f ? (nodeMark.get(n.id) ?? "off") : undefined;
@@ -296,7 +328,7 @@ export function decorate(b: Built, s: ViewState): { nodes: VNode[]; edges: VEdge
       data: {
         ...n.data,
         selected: s.selected === n.id,
-        hot: s.hover === n.id,
+        hot: hotNodes.has(n.id),
         follow: fm,
         decided: decided.get(n.id),
         match: searching && s.matches!.has(n.id),

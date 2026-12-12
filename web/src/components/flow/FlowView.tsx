@@ -1,12 +1,12 @@
 // Routing flow: a read-only, interactive flowchart of a CSCF's Kamailio
 // scripts. The overview shows route blocks and how they hand off to each
 // other; drilling into a route shows its decisions and steps. Never edits files.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { Background, BackgroundVariant, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import "./flow.css";
-import { BookOpen, ChevronRight, Footprints, GitFork, Info, ListTree, Map as MapIcon, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, ChevronRight, Footprints, GitFork, Info, ListTree, Map as MapIcon, Maximize2, Minimize2, Search, SlidersHorizontal, X } from "lucide-react";
 import { api, unwrap, type ManagedFile } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -17,12 +17,17 @@ import { overviewGraph } from "@/lib/kamflow/overview";
 import { follow as runFollow, SCENARIOS } from "@/lib/kamflow/follow";
 import type { RouteBlock, Stmt } from "@/lib/kamflow/ast";
 import { FlowEdge, FlowNode, Markers, type VNode } from "./nodes";
-import { buildOverview, buildRoute, decorate, type Built } from "./visual";
+import { buildOverview, buildRoute, decorate, initialNodes, type Built } from "./visual";
+import type { Dir, LayoutResult } from "./geometry";
+import { runLayout } from "./run-layout";
 import { Inspector } from "./Inspector";
 import { DefinesPanel } from "./DefinesPanel";
 import { Legend } from "./Legend";
 
 const nodeTypes = { flow: FlowNode };
+const DIR_KEY = "easyims.flow.dir";
+type Size = { width: number; height: number };
+const iconBtn = "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-accent";
 const edgeTypes = { flow: FlowEdge };
 
 export interface FlowViewProps {
@@ -137,17 +142,90 @@ function Flow({
   const [panel, setPanel] = useState<"inspector" | "defines" | "none">("inspector");
   const [legend, setLegend] = useState(true);
   const [pendingFocus, setPendingFocus] = useState<number>();
+  const [dir, setDirState] = useState<Dir>(() => {
+    try {
+      return localStorage.getItem(DIR_KEY) === "TB" ? "TB" : "LR";
+    } catch {
+      return "LR";
+    }
+  });
+  const setDir = (d: Dir) => {
+    setDirState(d);
+    try {
+      localStorage.setItem(DIR_KEY, d);
+    } catch {
+      /* storage blocked: just this page */
+    }
+  };
+  const [hoverEdge, setHoverEdge] = useState<string>();
+  const [pinEdge, setPinEdge] = useState<string>();
+  const [full, setFull] = useState(false);
 
   const fileRoutes = focusRel ? model.files.get(focusRel)?.routes ?? [] : [];
   const current = trail.length ? model.byId.get(trail[trail.length - 1]) : undefined;
   const fileScope = scope === "file" && !!focusRel;
 
   const built: Built | undefined = useMemo(() => {
-    if (current) return buildRoute(routeGraph(model, current, { showInactive, showLogs }), component);
+    if (current) return buildRoute(routeGraph(model, current, { showInactive, showLogs }), component, dir);
     const ov = overviewGraph(model, { file: fileScope ? focusRel : undefined, showInactive });
     if (!ov.nodes.length) return undefined;
-    return buildOverview(ov, component);
-  }, [model, current, showInactive, showLogs, fileScope, focusRel, component]);
+    return buildOverview(ov, component, dir);
+  }, [model, current, showInactive, showLogs, fileScope, focusRel, component, dir]);
+
+  // Nodes size to their content. React Flow measures them (reported through
+  // onNodesChange), the layout runs on those sizes (in a worker) and again
+  // when a size changes (text, theme, direction); until then they're hidden.
+  // The sizes go back on the nodes so React Flow keeps them across renders.
+  const builtRef = useRef(built);
+  builtRef.current = built;
+  const [dims, setDims] = useState<{ built?: Built; m: Record<string, Size> }>({ m: {} });
+  const sizes = dims.built === built ? dims.m : undefined;
+  const onNodesChange = useCallback((changes: NodeChangeset<VNode>) => {
+    const ds = changes.getByType("dimensions");
+    if (!ds.length) return;
+    setDims((d) => {
+      const b = builtRef.current;
+      let m = d.built === b ? d.m : {};
+      let changed = d.built !== b;
+      for (const c of ds) {
+        if (!c.dimensions) continue;
+        const o = m[c.id];
+        if (o && o.width === c.dimensions.width && o.height === c.dimensions.height) continue;
+        if (!changed || m === d.m) m = { ...m };
+        changed = true;
+        m[c.id] = { width: c.dimensions.width, height: c.dimensions.height };
+      }
+      return changed ? { built: b, m } : d;
+    });
+  }, []);
+  const sizeKey = useMemo(() => {
+    if (!built || !sizes) return undefined;
+    let k = "";
+    for (const n of built.nodes) {
+      const m = sizes[n.id];
+      if (!m) return undefined;
+      k += `${Math.round(m.width)}x${Math.round(m.height)};`;
+    }
+    return k;
+  }, [built, sizes]);
+  const sizesRef = useRef(sizes);
+  sizesRef.current = sizes;
+  const [lay, setLay] = useState<{ built: Built; res: LayoutResult; initial: string[] }>();
+  const [shown, setShown] = useState<object>();
+  const laid = lay && lay.built === built ? lay : undefined;
+  useEffect(() => {
+    const m = sizesRef.current;
+    if (!built || !sizeKey || !m) return;
+    let live = true;
+    const boxes = built.nodes.map((n) => ({ id: n.id, width: m[n.id].width, height: m[n.id].height }));
+    void runLayout({ boxes, links: built.links, dir: built.dir }).then((res) => {
+      if (live) setLay({ built, res, initial: initialNodes(built, res) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [built, sizeKey]);
+  useEffect(() => setPinEdge(undefined), [built]);
 
   const scenario = SCENARIOS.find((s) => s.id === scenarioId);
   const followRes = useMemo(() => (scenario ? runFollow(model, scenario) : undefined), [model, scenario]);
@@ -184,7 +262,59 @@ function Flow({
     return set;
   }, [built, hits, query, current]);
 
-  const view = useMemo(() => (built ? decorate(built, { selected, hover, matches, follow: followRes }) : undefined), [built, selected, hover, matches, followRes]);
+  const view = useMemo(() => {
+    if (!built) return undefined;
+    const v = decorate(built, { selected, hover, matches, follow: followRes, edge: hoverEdge ?? pinEdge });
+    if (!laid) return { nodes: v.nodes.map((n) => ({ ...n, measured: sizes?.[n.id] })), edges: v.edges };
+    return {
+      nodes: v.nodes.map((n) => ({ ...n, position: laid.res.nodes[n.id] ?? n.position, measured: sizes?.[n.id] })),
+      edges: v.edges.map((e) => {
+        const r = laid.res.edges[e.id];
+        return r && e.data ? { ...e, data: { ...e.data, points: r.points, labelAt: r.label } } : e;
+      }),
+    };
+  }, [built, laid, sizes, selected, hover, matches, followRes, hoverEdge, pinEdge]);
+
+  // Full screen: the page goes full screen (so menus and tooltips, which
+  // render at the end of the page, still show) and the flow covers it.
+  const entered = useRef(false);
+  const enterFull = () => {
+    setFull(true);
+    if (document.fullscreenEnabled && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement
+        .requestFullscreen()
+        .then(() => (entered.current = true))
+        .catch(() => {
+          /* the overlay alone */
+        });
+    }
+  };
+  const exitFull = useCallback(() => {
+    setFull(false);
+    if (entered.current && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    entered.current = false;
+  }, []);
+  useEffect(() => {
+    if (!full) return;
+    const onChange = () => {
+      if (!document.fullscreenElement && entered.current) {
+        entered.current = false;
+        setFull(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.fullscreenElement) setFull(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [full]);
+  useEffect(() => () => {
+    if (entered.current && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }, []);
 
   const drill = useCallback(
     (id: string) => {
@@ -233,7 +363,7 @@ function Flow({
   const noRoutes = fileScope && fileRoutes.length === 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className={cn("flex min-h-0 flex-col", full ? "fixed inset-0 z-40 bg-bg" : "h-full")} data-flow-full={full || undefined}>
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-3 py-2">
         <nav className="flex min-w-0 items-center gap-1 text-[12.5px]" aria-label="Breadcrumbs">
@@ -279,7 +409,11 @@ function Flow({
           <div className="relative">
             <label className="relative z-20 flex h-7 w-52 items-center gap-1.5 rounded-md border border-line bg-surface px-2 focus-within:border-accent">
               <Search className="size-3.5 shrink-0 text-fg-subtle" />
-              <input value={query} onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); }} onFocus={() => setSearchOpen(true)} onKeyDown={(e) => e.key === "Escape" && setSearchOpen(false)} placeholder="Find function, route, header…" className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-fg-subtle" />
+              <input value={query} onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); }} onFocus={() => setSearchOpen(true)} onKeyDown={(e) => {
+                  if (e.key !== "Escape") return;
+                  e.preventDefault(); // closes the results, not full screen
+                  setSearchOpen(false);
+                }} placeholder="Find function, route, header…" className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-fg-subtle" />
               {query && (
                 <button onClick={() => setQuery("")} aria-label="Clear search" className="text-fg-subtle hover:text-fg">
                   <X className="size-3.5" />
@@ -331,10 +465,28 @@ function Flow({
             rel="noreferrer"
             title="How to read the routing flow (opens the documentation)"
             aria-label="Routing flow documentation"
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-accent"
+            className={iconBtn}
           >
             <BookOpen className="size-3.5" />
           </a>
+          <Segmented<Dir>
+            value={dir}
+            onChange={setDir}
+            options={[
+              { value: "LR", label: <><ArrowRight className="size-3.5" aria-hidden /><span className="sr-only">Left to right</span></>, title: "Lay out left to right" },
+              { value: "TB", label: <><ArrowDown className="size-3.5" aria-hidden /><span className="sr-only">Top to bottom</span></>, title: "Lay out top to bottom" },
+            ]}
+          />
+          <button
+            type="button"
+            onClick={() => (full ? exitFull() : enterFull())}
+            className={iconBtn}
+            title={full ? "Exit full screen (Esc)" : "Full screen"}
+            aria-label={full ? "Exit full screen" : "Full screen"}
+            aria-pressed={full}
+          >
+            {full ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+          </button>
           {setSource && (
             <Segmented<Source>
               value={source}
@@ -357,7 +509,7 @@ function Flow({
         />
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           {noRoutes && !current ? (
             <Empty icon={<GitFork className="size-6" />} title="No routing blocks in this file">
@@ -375,17 +527,19 @@ function Flow({
             </Empty>
           ) : view && built ? (
             <ReactFlow<VNode>
-              key={current?.id ?? `ov:${fileScope}:${showInactive}`}
-              className="fx-canvas"
+              key={`${current?.id ?? `ov:${fileScope}:${showInactive}`}:${dir}`}
+              className={cn("fx-canvas", (!laid || shown !== laid.built) && "fx-pending")}
+              data-layout-ms={laid?.res.ms}
               nodes={view.nodes}
               edges={view.edges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               forceColorMode={theme}
-              fitView
-              fitViewOptions={{ padding: 0.08, maxZoom: built.dir === "LR" ? 0.9 : 1, nodes: built.initial.map((id) => ({ id })) }}
               panOnScroll
               zoomOnScroll={false}
+              // Double-click opens a route; d3-zoom would swallow it on the
+              // (non-draggable, so pannable) nodes.
+              zoomOnDoubleClick={false}
               zoomOnPinch
               zoomActivationKeyCode={["Meta", "Control"]}
               minZoom={0.08}
@@ -393,12 +547,15 @@ function Flow({
               nodesDraggable={false}
               nodesConnectable={false}
               elementsSelectable={false}
-              onlyRenderVisibleElements={view.nodes.length > 150}
               proOptions={{ hideAttribution: true }}
               onNodeClick={(_, n) => {
                 setSelected(n.id);
+                setPinEdge(undefined);
                 setPanel("inspector");
               }}
+              onEdgeMouseEnter={(_, e) => setHoverEdge(e.id)}
+              onEdgeMouseLeave={() => setHoverEdge(undefined)}
+              onEdgeClick={(_, e) => setPinEdge((p) => (p === e.id ? undefined : e.id))}
               onNodeDoubleClick={(_, n) => {
                 const ov = built.ov?.get(n.id);
                 if (ov?.route) drill(ov.route.id);
@@ -407,9 +564,14 @@ function Flow({
               }}
               onNodeMouseEnter={(_, n) => setHover(n.id)}
               onNodeMouseLeave={() => setHover(undefined)}
-              onPaneClick={() => setSelected(undefined)}
+              onNodesChange={onNodesChange}
+              onPaneClick={() => {
+                setSelected(undefined);
+                setPinEdge(undefined);
+              }}
             >
               <Markers />
+              <FitView token={laid?.built} ids={laid?.initial} maxZoom={dir === "LR" ? 0.9 : 1} full={full} onShown={setShown} />
               <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--color-line)" />
               <Controls showInteractive={false} position="bottom-right" />
               <MiniMap pannable zoomable position="top-right" nodeColor={(n) => miniColor(n as VNode)} nodeStrokeWidth={0} nodeBorderRadius={6} style={{ width: 150, height: 100 }} />
@@ -451,7 +613,7 @@ function Flow({
           </aside>
         )}
         {panel === "none" && (
-          <button onClick={() => setPanel("inspector")} className="absolute right-3 top-28 z-10 rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-fg-muted shadow-xs hover:text-fg">
+          <button onClick={() => setPanel("inspector")} className="absolute right-3 top-[124px] z-10 rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-fg-muted shadow-xs hover:text-fg">
             Show explanations
           </button>
         )}
@@ -476,20 +638,64 @@ function FocusSelected({ id }: { id?: string }) {
   const rf = useReactFlow();
   useEffect(() => {
     if (!id) return;
-    const n = rf.getNode(id);
-    if (!n) return;
-    const { x, y, zoom } = rf.getViewport();
-    const el = document.querySelector(".fx-canvas") as HTMLElement | null;
-    const w = el?.clientWidth ?? 800;
-    const h = el?.clientHeight ?? 600;
-    const sx = n.position.x * zoom + x;
-    const sy = n.position.y * zoom + y;
-    const nw = (n.width ?? 200) * zoom;
-    const nh = (n.height ?? 60) * zoom;
-    if (sx < 0 || sy < 0 || sx + nw > w || sy + nh > h || zoom < 0.45) {
-      rf.setCenter(n.position.x + (n.width ?? 200) / 2, n.position.y + (n.height ?? 60) / 2, { zoom: Math.max(zoom, 0.85), duration: 350 });
-    }
+    // After the double-click interval: a double-click opens the route instead.
+    const t = window.setTimeout(() => {
+      const n = rf.getNode(id);
+      if (!n) return;
+      const { x, y, zoom } = rf.getViewport();
+      const el = document.querySelector(".fx-canvas") as HTMLElement | null;
+      const w = el?.clientWidth ?? 800;
+      const h = el?.clientHeight ?? 600;
+      const nw0 = n.measured?.width ?? 200;
+      const nh0 = n.measured?.height ?? 60;
+      const sx = n.position.x * zoom + x;
+      const sy = n.position.y * zoom + y;
+      if (sx < 0 || sy < 0 || sx + nw0 * zoom > w || sy + nh0 * zoom > h || zoom < 0.45) {
+        rf.setCenter(n.position.x + nw0 / 2, n.position.y + nh0 / 2, { zoom: Math.max(zoom, 0.85), duration: 350 });
+      }
+    }, 280);
+    return () => window.clearTimeout(t);
   }, [id, rf]);
+  return null;
+}
+
+/** FitView frames the first nodes of a new layout, and again on entering or leaving full screen and on resizes there. */
+function FitView({ token, ids, maxZoom, full, onShown }: { token?: object; ids?: string[]; maxZoom: number; full: boolean; onShown: (t: object) => void }) {
+  const rf = useReactFlow();
+  const idsRef = useRef(ids);
+  idsRef.current = ids;
+  const fit = useCallback(async () => {
+    const list = idsRef.current;
+    if (list?.length) await rf.fitView({ nodes: list.map((id) => ({ id })), padding: 0.08, maxZoom, duration: 0 });
+  }, [rf, maxZoom]);
+  useEffect(() => {
+    if (!token) return;
+    // After React Flow has the new positions; the canvas shows once framed.
+    const f = requestAnimationFrame(() => void fit().finally(() => onShown(token)));
+    return () => cancelAnimationFrame(f);
+  }, [token, fit, onShown]);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const t = window.setTimeout(() => void fit(), 180);
+    return () => window.clearTimeout(t);
+  }, [full, fit]);
+  useEffect(() => {
+    if (!full) return;
+    let t = 0;
+    const onResize = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => void fit(), 150);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.clearTimeout(t);
+    };
+  }, [full, fit]);
   return null;
 }
 

@@ -79,7 +79,12 @@
     0 0 0 4px var(--fx-tone);
 }
 .fx-hot {
-  border-color: var(--fx-tone);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
+/* Hidden while the nodes are measured and laid out (one frame or two). */
+.fx-pending .react-flow__viewport {
+  visibility: hidden;
 }
 .fx-match {
   box-shadow:
@@ -196,34 +201,40 @@
 }
 
 .fx-edge-label {
-  background: var(--color-surface);
+  background-color: var(--color-surface);
   border-color: var(--color-line);
   color: var(--color-fg-muted);
 }
 .fx-edge-label[data-tone="ok"] {
-  background: var(--color-ok-soft);
+  background-image: linear-gradient(var(--color-ok-soft), var(--color-ok-soft));
   border-color: transparent;
   color: var(--color-ok);
 }
 .fx-edge-label[data-tone="warn"] {
-  background: var(--color-warn-soft);
+  background-image: linear-gradient(var(--color-warn-soft), var(--color-warn-soft));
   border-color: transparent;
   color: var(--color-warn);
 }
 .fx-edge-label[data-tone="pink"] {
-  background: var(--color-pink-soft);
+  background-image: linear-gradient(var(--color-pink-soft), var(--color-pink-soft));
   border-color: transparent;
   color: var(--color-pink);
 }
 .fx-edge-label[data-tone="info"] {
-  background: var(--color-info-soft);
+  background-image: linear-gradient(var(--color-info-soft), var(--color-info-soft));
   border-color: transparent;
   color: var(--color-info);
 }
 .fx-edge-label[data-tone="violet"] {
-  background: var(--color-violet-soft);
+  background-image: linear-gradient(var(--color-violet-soft), var(--color-violet-soft));
   border-color: transparent;
   color: var(--color-violet);
+}
+
+.fx-edge-label.fx-edge-label-hot {
+  background-image: linear-gradient(var(--color-accent-soft), var(--color-accent-soft));
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 /* ---- explanation markdown ---- */
