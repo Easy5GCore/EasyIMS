@@ -1,8 +1,17 @@
 From: EasyIMS
-Subject: [PATCH] OAM deregister: send the RTR to the serving S-CSCF
+Subject: [PATCH] OAM API: reach the Diameter service; deregister sends the RTR
 
-GET /oam/deregister/<imsi> sent no Registration-Termination-Request, so
-the S-CSCF kept the UE registered while pyHSS cleared its serving S-CSCF:
+The API could send no Diameter request at all: the Diameter service keys
+its connected peers and outbound queues in Redis by OriginHost
+(diameterService.py sets self.hostname = self.originHost), but the
+Diameter class the API uses keys them by the machine's hostname. With the
+two different, getPeerByHostname() found no peer, the request failed to
+queue (no peer address), and GET /oam/diameter_peers listed none. The API
+now uses OriginHost too.
+
+GET /oam/deregister/<imsi> also never sent a
+Registration-Termination-Request, so the S-CSCF kept the UE registered
+while pyHSS cleared its serving S-CSCF:
 
 - the targeted RTR passed the peer as peerType=, an argument
   sendDiameterRequest() does not take (it wants hostname=), so it raised
@@ -23,7 +32,30 @@ registration to terminate, and no RTR is sent.
 diff --git a/services/apiService.py b/services/apiService.py
 --- a/services/apiService.py
 +++ b/services/apiService.py
-@@ -1335,7 +1335,6 @@
+@@ -60,6 +60,13 @@
+                     productName='PyHSS-client-API'
+                 )
+ 
++# EasyIMS: the Diameter service keys its peers and outbound queues by
++# OriginHost (diameterService.py: self.hostname = self.originHost), not by
++# this machine's hostname, which the Diameter class uses: with the two
++# different, the API found no peer and queued its requests where nothing
++# reads them.
++diameterClient.hostname = originHost
++
+ databaseClient = database.Database(logTool=logTool, redisMessaging=redisMessaging)
+ 
+ apiService = Flask(__name__)
+@@ -1317,7 +1324,7 @@
+     def get(self):
+         '''Get active Diameter Peers'''
+         try:
+-            diameterPeers = redisMessaging.getAllHashData("diameterPeers", usePrefix=True, prefixHostname=originHostname, prefixServiceName='diameter')
++            diameterPeers = redisMessaging.getAllHashData("diameterPeers", usePrefix=True, prefixHostname=originHost, prefixServiceName='diameter')
+             return diameterPeers, 200
+         except Exception as E:
+             logTool.log(service='API', level='error', message=f"[API] An error occurred: {traceback.format_exc()}", redisClient=redisMessaging)
+@@ -1335,7 +1342,6 @@
              servingMmePeer = subscriberInfo.get('serving_mme_peer', None)
              servingMme = subscriberInfo.get('serving_mme', None)
              servingMmeRealm = subscriberInfo.get('serving_mme_realm', None)
@@ -31,7 +63,7 @@ diff --git a/services/apiService.py b/services/apiService.py
              servingScscfPeer = imsSubscriberInfo.get('scscf_peer', None)
              servingScscfRealm = imsSubscriberInfo.get('scscf_realm', None)
              
-@@ -1365,31 +1364,22 @@
+@@ -1365,31 +1371,22 @@
  
              databaseClient.Update_Serving_MME(imsi=imsi, serving_mme=None)
  
