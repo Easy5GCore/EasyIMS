@@ -662,7 +662,12 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 			if n.UpdateSource != "" {
 				w.l(" neighbor %s update-source %s", a, n.UpdateSource)
 			}
-			if n.Keepalive > 0 || n.Hold > 0 {
+			// With BFD the timers are always written: FRR 10.5's bgpd
+			// answers a BFD Down on a neighbor without its own timers
+			// by starting the 180 s strict hold timer instead of
+			// dropping the session (bgp_bfd.c, fixed in 10.7), which
+			// makes BFD useless. Found by lab case L9.
+			if n.Keepalive > 0 || n.Hold > 0 || n.BFD {
 				k, h := n.Keepalive, n.Hold
 				if k == 0 {
 					k = defaultBGPKeepalive
