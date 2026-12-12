@@ -46,6 +46,9 @@ type Config struct {
 	// EnforceOCB, EnforceICB, EnforceCDIV, EnforceOIR switch service
 	// families off network-wide (the document is kept).
 	DisableCDIV, DisableICB, DisableOCB, DisableOIR, DisableOIP, DisableTIR bool
+	// Emergency numbers are never barred or made anonymous here: the
+	// S-CSCF's emergency handling answers them (TS 22.088 §1.4).
+	Emergency []string
 }
 
 // Request is what kamailio-tas tells the engine about an initial request.
@@ -153,6 +156,10 @@ func decideOrig(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	// it would be wrong: pass it through.
 	if strings.Contains(req.History, "cause=") {
 		d.Reason = "diverted"
+		return d
+	}
+	if isEmergency(cfg, req.RURI) {
+		d.Reason = "emergency"
 		return d
 	}
 	if !cfg.DisableOCB && s.OCB.Present && s.OCB.Active {
@@ -303,6 +310,25 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 		d.Service = "CDIV"
 	}
 	return d
+}
+
+// isEmergency: the Request-URI is an emergency service URN or one of the
+// emergency numbers (as dialled, any phone-context ignored).
+func isEmergency(cfg Config, ruri string) bool {
+	low := strings.ToLower(strings.TrimSpace(strings.Trim(strings.TrimSpace(ruri), "<>")))
+	if strings.HasPrefix(low, "urn:service:sos") {
+		return true
+	}
+	n := uriUser(ruri)
+	if i := strings.IndexByte(n, ';'); i >= 0 {
+		n = n[:i]
+	}
+	for _, e := range cfg.Emergency {
+		if e != "" && n == e {
+			return true
+		}
+	}
+	return false
 }
 
 func maxDiv(cfg Config) int {

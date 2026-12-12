@@ -382,7 +382,7 @@ function SettingsView({
                 <Ban className="size-4" /> Call barring
               </span>
             }
-            description="Barring rules refuse calls with 603 Decline. Emergency calls are never barred."
+            description="Barred calls are refused with 603 Decline (anonymous callers with 433). Emergency numbers are never barred."
           />
           <div className="grid gap-x-8 gap-y-3 px-4 py-3 md:grid-cols-2">
             <div className="space-y-2.5">
@@ -465,7 +465,7 @@ function SettingsView({
             <div className="space-y-2.5">
               <Field
                 label="Own number on outgoing calls (OIR/CLIR)"
-                hint="Restricted hides it unless the caller dials a reveal prefix; not restricted shows it unless hidden per call"
+                hint="The phone can still show or hide it for a single call (for example with *31# or #31# before the number)"
               >
                 <Select
                   value={work.oir}

@@ -235,6 +235,24 @@ func TestOutgoingBarring(t *testing.T) {
 	}
 }
 
+func TestEmergencyNeverBarred(t *testing.T) {
+	c := cfg
+	c.Emergency = []string{"911", "999"}
+	s := subWith(t, func(f *simservs.Form) { f.BAOC = true; f.OIR = "restricted" })
+	for _, ruri := range []string{"sip:911@" + dom + ";user=phone", "tel:999;phone-context=" + dom, "urn:service:sos.police"} {
+		d, err := Decide(c, orig(ruri), lookupOf(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Action != "continue" || d.Privacy != "" || d.Anonymize != 0 {
+			t.Fatalf("%s: %+v", ruri, d)
+		}
+	}
+	if d, _ := Decide(c, orig("sip:9110@"+dom), lookupOf(s)); d.Action != "reject" {
+		t.Fatalf("a longer number is not an emergency number: %+v", d)
+	}
+}
+
 func TestIdentity(t *testing.T) {
 	s := subWith(t, func(f *simservs.Form) { f.OIR = "restricted" })
 	if d := decide(t, s, orig("sip:5125550111@"+dom)); d.Privacy != "id" || d.Anonymize != 1 || d.Service != "OIR" {

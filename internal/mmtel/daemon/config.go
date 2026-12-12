@@ -98,6 +98,8 @@ type Engine struct {
 	NumbersOnly bool `yaml:"numbers_only"`
 	// Forbidden are numbers calls may not be forwarded to.
 	Forbidden []string `yaml:"forbidden"`
+	// Emergency numbers pass the TAS untouched.
+	Emergency []string `yaml:"emergency"`
 }
 
 // Provision mirrors simservs.Provision.
@@ -249,6 +251,7 @@ func (c Config) EngineConfig() engine.Config {
 		ConferenceEnabled: e.Conference, FactoryURIs: e.FactoryURIs, FocusHost: e.FocusHost, DNDCode: e.DNDCode,
 		DisableCDIV: contains(e.Disable, "cdiv"), DisableICB: contains(e.Disable, "icb"), DisableOCB: contains(e.Disable, "ocb"),
 		DisableOIR: contains(e.Disable, "oir"), DisableOIP: contains(e.Disable, "oip"), DisableTIR: contains(e.Disable, "tir"),
+		Emergency: e.Emergency,
 	}
 }
 

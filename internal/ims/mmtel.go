@@ -527,6 +527,7 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	e.DNDCode = sv.DNDCode
 	e.NumbersOnly = sv.NumbersOnly
 	e.Forbidden = append(append([]string{}, s.PSTN.Emergency.Numbers...), sv.ForbiddenTargets...)
+	e.Emergency = append([]string{}, s.PSTN.Emergency.Numbers...)
 	for svc, on := range map[string]bool{"cdiv": sv.CDIV, "icb": sv.ICB, "ocb": sv.OCB, "oir": sv.OIR, "oip": sv.OIP, "tir": sv.TIR} {
 		if !on {
 			e.Disable = append(e.Disable, svc)
