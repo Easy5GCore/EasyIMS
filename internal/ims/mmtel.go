@@ -184,9 +184,33 @@ const (
 // MMTelUnits are the services MMTel adds.
 var MMTelUnits = []string{MMTelUnit, TASUnit}
 
-// MMTelDBSecret is the secret-store name of the mmtel database password.
+// MMTelDBSecret is the secret-store name of the mmtel database password
+// (database.password in mmtel.yaml).
 func MMTelDBSecret() string {
-	return configengine.SecretName(MMTelComponent, mmtelConfig, "db_password")
+	return configengine.SecretName(MMTelComponent, mmtelConfig, "password")
+}
+
+// mmtelARISecret and mmtelHSSKeySecret name the focus's ARI password and
+// pyHSS's provisioning key in mmtel.yaml. A placeholder is named after the
+// file and key it is in (what the config engine finds when it reads the
+// file back); these two are copies of the focus's and pyHSS's secrets
+// (secretCopies).
+func mmtelARISecret() string {
+	return configengine.SecretName(MMTelComponent, mmtelConfig, "ari_password")
+}
+
+func mmtelHSSKeySecret() string {
+	return configengine.SecretName(MMTelComponent, mmtelConfig, "hss_provisioning_key")
+}
+
+// secretCopies maps secrets a file holds under its own name to the secret
+// whose value they carry; each deployment sets the copy to the source's
+// value.
+func secretCopies() map[string]string {
+	return map[string]string{
+		mmtelARISecret():    ConferenceARISecret(),
+		mmtelHSSKeySecret(): configengine.SecretName("pyhss", "/etc/pyhss/config.yaml", "provisioning_key"),
+	}
 }
 
 // DefaultMMTel returns the MMTel defaults (off).
@@ -617,7 +641,7 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	c.Ut.Lenient = m.Ut.Lenient
 	c.Ut.AutoCreate = m.Ut.AutoCreate
 	c.Ut.HSS = "http://127.0.0.1:8080"
-	c.Ut.HSSKey = "«secret:" + configengine.SecretName("pyhss", "/etc/pyhss/config.yaml", "provisioning_key") + "»"
+	c.Ut.HSSKey = "«secret:" + mmtelHSSKeySecret() + "»"
 	c.Ut.RateLimit = m.Ut.RateLimit
 	sv := m.Services
 	e := &c.Engine
@@ -636,7 +660,7 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 		cf := m.Conference
 		c.Conference = daemon.Conference{Enabled: true,
 			ARI: fmt.Sprintf("http://127.0.0.1:%d", cf.ARIPort), ARIUser: conferenceARIUser,
-			ARIPassword: "«secret:" + ConferenceARISecret() + "»", App: conferenceApp,
+			ARIPassword: "«secret:" + mmtelARISecret() + "»", App: conferenceApp,
 			Events: netJoin(cf.IP, cf.EventsPort), Endpoint: conferenceEndpoint,
 			MaxParticipants: cf.MaxParticipants, KeepWithoutCreator: cf.KeepWithoutCreator, JoinTones: cf.JoinTones}
 	}

@@ -74,8 +74,9 @@ func TestConferenceRender(t *testing.T) {
 		cfg.Conference.App != "easyims-conf" || cfg.Conference.Endpoint != "tas" || !cfg.Engine.Conference {
 		t.Errorf("daemon conference config: %+v", cfg.Conference)
 	}
-	if !strings.Contains(y, "«secret:"+ConferenceARISecret()+"»") {
-		t.Error("the ARI password is not a secret placeholder")
+	// Under mmtel.yaml's own name, a copy of the focus's secret.
+	if !strings.Contains(y, "«secret:"+mmtelARISecret()+"»") || secretCopies()[mmtelARISecret()] != ConferenceARISecret() {
+		t.Error("the ARI password is not the focus's secret under mmtel.yaml's placeholder")
 	}
 
 	tas := got["/etc/kamailio_tas/tas.cfg"].Content

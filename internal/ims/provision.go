@@ -361,6 +361,16 @@ func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool)
 			names[n] = true
 		}
 	}
+	// Copies take their source's value: the source is resolved (or
+	// generated) like any other secret, the copy after the loop.
+	copies := map[string]string{}
+	for c, src := range secretCopies() {
+		if names[c] {
+			copies[c] = src
+			delete(names, c)
+			names[src] = true
+		}
+	}
 	// Database passwords EasyIMS sets itself: a weak stored value (for
 	// example one picked up from a sample config) is replaced, which is
 	// safe because the account and every file using it are rewritten by
@@ -414,6 +424,29 @@ func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool)
 			return nil, err
 		}
 		out[n] = v
+	}
+	copyNames := make([]string, 0, len(copies))
+	for c := range copies {
+		copyNames = append(copyNames, c)
+	}
+	sort.Strings(copyNames)
+	for _, c := range copyNames {
+		v := out[copies[c]]
+		out[c] = v
+		if !create {
+			continue
+		}
+		cur, err := p.secrets.Get(ctx, c)
+		if err != nil && !errors.Is(err, secretstore.ErrNotFound) {
+			return nil, err
+		}
+		if err == nil && cur == v {
+			continue
+		}
+		if _, err := p.secrets.Put(ctx, c, v, "copy of «secret:"+copies[c]+"», set by IMS setup"); err != nil {
+			return nil, err
+		}
+		jl.SecretEvent(c, fmt.Sprintf("Set «secret:%s» to the value of «secret:%s» (the same secret, under the name %s uses)", c, copies[c], mmtelConfig))
 	}
 	jl.Secrets(out)
 	return out, nil
@@ -1325,7 +1358,8 @@ func databases(s Site) []dbSpec {
 	}
 	if s.MMTel.Enabled {
 		// easyims-mmtel creates its own tables (goose migrations).
-		out = append(out, dbSpec{MMTelComponent, mmtelConfig, "db_password", agentapi.DBProvisionRequest{Database: "mmtel", User: "mmtel"}})
+		// The key is database.password in mmtel.yaml (MMTelDBSecret).
+		out = append(out, dbSpec{MMTelComponent, mmtelConfig, "password", agentapi.DBProvisionRequest{Database: "mmtel", User: "mmtel"}})
 	}
 	return out
 }

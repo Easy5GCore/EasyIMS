@@ -77,8 +77,9 @@ type Ut struct {
 	// HSS is pyHSS's REST API, used to find a subscriber for an XUI
 	// that has no document yet.
 	HSS string `yaml:"hss"`
-	// HSSKey is pyHSS's provisioning key, when it has one.
-	HSSKey string `yaml:"hss_key"`
+	// HSSKey is pyHSS's provisioning key, when it has one. The key name
+	// marks it a secret for EasyIMS's config history.
+	HSSKey string `yaml:"hss_provisioning_key"`
 	// RateLimit is requests per minute per source address (0: 120).
 	RateLimit int `yaml:"rate_limit"`
 }
