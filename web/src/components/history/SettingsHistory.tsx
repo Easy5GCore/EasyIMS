@@ -244,7 +244,8 @@ function SettingsRollbackDialog({
         {result.status === 'done' ? (
           <div className="space-y-3">
             <Callout tone="ok" title="Rolled back">
-              {title} {result.version_id ? `are now as in version #${version.id}, recorded as version #${result.version_id}.` : `are now as in version #${version.id}.`}
+              {title}: now as in version #{version.id}
+              {result.version_id ? `, recorded as version #${result.version_id}.` : '.'}
             </Callout>
             {result.notes.length > 0 && (
               <Callout tone="warn" title="To do">
