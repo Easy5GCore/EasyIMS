@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 452" font-family="inherit" role="img" aria-labelledby="pstn-emergency-title pstn-emergency-desc">
+  <title id="pstn-emergency-title">How EasyIMS refuses emergency calls</title>
+  <desc id="pstn-emergency-desc">A sequence diagram. The phone sends INVITE to 911 through the P-CSCF to the S-CSCF. The S-CSCF's EMERGENCY route matches and answers 380 Alternative Service with a 3GPP IMS XML body of type emergency, which reaches the phone so it can try another domain. The PSTN gateway and the carrier are never reached. Side notes: the gateway is a second guard that hangs up with cause 21, and 999 is a local test number the gateway answers itself without involving a carrier.</desc>
+  <defs>
+    <marker id="pstn-emergency-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <rect x="12" y="12" width="652" height="428" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+
+  <!-- Participants -->
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="24" y="24" width="108" height="40" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="78" y="49">UE</text>
+    <rect x="150" y="24" width="108" height="40" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="204" y="49">P-CSCF</text>
+    <rect x="276" y="24" width="108" height="40" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="330" y="49">S-CSCF</text>
+    <g opacity="0.55">
+      <rect x="402" y="24" width="108" height="40" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+      <text x="456" y="49">PSTN gateway</text>
+      <rect x="528" y="24" width="108" height="40" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+      <text x="582" y="49">Carrier</text>
+    </g>
+  </g>
+
+  <!-- Lifelines -->
+  <g stroke="var(--color-line-strong)" stroke-width="1.5" stroke-dasharray="4 4">
+    <line x1="78" y1="64" x2="78" y2="330"/>
+    <line x1="204" y1="64" x2="204" y2="330"/>
+    <line x1="330" y1="64" x2="330" y2="330"/>
+    <line x1="456" y1="64" x2="456" y2="330" opacity="0.5"/>
+    <line x1="582" y1="64" x2="582" y2="330" opacity="0.5"/>
+  </g>
+
+  <!-- Messages -->
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="78" y1="104" x2="202" y2="104" marker-end="url(#pstn-emergency-arrow)"/>
+    <line x1="204" y1="144" x2="328" y2="144" marker-end="url(#pstn-emergency-arrow)"/>
+    <line x1="330" y1="236" x2="206" y2="236" stroke="var(--color-err)" marker-end="url(#pstn-emergency-arrow)"/>
+    <line x1="204" y1="276" x2="80" y2="276" stroke="var(--color-err)" marker-end="url(#pstn-emergency-arrow)"/>
+  </g>
+  <rect x="324" y="156" width="12" height="80" rx="2" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+
+  <g font-size="12" fill="var(--color-fg)" text-anchor="middle">
+    <text x="141" y="97">INVITE 911</text>
+    <text x="267" y="137">INVITE 911</text>
+    <text x="267" y="229" fill="var(--color-err)" font-weight="600">380</text>
+    <text x="141" y="269" fill="var(--color-err)" font-weight="600">380</text>
+  </g>
+  <text x="267" y="252" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">Alternative Service</text>
+
+  <g font-size="11" font-weight="600" text-anchor="middle">
+    <circle cx="90" cy="88" r="9" fill="var(--color-fg)"/><text x="90" y="92" fill="var(--color-surface)">1</text>
+    <circle cx="216" cy="128" r="9" fill="var(--color-fg)"/><text x="216" y="132" fill="var(--color-surface)">2</text>
+    <circle cx="318" cy="168" r="9" fill="var(--color-fg)"/><text x="318" y="172" fill="var(--color-surface)">3</text>
+    <circle cx="192" cy="260" r="9" fill="var(--color-fg)"/><text x="192" y="264" fill="var(--color-surface)">4</text>
+    <circle cx="66" cy="296" r="9" fill="var(--color-fg)"/><text x="66" y="300" fill="var(--color-surface)">5</text>
+  </g>
+
+  <!-- Note at the S-CSCF -->
+  <rect x="346" y="160" width="196" height="48" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1"/>
+  <text x="356" y="180" font-size="12" font-weight="600" fill="var(--color-fg)">route[EMERGENCY] matches</text>
+  <text x="356" y="197" font-size="11" fill="var(--color-fg-muted)">911, 933, urn:service:sos</text>
+
+  <!-- Never reached -->
+  <g font-size="12" fill="var(--color-err)" text-anchor="middle" font-weight="600">
+    <text x="519" y="252">never reached</text>
+  </g>
+  <g stroke="var(--color-err)" stroke-width="2">
+    <line x1="448" y1="268" x2="464" y2="284"/><line x1="464" y1="268" x2="448" y2="284"/>
+    <line x1="574" y1="268" x2="590" y2="284"/><line x1="590" y1="268" x2="574" y2="284"/>
+  </g>
+
+  <!-- UE retries -->
+  <rect x="92" y="290" width="222" height="40" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1"/>
+  <text x="102" y="307" font-size="12" fill="var(--color-fg)">The phone tries another domain,</text>
+  <text x="102" y="322" font-size="12" fill="var(--color-fg)">such as the circuit-switched network</text>
+
+  <!-- Body -->
+  <rect x="24" y="346" width="628" height="82" rx="8" fill="var(--color-surface)" stroke="var(--color-line)"/>
+  <text x="36" y="366" font-size="11" fill="var(--color-fg-muted)">The 380 body (Content-Type: application/3gpp-ims+xml)</text>
+  <g font-size="12" fill="var(--color-fg)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <text x="36" y="386">&lt;ims-3gpp version="1"&gt;&lt;alternative-service&gt;</text>
+    <text x="52" y="402">&lt;type&gt;emergency&lt;/type&gt;&lt;reason&gt;Emergency calls are not supported&lt;/reason&gt;</text>
+    <text x="36" y="418">&lt;/alternative-service&gt;&lt;/ims-3gpp&gt;</text>
+  </g>
+
+  <!-- Right panel: second guard -->
+  <rect x="676" y="12" width="272" height="196" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <rect x="692" y="30" width="10" height="10" rx="2" fill="var(--color-err)"/>
+  <text x="710" y="40" font-size="13" font-weight="600" fill="var(--color-fg)">Second guard at the gateway</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="692" y="68">If an emergency number ever reaches</text>
+    <text x="692" y="85">the gateway, it logs a warning and</text>
+    <text x="692" y="102">hangs up with Q.850 cause 21.</text>
+    <text x="692" y="130">Routes can never cover an emergency</text>
+    <text x="692" y="147">number, and short codes and DIDs</text>
+    <text x="692" y="164">can't reuse one: saving refuses it.</text>
+    <text x="692" y="192" fill="var(--color-fg)">No setting sends 911 to a carrier.</text>
+  </g>
+
+  <!-- Right panel: 999 test -->
+  <rect x="676" y="220" width="272" height="220" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <rect x="692" y="238" width="10" height="10" rx="2" fill="var(--color-info)"/>
+  <text x="710" y="248" font-size="13" font-weight="600" fill="var(--color-fg)">999: the local routing test</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="692" y="276">The gateway answers 999 itself and</text>
+    <text x="692" y="293">confirms. Nothing goes to a carrier.</text>
+    <text x="692" y="310">It stands in for 911 in tests.</text>
+  </g>
+  <g font-size="12" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="690" y="334" width="62" height="32" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="721" y="354">UE</text>
+    <rect x="772" y="334" width="72" height="32" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="808" y="354">S-CSCF</text>
+    <rect x="864" y="334" width="72" height="32" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="900" y="354">Gateway</text>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5">
+    <line x1="752" y1="350" x2="770" y2="350" marker-end="url(#pstn-emergency-arrow)"/>
+    <line x1="844" y1="350" x2="862" y2="350" marker-end="url(#pstn-emergency-arrow)"/>
+  </g>
+  <text x="900" y="384" font-size="11" text-anchor="middle" fill="var(--color-ok)" font-weight="600">answers</text>
+  <text x="692" y="410" font-size="12" fill="var(--color-fg-muted)">The HSS doesn't know 999, so the</text>
+  <text x="692" y="426" font-size="12" fill="var(--color-fg-muted)">S-CSCF hands it to the gateway.</text>
+</svg>

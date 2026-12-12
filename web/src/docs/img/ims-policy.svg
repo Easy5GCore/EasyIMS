@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" font-family="inherit" role="img" aria-labelledby="ims-policy-title ims-policy-desc">
+<title id="ims-policy-title">Rx and N5: how the P-CSCF gets a voice bearer</title>
+<desc id="ims-policy-desc">On 4G the P-CSCF sends Diameter Rx requests to the PCRF, which installs a QCI 1 dedicated bearer through the PGW. On 5G standalone the P-CSCF sends Npcf_PolicyAuthorization requests over HTTP/2 through the SCP to the PCF, which asks the SMF for a 5QI 1 QoS flow. With both enabled, NR phones use N5 and others try Rx first.</desc>
+<defs><marker id="ims-policy-arrow-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-violet)"/></marker><marker id="ims-policy-arrow-info" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-info)"/></marker></defs>
+<rect x="30" y="150" width="170" height="110" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="115" y="194.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">P-CSCF</text>
+<text x="115" y="211.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">the application function</text>
+<text x="115" y="226.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">picks Rx or N5 per UE</text>
+<rect x="240" y="30" width="700" height="160" rx="12" stroke-width="1.2" stroke-dasharray="5 4" style="fill:var(--color-surface);stroke:var(--color-violet)"/>
+<text x="254" y="50" font-size="12.5" text-anchor="start" font-weight="700" style="fill:var(--color-violet)">Rx: VoLTE on the EPC (4G)</text>
+<rect x="300" y="80" width="170" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="385" y="108" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">PCRF</text>
+<text x="385" y="125" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">Open5GS pcrf</text>
+<rect x="530" y="80" width="170" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="615" y="108" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">PGW / SMF</text>
+<text x="615" y="125" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">Gx client</text>
+<rect x="760" y="80" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="840" y="108" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UE + eNodeB</text>
+<text x="840" y="125" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">dedicated bearer</text>
+<path d="M200,175 L250,175 L250,111 L298,111" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-policy-arrow-violet)" marker-start="url(#ims-policy-arrow-violet)" style="stroke:var(--color-violet)"/>
+<rect x="220.36" y="129.5" width="59.28" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="250" y="141" font-size="11" text-anchor="middle" style="fill:var(--color-violet)">Diameter</text>
+<path d="M470,111 L528,111" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-policy-arrow-violet)" style="stroke:var(--color-violet)"/>
+<rect x="475.52" y="92.5" width="46.96" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="499" y="104" font-size="11" text-anchor="middle" style="fill:var(--color-violet)">Gx RAR</text>
+<path d="M700,111 L758,111" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-policy-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="708.6" y="92.5" width="40.8" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="729" y="104" font-size="11" text-anchor="middle" style="fill:var(--color-info)">QCI 1</text>
+<text x="300" y="166" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-subtle)">AAR at registration and on 18x / 200 with SDP; STR at the end;</text>
+<text x="300" y="181" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-subtle)">from pcscf.&lt;domain&gt; port 3871 to the PCRF identity, port 3868</text>
+<rect x="240" y="210" width="700" height="160" rx="12" stroke-width="1.2" stroke-dasharray="5 4" style="fill:var(--color-surface);stroke:var(--color-violet)"/>
+<text x="254" y="230" font-size="12.5" text-anchor="start" font-weight="700" style="fill:var(--color-violet)">N5: VoNR on the 5GC (5G standalone)</text>
+<rect x="300" y="260" width="130" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="365" y="288" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">SCP</text>
+<text x="365" y="305" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">finds the PCF</text>
+<rect x="480" y="260" width="130" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="545" y="288" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">PCF</text>
+<text x="545" y="305" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">Open5GS pcf</text>
+<rect x="650" y="260" width="100" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="700" y="288" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">SMF</text>
+<text x="700" y="305" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">N4, N2</text>
+<rect x="790" y="260" width="130" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="855" y="288" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UE + gNodeB</text>
+<text x="855" y="305" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">QoS flow</text>
+<path d="M200,235 L250,235 L250,291 L298,291" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-policy-arrow-violet)" marker-start="url(#ims-policy-arrow-violet)" style="stroke:var(--color-violet)"/>
+<rect x="226.52" y="255.5" width="46.96" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="250" y="267" font-size="11" text-anchor="middle" style="fill:var(--color-violet)">HTTP/2</text>
+<path d="M430,291 L478,291" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-policy-arrow-violet)" marker-start="url(#ims-policy-arrow-violet)" style="stroke:var(--color-violet)"/>
+<path d="M610,291 L648,291" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-policy-arrow-violet)" style="stroke:var(--color-violet)"/>
+<rect x="617.84" y="272.5" width="22.32" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="629" y="284" font-size="11" text-anchor="middle" style="fill:var(--color-violet)">N7</text>
+<path d="M750,291 L788,291" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-policy-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="748.6" y="272.5" width="40.8" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="769" y="284" font-size="11" text-anchor="middle" style="fill:var(--color-info)">5QI 1</text>
+<text x="300" y="346" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">POST /npcf-policyauthorization/v1/app-sessions on 18x / 200;</text>
+<text x="300" y="361" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-subtle)">delete on BYE, CANCEL or an error reply</text>
+<rect x="30" y="396" width="290" height="104" rx="8" stroke-width="1.5" style="fill:var(--color-surface);stroke:var(--color-line-strong)"/>
+<text x="46" y="422" font-size="14" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">Rx only</text>
+<text x="46" y="444" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">Every UE uses Rx.</text>
+<text x="46" y="462" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">No QoS on Rx: the call</text>
+<text x="46" y="480" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">is released.</text>
+<rect x="335" y="396" width="290" height="104" rx="8" stroke-width="1.5" style="fill:var(--color-surface);stroke:var(--color-line-strong)"/>
+<text x="351" y="422" font-size="14" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">N5 only</text>
+<text x="351" y="444" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">Every UE uses N5.</text>
+<text x="351" y="462" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">No QoS on N5: the call</text>
+<text x="351" y="480" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">goes on, best effort.</text>
+<rect x="640" y="396" width="290" height="104" rx="8" stroke-width="1.5" style="fill:var(--color-surface);stroke:var(--color-line-strong)"/>
+<text x="656" y="422" font-size="14" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">Rx and N5</text>
+<text x="656" y="444" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">NR phones use N5; others</text>
+<text x="656" y="462" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">try Rx first and fall</text>
+<text x="656" y="480" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">back to N5.</text>
+</svg>

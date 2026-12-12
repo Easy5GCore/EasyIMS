@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" font-family="inherit" role="img" aria-labelledby="ims-media-path-title ims-media-path-desc">
+<title id="ims-media-path-title">The media path through rtpengine</title>
+<desc id="ims-media-path-desc">The P-CSCF rewrites the SDP through rtpengine's ng control interface, so both phones send RTP to rtpengine on the media address. Each phone's media travels on its QCI 1 or 5QI 1 bearer through the UPF and is routed to rtpengine without NAT. Calls to the PSTN go from rtpengine to the Asterisk gateway and on to the carrier.</desc>
+<defs><marker id="ims-media-path-arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-accent)"/></marker><marker id="ims-media-path-arrow-info" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-info)"/></marker><marker id="ims-media-path-arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-pink)"/></marker></defs>
+<rect x="395" y="30" width="170" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="480" y="58" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">P-CSCF</text>
+<text x="480" y="75" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">SDP offer and answer</text>
+<rect x="20" y="170" width="130" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="85" y="198" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UE A</text>
+<text x="85" y="215" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">203.0.113.5</text>
+<rect x="215" y="170" width="120" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="275" y="198" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UPF</text>
+<text x="275" y="215" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">A's bearer</text>
+<rect x="390" y="160" width="180" height="82" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="480" y="190.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">rtpengine</text>
+<text x="480" y="207.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">192.0.2.10</text>
+<text x="480" y="222.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">UDP 20000-30000, EF</text>
+<rect x="625" y="170" width="120" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="685" y="198" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UPF</text>
+<text x="685" y="215" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">B's bearer</text>
+<rect x="810" y="170" width="130" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="875" y="198" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UE B</text>
+<text x="875" y="215" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">203.0.113.9</text>
+<path d="M480,94 L480,158" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#ims-media-path-arrow-accent)" marker-start="url(#ims-media-path-arrow-accent)" style="stroke:var(--color-accent)"/>
+<rect x="398" y="117.5" width="164" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="480" y="129" font-size="11" text-anchor="middle" style="fill:var(--color-accent)">ng: offer, answer, delete</text>
+<text x="560" y="125" font-size="11" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">127.0.0.1:2223</text>
+<path d="M152,201 L213,201" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-media-path-arrow-info)" marker-start="url(#ims-media-path-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="161.6" y="182.5" width="40.8" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="182" y="194" font-size="11" text-anchor="middle" style="fill:var(--color-info)">QCI 1</text>
+<path d="M337,201 L388,201" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-media-path-arrow-info)" marker-start="url(#ims-media-path-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="350.84" y="182.5" width="22.32" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="362" y="194" font-size="11" text-anchor="middle" style="fill:var(--color-info)">N6</text>
+<path d="M572,201 L623,201" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-media-path-arrow-info)" marker-start="url(#ims-media-path-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="586.84" y="182.5" width="22.32" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="598" y="194" font-size="11" text-anchor="middle" style="fill:var(--color-info)">N6</text>
+<path d="M747,201 L808,201" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-media-path-arrow-info)" marker-start="url(#ims-media-path-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="757.6" y="182.5" width="40.8" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="778" y="194" font-size="11" text-anchor="middle" style="fill:var(--color-info)">QCI 1</text>
+<text x="85" y="262" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-subtle)">GTP-U tunnel to the UPF</text>
+<text x="875" y="262" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-subtle)">GTP-U tunnel to the UPF</text>
+<text x="160" y="152" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-subtle)">N6: the UE pool is routed to rtpengine, no NAT</text>
+<rect x="395" y="300" width="170" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-pink-soft);stroke:var(--color-pink)"/>
+<text x="480" y="328" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">PSTN gateway</text>
+<text x="480" y="345" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">Asterisk, AMR transcoding</text>
+<rect x="680" y="300" width="260" height="62" rx="8" stroke-width="1.5" stroke-dasharray="5 4" style="fill:var(--color-pink-soft);stroke:var(--color-pink)"/>
+<text x="810" y="328" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">SIP carrier</text>
+<text x="810" y="345" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">G.711 / G.722 media</text>
+<path d="M480,244 L480,298" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-media-path-arrow-info)" marker-start="url(#ims-media-path-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="465.76" y="261.5" width="28.48" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="480" y="273" font-size="11" text-anchor="middle" style="fill:var(--color-info)">RTP</text>
+<path d="M567,331 L678,331" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-media-path-arrow-pink)" marker-start="url(#ims-media-path-arrow-pink)" style="stroke:var(--color-pink)"/>
+<rect x="607.76" y="312.5" width="28.48" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="622" y="324" font-size="11" text-anchor="middle" style="fill:var(--color-pink)">RTP</text>
+<rect x="20" y="300" width="330" height="100" rx="8" stroke-width="1.2" stroke-dasharray="5 4" style="fill:var(--color-surface-2);stroke:var(--color-line)"/>
+<text x="36" y="324" font-size="12.5" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">What the P-CSCF changes in the SDP</text>
+<text x="36" y="344" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">c= and m= point to rtpengine, not the far phone</text>
+<text x="36" y="362" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">codecs pass through unchanged (no transcoding)</text>
+<text x="36" y="380" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">a=curr, a=des and a=conf qos lines removed</text>
+</svg>

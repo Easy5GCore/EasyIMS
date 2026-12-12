@@ -1,0 +1,174 @@
+---
+title: Packet core integration
+summary: What your Open5GS core needs for IMS voice, how phones find the P-CSCF, and how the Packet core page checks the connection.
+order: 6
+routes: [/packet-core]
+settings: ["define:PCSCF_URL"]
+tags: [open5gs, epc, 5gc, apn, dnn, ims apn, pco, p-cscf discovery, smf, pgw, upf, ue pool, qci 5, pcc rules, vops, requirements, checks]
+---
+
+EasyIMS and your packet core meet at four points: the `ims` session that carries the phone's
+IMS traffic, the P-CSCF address the core hands to phones, the route between the UE pool and EasyIMS,
+and the policy interface for voice bearers. EasyIMS never changes the core; this page explains what
+to set there and how EasyIMS checks it.
+
+## Concepts
+
+### The ims APN or DNN
+
+A VoLTE or VoNR phone opens a session to a dedicated access point name (4G) or data network name
+(5G) called `ims`, next to its internet session. That session:
+
+- gets its own address from a separate pool, the **UE IMS pool**;
+- has a QCI 5 (or 5QI 5) default bearer for signalling;
+- is where the dedicated voice bearers (QCI 1) are added during calls.
+
+The subscriber's profile in the core must include the `ims` APN, and the core must advertise
+"IMS voice over PS supported" when the phone attaches, or the phone won't even try.
+
+### P-CSCF discovery
+
+The phone learns the P-CSCF address while the `ims` session is set up: it asks for it in the
+**protocol configuration options** (PCO, or ePCO in 5G), and the SMF or PGW answers with its
+configured list. Phones can in principle also find a P-CSCF through DHCP or DNS, but VoLTE phones on
+mobile access use the PCO.
+
+![How a phone finds the P-CSCF](img/ims-pcscf-discovery.svg "The phone asks for P-CSCF addresses in the ims session; the SMF answers from its p-cscf list; the phone registers there.")
+
+### Routing without NAT
+
+The P-CSCF must see each phone's real address: it binds IPsec tunnels and media to it and reports
+it to the policy function. The UPF (or PGW-U) must therefore **route** the UE IMS pool to EasyIMS,
+not masquerade it, and EasyIMS needs a route back to the pool via the UPF's host.
+
+## How EasyIMS handles the boundary
+
+EasyIMS doesn't install, configure or write to the core. It touches the core in three read-only or
+probing ways:
+
+- one Diameter capabilities exchange with the PCRF, to check Rx;
+- one NRF discovery request through the SCP, to check N5;
+- reading the Open5GS MongoDB, only when you import subscribers.
+
+Everything else is a list of changes for you to make, rendered for your core and release, with
+checks for what can be verified from the EasyIMS side.
+
+## The Packet core page
+
+### Core
+
+| Option | Default | What it does |
+|---|---|---|
+| Core type | Open5GS | Open5GS or a generic EPC/5GC. With Open5GS the requirements come with configuration snippets. |
+| Open5GS release | 2.8.x | 2.8.x or 2.7.x; the snippets follow that release's syntax. |
+| VoLTE (EPC) | on | Include the 4G requirements (Rx to the PCRF). |
+| VoNR (5GC) | off | Include the 5G requirements (N5 to the PCF). |
+
+At least one of VoLTE and VoNR must be on.
+
+### This side of the connection
+
+A summary of EasyIMS's own values that the core needs: the P-CSCF address (for the SMF), the media
+address, the P-CSCF Diameter identity (`pcscf.<IMS domain>:3871`), the Rx peer and realm, the N5
+SCP, and the UE IMS pools. **Edit in IMS setup** leads to the wizard; the pools come from
+**Network → Routes → UE pool routing**.
+
+### Core requirements
+
+The numbered list of what the core needs. With Open5GS, each item has snippets to copy, and the
+whole list can be copied as Markdown or downloaded.
+
+| Requirement | What to do in Open5GS |
+|---|---|
+| An `ims` APN/DNN with a QCI/5QI 5 default bearer for every voice subscriber | In the WebUI, add a second session `ims` (IPv4, QCI 5, ARP 1) to the first slice, after `internet`. Add PCC rules: QCI 1 for voice and QCI 2 for video, MBR = GBR = 128 kbps, no flows. |
+| The SMF/PGW hands out the EasyIMS P-CSCF address | `smf.yaml`: the P-CSCF address under `p-cscf`, and a session pool for `dnn: ims`. `upf.yaml`: the same pool. |
+| IP routing between the UE IMS pool and EasyIMS, without NAT | Forwarding on, and no masquerading from the pool toward the P-CSCF and media addresses. |
+| The MME/AMF advertise "IMS voice over PS supported" | On 2.8, `no_ims` must not be true in `mme.yaml`. |
+| The RAN supports a QCI 1 / 5QI 1 voice bearer | Radio configuration. |
+| A PCRF with Rx that accepts the P-CSCF (VoLTE) | `pcrf.conf`: `Identity` and `Realm` as in IMS setup, `ListenOn` an address EasyIMS reaches, and a `ConnectPeer` for `pcscf.<IMS domain>` at the P-CSCF address, port 3871. |
+| A PCF with N5 reachable from EasyIMS (VoNR) | `scp.yaml`: an SBI server address and port EasyIMS reaches. |
+| The same SIM credentials in the core and in EasyIMS | Import from Open5GS. |
+
+An example of the SMF part, for a P-CSCF at `192.0.2.10` and an IMS pool of `203.0.113.0/24`:
+
+```yaml
+smf:
+  p-cscf:
+    - 192.0.2.10
+  session:
+    - subnet: 203.0.113.0/24
+      gateway: 203.0.113.1
+      dnn: ims
+```
+
+> [!WARNING]
+> In Open5GS, the `ims` session must be in the first slice and must not be its first session.
+> Open5GS 2.8.0 and older stop with more than 4 sessions per slice or more than 8 PCC rules. The
+> `p-cscf` list is global: every session gets it, handed out round-robin when it has several
+> addresses.
+
+### Checks
+
+**Run checks** tests what can be seen from EasyIMS:
+
+| Check | Passes when |
+|---|---|
+| Deployed | The IMS core has been deployed. |
+| UE pools | At least one UE IMS pool is declared. |
+| Route per pool | The routing table has a specific route for the pool (only the default route is a warning). |
+| P-CSCF and media addresses | They are on an interface that is up, and not loopback. |
+| Rx | The P-CSCF's Diameter peer is connected, or a capabilities exchange with the PCRF is accepted. |
+| N5 | The SCP answers an NRF discovery for a PCF with at least one instance. |
+| Confirmed by you | The core advertises IMS voice; the RAN has a QCI 1 profile; SIM keys match; phones have VoLTE or VoNR on. |
+
+The result is **Ready**, **Ready, QoS degraded** (Rx or N5 off or failing) or **Not ready**. Items
+you confirm are recorded with your name and the time. The last result is kept until the API
+restarts.
+
+### DNS on the packet core
+
+If the core runs its own DNS server, it can resolve the IMS zone so its settings can use names such
+as `pcscf.<IMS domain>`. The card offers three ways: **delegate** the zone to EasyIMS, **forward**
+it (snippets for BIND, dnsmasq and Unbound), or **copy the records**. Delegating and forwarding
+need EasyIMS's DNS to answer on an address the core can reach. See
+[DNS and naming](/docs/ims/dns-and-naming#dns-for-the-packet-core).
+
+## In the IMS setup wizard
+
+Step 3 of the wizard holds the Rx, N5 and OCS settings (see
+[QoS and policy](/docs/ims/qos-and-policy)) and a short **What the packet core needs** card with the
+`smf.yaml` and `pcrf.conf` snippets. The P-CSCF and media addresses are in step 2.
+
+## UE pool routing
+
+Add each UE IMS pool under **Network → Routes → UE pool routing**, with the address of the Open5GS
+host (its UPF) that owns it. The route can't be a default route. The firewall uses the same pools to
+let phones reach the P-CSCF, the IPsec ports and the media ports. See
+[Routing](/docs/network/routing).
+
+## Best practices
+
+- **Give the `ims` session its own pool** and declare exactly that pool in EasyIMS.
+- **Point the SMF at the P-CSCF's IP address.** It needs no DNS and works on the first try.
+- **Apply the requirements in order and rerun the checks** after each; the fix text of a failed
+  check says what to change.
+- **Import subscribers instead of typing them**, so keys and the `ims` APN are checked for you.
+- **Keep the core's own DNS for the phones.** The SMF hands phones its DNS servers; they don't need
+  EasyIMS's zones.
+
+## Common mistakes
+
+| Symptom | Likely cause |
+|---|---|
+| Phones attach but never send REGISTER | No `ims` APN in the subscriber or the phone, VoLTE off, or the core doesn't advertise IMS voice. |
+| REGISTER arrives from the UPF's address | The UPF masquerades the pool. Exempt the pool toward EasyIMS from NAT. |
+| REGISTER arrives, replies never reach the phone | No route for the pool on EasyIMS; replies follow the default gateway. |
+| Route check warns "default route" | The pool is only reachable through the default route; add a specific route. |
+| AAR refused with "No PCC Rule in DB" | The `ims` APN has no QCI 1 PCC rule. |
+
+## See also
+
+- [QoS and policy](/docs/ims/qos-and-policy)
+- [Subscribers and the HSS](/docs/ims/subscribers-and-hss)
+- [Routing](/docs/network/routing)
+- [Building a test lab](/docs/getting-started/lab)

@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="inherit" role="img" aria-labelledby="operations-trace-pipeline-title operations-trace-pipeline-desc">
+  <title id="operations-trace-pipeline-title">The call trace pipeline</title>
+  <desc id="operations-trace-pipeline-desc">The P-CSCF, I-CSCF and S-CSCF mirror their SIP messages as HEP with capture ids 101 to 103 while a trace runs; Kamailio's siptrace is switched on and off at runtime. The PSTN gateway always sends HEP with capture id 104, which is kept only when the gateway is selected. The P-CSCF also reports its N5 requests. An optional packet capture on chosen interfaces adds Diameter and a downloadable pcap. The HEP collector on 127.0.10.80 port 9060 accepts only the host's own addresses, masks secrets, drops duplicates and fixes the gateway's addresses. Messages are stored in the database and pruned by age and count. The UI groups them into dialogs, draws the ladder with role columns, tags the originating and terminating parties, looks up subscribers in the HSS, explains each message and exports pcap.</desc>
+  <defs>
+    <marker id="operations-trace-pipeline-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <text x="24" y="30" font-size="12" font-weight="600" fill="var(--color-fg-subtle)">SOURCES</text>
+  <text x="330" y="30" font-size="12" font-weight="600" fill="var(--color-fg-subtle)">COLLECT AND STORE</text>
+  <text x="640" y="30" font-size="12" font-weight="600" fill="var(--color-fg-subtle)">SHOW</text>
+
+  <!-- Sources -->
+  <g font-size="13" font-weight="600" fill="var(--color-fg)">
+    <rect x="24" y="44" width="250" height="56" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="38" y="66">P-CSCF · I-CSCF · S-CSCF</text>
+    <text x="38" y="86" font-size="11" font-weight="400" fill="var(--color-fg-muted)">siptrace, ids 101–103, on only while tracing</text>
+
+    <rect x="24" y="112" width="250" height="56" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="38" y="134">PSTN gateway</text>
+    <text x="38" y="154" font-size="11" font-weight="400" fill="var(--color-fg-muted)">res_hep, id 104, both legs, always sent</text>
+
+    <rect x="24" y="180" width="250" height="56" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="38" y="202">P-CSCF N5 requests</text>
+    <text x="38" y="222" font-size="11" font-weight="400" fill="var(--color-fg-muted)">HEP log records toward the PCF</text>
+
+    <rect x="24" y="248" width="250" height="56" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="38" y="270">Packet capture (optional)</text>
+    <text x="38" y="290" font-size="11" font-weight="400" fill="var(--color-fg-muted)">SIP and Diameter on chosen interfaces</text>
+  </g>
+
+  <!-- Collector -->
+  <rect x="330" y="44" width="250" height="164" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="346" y="68" font-size="14" font-weight="600" fill="var(--color-fg)">HEP collector</text>
+  <text x="346" y="86" font-size="11" fill="var(--color-fg-muted)">in easyims-api · 127.0.10.80:9060 UDP</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="346" y="110">• only this host's addresses</text>
+    <text x="346" y="130">• masks ck, ik, response, auts</text>
+    <text x="346" y="150">• drops duplicates (200 ms)</text>
+    <text x="346" y="170">• fixes the gateway's addresses</text>
+    <text x="346" y="190">• gateway kept only if selected</text>
+  </g>
+
+  <!-- Store -->
+  <rect x="330" y="232" width="250" height="88" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="346" y="256" font-size="14" font-weight="600" fill="var(--color-fg)">Trace store</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="346" y="278">EasyIMS database, grouped into dialogs</text>
+    <text x="346" y="298">kept 72 h / 100,000 messages by default</text>
+  </g>
+
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="274" y1="72" x2="328" y2="88" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="274" y1="140" x2="328" y2="124" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="274" y1="208" x2="328" y2="164" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="274" y1="276" x2="328" y2="276" stroke-dasharray="4 3" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="455" y1="208" x2="455" y2="230" marker-end="url(#operations-trace-pipeline-arrow)"/>
+  </g>
+  <text x="150" y="326" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">captures kept by the agent (last 5) → pcap</text>
+
+  <!-- HSS lookup -->
+  <rect x="330" y="344" width="250" height="56" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="346" y="366" font-size="13" font-weight="600" fill="var(--color-fg)">HSS lookup</text>
+  <text x="346" y="386" font-size="11" fill="var(--color-fg-muted)">identities in the messages → IMSI, MSISDN</text>
+
+  <!-- UI -->
+  <rect x="640" y="44" width="296" height="356" rx="10" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="656" y="68" font-size="14" font-weight="600" fill="var(--color-fg)">SIP trace page</text>
+
+  <!-- Mini ladder -->
+  <g font-size="10" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="656" y="82" width="46" height="20" rx="4" fill="var(--color-info-soft)" stroke="var(--color-info)"/>
+    <text x="679" y="96">UE</text>
+    <rect x="712" y="82" width="52" height="20" rx="4" fill="var(--color-accent-soft)" stroke="var(--color-accent)"/>
+    <text x="738" y="96">P-CSCF</text>
+    <rect x="774" y="82" width="52" height="20" rx="4" fill="var(--color-accent-soft)" stroke="var(--color-accent)"/>
+    <text x="800" y="96">S-CSCF</text>
+    <rect x="836" y="82" width="52" height="20" rx="4" fill="var(--color-pink-soft)" stroke="var(--color-pink)"/>
+    <text x="862" y="96">PSTN GW</text>
+    <rect x="896" y="82" width="34" height="20" rx="4" fill="var(--color-pink-soft)" stroke="var(--color-pink)"/>
+    <text x="913" y="96">Carr.</text>
+  </g>
+  <g stroke="var(--color-line-strong)" stroke-dasharray="3 3">
+    <line x1="679" y1="102" x2="679" y2="214"/>
+    <line x1="738" y1="102" x2="738" y2="214"/>
+    <line x1="800" y1="102" x2="800" y2="214"/>
+    <line x1="862" y1="102" x2="862" y2="214"/>
+    <line x1="913" y1="102" x2="913" y2="214"/>
+  </g>
+  <g stroke-width="1.5" fill="none">
+    <line x1="679" y1="122" x2="736" y2="122" stroke="var(--color-fg-muted)" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="738" y1="138" x2="798" y2="138" stroke="var(--color-fg-muted)" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="800" y1="154" x2="860" y2="154" stroke="var(--color-fg-muted)" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="862" y1="170" x2="911" y2="170" stroke="var(--color-fg-muted)" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="913" y1="190" x2="864" y2="190" stroke="var(--color-ok)" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <line x1="862" y1="206" x2="802" y2="206" stroke="var(--color-ok)" marker-end="url(#operations-trace-pipeline-arrow)"/>
+  </g>
+  <g font-size="9" fill="var(--color-fg-muted)">
+    <text x="684" y="118">INVITE</text>
+    <text x="888" y="186" fill="var(--color-ok)">200</text>
+  </g>
+  <g font-size="9" font-weight="600" text-anchor="middle">
+    <rect x="660" y="216" width="38" height="14" rx="7" fill="var(--color-accent-soft)" stroke="var(--color-accent)"/>
+    <text x="679" y="226" fill="var(--color-fg)">MO</text>
+    <rect x="894" y="216" width="38" height="14" rx="7" fill="var(--color-ok-soft)" stroke="var(--color-ok)"/>
+    <text x="913" y="226" fill="var(--color-fg)">MT</text>
+  </g>
+
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="656" y="256">• list: search by number, IMSI, IP, Call-ID</text>
+    <text x="656" y="276">• ladder: one column per role, MO / MT</text>
+    <text x="656" y="296">• explain: what each message, header</text>
+    <text x="670" y="312">and code means, and what to check</text>
+    <text x="656" y="332">• "Why?": root cause of a failed call</text>
+    <text x="656" y="352">• Path &amp; logs: journal lines ±5 s</text>
+    <text x="656" y="372">• pcap export per dialog</text>
+  </g>
+
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <path d="M580,276 H610 V220 H638" marker-end="url(#operations-trace-pipeline-arrow)"/>
+    <path d="M580,372 H610 V300 H638" stroke-dasharray="4 3" marker-end="url(#operations-trace-pipeline-arrow)"/>
+  </g>
+
+  <!-- Footer -->
+  <rect x="24" y="420" width="912" height="36" rx="8" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <text x="40" y="443" font-size="12" fill="var(--color-fg-muted)"><tspan font-weight="600" fill="var(--color-fg)">No restarts:</tspan> tracing switches siptrace at runtime and phones stay registered. IPsec-protected SIP is captured in clear inside the P-CSCF.</text>
+</svg>

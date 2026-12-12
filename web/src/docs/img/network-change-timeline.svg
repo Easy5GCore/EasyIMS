@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" font-family="inherit" role="img" aria-labelledby="network-change-timeline-title network-change-timeline-desc">
+  <title id="network-change-timeline-title">A network change: review, apply, confirm or roll back</title>
+  <desc id="network-change-timeline-desc">Changes are collected in a draft and reviewed, with problems and lock-out warnings. Applying arms a rollback timer first, then writes the files, reconfigures the interfaces and loads the firewall. A confirmation window follows, two minutes by default. Keeping the change commits it. Choosing Revert now, or not confirming before the deadline, restores the previous settings. If the host reboots inside the window, a boot guard restores the previous settings before networking starts.</desc>
+  <defs>
+    <marker id="network-change-timeline-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Stages -->
+  <g font-size="14" font-weight="600" fill="var(--color-fg)">
+    <rect x="24" y="24" width="160" height="96" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <rect x="206" y="24" width="190" height="96" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <rect x="418" y="24" width="190" height="96" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <rect x="630" y="24" width="306" height="96" rx="8" fill="var(--color-surface)" stroke="var(--color-warn)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  </g>
+  <g font-size="11" font-weight="600" text-anchor="middle">
+    <circle cx="44" cy="46" r="10" fill="var(--color-fg)"/><text x="44" y="50" fill="var(--color-surface)">1</text>
+    <circle cx="226" cy="46" r="10" fill="var(--color-fg)"/><text x="226" y="50" fill="var(--color-surface)">2</text>
+    <circle cx="438" cy="46" r="10" fill="var(--color-fg)"/><text x="438" y="50" fill="var(--color-surface)">3</text>
+    <circle cx="650" cy="46" r="10" fill="var(--color-fg)"/><text x="650" y="50" fill="var(--color-surface)">4</text>
+  </g>
+  <g font-size="14" font-weight="600" fill="var(--color-fg)">
+    <text x="62" y="51">Edit</text>
+    <text x="244" y="51">Review</text>
+    <text x="456" y="51">Apply</text>
+    <text x="668" y="51">Confirm</text>
+  </g>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="36" y="76">Changes collect in a</text>
+    <text x="36" y="92">draft; nothing changes</text>
+    <text x="36" y="108">on the host yet</text>
+
+    <text x="218" y="76">Files that will change,</text>
+    <text x="218" y="92">problems to fix, lock-out</text>
+    <text x="218" y="108">warnings to acknowledge</text>
+
+    <text x="430" y="76">Rollback timer armed first,</text>
+    <text x="430" y="92">then files, interfaces and</text>
+    <text x="430" y="108">firewall in one go</text>
+
+    <text x="642" y="76">"Keep these network settings?" Pressing</text>
+    <text x="642" y="92">Keep changes from the page proves the</text>
+    <text x="642" y="108">management path still works</text>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5">
+    <line x1="184" y1="72" x2="204" y2="72" marker-end="url(#network-change-timeline-arrow)"/>
+    <line x1="396" y1="72" x2="416" y2="72" marker-end="url(#network-change-timeline-arrow)"/>
+    <line x1="608" y1="72" x2="628" y2="72" marker-end="url(#network-change-timeline-arrow)"/>
+  </g>
+
+  <!-- Time axis -->
+  <line x1="24" y1="168" x2="936" y2="168" stroke="var(--color-line-strong)" stroke-width="1.5" marker-end="url(#network-change-timeline-arrow)"/>
+  <rect x="630" y="156" width="298" height="24" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+  <text x="779" y="173" font-size="12" font-weight="600" text-anchor="middle" fill="var(--color-fg)">confirm window: 2 min by default</text>
+  <g font-size="11" fill="var(--color-fg-muted)" text-anchor="middle">
+    <line x1="418" y1="160" x2="418" y2="176" stroke="var(--color-fg-muted)" stroke-width="1.5"/>
+    <text x="418" y="196">Apply pressed</text>
+    <line x1="630" y1="160" x2="630" y2="176" stroke="var(--color-fg-muted)" stroke-width="1.5"/>
+    <text x="630" y="196">applied</text>
+    <line x1="928" y1="150" x2="928" y2="186" stroke="var(--color-err)" stroke-width="2"/>
+    <text x="900" y="196" fill="var(--color-err)" font-weight="600">deadline</text>
+  </g>
+  <text x="24" y="196" font-size="11" fill="var(--color-fg-subtle)">time</text>
+  <text x="524" y="216" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">Choose 1, 2, 5 or 10 minutes in the review dialog</text>
+
+  <!-- Outcomes -->
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <path d="M700,180 V236 H170 V258" marker-end="url(#network-change-timeline-arrow)"/>
+    <path d="M928,186 V236 H480 V258" marker-end="url(#network-change-timeline-arrow)"/>
+    <path d="M928,236 H790 V258" stroke-dasharray="4 3" marker-end="url(#network-change-timeline-arrow)"/>
+  </g>
+
+  <rect x="24" y="260" width="292" height="140" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="40" y="286" font-size="14" font-weight="600" fill="var(--color-fg)">Keep changes</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="40" y="310">The timer is cancelled and the change</text>
+    <text x="40" y="327">is committed. The files live in /etc, so</text>
+    <text x="40" y="344">they survive reboots. The change and</text>
+    <text x="40" y="361">its result are listed under History and</text>
+    <text x="40" y="378">written to the audit log.</text>
+  </g>
+
+  <rect x="334" y="260" width="292" height="140" rx="8" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+  <text x="350" y="286" font-size="14" font-weight="600" fill="var(--color-fg)">Revert now, or no answer</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="350" y="310">The previous files are restored,</text>
+    <text x="350" y="327">interfaces the change created are</text>
+    <text x="350" y="344">deleted, and networking and the</text>
+    <text x="350" y="361">firewall are reloaded. You are back</text>
+    <text x="350" y="378">where you started.</text>
+  </g>
+
+  <rect x="644" y="260" width="292" height="140" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+  <text x="660" y="286" font-size="14" font-weight="600" fill="var(--color-fg)">Reboot or power loss</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="660" y="310">If the host restarts inside the window,</text>
+    <text x="660" y="327">the boot guard (easyims-net-guard)</text>
+    <text x="660" y="344">runs before systemd-networkd and puts</text>
+    <text x="660" y="361">the previous settings back, so the</text>
+    <text x="660" y="378">host comes up as it was.</text>
+  </g>
+</svg>

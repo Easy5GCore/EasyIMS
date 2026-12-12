@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" font-family="inherit" role="img" aria-labelledby="network-routing-title network-routing-desc">
+  <title id="network-routing-title">Routing: UE pool routes, and OSPF or BGP neighbours</title>
+  <desc id="network-routing-desc">Top: with static routing, EasyIMS routes the UE pool, the phones' addresses that live on the packet core's UPF, to the Open5GS host, and the packet core routes the IMS service addresses back to EasyIMS. Bottom: with dynamic routing, FRR on the EasyIMS host forms OSPF or BGP sessions over a transit link with neighbouring routers. EasyIMS advertises only the service addresses you select, and learns every route offered, except those an always-on guard rejects: management sources, connected subnets, its own prefixes, loopback, link-local and multicast, with a maximum-prefix limit. The host never forwards traffic and never re-advertises UE pools.</desc>
+  <defs>
+    <marker id="network-routing-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Panel A -->
+  <rect x="12" y="12" width="936" height="196" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <text x="32" y="40" font-size="14" font-weight="600" fill="var(--color-fg)">Static: route each UE pool to the packet core that owns it</text>
+
+  <g font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="32" y="64" width="220" height="72" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="142" y="90">EasyIMS host</text>
+    <text x="142" y="110" font-size="11" font-weight="400" fill="var(--color-fg-muted)">P-CSCF and media</text>
+    <text x="142" y="125" font-size="11" font-weight="400" fill="var(--color-fg-muted)">198.51.100.20</text>
+
+    <rect x="420" y="64" width="200" height="72" rx="8" fill="var(--color-violet-soft)" stroke="var(--color-violet)" stroke-width="1.5"/>
+    <text x="520" y="90">Open5GS host</text>
+    <text x="520" y="110" font-size="11" font-weight="400" fill="var(--color-fg-muted)">UPF / PGW</text>
+    <text x="520" y="125" font-size="11" font-weight="400" fill="var(--color-fg-muted)">198.51.100.10</text>
+
+    <rect x="760" y="64" width="170" height="72" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="845" y="90">Phones</text>
+    <text x="845" y="110" font-size="11" font-weight="400" fill="var(--color-fg-muted)">UE pool</text>
+    <text x="845" y="125" font-size="11" font-weight="400" fill="var(--color-fg-muted)">10.45.0.0/16</text>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="252" y1="88" x2="418" y2="88" marker-end="url(#network-routing-arrow)"/>
+    <line x1="418" y1="116" x2="254" y2="116" stroke-dasharray="4 3" marker-end="url(#network-routing-arrow)"/>
+    <line x1="620" y1="100" x2="758" y2="100" marker-start="url(#network-routing-arrow)" marker-end="url(#network-routing-arrow)"/>
+  </g>
+  <g font-size="11" text-anchor="middle">
+    <text x="335" y="80" fill="var(--color-fg)">10.45.0.0/16 via 198.51.100.10</text>
+    <text x="335" y="132" fill="var(--color-fg-muted)">return path: the core routes</text>
+    <text x="335" y="146" fill="var(--color-fg-muted)">the P-CSCF address to EasyIMS</text>
+    <text x="689" y="92" fill="var(--color-fg-muted)">GTP tunnels</text>
+  </g>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="32" y="172">Set in Network → Routes → UE pool routing. One route per pool; add one for every DNN/APN pool whose phones use IMS.</text>
+    <text x="32" y="190">Without it, SIP replies and media for the phones follow the default route and are lost.</text>
+  </g>
+
+  <!-- Panel B -->
+  <rect x="12" y="220" width="936" height="288" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <text x="32" y="248" font-size="14" font-weight="600" fill="var(--color-fg)">Dynamic: OSPF or BGP over a transit link</text>
+
+  <rect x="32" y="270" width="250" height="158" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="48" y="294" font-size="14" font-weight="600" fill="var(--color-fg)">EasyIMS host</text>
+  <rect x="190" y="280" width="80" height="22" rx="11" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+  <text x="230" y="295" font-size="11" font-weight="600" text-anchor="middle" fill="var(--color-fg)">FRR</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="48" y="318">Advertises only what you tick:</text>
+    <text x="48" y="335" fill="var(--color-fg)">P-CSCF, media, trunk, Rx/N5</text>
+    <text x="48" y="352" fill="var(--color-fg)">service addresses</text>
+    <text x="48" y="378">IP forwarding off: a host,</text>
+    <text x="48" y="395">not a router. UE pools are</text>
+    <text x="48" y="412">learned, never advertised.</text>
+  </g>
+
+  <!-- Guard -->
+  <rect x="300" y="380" width="200" height="112" rx="8" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+  <text x="314" y="402" font-size="13" font-weight="600" fill="var(--color-fg)">Guard: never accepted</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="314" y="420">management sources and your</text>
+    <text x="314" y="434">address; connected subnets;</text>
+    <text x="314" y="448">our own prefixes; loopback,</text>
+    <text x="314" y="462">link-local, multicast, 0/8</text>
+    <text x="314" y="480" fill="var(--color-fg)">+ maximum-prefix limit</text>
+  </g>
+
+  <!-- Routers -->
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="560" y="266" width="168" height="56" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="644" y="290">Router A</text>
+    <text x="644" y="308" font-size="11" font-weight="400" fill="var(--color-fg-muted)">OSPF neighbour, area 0</text>
+    <rect x="560" y="340" width="168" height="56" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="644" y="364">Router B</text>
+    <text x="644" y="382" font-size="11" font-weight="400" fill="var(--color-fg-muted)">BGP neighbour, AS 64500</text>
+
+    <rect x="780" y="300" width="150" height="72" rx="8" fill="var(--color-violet-soft)" stroke="var(--color-violet)" stroke-width="1.5"/>
+    <text x="855" y="326">Packet core</text>
+    <text x="855" y="344" font-size="11" font-weight="400" fill="var(--color-fg-muted)">UE pools,</text>
+    <text x="855" y="359" font-size="11" font-weight="400" fill="var(--color-fg-muted)">default route</text>
+  </g>
+
+  <!-- Transit link -->
+  <line x1="520" y1="270" x2="520" y2="400" stroke="var(--color-warn)" stroke-width="3"/>
+  <text x="514" y="262" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">transit link</text>
+  <g stroke="var(--color-warn)" stroke-width="1.5">
+    <line x1="520" y1="294" x2="560" y2="294"/>
+    <line x1="520" y1="368" x2="560" y2="368"/>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="282" y1="300" x2="516" y2="300" marker-end="url(#network-routing-arrow)"/>
+    <path d="M516,344 H400 V378" marker-end="url(#network-routing-arrow)"/>
+    <path d="M300,436 H290 V402 H284" marker-end="url(#network-routing-arrow)"/>
+    <line x1="728" y1="320" x2="778" y2="330" stroke-dasharray="4 3"/>
+    <line x1="728" y1="366" x2="778" y2="350" stroke-dasharray="4 3"/>
+  </g>
+  <g font-size="11" fill="var(--color-fg)">
+    <text x="300" y="292">advertise selected /32s</text>
+    <text x="408" y="338">learn all routes offered</text>
+  </g>
+  <text x="560" y="424" font-size="11" fill="var(--color-fg-muted)">The transit link may be the management link,</text>
+  <text x="560" y="439" font-size="11" fill="var(--color-fg-muted)">with a warning: a routing mistake can then</text>
+  <text x="560" y="454" font-size="11" fill="var(--color-fg-muted)">cut you off, and only the confirm window</text>
+  <text x="560" y="469" font-size="11" fill="var(--color-fg-muted)">brings it back.</text>
+</svg>

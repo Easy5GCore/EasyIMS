@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" font-family="inherit" role="img" aria-labelledby="getting-started-first-setup-title getting-started-first-setup-desc">
+<title id="getting-started-first-setup-title">From install to the first call</title>
+<desc id="getting-started-first-setup-desc">Eight steps: install the appliance, create the administrator with the setup token, run the IMS setup wizard, review and deploy, prepare the packet core with the requirements sheet, route the UE pool, add subscribers, and place a first call while watching the SIP trace.</desc>
+<defs><marker id="getting-started-first-setup-arrow-fg-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-fg-muted)"/></marker></defs>
+<rect x="20" y="30" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-surface);stroke:var(--color-line-strong)"/>
+<text x="120" y="65.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">Install</text>
+<text x="120" y="82.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">install.sh</text>
+<text x="120" y="97.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">packages, services, KEK</text>
+<circle cx="36" cy="46" r="10" style="fill:var(--color-fg-muted)"/>
+<text x="36" y="50" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">1</text>
+<path d="M222,76 L258,76" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#getting-started-first-setup-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="260" y="30" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-surface);stroke:var(--color-line-strong)"/>
+<text x="360" y="65.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">Administrator</text>
+<text x="360" y="82.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">/setup</text>
+<text x="360" y="97.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">setup token, password</text>
+<circle cx="276" cy="46" r="10" style="fill:var(--color-fg-muted)"/>
+<text x="276" y="50" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">2</text>
+<path d="M462,76 L498,76" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#getting-started-first-setup-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="500" y="30" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="600" y="65.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">IMS setup</text>
+<text x="600" y="82.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">/ims, steps 1 to 4</text>
+<text x="600" y="97.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">identity, addresses, policy</text>
+<circle cx="516" cy="46" r="10" style="fill:var(--color-accent)"/>
+<text x="516" y="50" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">3</text>
+<path d="M702,76 L738,76" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#getting-started-first-setup-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="740" y="30" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="840" y="65.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">Review, deploy</text>
+<text x="840" y="82.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">/ims, steps 5 and 6</text>
+<text x="840" y="97.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">validate, write, start</text>
+<circle cx="756" cy="46" r="10" style="fill:var(--color-accent)"/>
+<text x="756" y="50" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">4</text>
+<path d="M840,124 L840,188" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#getting-started-first-setup-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="740" y="190" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="840" y="225.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">Packet core</text>
+<text x="840" y="242.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">/packet-core</text>
+<text x="840" y="257.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">requirements, checks</text>
+<circle cx="756" cy="206" r="10" style="fill:var(--color-violet)"/>
+<text x="756" y="210" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">5</text>
+<path d="M738,236 L702,236" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#getting-started-first-setup-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="500" y="190" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-warn-soft);stroke:var(--color-warn)"/>
+<text x="600" y="225.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UE pool route</text>
+<text x="600" y="242.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">/network</text>
+<text x="600" y="257.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">pool via the UPF host</text>
+<circle cx="516" cy="206" r="10" style="fill:var(--color-warn)"/>
+<text x="516" y="210" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">6</text>
+<path d="M498,236 L462,236" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#getting-started-first-setup-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="260" y="190" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="360" y="225.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">Subscribers</text>
+<text x="360" y="242.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">/subscribers</text>
+<text x="360" y="257.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">add, or import</text>
+<circle cx="276" cy="206" r="10" style="fill:var(--color-accent)"/>
+<text x="276" y="210" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">7</text>
+<path d="M258,236 L222,236" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#getting-started-first-setup-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="20" y="190" width="200" height="92" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="120" y="225.5" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">First call</text>
+<text x="120" y="242.5" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">/trace</text>
+<text x="120" y="257.5" font-size="11" text-anchor="middle" style="fill:var(--color-fg-subtle)">register, call, read the trace</text>
+<circle cx="36" cy="206" r="10" style="fill:var(--color-info)"/>
+<text x="36" y="210" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">8</text>
+<text x="480" y="318" font-size="12" text-anchor="middle" style="fill:var(--color-fg-muted)">Steps 5 to 7 can happen in any order; the first call needs all of them.</text>
+</svg>

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" font-family="inherit" role="img" aria-labelledby="operations-routing-flow-title operations-routing-flow-desc">
+  <title id="operations-routing-flow-title">Reading the routing flow: overview and route detail</title>
+  <desc id="operations-routing-flow-desc">On the left, the overview: an entry point (a SIP request arriving) leads into request_route, which calls other routes with solid lines, arms a reply route and a failure route with amber dashed lines, and resumes a route after a Diameter answer with a pink dotted line. On the right, the detail of one route, read top to bottom: a start block, a group of steps, a decision with a green yes branch that sends a 403 error reply and exits, and a no branch that calls another route and relays the request. Greyed dashed blocks are #!ifdef branches that are switched off.</desc>
+  <defs>
+    <marker id="operations-routing-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+    <marker id="operations-routing-flow-arrow-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-warn)"/>
+    </marker>
+    <marker id="operations-routing-flow-arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-pink)"/>
+    </marker>
+    <marker id="operations-routing-flow-arrow-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-ok)"/>
+    </marker>
+  </defs>
+
+  <!-- Panel titles -->
+  <g font-size="12" font-weight="600" fill="var(--color-fg-subtle)" letter-spacing="0.06em">
+    <text x="24" y="28">OVERVIEW: HOW ROUTES CONNECT (LEFT TO RIGHT)</text>
+    <text x="604" y="28">ONE ROUTE: ITS LOGIC (TOP TO BOTTOM)</text>
+  </g>
+  <line x1="580" y1="16" x2="580" y2="404" stroke="var(--color-line)" stroke-width="1.5"/>
+
+  <!-- Overview: entry -->
+  <rect x="24" y="170" width="112" height="36" rx="18" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+  <text x="80" y="193" font-size="13" text-anchor="middle" fill="var(--color-fg)">SIP request in</text>
+
+  <!-- request_route -->
+  <rect x="166" y="160" width="128" height="56" rx="8" fill="var(--color-surface)" stroke="var(--color-info)" stroke-width="1.5"/>
+  <text x="180" y="181" font-size="11" font-weight="600" fill="var(--color-info)">REQUEST ROUTE</text>
+  <text x="180" y="201" font-size="13" fill="var(--color-fg)">request_route</text>
+
+  <!-- called routes -->
+  <g font-size="13" fill="var(--color-fg)">
+    <rect x="348" y="52" width="110" height="48" rx="8" fill="var(--color-surface)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="362" y="71" font-size="11" font-weight="600" fill="var(--color-accent)">ROUTE</text>
+    <text x="362" y="89">REQINIT</text>
+    <rect x="348" y="164" width="110" height="48" rx="8" fill="var(--color-surface)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="362" y="183" font-size="11" font-weight="600" fill="var(--color-accent)">ROUTE</text>
+    <text x="362" y="201">MO</text>
+    <rect x="348" y="300" width="110" height="48" rx="8" fill="var(--color-surface)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="362" y="319" font-size="11" font-weight="600" fill="var(--color-accent)">ROUTE</text>
+    <text x="362" y="337">REGISTER</text>
+  </g>
+  <g font-size="13" fill="var(--color-fg)">
+    <rect x="472" y="96" width="104" height="48" rx="8" fill="var(--color-surface)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="482" y="115" font-size="11" font-weight="600" fill="var(--color-warn)">REPLY ROUTE</text>
+    <text x="482" y="133">MO_reply</text>
+    <rect x="472" y="232" width="104" height="48" rx="8" fill="var(--color-surface)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="482" y="251" font-size="11" font-weight="600" fill="var(--color-warn)">FAILURE</text>
+    <text x="482" y="269">REGISTER_failure</text>
+    <rect x="472" y="340" width="104" height="48" rx="8" fill="var(--color-surface)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="482" y="359" font-size="11" font-weight="600" fill="var(--color-accent)">ROUTE</text>
+    <text x="482" y="377">REG_AAR_REPLY</text>
+  </g>
+
+  <!-- overview edges -->
+  <g fill="none" stroke-width="1.5">
+    <path d="M136 188 H164" stroke="var(--color-info)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M294 180 H318 V76 H346" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M294 188 H346" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M294 196 H318 V324 H346" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M458 180 H466 V120 H470" stroke="var(--color-warn)" stroke-dasharray="6 4" marker-end="url(#operations-routing-flow-arrow-warn)"/>
+    <path d="M458 316 H466 V256 H470" stroke="var(--color-warn)" stroke-dasharray="6 4" marker-end="url(#operations-routing-flow-arrow-warn)"/>
+    <path d="M458 332 H466 V364 H470" stroke="var(--color-pink)" stroke-dasharray="2 4" marker-end="url(#operations-routing-flow-arrow-pink)"/>
+  </g>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="24" y="250">solid: route() call</text>
+    <text x="24" y="268" fill="var(--color-warn)">dashed: armed handler</text>
+    <text x="24" y="286" fill="var(--color-fg-muted)">(t_on_reply, t_on_failure)</text>
+    <text x="24" y="304" fill="var(--color-pink)">dotted: resumes after an</text>
+    <text x="24" y="322" fill="var(--color-pink)">async answer (Diameter)</text>
+  </g>
+
+  <!-- Route detail -->
+  <rect x="664" y="44" width="180" height="34" rx="8" fill="var(--color-surface)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="680" y="66" font-size="13" fill="var(--color-fg)">route[MO] · start</text>
+
+  <rect x="664" y="100" width="180" height="38" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="680" y="116" font-size="11" font-weight="600" fill="var(--color-fg-subtle)">2 STEPS</text>
+  <text x="680" y="131" font-size="11" fill="var(--color-fg-muted)">remove_hf(…), loose_route()</text>
+
+  <rect x="664" y="160" width="180" height="46" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="680" y="177" font-size="11" font-weight="600" fill="var(--color-fg-subtle)">IF</text>
+  <text x="680" y="196" font-size="13" fill="var(--color-fg)">sender isn't registered</text>
+
+  <rect x="604" y="244" width="130" height="34" rx="17" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+  <text x="669" y="266" font-size="13" text-anchor="middle" fill="var(--color-fg)">Reply 403</text>
+  <rect x="604" y="300" width="130" height="34" rx="17" fill="var(--color-surface-2)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="669" y="322" font-size="13" text-anchor="middle" fill="var(--color-fg)">Exit</text>
+
+  <!-- inactive branch -->
+  <rect x="776" y="244" width="160" height="34" rx="8" fill="none" stroke="var(--color-line-strong)" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <text x="790" y="266" font-size="12" fill="var(--color-fg-subtle)">#!ifdef WITH_X (off)</text>
+
+  <rect x="776" y="300" width="160" height="38" rx="8" fill="var(--color-surface)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="790" y="316" font-size="11" font-weight="600" fill="var(--color-accent)">CALL</text>
+  <text x="790" y="331" font-size="13" fill="var(--color-fg)">route(NATMANAGE)</text>
+  <rect x="791" y="356" width="130" height="34" rx="17" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="856" y="378" font-size="13" text-anchor="middle" fill="var(--color-fg)">Relay</text>
+
+  <g fill="none" stroke-width="1.5">
+    <path d="M754 78 V98" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M754 138 V158" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M720 206 V222 H669 V242" stroke="var(--color-ok)" marker-end="url(#operations-routing-flow-arrow-ok)"/>
+    <path d="M669 278 V298" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M790 206 V222 H856 V242" stroke="var(--color-line-strong)" stroke-dasharray="4 4"/>
+    <path d="M856 278 V298" stroke="var(--color-line-strong)" stroke-dasharray="4 4" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M790 206 V222 H760 V290 H856 V298" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+    <path d="M856 338 V354" stroke="var(--color-fg-muted)" marker-end="url(#operations-routing-flow-arrow)"/>
+  </g>
+  <g font-size="11">
+    <rect x="676" y="214" width="28" height="16" rx="8" fill="var(--color-ok-soft)"/>
+    <text x="690" y="226" text-anchor="middle" fill="var(--color-ok)">yes</text>
+    <rect x="740" y="236" width="24" height="16" rx="8" fill="var(--color-surface-2)"/>
+    <text x="752" y="248" text-anchor="middle" fill="var(--color-fg-muted)">no</text>
+  </g>
+</svg>

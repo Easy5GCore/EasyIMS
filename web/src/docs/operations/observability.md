@@ -1,0 +1,97 @@
+---
+title: Observability (metrics and dashboards)
+summary: The Prometheus and Grafana stack built into EasyIMS, the dashboards including IMS: PSTN breakout, which metrics matter, the Health page, and retention settings.
+order: 3
+routes: [/dashboards, /health]
+settings: ["metrics.*"]
+tags: [Prometheus, Grafana, metrics, dashboards, exporter, health, retention, scrape interval, KPI, registrations, active calls, MOS, jitter, packet loss, ASR, Diameter, PSTN breakout]
+---
+
+EasyIMS collects metrics from every component and shows them on ready-made Grafana dashboards inside the GUI. The **Health** page shows the live state of each service right now; the **Dashboards** page shows how things changed over time.
+
+![Metrics and logs](img/operations-observability-stack.svg "How metrics reach the dashboards, and how logs reach the live log and your log server")
+
+## Concepts
+
+- **Health** answers "is it working now?": is each daemon up, are its Diameter peers connected, do the IMS names resolve.
+- **Metrics** answer "how is it doing, and since when?": registrations, active calls, response codes, Diameter latency, media quality, CPU and memory, as time series.
+- **Logs** and the **call trace** answer "why?" for one event. See [Logs](/docs/operations/logs) and [Call trace](/docs/operations/call-trace).
+
+Prometheus pulls ("scrapes") each component's metrics endpoint at a fixed interval and stores the samples; Grafana queries Prometheus and draws dashboards.
+
+## How EasyIMS does it
+
+| Source | What it exposes | Endpoint (loopback) |
+|---|---|---|
+| P-CSCF, I-CSCF, S-CSCF | Kamailio statistics (`xhttp_prom`): registrations, dialogs, transactions by response class, Diameter (cdp) | `9161`, `9162`, `9163` |
+| Media (rtpengine) | Sessions, packets, MOS, jitter, packet loss, round-trip time | `9164` |
+| HSS (pyHSS) | Diameter requests and answers | `9191` |
+| PSTN gateway (Asterisk) | Calls, channels, endpoint and registration state (`res_prometheus`), when the gateway is on | `9188` |
+| Host | CPU, memory, disk, and the systemd state of the IMS units (node exporter) | `9100` |
+| MariaDB, Redis | Database and cache exporters | `9104`, `9121` |
+| Prometheus | Its own health | `9090` |
+
+Everything listens on `127.0.0.1` only; nothing is reachable from the network.
+
+**Grafana** has no network port at all: it listens on a Unix socket, and `easyims-api` serves it under `/grafana/` after checking your EasyIMS session. Your Grafana role follows your EasyIMS permissions:
+
+| EasyIMS permission | Grafana role |
+|---|---|
+| `users.manage` | Admin |
+| `config.write` | Editor |
+| `services.read` | Viewer |
+| none of these | Refused ("your EasyIMS role does not include the dashboards") |
+
+Grafana's own login form, basic authentication, anonymous access, sign-up, plugin installation, public dashboards and external snapshots are all off.
+
+## The dashboards
+
+All in the Grafana folder **EasyIMS**, read-only, refreshing every 30 seconds, showing the last 6 hours by default.
+
+| Dashboard | What it shows | Use it for |
+|---|---|---|
+| **IMS overview** (home) | Service health; registered IMPUs and contacts; active calls; media sessions; INVITE answer ratio over 1 h; SIP final responses by class; Diameter; media quality; HSS; host | The daily glance. A drop in registered contacts or the answer ratio is the earliest sign of trouble |
+| **IMS: CSCFs** | Per role (pick it with `$role`): SIP traffic, transactions, TCP connections, memory, Diameter | Load and errors on one CSCF |
+| **IMS: HSS and Diameter** | pyHSS, Cx at the CSCFs, Rx at the P-CSCF, the Diameter stack per CSCF | Authentication and QoS problems, Diameter latency and errors |
+| **IMS: Media (rtpengine)** | Sessions and packets; voice quality from RTCP (MOS, jitter, packet loss, round-trip time); control protocol and ports | Audio quality complaints; port exhaustion |
+| **IMS: Host and data stores** | Host resources, IMS units' systemd state, MariaDB, Redis, Prometheus | Capacity, restarts |
+| **IMS: PSTN breakout** | Gateway: metrics, service state, calls and channels now and over time, call rate, uptime. Carrier trunks: trunk state, trunk registration, channels per trunk, and the gateway's IMS side | Trunk outages, registration flaps, channel usage against your limits, unusual call rates (toll fraud) |
+
+On the PSTN dashboard, trunks appear as the gateway's `carrier-<id>` endpoints and `ims` is the gateway's side toward the IMS. Its key metrics are `asterisk_calls_count`, `asterisk_channels_count`, `asterisk_endpoints_state`, `asterisk_endpoints_channels_count` and `asterisk_pjsip_outbound_registration_status`.
+
+## The Dashboards page
+
+[/dashboards](/dashboards) shows status tiles (Prometheus running, scrape targets up, Grafana, your Grafana role), the dashboards embedded in the EasyIMS theme with a switcher, **Open in Grafana** for the full Grafana interface, and a **Scrape targets** table with each source's endpoint, state, last scrape and error. A target that is down there means that component's panels are empty.
+
+## The Health page
+
+[/health](/health) reads each daemon directly every 10 seconds, independent of Prometheus. It has a card per service: P-CSCF, I-CSCF, S-CSCF, HSS, Media (rtpengine), DNS (BIND) (or **Names (/etc/hosts)**), Monitoring (with targets up) and PSTN gateway (with calls, channels and carriers up), each **Healthy**, **Needs attention**, **Down** or **Not running**. Below them, a **Diameter peers** table and a **DNS names** table show whether each Diameter connection is open and each IMS name resolves.
+
+## Monitoring settings
+
+In **IMS setup**, card **Monitoring**:
+
+| Setting | What it does | Default | Range |
+|---|---|---|---|
+| **Monitoring** | Runs Prometheus, the exporters and Grafana | On | Off stops and disables them, and the components drop their metrics listeners |
+| **Keep metrics for (days)** | Prometheus retention | 15 | 1 to 3650 |
+| **Size limit (GB)** | The largest the metrics database may grow; older data is dropped first | 0 (no limit) | 0 to 10000 |
+| **Scrape interval (s)** | Seconds between scrapes | 15 | 5 to 300 |
+
+The **Loopback ports** of each metrics endpoint can also be changed there, if they clash with something else on the host. Ports must be 1024 to 65535 and avoid the ports other services use.
+
+## Best practices
+
+- **Keep monitoring on.** It costs little and is the only record of what happened before a complaint.
+- **Set a size limit** on small disks. Retention in days alone doesn't bound disk use when the number of subscribers grows.
+- **Don't scrape faster than 15 s** unless you need to. It multiplies disk use and rarely shows anything new.
+- **Watch these first**: registered contacts (sudden drops mean the P-CSCF, IPsec or the packet core), the INVITE answer ratio, `5xx` responses, Diameter errors, MOS and packet loss, and on the PSTN dashboard trunk state and calls per hour.
+- **Investigate night-time PSTN call spikes** at once: they are the classic sign of toll fraud.
+- **Use Health for "now", dashboards for "since when"**, and the call trace for "why this call".
+
+## See also
+
+- [Logs](/docs/operations/logs)
+- [Call trace](/docs/operations/call-trace)
+- [Troubleshooting](/docs/operations/troubleshooting)
+- [Users, roles and tokens](/docs/operations/users-roles-and-tokens): who may see the dashboards

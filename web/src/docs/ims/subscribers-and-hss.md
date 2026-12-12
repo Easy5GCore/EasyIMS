@@ -1,0 +1,173 @@
+---
+title: Subscribers and the HSS
+summary: What the HSS stores for a subscriber, how identities and SIM keys are handled, and every field of the Subscribers pages.
+order: 5
+routes: [/subscribers, /subscribers/$imsi]
+settings: ["yaml:hss.*", "yaml:database.*", "yaml:redis.*"]
+tags: [hss, pyhss, subscriber, imsi, msisdn, impi, impu, ki, opc, op, amf, sqn, milenage, ifc, sh, import, open5gs, iccid, sim]
+---
+
+The HSS is the subscriber database of the IMS. Every registration and every call between your
+subscribers involves it. EasyIMS uses pyHSS and manages it entirely from the **Subscribers** pages.
+
+![What the HSS stores for a subscriber](img/ims-hss-data-model.svg "The AuC holds the SIM keys, the subscriber holds IMSI, MSISDN and APNs, the IMS subscriber holds identities and the service profile.")
+
+## Concepts
+
+### Identities
+
+A subscriber has two kinds of IMS identity (3GPP TS 23.003):
+
+- One **private identity** (IMPI), used only to authenticate. It looks like an e-mail address. A
+  phone whose SIM has no ISIM derives it from the IMSI: `<IMSI>@ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org`.
+- One or more **public identities** (IMPU), the addresses others call: a SIP URI such as
+  `sip:<MSISDN>@<IMS domain>` or a telephone URI such as `tel:<MSISDN>`.
+
+Public identities registered together form the **implicit registration set**: registering one
+registers all of them, and the 200 OK lists them in `P-Associated-URI`.
+
+### Keys and the AuC
+
+The authentication centre (AuC) part of the HSS holds the same secrets as the SIM:
+
+| Value | What it is |
+|---|---|
+| K (Ki) | The subscriber key, 128 bits, unique per SIM. Never leaves the SIM or the HSS. |
+| OPc | The operator variant, derived from the operator key OP and K. Many SIM vendors give OPc directly. |
+| AMF | Authentication management field; `8000` for most SIMs. |
+| SQN | The sequence number that makes every challenge fresh. The SIM rejects old values. |
+
+The HSS runs Milenage with these to produce authentication vectors for the S-CSCF (see
+[Registration and security](/docs/ims/registration-and-security#ims-aka-authentication-with-the-sim)).
+
+### Service profile and filter criteria
+
+At registration, the S-CSCF downloads the user's **service profile** (Diameter SAR/SAA on Cx). It
+contains the public identities and the **initial filter criteria** (iFC): rules saying which SIP
+requests must be sent to which application server, in priority order. An iFC matches on the method,
+headers, the session case (originating or terminating) and so on.
+
+### S-CSCF assignment
+
+The HSS remembers which S-CSCF serves each user. The I-CSCF asks it on registration (UAR) and when
+a call comes in (LIR); the S-CSCF records itself with SAR.
+
+## How EasyIMS does it
+
+- **pyHSS** runs as three services on `127.0.1.3` with Diameter on port 3868, named
+  `hss.<IMS domain>`. Only the I-CSCF and S-CSCF talk to it.
+- **Reads** come straight from the HSS database and never include key columns. **Writes** go
+  through pyHSS's provisioning API on `127.0.0.1:8080` with a key kept in the secret store.
+- **Keys are write-only.** EasyIMS sends K, OPc and the SIM secrets to the HSS and never stores,
+  shows or logs them; the pages only say whether each one is set. The HSS is configured not to
+  return keys through its API either.
+- **Identities are fixed by the IMSI and MSISDN.** The private identity is `<IMSI>@<IMS domain>`.
+  The public identities are `sip:<MSISDN>@<IMS domain>`, `tel:<MSISDN>` and
+  `sip:<IMSI>@<IMS domain>`, plus the same for every additional MSISDN.
+- **One S-CSCF.** pyHSS's S-CSCF pool holds the single S-CSCF, `sip:scscf.<IMS domain>:6060`.
+- **The default service profile has no filter criteria**, because there is no application server.
+  With SMS over IMS on, it gains two: a third-party REGISTER to the SMSC (priority 10), and
+  originating `MESSAGE` requests to the SMSC (priority 20).
+- **Every subscriber gets the `ims` APN** in the HSS, created on first use with QCI 5.
+
+Subscriber operations need the IMS core deployed first; before that, they fail with "the HSS is
+not set up yet".
+
+## The Subscribers page
+
+The list shows IMSI, MSISDN (with the number of extra MSISDNs), ICCID, status, and IMS
+registration ("registered" with the time, when the HSS has an S-CSCF for the user). The search box
+matches IMSI, MSISDN, extra MSISDNs and ICCID.
+
+### Add subscriber
+
+A three-step dialog.
+
+**Identity**
+
+| Field | Rule | Notes |
+|---|---|---|
+| IMSI | 15 digits | Should start with your network's MCC and MNC; the dialog warns if it doesn't. |
+| MSISDN | 1 to 14 digits, international format | A leading `+` is removed. This becomes the main phone number. |
+| Additional MSISDNs | optional, comma-separated | Extra numbers that also reach this subscriber. |
+| ICCID | optional, 18 to 20 digits, optional trailing `F` | The SIM card's serial number. |
+
+**SIM keys**
+
+| Field | Rule | Notes |
+|---|---|---|
+| K (Ki) | 32 hex characters | Masked; never shown again. |
+| OPc / OP | choose one | Most SIM vendors supply OPc. |
+| OPc, or OP | 32 hex characters | With OP, EasyIMS derives OPc from K and OP; OP itself is not sent to the HSS. |
+| AMF | 4 hex characters, default `8000` | |
+
+SQN starts at 1. **Review** shows the identities that will be created and reminds you to add the
+same subscriber, with the same keys and the `ims` APN, to the packet core.
+
+### Import from Open5GS
+
+**Import from Open5GS** reads the Open5GS subscriber database (MongoDB) and copies subscribers with
+their keys into the HSS. Nothing in Open5GS is changed, and the keys go straight from Open5GS to the
+HSS without being shown.
+
+| Field | Notes |
+|---|---|
+| MongoDB URI | As in Open5GS's `hss.yaml` `db_uri`, for example `mongodb://198.51.100.20/open5gs`. MongoDB must accept connections from EasyIMS. |
+| Remember this connection | Stores the URI encrypted, so the next import doesn't ask again. |
+
+The scan lists each subscriber with its status:
+
+- **ready**: it can be imported;
+- **already in HSS**: it is skipped;
+- **a problem**, which blocks the import: the IMSI isn't 15 digits, there is no K/OPc, there is no
+  MSISDN (IMS needs a phone number), or there is no `ims` APN/DNN.
+
+The first MSISDN becomes the main number and the rest additional ones. SQN and ICCID are not
+imported. Existing subscribers are never overwritten.
+
+### The subscriber's page
+
+| Tab | What you can do |
+|---|---|
+| Overview | Identity (IMSI, MSISDNs, ICCID, SIM, whether keys are set, the private identity) and status: HSS access, IMS registration, serving S-CSCF and P-CSCF, serving MME, PDN sessions. Also the PSTN numbers (DIDs) that ring this subscriber. |
+| SIM & authentication | SIM card details (ICCID, vendor, batch, eSIM, activation code), AMF, SQN and the 2G algorithm; set, replace or clear the keys and SIM secrets (PINs, PUKs, ADM1 and others). |
+| Packet core | The values this HSS would answer over S6a and Gx: APN list and default APN, UE-AMBR, network access mode, periodic TAU timer, roaming. Open5GS keeps its own copy; these don't change it. |
+| IMS | Public identities (MSISDN and additional MSISDNs), the iFC and Sh templates, the XCAP profile, and the registration as last reported over Cx and Rx. |
+| Advanced | Every column the HSS stores for the subscriber, read-only. |
+
+The header has **Disable** (the HSS refuses its registrations and authentications), **Replace SIM
+keys** (for a SIM swap; change the core too) and **Delete** (removes the subscriber from the HSS;
+nothing changes in the packet core).
+
+> [!WARNING]
+> Change **SQN** by hand only to recover a SIM or after moving subscribers from another HSS. pyHSS
+> advances it by itself and resynchronises when a SIM reports it out of range.
+
+## Best practices
+
+- **Import from Open5GS** whenever the core already has the subscriber. It guarantees identical
+  keys and checks the `ims` APN for you.
+- **Use international MSISDNs without `+`**, up to 14 digits, consistently. They are the numbers
+  other subscribers dial and the numbers the PSTN breakout presents.
+- **Keep SIM keys out of tickets and chats.** EasyIMS never shows them again, so record them once,
+  in a secure store, when the SIMs are programmed.
+- **Disable rather than delete** a subscriber you may need again: deleting loses its settings and
+  its DID mappings.
+- **Every change is audited** with who and when, but never with key values.
+
+## Common mistakes
+
+| Symptom | Likely cause |
+|---|---|
+| Import shows "no ims APN/DNN in Open5GS" | Add the `ims` session to the subscriber in Open5GS first. |
+| Attach works, IMS registration fails at the 401 | Keys differ between Open5GS, the SIM and the HSS. |
+| "can't register" warning on the subscriber page | The subscriber has no IMS record; delete and add it again. |
+| Calls to a subscriber's second number fail | The number wasn't added as an additional MSISDN. |
+| A number of 15 or 16 digits | pyHSS reads it as an IMSI; MSISDNs are limited to 14 digits. |
+
+## See also
+
+- [Registration and security](/docs/ims/registration-and-security)
+- [Packet core integration](/docs/ims/packet-core-integration)
+- [DIDs](/docs/pstn/dids)
+- [Users, roles and tokens](/docs/operations/users-roles-and-tokens)

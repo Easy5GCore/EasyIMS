@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="inherit" role="img" aria-labelledby="pstn-number-routing-title pstn-number-routing-desc">
+  <title id="pstn-number-routing-title">How a dialled number is checked, normalised and routed</title>
+  <desc id="pstn-number-routing-desc">Left, the S-CSCF acting as BGCF: emergency numbers and urn:service:sos are refused with 380; the number is normalised to international digits; short codes go to the gateway; known subscribers are called on-net; numbers the HSS does not know (604) go to the gateway. Right, the PSTN gateway: a second emergency guard hangs up with cause 21; short codes are answered locally; the caller ID is chosen; the first enabled route whose prefix and length match is used, else the call is refused as unallocated; the route's carriers are tried in order, moving on only when a carrier is unavailable or congested.</desc>
+  <defs>
+    <marker id="pstn-number-routing-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Regions -->
+  <rect x="12" y="12" width="462" height="532" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <rect x="486" y="12" width="462" height="532" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <g font-size="14" font-weight="600" fill="var(--color-fg)">
+    <circle cx="38" cy="34" r="10" fill="var(--color-accent)"/>
+    <text x="38" y="39" font-size="12" text-anchor="middle" fill="var(--color-surface)">1</text>
+    <text x="56" y="39">S-CSCF, acting as BGCF</text>
+    <circle cx="522" cy="34" r="10" fill="var(--color-pink)"/>
+    <text x="522" y="39" font-size="12" text-anchor="middle" fill="var(--color-surface)">2</text>
+    <text x="540" y="39">PSTN gateway (calls from the IMS)</text>
+  </g>
+
+  <!-- Region A spine -->
+  <g font-size="13" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="28" y="56" width="230" height="40" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="143" y="81">Phone dials 512-555-0100</text>
+
+    <rect x="28" y="120" width="230" height="48" rx="24" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="143" y="140">Emergency number</text>
+    <text x="143" y="157">or urn:service:sos?</text>
+
+    <rect x="28" y="192" width="230" height="48" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="143" y="212">Normalise</text>
+    <text x="143" y="229" font-size="12" fill="var(--color-fg-muted)">5125550100 → 15125550100</text>
+
+    <rect x="28" y="264" width="230" height="48" rx="24" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="143" y="284">Short code?</text>
+    <text x="143" y="301" font-size="12" fill="var(--color-fg-muted)">starts with * or #</text>
+
+    <rect x="28" y="336" width="230" height="48" rx="24" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="143" y="356">A subscriber?</text>
+    <text x="143" y="373" font-size="12" fill="var(--color-fg-muted)">registered here, or known to the HSS</text>
+
+    <rect x="28" y="408" width="230" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="143" y="428">Unknown to the HSS (604)</text>
+    <text x="143" y="445" font-size="12" fill="var(--color-fg-muted)">hand to the gateway</text>
+  </g>
+
+  <!-- Region A outcomes -->
+  <g font-size="13" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="296" y="120" width="162" height="48" rx="8" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+    <text x="377" y="140">Refused: 380</text>
+    <text x="377" y="157" font-size="12" fill="var(--color-fg-muted)">never routed</text>
+
+    <rect x="296" y="264" width="162" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="377" y="284">To the gateway</text>
+    <text x="377" y="301" font-size="12" fill="var(--color-fg-muted)">it answers the code</text>
+
+    <rect x="296" y="336" width="162" height="48" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="377" y="356">On-net call</text>
+    <text x="377" y="373" font-size="12" fill="var(--color-fg-muted)">480 if not registered</text>
+  </g>
+  <text x="143" y="496" font-size="12" text-anchor="middle" fill="var(--color-fg-subtle)">No ENUM lookup. The CSCFs never</text>
+  <text x="143" y="512" font-size="12" text-anchor="middle" fill="var(--color-fg-subtle)">send a call to a carrier themselves.</text>
+
+  <!-- Region A arrows -->
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="143" y1="96" x2="143" y2="118" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="143" y1="168" x2="143" y2="190" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="143" y1="240" x2="143" y2="262" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="143" y1="312" x2="143" y2="334" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="143" y1="384" x2="143" y2="406" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="258" y1="144" x2="294" y2="144" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="258" y1="288" x2="294" y2="288" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="258" y1="360" x2="294" y2="360" marker-end="url(#pstn-number-routing-arrow)"/>
+    <path d="M258,432 H480 V76 H510" marker-end="url(#pstn-number-routing-arrow)"/>
+  </g>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="151" y="184">no</text>
+    <text x="151" y="328">no</text>
+    <text x="151" y="400">no</text>
+    <text x="266" y="138">yes</text>
+    <text x="266" y="282">yes</text>
+    <text x="266" y="354">yes</text>
+  </g>
+
+  <!-- Region B spine -->
+  <g font-size="13" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="512" y="56" width="226" height="40" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="625" y="81">Call arrives from the S-CSCF</text>
+
+    <rect x="512" y="120" width="226" height="48" rx="24" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="625" y="140">Emergency number?</text>
+    <text x="625" y="157" font-size="12" fill="var(--color-fg-muted)">second guard</text>
+
+    <rect x="512" y="192" width="226" height="48" rx="24" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="625" y="212">Enabled short code?</text>
+    <text x="625" y="229" font-size="12" fill="var(--color-fg-muted)">as dialled, or normalised</text>
+
+    <rect x="512" y="264" width="226" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="625" y="284">Pick the caller ID</text>
+    <text x="625" y="301" font-size="12" fill="var(--color-fg-muted)">caller-ID DID, else the MSISDN</text>
+
+    <rect x="512" y="336" width="226" height="48" rx="24" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="625" y="356">First enabled route that</text>
+    <text x="625" y="373">matches prefix and length?</text>
+
+    <rect x="512" y="408" width="226" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="625" y="428">Next carrier in the route</text>
+    <text x="625" y="445" font-size="12" fill="var(--color-fg-muted)">channel limit, number format</text>
+
+    <rect x="512" y="480" width="226" height="48" rx="24" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="625" y="500">Unavailable or congested?</text>
+    <text x="625" y="517" font-size="12" fill="var(--color-fg-muted)">CHANUNAVAIL, CONGESTION</text>
+  </g>
+
+  <!-- Region B outcomes -->
+  <g font-size="13" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="774" y="120" width="160" height="48" rx="8" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+    <text x="854" y="140">Hang up</text>
+    <text x="854" y="157" font-size="12" fill="var(--color-fg-muted)">Q.850 cause 21</text>
+
+    <rect x="774" y="192" width="160" height="48" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="854" y="212">Answered locally</text>
+    <text x="854" y="229" font-size="12" fill="var(--color-fg-muted)">echo, readback, tone…</text>
+
+    <rect x="774" y="336" width="160" height="48" rx="8" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+    <text x="854" y="356">Refused: cause 1</text>
+    <text x="854" y="373" font-size="12" fill="var(--color-fg-muted)">unallocated number</text>
+
+    <rect x="774" y="480" width="160" height="48" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+    <text x="854" y="500">Result to the caller</text>
+    <text x="854" y="517" font-size="12" fill="var(--color-fg-muted)">answer, busy, no answer</text>
+  </g>
+
+  <!-- Region B arrows -->
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="625" y1="96" x2="625" y2="118" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="625" y1="168" x2="625" y2="190" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="625" y1="240" x2="625" y2="262" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="625" y1="312" x2="625" y2="334" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="625" y1="384" x2="625" y2="406" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="625" y1="456" x2="625" y2="478" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="738" y1="144" x2="772" y2="144" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="738" y1="216" x2="772" y2="216" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="738" y1="360" x2="772" y2="360" marker-end="url(#pstn-number-routing-arrow)"/>
+    <line x1="738" y1="504" x2="772" y2="504" marker-end="url(#pstn-number-routing-arrow)"/>
+    <path d="M512,504 H498 V432 H510" stroke-dasharray="4 3" marker-end="url(#pstn-number-routing-arrow)"/>
+  </g>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="633" y="184">no</text>
+    <text x="633" y="256">no</text>
+    <text x="633" y="400">yes</text>
+    <text x="746" y="138">yes</text>
+    <text x="746" y="210">yes</text>
+    <text x="746" y="354">no</text>
+    <text x="746" y="498">no</text>
+    <text x="520" y="472">yes: try the next one</text>
+  </g>
+
+  <!-- Legend -->
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <rect x="28" y="560" width="34" height="18" rx="9" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="70" y="574">decision</text>
+    <rect x="140" y="560" width="34" height="18" rx="4" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="182" y="574">IMS core step</text>
+    <rect x="286" y="560" width="34" height="18" rx="4" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="328" y="574">PSTN gateway step</text>
+    <rect x="452" y="560" width="34" height="18" rx="4" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+    <text x="494" y="574">refused</text>
+    <text x="600" y="574">Normalised: international digits without "+"</text>
+  </g>
+</svg>

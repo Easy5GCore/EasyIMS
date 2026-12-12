@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="inherit" role="img" aria-labelledby="ims-dns-names-title ims-dns-names-desc">
+<title id="ims-dns-names-title">The names EasyIMS publishes</title>
+<desc id="ims-dns-names-desc">From the PLMN 001/01, EasyIMS derives three zones: the IMS domain, the EPC realm and the 5GC domain, with the MNC padded to three digits. BIND on the appliance is authoritative for the three zones and answers on 127.0.0.1; systemd-resolved sends only these zones to it.</desc>
+<defs><marker id="ims-dns-names-arrow-fg-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-fg-muted)"/></marker></defs>
+<rect x="330" y="20" width="300" height="56" rx="8" stroke-width="1.5" style="fill:var(--color-surface);stroke:var(--color-line-strong)"/>
+<text x="480" y="44" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">MCC 001, MNC 01</text>
+<text x="480" y="63" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">the MNC is padded to three digits: mnc001</text>
+<path d="M480,78 L480,96 L160,96 L160,114" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-dns-names-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="20" y="116" width="280" height="259" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="34" y="140" font-size="13.5" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">IMS domain</text>
+<text x="34" y="158" font-size="11" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-muted);white-space:pre">ims.mnc001.mcc001.3gppnetwork.org</text>
+<text x="34" y="184" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">@</text>
+<text x="148" y="184" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="196" y="184" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">P-CSCF address</text>
+<text x="34" y="205" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">pcscf</text>
+<text x="148" y="205" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="196" y="205" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">P-CSCF address</text>
+<text x="34" y="226" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">icscf</text>
+<text x="148" y="226" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="196" y="226" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">127.0.1.1</text>
+<text x="34" y="247" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">scscf</text>
+<text x="148" y="247" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="196" y="247" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">127.0.1.2</text>
+<text x="34" y="268" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">hss</text>
+<text x="148" y="268" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="196" y="268" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">127.0.1.3</text>
+<text x="34" y="289" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">ims-agw</text>
+<text x="148" y="289" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="196" y="289" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">127.0.0.1</text>
+<text x="34" y="310" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">@</text>
+<text x="148" y="310" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">NAPTR</text>
+<text x="196" y="310" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">SIP+D2U / D2T</text>
+<text x="34" y="331" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">_sip._udp</text>
+<text x="148" y="331" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">SRV</text>
+<text x="196" y="331" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">4060 icscf</text>
+<text x="34" y="352" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">_diameter._tcp</text>
+<text x="148" y="352" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">SRV</text>
+<text x="196" y="352" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">3868 hss</text>
+<path d="M480,78 L480,96 L480,96 L480,114" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-dns-names-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="340" y="116" width="280" height="133" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="354" y="140" font-size="13.5" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">EPC realm</text>
+<text x="354" y="158" font-size="11" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-muted);white-space:pre">epc.mnc001.mcc001.3gppnetwork.org</text>
+<text x="354" y="184" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">pcrf</text>
+<text x="468" y="184" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="516" y="184" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">PCRF address</text>
+<text x="354" y="205" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">_diameter._tcp</text>
+<text x="468" y="205" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">SRV</text>
+<text x="516" y="205" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">3868 pcrf</text>
+<text x="354" y="226" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">ocs</text>
+<text x="468" y="226" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="516" y="226" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">OCS address</text>
+<path d="M480,78 L480,96 L800,96 L800,114" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-dns-names-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="660" y="116" width="280" height="133" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="674" y="140" font-size="13.5" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">5GC domain</text>
+<text x="674" y="158" font-size="11" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-muted);white-space:pre">5gc.mnc001.mcc001.3gppnetwork.org</text>
+<text x="674" y="184" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">scp</text>
+<text x="788" y="184" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="836" y="184" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">SCP address</text>
+<text x="674" y="205" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">_http._tcp.scp</text>
+<text x="788" y="205" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">SRV</text>
+<text x="836" y="205" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">7777 scp</text>
+<text x="674" y="226" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg);white-space:pre">pcf</text>
+<text x="788" y="226" font-size="11.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve" style="fill:var(--color-fg-subtle);white-space:pre">A</text>
+<text x="836" y="226" font-size="11.5" text-anchor="start" style="fill:var(--color-fg)">PCF address</text>
+<rect x="340" y="330" width="600" height="120" rx="8" stroke-width="1.5" style="fill:var(--color-warn-soft);stroke:var(--color-warn)"/>
+<text x="356" y="356" font-size="13.5" text-anchor="start" font-weight="600" style="fill:var(--color-fg)">BIND on this host</text>
+<text x="356" y="378" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">Authoritative for the three zones only: no recursion, no forwarding.</text>
+<text x="356" y="397" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">Answers on 127.0.0.1, plus the addresses in “Also answer on”.</text>
+<text x="356" y="416" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">systemd-resolved sends only these zones to it; everything else</text>
+<text x="356" y="435" font-size="12" text-anchor="start" style="fill:var(--color-fg-muted)">goes to the host's normal resolvers.</text>
+<text x="30" y="412" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-subtle)">Names whose address isn't set</text>
+<text x="30" y="430" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-subtle)">(PCRF, SCP, PCF, OCS, SMSC) appear</text>
+<text x="30" y="448" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-subtle)">once you enter the address.</text>
+</svg>

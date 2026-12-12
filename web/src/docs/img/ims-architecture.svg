@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="inherit" role="img" aria-labelledby="ims-architecture-title ims-architecture-desc">
+<title id="ims-architecture-title">EasyIMS in the network</title>
+<desc id="ims-architecture-desc">Phones attach through the RAN to the owner's Open5GS packet core. The UE IMS pool is routed from the UPF to EasyIMS, where the P-CSCF takes SIP and rtpengine takes media. The I-CSCF and S-CSCF route and register, the HSS holds subscribers, the P-CSCF asks the PCRF or PCF for voice bearers over Rx or N5, and the PSTN gateway connects SIP carriers.</desc>
+<defs><marker id="ims-architecture-arrow-info" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-info)"/></marker><marker id="ims-architecture-arrow-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-violet)"/></marker><marker id="ims-architecture-arrow-fg-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-fg-muted)"/></marker><marker id="ims-architecture-arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-accent)"/></marker><marker id="ims-architecture-arrow-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-pink)"/></marker><marker id="ims-architecture-arrow-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-ok)"/></marker></defs>
+<rect x="16" y="16" width="220" height="364" rx="12" stroke-width="1.2" stroke-dasharray="5 4" style="fill:var(--color-surface);stroke:var(--color-info)"/>
+<text x="30" y="36" font-size="11" text-anchor="start" font-weight="700" style="fill:var(--color-info)">ACCESS</text>
+<rect x="256" y="16" width="244" height="364" rx="12" stroke-width="1.2" stroke-dasharray="5 4" style="fill:var(--color-surface);stroke:var(--color-violet)"/>
+<text x="270" y="36" font-size="11" text-anchor="start" font-weight="700" style="fill:var(--color-violet)">PACKET CORE</text>
+<text x="270" y="51" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">Open5GS: yours, never changed</text>
+<rect x="520" y="16" width="428" height="556" rx="12" stroke-width="1.2" stroke-dasharray="5 4" style="fill:var(--color-surface);stroke:var(--color-accent)"/>
+<text x="534" y="36" font-size="11" text-anchor="start" font-weight="700" style="fill:var(--color-accent)">EASYIMS</text>
+<text x="534" y="51" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">this appliance</text>
+<rect x="36" y="60" width="180" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="126" y="88" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">Phone (UE)</text>
+<text x="126" y="105" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">VoLTE / VoNR, ISIM</text>
+<rect x="36" y="296" width="180" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="126" y="324" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">eNodeB / gNodeB</text>
+<text x="126" y="341" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">your RAN</text>
+<path d="M126,124 L126,294" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-info)" marker-start="url(#ims-architecture-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="75.92" y="199" width="100.16" height="17.5" rx="4" style="fill:var(--color-bg)"/>
+<text x="126" y="211" font-size="11.5" text-anchor="middle" style="fill:var(--color-info)">LTE / NR radio</text>
+<rect x="276" y="60" width="204" height="50" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="378" y="82" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">MME / AMF</text>
+<text x="378" y="99" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">attach, IMS voice support</text>
+<rect x="276" y="126" width="204" height="50" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="378" y="148" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">SGW / SMF</text>
+<text x="378" y="165" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">ims APN, P-CSCF in the PCO</text>
+<rect x="276" y="196" width="204" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="378" y="224" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">PCRF / PCF</text>
+<text x="378" y="241" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">QCI 1 / 5QI 1 voice bearers</text>
+<rect x="276" y="296" width="204" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="378" y="324" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">PGW-U / UPF</text>
+<text x="378" y="341" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">owns the UE IMS pool</text>
+<path d="M378,177 L378,194" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#ims-architecture-arrow-violet)" marker-start="url(#ims-architecture-arrow-violet)" style="stroke:var(--color-violet)"/>
+<text x="388" y="190" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">Gx / N7</text>
+<path d="M216,312 L246,312 L246,85 L274,85" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#ims-architecture-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="207.12" y="189.5" width="77.76" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="246" y="201" font-size="11" text-anchor="middle" style="fill:var(--color-info)">S1-MME / N2</text>
+<path d="M216,340 L274,340" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="213.28" y="319.5" width="65.44" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="246" y="331" font-size="11" text-anchor="middle" style="fill:var(--color-info)">S1-U / N3</text>
+<rect x="540" y="196" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="620" y="224" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">P-CSCF</text>
+<text x="620" y="241" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">first hop, IPsec, QoS</text>
+<rect x="540" y="306" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="620" y="334" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">rtpengine</text>
+<text x="620" y="351" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">media anchor</text>
+<rect x="540" y="412" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-pink-soft);stroke:var(--color-pink)"/>
+<text x="620" y="440" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">PSTN gateway</text>
+<text x="620" y="457" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">Asterisk</text>
+<rect x="540" y="500" width="160" height="56" rx="8" stroke-width="1.5" style="fill:var(--color-surface);stroke:var(--color-line-strong)"/>
+<text x="620" y="525" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">Web GUI and API</text>
+<text x="620" y="542" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">HTTPS, port 8443</text>
+<rect x="764" y="90" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="844" y="118" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">I-CSCF</text>
+<text x="844" y="135" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">home domain entry</text>
+<rect x="764" y="196" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="844" y="224" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">S-CSCF</text>
+<text x="844" y="241" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">registrar, routing</text>
+<rect x="764" y="306" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="844" y="334" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">HSS</text>
+<text x="844" y="351" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">pyHSS: users, AKA</text>
+<rect x="764" y="412" width="160" height="62" rx="8" stroke-width="1.5" style="fill:var(--color-ok-soft);stroke:var(--color-ok)"/>
+<text x="844" y="440" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">MariaDB + Redis</text>
+<text x="844" y="457" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">state of every function</text>
+<rect x="764" y="500" width="160" height="56" rx="8" stroke-width="1.5" style="fill:var(--color-warn-soft);stroke:var(--color-warn)"/>
+<text x="844" y="525" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">BIND</text>
+<text x="844" y="542" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">IMS, EPC, 5GC names</text>
+<path d="M480,220 L538,220" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-violet)" marker-start="url(#ims-architecture-arrow-violet)" style="stroke:var(--color-violet)"/>
+<rect x="482.44" y="201.5" width="53.12" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="509" y="213" font-size="11" text-anchor="middle" style="fill:var(--color-violet)">Rx / N5</text>
+<path d="M480,312 L510,312 L510,245 L538,245" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-fg-muted)" marker-start="url(#ims-architecture-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="495.76" y="271.5" width="28.48" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="510" y="283" font-size="11" text-anchor="middle" style="fill:var(--color-fg-muted)">SIP</text>
+<path d="M480,340 L538,340" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-info)" marker-start="url(#ims-architecture-arrow-info)" style="stroke:var(--color-info)"/>
+<rect x="494.76" y="321.5" width="28.48" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="509" y="333" font-size="11" text-anchor="middle" style="fill:var(--color-info)">RTP</text>
+<path d="M620,194 L620,121 L762,121" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="648.04" y="110.5" width="83.92" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="690" y="122" font-size="11" text-anchor="middle" style="fill:var(--color-fg-muted)">Mw: REGISTER</text>
+<path d="M702,227 L762,227" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-fg-muted)" marker-start="url(#ims-architecture-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="720.84" y="208.5" width="22.32" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="732" y="220" font-size="11" text-anchor="middle" style="fill:var(--color-fg-muted)">Mw</text>
+<path d="M844,154 L844,194" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<text x="852" y="178" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">Mw</text>
+<path d="M844,260 L844,304" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-accent)" marker-start="url(#ims-architecture-arrow-accent)" style="stroke:var(--color-accent)"/>
+<text x="852" y="286" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">Cx</text>
+<path d="M924,121 L938,121 L938,337 L926,337" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-accent)" marker-start="url(#ims-architecture-arrow-accent)" style="stroke:var(--color-accent)"/>
+<rect x="926.84" y="219.5" width="22.32" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="938" y="231" font-size="11" text-anchor="middle" style="fill:var(--color-accent)">Cx</text>
+<path d="M620,260 L620,304" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#ims-architecture-arrow-accent)" style="stroke:var(--color-accent)"/>
+<text x="628" y="286" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">ng control</text>
+<path d="M764,250 L732,250 L732,443 L702,443" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-pink)" style="stroke:var(--color-pink)"/>
+<rect x="705.44" y="341.5" width="53.12" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="732" y="353" font-size="11" text-anchor="middle" style="fill:var(--color-pink)">off-net</text>
+<path d="M620,370 L620,410" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-info)" marker-start="url(#ims-architecture-arrow-info)" style="stroke:var(--color-info)"/>
+<text x="628" y="394" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">RTP</text>
+<path d="M844,370 L844,410" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#ims-architecture-arrow-ok)" marker-start="url(#ims-architecture-arrow-ok)" style="stroke:var(--color-ok)"/>
+<text x="852" y="394" font-size="11" text-anchor="start" style="fill:var(--color-fg-subtle)">SQL</text>
+<rect x="36" y="412" width="444" height="62" rx="8" stroke-width="1.5" stroke-dasharray="5 4" style="fill:var(--color-pink-soft);stroke:var(--color-pink)"/>
+<text x="258" y="440" font-size="14" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">SIP carriers</text>
+<text x="258" y="457" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">PSTN breakout and DIDs</text>
+<path d="M538,443 L482,443" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-pink)" marker-start="url(#ims-architecture-arrow-pink)" style="stroke:var(--color-pink)"/>
+<rect x="495.76" y="424.5" width="28.48" height="17" rx="4" style="fill:var(--color-bg)"/>
+<text x="510" y="436" font-size="11" text-anchor="middle" style="fill:var(--color-pink)">SIP</text>
+<path d="M36,586 L66,586" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<text x="74" y="590" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">SIP</text>
+<path d="M121.2,586 L151.2,586" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-info)" style="stroke:var(--color-info)"/>
+<text x="159.2" y="590" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">RTP media</text>
+<path d="M244.8,586 L274.8,586" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-accent)" style="stroke:var(--color-accent)"/>
+<text x="282.8" y="590" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">Diameter Cx</text>
+<path d="M381.2,586 L411.2,586" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-architecture-arrow-violet)" style="stroke:var(--color-violet)"/>
+<text x="419.2" y="590" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">Policy: Rx or N5</text>
+<path d="M549.6,586 L579.6,586" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#ims-architecture-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<text x="587.6" y="590" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">Control or optional</text>
+</svg>

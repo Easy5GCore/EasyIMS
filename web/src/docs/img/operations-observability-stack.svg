@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" font-family="inherit" role="img" aria-labelledby="operations-observability-stack-title operations-observability-stack-desc">
+  <title id="operations-observability-stack-title">Metrics and logs: how observability is wired</title>
+  <desc id="operations-observability-stack-desc">Metrics: the CSCFs, rtpengine, the HSS, the PSTN gateway and the host, MariaDB and Redis exporters expose metrics on loopback. Prometheus scrapes them every 15 seconds by default and keeps 15 days. Grafana reads Prometheus and listens only on a Unix socket; easyims-api proxies it under /grafana/ after checking the EasyIMS session and maps EasyIMS permissions to Grafana roles, and the Dashboards page embeds it. Logs: the systemd journal holds every component's log; the agent reads allow-listed units and masks secrets, then serves the live log, downloads and SSH log shipping to remote servers over SFTP.</desc>
+  <defs>
+    <marker id="operations-observability-stack-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Metrics lane -->
+  <rect x="12" y="12" width="936" height="236" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <text x="28" y="38" font-size="14" font-weight="600" fill="var(--color-fg)">Metrics</text>
+
+  <g font-size="12" font-weight="600" fill="var(--color-fg)">
+    <rect x="28" y="52" width="220" height="30" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="40" y="72">CSCFs</text><text x="236" y="72" font-size="11" font-weight="400" text-anchor="end" fill="var(--color-fg-muted)">:9161–9163</text>
+    <rect x="28" y="88" width="220" height="30" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="40" y="108">Media (rtpengine)</text><text x="236" y="108" font-size="11" font-weight="400" text-anchor="end" fill="var(--color-fg-muted)">:9164</text>
+    <rect x="28" y="124" width="220" height="30" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="40" y="144">HSS (pyHSS)</text><text x="236" y="144" font-size="11" font-weight="400" text-anchor="end" fill="var(--color-fg-muted)">:9191</text>
+    <rect x="28" y="160" width="220" height="30" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="40" y="180">PSTN gateway</text><text x="236" y="180" font-size="11" font-weight="400" text-anchor="end" fill="var(--color-fg-muted)">:9188</text>
+    <rect x="28" y="196" width="220" height="30" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+    <text x="40" y="216">Exporters</text><text x="236" y="216" font-size="11" font-weight="400" text-anchor="end" fill="var(--color-fg-muted)">:9100 :9104 :9121</text>
+  </g>
+
+  <rect x="300" y="84" width="180" height="110" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="316" y="108" font-size="14" font-weight="600" fill="var(--color-fg)">Prometheus</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="316" y="128">127.0.0.1:9090</text>
+    <text x="316" y="146">scrapes every 15 s</text>
+    <text x="316" y="164">keeps 15 days</text>
+    <text x="316" y="182">(+ optional size limit)</text>
+  </g>
+
+  <rect x="520" y="84" width="180" height="110" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="536" y="108" font-size="14" font-weight="600" fill="var(--color-fg)">Grafana</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="536" y="128">Unix socket only</text>
+    <text x="536" y="146">folder "EasyIMS",</text>
+    <text x="536" y="164">6 read-only dashboards</text>
+    <text x="536" y="182">no login form</text>
+  </g>
+
+  <rect x="740" y="64" width="192" height="150" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="756" y="88" font-size="14" font-weight="600" fill="var(--color-fg)">Dashboards page</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="756" y="108">easyims-api proxies /grafana/</text>
+    <text x="756" y="126">after checking your session</text>
+    <text x="756" y="150" fill="var(--color-fg)">users.manage → Admin</text>
+    <text x="756" y="168" fill="var(--color-fg)">config.write → Editor</text>
+    <text x="756" y="186" fill="var(--color-fg)">services.read → Viewer</text>
+    <text x="756" y="204">anyone else is refused</text>
+  </g>
+
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <path d="M248,67 H270 V211 H248" stroke="var(--color-line-strong)"/>
+    <line x1="248" y1="103" x2="270" y2="103" stroke="var(--color-line-strong)"/>
+    <line x1="248" y1="139" x2="270" y2="139" stroke="var(--color-line-strong)"/>
+    <line x1="248" y1="175" x2="270" y2="175" stroke="var(--color-line-strong)"/>
+    <line x1="298" y1="139" x2="270" y2="139" marker-start="url(#operations-observability-stack-arrow)"/>
+    <line x1="518" y1="139" x2="482" y2="139" marker-start="url(#operations-observability-stack-arrow)"/>
+    <line x1="700" y1="139" x2="738" y2="139" marker-end="url(#operations-observability-stack-arrow)"/>
+  </g>
+  <text x="284" y="236" font-size="11" fill="var(--color-fg-subtle)">All metrics endpoints listen on 127.0.0.1. The Health page reads the daemons directly every 10 s.</text>
+
+  <!-- Logs lane -->
+  <rect x="12" y="260" width="936" height="228" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <text x="28" y="286" font-size="14" font-weight="600" fill="var(--color-fg)">Logs</text>
+
+  <rect x="28" y="300" width="220" height="120" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="44" y="324" font-size="14" font-weight="600" fill="var(--color-fg)">systemd journal</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="44" y="344">IMS components, PSTN gateway,</text>
+    <text x="44" y="360">media, databases, DNS,</text>
+    <text x="44" y="376">time, network, firewall drops,</text>
+    <text x="44" y="392">EasyIMS itself</text>
+  </g>
+
+  <rect x="300" y="300" width="180" height="120" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="316" y="324" font-size="14" font-weight="600" fill="var(--color-fg)">easyims-agent</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="316" y="344">allow-listed units only</text>
+    <text x="316" y="362" fill="var(--color-fg)">masks secrets before</text>
+    <text x="316" y="378" fill="var(--color-fg)">anything leaves it:</text>
+    <text x="316" y="394">keys, nonces, passwords,</text>
+    <text x="316" y="410">tokens, PEM keys</text>
+  </g>
+
+  <g font-size="13" font-weight="600" fill="var(--color-fg)">
+    <rect x="520" y="292" width="180" height="56" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="536" y="314">Live log</text>
+    <text x="536" y="334" font-size="11" font-weight="400" fill="var(--color-fg-muted)">functions, priority, search</text>
+    <rect x="520" y="356" width="180" height="56" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="536" y="378">Download</text>
+    <text x="536" y="398" font-size="11" font-weight="400" fill="var(--color-fg-muted)">JSON lines or syslog</text>
+    <rect x="520" y="420" width="180" height="56" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="536" y="442">SSH shipping</text>
+    <text x="536" y="462" font-size="11" font-weight="400" fill="var(--color-fg-muted)">SFTP batches, on a timer</text>
+  </g>
+
+  <rect x="740" y="420" width="192" height="56" rx="8" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="756" y="442" font-size="13" font-weight="600" fill="var(--color-fg)">Your log server</text>
+  <text x="756" y="462" font-size="11" fill="var(--color-fg-muted)">own key, pinned host key</text>
+  <text x="756" y="322" font-size="11" fill="var(--color-fg-muted)">Browser, over WebSocket</text>
+  <text x="756" y="380" font-size="11" fill="var(--color-fg-muted)">A file in your browser,</text>
+  <text x="756" y="395" font-size="11" fill="var(--color-fg-muted)">audited as logs.export</text>
+
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="248" y1="360" x2="298" y2="360" marker-end="url(#operations-observability-stack-arrow)"/>
+    <path d="M480,360 H500 V320 H518" marker-end="url(#operations-observability-stack-arrow)"/>
+    <line x1="480" y1="384" x2="518" y2="384" marker-end="url(#operations-observability-stack-arrow)"/>
+    <path d="M480,400 H500 V448 H518" marker-end="url(#operations-observability-stack-arrow)"/>
+    <line x1="700" y1="320" x2="748" y2="320" marker-end="url(#operations-observability-stack-arrow)"/>
+    <line x1="700" y1="448" x2="738" y2="448" marker-end="url(#operations-observability-stack-arrow)"/>
+    <line x1="700" y1="384" x2="748" y2="384" marker-end="url(#operations-observability-stack-arrow)"/>
+  </g>
+</svg>

@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" font-family="inherit" role="img" aria-labelledby="pstn-carrier-auth-title pstn-carrier-auth-desc">
+  <title id="pstn-carrier-auth-title">Carrier authentication: registration versus IP authentication</title>
+  <desc id="pstn-carrier-auth-desc">Left: with registration, the gateway registers with the carrier's registrar using a username and password, answering the 401 digest challenge and refreshing before the expiry; the carrier then sends calls to the registered contact. Right: with IP authentication, nothing is registered; the carrier allow-lists the gateway's trunk address, and the gateway recognises the carrier by the source address of its packets. In both modes the firewall opens the trunk port only to the carrier's addresses.</desc>
+  <defs>
+    <marker id="pstn-carrier-auth-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Left: registration -->
+  <rect x="12" y="12" width="462" height="336" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <text x="32" y="40" font-size="14" font-weight="600" fill="var(--color-fg)">Registration (username and password)</text>
+  <text x="32" y="58" font-size="12" fill="var(--color-fg-muted)">Most retail SIP trunk accounts work this way</text>
+
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="44" y="74" width="140" height="40" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="114" y="99">PSTN gateway</text>
+    <rect x="302" y="74" width="140" height="40" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="372" y="99">Carrier registrar</text>
+  </g>
+  <g stroke="var(--color-line-strong)" stroke-width="1.5" stroke-dasharray="4 4">
+    <line x1="114" y1="114" x2="114" y2="330"/>
+    <line x1="372" y1="114" x2="372" y2="330"/>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="114" y1="146" x2="370" y2="146" marker-end="url(#pstn-carrier-auth-arrow)"/>
+    <line x1="372" y1="178" x2="116" y2="178" marker-end="url(#pstn-carrier-auth-arrow)"/>
+    <line x1="114" y1="210" x2="370" y2="210" marker-end="url(#pstn-carrier-auth-arrow)"/>
+    <line x1="372" y1="242" x2="116" y2="242" marker-end="url(#pstn-carrier-auth-arrow)"/>
+    <line x1="372" y1="310" x2="116" y2="310" marker-end="url(#pstn-carrier-auth-arrow)"/>
+  </g>
+  <g font-size="12" text-anchor="middle" fill="var(--color-fg)">
+    <text x="243" y="140">REGISTER (username)</text>
+    <text x="243" y="172">401 Unauthorized + nonce</text>
+    <text x="243" y="204">REGISTER + digest (password)</text>
+    <text x="243" y="236" fill="var(--color-ok)" font-weight="600">200 OK, expires 600</text>
+    <text x="243" y="304">INVITE to your registered contact</text>
+  </g>
+  <rect x="150" y="258" width="186" height="26" rx="13" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-dasharray="4 3"/>
+  <text x="243" y="275" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">re-registers before the expiry</text>
+
+  <!-- Right: IP authentication -->
+  <rect x="486" y="12" width="462" height="336" rx="10" fill="var(--color-bg)" stroke="var(--color-line)"/>
+  <text x="506" y="40" font-size="14" font-weight="600" fill="var(--color-fg)">IP authentication</text>
+  <text x="506" y="58" font-size="12" fill="var(--color-fg-muted)">Each side trusts the other's address; nothing is registered</text>
+
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="502" y="96" width="124" height="56" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="564" y="120">Carrier SBC</text>
+    <text x="564" y="138" font-size="11" font-weight="400" fill="var(--color-fg-muted)">203.0.113.10</text>
+
+    <rect x="664" y="96" width="92" height="56" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="710" y="120">Firewall</text>
+    <text x="710" y="138" font-size="11" font-weight="400" fill="var(--color-fg-muted)">@carriers</text>
+
+    <rect x="794" y="96" width="138" height="56" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="863" y="120">Trunk address</text>
+    <text x="863" y="138" font-size="11" font-weight="400" fill="var(--color-fg-muted)">198.51.100.20:5080</text>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="626" y1="124" x2="662" y2="124" marker-end="url(#pstn-carrier-auth-arrow)"/>
+    <line x1="756" y1="124" x2="792" y2="124" marker-end="url(#pstn-carrier-auth-arrow)"/>
+    <path d="M863,152 V168 H564 V154" stroke-dasharray="4 3" marker-end="url(#pstn-carrier-auth-arrow)"/>
+  </g>
+
+  <text x="710" y="182" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">calls out</text>
+  <text x="644" y="88" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">calls in</text>
+  <g font-size="12" fill="var(--color-fg-muted)" transform="translate(0,12)">
+    <circle cx="512" cy="188" r="9" fill="var(--color-fg)"/>
+    <text x="512" y="192" font-size="11" font-weight="600" text-anchor="middle" fill="var(--color-surface)">1</text>
+    <text x="530" y="192"><tspan fill="var(--color-fg)">In:</tspan> the firewall lets only carrier addresses</text>
+    <text x="530" y="209">reach the trunk port.</text>
+    <circle cx="512" cy="236" r="9" fill="var(--color-fg)"/>
+    <text x="512" y="240" font-size="11" font-weight="600" text-anchor="middle" fill="var(--color-surface)">2</text>
+    <text x="530" y="240">The gateway matches the source to the carrier's</text>
+    <text x="530" y="257">hosts and extra source addresses.</text>
+    <circle cx="512" cy="284" r="9" fill="var(--color-fg)"/>
+    <text x="512" y="288" font-size="11" font-weight="600" text-anchor="middle" fill="var(--color-surface)">3</text>
+    <text x="530" y="288"><tspan fill="var(--color-fg)">Out:</tspan> the carrier accepts calls because it has</text>
+    <text x="530" y="305">your trunk address (public, if behind NAT)</text>
+    <text x="530" y="322">on its allow-list.</text>
+  </g>
+
+  <!-- Bottom: both modes -->
+  <rect x="12" y="360" width="936" height="48" rx="10" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1"/>
+  <text x="32" y="381" font-size="13" font-weight="600" fill="var(--color-fg)">Both modes</text>
+  <text x="32" y="398" font-size="12" fill="var(--color-fg-muted)">The trunk's SIP port is open only to the @carriers set (each enabled carrier's hosts and extra source addresses). An empty set means nobody.</text>
+</svg>

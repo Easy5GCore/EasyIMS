@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 452" font-family="inherit" role="img" aria-labelledby="operations-config-lifecycle-title operations-config-lifecycle-desc">
+  <title id="operations-config-lifecycle-title">Configuration lifecycle: draft, review, apply, history</title>
+  <desc id="operations-config-lifecycle-desc">Edits from the Settings view and from Advanced mode go into one shared draft per component. Review and apply runs the component's native validator, shows the restart or reload impact and a diff, and records a reason. The apply job checks that the live files are unchanged, takes a snapshot, writes the files, restarts or reloads the services, verifies they are healthy and records a new revision. If anything fails, the previous files are restored. Files changed outside EasyIMS are recorded as revisions and shown as conflicts at review. Any earlier version can be rolled back to in one step, as a validated job recorded as a new version, or loaded back into the draft and edited first.</desc>
+  <defs>
+    <marker id="operations-config-lifecycle-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Inputs -->
+  <g font-size="14" font-weight="600" fill="var(--color-fg)">
+    <rect x="24" y="24" width="170" height="64" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="40" y="50">Settings</text>
+    <text x="40" y="70" font-size="11" font-weight="400" fill="var(--color-fg-muted)">every key, with its docs</text>
+    <rect x="24" y="108" width="170" height="64" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+    <text x="40" y="134">Advanced</text>
+    <text x="40" y="154" font-size="11" font-weight="400" fill="var(--color-fg-muted)">the files, in Monaco</text>
+  </g>
+
+  <!-- Draft -->
+  <rect x="228" y="44" width="150" height="108" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="244" y="72" font-size="14" font-weight="600" fill="var(--color-fg)">Draft</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="244" y="92">one per component,</text>
+    <text x="244" y="107">shared by all users;</text>
+    <text x="244" y="122">nothing is live yet</text>
+  </g>
+
+  <!-- Review -->
+  <rect x="412" y="24" width="200" height="148" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="428" y="50" font-size="14" font-weight="600" fill="var(--color-fg)">Review &amp; apply</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="428" y="74">• native validator</text>
+    <text x="428" y="94">• restart or reload impact</text>
+    <text x="428" y="114">• diff: live ← → draft</text>
+    <text x="428" y="134">• conflicts to overwrite</text>
+    <text x="428" y="154">• reason, for the audit log</text>
+  </g>
+
+  <!-- Job -->
+  <rect x="646" y="24" width="290" height="196" rx="8" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="662" y="50" font-size="14" font-weight="600" fill="var(--color-fg)">Apply job</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="662" y="74">1  Check the live files are unchanged</text>
+    <text x="662" y="94">2  Snapshot the current configuration</text>
+    <text x="662" y="114">3  Write the new files</text>
+    <text x="662" y="134">4  Reload systemd units (if changed)</text>
+    <text x="662" y="154">5  Restart or reload the services</text>
+    <text x="662" y="174">6  Verify they are healthy (10 s)</text>
+    <text x="662" y="194">7  Record the new revision</text>
+  </g>
+
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="194" y1="56" x2="226" y2="80" marker-end="url(#operations-config-lifecycle-arrow)"/>
+    <line x1="194" y1="140" x2="226" y2="116" marker-end="url(#operations-config-lifecycle-arrow)"/>
+    <line x1="378" y1="98" x2="410" y2="98" marker-end="url(#operations-config-lifecycle-arrow)"/>
+    <line x1="612" y1="98" x2="644" y2="98" marker-end="url(#operations-config-lifecycle-arrow)"/>
+  </g>
+
+  <!-- Outcomes -->
+  <rect x="646" y="240" width="140" height="56" rx="8" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="716" y="264" font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Live</text>
+  <text x="716" y="282" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">new revision</text>
+  <rect x="796" y="240" width="140" height="56" rx="8" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+  <text x="866" y="264" font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Rolled back</text>
+  <text x="866" y="282" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">previous files restored</text>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="716" y1="220" x2="716" y2="238" marker-end="url(#operations-config-lifecycle-arrow)"/>
+    <line x1="866" y1="220" x2="866" y2="238" stroke="var(--color-err)" marker-end="url(#operations-config-lifecycle-arrow)"/>
+  </g>
+  <text x="726" y="233" font-size="11" fill="var(--color-ok)">ok</text>
+  <text x="876" y="233" font-size="11" fill="var(--color-err)">a step fails</text>
+
+  <!-- Validation failure -->
+  <rect x="412" y="196" width="200" height="56" rx="8" fill="var(--color-err-soft)" stroke="var(--color-err)" stroke-width="1.5"/>
+  <text x="428" y="219" font-size="13" font-weight="600" fill="var(--color-fg)">Validation failed</text>
+  <text x="428" y="238" font-size="11" fill="var(--color-fg-muted)">nothing is applied; fix in the draft</text>
+  <line x1="512" y1="172" x2="512" y2="194" stroke="var(--color-err)" stroke-width="1.5" marker-end="url(#operations-config-lifecycle-arrow)"/>
+
+  <!-- Outside edits -->
+  <rect x="24" y="196" width="256" height="108" rx="8" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+  <text x="40" y="220" font-size="13" font-weight="600" fill="var(--color-fg)">Changed outside EasyIMS</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="40" y="242">Managed files are checked every</text>
+    <text x="40" y="258">20 s. An outside edit is recorded</text>
+    <text x="40" y="274">as a revision and never reverted;</text>
+    <text x="40" y="290">review shows it as a conflict.</text>
+  </g>
+
+  <!-- History -->
+  <rect x="24" y="324" width="912" height="112" rx="10" fill="var(--color-ok-soft)" stroke="var(--color-ok)" stroke-width="1.5"/>
+  <text x="40" y="350" font-size="14" font-weight="600" fill="var(--color-fg)">History and rollback</text>
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <text x="40" y="374">Every apply, outside edit and rollback is recorded as a component version and as file revisions.</text>
+    <text x="40" y="394">One click: "Roll back the component to this version" validates and applies an earlier version as a job.</text>
+    <text x="40" y="414">Or "Load this revision into the draft" to edit it first. Either way the history is never rewritten.</text>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <path d="M716,296 V324" marker-end="url(#operations-config-lifecycle-arrow)"/>
+    <path d="M303,324 V160" stroke-dasharray="4 3" marker-end="url(#operations-config-lifecycle-arrow)"/>
+  </g>
+  <text x="312" y="314" font-size="11" fill="var(--color-fg-muted)">load into draft</text>
+</svg>

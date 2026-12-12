@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" font-family="inherit" role="img" aria-labelledby="operations-sip-failures-title operations-sip-failures-desc">
+  <title id="operations-sip-failures-title">Where common SIP failures come from</title>
+  <desc id="operations-sip-failures-desc">A map of which element usually sends which failure. Phones: 486 busy, 488 no common codec, 603 declined. P-CSCF: 403 register first, 503 IPsec setup failed, 504 time-out toward the core, and a BYE when QoS over Rx fails. I-CSCF: 403 when the HSS does not know the user, 500 on UAR or LIR errors, 503 when no S-CSCF or Diameter peer is available. S-CSCF: 401 challenge, which is normal once, 403 authentication failed, 404 not found, 480 not registered, 380 for emergency calls. HSS answers Diameter: user unknown, authentication vectors and resynchronisation; when it does not answer, the CSCFs send 5xx. PSTN gateway: 404 no route, 403 emergency guard, 503 no carrier available. Carrier: 403 or 401 refused, 404 or 484 wrong number format, 486 busy, 480 or 408 no answer.</desc>
+
+  <!-- Column heads -->
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="24" y="20" width="122" height="40" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="85" y="45">Phones</text>
+    <rect x="154" y="20" width="122" height="40" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="215" y="45">P-CSCF</text>
+    <rect x="284" y="20" width="122" height="40" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="345" y="45">I-CSCF</text>
+    <rect x="414" y="20" width="122" height="40" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="475" y="45">S-CSCF</text>
+    <rect x="544" y="20" width="122" height="40" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+    <text x="605" y="45">HSS</text>
+    <rect x="674" y="20" width="122" height="40" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="735" y="45">PSTN gateway</text>
+    <rect x="804" y="20" width="132" height="40" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="870" y="45">Carrier</text>
+  </g>
+  <g stroke="var(--color-line)" stroke-width="1">
+    <line x1="150" y1="72" x2="150" y2="352"/>
+    <line x1="280" y1="72" x2="280" y2="352"/>
+    <line x1="410" y1="72" x2="410" y2="352"/>
+    <line x1="540" y1="72" x2="540" y2="352"/>
+    <line x1="670" y1="72" x2="670" y2="352"/>
+    <line x1="800" y1="72" x2="800" y2="352"/>
+  </g>
+
+  <!-- Chip helper styles: warn = 4xx, err = 5xx, ok = normal, neutral = Diameter -->
+  <g font-size="12">
+    <!-- Phones -->
+    <rect x="28" y="80" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="36" y="97" font-weight="600" fill="var(--color-fg)">486</text><text x="36" y="112" font-size="11" fill="var(--color-fg-muted)">busy</text>
+    <rect x="28" y="128" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="36" y="145" font-weight="600" fill="var(--color-fg)">488</text><text x="36" y="160" font-size="11" fill="var(--color-fg-muted)">no common codec</text>
+    <rect x="28" y="176" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="36" y="193" font-weight="600" fill="var(--color-fg)">603</text><text x="36" y="208" font-size="11" fill="var(--color-fg-muted)">declined</text>
+
+    <!-- P-CSCF -->
+    <rect x="158" y="80" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="166" y="97" font-weight="600" fill="var(--color-fg)">403</text><text x="166" y="112" font-size="11" fill="var(--color-fg-muted)">register first</text>
+    <rect x="158" y="128" width="114" height="40" rx="6" fill="var(--color-err-soft)" stroke="var(--color-err)"/>
+    <text x="166" y="145" font-weight="600" fill="var(--color-fg)">503</text><text x="166" y="160" font-size="11" fill="var(--color-fg-muted)">IPsec setup failed</text>
+    <rect x="158" y="176" width="114" height="40" rx="6" fill="var(--color-err-soft)" stroke="var(--color-err)"/>
+    <text x="166" y="193" font-weight="600" fill="var(--color-fg)">504</text><text x="166" y="208" font-size="11" fill="var(--color-fg-muted)">core timed out</text>
+    <rect x="158" y="224" width="114" height="40" rx="6" fill="var(--color-err-soft)" stroke="var(--color-err)"/>
+    <text x="166" y="241" font-weight="600" fill="var(--color-fg)">BYE</text><text x="166" y="256" font-size="11" fill="var(--color-fg-muted)">no QoS (Rx failed)</text>
+
+    <!-- I-CSCF -->
+    <rect x="288" y="80" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="296" y="97" font-weight="600" fill="var(--color-fg)">403</text><text x="296" y="112" font-size="11" fill="var(--color-fg-muted)">HSS: unknown user</text>
+    <rect x="288" y="128" width="114" height="40" rx="6" fill="var(--color-err-soft)" stroke="var(--color-err)"/>
+    <text x="296" y="145" font-weight="600" fill="var(--color-fg)">500</text><text x="296" y="160" font-size="11" fill="var(--color-fg-muted)">UAR or LIR error</text>
+    <rect x="288" y="176" width="114" height="40" rx="6" fill="var(--color-err-soft)" stroke="var(--color-err)"/>
+    <text x="296" y="193" font-weight="600" fill="var(--color-fg)">503</text><text x="296" y="208" font-size="11" fill="var(--color-fg-muted)">no S-CSCF or HSS</text>
+
+    <!-- S-CSCF -->
+    <rect x="418" y="80" width="114" height="40" rx="6" fill="var(--color-ok-soft)" stroke="var(--color-ok)"/>
+    <text x="426" y="97" font-weight="600" fill="var(--color-fg)">401 once</text><text x="426" y="112" font-size="11" fill="var(--color-fg-muted)">AKA challenge</text>
+    <rect x="418" y="128" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="426" y="145" font-weight="600" fill="var(--color-fg)">403</text><text x="426" y="160" font-size="11" fill="var(--color-fg-muted)">authentication failed</text>
+    <rect x="418" y="176" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="426" y="193" font-weight="600" fill="var(--color-fg)">404</text><text x="426" y="208" font-size="11" fill="var(--color-fg-muted)">not on this S-CSCF</text>
+    <rect x="418" y="224" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="426" y="241" font-weight="600" fill="var(--color-fg)">480</text><text x="426" y="256" font-size="11" fill="var(--color-fg-muted)">callee not registered</text>
+    <rect x="418" y="272" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="426" y="289" font-weight="600" fill="var(--color-fg)">380</text><text x="426" y="304" font-size="11" fill="var(--color-fg-muted)">emergency refused</text>
+
+    <!-- HSS -->
+    <rect x="548" y="80" width="114" height="40" rx="6" fill="var(--color-surface)" stroke="var(--color-line-strong)"/>
+    <text x="556" y="97" font-weight="600" fill="var(--color-fg)">User unknown</text><text x="556" y="112" font-size="11" fill="var(--color-fg-muted)">UAR, LIR (Cx)</text>
+    <rect x="548" y="128" width="114" height="40" rx="6" fill="var(--color-surface)" stroke="var(--color-line-strong)"/>
+    <text x="556" y="145" font-weight="600" fill="var(--color-fg)">MAR</text><text x="556" y="160" font-size="11" fill="var(--color-fg-muted)">vectors, SQN resync</text>
+    <rect x="548" y="176" width="114" height="40" rx="6" fill="var(--color-surface)" stroke="var(--color-line-strong)"/>
+    <text x="556" y="193" font-weight="600" fill="var(--color-fg)">No answer</text><text x="556" y="208" font-size="11" fill="var(--color-fg-muted)">CSCFs answer 5xx</text>
+
+    <!-- Gateway -->
+    <rect x="678" y="80" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="686" y="97" font-weight="600" fill="var(--color-fg)">404</text><text x="686" y="112" font-size="11" fill="var(--color-fg-muted)">no route</text>
+    <rect x="678" y="128" width="114" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="686" y="145" font-weight="600" fill="var(--color-fg)">403</text><text x="686" y="160" font-size="11" fill="var(--color-fg-muted)">emergency guard</text>
+    <rect x="678" y="176" width="114" height="40" rx="6" fill="var(--color-err-soft)" stroke="var(--color-err)"/>
+    <text x="686" y="193" font-weight="600" fill="var(--color-fg)">503</text><text x="686" y="208" font-size="11" fill="var(--color-fg-muted)">gateway/trunk down</text>
+
+    <!-- Carrier -->
+    <rect x="808" y="80" width="124" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="816" y="97" font-weight="600" fill="var(--color-fg)">401 / 403</text><text x="816" y="112" font-size="11" fill="var(--color-fg-muted)">not allow-listed</text>
+    <rect x="808" y="128" width="124" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="816" y="145" font-weight="600" fill="var(--color-fg)">404 / 484</text><text x="816" y="160" font-size="11" fill="var(--color-fg-muted)">number format</text>
+    <rect x="808" y="176" width="124" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="816" y="193" font-weight="600" fill="var(--color-fg)">486</text><text x="816" y="208" font-size="11" fill="var(--color-fg-muted)">busy</text>
+    <rect x="808" y="224" width="124" height="40" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="816" y="241" font-weight="600" fill="var(--color-fg)">480 / 408</text><text x="816" y="256" font-size="11" fill="var(--color-fg-muted)">no answer</text>
+  </g>
+
+  <!-- Legend -->
+  <g font-size="12" fill="var(--color-fg-muted)">
+    <rect x="24" y="370" width="28" height="16" rx="4" fill="var(--color-ok-soft)" stroke="var(--color-ok)"/>
+    <text x="60" y="383">normal step</text>
+    <rect x="160" y="370" width="28" height="16" rx="4" fill="var(--color-warn-soft)" stroke="var(--color-warn)"/>
+    <text x="196" y="383">3xx, 4xx, 6xx: refused or unreachable</text>
+    <rect x="420" y="370" width="28" height="16" rx="4" fill="var(--color-err-soft)" stroke="var(--color-err)"/>
+    <text x="456" y="383">5xx: something is down or broken</text>
+    <rect x="690" y="370" width="28" height="16" rx="4" fill="var(--color-surface)" stroke="var(--color-line-strong)"/>
+    <text x="726" y="383">Diameter (not SIP)</text>
+  </g>
+</svg>

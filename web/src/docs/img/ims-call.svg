@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 942" font-family="inherit" role="img" aria-labelledby="ims-call-title ims-call-desc">
+<title id="ims-call-title">VoLTE call from UE A to UE B</title>
+<desc id="ims-call-desc">Sequence diagram of a mobile-originated to mobile-terminated VoLTE call through EasyIMS: the INVITE with its SDP offer through the originating P-CSCF and S-CSCF, the I-CSCF location query, the terminating S-CSCF and P-CSCF, the precondition attributes the P-CSCF removes, rtpengine offer and answer, the Rx requests for QCI 1 bearers on 18x and 200, media through rtpengine, and the release.</desc>
+<defs><marker id="ims-call-arrow-fg-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" style="fill:var(--color-fg-muted)"/></marker></defs>
+<path d="M119.143,78 L119.143,902" fill="none" stroke-width="1.2" stroke-dasharray="4 5" style="stroke:var(--color-line-strong)"/>
+<rect x="63" y="20" width="112.286" height="52" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="119.143" y="42.75" font-size="13.5" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UE A</text>
+<text x="119.143" y="59.75" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">caller</text>
+<path d="M245.429,78 L245.429,902" fill="none" stroke-width="1.2" stroke-dasharray="4 5" style="stroke:var(--color-line-strong)"/>
+<rect x="189.286" y="20" width="112.286" height="52" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="245.429" y="42.75" font-size="13.5" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">P-CSCF</text>
+<text x="245.429" y="59.75" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">A side</text>
+<path d="M371.714,78 L371.714,902" fill="none" stroke-width="1.2" stroke-dasharray="4 5" style="stroke:var(--color-line-strong)"/>
+<rect x="315.571" y="20" width="112.286" height="52" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="371.714" y="42.75" font-size="13.5" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">S-CSCF</text>
+<text x="371.714" y="59.75" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">originating</text>
+<path d="M498,78 L498,902" fill="none" stroke-width="1.2" stroke-dasharray="4 5" style="stroke:var(--color-line-strong)"/>
+<rect x="441.857" y="20" width="112.286" height="52" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="498" y="50.75" font-size="13.5" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">I-CSCF</text>
+<path d="M624.286,78 L624.286,902" fill="none" stroke-width="1.2" stroke-dasharray="4 5" style="stroke:var(--color-line-strong)"/>
+<rect x="568.143" y="20" width="112.286" height="52" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="624.286" y="42.75" font-size="13.5" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">S-CSCF</text>
+<text x="624.286" y="59.75" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">terminating</text>
+<path d="M750.571,78 L750.571,902" fill="none" stroke-width="1.2" stroke-dasharray="4 5" style="stroke:var(--color-line-strong)"/>
+<rect x="694.429" y="20" width="112.286" height="52" rx="8" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="750.571" y="42.75" font-size="13.5" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">P-CSCF</text>
+<text x="750.571" y="59.75" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">B side</text>
+<path d="M876.857,78 L876.857,902" fill="none" stroke-width="1.2" stroke-dasharray="4 5" style="stroke:var(--color-line-strong)"/>
+<rect x="820.714" y="20" width="112.286" height="52" rx="8" stroke-width="1.5" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="876.857" y="42.75" font-size="13.5" text-anchor="middle" font-weight="600" style="fill:var(--color-fg)">UE B</text>
+<text x="876.857" y="59.75" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">callee</text>
+<path d="M123.143,100 L241.429,100" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="116.806" y="81.5" width="130.96" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="182.286" y="94" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">INVITE (SDP offer)</text>
+<text x="182.286" y="114" font-size="11" text-anchor="middle" font-style="italic" style="fill:var(--color-fg-subtle)">AMR-WB, AMR, telephone-event; qos lines removed</text>
+<rect x="110.429" y="130" width="270" height="26" rx="6" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="245.429" y="147" font-size="11.5" text-anchor="middle" font-weight="500" style="fill:var(--color-fg)">rtpengine offer: media address in the SDP</text>
+<path d="M249.429,188 L367.714,188" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="209.491" y="169.5" width="198.16" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="308.571" y="182" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">INVITE + P-Asserted-Identity</text>
+<rect x="266.714" y="206" width="210" height="26" rx="6" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="371.714" y="223" font-size="11.5" text-anchor="middle" font-weight="500" style="fill:var(--color-fg)">originating iFC; on-net number</text>
+<path d="M375.714,264 L494,264" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="409.697" y="245.5" width="50.32" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="434.857" y="258" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">INVITE</text>
+<rect x="383" y="282" width="230" height="26" rx="6" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="498" y="299" font-size="11.5" text-anchor="middle" font-weight="500" style="fill:var(--color-fg)">LIR / LIA: which S-CSCF serves B?</text>
+<path d="M502,340 L620.286,340" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="535.983" y="321.5" width="50.32" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="561.143" y="334" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">INVITE</text>
+<rect x="514.286" y="358" width="220" height="26" rx="6" stroke-width="1.5" style="fill:var(--color-accent-soft);stroke:var(--color-accent)"/>
+<text x="624.286" y="375" font-size="11.5" text-anchor="middle" font-weight="500" style="fill:var(--color-fg)">terminating iFC; location lookup</text>
+<path d="M628.286,416 L746.571,416" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="662.269" y="397.5" width="50.32" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="687.429" y="410" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">INVITE</text>
+<path d="M754.571,450 L872.857,450" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="788.554" y="431.5" width="50.32" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="813.714" y="444" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">INVITE</text>
+<text x="813.714" y="464" font-size="11" text-anchor="middle" font-style="italic" style="fill:var(--color-fg-subtle)">precondition removed from Require and Supported</text>
+<path d="M872.857,496 L754.571,496" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="734.794" y="477.5" width="157.84" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="813.714" y="490" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">183 / 180 (SDP answer)</text>
+<rect x="605.571" y="514" width="290" height="26" rx="6" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="750.571" y="531" font-size="11.5" text-anchor="middle" font-weight="500" style="fill:var(--color-fg)">rtpengine answer; Rx AAR (term): QCI 1 for B</text>
+<path d="M746.571,572 L249.429,572" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="351.88" y="553.5" width="292.24" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="498" y="566" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">180 Ringing (SDP), back along the Via path</text>
+<rect x="130.429" y="590" width="230" height="26" rx="6" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="245.429" y="607" font-size="11.5" text-anchor="middle" font-weight="500" style="fill:var(--color-fg)">Rx AAR (orig): QCI 1 bearer for A</text>
+<path d="M241.429,648 L123.143,648" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="140.326" y="629.5" width="83.92" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="182.286" y="642" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">180 Ringing</text>
+<path d="M872.857,682 L123.143,682" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="308.2" y="663.5" width="379.6" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="498" y="676" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">200 OK (same path back; QoS updated if the SDP changed)</text>
+<path d="M123.143,716 L872.857,716" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="482.92" y="697.5" width="30.16" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="498" y="710" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">ACK</text>
+<rect x="63" y="737" width="870" height="26" rx="6" stroke-width="1.2" stroke-dasharray="5 4" style="fill:var(--color-info-soft);stroke:var(--color-info)"/>
+<text x="498" y="754" font-size="11.5" text-anchor="middle" style="fill:var(--color-fg-muted)">RTP and RTCP: UE A to rtpengine to UE B, on dedicated QCI 1 bearers</text>
+<path d="M123.143,784 L872.857,784" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="482.92" y="765.5" width="30.16" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="498" y="778" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">BYE</text>
+<rect x="155.429" y="802" width="180" height="26" rx="6" stroke-width="1.5" style="fill:var(--color-violet-soft);stroke:var(--color-violet)"/>
+<text x="245.429" y="819" font-size="11.5" text-anchor="middle" font-weight="500" style="fill:var(--color-fg)">rtpengine delete; Rx STR</text>
+<path d="M872.857,860 L123.143,860" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<rect x="472.84" y="841.5" width="50.32" height="18" rx="4" style="fill:var(--color-bg)"/>
+<text x="498" y="854" font-size="12" text-anchor="middle" style="fill:var(--color-fg)">200 OK</text>
+<circle cx="22" cy="100" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="104" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">1</text>
+<circle cx="22" cy="188" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="192" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">2</text>
+<circle cx="22" cy="264" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="268" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">3</text>
+<circle cx="22" cy="340" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="344" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">4</text>
+<circle cx="22" cy="416" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="420" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">5</text>
+<circle cx="22" cy="450" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="454" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">6</text>
+<circle cx="22" cy="496" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="500" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">7</text>
+<circle cx="22" cy="572" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="576" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">8</text>
+<circle cx="22" cy="648" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="652" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">9</text>
+<circle cx="22" cy="682" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="686" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">10</text>
+<circle cx="22" cy="716" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="720" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">11</text>
+<circle cx="22" cy="784" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="788" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">12</text>
+<circle cx="22" cy="860" r="10" style="fill:var(--color-accent)"/>
+<text x="22" y="864" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--color-surface)">13</text>
+<path d="M56,924 L90,924" fill="none" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#ims-call-arrow-fg-muted)" style="stroke:var(--color-fg-muted)"/>
+<text x="98" y="928" font-size="11.5" text-anchor="start" style="fill:var(--color-fg-muted)">SIP</text>
+</svg>

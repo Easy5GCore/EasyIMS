@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" font-family="inherit" role="img" aria-labelledby="network-zones-title network-zones-desc">
+  <title id="network-zones-title">Network zones, service addresses and firewall sets</title>
+  <desc id="network-zones-desc">The EasyIMS host sits between four zones. The management network reaches the web UI and SSH through the @mgmt set. Phones reach the P-CSCF's SIP and IPsec ports and the rtpengine media ports through the packet core's UPF, filtered by the @ue set. The packet core's PCRF, SCP or PCF reach the Rx and N5 ports through the @core set, and DNS is answered on chosen addresses. Carriers reach the trunk's SIP port through the @carriers set, and the gateway's RTP ports on the trunk address. The I-CSCF, S-CSCF, HSS, the gateway's IMS side and the trace collector bind loopback addresses and cannot be reached from outside.</desc>
+  <defs>
+    <marker id="network-zones-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--color-fg-muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Zones -->
+  <rect x="300" y="12" width="360" height="74" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="480" y="38" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Management network</text>
+  <text x="480" y="57" font-size="12" text-anchor="middle" fill="var(--color-fg-muted)">Administrators' browsers and SSH clients</text>
+  <text x="480" y="74" font-size="11" text-anchor="middle" fill="var(--color-fg-subtle)">e.g. 192.0.2.0/24</text>
+
+  <rect x="12" y="150" width="210" height="290" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="117" y="176" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Phones</text>
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="42" y="192" width="150" height="40" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="117" y="217">UEs</text>
+    <rect x="42" y="262" width="150" height="40" rx="8" fill="var(--color-info-soft)" stroke="var(--color-info)" stroke-width="1.5"/>
+    <text x="117" y="287">eNodeB / gNodeB</text>
+    <rect x="42" y="332" width="150" height="48" rx="8" fill="var(--color-violet-soft)" stroke="var(--color-violet)" stroke-width="1.5"/>
+    <text x="117" y="352">UPF / PGW</text>
+    <text x="117" y="370" font-size="11" font-weight="400" fill="var(--color-fg-muted)">owns the UE pool</text>
+  </g>
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5">
+    <line x1="117" y1="232" x2="117" y2="260" marker-end="url(#network-zones-arrow)"/>
+    <line x1="117" y1="302" x2="117" y2="330" marker-end="url(#network-zones-arrow)"/>
+  </g>
+  <text x="117" y="402" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">UE pool, e.g. 10.45.0.0/16</text>
+  <text x="117" y="420" font-size="11" text-anchor="middle" fill="var(--color-fg-subtle)">phones' addresses</text>
+
+  <rect x="738" y="150" width="210" height="290" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="843" y="176" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Carriers</text>
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="768" y="214" width="150" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="843" y="236">Carrier SBC</text>
+    <text x="843" y="253" font-size="11" font-weight="400" fill="var(--color-fg-muted)">SIP signalling</text>
+    <rect x="768" y="306" width="150" height="48" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+    <text x="843" y="328">Media servers</text>
+    <text x="843" y="345" font-size="11" font-weight="400" fill="var(--color-fg-muted)">RTP</text>
+  </g>
+  <text x="843" y="402" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">internet or interconnect,</text>
+  <text x="843" y="420" font-size="11" text-anchor="middle" fill="var(--color-fg-subtle)">e.g. 203.0.113.0/24</text>
+
+  <rect x="300" y="494" width="360" height="74" rx="10" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-dasharray="6 4"/>
+  <text x="480" y="520" font-size="14" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Packet core (Open5GS)</text>
+  <text x="480" y="539" font-size="12" text-anchor="middle" fill="var(--color-fg-muted)">PCRF (Rx), SCP or PCF (N5), DNS clients</text>
+  <text x="480" y="556" font-size="11" text-anchor="middle" fill="var(--color-fg-subtle)">e.g. 198.51.100.0/24</text>
+
+  <!-- Host -->
+  <rect x="246" y="112" width="468" height="360" rx="12" fill="var(--color-surface)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="262" y="462" font-size="12" font-weight="600" fill="var(--color-fg-muted)">EasyIMS host</text>
+
+  <!-- Management services -->
+  <rect x="380" y="128" width="200" height="40" rx="8" fill="var(--color-bg)" stroke="var(--color-line-strong)" stroke-width="1.5"/>
+  <text x="480" y="153" font-size="13" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Web UI (HTTPS) · SSH</text>
+
+  <!-- UE-facing -->
+  <rect x="280" y="184" width="132" height="196" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="290" y="206" font-size="13" font-weight="600" fill="var(--color-fg)">P-CSCF</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="290" y="224">SIP 5060 UDP/TCP</text>
+    <text x="290" y="240">IPsec 5100–5109,</text>
+    <text x="290" y="255">6100–6109, ESP</text>
+  </g>
+  <line x1="290" y1="270" x2="402" y2="270" stroke="var(--color-accent)" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="290" y="292" font-size="13" font-weight="600" fill="var(--color-fg)">rtpengine</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="290" y="310">media</text>
+    <text x="290" y="325">20000–30000 UDP</text>
+    <text x="290" y="354" fill="var(--color-fg-subtle)">on the P-CSCF and</text>
+    <text x="290" y="369" fill="var(--color-fg-subtle)">media addresses</text>
+  </g>
+
+  <!-- Loopback core -->
+  <rect x="424" y="184" width="112" height="196" rx="8" fill="var(--color-bg)" stroke="var(--color-accent)" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="480" y="206" font-size="12" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Loopback only</text>
+  <g font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">
+    <text x="480" y="228">I-CSCF .1.1</text>
+    <text x="480" y="246">S-CSCF .1.2</text>
+    <text x="480" y="264">HSS .1.3</text>
+    <text x="480" y="282">Gateway IMS .1.4</text>
+    <text x="480" y="300">HEP 127.0.10.80</text>
+    <text x="480" y="326" fill="var(--color-fg-subtle)">127.0.1.x:</text>
+    <text x="480" y="341" fill="var(--color-fg-subtle)">never reachable</text>
+    <text x="480" y="356" fill="var(--color-fg-subtle)">from outside</text>
+  </g>
+
+  <!-- Carrier-facing -->
+  <rect x="548" y="184" width="132" height="196" rx="8" fill="var(--color-pink-soft)" stroke="var(--color-pink)" stroke-width="1.5"/>
+  <text x="560" y="206" font-size="13" font-weight="600" fill="var(--color-fg)">PSTN trunk</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="560" y="224">SIP 5080 (5081 TLS)</text>
+    <text x="560" y="240">per carrier</text>
+  </g>
+  <line x1="558" y1="270" x2="670" y2="270" stroke="var(--color-pink)" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="560" y="292" font-size="13" font-weight="600" fill="var(--color-fg)">Gateway RTP</text>
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <text x="560" y="310">32000–35999 UDP</text>
+    <text x="560" y="325">from any source,</text>
+    <text x="560" y="340">guarded by strict RTP</text>
+  </g>
+
+  <!-- Core-facing -->
+  <rect x="352" y="398" width="256" height="40" rx="8" fill="var(--color-accent-soft)" stroke="var(--color-accent)" stroke-width="1.5"/>
+  <text x="480" y="423" font-size="12" font-weight="600" text-anchor="middle" fill="var(--color-fg)">Rx 3871 · N5 7777 · DNS 53</text>
+
+  <!-- Doors: firewall sets -->
+  <g font-size="12" font-weight="600" text-anchor="middle" fill="var(--color-fg)">
+    <rect x="440" y="98" width="80" height="24" rx="12" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="480" y="114">@mgmt</text>
+    <rect x="204" y="278" width="66" height="24" rx="12" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="237" y="294">@ue</text>
+    <rect x="686" y="222" width="80" height="24" rx="12" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="726" y="238">@carriers</text>
+    <rect x="440" y="460" width="80" height="24" rx="12" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="480" y="476">@core</text>
+  </g>
+
+  <!-- Flows into the host -->
+  <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
+    <line x1="480" y1="86" x2="480" y2="96" marker-end="url(#network-zones-arrow)"/>
+    <path d="M192,356 H196 V290 H202" marker-end="url(#network-zones-arrow)"/>
+    <line x1="768" y1="238" x2="767" y2="238" marker-end="url(#network-zones-arrow)"/>
+    <path d="M768,330 H682" stroke-dasharray="4 3" marker-end="url(#network-zones-arrow)"/>
+    <line x1="480" y1="494" x2="480" y2="486" marker-end="url(#network-zones-arrow)"/>
+  </g>
+
+  <!-- Legend -->
+  <g font-size="11" fill="var(--color-fg-muted)">
+    <rect x="12" y="460" width="56" height="18" rx="9" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
+    <text x="76" y="473">firewall set</text>
+    <rect x="12" y="490" width="56" height="18" rx="4" fill="var(--color-bg)" stroke="var(--color-accent)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="76" y="503">host-local</text>
+    <line x1="12" y1="530" x2="68" y2="530" stroke="var(--color-fg-muted)" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="76" y="534">open to any source</text>
+    <text x="12" y="560" fill="var(--color-fg-subtle)">Ports are the defaults.</text>
+  </g>
+</svg>
