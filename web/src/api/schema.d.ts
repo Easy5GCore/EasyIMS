@@ -849,6 +849,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/emergency-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The acknowledgement that EasyIMS provides no emergency calling: the statement, and who acknowledged it and when */
+        get: operations["getEmergencyAck"];
+        put?: never;
+        /** Acknowledge that EasyIMS provides no emergency calling (needed before the IMS setup deploys); the first acknowledgement is kept */
+        post: operations["acknowledgeEmergency"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/health": {
         parameters: {
             query?: never;
@@ -2703,6 +2721,19 @@ export interface components {
             /** @description The SHA256 fingerprint the administrator verified */
             fingerprint: string;
         };
+        AckInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AckInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Version of the statement acknowledged, as returned by getEmergencyAck
+             */
+            version: number;
+        };
         ActionInputBody: {
             /**
              * Format: uri
@@ -3517,6 +3548,40 @@ export interface components {
              */
             response_code: 380 | 403 | 404 | 488 | 500 | 503;
             response_reason: string;
+        };
+        EmergencyAck: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EmergencyAck.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Statement version acknowledged; older than version when the statement changed since
+             */
+            acked_version?: number;
+            /** @description The current statement has been acknowledged */
+            acknowledged: boolean;
+            /**
+             * Format: date-time
+             * @description When it was acknowledged
+             */
+            at?: string;
+            /** @description Username of the admin who acknowledged it */
+            by?: string;
+            /**
+             * Format: int64
+             * @description User ID of the admin who acknowledged it
+             */
+            by_id?: number;
+            /** @description What the admin acknowledges */
+            statement: string;
+            /**
+             * Format: int64
+             * @description Version of the statement; a new version needs a new acknowledgement
+             */
+            version: number;
         };
         Entry: {
             aliases?: string[];
@@ -8937,6 +9002,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getEmergencyAck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyAck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    acknowledgeEmergency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AckInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyAck"];
                 };
             };
             /** @description Error */

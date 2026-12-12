@@ -40,6 +40,10 @@ What a given handset does next depends on the handset and the radio environment,
 
 The PSTN Breakout page says this plainly in a notice on its Emergency section, naming the numbers, the response and the test code.
 
+### The setup acknowledgement
+
+The IMS setup wizard doesn't deploy until an administrator acknowledges that there is no emergency calling: the **No emergency calling** box on its Review step must be ticked. EasyIMS stores who acknowledged it and when (shown read-only afterwards in the wizard and in the PSTN Breakout page's emergency notice) and writes an `ims.emergency_ack` record to the [audit log](/audit). The first deployment of a site needs it too, whichever page starts it. It is asked once; if a later version of EasyIMS changes the statement, the wizard asks again.
+
 ## Emergency settings
 
 Under **Emergency** on the [PSTN Breakout](/pstn) page, card **Emergency numbers and response**:

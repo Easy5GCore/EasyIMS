@@ -46,6 +46,7 @@ import {
   type ShortCode,
 } from "@/components/pstn/common";
 import { DIDTable } from "@/components/pstn/dids";
+import { EmergencyAckStatus } from "@/components/config/EmergencyAck";
 
 // The PSTN settings editors other than carriers, shared by the page's
 // sections and the setup wizard.
@@ -773,6 +774,7 @@ export function EmergencyNotice({ p }: { p: PSTN }) {
       ) : (
         " There is no emergency routing test short code at the moment (999 by default)."
       )}
+      <EmergencyAckStatus className="mt-2" />
     </Callout>
   );
 }

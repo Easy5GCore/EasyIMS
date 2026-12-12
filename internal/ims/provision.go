@@ -757,6 +757,10 @@ type DeployRequest struct {
 	// keepDraft deploys the site in force again without touching the saved
 	// draft (or the carrier passwords it holds).
 	keepDraft bool
+	// Setup marks a deployment from the IMS setup wizard: it needs the
+	// acknowledgement that there is no emergency calling (ADR-0020), as
+	// does the first deployment of a site from anywhere.
+	Setup bool
 }
 
 type snapshot struct {
@@ -774,6 +778,9 @@ type snapshot struct {
 // as a job with compensation: if a step fails, files are restored and the
 // services restarted with the previous configuration.
 func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, error) {
+	if err := p.checkEmergencyAck(ctx, req.Setup); err != nil {
+		return 0, err
+	}
 	s := req.Site
 	if prev, err := p.Load(ctx); err == nil && !req.keepDraft {
 		if err := p.storeCarrierSecrets(ctx, &s, prev.Site); err != nil {

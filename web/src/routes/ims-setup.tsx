@@ -43,6 +43,12 @@ import {
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
+import {
+  EmergencyAckCard,
+  emergencyAckKey,
+  useEmergencyAck,
+} from "@/components/config/EmergencyAck";
+import { deployGate } from "@/lib/emergency";
 
 type ApiSite = Schemas["Site"];
 /** Site is the wizard's working copy: optional API fields are always present. */
@@ -150,14 +156,34 @@ export function IMSSetupPage() {
     mutationFn: (s: Site) => unwrap(api.PUT("/ims/site", { body: s })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ims-site"] }),
   });
+  // ADR-0020: the admin acknowledges that there is no emergency calling
+  // before the wizard deploys; the server records who and when.
+  const ack = useEmergencyAck();
+  const [ackTicked, setAckTicked] = useState(false);
+  const gate = deployGate(ack.data, ackTicked);
   const deploy = useMutation({
-    mutationFn: ({ s, overwrite }: { s: Site; overwrite: string[] }) =>
-      unwrap(
+    mutationFn: async ({
+      s,
+      overwrite,
+      ackVersion,
+    }: {
+      s: Site;
+      overwrite: string[];
+      ackVersion?: number;
+    }) => {
+      if (ackVersion) {
+        await unwrap(
+          api.POST("/ims/emergency-ack", { body: { version: ackVersion } }),
+        );
+        void qc.invalidateQueries({ queryKey: emergencyAckKey });
+      }
+      return unwrap(
         api.POST("/ims/deploy", {
           params: { query: overwrite.length ? { overwrite } : {} },
           body: s,
         }),
-      ),
+      );
+    },
     onSuccess: (r) => {
       setJobId(r.job_id);
       setStep(5);
@@ -276,8 +302,26 @@ export function IMSSetupPage() {
               site={site}
               canDeploy={writable && missing.length === 0}
               deploying={deploy.isPending}
-              onDeploy={(overwrite) => deploy.mutate({ s: site, overwrite })}
+              onDeploy={(overwrite) =>
+                deploy.mutate({
+                  s: site,
+                  overwrite,
+                  ackVersion: gate.record ? ack.data?.version : undefined,
+                })
+              }
               error={deploy.error}
+              gate={{
+                blocked: gate.reason,
+                node: (
+                  <EmergencyAckCard
+                    ack={ack.data}
+                    error={ack.error}
+                    ticked={ackTicked}
+                    onTick={setAckTicked}
+                    disabled={!writable}
+                  />
+                ),
+              }}
             />
           )}
           {step === 5 && <DeployStep jobId={jobId} onBack={() => setStep(4)} />}

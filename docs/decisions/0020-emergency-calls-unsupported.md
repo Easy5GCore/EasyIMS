@@ -38,4 +38,9 @@ The owner decided on 2026-12-11 (research note 14, [ADR-0025](0025-pstn-asterisk
   - The PSTN page's checks and the number tester report emergency numbers as never routed.
   - There is no lab test route, and no setting to enable one.
 - **`999` is a test number, not an emergency number.** It is a default short code (`emergency_test`) that the gateway answers locally, logs, beeps and reads back. It never reaches a carrier. It can be disabled like any short code, and it can't be added to the emergency numbers while it is a short code.
-- **Disclosure.** The PSTN Breakout page states plainly that emergency calls are not routed. The setup-time acknowledgement in the decision above is not built.
+- **Disclosure.** The PSTN Breakout page states plainly that emergency calls are not routed.
+- **Setup-time acknowledgement** (built 2026-12-12; unverified until Phase 8). The IMS setup wizard's Review step has a required **No emergency calling** checkbox with the statement (`internal/ims/emergency.go`, versioned).
+  - The wizard records the acknowledgement (`POST /api/v1/ims/emergency-ack`) before it deploys. It is stored apart from the site, in `app_settings` row `ims.emergency_ack`, so a site rollback can't undo it. It records the user name and ID and the time, and writes audit record `ims.emergency_ack`. The first acknowledgement is kept.
+  - The API refuses a deployment from the wizard, and the first deployment of a site from any page, until it is acknowledged. Sites that were already deployed keep deploying from the PSTN, SMS and MMTel pages until the wizard deploys again.
+  - A new statement version asks again.
+  - The stored acknowledgement is shown read-only in the wizard and in the PSTN Breakout page's emergency notice.

@@ -162,6 +162,41 @@ func (s *Server) registerIMS() {
 			return &struct{ Body ims.Preview }{Body: *p}, nil
 		})
 
+	// ADR-0020: the setup-time acknowledgement that there is no emergency
+	// calling (risk R-27).
+	huma.Register(s.api, huma.Operation{OperationID: "getEmergencyAck", Method: http.MethodGet, Path: "/ims/emergency-ack",
+		Summary: "The acknowledgement that EasyIMS provides no emergency calling: the statement, and who acknowledged it and when", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ims.EmergencyAck }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			a, err := prov.EmergencyAck(ctx)
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			return &struct{ Body ims.EmergencyAck }{Body: a}, nil
+		})
+	type ackInput struct {
+		Body struct {
+			Version int `json:"version" minimum:"1" doc:"Version of the statement acknowledged, as returned by getEmergencyAck"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "acknowledgeEmergency", Method: http.MethodPost, Path: "/ims/emergency-ack",
+		Summary: "Acknowledge that EasyIMS provides no emergency calling (needed before the IMS setup deploys); the first acknowledgement is kept", Tags: tags},
+		func(ctx context.Context, in *ackInput) (*struct{ Body ims.EmergencyAck }, error) {
+			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+				return nil, err
+			}
+			a, err := prov.AcknowledgeEmergency(ctx, in.Body.Version, actorOf(ctx))
+			if errors.Is(err, ims.ErrEmergencyAckInvalid) {
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			return &struct{ Body ims.EmergencyAck }{Body: a}, nil
+		})
+
 	type deployInput struct {
 		Overwrite []string `query:"overwrite" required:"false" doc:"Files where the new configuration replaces your conflicting edits"`
 		Body      ims.Site
@@ -181,7 +216,7 @@ func (s *Server) registerIMS() {
 			if err := prov.SaveDraft(ctx, in.Body); err != nil {
 				return nil, err
 			}
-			id, err := prov.Deploy(ctx, ims.DeployRequest{Site: in.Body, Overwrite: in.Overwrite, ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx)})
+			id, err := prov.Deploy(ctx, ims.DeployRequest{Site: in.Body, Overwrite: in.Overwrite, ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx), Setup: true})
 			if err != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "ims.deploy", TargetType: "ims", Result: audit.ResultFailure, Error: err.Error()})
 				return nil, s.imsErr(err)

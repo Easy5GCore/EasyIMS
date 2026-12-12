@@ -109,6 +109,12 @@ If the wizard shows **Software missing on this host**, rerun the installer befor
 unchanged. If you edited a file by hand under Configuration, your edits are merged into the new
 version; a conflict must be resolved before you can deploy. Click a file to see its diff.
 
+Above the **Deploy** button, the **No emergency calling** box states that EasyIMS does not support
+emergency calling. Tick it to acknowledge that before the wizard deploys: EasyIMS records your user
+name and the time, and writes an `ims.emergency_ack` record to the audit log. The box is asked once;
+afterwards it shows who acknowledged it and when, and so does the PSTN Breakout page's emergency
+notice. See [Emergency calls](/docs/pstn/emergency).
+
 **Deploy** runs a job that:
 
 1. checks the installed software;

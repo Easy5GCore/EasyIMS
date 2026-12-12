@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, Play, RefreshCw, XCircle } from "lucide-react";
@@ -121,6 +128,7 @@ export function ReviewStep({
   confirmLead = "Creates the databases and writes the files above.",
   confirmNote,
   error,
+  gate,
 }: {
   site: Site;
   canDeploy: boolean;
@@ -131,6 +139,12 @@ export function ReviewStep({
   confirmNote?: string;
   /** Why the deployment was refused, shown next to the Deploy button. */
   error?: unknown;
+  /**
+   * Something the admin must do before deploying (IMS setup's emergency
+   * calling acknowledgement): shown above the Deploy button, which stays
+   * disabled while `blocked` says why.
+   */
+  gate?: { node: ReactNode; blocked?: string };
 }) {
   const [overwrite, setOverwrite] = useState<string[]>([]);
   const preview = useMutation({
@@ -327,8 +341,9 @@ export function ReviewStep({
               </tbody>
             </Table>
           </Card>
+          {gate?.node}
           <ErrorBox error={error} />
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             {!valid && (
               <span className="text-[12.5px] text-err">
                 Fix the validation errors first.
@@ -339,8 +354,13 @@ export function ReviewStep({
                 Deploying needs config.write and all prerequisites installed.
               </span>
             )}
+            {canDeploy && valid && gate?.blocked && (
+              <span className="text-[12.5px] text-fg-muted">
+                {gate.blocked}
+              </span>
+            )}
             <Button
-              disabled={!valid || !canDeploy || !p.ready}
+              disabled={!valid || !canDeploy || !p.ready || !!gate?.blocked}
               loading={deploying}
               onClick={() => setConfirm(true)}
             >

@@ -24,7 +24,7 @@ Actions recorded include:
 |---|---|
 | Sign-in and access | `auth.login`, `auth.logout`, `auth.password_change`, `auth.policy_set`, `auth.totp_enable`, `auth.totp_disable`, `auth.passkey_add`, `auth.passkey_remove`, `auth.mfa_reset`, `setup.admin` (the first admin) |
 | Users, roles, tokens | `user.create`, `user.update`, `user.delete`, `user.password_reset`, `user.unlock`, `role.create`, `role.update`, `role.delete`, `token.create`, `token.revoke` |
-| Configuration | `config.apply`, `config.rollback`, `config.external_change`, `secret.set`, `ims.deploy`, `ims.addresses.*`, `pstn.save`, `pstn.deploy`, `packetcore.profile` |
+| Configuration | `config.apply`, `config.rollback`, `config.external_change`, `secret.set`, `ims.deploy`, `ims.emergency_ack` (the no-emergency-calling acknowledgement), `ims.addresses.*`, `pstn.save`, `pstn.deploy`, `packetcore.profile` |
 | Network | `network.apply`, `network.confirm`, `network.revert`, `network.firewall_refresh`, `network.firewall_restore` |
 | Subscribers | `subscriber.create`, `subscriber.update`, `subscriber.delete`, `subscriber.import`, `subscriber.keys` and `subscriber.sim_secrets` (that keys changed, never their values) |
 | System, logs and traces | `system.start`, service actions, `host.settings`, `host.time`, `tls.issue`, `tls.upload`, `logs.export`, `logship.*` (including `logship.host_key_mismatch`), `trace.start`, `trace.stop`, `trace.settings`, `trace.clear` |
