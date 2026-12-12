@@ -5,29 +5,98 @@ A message whose MESSAGE to the S-CSCF failed (a 408 Request Timeout from
 the network, Timer F with no answer at all, 480 ...) was deferred with
 deferred_reason "route_lookup", the reason of a message that has no route,
 so it read as "the recipient has no SMS registration" although it was
-registered and the delivery was tried. markDeferred now gets the failed
-attempt's error: for a SIP route (sip3gpp or SIP SIMPLE) that was tried, it
-records "sip_response:<code> <reason>", "sip_timeout" (no final response;
-RFC 3261 counts it as 408) or "sip_error: <error>". The other reasons are
-unchanged.
+registered and the delivery was tried. The routing pass now also keeps the
+last route a delivery was actually attempted on and how it failed (a
+candidate that is only skipped, such as one with no Sh registration or no
+serving MME, is not an attempt and does not replace it). When that route is
+SIP (sip3gpp or SIP SIMPLE), markDeferred records "sip_response:<code>
+<reason>", "sip_timeout" (no final response; RFC 3261 counts it as 408) or
+"sip_error: <error>". The other reasons are unchanged.
 ---
 --- a/internal/forwarder/forwarder.go
 +++ b/internal/forwarder/forwarder.go
-@@ -421,7 +421,7 @@
+@@ -104,6 +104,11 @@
+ 	eventRoute     *selectedRoute
+ 	timerRoute     *selectedRoute
+ 	lastErr        error
++	// EasyIMS: tried is the last route a delivery was actually attempted
++	// on (not one only skipped, as lastAttempted can be) and triedErr how
++	// that attempt failed: the deferred reason says what happened there.
++	tried    *selectedRoute
++	triedErr error
+ 	// retryAfter overrides the timer-retry delay (and is not counted as a
+ 	// retry) when set, e.g. after an SGd busy answer.
+ 	retryAfter time.Duration
+@@ -240,6 +245,8 @@
+ 	var sawUnknownSubscriber bool
+ 	var lastErr error
+ 	var lastAttempted *selectedRoute
++	var tried *selectedRoute
++	var triedErr error
+ 
+ 	for offset := 0; offset < totalCandidates; offset++ {
+ 		routeIndex := (base + offset) % totalCandidates
+@@ -277,6 +284,9 @@
+ 		)
+ 
+ 		outcome, err := f.attemptRoute(ctx, msg, route)
++		if outcome != routeOutcomeDelivered {
++			tried, triedErr = route, err
++		}
+ 		switch outcome {
+ 		case routeOutcomeDelivered:
+ 			return routingPassResult{
+@@ -294,6 +304,8 @@
+ 				eventRoute:    route,
+ 				lastAttempted: route,
+ 				lastErr:       err,
++				tried:         tried,
++				triedErr:      triedErr,
+ 			}
+ 		case routeOutcomeWaitTimer:
+ 			sawRetry = true
+@@ -313,6 +325,8 @@
+ 				outcome:       passOutcomeFailed,
+ 				lastAttempted: route,
+ 				lastErr:       err,
++				tried:         tried,
++				triedErr:      triedErr,
+ 			}
+ 		case routeOutcomeTryNext:
+ 			sawRetry = true
+@@ -331,6 +345,8 @@
+ 			timerRoute:    lastAttempted,
+ 			lastAttempted: lastAttempted,
+ 			lastErr:       lastErr,
++			tried:         tried,
++			triedErr:      triedErr,
+ 		}
+ 		if sawBusy {
+ 			result.retryAfter = sgdBusyRetryDelay
+@@ -341,6 +357,8 @@
+ 			outcome:       passOutcomeFailed,
+ 			lastAttempted: lastAttempted,
+ 			lastErr:       lastErr,
++			tried:         tried,
++			triedErr:      triedErr,
+ 		}
+ 	default:
+ 		return routingPassResult{
+@@ -421,7 +439,7 @@
  			"src_iface", msg.IngressInterface,
  			"err", result.lastErr,
  		)
 -		f.markDeferred(ctx, msg.ID, msg, startCursor, result.lastAttempted)
-+		f.markDeferred(ctx, msg.ID, msg, startCursor, result.lastAttempted, result.lastErr)
++		f.markDeferred(ctx, msg.ID, msg, startCursor, result.lastAttempted, result)
  		f.applyDeferredExpiryCap(ctx, msg.ID, now, result.lastAttempted)
  		next := now.Add(30 * time.Second)
  		retryCount := nextRetryCount
-@@ -434,14 +434,14 @@
+@@ -434,14 +452,14 @@
  			slog.Error(logPrefix+": schedule retry failed", "id", msg.ID, "err", err)
  		}
  	case passOutcomeWaitEvent:
 -		f.markDeferred(ctx, msg.ID, msg, startCursor, result.eventRoute)
-+		f.markDeferred(ctx, msg.ID, msg, startCursor, result.eventRoute, result.lastErr)
++		f.markDeferred(ctx, msg.ID, msg, startCursor, result.eventRoute, result)
  		f.applyDeferredExpiryCap(ctx, msg.ID, now, result.eventRoute)
  		if err := f.st.UpdateMessageStatus(ctx, msg.ID, store.MessageStatusWaitEvent); err != nil {
  			slog.Error(logPrefix+": mark wait event failed", "id", msg.ID, "err", err)
@@ -35,11 +104,11 @@ unchanged.
  		f.reportSGdAbsent(ctx, msg.ID, "", result.eventRoute, result.lastErr)
  	case passOutcomeWaitTimerEvent:
 -		f.markDeferred(ctx, msg.ID, msg, startCursor, result.eventRoute)
-+		f.markDeferred(ctx, msg.ID, msg, startCursor, result.eventRoute, result.lastErr)
++		f.markDeferred(ctx, msg.ID, msg, startCursor, result.eventRoute, result)
  		f.applyDeferredExpiryCap(ctx, msg.ID, now, result.eventRoute)
  		next := now.Add(30 * time.Second)
  		routeCursor := deferredRouteCursor(result.eventRoute)
-@@ -898,6 +898,23 @@
+@@ -898,6 +916,23 @@
  	return code, true
  }
  
@@ -63,35 +132,33 @@ unchanged.
  func (r *selectedRoute) nextRouteCursor() int {
  	return r.routeIndex + 1
  }
-@@ -1047,10 +1064,13 @@
+@@ -1047,7 +1082,10 @@
  	return route.nextRouteCursor()
  }
  
 -func (f *Forwarder) markDeferred(ctx context.Context, messageID string, msg *codec.Message, startCursor int, route *selectedRoute) {
 +// markDeferred records why a message waits. route is the route last
-+// attempted (nil: none was) and deliveryErr how that attempt failed.
-+func (f *Forwarder) markDeferred(ctx context.Context, messageID string, msg *codec.Message, startCursor int, route *selectedRoute, deliveryErr error) {
++// attempted or planned (nil: none); pass is the routing pass, whose tried
++// route and triedErr say how the last real delivery attempt failed.
++func (f *Forwarder) markDeferred(ctx context.Context, messageID string, msg *codec.Message, startCursor int, route *selectedRoute, pass routingPassResult) {
  	if messageID == "" {
  		return
  	}
-+	attempted := route != nil
- 	if route == nil {
- 		route = f.plannedRouteAt(msg, startCursor)
- 	}
-@@ -1068,6 +1088,13 @@
- 				servingNode = route.egressPeer
+@@ -1069,6 +1107,14 @@
  			}
  		}
-+		// EasyIMS: a SIP delivery that was tried and failed is not a
-+		// missing route ("route_lookup" read as "no registration"): say
-+		// what the S-CSCF answered, or that nothing came back.
-+		if attempted && deliveryErr != nil &&
-+			(route.egressIface == string(codec.InterfaceSIP3GPP) || route.egressIface == string(codec.InterfaceSIPSimple)) {
-+			reason = sipDeferredReason(deliveryErr)
-+		}
  	}
++	// EasyIMS: a SIP delivery that was tried and failed is not a missing
++	// route ("route_lookup" read as "no registration"): say what the
++	// S-CSCF answered, or that nothing came back, even when later
++	// candidates were only skipped (no Sh registration, no serving MME).
++	if t := pass.tried; t != nil && pass.triedErr != nil &&
++		(t.egressIface == string(codec.InterfaceSIP3GPP) || t.egressIface == string(codec.InterfaceSIPSimple)) {
++		reason = sipDeferredReason(pass.triedErr)
++	}
  	if err := f.st.UpdateMessageDeferred(ctx, messageID, reason, deferredInterface, servingNode, routeCursor); err != nil {
  		slog.Warn("forwarder: update deferred metadata failed", "id", messageID, "err", err)
+ 	}
 --- a/internal/forwarder/retry.go
 +++ b/internal/forwarder/retry.go
 @@ -125,7 +125,7 @@
@@ -99,7 +166,7 @@ unchanged.
  	switch result.outcome {
  	case passOutcomeWaitTimer:
 -		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.lastAttempted)
-+		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.lastAttempted, result.lastErr)
++		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.lastAttempted, result)
  		r.f.applyDeferredExpiryCap(ctx, m.ID, m.SubmittedAt, result.lastAttempted)
  		if result.retryAfter > 0 {
  			// Busy: retry soon without consuming the retry budget.
@@ -108,7 +175,7 @@ unchanged.
  		}
  	case passOutcomeWaitEvent:
 -		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.eventRoute)
-+		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.eventRoute, result.lastErr)
++		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.eventRoute, result)
  		r.f.applyDeferredExpiryCap(ctx, m.ID, m.SubmittedAt, result.eventRoute)
  		if err := r.f.st.UpdateMessageStatus(ctx, m.ID, store.MessageStatusWaitEvent); err != nil {
  			slog.Error("retry: mark wait event failed", "id", m.ID, "err", err)
@@ -116,19 +183,24 @@ unchanged.
  		r.f.reportSGdAbsent(ctx, m.ID, m.DeferredReason, result.eventRoute, result.lastErr)
  	case passOutcomeWaitTimerEvent:
 -		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.eventRoute)
-+		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.eventRoute, result.lastErr)
++		r.f.markDeferred(ctx, m.ID, msg, m.RouteCursor, result.eventRoute, result)
  		r.f.applyDeferredExpiryCap(ctx, m.ID, m.SubmittedAt, result.eventRoute)
  		r.scheduleOrFail(ctx, m, result.eventRoute, result.lastErr)
  		if err := r.f.st.UpdateMessageStatus(ctx, m.ID, store.MessageStatusWaitTimerEvent); err != nil {
 --- /dev/null
 +++ b/internal/forwarder/deferred_reason_test.go
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,57 @@
 +package forwarder
 +
 +import (
++	"context"
 +	"errors"
 +	"fmt"
 +	"testing"
++	"time"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/codec"
++	"github.com/svinson1121/vectorcore-smsc/internal/routing"
 +)
 +
 +// EasyIMS: a failed SIP delivery records what happened, not "route_lookup".
@@ -147,5 +219,31 @@ unchanged.
 +		if got := sipDeferredReason(c.err); got != c.want {
 +			t.Errorf("%v: %q, want %q", c.err, got, c.want)
 +		}
++	}
++}
++
++// EasyIMS: a SIP delivery answered 408, then later candidates only skipped
++// (no Sh registration, no serving MME): the reason is the SIP answer, not a
++// skip reason of a route that was never tried.
++func TestMarkDeferredKeepsTriedSIPFailure(t *testing.T) {
++	st := &forwarderTestStore{}
++	f := New(Config{Registry: newTestRegistry(t, st), Engine: routing.NewEngine(), Store: st, MaxQueueLifetime: time.Hour})
++	sip := &selectedRoute{routeIndex: 0, egressIface: string(codec.InterfaceSIP3GPP), egressPeer: "127.0.1.2:6060"}
++	planned := &selectedRoute{routeIndex: 1, egressIface: string(codec.InterfaceSIP3GPP)}
++	msg := &codec.Message{ID: "m1", Destination: codec.Address{MSISDN: "15550009902"}}
++	f.markDeferred(context.Background(), msg.ID, msg, 0, planned, routingPassResult{
++		lastAttempted: planned,
++		lastErr:       errors.New("subscriber not IMS registered via Sh"),
++		tried:         sip,
++		triedErr:      errors.New("S-CSCF returned 408 Request Timeout"),
++	})
++	if st.deferred == nil || st.deferred.reason != "sip_response:408 Request Timeout" {
++		t.Fatalf("deferred = %+v, want sip_response:408 Request Timeout", st.deferred)
++	}
++	// Nothing tried: the upstream reason stays.
++	st.deferred = nil
++	f.markDeferred(context.Background(), msg.ID, msg, 0, planned, routingPassResult{lastAttempted: planned, lastErr: errors.New("not registered")})
++	if st.deferred == nil || st.deferred.reason != "route_lookup" {
++		t.Fatalf("deferred = %+v, want route_lookup", st.deferred)
 +	}
 +}
