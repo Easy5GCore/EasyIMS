@@ -593,7 +593,7 @@ function Flow({
           )}
         </div>
         {panel !== "none" && (
-          <aside className="w-[400px] shrink-0 border-l border-line bg-surface/60">
+          <aside className="shrink-0 border-l border-line bg-surface/60">
             {panel === "defines" ? (
               <DefinesPanel defines={model.defines} onOpen={openEditor} onClose={() => setPanel("inspector")} />
             ) : (
