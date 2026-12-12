@@ -1,14 +1,27 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useParams, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ArrowRight,
   ArrowUp,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Code2,
   ExternalLink,
+  ListTree,
   Menu as MenuIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Printer,
   X,
 } from "lucide-react";
@@ -86,6 +99,12 @@ export function DocsPage() {
   const path = params.section && params.slug ? `/docs/${params.section}/${params.slug}` : "/docs";
   const page = site.byPath.get(path);
   const [menu, setMenu] = useState(false);
+  // The page list and the "On this page" column can be put away to give
+  // the reading column room; the choice is kept in this browser. The
+  // column only fits beside the page from 1536 px: below that, "On this
+  // page" is a collapsible list at the top of the article.
+  const [navOpen, setNavOpen] = usePersistedFlag("easyims.docs.nav", true);
+  const [tocOpen, setTocOpen] = usePersistedFlag("easyims.docs.toc", true);
 
   useEffect(() => {
     document.title = page ? `${page.title} · EasyIMS docs` : "Documentation · EasyIMS";
@@ -109,16 +128,29 @@ export function DocsPage() {
 
   return (
     <div className="docs-root mx-auto flex w-full max-w-[1500px] gap-6 px-4 sm:px-6 xl:gap-8 xl:px-8">
-      <aside
-        className="docs-noprint sticky top-0 z-30 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 flex-col gap-4 pt-6 lg:flex"
-        aria-label="Documentation pages"
-      >
-        <DocsSwitch current="guides" />
-        <DocsSearch />
-        <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
-          <DocsNav current={path} />
+      {navOpen ? (
+        <aside
+          className="docs-noprint sticky top-0 z-30 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 flex-col gap-4 pt-6 lg:flex"
+          aria-label="Documentation pages"
+        >
+          <DocsSwitch current="guides" />
+          <div className="flex items-center gap-1.5">
+            <DocsSearch className="min-w-0 flex-1" />
+            <PanelToggle label="Hide the page list" onClick={() => setNavOpen(false)}>
+              <PanelLeftClose className="size-4" aria-hidden />
+            </PanelToggle>
+          </div>
+          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
+            <DocsNav current={path} />
+          </div>
+        </aside>
+      ) : (
+        <div className="docs-noprint sticky top-0 hidden h-[calc(100dvh-3.5rem)] shrink-0 pt-6 lg:block">
+          <PanelToggle label="Show the page list" onClick={() => setNavOpen(true)}>
+            <PanelLeftOpen className="size-4" aria-hidden />
+          </PanelToggle>
         </div>
-      </aside>
+      )}
 
       <div className="min-w-0 flex-1">
         <div className="docs-noprint sticky top-0 z-20 -mx-4 flex items-center gap-2 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
@@ -145,14 +177,67 @@ export function DocsPage() {
         {path === "/docs" ? (
           <DocsHome />
         ) : page ? (
-          <Article page={page} />
+          <Article
+            page={page}
+            toc={
+              <TocInline
+                headings={page.headings}
+                pinned={tocOpen}
+                onPin={() => setTocOpen(true)}
+              />
+            }
+          />
         ) : (
           <NotFound path={path} />
         )}
       </div>
 
-      {page && <Toc headings={page.headings} />}
+      {page && (
+        <Toc
+          headings={page.headings}
+          pinned={tocOpen}
+          onUnpin={() => setTocOpen(false)}
+        />
+      )}
     </div>
+  );
+}
+
+/** usePersistedFlag is a boolean kept in this browser's localStorage. */
+function usePersistedFlag(key: string, initial: boolean): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(() => {
+    try {
+      const s = localStorage.getItem(key);
+      return s === null ? initial : s === "1";
+    } catch {
+      return initial;
+    }
+  });
+  const set = useCallback(
+    (n: boolean) => {
+      setV(n);
+      try {
+        localStorage.setItem(key, n ? "1" : "0");
+      } catch {
+        /* storage blocked: this page only */
+      }
+    },
+    [key],
+  );
+  return [v, set];
+}
+
+function PanelToggle({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="inline-grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface text-fg-muted shadow-xs transition-colors hover:border-line-strong hover:text-fg"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -195,8 +280,70 @@ function DocsNav({ current, onNavigate }: { current: string; onNavigate?: () => 
   );
 }
 
-function Toc({ headings }: { headings: Heading[] }) {
-  const items = useMemo(() => headings.filter((h) => h.depth === 2 || h.depth === 3), [headings]);
+function tocItems(headings: Heading[]) {
+  return headings.filter((h) => h.depth === 2 || h.depth === 3);
+}
+
+function jumpTo(id: string) {
+  scrollToId(id);
+  history.replaceState(history.state, "", `#${id}`);
+}
+
+/**
+ * TocInline is "On this page" at the top of the article, collapsed, where
+ * the column beside the page doesn't fit (below 1536 px) or was put away.
+ */
+function TocInline({ headings, pinned, onPin }: { headings: Heading[]; pinned: boolean; onPin: () => void }) {
+  const items = useMemo(() => tocItems(headings), [headings]);
+  if (!items.length) return null;
+  return (
+    <details className={cn("docs-noprint group mt-6 rounded-lg border border-line bg-surface", pinned && "2xl:hidden")}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-fg hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+        <ListTree className="size-4 text-fg-muted" aria-hidden />
+        On this page
+        <span className="font-normal text-fg-muted">
+          {items.length} {items.length === 1 ? "section" : "sections"}
+        </span>
+        <ChevronDown className="ml-auto size-4 text-fg-muted transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <ul className="border-t border-line px-3 py-2 text-[13px] sm:columns-2 sm:gap-x-6">
+        {items.map((h) => (
+          <li key={h.id} className={cn("break-inside-avoid", h.depth === 3 && "pl-4")}>
+            <a
+              href={`#${h.id}`}
+              onClick={(e) => {
+                e.preventDefault();
+                jumpTo(h.id);
+              }}
+              className="block rounded py-1 leading-snug text-fg-muted hover:text-accent"
+            >
+              {h.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-3 py-2 text-[12.5px]">
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-1.5 text-fg-muted hover:text-fg"
+        >
+          <Printer className="size-3.5" aria-hidden /> Print this page
+        </button>
+        <button
+          type="button"
+          onClick={onPin}
+          className="hidden items-center gap-1.5 text-fg-muted hover:text-fg 2xl:inline-flex"
+        >
+          <PanelRightOpen className="size-3.5" aria-hidden /> Show beside the page
+        </button>
+      </div>
+    </details>
+  );
+}
+
+function Toc({ headings, pinned, onUnpin }: { headings: Heading[]; pinned: boolean; onUnpin: () => void }) {
+  const items = useMemo(() => tocItems(headings), [headings]);
   const [active, setActive] = useState<string | null>(items[0]?.id ?? null);
 
   useEffect(() => {
@@ -229,13 +376,25 @@ function Toc({ headings }: { headings: Heading[] }) {
 
   return (
     <aside
-      className="docs-noprint sticky top-0 hidden h-[calc(100dvh-3.5rem)] w-52 shrink-0 overflow-y-auto py-8 xl:block"
+      className={cn(
+        "docs-noprint sticky top-0 hidden h-[calc(100dvh-3.5rem)] w-52 shrink-0 overflow-y-auto py-8",
+        pinned && "2xl:block",
+      )}
       aria-label="On this page"
     >
       {items.length > 0 && (
         <>
-          <div className="mb-2 text-[11px] font-semibold tracking-wide text-fg-subtle uppercase">
-            On this page
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-[11px] font-semibold tracking-wide text-fg-subtle uppercase">On this page</span>
+            <button
+              type="button"
+              onClick={onUnpin}
+              aria-label="Hide this column"
+              title="Hide this column (On this page moves to the top of the article)"
+              className="ml-auto rounded p-1 text-fg-muted hover:bg-surface-3 hover:text-fg"
+            >
+              <PanelRightClose className="size-3.5" aria-hidden />
+            </button>
           </div>
           <ul className="grid gap-px border-l border-line text-[12.5px]">
             {items.map((h) => (
@@ -244,8 +403,7 @@ function Toc({ headings }: { headings: Heading[] }) {
                   href={`#${h.id}`}
                   onClick={(e) => {
                     e.preventDefault();
-                    scrollToId(h.id);
-                    history.replaceState(history.state, "", `#${h.id}`);
+                    jumpTo(h.id);
                     setActive(h.id);
                   }}
                   className={cn(
@@ -285,7 +443,7 @@ function Toc({ headings }: { headings: Heading[] }) {
 
 /* ---------- Article ---------- */
 
-function Article({ page }: { page: DocPage }) {
+function Article({ page, toc }: { page: DocPage; toc?: ReactNode }) {
   const section = site.sections.find((s) => s.id === page.section);
   const i = site.pages.indexOf(page);
   const prev = i > 0 ? site.pages[i - 1] : undefined;
@@ -321,6 +479,7 @@ function Article({ page }: { page: DocPage }) {
           ))}
         </div>
       )}
+      {toc}
       <div className="mt-8">
         <DocMarkdown body={page.body} path={page.path} />
       </div>

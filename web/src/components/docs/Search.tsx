@@ -102,7 +102,7 @@ export function DocsSearch({
               else input.current?.blur();
             }
           }}
-          placeholder="Search the documentation"
+          placeholder={big ? "Search the documentation" : "Search the docs"}
           aria-label="Search the documentation"
           role="combobox"
           aria-expanded={open && results.length > 0}
