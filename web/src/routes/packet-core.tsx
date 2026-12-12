@@ -229,7 +229,11 @@ export function PacketCorePage() {
                   {d.ue_pools.length ? (
                     d.ue_pools.join(", ")
                   ) : (
-                    <Link to="/network" className="text-accent hover:underline">
+                    <Link
+                      to="/network"
+                      search={{ tab: "routes" }}
+                      className="text-accent hover:underline"
+                    >
                       none declared
                     </Link>
                   )}

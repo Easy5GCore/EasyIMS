@@ -29,6 +29,7 @@ import { SMSPage, validateSMSSearch } from "@/routes/sms";
 import { MMTelPage } from "@/routes/mmtel";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
+import { validateNetworkSearch } from "@/lib/networktabs";
 import { HealthPage } from "@/routes/health";
 import { DashboardsPage } from "@/routes/dashboards";
 import { PacketCorePage } from "@/routes/packet-core";
@@ -178,7 +179,12 @@ export function makeRouter(qc: QueryClient) {
       }),
       route("/mmtel", MMTelPage),
       route("/subscribers", SubscribersPage),
-      route("/network", NetworkPage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/network",
+        component: NetworkPage,
+        validateSearch: validateNetworkSearch,
+      }),
       route("/health", HealthPage),
       route("/dashboards", DashboardsPage),
       route("/packet-core", PacketCorePage),

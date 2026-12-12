@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
@@ -15,7 +16,16 @@ import { useCan } from "@/lib/auth";
 import { cn, fmtBytes, fmtRelative, fmtTime } from "@/lib/utils";
 import { isChangeMine, markChangeMine } from "@/lib/history";
 import { Page } from "@/components/layout/AppShell";
-import { ServiceAddresses } from "@/components/network/ServiceAddresses";
+import {
+  AddressTxDialog,
+  ServiceAddresses,
+} from "@/components/network/ServiceAddresses";
+import {
+  networkSearch,
+  networkTab,
+  networkTabs,
+  type NetworkTab,
+} from "@/lib/networktabs";
 import {
   Badge,
   Button,
@@ -137,9 +147,16 @@ export function NetworkPage() {
     refetchInterval: 3000,
   });
   const [draft, setDraft] = useState<Model | null>(null);
-  const [tab, setTab] = useState<
-    "interfaces" | "routes" | "dns" | "firewall" | "history"
-  >("interfaces");
+  // The open tab is in the address (/network?tab=bindings), so other pages
+  // and the docs can link to it.
+  const search = useSearch({ strict: false }) as { tab?: string };
+  const tab = networkTab(search.tab);
+  const navigate = useNavigate();
+  const setTab = (t: NetworkTab) =>
+    void navigate({ to: "/network", search: networkSearch(t), replace: true });
+  // Service bindings are IMS configuration (config.write), saved and
+  // applied on their own: the host network draft's actions don't apply.
+  const bindings = tab === "bindings";
   const [editing, setEditing] = useState<{
     iface: Iface;
     isNew: boolean;
@@ -188,7 +205,11 @@ export function NetworkPage() {
         description="Interfaces, addresses, routes and DNS for this host. Every change is checked, applied, and reverted automatically unless you confirm it still works."
         actions={
           <div className="flex items-center gap-2">
-            <HistoryButton kind="network" />
+            {bindings ? (
+              <HistoryButton kind="site" label="IMS configuration history" />
+            ) : (
+              <HistoryButton kind="network" />
+            )}
             {writable && tab === "interfaces" && (
               <Menu
                 trigger={
@@ -233,7 +254,7 @@ export function NetworkPage() {
         />
       )}
 
-      {!st.owned && (
+      {!st.owned && !bindings && (
         <Callout
           tone="warn"
           title="EasyIMS doesn't manage this host's network yet"
@@ -263,7 +284,19 @@ export function NetworkPage() {
         </Callout>
       )}
 
-      {(dirty || (!st.owned && writable)) && !st.pending && (
+      {bindings && dirty && !st.pending && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line bg-surface-2 px-4 py-2 text-[12.5px] text-fg-muted">
+          <span className="flex-1">
+            Host network changes on the other tabs aren't applied yet. Service
+            addresses are saved and applied separately, here.
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => setTab("interfaces")}>
+            Back to the network changes
+          </Button>
+        </div>
+      )}
+
+      {(dirty || (!st.owned && writable)) && !st.pending && !bindings && (
         <div className="sticky top-0 z-10 mb-4 flex items-center gap-3 rounded-md border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm">
           <span className="flex-1">
             {dirty
@@ -286,21 +319,23 @@ export function NetworkPage() {
         </div>
       )}
 
-      <ServiceAddresses writable={configWritable} />
-
       <div className="mb-4">
         <Segmented
           value={tab}
           onChange={setTab}
-          options={[
-            { value: "interfaces", label: "Interfaces" },
-            { value: "routes", label: "Routes" },
-            { value: "dns", label: "DNS" },
-            { value: "firewall", label: "Firewall" },
-            { value: "history", label: "History" },
-          ]}
+          options={networkTabs.map((t) => ({ value: t.key, label: t.label }))}
         />
       </div>
+
+      {bindings ? (
+        <ServiceAddresses writable={configWritable} />
+      ) : (
+        // A service-address change waiting for confirmation shows on every
+        // tab, as it did when the card was above the tabs.
+        <div className="[&:not(:empty)]:mb-4">
+          <AddressTxDialog writable={configWritable} />
+        </div>
+      )}
 
       {tab === "interfaces" && (
         <InterfacesTab

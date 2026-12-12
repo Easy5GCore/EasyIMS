@@ -891,7 +891,7 @@ function UtSection({ m, set, state }: SectionProps & { state: MMTelState }) {
         <div className="grid gap-4 px-4 py-3 md:grid-cols-3">
           <Field
             label="Address"
-            hint={`Blank uses the P-CSCF's (${state.pcscf_ip}); also on the Network page`}
+            hint={`Blank uses the P-CSCF's (${state.pcscf_ip}); also on the Network page's Service bindings tab`}
           >
             <Select
               value={u.ip ?? ""}

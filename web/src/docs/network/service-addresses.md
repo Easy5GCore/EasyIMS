@@ -70,7 +70,7 @@ The Rx and N5 ports listen on the P-CSCF's UE-facing address. The PCRF or PCF mu
 | Trunk addresses | **PSTN Breakout**, each carrier's **Local address** and **Local port** |
 | Management address | Set at installation |
 
-The **Service addresses** card on the [Network](/network) page shows all of these in one place and can change them, as described below.
+The **Service bindings** tab of the [Network](/network?tab=bindings) page shows all of these in one place, in the **Service addresses** card, and can change them, as described below.
 
 The **Exposure** card on the Network page's Firewall tab lists every port a program listens on, which service it belongs to, and who can reach it under the rules in force. Use it to check that nothing unexpected is reachable.
 
@@ -80,7 +80,7 @@ Changing a service address is disruptive. The P-CSCF address is in the packet co
 
 ### The Service addresses card
 
-The **Service addresses** card on the Network page lists each address of the host with the services that listen on it: the component, its purpose (for example "SIP from phones (Gm)" or "Diameter Rx towards the PCRF") and the port. Colours show who has to reach the address: **Phones (UE side)**, **Packet core**, **Carriers**, **Administration** or **This host only**.
+The **Service addresses** card, on the Network page's [Service bindings](/network?tab=bindings) tab, lists each address of the host with the services that listen on it: the component, its purpose (for example "SIP from phones (Gm)" or "Diameter Rx towards the PCRF") and the port. Colours show who has to reach the address: **Phones (UE side)**, **Packet core**, **Carriers**, **Administration** or **This host only**.
 
 - **Drag** a service to another address, or pick one from its menu. The menu can also stop a service answering on an address it doesn't need.
 - **Public address** applies only when the far end reaches the service through NAT; leave it blank otherwise.
@@ -93,7 +93,7 @@ Then **Keep these service addresses?** asks you to confirm that phones register,
 
 Before you change one:
 
-1. **Add the new address to the interface first**, through the Network page, and confirm that change.
+1. **Add the new address to the interface first**, on the Network page's [Interfaces](/network) tab, and confirm that change.
 2. **Update the packet core** if the P-CSCF address changes: the P-CSCF address it gives phones (in Open5GS, the SMF's `p-cscf` setting), and its PCRF or PCF peer address for Rx or N5. EasyIMS never changes the packet core for you.
 3. **Tell the carrier** if a trunk's address changes, so it can update its allow-list.
 4. Apply the change in a quiet period. Phones must re-register (re-attach, or toggle airplane mode) to learn a new P-CSCF address.

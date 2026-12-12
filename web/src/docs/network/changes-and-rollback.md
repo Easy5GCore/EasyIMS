@@ -41,7 +41,7 @@ Every apply, confirm and revert is written to the [audit log](/docs/operations/a
 
 ### Review network changes
 
-Edits on the Interfaces, Routes, DNS and Firewall tabs collect in a draft. **Review and apply** opens **Review network changes**:
+Edits on the Interfaces, Routes, DNS and Firewall tabs collect in a draft. The **Service bindings** tab is not part of it: service addresses are IMS configuration, saved and applied from their own card (see [Service addresses](#service-addresses) below). **Review and apply** opens **Review network changes**:
 
 - **Fix these first** lists problems. Apply stays disabled until they are fixed.
 - **Check before applying** lists risks to your session. Tick to acknowledge them.
@@ -75,7 +75,7 @@ The **History** tab lists every network change with when it happened, its summar
 
 ### Service addresses
 
-Changing a service address (such as the P-CSCF or a trunk address) in the **Service addresses** card uses the same idea: EasyIMS deploys the new addresses, updates the firewall, restarts what depends on them, and puts the previous configuration back unless you press **Keep changes** within the window you chose (1 to 10 minutes, **3 minutes** by default). See [Service addresses](/docs/network/service-addresses#changing-a-service-address).
+Changing a service address (such as the P-CSCF or a trunk address) in the **Service addresses** card (the Network page's [Service bindings](/network?tab=bindings) tab) uses the same idea: EasyIMS deploys the new addresses, updates the firewall, restarts what depends on them, and puts the previous configuration back unless you press **Keep changes** within the window you chose (1 to 10 minutes, **3 minutes** by default). See [Service addresses](/docs/network/service-addresses#changing-a-service-address).
 
 ### The API
 

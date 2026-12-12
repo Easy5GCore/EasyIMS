@@ -36,7 +36,7 @@ Who sent a failure response tells you where to look:
 
 - The phone needs an IMS PDN or data network (APN/DNN `ims`) and the P-CSCF address from the packet core. In Open5GS the SMF hands out its `p-cscf` addresses; check they are the P-CSCF's UE-facing address. See [Packet core integration](/docs/ims/packet-core-integration).
 - The phone must have VoLTE or VoNR enabled and provisioned for your PLMN; some phones only enable it for known operators.
-- The host needs a route back to the UE pool through the packet core. Check **UE pool routing** on the Network page ([Routing](/docs/network/routing#ue-pool-routing)).
+- The host needs a route back to the UE pool through the packet core. Check **UE pool routing** on the Network page's [Routes](/network?tab=routes) tab ([Routing](/docs/network/routing#ue-pool-routing)).
 - The firewall must let the UE pool in: check the `@ue` set and the Live log with the **Firewall** function for drops from UE addresses.
 - The UE's traffic must reach the P-CSCF from its own pool address, not through NAT.
 
