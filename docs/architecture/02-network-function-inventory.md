@@ -1,6 +1,13 @@
 # Network-function inventory
 
-- **Status:** Proposed (Phase 0)
+> **Amended (2026-12-12).** This is the Phase 0 inventory. Later ADRs change parts of it; where they disagree, the ADR wins:
+> - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): Ubuntu-archive Kamailio 6.0.x and rtpengine 13.5.x, MariaDB instead of PostgreSQL, Redis instead of Valkey, and N5 from the P-CSCF script;
+> - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md): PSTN through the S-CSCF as BGCF plus one Asterisk 22 gateway; no SBC, no interconnect rtpengine, no ENUM;
+> - [ADR-0020](../decisions/0020-emergency-calls-unsupported.md) as amended: no 911 routing, and `999` is a local test number.
+>
+> §2 and the ENUM, N5 and emergency rows are corrected in place.
+
+- **Status:** Phase 0 inventory, amended as above. Built: the CSCFs with IPsec, pyHSS, rtpengine, BIND, Rx and N5 as script clients, the §2 interconnect, and the host and management services. Not built: the MMTel AS, the conference focus, XCAP and the Ut gateway (Phase 5). Unverified until Phase 8
 - **Date:** 2026-12-10
 
 Classification used below:
@@ -34,26 +41,27 @@ Classification used below:
 | Media relay (access) | IMS-ALG/IMS-AGW media anchoring (TS 23.228 Annex G) | RTPengine 26.0 `rtpengine@access` | 1 | Media: same reachability as the P-CSCF access leg. Control: host-local | In-kernel forwarding, with userspace fallback shown in the UI. |
 | Internal DNS | RFC 3263 NAPTR/SRV for the IMS domain | BIND9 `easyims-named` (authoritative only) | 1 | Internal (`ims0` ULA) plus host-local | Host processes resolve through a systemd-resolved routing domain `~<ims-domain>`. |
 | UE-facing DNS | DNS for UEs (XCAP FQDN, P-CSCF FQDN) | Same BIND instance (separate view) or Unbound | 3 | Private | Only needed when UEs must resolve IMS names, which in practice means Ut. Otherwise the SMF hands out the P-CSCF by IP in PCO. |
-| ENUM | RFC 6116 | Kamailio `enum` in the S-CSCF/SBC, with a local zone in BIND | 3 | Host-local | Default number translation is a local MSISDN lookup (I-CSCF LIR). |
+| ENUM | RFC 6116 | **Not used** ([ADR-0025](../decisions/0025-pstn-asterisk-gateway.md)): no ENUM zone exists, and the old S-CSCF query went to the public `e164.arpa` tree | — | — | Number translation is the HSS lookup (I-CSCF LIR). A number the HSS doesn't know goes to the PSTN gateway. *(Was: Kamailio `enum` in the S-CSCF/SBC with a local BIND zone.)* |
 
 ## 2. Interconnect
 
 | Function | Standard role | Implementation | Class | Default exposure | Notes |
 |---|---|---|---|---|---|
-| BGCF + IBCF-lite SBC | BGCF, IBCF (TS 23.228) | `kamailio@sbc` (`dispatcher`, `uac`, `permissions`, `dialplan`, `topoh`, `sst`, `pike`, `secfilter`) | 2 | Core leg: host-local. Carrier leg: external or private | A separate logical subsystem with its own instance, media relay and firewall sets. |
-| Media relay (interconnect) | TrGW | RTPengine 26.0 `rtpengine@interconnect` | 2 | Carrier-side address | Only this instance transcodes. |
-| Transcoding codec pack | — | `libavcodec-extra` (GPLv3: AMR-NB/WB encode). EVS needs a library the operator supplies | 2 | — | Opt-in, with a licence and patent notice ([06](06-media-rtpengine.md)). |
-| B2BUA interop gateway | — | Asterisk 22 (Ubuntu archive), per carrier | 3 | Host-local | Only for carriers that need a B2BUA (e.g. PRACK origination). Never handles media. |
+| BGCF | BGCF (TS 23.228) | The S-CSCF: `route[PSTN_handling]` plus the generated `pstn.cfg`, with dispatcher set 1 as the gateway | 2 | Host-local | Emergency numbers are refused first and never routed. Short codes go straight to the gateway, and so do numbers the HSS doesn't know (604 after the LIR). |
+| PSTN gateway: IBCF/MGCF and TrGW B2BUA | IBCF, MGCF, TrGW | Asterisk 22 from the Ubuntu archive (`asterisk.service` with an EasyIMS drop-in; `res_pjsip`, `codec_amr`) | 2 | IMS side: host-local (`ibcf.<domain>`, `127.0.1.4:5060`). Trunks: a host address, port 5080 (5081 TLS), open only to the `@carriers` set. RTP 32000–35999 | Registration or IP-authenticated trunks, the DID → subscriber map, caller ID (the DID, else the MSISDN), routes with failover, toll-fraud rules, and the test short codes `*991`–`*999` and `999`. On by default with no carriers. |
+| Transcoding | — | Asterisk `codec_amr` and `res_format_attr_amr` (AMR/AMR-WB ↔ G.711/G.722), from the Ubuntu archive | 2 | — | On by default, with a licence notice. Off means `codec_amr` is not loaded. EVS is not available. |
+
+*Amended by [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md). The Phase 0 rows are not built: the `kamailio@sbc` BGCF/IBCF-lite SBC, `rtpengine@interconnect` as the TrGW, the opt-in `libavcodec-extra` codec pack, and a per-carrier signalling-only Asterisk B2BUA. They are kept in [ADR-0007](../decisions/0007-pstn-kamailio-sbc.md) and [07](07-pstn-interconnect.md).*
 
 ## 3. Policy, charging, emergency
 
 | Function | Standard role | Implementation | Class | Notes |
 |---|---|---|---|---|
 | Rx AF (VoLTE QoS) | P-CSCF as AF, TS 29.214 | `ims_qos` in the P-CSCF → the core's PCRF | 2 (recommended) | Creates the QCI 1 dedicated bearer. The core must accept the P-CSCF as a Diameter peer and allow QCI 1. For Open5GS that means a `pcrf.conf` `ConnectPeer` and a subscriber PCC template, both shown in the core requirements sheet ([ADR-0009](../decisions/0009-policy-rx-n5.md)). |
-| N5 AF (VoNR QoS) | AF → PCF, TS 29.514 | Upstream `ims_qos_n5` (Kamailio PR #5068) when released, carried as a patch before that | 2 (recommended) | The Open5GS PCF has no Rx. Experimental until tested on devices. |
+| N5 AF (VoNR QoS) | AF → PCF, TS 29.514 | The P-CSCF script's N5 client (`http_client` over h2c, through the SCP) plus an `nghttp2` listener for the PCF's notifications. It keeps a registration session per UE for its IMS signalling and a session per call ([ADR-0009](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built)) | 2 (recommended) | The Open5GS PCF has no Rx. Off by default. Experimental until tested on devices. *(Was: upstream `ims_qos_n5`, Kamailio PR #5068; ADR-0022.)* |
 | Online charging (Ro) | CTF → OCS | `ims_charging` (Kamailio) | 3 | No open-source OCS worth shipping. Off. |
 | Offline charging (Rf) / CDRs | CTF → CDF | Not available (no Rf module). EasyIMS writes call detail records from dialog events into PostgreSQL | 3 | Internal CDRs only: [12 §6](12-management-plane.md). |
-| Emergency calls | E-CSCF, LRF, PSAP (TS 23.167) | **Not supported in v1** | — | Open5GS has no 5G emergency support; Kamailio has no E-CSCF/LRF. Documented as unsupported ([ADR-0020](../decisions/0020-emergency-calls-unsupported.md)). |
+| Emergency calls | E-CSCF, LRF, PSAP (TS 23.167) | **Not supported in v1.** The S-CSCF answers `urn:service:sos` and the emergency numbers (default 911 and 933) with 380 and an alternative-service body (configurable), and the gateway refuses them again. **No 911 routing**, not even a lab route. `999` is a test number the gateway answers locally | — | Open5GS has no 5G emergency support, and Kamailio has no E-CSCF/LRF ([ADR-0020](../decisions/0020-emergency-calls-unsupported.md) as amended by ADR-0025). |
 
 ## 4. Host and management services
 
@@ -87,7 +95,7 @@ Classification used below:
 ## 6. Explicitly out of scope for v1
 
 These are listed so nobody assumes them:
-- SMS over IMS (SMSC/IP-SM-GW)
+- SMS over IMS (SMSC/IP-SM-GW). *(ADR-0022 adds S-CSCF MESSAGE routing to an external SMSC as a setting. Roadmap Phase 6b plans a full SMSC.)*
 - voicemail and MWI
 - presence/RLS
 - VoWiFi (ePDG)

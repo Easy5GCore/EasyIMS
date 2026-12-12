@@ -15,7 +15,7 @@
 | OpenXCAP | GPL |
 | FreeSWITCH | MPL-1.1 |
 | Asterisk | GPL-2.0 |
-| `libavcodec-extra` | GPL-3.0 |
+| `libavcodec-extra` | GPL-3.0 (*not used: [ADR-0025](0025-pstn-asterisk-gateway.md) transcodes in Asterisk, GPL-2.0, with the Apache-2.0 opencore-amr and vo-amrwbenc libraries*) |
 
 EasyIMS orchestrates these as **separate processes**, which does not bind EasyIMS's own licence. Patched forks keep their upstream licences. Copying pyHSS code into EasyIMS would make it AGPL. The owner's other products use AGPL-3.0-only (EasyFTP) and MIT.
 

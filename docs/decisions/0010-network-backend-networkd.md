@@ -1,6 +1,7 @@
 # ADR-0010: Network backend: systemd-networkd native files plus EasyIMS's own transaction and rollback engine
 
-- **Status:** Proposed
+- **Amended by [ADR-0026](0026-confirm-or-rollback-and-version-history.md)** (only one change may wait for confirmation, across the host network and IMS service addresses; network models are versioned).
+- **Status:** Accepted. Built: the agent's transaction engine (`internal/agent/network.go`) with its rollback timer and boot guard (`easyims-net-guard.service`). Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Research:** [09-host-os-networking.md](../research/09-host-os-networking.md) §A2, R2–R4
 - **Architecture:** [09-network-management.md](../architecture/09-network-management.md)

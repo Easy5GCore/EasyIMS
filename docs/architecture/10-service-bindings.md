@@ -1,6 +1,10 @@
 # Service bindings: loopback-first design
 
-- **Status:** Proposed (Phase 0)
+- **Amended by:**
+  - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): the VM 103 loopback addresses `127.0.1.x` on `lo`, with no `127.0.10.0/24` block and no `ims0`.
+  - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md): the PSTN gateway's slots replace the SBC and `rtpengine@interconnect` rows.
+  - [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md): applying moved slots is a confirm-or-rollback transaction with a strict firewall update.
+- **Status:** Phase 0 design, amended as above. Built in part: the Service addresses card on the Network page (`internal/ims/bindings.go`). Each slot has the side it faces and who must reach it. Slots are checked against the host's addresses, and the generated firewall rules follow them. Slots carry the side they face (UE, core, carrier, OAM, internal) rather than §2's computed classes. The firewall page lists each listener and who can reach it. Not built: the `ims0` and ULA addressing, and the bindings topology view. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/09-host-os-networking.md](../research/09-host-os-networking.md) §A3/R5, [research/01-kamailio-ims.md](../research/01-kamailio-ims.md), [research/07-open5gs-integration.md](../research/07-open5gs-integration.md) §A7
 - **Decision:** [ADR-0011](../decisions/0011-loopback-first-bindings.md)
@@ -12,7 +16,7 @@
    - the P-CSCF access leg and IPsec ports;
    - `rtpengine@access` media;
    - Rx/N5 toward the core's PCRF/PCF;
-   - the SBC carrier leg and `rtpengine@interconnect` media;
+   - the SBC carrier leg and `rtpengine@interconnect` media (*as built, ADR-0025: the PSTN gateway's trunk SIP and RTP*);
    - the Ut gateway and UE-facing DNS, when enabled;
    - the management UI.
 3. **Never bind `0.0.0.0` or `::` by default.** The one exception is a documented, explicit "any address" binding that the admin picks for a service whose address is DHCP-assigned. The UI flags it in red as exposed on every interface.
@@ -50,7 +54,7 @@ The validator rejects any binding whose class can't meet its requirement and exp
 | P-CSCF | IPsec protected ports | `<access>` | 5100–5131 (client), 6100–6131 (server) | ue-ims-pool | same |
 | P-CSCF | Core SIP | `127.0.10.13`, `[ULA::13]` | 5060 | host-only | host-local |
 | P-CSCF | Rx Diameter | `<core-facing>` | 3871 TCP | core | private |
-| P-CSCF | N5 client / notification listener | `<core-facing>` | 7777 (configurable) | core | private |
+| P-CSCF | N5 client / notification listener | `<core-facing>` (*as built: the P-CSCF's SIP address*) | 7777 (configurable) | core | private |
 | P-CSCF | RPC socket, metrics | Unix socket; `127.0.10.13` | —; 9101 | host-only | host-local |
 | I-CSCF | SIP, Diameter, metrics | `127.0.10.11`, `[ULA::11]` | 4060, 3869, 9102 | host-only | host-local |
 | S-CSCF | SIP, Diameter, metrics | `127.0.10.12`, `[ULA::12]` | 6060, 3870, 9103 | host-only | host-local |
@@ -60,10 +64,13 @@ The validator rejects any binding whose class can't meet its requirement and exp
 | rtpengine@access | ng control, HTTP ng and metrics | `127.0.10.41` | 2223, 9910 | host-only | host-local |
 | rtpengine@access | Media `access` | `<access>` | 30000–39999 UDP | ue-ims-pool | private / internal-routed |
 | rtpengine@access | Media `core` | `127.0.10.41` | same range | host-only | host-local |
-| SBC | Core SIP | `127.0.10.51` | 5080 | host-only | host-local |
-| SBC | Carrier SIP | `<carrier>` | 5060 UDP/TCP (5061 TLS) | carriers | private / external |
-| rtpengine@interconnect | ng control, metrics | `127.0.10.42` | 2223, 9910 | host-only | host-local |
-| rtpengine@interconnect | Media `carrier` (+ optional advertised public IP) | `<carrier>` | 40000–49999 UDP | carriers | private / external |
+| SBC *(not built, ADR-0025)* | Core SIP | `127.0.10.51` | 5080 | host-only | host-local |
+| SBC *(not built, ADR-0025)* | Carrier SIP | `<carrier>` | 5060 UDP/TCP (5061 TLS) | carriers | private / external |
+| rtpengine@interconnect *(not built, ADR-0025)* | ng control, metrics | `127.0.10.42` | 2223, 9910 | host-only | host-local |
+| rtpengine@interconnect *(not built, ADR-0025)* | Media `carrier` (+ optional advertised public IP) | `<carrier>` | 40000–49999 UDP | carriers | private / external |
+| PSTN gateway (Asterisk, ADR-0025) | IMS-side SIP, `ibcf.<domain>` (S-CSCF dispatcher set 1) | `127.0.1.4` (must be loopback) | 5060 | host-only | host-local |
+| PSTN gateway | Trunk SIP, per carrier | a host address: the P-CSCF's on another port, or its own NIC; optional NAT public address | 5080 UDP/TCP (5081 TLS) | carriers (`@carriers`; empty means nobody) | private / external |
+| PSTN gateway | RTP: IMS leg towards rtpengine, carrier leg on each trunk address | the media address; each trunk address | 32000–35999 UDP | any, guarded by `strictrtp` | private / external |
 | DNS (BIND) | IMS zone | `[ULA::53]` on `ims0`, `127.0.10.53` | 53 | host-only | internal / host-local |
 | DNS (UE-facing, optional) | Recursive or stub for UEs | `<access>` | 53 | ue-ims-pool | private |
 | OpenXCAP (optional) | XCAP | `127.0.10.33` | 8000 | host-only | host-local |
@@ -81,7 +88,7 @@ The validator rejects any binding whose class can't meet its requirement and exp
 3. No two services claim the same `(address, port, protocol)`, including port ranges. Existing non-EasyIMS listeners (`ss -lntup`) count as conflicts, for example another SIP or Diameter stack already listening.
 4. IPv6 slots have a v6 address when the service is configured dual-stack. An IPv6 P-CSCF access leg needs an IPv6 UE pool on the core side (core requirements sheet).
 5. The firewall plan has an allow rule for every non-host-only binding and an anti-leak rule for every internal address. Both are generated automatically.
-6. A changed binding marks the dependent services dirty, and the UI shows the restart impact before apply: "P-CSCF restart: all UEs re-register", "rtpengine@interconnect restart: drops carrier calls".
+6. A changed binding marks the dependent services dirty, and the UI shows the restart impact before apply: "P-CSCF restart: all UEs re-register", "rtpengine@interconnect restart: drops carrier calls" (*as built: a gateway restart drops PSTN and short-code calls*).
 
 ## 5. UI flow (Service Bindings page)
 
@@ -91,6 +98,9 @@ The page shows one table row per slot: service, slot, description, address, port
 3. **Address:** the addresses on that interface, with class badges. "Add address…" opens the network transaction flow inline.
 4. **Purpose:** pre-filled from the slot, with an explanation of whether it must be externally routable and why.
 5. **Apply:** validation runs, a diff of rendered configs is shown with the restart impact, and the change goes through the config engine (and the network engine, if an address was added).
+   - *As built ([ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md)):* the Service addresses card saves the moved slots to the IMS setup draft. A review lists the moved slots, the firewall rules opened and closed, and the risks to acknowledge.
+   - Apply records the configuration in force, deploys with a strict firewall update, and waits 180 s (30–900 s) for a confirmation. Without one, it restores the recorded files, services and firewall exactly.
+   - One change may wait at a time, across the network and the IMS.
 
 A **topology view** (React Flow) draws every NF, its bindings and the links between them: Cx, Rx/N5, ISC, Gm, ng, carrier trunks, the packet core. Bindings are coloured by class, so it is obvious what is exposed. Clicking a node opens its service page.
 
@@ -99,7 +109,7 @@ A **topology view** (React Flow) draws every NF, its bindings and the links betw
 - nftables input drops packets to internal `ims0` addresses and to the ULA /48 unless `iifname "lo"`. Linux is weak-host, so without this an `ims0` address would answer on any interface.
 - Every non-host-only binding gets an allow rule scoped to its source set:
   - UE pools for access;
-  - carrier sets for interconnect;
+  - carrier sets for interconnect (*as built: the `@carriers` set, for the gateway's trunk ports*);
   - core peers (PCRF/PCF) for Rx/N5;
   - management sources for the UI.
 - Diagnostics include an **exposure audit**. It lists every listening socket on the host, its class, and whether the firewall exposes it, and flags any listener EasyIMS didn't expect.

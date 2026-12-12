@@ -1,6 +1,7 @@
 # ADR-0011: Loopback-first service bindings with computed exposure classes
 
-- **Status:** Proposed
+- **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 addresses), **[ADR-0025](0025-pstn-asterisk-gateway.md)** (PSTN trunk and gateway slots instead of the SBC carrier leg) and **[ADR-0026](0026-confirm-or-rollback-and-version-history.md)** (moving a slot is a confirm-or-rollback transaction).
+- **Status:** Accepted as amended; built in part. Built: the service-address slots, with the side each faces and who must reach it (`internal/ims/bindings.go`). Their checks refuse an address not on the host, a loopback address that something outside must reach, and clashes, and the generated firewall rules follow the slots. Not built: the internal NFs use the VM 103 loopback addresses (`127.0.1.x` on `lo`), with no `127.0.10.0/24` block and no `ims0` dummy or ULA addresses. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Research:** [09-host-os-networking.md](../research/09-host-os-networking.md) §A3/R5, [07-open5gs-integration.md](../research/07-open5gs-integration.md) §A7
 - **Architecture:** [10-service-bindings.md](../architecture/10-service-bindings.md)
@@ -27,7 +28,7 @@ Facts on Linux:
 ## Decision
 
 - Internal NFs bind to `127.0.10.x` and to ULA /128s on `ims0`, from a random RFC 4193 /48 generated per install.
-- Externally reached slots (P-CSCF access, media, SBC carrier, Ut, UI, Rx/N5 toward the core) bind to chosen addresses.
+- Externally reached slots (P-CSCF access, media, SBC carrier, Ut, UI, Rx/N5 toward the core) bind to chosen addresses. *(As built: the PSTN gateway's trunk and RTP slots replace the SBC carrier leg, ADR-0025.)*
 - Every slot declares the reachability it **requires**. Its exposure **class** (host-local, internal, private, external) is computed from the address, and the validator rejects a mismatch.
 - `route_localnet` and a global `ip_nonlocal_bind` are never set.
 

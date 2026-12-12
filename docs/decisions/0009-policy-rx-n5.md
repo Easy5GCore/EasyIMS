@@ -1,7 +1,8 @@
 # ADR-0009: Policy: Rx for VoLTE, N5 for VoNR (upstream module, patched in if needed), degraded mode without either
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
-- **Status:** Proposed. Q1 answered: EasyIMS never registers with the core's NRF
+- **Amended 2026-12-12:** the N5 registration session and the PCF's notifications, as built ([below](#amendment-2026-12-12-n5-as-built)).
+- **Status:** Accepted as amended by ADR-0022: Rx through `ims_qos` and N5 from the P-CSCF script are built, each a site toggle. Q1 answered: EasyIMS never registers with the core's NRF. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Research:** [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md), [01-kamailio-ims.md](../research/01-kamailio-ims.md) §7
 
@@ -36,3 +37,67 @@
 - A "QoS status" indicator per access type: VoLTE Rx up or degraded; VoNR N5 active, experimental or off.
 - The device test matrix must cover behaviour with and without a dedicated bearer.
 - EPS fallback is documented as unavailable with Open5GS.
+
+## Amendment (2026-12-12): N5 as built
+
+[ADR-0022](0022-align-with-reference-vm103.md) replaced "no N5 until `ims_qos_n5`" with the VM 103 script client. These are its N5 parts as EasyIMS builds them:
+- the P-CSCF script sends N5 requests with `http_client_request_v2pk` to the configured SCP (`npcf-policyauthorization/v1/app-sessions`);
+- N5 is off by default (`n5.enabled`);
+- with Rx and N5 both on, a call tries Rx first and falls back to N5.
+
+Code: `internal/ims/templates/kamailio_pcscf/route/register.cfg` (route `N5_REG_SIGNALLING`, `N5_REG_NOTIFY`) and `kamailio_pcscf.cfg` (`event_route[nghttp2:request]`, `N5_END_CALL`, `N5_REAPER`); `packaging/kamailio/patches/0006`–`0008`.
+
+### A registration session for IMS signalling
+
+With N5 on, `n5.registration_session` (on by default) makes the P-CSCF create an application session for each registered UE's IMS signalling, per TS 29.514 §4.2.6.7 (Annex B.4, B.12). It runs on the 200 OK of a REGISTER. There is one session per UE address, that is, per IMS PDU session.
+
+- **Creation.** The first registration creates the session, and the session carries:
+  - `afAppId` "IMS Services" and DNN `ims`;
+  - media component 0 (`medType` CONTROL) with one `AF_SIGNALLING` sub-component, flow 0: the subscription to the signalling path status;
+  - events `FAILED_RESOURCES_ALLOCATION` and `ACCESS_TYPE_CHANGE`;
+  - `suppFeat` "10" (IMS_SBI, which §4.2.6.7 requires).
+
+  It carries no media, so the PCF installs no PCC rule and the RAN sees no PDU session modification. Open5GS 2.8 maps CONTROL to the `ims` DNN's default 5QI 5 / ARP 1 and answers 403 if that default is different.
+- **Life cycle.**
+  - A re-registration keeps the session and moves its expiry.
+  - The 200 OK of a de-registration deletes it.
+  - When the network de-registers the UE, or the registration expires, the delete is queued for route `N5_REAPER` (an `rtimer` every 10 s), so no SIP worker, htable timer or HTTP/2 listener waits for the PCF.
+- **Failures** are logged and never fail the registration.
+- **With Rx on as well,** only UEs on NR get the session: `Rx_AAR_Register` covers LTE.
+- **Persistence.** Sessions are kept in htable `n5_reg` (UE address → session id, REGISTER Call-ID, registered public identity). Each entry expires with the registration plus a minute. The table is saved to its own database table (`n5_reg`, created by the agent's database fix-ups) at shutdown and reloaded at start, so a restarted P-CSCF still deletes the sessions it made and still recognises their notifications.
+
+### The PCF's notifications
+
+- **A notifUri per session:** `http://<P-CSCF address>:<n5.bind_port>/n5/<use>/<key>`, where `<use>` is `reg`, `mo` or `mt` and `<key>` (hex-encoded) is the UE address or the call's Call-ID. The PCF posts straight to it, not through the SCP. The path identifies the session, because Open5GS 2.8 sends its termination without a body. With newer PCFs, a body's `resUri` or `evSubsUri` identifies it.
+- **The listener** is Kamailio's `nghttp2` module, serving HTTP/2 without TLS (h2c) on the P-CSCF's SIP address and the N5 notify port (`n5.bind_port`, default 7777). The firewall opens that port to the `core` set (the SCP and PCF addresses).
+  - Ubuntu doesn't package `nghttp2`. EasyIMS builds it with the P-CSCF modules ([ADR-0024](0024-pcscf-modules-from-upstream-master.md)), with three upstream master fixes:
+    - patch 0006: serve h2c with prior knowledge;
+    - patch 0007: no default 204 after the script replied;
+    - patch 0008: reject a second or out-of-context reply instead of crashing.
+  - Only a P-CSCF with N5 on loads it.
+- **`{notifUri}/terminate`** (usually: the UE's PDU session ended):
+  - **A call** is ended through `ims_dialog` (`dlg2.end_dlg`): BYE to both sides, or 488 and CANCEL while it is being set up. Both carry `Reason: SIP;cause=503;text="Service Unavailable"`, the reason TS 24.229 §5.2.8.1.2 gives when the network names no cause.
+  - **A registration's** session is forgotten.
+  - Both get the `Npcf_PolicyAuthorization_Delete` that §4.2.5.3 asks for, queued for `N5_REAPER`.
+- **`{notifUri}/notify`:** each event is logged.
+  - `FAILED_RESOURCES_ALLOCATION` on a call's session ends the call: its media can't get its QoS.
+  - `ACCESS_TYPE_CHANGE` updates what the P-CSCF knows of the UE's access type.
+- **Replies.** Every notification gets 204, also for a session the P-CSCF doesn't know (it is gone either way). Any other request gets 404. Notifications appear in the SIP trace like the P-CSCF's own N5 requests, in the call's or registration's dialog.
+
+### Reg-event subscription
+
+The P-CSCF always subscribes to each UE's registration state (TS 24.229 §5.2.3; `ims_registrar_pcscf` `subscribe_to_reginfo`):
+- **Subscription.** On a REGISTER's 200 OK it SUBSCRIBEs through the Service-Route to the S-CSCF. The S-CSCF record-routes the P-CSCF's own subscription, so refreshes and un-SUBSCRIBEs come straight back to it instead of looping through the I-CSCF. No PUBLISH is sent.
+- **NOTIFY.** The registrar removes terminated contacts. Route `N5_REG_NOTIFY` then deletes the registration session of each UE whose contacts the network de-registered, unless another of its contacts is still active. A NOTIFY that lists a terminated registration without its contacts finds the UE through the public identity stored in `n5_reg`.
+
+### Consequences of the amendment
+
+- **Lost signalling.** The P-CSCF learns of a lost PDU session or lost signalling resources from the PCF. Calls on it end promptly with a cause, instead of waiting for media or session timers.
+- **More moving parts:**
+  - the notify port must be reachable from the PCF;
+  - the `n5_reg` table must exist;
+  - EasyIMS carries the `nghttp2` build until a Kamailio release that Ubuntu ships contains the three fixes.
+- **Phase 8 must verify:**
+  - registration sessions against the Open5GS PCF on real VoNR handsets, including PDU session release;
+  - network de-registration;
+  - a P-CSCF restart while sessions exist.

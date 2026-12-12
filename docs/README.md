@@ -1,6 +1,8 @@
 # EasyIMS documentation
 
-> **Project status: Phase 0 (research and architecture), awaiting owner review.** No application code exists yet. Phase 1 starts after the architecture below is reviewed and the open questions are answered.
+> **Project status (2026-12-12): built, unverified.** Most of Phases 1–4 and Phase 6 are in the code: the IMS core, packet-core integration, PSTN breakout, and the management plane with its configuration engine and version history. Nothing is called verified until Phase 8. Phase 5 (TAS/MMTel) waits for the conference-focus choice.
+>
+> The architecture documents are the Phase 0 design. Where the build differs, the ADRs record it ([ADR-0022](decisions/0022-align-with-reference-vm103.md), [ADR-0025](decisions/0025-pstn-asterisk-gateway.md), [ADR-0026](decisions/0026-confirm-or-rollback-and-version-history.md)). Each document's status line says what is built.
 
 ## Start here
 
@@ -13,7 +15,7 @@
 | Folder | Contents |
 |---|---|
 | [`architecture/`](architecture/01-system-overview.md) | The proposed design: NF inventory, IMS core (Kamailio), HSS and Diameter, TAS/MMTel, media, PSTN, packet core integration (Open5GS first-class), network management, service bindings, subscriber provisioning, management plane, security, installation and upgrades |
-| [`decisions/`](decisions/README.md) | Architecture Decision Records (ADR-0001 … ADR-0025) |
+| [`decisions/`](decisions/README.md) | Architecture Decision Records (ADR-0001 … ADR-0026), with their current statuses |
 | [`research/`](research/README.md) | Phase 0 research notes with cited sources (the evidence for the ADRs) |
 | [`implementation/`](implementation/roadmap.md) | Roadmap, test strategy, risk register, open questions, dependencies |
 

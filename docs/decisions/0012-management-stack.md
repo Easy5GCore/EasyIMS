@@ -1,6 +1,6 @@
 # ADR-0012: Management stack: a Go backend with a privileged agent, and a React/TypeScript UI
 
-- **Status:** Proposed
+- **Status:** Accepted. Built: the Go `easyims-api` (chi and huma) and the privileged, allow-listed `easyims-agent`, plus the React/TypeScript UI. Per [ADR-0022](0022-align-with-reference-vm103.md), the MySQL driver replaces pgx
 - **Date:** 2026-12-10
 - **Research:** [11-technology-stack.md](../research/11-technology-stack.md)
 - **Architecture:** [12-management-plane.md](../architecture/12-management-plane.md)

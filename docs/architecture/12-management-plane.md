@@ -1,6 +1,17 @@
 # Management plane: backend, API, configuration engine, diagnostics, UI
 
-- **Status:** Proposed (Phase 0)
+> **Amended (2026-12-12).** Later ADRs change this Phase 0 design; where they disagree, the ADR wins:
+> - [ADR-0019](../decisions/0019-observability.md) (revised): Prometheus and Grafana replace the in-app collector and its database rollups (§5).
+> - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): MariaDB instead of PostgreSQL.
+> - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md): the Asterisk PSTN gateway replaces the SBC. It is a configuration-engine component whose dialplan is Advanced-only, and it is managed from the PSTN Breakout page.
+> - [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md):
+>   - revisions are grouped into component versions, deletions are recorded, and a file or a whole component can be rolled back after a preview;
+>   - the deployed IMS site and the structured settings (network, tracing, log shipping, sign-in policy, packet-core profile) have their own histories;
+>   - service-address changes are confirm-or-rollback transactions.
+>
+> The SBC references below are marked where they no longer apply.
+
+- **Status:** Phase 0 design, amended as above. Built in large part: `easyims-api`, `easyims-agent`, `easyimsctl`, the configuration engine and catalog, the histories, the UI, the HEP collector and SIP trace, logs with shipping, and the Prometheus/Grafana stack. Not built: `easyims-utgw` and the TAS/XCAP pages (Phase 5). Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/11-technology-stack.md](../research/11-technology-stack.md), [research/10-supporting-services.md](../research/10-supporting-services.md)
 - **Decisions:** [ADR-0012](../decisions/0012-management-stack.md), [ADR-0013](../decisions/0013-data-stores.md), [ADR-0014](../decisions/0014-configuration-engine.md), [ADR-0019](../decisions/0019-observability.md)
@@ -28,7 +39,7 @@ internal/
   configengine/   drafts, review/apply pipeline, revisions, snapshots, rollback, 3-way merge, external-change watcher
   cfgformat/      format-preserving parsers/editors: kamailiocfg, yaml, ini, xml, zone
   catalog/        settings catalog loader; generators (cmd/catalog-gen) from Kamailio module docs, pyHSS, rtpengine
-  adapters/       kamailio/{pcscf,icscf,scscf,tas,sbc}, rtpengine, pyhss, bind, nft, networkd, chrony, openxcap
+  adapters/       kamailio/{pcscf,icscf,scscf,tas,sbc}, rtpengine, pyhss, bind, nft, networkd, chrony, openxcap   # as built: no sbc; asterisk (ADR-0025)
   netmgr/         network model, netlink reader, transaction client
   subscribers/    model, saga, reconciliation
   hss/            HSS interface + pyhss implementation
@@ -87,8 +98,10 @@ Verify: unit active, sockets bound, RPC health, Diameter peers, probes
 - **Adapter interface:** `Files`, `Parse`, `Edit`, `NativeValidate`, `Apply`, `Verify`, `Rollback`, `Status`, `Logs`, `Metrics`, `Catalog`.
 - **Settings catalog:** every parameter of every managed component (Kamailio core and the modparams of all loaded modules, pyHSS `config.yaml`, rtpengine options, BIND, OpenXCAP, conference server). Each entry has its type, default, help, docs link, impact and a secret flag. It is generated at build time from upstream sources plus an overlay of corrections. The UI renders the Settings view from it, so every setting has a GUI control.
 - **Managed keys:** values projected from cross-cutting data (IMS domain, bindings, peers) are tagged. An Advanced-mode override marks the key as *detached*, and a later global change raises a conflict in review instead of overwriting.
-- **Dependency order** for restarts: DNS → pyHSS → S-CSCF → I-CSCF → TAS → rtpengine → P-CSCF → SBC. Diameter peers reconnect on their own.
+- **Dependency order** for restarts: DNS → pyHSS → S-CSCF → I-CSCF → TAS → rtpengine → P-CSCF → SBC. Diameter peers reconnect on their own. *(As built: BIND, when in BIND mode → rtpengine → pyHSS → S-CSCF → I-CSCF → P-CSCF → the Asterisk gateway → the monitoring units. There is no TAS or SBC.)*
 - **Revisions:** every committed change is stored with its author, reason, diff and hashes. Any revision can be diffed or restored through the same pipeline. "Reset to shipped default" also goes through review.
+  - *As built ([ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md)):* revisions are grouped into component versions (one change set, or same source and author within 30 s). A removed file is recorded as a deleted revision.
+  - A rollback to a file revision or a component version is previewed with its diff, native validation, external-edit and draft choices, then runs through this pipeline.
 - **External edits:** files changed over SSH become "external" revisions with a diff and an event. They are never reverted automatically.
 - **Upgrades:** a three-way merge of the live file, the old shipped base and the new shipped base. Clean merges go to review; conflicts open the merge editor.
 - **Secrets:** shown as placeholders in both lenses and substituted by the agent only at write time.
@@ -107,7 +120,7 @@ Verify: unit active, sockets bound, RPC health, Diameter peers, probes
 - **Export (optional):** a `/metrics` endpoint re-exporting everything for an external Prometheus. VictoriaMetrics single-node is documented as the scale-out path.
 - **Dashboard sources:** every number on the dashboard comes from these sources. **No fabricated or placeholder numbers.** If a source is down, the card shows "no data" with the reason.
 
-**CDRs:** EasyIMS records call attempts and results from dialog events (S-CSCF/TAS and the SBC, through `dialog` event routes calling the internal hook API). They are written to a `calls` table and drive the dashboard's call attempts, successes, failures, ASR/ACD and failure causes. This is not a billing-grade Rf implementation.
+**CDRs:** EasyIMS records call attempts and results from dialog events (S-CSCF/TAS and the SBC, through `dialog` event routes calling the internal hook API). *(No SBC is built. The PSTN gateway writes CSV CDRs to `/var/log/asterisk/cdr-csv`; ADR-0025.)* They are written to a `calls` table and drive the dashboard's call attempts, successes, failures, ASR/ACD and failure causes. This is not a billing-grade Rf implementation.
 
 ## 6. Logs and tracing
 
@@ -133,7 +146,7 @@ Verify: unit active, sockets bound, RPC health, Diameter peers, probes
 | Host | Interfaces up and carrier present; addresses present; routes (default, UE IMS pool); DNS resolution (upstream and the IMS zone through resolved); chrony sync and offset; disk, CPU and memory headroom; rtpengine kernel module status |
 | Bindings | Every binding's address exists, its socket is bound by the expected process, there are no foreign listeners, and the firewall matches the exposure (exposure audit) |
 | Services | Each unit active; uptime; restart count; version matches the pinned set |
-| SIP | OPTIONS to each CSCF, TAS and SBC socket (sipgo); P-CSCF access reachability from a test namespace |
+| SIP | OPTIONS to each CSCF, TAS and SBC socket (sipgo; *no SBC is built*); P-CSCF access reachability from a test namespace |
 | Diameter | CER/DWR to pyHSS from each CSCF identity; `cdp.list_peers` states; Rx CER probe to the PCRF (classifying unknown peer vs realm mismatch vs down); test UAR for a diagnostic subscriber |
 | HSS / provisioning | pyHSS API health; the diagnostic subscriber exists with consistent rows; reconciliation drift count |
 | IMS registration (end to end) | A built-in **test UE**: sipgo plus Digest-AKA with Milenage. It REGISTERs the diagnostic subscriber over the non-IPsec diagnostic path, checks the 401 → 200 flow, and verifies the S-CSCF registration and third-party REGISTER at the TAS |
@@ -173,7 +186,7 @@ Every path ends in the same review diff → validate → apply → verify → co
 |---|---|
 | Main | Overview · System Health · Events · Diagnostics (Health Check, SIP Trace, Diameter Trace, Call Diagnostics) |
 | IMS | P-CSCF · I-CSCF · S-CSCF · HSS · Diameter · Policy (Rx/N5) · RTPengine · TAS/MMTel · XCAP/Ut · Conference |
-| Interconnect | PSTN Overview · SIP Carriers · Routing · Number Management |
+| Interconnect | PSTN Overview · SIP Carriers · Routing · Number Management *(as built: one PSTN Breakout page with a setup wizard, carriers, routes, numbering, DIDs, short codes and emergency settings; ADR-0025)* |
 | Subscribers | Subscribers · Profiles · Supplementary Services (defaults) · Bulk Provisioning · Provisioning Status |
 | Core Network | Core connection wizard (Open5GS preset), core requirements sheet, QoS status, Open5GS subscriber import |
 | Infrastructure | Network Interfaces · VLANs · IP Addresses · Routing · Service Bindings · Topology · Firewall · DNS · Time |

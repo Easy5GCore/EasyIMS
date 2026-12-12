@@ -93,7 +93,7 @@ Effort figures are estimates.
 | Incoming barring (BAIC, rule lists) | TS 24.611 | AS (terminating) | EasyIMS → 603 | ~1 d |
 | Anonymous call rejection (ACR) | TS 24.611 | AS (terminating) | EasyIMS → 433 | ~0.5 d |
 | CLIP (OIP) | TS 24.607 | AS (terminating) + UE | EasyIMS: when OIP is off, remove PAI and From identity | ~0.5 d |
-| CLIR (OIR) | TS 24.607 | AS (originating) + UE | EasyIMS: permanent or temporary default mode, `Privacy: id`. PAI is stripped at the trust boundary at the P-CSCF and SBC | ~1 d |
+| CLIR (OIR) | TS 24.607 | AS (originating) + UE | EasyIMS: permanent or temporary default mode, `Privacy: id`. PAI is stripped at the trust boundary at the P-CSCF and SBC (*no SBC is built: towards carriers, the Asterisk gateway passes identity only where `trust_id_outbound` is set; ADR-0025*) | ~1 d |
 | Do Not Disturb | none (operator service) | AS (terminating) | EasyIMS: reject with a configurable code (480/486/603), or forward to the CFU target | ~0.5 d |
 | Three-way calling | TS 24.605, 24.147, IR.92 §2.3.3 | Network focus + UE | Provisional (the conference focus) | 2–4 wk incl. device tests |
 | Conference (N-way) | TS 24.147 | Network focus | Provisional | (included above) |

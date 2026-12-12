@@ -1,6 +1,7 @@
 # ADR-0003: pyHSS 2.0.x as an IMS-only HSS behind an EasyIMS adapter
 
-- **Status:** Proposed
+- **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (MariaDB instead of PostgreSQL, Redis instead of Valkey).
+- **Status:** Accepted as amended. Built: pyHSS 2.0.2 with EasyIMS's patches (`packaging/pyhss`), IMS-only, `lock_provisioning` on, behind the EasyIMS HSS adapter (`internal/subscribers`). Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Research:** [02-hss-pyhss.md](../research/02-hss-pyhss.md)
 - **Architecture:** [04-hss-and-diameter.md](../architecture/04-hss-and-diameter.md) §1

@@ -1,6 +1,12 @@
 # HSS and Diameter architecture
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Phase 0 design, amended by [ADR-0022](../decisions/0022-align-with-reference-vm103.md): MariaDB and Redis instead of PostgreSQL and Valkey, and the HSS on `127.0.1.3`. Built:
+  - pyHSS 2.0.2, IMS-only, with EasyIMS's patches (`packaging/pyhss`), behind the HSS adapter;
+  - direct Diameter peering, CSCFs ↔ pyHSS and P-CSCF ↔ the core's PCRF;
+  - the CER probe;
+  - Ubuntu's `cdp` with the peer-socket-race fix ([ADR-0024](../decisions/0024-pcscf-modules-from-upstream-master.md)).
+
+  Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/02-hss-pyhss.md](../research/02-hss-pyhss.md), [research/03-diameter.md](../research/03-diameter.md)
 - **Decisions:** [ADR-0003](../decisions/0003-hss-pyhss.md), [ADR-0004](../decisions/0004-diameter-direct-peering.md)

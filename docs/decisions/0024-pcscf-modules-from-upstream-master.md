@@ -4,6 +4,7 @@
 - **Date:** 2026-12-11
 - **Deciders:** project owner, architect
 - **Amends:** [ADR-0022](0022-align-with-reference-vm103.md) (Kamailio from the Ubuntu archive)
+- **Extended (2026-12-11 and 2026-12-12):** the same build compiles eight modules. It also builds Ubuntu's own `ims_auth`, `auth` and `cdp` with patches 0003–0005 (no secrets in the log; cdp's peer socket race), and Kamailio's `nghttp2`, which Ubuntu does not package, with patches 0006–0008 (h2c; no second reply). `nghttp2` serves the PCF's N5 notifications ([ADR-0009](0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built)). Details: `packaging/kamailio/README.md`
 
 ## Context
 

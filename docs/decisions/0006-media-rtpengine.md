@@ -1,7 +1,8 @@
 # ADR-0006: RTPengine 26.0 LTS, two instances, anchoring on by default, opt-in transcoding pack
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
-- **Status:** Proposed
+- **Amended by [ADR-0025](0025-pstn-asterisk-gateway.md)** (2026-12-12): there is no `rtpengine@interconnect` and no `libavcodec-extra` codec pack. The Asterisk PSTN gateway is the TrGW and does the AMR transcoding.
+- **Status:** Accepted as amended. Built: one rtpengine from the Ubuntu archive (`rtpengine-daemon.service`, ng control on loopback) anchors UE media at the P-CSCF. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Research:** [05-rtpengine.md](../research/05-rtpengine.md)
 - **Architecture:** [06-media-rtpengine.md](../architecture/06-media-rtpengine.md)
@@ -24,10 +25,10 @@
 ## Decision
 
 - **Version:** rtpengine **26.0 LTS** from dfx.at, mirrored and pinned.
-- **Instances:** two, `rtpengine@access` and `rtpengine@interconnect`, with loopback ng control.
+- **Instances:** two, `rtpengine@access` and `rtpengine@interconnect`, with loopback ng control. *(Amended by ADR-0025: one instance, the access one. PSTN media crosses the Asterisk gateway instead.)*
 - **Kernel forwarding:** used with fallback allowed, and the mode shown in the UI.
 - **Anchoring:** UE media is anchored at the P-CSCF by default, with a profile setting for direct media.
-- **Transcoding:** only on the interconnect instance, via an **opt-in codec pack** (`libavcodec-extra`) the admin accepts with a licence and patent notice. EVS is bring-your-own library and is never bundled.
+- **Transcoding:** only on the interconnect instance, via an **opt-in codec pack** (`libavcodec-extra`) the admin accepts with a licence and patent notice. EVS is bring-your-own library and is never bundled. *(Amended by ADR-0025: rtpengine does not transcode. The gateway transcodes with Asterisk's `codec_amr`, on by default with a licence notice. EVS is not available.)*
 - **Redis persistence:** off in v1.
 
 ## Consequences
@@ -35,4 +36,4 @@
 - The UI must state which calls each instance restart drops.
 - CI builds the DKMS module against every supported kernel. Kernels 7.1 and later need commit `36a347e` (mr26.3) or a backport.
 - Phase 8 verifies with pcaps that Rx/N5 flow descriptions stay correct with anchored media (R-15).
-- Without the codec pack, AMR-only UEs cannot reach G.711-only carriers. The carrier wizard detects and explains this.
+- Without the codec pack, AMR-only UEs cannot reach G.711-only carriers. The carrier wizard detects and explains this. *(Amended by ADR-0025: with the gateway's AMR transcoding on, they can; with it off, the IMS leg offers G.722 and G.711 only.)*

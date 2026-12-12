@@ -4,6 +4,7 @@
 - **Date:** 2026-12-10
 - **Research:** research note 12, "Reference VM 103" (local only)
 - **Amends:** ADR-0002 (Kamailio version source), ADR-0006 (rtpengine version), ADR-0009 (N5 in v1), ADR-0013 (database engine), ADR-0017 (DNS default)
+- **Amended by:** [ADR-0024](0024-pcscf-modules-from-upstream-master.md) (P-CSCF modules built from upstream master) and [ADR-0025](0025-pstn-asterisk-gateway.md) (the PSTN row: the hand-off goes to an Asterisk gateway, not `kamailio@sbc`). The DNS row did not hold either: the code defaults to BIND, with the `/etc/hosts` block as the alternative ([ADR-0017](0017-host-services-dns-ntp.md) status)
 
 ## Context
 
@@ -19,9 +20,9 @@ VM 103 is a working Kamailio P/I/S + pyHSS + rtpengine server on Ubuntu 26.04. I
 | pyHSS bus | **Redis from the archive**, loopback or Unix socket only | Valkey |
 | Routing scripts | The **VM 103 / open5gs-nms script lineage**, including its live-debugged P-CSCF and S-CSCF fixes and its `#!define` vocabulary, shipped as EasyIMS's default scripts | Scripts derived from Kamailio `misc/examples/ims` |
 | QoS | **Rx and N5 both available in v1.** N5 is the proven script-based client (`http_client_request_v2pk` over h2c to the PCF/SCP), with per-call Rx-then-N5 fallback. Each is a toggle | N5 deferred until `ims_qos_n5` |
-| DNS | **DNS-less mode by default:** an `/etc/hosts` block plus IP next-hops, as on VM 103. BIND with NAPTR/SRV is optional | BIND by default |
+| DNS | **DNS-less mode by default:** an `/etc/hosts` block plus IP next-hops, as on VM 103. BIND with NAPTR/SRV is optional. *(Not kept: the site's `dns.mode` defaults to `bind`, with the `/etc/hosts` block as the alternative mode.)* | BIND by default |
 | SMS over IMS | **S-CSCF MESSAGE routing to an external SMSC / IP-SM-GW** as a setting. EasyIMS does not include an SMSC | Not in scope |
-| PSTN | The S-CSCF PSTN hand-off fixes from VM 103 apply to the hand-off to `kamailio@sbc` | — |
+| PSTN | The S-CSCF PSTN hand-off fixes from VM 103 apply to the hand-off to `kamailio@sbc`. *(Amended by ADR-0025: they apply to the hand-off to the Asterisk 22 gateway, S-CSCF dispatcher set 1, the B2BUA they were debugged against.)* | — |
 | pyHSS | 2.0.2 package. The VM 103 operating lessons are built in: always render `geored`, `send_dwr`, timers, `ifc_path` relative to `WorkingDirectory`. VM 103's local patches are carried only if 2.0.2 lacks them | — |
 
 **Not copied from VM 103:**

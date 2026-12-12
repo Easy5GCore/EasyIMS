@@ -1,6 +1,6 @@
 # ADR-0004: Diameter by direct peering, with no DRA in v1
 
-- **Status:** Proposed
+- **Status:** Accepted. Built: each CSCF peers directly with pyHSS, and the P-CSCF peers directly with the core's PCRF. The PCRF peer entry is in the core requirements sheet, and a CER probe checks it (`internal/packetcore`)
 - **Date:** 2026-12-10
 - **Research:** [03-diameter.md](../research/03-diameter.md)
 - **Architecture:** [04-hss-and-diameter.md](../architecture/04-hss-and-diameter.md) §2

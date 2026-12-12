@@ -1,6 +1,6 @@
 # ADR-0015: Secrets: a systemd-creds KEK, envelope encryption, redaction by design
 
-- **Status:** Proposed
+- **Status:** Accepted. Built: a systemd-creds key-encryption key (written by the installer) and per-record envelope encryption (`internal/secrets`, `internal/secretstore`)
 - **Date:** 2026-12-10
 - **Research:** [10-supporting-services.md](../research/10-supporting-services.md) §B4
 - **Architecture:** [13-security.md](../architecture/13-security.md)

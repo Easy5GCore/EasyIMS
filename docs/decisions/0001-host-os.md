@@ -1,6 +1,6 @@
 # ADR-0001: Host OS: Ubuntu 26.04 LTS primary, 24.04 LTS (HWE) secondary
 
-- **Status:** Proposed
+- **Status:** Accepted for Ubuntu 26.04 LTS, which is built: `packaging/install.sh` refuses other releases unless `--force-os` is given. The 24.04 LTS (HWE) secondary target is not built or tested
 - **Date:** 2026-12-10
 - **Research:** [09-host-os-networking.md](../research/09-host-os-networking.md) §A1, [02-hss-pyhss.md](../research/02-hss-pyhss.md), [05-rtpengine.md](../research/05-rtpengine.md)
 

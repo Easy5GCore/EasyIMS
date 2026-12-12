@@ -1,6 +1,7 @@
 # Host network management architecture
 
-- **Status:** Proposed (Phase 0)
+- **Amended by:** [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md). Only one change may wait for confirmation, across the host network and IMS service addresses. Each confirmed network model is a version in the network history, and rolling back to one is a new network transaction.
+- **Status:** Phase 0 design, amended as above. Built: the agent's transaction engine with its rollback timer and boot guard, the netplan import, the networkd renderer and the nftables firewall (`internal/agent/network.go`, `internal/network`). Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/09-host-os-networking.md](../research/09-host-os-networking.md) (backend comparison, rollback design, host tests)
 - **Decisions:** [ADR-0010](../decisions/0010-network-backend-networkd.md), [ADR-0016](../decisions/0016-firewall-nftables.md)
@@ -104,7 +105,7 @@ sequenceDiagram
 | Service Bindings | See [10-service-bindings.md](10-service-bindings.md) |
 | Firewall | Mode (appliance or scoped), generated rule view, named sets (management sources, UE pools, carriers, Diameter peers), custom allow rules |
 | DNS | Host resolvers, the IMS zone records (generated, read-only), per-link routing domains, optional UE-facing DNS |
-| Transactions | Pending, committed and rolled-back transactions with diffs, plus a "revert to this snapshot" action (itself a new transaction) |
+| Transactions | Pending, committed and rolled-back transactions with diffs, plus a "revert to this snapshot" action (itself a new transaction). *As built (ADR-0026): the network history lists every confirmed model, and a rollback to one is previewed, then applied as a confirm-or-rollback transaction.* |
 
 ## 6. Recovery procedures (documented, console-level)
 

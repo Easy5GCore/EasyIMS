@@ -1,6 +1,7 @@
 # Security architecture
 
-- **Status:** Proposed (Phase 0)
+- **Amended by:** [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md) (the PSTN edge is the Asterisk gateway, not an SBC) and [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md) (secrets are never stored in a version history).
+- **Status:** Phase 0 design, updated for two-factor sign-in. Built: local accounts and roles, passkeys and TOTP, the hash-chained audit log, the envelope-encrypted secret store and the nftables firewall. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/10-supporting-services.md](../research/10-supporting-services.md), [research/02-hss-pyhss.md](../research/02-hss-pyhss.md), [research/01-kamailio-ims.md](../research/01-kamailio-ims.md)
 - **Decisions:** [ADR-0015](../decisions/0015-secrets-and-encryption.md), [ADR-0016](../decisions/0016-firewall-nftables.md)
@@ -12,7 +13,7 @@
 | SIM keys (K, OPc/OP) | DB theft, log leakage, API leakage, backup leakage | Envelope encryption in EasyIMS. pyHSS DB isolation (pyHSS stores keys in plaintext). Redaction everywhere. Write-only API fields. Encrypted backups |
 | Management plane | Credential stuffing, CSRF, session theft, privilege escalation | argon2id, rate limits, MFA (passkeys, TOTP fallback), secure cookies, CSRF tokens, RBAC, unprivileged API process plus a narrow agent |
 | Host network | Admin-caused outage, exposure of internal NFs | Transaction engine with rollback; loopback-first bindings; the nftables anti-leak and default-deny firewall |
-| IMS signalling | SIP scanning and floods, toll fraud, spoofed identities | P-CSCF IPsec; `pike`/`secfilter`; SBC permissions; trust domains (PAI stripped at untrusted edges); per-carrier CPS limits; OCB defaults on restricted profiles |
+| IMS signalling | SIP scanning and floods, toll fraud, spoofed identities | P-CSCF IPsec; `pike`/`secfilter`; SBC permissions; trust domains (PAI stripped at untrusted edges); per-carrier CPS limits; OCB defaults on restricted profiles. *As built (ADR-0025), the PSTN edge is the Asterisk gateway:*<br>*• each trunk port is open only to the `@carriers` set (empty means nobody);*<br>*• per-carrier channel limits (Asterisk has no CPS limiter);*<br>*• routes never match an emergency number or a short code, need 7 digits without a prefix, and never catch all;*<br>*• carrier contexts reach subscribers only;*<br>*• identity is passed to a carrier only where `trust_id_outbound` is set.* |
 | Internal APIs | Local abuse of the pyHSS API, ng control, RPC sockets | Loopback or Unix sockets only; systemd `IPAddressAllow=`/`IPAddressDeny=`; socket file permissions; separate service users |
 | Supply chain | Tampered packages | Signed EasyIMS APT repo; pinned and mirrored upstream packages with recorded checksums; reproducible builds where possible; SBOM per release |
 
@@ -90,7 +91,7 @@
 | UE ↔ P-CSCF | IPsec sec-agree (integrity mandatory, encryption optional), per TS 33.203 |
 | UE ↔ Ut gateway | HTTPS with the internal CA or an ACME certificate. Whether UEs trust a private CA is a device-matrix item |
 | P-CSCF ↔ PCRF (Rx) | Plain TCP by default. Open5GS's peer entry uses `No_TLS`, and cdp supports TLS from 5.8 if both sides want it |
-| SBC ↔ carriers | UDP/TCP or TLS per carrier. SRTP toward the carrier is optional (rtpengine) |
+| SBC ↔ carriers | UDP/TCP or TLS per carrier. SRTP toward the carrier is optional (rtpengine). *As built (ADR-0025), PSTN gateway ↔ carriers: UDP, TCP or TLS per carrier, with the server certificate verified. SDES-SRTP only with TLS. Carrier passwords are write-only in the API and rendered into a file only `root:asterisk` can read.* |
 | Internal (loopback) | Plain text, host-local, protected by binding and the firewall |
 
 ## 8. Least privilege per service

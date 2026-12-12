@@ -1,6 +1,12 @@
 # Packet core integration: Open5GS first-class, never controlled
 
-- **Status:** Proposed (Phase 0, revised 2026-12-10 after owner clarification)
+- **Status:** Phase 0 design (revised 2026-12-10 after owner clarification). Built:
+  - the packet-core profile and the core requirements sheet (`internal/packetcore`), versioned per [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md);
+  - the Rx CER probe;
+  - the read-only Open5GS import (`internal/open5gs`), without auto-sync;
+  - Rx and N5 from the P-CSCF script, with the N5 registration session and PCF notifications ([ADR-0009](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built)).
+
+  Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md); reference-core facts in [research/07-open5gs-integration.md](../research/07-open5gs-integration.md)
 - **Decisions:** [ADR-0008](../decisions/0008-packet-core-boundary.md), [ADR-0009](../decisions/0009-policy-rx-n5.md)

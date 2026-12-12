@@ -1,7 +1,7 @@
 # ADR-0013: Data stores: one PostgreSQL 18 cluster, Valkey for pyHSS only, goose migrations
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
-- **Status:** Proposed
+- **Status:** Accepted as amended by ADR-0022. Built: one MariaDB for Kamailio, pyHSS and EasyIMS; Redis for pyHSS; goose migrations (`migrations/`)
 - **Date:** 2026-12-10
 - **Research:** [02-hss-pyhss.md](../research/02-hss-pyhss.md), [01-kamailio-ims.md](../research/01-kamailio-ims.md) §3, [11-technology-stack.md](../research/11-technology-stack.md)
 
@@ -11,7 +11,7 @@ These need storage:
 - EasyIMS: config, subscribers, audit, metrics rollups, CDRs, traces;
 - pyHSS (MySQL, PostgreSQL or SQLite);
 - the Kamailio I-CSCF (generic DB API: MySQL, PostgreSQL, SQLite);
-- the TAS projection and SBC tables;
+- the TAS projection and SBC tables (*no SBC is built, ADR-0025: the PSTN settings are the IMS site's `pstn` section*);
 - OpenXCAP (MySQL or SQLite).
 
 S-CSCF usrloc persistence needs MySQL-only SQL, but the references run it without a database.

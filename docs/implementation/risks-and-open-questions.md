@@ -35,7 +35,7 @@ Likelihood and impact are rated H (high), M (medium) or L (low).
 | R-24 | openapi-typescript and openapi-fetch in maintenance mode | L | L | orval, or pin the frozen versions | Phase 1 |
 | R-25 | No open-source IPsec-capable test UE, so IPsec is covered only by devices | H | M | Device matrix every release. A possible EasyIMS Go test UE with XFRM later | Phase 8 |
 | R-26 | S-CSCF `db_mode=0` loses registrations on restart | H | L | UEs re-register. Restarts scheduled. Revisit with 6.2 | Phase 8 |
-| R-27 | Users assume emergency calling works | L | H | Explicit unsupported statement, setup acknowledgement, configurable response (ADR-0020) | Phase 3 |
+| R-27 | Users assume emergency calling works | L | H | Explicit unsupported statement, setup acknowledgement, configurable response (ADR-0020). *As built (ADR-0025): no 911 routing; 380 by default; `999` is a locally answered test number; the PSTN page says so. The setup acknowledgement is not built* | Phase 3 |
 | R-28 | Plaintext keys in the pyHSS database (and the import connector holds a read credential to the Open5GS DB, which also stores keys in plaintext) | H | H | Isolation, encrypted backups, FDE guidance, upstream proposal. Import credential encrypted, read-only role recommended | Continuous |
 | R-29 | I-CSCF needs a restart for S-CSCF table changes | L | L | Rare change; batched | — |
 | R-31 | Settings catalog incomplete or wrong (types and defaults parsed from upstream docs) | M | M | Generated from upstream sources per pinned version, plus a hand-corrected overlay. Unknown keys in files are still shown and editable | Phase 3 |
@@ -82,8 +82,8 @@ The old questions about `pcrf.conf`, Open5GS provisioning tiers and open5gs-nms 
 | nftables | archive | Ubuntu main | GPL-2.0 | — |
 | OpenXCAP | 3.2.x + EasyIMS patches | AG Projects (rebuilt) | GPL | Optional (Ut) |
 | SylkServer (provisional) or FreeSWITCH (fallback) | packaged for 26.04 / EasyIMS build | AG Projects / SignalWire | GPL / MPL-1.1 | Optional (conference) |
-| libavcodec-extra | archive | Ubuntu universe | GPL-3.0 | Optional codec pack |
-| Asterisk | 22.x | Ubuntu archive | GPL-2.0 | Optional per-carrier B2BUA |
+| libavcodec-extra | archive | Ubuntu universe | GPL-3.0 | Optional codec pack. *Not used (ADR-0025): the PSTN gateway transcodes* |
+| Asterisk | 22.x | Ubuntu archive | GPL-2.0 | Optional per-carrier B2BUA. *As built (ADR-0025): the PSTN gateway (IBCF/MGCF and TrGW). It includes `codec_amr`, whose opencore-amr and vo-amrwbenc libraries are Apache-2.0* |
 | Open5GS | 2.7.x–2.8.x | external, user-run | AGPL-3.0 | First-class core. Never installed, configured or written to by EasyIMS. Read by the optional import connector only |
 | mongo-go-driver | v2 | Go module | Apache-2.0 | Read-only Open5GS import connector only |
 | Go toolchain | 1.27 | go.dev | BSD | Build only |

@@ -17,7 +17,7 @@
 ## Context
 
 The owner wants a Networking module for full L3 routing with OSPF and BGP, and it must be "dead simple": create an L3 transit interface, set the OSPF/BGP parameters, and choose the networks to advertise. Typical uses:
-- announce the IMS service addresses (P-CSCF access, media, SBC carrier, Rx/N5) over one or two transit links;
+- announce the IMS service addresses (P-CSCF access, media, SBC carrier, Rx/N5) over one or two transit links (*the SBC carrier leg is now the PSTN gateway's trunk address, ADR-0025*);
 - learn the packet core's UE pools and a default route instead of hand-made static routes.
 
 Constraints:

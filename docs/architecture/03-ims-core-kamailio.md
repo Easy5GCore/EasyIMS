@@ -1,13 +1,28 @@
 # IMS core: Kamailio deployment architecture
 
-- **Status:** Proposed (Phase 0)
+> **Amended (2026-12-12).** Later ADRs change this Phase 0 design; where they disagree, the ADR wins:
+> - [ADR-0022](../decisions/0022-align-with-reference-vm103.md):
+>   - Ubuntu's Kamailio 6.0.x with the VM 103 routing scripts;
+>   - MariaDB;
+>   - units `kamailio-pcscf`, `kamailio-icscf` and `kamailio-scscf`;
+>   - internal addresses `127.0.1.1` (I-CSCF) and `127.0.1.2` (S-CSCF).
+> - [ADR-0024](../decisions/0024-pcscf-modules-from-upstream-master.md): the P-CSCF modules are built from upstream master, and P-CSCF contacts survive restarts.
+> - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md):
+>   - **there is no `sbc` instance**: the S-CSCF is the BGCF and hands PSTN calls to an Asterisk gateway at `ibcf.<domain>` (`127.0.1.4:5060`);
+>   - emergency numbers are refused at the S-CSCF;
+>   - there is no ENUM.
+> - [ADR-0009](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built): N5 is the P-CSCF script client, with a registration session and an `nghttp2` notification listener.
+>
+> The `sbc` and N5 text below is corrected in place.
+
+- **Status:** Phase 0 design, amended as above. Built for the P-, I- and S-CSCF. The `tas` instance waits for Phase 5. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/01-kamailio-ims.md](../research/01-kamailio-ims.md), [research/03-diameter.md](../research/03-diameter.md), [research/10-supporting-services.md](../research/10-supporting-services.md)
 - **Decision:** [ADR-0002](../decisions/0002-kamailio-instance-per-role.md)
 
 ## 1. Recommendation in one paragraph
 
-Run **one Kamailio 6.1.x process per role**: P-CSCF, I-CSCF, S-CSCF, TAS and SBC. Each runs as its own instance of an EasyIMS-owned systemd template unit, under its own system user, with its own config directory, runtime directory, RPC socket, Diameter identity and memory limits.
+Run **one Kamailio 6.1.x process per role**: P-CSCF, I-CSCF, S-CSCF, TAS and SBC. *(As built: Ubuntu's 6.0.x for the P-, I- and S-CSCF. The TAS waits for Phase 5, and there is no SBC.)* Each runs as its own instance of an EasyIMS-owned systemd template unit, under its own system user, with its own config directory, runtime directory, RPC socket, Diameter identity and memory limits.
 - **Packages:** deb.kamailio.org `kamailio61`, mirrored into the EasyIMS APT snapshot. The Ubuntu archive is too old (5.7.4 on noble, 6.0.5 on resolute).
 - **Routing logic:** native `kamailio.cfg`, not KEMI. The IMS modules export almost nothing to KEMI, and their async Diameter calls resume only into native `route[]` blocks.
 - **What EasyIMS manages:** the whole config of each role, kept in its normal location: the main cfg, `listen` sockets, `cdp` XML and DB tables. EasyIMS ships a tested default routing script per role. Every parameter is a GUI setting, and the route code can be edited in Advanced mode. Upgrades three-way merge the admin's edits ([ADR-0014](../decisions/0014-configuration-engine.md)).
@@ -22,7 +37,7 @@ Every reference deployment runs separate instances per role: docker_open5gs, Kam
 | `icscf` | `127.0.10.11:4060` | `127.0.10.11:3869` → pyHSS | `icscf.<ims-domain>` | PostgreSQL `kamailio_icscf` (`s_cscf`, `s_cscf_capabilities`, `nds_trusted_domains`) | none |
 | `scscf` | `127.0.10.12:6060` | `127.0.10.12:3870` → pyHSS | `scscf.<ims-domain>` | None (`db_mode=0`) | none |
 | `tas` | `127.0.10.31:5065` | Optional Sh → pyHSS (Phase 5, if needed) | `tas.<ims-domain>` | PostgreSQL `easyims_tas` (projection of service settings) | none |
-| `sbc` | **core**: `127.0.10.51:5080`. **carrier**: `<carrier-addr>:5060` | — | — | PostgreSQL `kamailio_sbc` (dispatcher, uacreg, address, dialplan) | none |
+| ~~`sbc`~~ | *Not built (ADR-0025).* PSTN calls leave the S-CSCF through dispatcher set 1 to the Asterisk gateway, `ibcf.<domain>` on `127.0.1.4:5060`. Carriers terminate on the gateway | — | — | — | — |
 
 Notes:
 - **Ports.** The ports are kept distinct (4060/6060/5065/5080) even though each NF has its own loopback address. That way a future "single private address" distributed layout still works, and traces stay easy to read.
@@ -34,7 +49,7 @@ Notes:
 
 ## 3. Name resolution and routing between CSCFs
 
-- **BIND zone.** The internal BIND serves `<ims-domain>` with A/AAAA records for every internal FQDN (`pcscf`, `icscf`, `scscf`, `hss`, `tas`, `sbc`, `conf-factory`, `xcap`) and the SIP NAPTR/SRV records for the domain, which point at the I-CSCF. Kamailio resolves through the systemd-resolved stub. Only `~<ims-domain>` is routed to BIND; normal DNS is untouched.
+- **BIND zone.** The internal BIND serves `<ims-domain>` with A/AAAA records for every internal FQDN (`pcscf`, `icscf`, `scscf`, `hss`, `tas`, `sbc`, `conf-factory`, `xcap`; *as built, `ibcf` with its SRV record replaces `sbc`, ADR-0025*) and the SIP NAPTR/SRV records for the domain, which point at the I-CSCF. Kamailio resolves through the systemd-resolved stub. Only `~<ims-domain>` is routed to BIND; normal DNS is untouched.
 - **P-CSCF → I-CSCF.** The P-CSCF reaches the I-CSCF through the home-domain NAPTR/SRV records, the same way docker_open5gs does. A generated `#!define` fallback holds the I-CSCF URI directly, and the "DNS-less mode" health check uses it.
 - **S-CSCF selection.** The I-CSCF takes the S-CSCF name from UAA/LIA (pyHSS returns the configured S-CSCF) and its `s_cscf` capability rows.
 - **Diameter peer FQDNs.** `cdp` resolves peer FQDNs with `getaddrinfo`; `<Peer>` has no IP attribute.
@@ -79,8 +94,15 @@ EasyIMS renders the iFC XML for each **subscriber profile** into pyHSS's Jinja2 
   - When Rx is down, the UI shows **"VoLTE QoS degraded"**. Calls still proceed on the QCI 5 bearer unless the admin sets "require QoS" to reject them with 503.
   - The SDP the P-CSCF sees after rtpengine has rewritten it must produce correct flow descriptions. This needs pcap verification in Phase 8 (risk R-15).
 - **VoNR.** N5 through upstream `ims_qos_n5` (Kamailio PR #5068). It ships when the module is released, and until then only as a documented patch on an EasyIMS-built package ([ADR-0009](../decisions/0009-policy-rx-n5.md)).
+  - *As built (ADR-0022 and the [ADR-0009 amendment](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built)):* the P-CSCF script sends N5 requests through the SCP.
+  - At each REGISTER's 200 OK it creates an application session for the UE's IMS signalling (TS 29.514 §4.2.6.7), kept in htable `n5_reg`, which is persisted across restarts.
+  - Every session has its own notifUri, served by Kamailio's `nghttp2` module (h2c) on the N5 notify port.
+  - When the PCF terminates a call's session, the call is ended with `Reason: SIP;cause=503`.
+  - The P-CSCF's reg-event subscription removes the sessions of UEs the network de-registers.
 
 ## 8. What can change without a restart
+
+*The SBC column is the Phase 0 design: no SBC is built (ADR-0025). Carrier and route changes reload the Asterisk gateway. Changes to its `modules.conf`, `rtp.conf`, `http.conf` or drop-in restart it.*
 
 | Change | P-CSCF | I-CSCF | S-CSCF | TAS | SBC |
 |---|---|---|---|---|---|
@@ -105,7 +127,7 @@ Native validation:
 | SIP trace | `siptrace` HEPv3 → the in-app collector at `127.0.10.80:9060`, enabled per scope (subscriber, carrier, all) with a time limit. |
 | Registrations | `ulpcscf.status`, `ulscscf.showimpu`, `ulscscf.status`. |
 | Diameter | `cdp.list_peers`, cdp counters (global and per command). |
-| Dialogs / calls | `dlg.list` (TAS/SBC), `ims_dialog` RPCs (P/S-CSCF). |
+| Dialogs / calls | `dlg.list` (TAS/SBC; *no SBC is built, ADR-0025*), `ims_dialog` RPCs (P/S-CSCF). |
 
 ## 10. Versions and upgrade path
 

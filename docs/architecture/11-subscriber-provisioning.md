@@ -1,6 +1,6 @@
 # Subscriber provisioning workflow
 
-- **Status:** Proposed (Phase 0, revised 2026-12-10 after owner clarification)
+- **Status:** Phase 0 design (revised 2026-12-10 after owner clarification). Built in part: the Add subscriber wizard and the subscriber pages, which provision pyHSS through the HSS adapter and undo created records when a later step fails (`internal/subscribers`), plus the Open5GS import. Not built: bulk provisioning, and the TAS and XCAP steps (Phase 5). Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/02-hss-pyhss.md](../research/02-hss-pyhss.md), [research/04-tas-mmtel-xcap.md](../research/04-tas-mmtel-xcap.md)
 

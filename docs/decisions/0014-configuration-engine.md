@@ -1,6 +1,7 @@
 # ADR-0014: Cockpit-style configuration: live files are the source of truth, every setting in the GUI, Advanced mode for raw editing
 
-- **Status:** Proposed (revised 2026-12-10 after owner direction)
+- **Amended by [ADR-0026](0026-confirm-or-rollback-and-version-history.md)** (revisions grouped into component versions, recorded deletions, previewed rollbacks of a file or a whole component).
+- **Status:** Accepted (revised 2026-12-10 after owner direction). Built (`internal/configengine`, `internal/catalog`): the settings catalog, the GUI and Advanced (Monaco) views of one draft, review, native validation, apply with automatic restore, revisions and rollback. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Architecture:** [12-management-plane.md](../architecture/12-management-plane.md) §4 and §8
 

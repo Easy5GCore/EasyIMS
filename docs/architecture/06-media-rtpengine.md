@@ -1,6 +1,12 @@
 # Media architecture: RTPengine
 
-- **Status:** Proposed (Phase 0)
+> **Amended (2026-12-12).** Two later ADRs change this design:
+> - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): rtpengine comes from the Ubuntu 26.04 archive (13.5.x, `rtpengine-daemon.service`), with kernel forwarding when the module loads and userspace otherwise.
+> - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md): **there is no `rtpengine@interconnect` and no `libavcodec-extra` codec pack.** One rtpengine anchors UE media. PSTN calls continue from it to the Asterisk gateway, which is the TrGW: it relays carrier media on its own RTP range (32000–35999) and transcodes AMR/AMR-WB with `codec_amr`, on by default with a licence notice.
+>
+> The interconnect and codec-pack text below is the Phase 0 design and is marked where it no longer applies.
+
+- **Status:** Phase 0 design, amended as above. Built: one archive rtpengine that anchors UE media at the P-CSCF. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/05-rtpengine.md](../research/05-rtpengine.md), [research/06-pstn-interconnect.md](../research/06-pstn-interconnect.md)
 - **Decision:** [ADR-0006](../decisions/0006-media-rtpengine.md)
@@ -23,12 +29,14 @@
 | `rtpengine@access` | UE-facing legs (P-CSCF), announcements (TAS), conference focus legs | `127.0.10.41:2223` (UDP + TCP ng; HTTP/JSON ng on `127.0.10.41:2225` for EasyIMS queries) | `access` (UE-facing address, v4 and/or v6), `core` (loopback, for internal legs) | 30000–39999 | 0 |
 | `rtpengine@interconnect` | Carrier legs (SBC), transcoding | `127.0.10.42:2223` | `core`, `carrier` (carrier-facing address, with an optional `!advertised` public IP for 1:1 NAT) | 40000–49999 | 1 |
 
+*Not built (ADR-0025): the interconnect row. The Asterisk gateway takes the carrier legs and the transcoding.*
+
 Why two instances instead of one with several interfaces:
 - **Fault and restart isolation.** rtpengine has **no config reload**: SIGHUP makes it exit. Changing a carrier media binding then drops only carrier calls, not UE↔UE calls.
 - **Separation.** The prompt requires PSTN breakout to be a separate logical subsystem. Port ranges and firewall sets stay separate too.
 - **Transcoding containment.** The extra libraries are loaded only in the interconnect instance.
 
-The cost is a double relay for PSTN calls (UE → access → interconnect → carrier). On one host with kernel forwarding this is negligible. It is a known tradeoff ([ADR-0006](../decisions/0006-media-rtpengine.md)).
+The cost is a double relay for PSTN calls (UE → access → interconnect → carrier; *as built, UE → rtpengine → Asterisk gateway → carrier*). On one host with kernel forwarding this is negligible. It is a known tradeoff ([ADR-0006](../decisions/0006-media-rtpengine.md)).
 
 Redis-backed call persistence is **off in v1**. Restarts are already rare and scheduled, and Valkey is shared only with pyHSS. If restarts ever need to keep calls up, that would be a v1.1 option.
 
@@ -53,13 +61,14 @@ Redis-backed call persistence is **off in v1**. Restarts are already rare and sc
 | telephone-event (RFC 4733) | Both sides | Passed through. Converting to or from in-band DTMF forces the whole call through the transcoder; enabled per carrier only |
 
 - **The codec pack.** "Transcoding codec pack" is an **opt-in** install from the PSTN carrier wizard: `libavcodec-extra` plus a licence and patent notice the admin must accept.
+  - *Not built (ADR-0025):* rtpengine does not transcode. The gateway transcodes, using `codec_amr` from Ubuntu's `asterisk-modules`. It offers AMR-WB, AMR, G.722 and G.711 on the IMS leg, and carriers get ulaw, alaw and g722. The setting is on by default with a licence notice. EVS is not available.
   - Without it, a carrier that accepts only G.711 cannot complete calls with UEs that offer only AMR-family codecs. The carrier wizard tests for this case and explains it.
   - Per-carrier codec policy is turned into rtpengine flags (`codec-transcode=PCMA`, `codec-strip=EVS`, `codec-accept`, `always-transcode` when needed) on the carrier leg only.
 
 ## 5. Kamailio integration
 
 - **Access instance.** The P-CSCF calls `rtpengine_manage()` with access/core direction flags (`direction=access direction=core` or the reverse), `ICE=remove`, `replace-origin`, `replace-session-connection`, `RTP/AVP`, `rtcp-mux-demux` (VoLTE UEs normally don't mux), `media-address=` when IPv6 and IPv4 legs differ, and `SDES-off` (VoLTE uses IPsec, not SRTP).
-- **Interconnect instance.** The SBC calls it with core/carrier direction flags plus the carrier's codec policy.
+- **Interconnect instance.** The SBC calls it with core/carrier direction flags plus the carrier's codec policy. *(Not built, ADR-0025. Only the P-CSCF drives rtpengine; the gateway relays and transcodes the carrier side itself.)*
 - **Both.** The `rtpengine` module's `rtpengine_sock` points at the instance's loopback control address. The `ping` health checks are surfaced in the UI.
 
 ## 6. Observability and management
@@ -75,5 +84,5 @@ Redis-backed call persistence is **off in v1**. Restarts are already rare and sc
 ## 7. Security
 
 - **Control sockets.** The ng control sockets bind only to loopback, and nftables blocks them from anywhere else. ng has no authentication.
-- **Media ports.** They are allowed only from the UE IMS pool(s) for the access instance and from carrier address sets for the interconnect instance. The firewall applies this using named sets maintained by the config engine.
+- **Media ports.** They are allowed only from the UE IMS pool(s) for the access instance and from carrier address sets for the interconnect instance. The firewall applies this using named sets maintained by the config engine. *(As built, ADR-0025: the gateway's RTP range is open on each trunk address to any source, guarded by Asterisk's `strictrtp`.)*
 - **Capabilities.** rtpengine runs as the `rtpengine` user with `CAP_NET_ADMIN` only, needed for the nftables chain and the kernel table. It also needs `CAP_SYS_NICE` if realtime scheduling is turned on.

@@ -1,6 +1,6 @@
 # Installation and upgrade architecture
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Proposed (Phase 0). Distribution, upgrades and backups (§2, §5, §6) are open: the repository hosting question (Q4, [ADR-0018](../decisions/0018-packaging-and-upgrades.md)) is unanswered, and none of them is built. What is built is `packaging/install.sh`. It runs from an extracted release directory on Ubuntu 26.04 only, installs from the Ubuntu archive per [ADR-0022](../decisions/0022-align-with-reference-vm103.md), builds the P-CSCF modules on the host ([ADR-0024](../decisions/0024-pcscf-modules-from-upstream-master.md)), and upgrades in place when run again
 - **Date:** 2026-12-10
 - **Evidence:** [research/09-host-os-networking.md](../research/09-host-os-networking.md) §A1, [research/10-supporting-services.md](../research/10-supporting-services.md) §B6
 - **Decisions:** [ADR-0001](../decisions/0001-host-os.md), [ADR-0018](../decisions/0018-packaging-and-upgrades.md)
@@ -30,7 +30,7 @@
 
   Each EasyIMS release maps to an **aptly snapshot**, so every component version is tested together. The matching source packages are mirrored to meet GPL source obligations.
 - **Hosting:** GitHub Releases plus Pages to start. GitHub Pages has a soft limit of about 1 GB and terms that may not fit a long-lived APT repo (Q4). The alternative is object storage, such as Cloudflare R2 or S3, behind a fixed hostname.
-- Ubuntu archive packages are used for everything else: PostgreSQL 18, Valkey, BIND9, chrony, nftables, Python dependencies, and `libavcodec-extra` (only with the opt-in codec pack).
+- Ubuntu archive packages are used for everything else: PostgreSQL 18, Valkey, BIND9, chrony, nftables, Python dependencies, and `libavcodec-extra` (only with the opt-in codec pack). *(Amended: MariaDB and Redis replace PostgreSQL and Valkey (ADR-0022). `libavcodec-extra` is not used. The PSTN gateway's `asterisk`, `asterisk-modules` and `asterisk-core-sounds-en-wav` come from the archive, with AMR (ADR-0025).)*
 
 ## 3. Installation flow
 
