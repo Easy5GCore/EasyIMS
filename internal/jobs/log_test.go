@@ -289,6 +289,11 @@ func TestSummary(t *testing.T) {
 		{Stats{FilesModified: 1, ServiceActions: map[string]int{"reload": 1}, Commands: 1, CommandsFailed: 1, Errors: 2},
 			"1 file changed, 1 service reloaded, 1 check run (1 failed), 2 errors"},
 		{Stats{FilesUnchanged: 30}, "no file changes"},
+		// Starts of running units and stops of stopped ones aren't changes.
+		{Stats{FilesRestored: 2, ServiceNoOps: map[string]int{"start": 14}}, "14 services already running, 2 files restored by rollback"},
+		{Stats{ServiceActions: map[string]int{"start": 2, "restart": 1}, ServiceNoOps: map[string]int{"start": 12, "enable": 14}},
+			"1 service restarted, 2 services started (12 already running)"},
+		{Stats{ServiceNoOps: map[string]int{"stop": 1, "restart": 3}}, "1 service already stopped"},
 		{Stats{FilesModified: 2, FilesRemoved: 1, FilesRestored: 3, Warnings: 1}, "3 files changed (1 removed), 3 files restored by rollback, 1 warning"},
 		{Stats{}, ""},
 	}
@@ -307,6 +312,8 @@ func TestStatsCountWhatHappened(t *testing.T) {
 	l.Record(Event{Kind: KindCommand, ExitCode: &one, Level: LevelError})
 	l.Record(Event{Kind: KindService, Action: "restart", Result: "done"})
 	l.Record(Event{Kind: KindService, Action: "restart", Result: "failed", Level: LevelError})
+	l.Record(Event{Kind: KindService, Action: "start", Result: "done", NoOp: true})
+	l.Record(Event{Kind: KindService, Action: "start", Result: "done", NoOp: true})
 	l.Record(Event{Kind: KindDatabase, Database: "pcscf"})
 	l.Record(Event{Kind: KindFile, Action: "created"})
 	l.Record(Event{Kind: KindFile, Action: "modified"})
@@ -315,6 +322,7 @@ func TestStatsCountWhatHappened(t *testing.T) {
 	l.Record(Event{Kind: KindFile, Action: "modified"})
 	st := l.Stats()
 	if st.Commands != 2 || st.CommandsFailed != 1 || st.ServiceActions["restart"] != 1 || st.Databases != 1 ||
+		st.ServiceActions["start"] != 0 || st.ServiceNoOps["start"] != 2 ||
 		st.FilesCreated != 1 || st.FilesModified != 1 || st.FilesRemoved != 1 || st.FilesRestored != 1 || st.Errors != 2 {
 		t.Errorf("stats = %+v", st)
 	}

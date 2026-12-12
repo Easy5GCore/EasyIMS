@@ -2990,6 +2990,9 @@
           "mode": {
             "type": "string"
           },
+          "no_op": {
+            "type": "boolean"
+          },
           "output": {
             "type": "string"
           },
@@ -10897,7 +10900,15 @@
               "format": "int64",
               "type": "integer"
             },
-            "description": "Successful unit actions by action (restart, reload, start, ...)",
+            "description": "Unit actions that changed a unit's state, by action (restart, reload, start, ...)",
+            "type": "object"
+          },
+          "service_noops": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Unit actions that found the unit already in the wanted state (a start of a running unit, a stop of a stopped one), by action",
             "type": "object"
           },
           "warnings": {
@@ -12880,6 +12891,9 @@
           },
           "action": {
             "type": "string"
+          },
+          "no_op": {
+            "type": "boolean"
           },
           "result": {
             "type": "string"

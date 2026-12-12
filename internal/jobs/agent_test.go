@@ -17,6 +17,8 @@ import (
 type fakeAgent struct {
 	files map[string]agentapi.FileInfo
 	fail  map[string]bool
+	// noop lists units whose actions find them already in the wanted state.
+	noop  map[string]bool
 	calls []string
 }
 
@@ -90,7 +92,7 @@ func (f *fakeAgent) UnitAction(_ context.Context, unit, action string) (*agentap
 	if f.fail[unit] {
 		return nil, errors.New("unit " + unit + " not found")
 	}
-	return &agentapi.UnitActionResponse{Unit: unit, Action: action, Result: "done",
+	return &agentapi.UnitActionResponse{Unit: unit, Action: action, Result: "done", NoOp: f.noop[unit],
 		Status: agentapi.UnitStatus{Name: unit, ActiveState: "active", SubState: "running", MainPID: 4242, UnitFileState: "enabled"}}, nil
 }
 
@@ -200,6 +202,49 @@ func TestTracedAgentRecordsWhatItDid(t *testing.T) {
 		if e.Kind == KindService && e.Unit == "kamailio-pcscf.service" && e.Action == "" {
 			t.Errorf("an unchanged state was recorded again: %s", e.Message)
 		}
+	}
+}
+
+// A rollback that starts every unit it wants running counts only the ones
+// that weren't running (it used to say "14 services started" when one was).
+func TestTracedAgentCountsOnlyRealStarts(t *testing.T) {
+	units := []string{"kamailio-pcscf.service", "kamailio-icscf.service", "kamailio-scscf.service", "pyhss.service", "rtpengine.service"}
+	fa := &fakeAgent{files: map[string]agentapi.FileInfo{}, noop: map[string]bool{}}
+	for _, u := range units[1:] {
+		fa.noop[u] = true
+	}
+	a := Trace(fa)
+	l, m, _ := testLog()
+	ctx := WithLog(context.Background(), l)
+	l.at(0, PhaseUndo)
+	for _, u := range units {
+		if _, err := a.UnitAction(ctx, u, "start"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fa.noop["rtpengine.service"] = false
+	if _, err := a.UnitAction(ctx, "rtpengine.service", "restart"); err != nil {
+		t.Fatal(err)
+	}
+	st := l.Stats()
+	if st.ServiceActions["start"] != 1 || st.ServiceNoOps["start"] != 4 || st.ServiceActions["restart"] != 1 {
+		t.Errorf("stats = %+v", st)
+	}
+	if got, want := st.Summary(), "1 service restarted, 1 service started (4 already running)"; got != want {
+		t.Errorf("summary = %q, want %q", got, want)
+	}
+	n := 0
+	for _, e := range m.events {
+		if e.Kind != KindService || !e.NoOp {
+			continue
+		}
+		n++
+		if e.Action != "start" || e.Unit == units[0] || !strings.Contains(e.Message, "nothing to do, it was already running") {
+			t.Errorf("no-op event = %s %s: %q", e.Action, e.Unit, e.Message)
+		}
+	}
+	if n != 4 {
+		t.Errorf("%d no-op events, want 4", n)
 	}
 }
 

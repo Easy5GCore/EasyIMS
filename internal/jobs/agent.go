@@ -309,6 +309,10 @@ func (t *TracedAgent) UnitAction(ctx context.Context, unit, action string) (*age
 			e.State = st.ActiveState + " (" + st.SubState + ")"
 		}
 		e.Message = fmt.Sprintf("%s: %s in %s", label, res.Result, fmtDuration(dur))
+		if res.NoOp && res.Result == "done" {
+			e.NoOp = true
+			e.Message = fmt.Sprintf("%s: nothing to do, %s", label, noOpReason(action))
+		}
 		if e.State != "" && action != "daemon-reload" {
 			e.Message += " — now " + e.State
 			if st.MainPID != 0 {
@@ -334,6 +338,21 @@ func (t *TracedAgent) UnitAction(ctx context.Context, unit, action string) (*age
 		l.mu.Unlock()
 	}
 	return res, err
+}
+
+// noOpReason says why a unit action changed nothing.
+func noOpReason(action string) string {
+	switch action {
+	case "start":
+		return "it was already running"
+	case "stop":
+		return "it wasn't running"
+	case "enable":
+		return "it was already enabled"
+	case "disable":
+		return "it was already disabled"
+	}
+	return "it was already in that state"
 }
 
 // ProvisionDB creates a database and account; jobs record what was done

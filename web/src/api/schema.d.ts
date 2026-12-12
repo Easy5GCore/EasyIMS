@@ -3609,6 +3609,7 @@ export interface components {
             level: "debug" | "info" | "warn" | "error";
             message: string;
             mode?: string;
+            no_op?: boolean;
             output?: string;
             /** Format: int64 */
             output_bytes?: number;
@@ -6365,8 +6366,12 @@ export interface components {
             files_restored?: number;
             /** Format: int64 */
             files_unchanged: number;
-            /** @description Successful unit actions by action (restart, reload, start, ...) */
+            /** @description Unit actions that changed a unit's state, by action (restart, reload, start, ...) */
             service_actions?: {
+                [key: string]: number;
+            };
+            /** @description Unit actions that found the unit already in the wanted state (a start of a running unit, a stop of a stopped one), by action */
+            service_noops?: {
                 [key: string]: number;
             };
             /** Format: int64 */
@@ -7019,6 +7024,7 @@ export interface components {
              */
             readonly $schema?: string;
             action: string;
+            no_op?: boolean;
             result: string;
             status: components["schemas"]["UnitStatus"];
             unit: string;

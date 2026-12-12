@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -84,8 +85,11 @@ type Event struct {
 	Unit   string `json:"unit,omitempty"`
 	Action string `json:"action,omitempty" doc:"Unit action (restart, reload, ...) or file action (created, modified, removed, unchanged)"`
 	Result string `json:"result,omitempty"`
-	State  string `json:"state,omitempty"`
-	Path   string `json:"path,omitempty"`
+	// NoOp marks a unit action that changed nothing (a start of a unit
+	// that was already running): it isn't counted as a service action.
+	NoOp  bool   `json:"no_op,omitempty"`
+	State string `json:"state,omitempty"`
+	Path  string `json:"path,omitempty"`
 	// SHABefore and SHAAfter are the sha256 of the live file (secrets in
 	// place) before and after the write.
 	SHABefore string `json:"sha_before,omitempty"`
@@ -144,7 +148,8 @@ type Stats struct {
 	FilesRemoved   int            `json:"files_removed"`
 	FilesUnchanged int            `json:"files_unchanged"`
 	FilesRestored  int            `json:"files_restored,omitempty"`
-	ServiceActions map[string]int `json:"service_actions,omitempty" doc:"Successful unit actions by action (restart, reload, start, ...)"`
+	ServiceActions map[string]int `json:"service_actions,omitempty" doc:"Unit actions that changed a unit's state, by action (restart, reload, start, ...)"`
+	ServiceNoOps   map[string]int `json:"service_noops,omitempty" doc:"Unit actions that found the unit already in the wanted state (a start of a running unit, a stop of a stopped one), by action"`
 	Databases      int            `json:"databases"`
 	Warnings       int            `json:"warnings"`
 	Errors         int            `json:"errors"`
@@ -153,8 +158,8 @@ type Stats struct {
 // FilesChanged is the number of files created, modified or removed.
 func (s Stats) FilesChanged() int { return s.FilesCreated + s.FilesModified + s.FilesRemoved }
 
-var serviceVerbs = []struct{ action, verb string }{
-	{"restart", "restarted"}, {"reload", "reloaded"}, {"start", "started"}, {"stop", "stopped"},
+var serviceVerbs = []struct{ action, verb, already string }{
+	{"restart", "restarted", ""}, {"reload", "reloaded", ""}, {"start", "started", "already running"}, {"stop", "stopped", "already stopped"},
 }
 
 func plural(n int, one, many string) string {
@@ -185,8 +190,14 @@ func (s Stats) Summary() string {
 		parts = append(parts, "no file changes")
 	}
 	for _, v := range serviceVerbs {
-		if n := s.ServiceActions[v.action]; n > 0 {
+		n, same := s.ServiceActions[v.action], s.ServiceNoOps[v.action]
+		switch {
+		case n > 0 && same > 0 && v.already != "":
+			parts = append(parts, plural(n, "service "+v.verb, "services "+v.verb)+fmt.Sprintf(" (%d %s)", same, v.already))
+		case n > 0:
 			parts = append(parts, plural(n, "service "+v.verb, "services "+v.verb))
+		case same > 0 && v.already != "":
+			parts = append(parts, plural(same, "service "+v.already, "services "+v.already))
 		}
 	}
 	if s.Databases > 0 {
@@ -591,10 +602,14 @@ func (l *Log) count(e Event) {
 		}
 	case KindService:
 		if e.Action != "" && e.Result == "done" {
-			if s.ServiceActions == nil {
-				s.ServiceActions = map[string]int{}
+			m := &s.ServiceActions
+			if e.NoOp {
+				m = &s.ServiceNoOps
 			}
-			s.ServiceActions[e.Action]++
+			if *m == nil {
+				*m = map[string]int{}
+			}
+			(*m)[e.Action]++
 		}
 	case KindDatabase:
 		if e.Level != LevelError && e.Database != "" {
@@ -631,13 +646,8 @@ func (l *Log) Stats() Stats {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s := l.stats
-	if s.ServiceActions != nil {
-		m := make(map[string]int, len(s.ServiceActions))
-		for k, v := range s.ServiceActions {
-			m[k] = v
-		}
-		s.ServiceActions = m
-	}
+	s.ServiceActions = maps.Clone(s.ServiceActions)
+	s.ServiceNoOps = maps.Clone(s.ServiceNoOps)
 	return s
 }
 

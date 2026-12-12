@@ -229,6 +229,9 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
+	// The state before the action tells a real change from a no-op (a
+	// start of a unit that is already running). Unknown when it can't be read.
+	before, beforeErr := s.units.status(ctx, req.Unit)
 	result := "done"
 	var ch chan string
 	err := s.units.with(ctx, func(c *sd.Conn) (err error) {
@@ -273,6 +276,32 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		s.log.Warn("agent: unit status after action failed", "unit", req.Unit, "err", err)
 	}
-	s.log.Info("agent: unit action", "unit", req.Unit, "action", req.Action, "result", result)
-	writeJSON(w, agentapi.UnitActionResponse{Unit: req.Unit, Action: req.Action, Result: result, Status: st})
+	noop := beforeErr == nil && err == nil && result == "done" && unitActionNoOp(req.Action, before, st)
+	s.log.Info("agent: unit action", "unit", req.Unit, "action", req.Action, "result", result, "noop", noop)
+	writeJSON(w, agentapi.UnitActionResponse{Unit: req.Unit, Action: req.Action, Result: result, Status: st, NoOp: noop})
+}
+
+// unitActionNoOp reports whether action left the unit as it was: a start
+// of a unit that was already running (same main process), a stop of one
+// that wasn't running, an enable of an enabled unit or a disable of a
+// disabled one. Restarts, reloads and daemon-reloads always count as
+// changes.
+func unitActionNoOp(action string, before, after agentapi.UnitStatus) bool {
+	if before.LoadState == "not-found" {
+		return false
+	}
+	running := func(s agentapi.UnitStatus) bool {
+		return s.ActiveState == "active" || s.ActiveState == "reloading"
+	}
+	switch action {
+	case "start":
+		return running(before) && running(after) && before.MainPID == after.MainPID
+	case "stop":
+		return (before.ActiveState == "inactive" || before.ActiveState == "failed") && !running(after)
+	case "enable":
+		return before.UnitFileState == "enabled" && after.UnitFileState == "enabled"
+	case "disable":
+		return before.UnitFileState == "disabled" && after.UnitFileState == "disabled"
+	}
+	return false
 }

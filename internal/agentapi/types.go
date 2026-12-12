@@ -155,6 +155,10 @@ type UnitActionResponse struct {
 	Action string     `json:"action"`
 	Result string     `json:"result"` // done | failed | timeout | ...
 	Status UnitStatus `json:"status"`
+	// NoOp is set when the unit was already in the state the action asks
+	// for (a start of a running unit, a stop of a stopped one, an enable
+	// of an enabled one): systemd reported done, but nothing changed.
+	NoOp bool `json:"no_op,omitempty"`
 }
 
 // JournalEntry is one log line (already redacted by the agent).

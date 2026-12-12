@@ -226,6 +226,10 @@ function StatsRow({ stats }: { stats: NonNullable<NonNullable<ReturnType<typeof 
     { key: 'failed', n: stats.commands_failed ?? 0, one: 'check failed', many: 'checks failed', tone: 'err' },
     { key: 'db', n: stats.databases, one: 'database provisioned', many: 'databases provisioned' },
     ...services.map(([a, n]) => ({ key: `svc-${a}`, n, one: `service ${verb[a] ?? a}`, many: `services ${verb[a] ?? a}` })),
+    // Starts of units that were already running (and stops of stopped
+    // ones) changed nothing: shown apart so they don't read as restarts.
+    { key: 'svc-running', n: stats.service_noops?.start ?? 0, one: 'service already running', many: 'services already running' },
+    { key: 'svc-stopped', n: stats.service_noops?.stop ?? 0, one: 'service already stopped', many: 'services already stopped' },
     { key: 'warnings', n: stats.warnings, one: 'warning', tone: 'warn' as const },
     { key: 'errors', n: stats.errors, one: 'error', tone: 'err' as const },
     { key: 'events', n: stats.events, one: 'event' },
