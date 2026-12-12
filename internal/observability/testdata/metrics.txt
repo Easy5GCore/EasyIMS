@@ -2356,3 +2356,20 @@ scrape_samples_post_metric_relabeling
 scrape_samples_scraped
 scrape_series_added
 up
+
+## Asterisk 22.5.2 res_prometheus (PSTN gateway).
+# Scraped from the running module on VM 110 (http.conf 127.0.0.1:9188/metrics)
+# with an IP-authenticated and a registering trunk configured: the
+# registration status appears only while a trunk registers.
+asterisk_bridges_count
+asterisk_calls_count
+asterisk_calls_sum
+asterisk_channels_count
+asterisk_core_last_reload_seconds
+asterisk_core_properties
+asterisk_core_scrape_time_ms
+asterisk_core_uptime_seconds
+asterisk_endpoints_channels_count
+asterisk_endpoints_count
+asterisk_endpoints_state
+asterisk_pjsip_outbound_registration_status

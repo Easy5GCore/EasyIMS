@@ -526,6 +526,54 @@ b.ts("Timeouts and queue per CSCF", "Diameter timeouts and queued messages per C
 ], w=8)
 b.save("ims-diameter.json")
 
+# ---------------------------------------------------------------- PSTN breakout
+TRUNK = 'resource=~"carrier-.+"'
+STATEMAP = [{"type": "value", "options": {"0": {"text": "unknown", "color": "orange", "index": 0},
+                                          "1": {"text": "OFFLINE", "color": "red", "index": 1},
+                                          "2": {"text": "online", "color": "green", "index": 2}}}]
+REGMAP = [{"type": "value", "options": {"0": {"text": "unregistered", "color": "orange", "index": 0},
+                                        "1": {"text": "registered", "color": "green", "index": 1},
+                                        "2": {"text": "REJECTED", "color": "red", "index": 2}}}]
+b = Board("easyims-pstn", "IMS: PSTN breakout",
+          "The PSTN gateway (Asterisk): calls and channels, and each carrier trunk's state, registration and load. "
+          "Trunks are the carrier-<id> endpoints of PSTN Breakout; ims is the gateway's side towards the IMS.",
+          ["pstn", "asterisk"])
+b.row("Gateway")
+up(b, "Gateway metrics", 'job="asterisk"', "Prometheus can read the PSTN gateway's metrics (Asterisk res_prometheus).")
+b.stat("Gateway service", "Whether asterisk.service is active (node exporter systemd collector).",
+       'max(node_systemd_unit_state{name="asterisk.service",state="active"})', mappings=ACTIVEMAP, steps=UPSTEPS,
+       color="background")
+b.stat("Calls now", "Calls in progress through the gateway (each has an IMS and a carrier leg).", "sum(asterisk_calls_count)")
+b.stat("Channels now", "Channels (call legs) open in the gateway.", "sum(asterisk_channels_count)")
+b.stat("Calls in range", "Calls the gateway handled in the dashboard's time range: PSTN calls both ways and short codes.",
+       "sum(increase(asterisk_calls_sum[$__range]))", decimals=0)
+b.stat("Uptime", "Time since the gateway started.", "max(asterisk_core_uptime_seconds)", unit="s")
+b.ts("Calls and channels", "Calls, channels and bridges in the gateway.", [
+    ("sum(asterisk_calls_count)", "calls"), ("sum(asterisk_channels_count)", "channels"),
+    ("sum(asterisk_bridges_count)", "bridges"),
+], w=12)
+b.ts("Call rate", "New calls per minute through the gateway.", [
+    (f"sum(rate(asterisk_calls_sum[{RI}])) * 60", "calls / min"),
+], w=12, decimals=1)
+b.row("Carrier trunks")
+b.stat("Trunk state", "Each trunk's endpoint state. With keepalives (qualify) on, OFFLINE means the carrier stopped answering "
+       "OPTIONS; with them off a trunk always shows online.",
+       [(f"max by (resource) (asterisk_endpoints_state{{{TRUNK}}})", "{{resource}}")],
+       mappings=STATEMAP, steps=UPSTEPS, color="background", w=12, h=5)
+b.stat("Trunk registration", "Registration of each trunk that registers (registration authentication); "
+       "IP-authenticated trunks don't appear.",
+       [("max by (domain, username) (asterisk_pjsip_outbound_registration_status)", "{{domain}}")],
+       mappings=REGMAP, steps=UPSTEPS, color="background", w=12, h=5)
+b.ts("Channels per trunk", "Channels each carrier trunk carries; compare with the trunk's channel limit in PSTN Breakout.", [
+    (f"sum by (resource) (asterisk_endpoints_channels_count{{{TRUNK}}})", "{{resource}}"),
+], w=12, stack=True)
+b.ts("IMS side", "Channels between the gateway and the IMS (calls to and from subscribers, short codes included), and "
+     "the IMS endpoint's state (2: online).", [
+    ('sum(asterisk_endpoints_channels_count{resource="ims"})', "channels"),
+    ('max(asterisk_endpoints_state{resource="ims"})', "state"),
+], w=12)
+b.save("ims-pstn.json")
+
 # ---------------------------------------------------------------- host
 NETX = 'device!~"lo|veth.*|docker.*|br-.*"'
 FSX = 'fstype!~"tmpfs|ramfs|squashfs|overlay"'
