@@ -624,13 +624,25 @@ export const pcscfNames: NameDoc[] = [
   },
   {
     type: "var",
+    name: "ue_pr",
+    component: "pcscf",
+    summary:
+      "The transport the UE registered over (`$T_req($pr)`: `udp`, `tcp` or `tls`), which picks the NAT-ping entry REGISTER_reply makes.",
+    phrase: "the UE's transport",
+    values: { udp: "the UE registered over UDP", tcp: "the UE registered over TCP", tls: "the UE registered over TLS" },
+    details:
+      "Read from the REGISTER held by the transaction, not from `$pr`: in this reply route `$pr` is the transport the 200 OK arrived on from the I-CSCF, not the UE's.",
+    setting: NATPING,
+  },
+  {
+    type: "var",
     name: "ouri",
     component: "pcscf",
     summary:
       "The NAT-ping target URI, `sip:<UE IP>:<port>[;transport=tcp|tls]` (the UE's protected server port with IPsec): the key of `natping`, `natpingfrom` and `natpingfail`.",
     phrase: "the NAT-ping target",
     details:
-      "REGISTER_reply empties it on each 200 OK and builds it for the transport of the reply (`$pr`); empty means no ping entry was made, so a de-registration has nothing to remove. Route preload_pcscf builds it from each database row (`received`, `received_port`, `received_proto`).",
+      "REGISTER_reply empties it on each 200 OK and builds it for the UE's transport (`$var(ue_pr)`, the REGISTER's); empty means no ping entry was made, so a de-registration has nothing to remove. Route preload_pcscf builds it from each database row (`received`, `received_port`, `received_proto`).",
     setting: NATPING,
   },
   {

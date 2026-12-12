@@ -375,6 +375,12 @@ export const vars: VarDoc[] = [
       "pv module. The P-CSCF stores `$TV(Sn)` at the first REGISTER of a Call-ID and computes the registration time on the 200 OK; the N5 routes take the milliseconds from `$TV(u)` for the `3gpp-sbi-sender-timestamp` header.",
   },
   {
+    name: "$TS",
+    summary: "The Unix time (seconds) at which this Kamailio instance started.",
+    details:
+      "pv module. The P-CSCF's event_route[htable:mod-init] stores it in `$shv(n5_reg_loaded)`: htable loads `n5_reg` from the database during the start, so it is the time the saved entries were loaded and every row that had expired by then was skipped.",
+  },
+  {
     name: "$utimef(...)",
     summary: "The current UTC time formatted with a strftime format.",
     details:

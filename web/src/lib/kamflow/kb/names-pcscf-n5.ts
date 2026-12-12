@@ -21,7 +21,7 @@ export const pcscfN5Names: NameDoc[] = [
     summary:
       "The N5 application session of each registered UE's IMS signalling: UE address => `<appSessionId>;<REGISTER Call-ID>;<registered public identity>`.",
     details:
-      "Written by route N5_REG_SIGNALLING on the 200 OK of a REGISTER (created after the PCF's 201, rewritten on each re-registration) and removed on de-registration, by N5_REG_NOTIFY (network de-registration) and by N5_SESSION_GONE (the PCF ended it). Each entry's expiry is set with `$shtex` to the granted registration time plus 60 s (`autoexpire=UE_REGISTRATION_EXPIRES` otherwise); when it expires, event_route[htable:expired:n5_reg] queues the delete in `n5_gone`. Saved to its own database table `n5_reg` at shutdown and reloaded at start with the expiry (`dbmode=1`, `db_expires`), so a restarted P-CSCF still deletes and recognises its sessions. N5_FIND_SESSION looks notifications up in it (by key, or by appSessionId with iterator `n5f`). Only with WITH_N5_REG.",
+      "Written by route N5_REG_SIGNALLING on the 200 OK of a REGISTER (created after the PCF's 201, rewritten on each re-registration) and removed on de-registration, by N5_REG_NOTIFY (network de-registration) and by N5_SESSION_GONE (the PCF ended it). Each entry's expiry is set with `$shtex` to the granted registration time plus 60 s (`autoexpire=UE_REGISTRATION_EXPIRES` otherwise); when it expires, event_route[htable:expired:n5_reg] queues the delete in `n5_gone`. Saved to its own database table `n5_reg` at shutdown and every 15 s when it changed (route N5_REG_SAVE), and reloaded at start with the expiry (`dbmode=1`, `db_expires`), so a restarted (or killed) P-CSCF still deletes and recognises its sessions; route N5_REG_SWEEP queues the deletes of the entries that expired while it was down. N5_FIND_SESSION looks notifications up in it (by key, or by appSessionId with iterator `n5f`). Only with WITH_N5_REG.",
     setting: N5_REG_ON,
     ref: "TS 29.514 4.2.6.7",
   },
@@ -1279,5 +1279,110 @@ export const pcscfN5Names: NameDoc[] = [
     component: P,
     summary:
       "Matches the in-dialog error replies that end the dialog (RFC 5057): 404, 408, 410, 416, 481, 482, 483, 484, 485, 502, 604. Only these delete the call's N5 session; other errors (491, 488, ...) leave the call and its QoS up.",
+  },
+
+  /* ---------------------------------------------------------------- */
+  /* N5_REG_SAVE / N5_REG_SWEEP: saving n5_reg, expired sessions        */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "shv",
+    name: "n5_reg_dirty",
+    component: P,
+    summary: "`1` when `n5_reg` changed since route N5_REG_SAVE last stored it to the database; `0` when the saved copy is current.",
+    phrase: "the unsaved n5_reg changes mark",
+    values: { "0": "the database copy of n5_reg is current", "1": "n5_reg changed (or a store failed): store it on the next run" },
+    details:
+      "Set by every write to `n5_reg` (registration, re-registration, de-registration, expiry) and by route N5_REG_SWEEP; route N5_REG_SAVE (rtimer, own process, every 15 s) clears it and runs `htable.store`, and sets it again when the store fails. Without it a P-CSCF that was killed (a stop that hung past the unit's TimeoutStopSec) would lose every change since its start, since `dbmode=1` saves only at a clean shutdown. Shared by all processes, `0` at start.",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "shv",
+    name: "n5_reg_swept",
+    component: P,
+    summary: "`1` once route N5_REG_SWEEP has run since this start, so it runs once, on N5_REG_SAVE's first run.",
+    phrase: "the expired-sessions sweep mark",
+    values: { "0": "the sweep has not run since this start", "1": "the sweep already ran" },
+    details: "Initialised to `0` by `modparam(\"pv\", \"shvset\", ...)`; set by route N5_REG_SAVE before it calls N5_REG_SWEEP.",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "shv",
+    name: "n5_reg_loaded",
+    component: P,
+    summary: "The Unix time `n5_reg` was loaded from the database at this start (`$TS`, set in event_route[htable:mod-init]); `0` until then.",
+    phrase: "the n5_reg load time",
+    values: { "0": "the table was not loaded yet: the sweep does nothing" },
+    details:
+      "Route N5_REG_SWEEP picks the saved rows that had expired by this time: htable skipped them at load (`db_expires`), but each still names a session at the PCF.",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "sql",
+    name: "select key_name, key_value from n5_reg where expires > 0 and expires < $shv(n5_reg_loaded)",
+    component: P,
+    summary:
+      "Reads the saved `n5_reg` rows that had expired when the table was loaded at this start: registration sessions that expired while the P-CSCF was down, still live at the PCF.",
+    details:
+      "Run once per start by route N5_REG_SWEEP (from N5_REG_SAVE's first run), before the first store replaces the table's rows, into result `n5s`. `expires` is the entry's absolute expiry (Unix time, 0 for none); the table has htable's schema.",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "sqlres",
+    name: "n5s",
+    component: P,
+    summary:
+      "The rows of route N5_REG_SWEEP's query, by column: 0 `key_name` (the UE's address, the `n5_reg` key) and 1 `key_value` (`<appSessionId>;<REGISTER Call-ID>;<registered public identity>`, as N5_REG_SIGNALLING wrote it).",
+    details: "`$dbr(n5s=>rows)` is the row count. Freed with `sql_result_free(\"n5s\")`.",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "var",
+    name: "n5s_i",
+    component: P,
+    summary: "Route N5_REG_SWEEP's row index into result `n5s`, from 0 to the row count.",
+    phrase: "the sweep's row number",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "var",
+    name: "n5s_n",
+    component: P,
+    summary: "How many expired registration sessions route N5_REG_SWEEP queued in `n5_gone` for deletion; logged at the end.",
+    phrase: "the number of expired sessions queued",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "var",
+    name: "n5s_ue",
+    component: P,
+    summary: "The saved row's key (column 0): the UE address the expired registration session was for.",
+    phrase: "the expired entry's UE",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "var",
+    name: "n5s_val",
+    component: P,
+    summary: "The saved row's value (column 1): `<appSessionId>;<REGISTER Call-ID>;<registered public identity>`, as route N5_REG_SIGNALLING stored it in `n5_reg`.",
+    phrase: "the expired entry's value",
+    setting: N5_REG_ON,
+  },
+  {
+    type: "var",
+    name: "n5s_id",
+    component: P,
+    summary: "The expired entry's appSessionId (first field of `$var(n5s_val)`): the session at the PCF to delete; empty or `0` means none was created.",
+    phrase: "the expired session's appSessionId",
+    values: { "0": "no session was created at the PCF for this entry" },
+    setting: N5_REG_ON,
+  },
+  {
+    type: "var",
+    name: "n5s_now",
+    component: P,
+    summary:
+      "What `n5_reg` holds now for the same UE (empty if nothing). When its appSessionId equals the expired row's, the UE re-registered with that session and nothing is deleted.",
+    phrase: "the UE's current n5_reg entry",
+    setting: N5_REG_ON,
   },
 ];
