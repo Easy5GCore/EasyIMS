@@ -107,6 +107,15 @@ type Conference struct {
 	// default sip:mmtel@conf-factory.<domain>.
 	FactoryURIs     []string `json:"factory_uris" doc:"Extra conference factory URIs; sip:mmtel@conf-factory.<domain> always works"`
 	MaxParticipants int      `json:"max_participants" doc:"Most participants in one conference"`
+	// EventsPort is easyims-mmtel's SIP port on the focus address: the
+	// conference event package (who is in the call) and REFERs phones send
+	// outside the conference call.
+	EventsPort int `json:"events_port" doc:"SIP port on the focus address where easyims-mmtel answers conference subscriptions and REFERs sent outside the call"`
+	// KeepWithoutCreator keeps a conference going after its creator hangs
+	// up, while two others remain; by default it ends for everyone.
+	KeepWithoutCreator bool `json:"keep_without_creator" doc:"Keep the conference going after the person who started it hangs up, while two others remain"`
+	// JoinTones plays a short tone to everyone when someone joins or leaves.
+	JoinTones bool `json:"join_tones" doc:"Play a short tone when someone joins or leaves"`
 }
 
 // Component and unit names.
@@ -120,10 +129,6 @@ const (
 	// HEPCaptureIDTAS is the TAS's HEP capture id in the SIP trace.
 	HEPCaptureIDTAS = 105
 )
-
-// ConferenceFocusAvailable says whether this build ships the conference
-// focus (ADR-0029 option C). The TAS side is in place; the focus is not.
-var ConferenceFocusAvailable = false
 
 // MMTelUnits are the services MMTel adds.
 var MMTelUnits = []string{MMTelUnit, TASUnit}
@@ -143,7 +148,7 @@ func DefaultMMTel() MMTel {
 		Ut: Ut{Port: 80, TLSPort: 443, Auth: []string{"ims", "digest"}, TrustedSubnets: []string{}, Lenient: true,
 			AutoCreate: true, RateLimit: 120},
 		Conference: Conference{IP: "127.0.1.7", Port: 5060, ARIPort: 8089, RTPMin: 31000, RTPMax: 31999,
-			FactoryURIs: []string{}, MaxParticipants: 6},
+			FactoryURIs: []string{}, MaxParticipants: 6, EventsPort: 5062},
 	}
 }
 
@@ -181,6 +186,7 @@ func (m *MMTel) normalize(s *Site) {
 	fillI(&m.Conference.RTPMin, d.Conference.RTPMin)
 	fillI(&m.Conference.RTPMax, d.Conference.RTPMax)
 	fillI(&m.Conference.MaxParticipants, d.Conference.MaxParticipants)
+	fillI(&m.Conference.EventsPort, d.Conference.EventsPort)
 	if m.Services.ForbiddenTargets == nil {
 		m.Services.ForbiddenTargets = []string{}
 	}
@@ -286,15 +292,27 @@ func (m MMTel) validate(s Site) []error {
 		}
 	}
 	if c := m.Conference; c.Enabled {
-		// ADR-0029: the focus (Asterisk + ARI) comes after the TAS and Ut
-		// are verified with phones; until then the switch stays off.
-		if !ConferenceFocusAvailable {
-			bad("the conference focus is not available in this version yet: leave conferences off (phones then merge calls themselves where they can)")
-		}
 		loop("conference focus", c.IP)
 		port("conference focus", c.Port)
+		port("conference events", c.EventsPort)
+		if c.EventsPort == c.Port {
+			bad("the conference events port must differ from the focus's SIP port %d", c.Port)
+		}
+		if c.IP == m.IP && (c.Port == m.Port || c.EventsPort == m.Port) {
+			bad("the conference focus and the TAS share %s: give them different ports or addresses", c.IP)
+		}
 		if c.ARIPort < 1024 || c.ARIPort > 65535 || slices.Contains(reservedLoopbackTCP, c.ARIPort) || c.ARIPort == m.ControlPort {
 			bad("conference ARI port %d must be 1024–65535 and free on 127.0.0.1", c.ARIPort)
+		}
+		if s.Metrics.Enabled {
+			for _, ep := range s.Metrics.endpoints() {
+				if ep.port == c.ARIPort {
+					bad("conference ARI port %d is also the %s port", c.ARIPort, ep.name)
+				}
+			}
+		}
+		if c.MaxParticipants < 3 || c.MaxParticipants > 32 {
+			bad("conference size must be 3–32")
 		}
 		if c.RTPMin < 1024 || c.RTPMax > 65535 || c.RTPMin >= c.RTPMax {
 			bad("conference RTP ports %d–%d are invalid", c.RTPMin, c.RTPMax)
@@ -305,9 +323,10 @@ func (m MMTel) validate(s Site) []error {
 			if s.PSTN.Enabled && c.RTPMin <= s.PSTN.RTPMax && s.PSTN.RTPMin <= c.RTPMax {
 				bad("conference RTP ports overlap the PSTN gateway's %d–%d", s.PSTN.RTPMin, s.PSTN.RTPMax)
 			}
-		}
-		if c.MaxParticipants < 3 || c.MaxParticipants > 32 {
-			bad("conference size must be 3–32")
+			// An RTP and an RTCP port per participant, for a few conferences.
+			if c.RTPMax-c.RTPMin+1 < 4*c.MaxParticipants {
+				bad("conference RTP ports %d–%d are too few for conferences of %d", c.RTPMin, c.RTPMax, c.MaxParticipants)
+			}
 		}
 		for _, u := range c.FactoryURIs {
 			if !strings.HasPrefix(strings.ToLower(u), "sip:") || !strings.Contains(u, "@") {
@@ -437,7 +456,11 @@ func mmtelSlots(s Site) []BindingSlot {
 		out = append(out, BindingSlot{ID: "conf", Component: "Conference focus (Asterisk)", Purpose: "SIP from the TAS", Face: FaceInternal,
 			Address: m.Conference.IP, Port: m.Conference.Port, Ports: strconv.Itoa(m.Conference.Port), Proto: "udp+tcp", Active: true},
 			BindingSlot{ID: "conf.media", Component: "Conference focus (Asterisk)", Purpose: "Media towards rtpengine", Face: FaceInternal,
-				Address: s.Media.IP, Inherited: true, Inherit: "media", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), Proto: "udp", Active: true})
+				Address: s.Media.IP, Inherited: true, Inherit: "media", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), Proto: "udp", Active: true},
+			BindingSlot{ID: "conf.events", Component: "Conference events (easyims-mmtel)", Purpose: "Conference subscriptions and REFERs from the TAS", Face: FaceInternal,
+				Address: m.Conference.IP, Port: m.Conference.EventsPort, Ports: strconv.Itoa(m.Conference.EventsPort), Proto: "udp", Active: true},
+			BindingSlot{ID: "conf.ari", Component: "Conference focus (Asterisk)", Purpose: "ARI for easyims-mmtel (loopback)", Face: FaceInternal,
+				Address: "127.0.0.1", Port: m.Conference.ARIPort, Ports: strconv.Itoa(m.Conference.ARIPort), Proto: "tcp", Active: true})
 	}
 	return out
 }
@@ -477,7 +500,8 @@ func mmtelFirewall(s Site) []network.Binding {
 	if m.Conference.Enabled {
 		out = append(out,
 			network.Binding{Address: m.Conference.IP, UsedBy: "The conference focus", Proto: "tcp+udp", Ports: strconv.Itoa(m.Conference.Port), From: network.FromLocal},
-			network.Binding{Address: s.Media.IP, UsedBy: "The conference focus (media)", Proto: "udp", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), From: network.FromLocal})
+			network.Binding{Address: s.Media.IP, UsedBy: "The conference focus (media)", Proto: "udp", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), From: network.FromLocal},
+			network.Binding{Address: m.Conference.IP, UsedBy: "Conference events (easyims-mmtel)", Proto: "udp", Ports: strconv.Itoa(m.Conference.EventsPort), From: network.FromLocal})
 	}
 	return out
 }
@@ -523,6 +547,12 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	if m.Conference.Enabled {
 		e.FactoryURIs = FactoryURIs(s)
 		e.FocusHost = "conf." + s.Domain
+		cf := m.Conference
+		c.Conference = daemon.Conference{Enabled: true,
+			ARI: fmt.Sprintf("http://127.0.0.1:%d", cf.ARIPort), ARIUser: conferenceARIUser,
+			ARIPassword: "«secret:" + ConferenceARISecret() + "»", App: conferenceApp,
+			Events: netJoin(cf.IP, cf.EventsPort), Endpoint: conferenceEndpoint,
+			MaxParticipants: cf.MaxParticipants, KeepWithoutCreator: cf.KeepWithoutCreator, JoinTones: cf.JoinTones}
 	}
 	e.DNDCode = sv.DNDCode
 	e.NumbersOnly = sv.NumbersOnly

@@ -87,6 +87,10 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		file("kamailio http_client", "/usr/lib/x86_64-linux-gnu/kamailio/modules/http_client.so", "install kamailio-utils-modules"),
 		file("kamailio jansson", "/usr/lib/x86_64-linux-gnu/kamailio/modules/jansson.so", "install kamailio-extra-modules"),
 		file("kamailio uac", "/usr/lib/x86_64-linux-gnu/kamailio/modules/uac.so", "install the kamailio package"),
+		// The conference focus (a second Asterisk instance).
+		file("asterisk ARI", "/usr/lib/x86_64-linux-gnu/asterisk/modules/res_ari_channels.so", "install asterisk-modules"),
+		file("asterisk conference mixing", "/usr/lib/x86_64-linux-gnu/asterisk/modules/bridge_softmix.so", "install asterisk-modules"),
+		file("asterisk REFER", "/usr/lib/x86_64-linux-gnu/asterisk/modules/res_pjsip_refer.so", "install asterisk-modules"),
 	} {
 		p.Group = agentapi.PrereqMMTel
 		items = append(items, p)

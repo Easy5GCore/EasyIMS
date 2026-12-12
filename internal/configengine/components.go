@@ -142,6 +142,14 @@ func DefaultComponents() []Component {
 			Validator:  "easyims-mmtel", Entry: "mmtel.yaml",
 		},
 		{
+			Name: "conference", Title: "Conference focus (Asterisk)", Group: "mmtel",
+			Root:       "/etc/asterisk-conference",
+			Files:      []string{"/etc/systemd/system/asterisk-conference.service"},
+			Units:      []string{"asterisk-conference.service"},
+			Apply:      "restart",
+			Disruptive: "Conferences in progress end; ordinary calls are not affected.",
+		},
+		{
 			Name: "grafana", Title: "Dashboards (Grafana)", Group: "monitoring",
 			Root:       "/etc/grafana",
 			Units:      []string{"grafana-server.service"},

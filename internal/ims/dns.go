@@ -154,6 +154,12 @@ func renderZone(s Site, zone string) string {
 			rr("_sip._udp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))
 			rr("_sip._tcp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))
 		}
+		if s.MMTel.Enabled && s.MMTel.Conference.Enabled {
+			// Conference URIs (sip:conf-…@conf.<domain>) resolve to the TAS's
+			// SIP port, which hands them to the conference focus.
+			rr("_sip._udp.conf", "SRV", fmt.Sprintf("0 0 %d conf", s.MMTel.Port))
+			rr("_sip._tcp.conf", "SRV", fmt.Sprintf("0 0 %d conf", s.MMTel.Port))
+		}
 		// RFC 6733 realm-based Diameter discovery of the HSS.
 		rr("_diameter._tcp", "SRV", fmt.Sprintf("0 0 %d hss", s.HSS.DiameterPort))
 		b.WriteString("\n")

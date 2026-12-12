@@ -118,6 +118,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.MMTel.Enabled {
 		units = append(units, MMTelUnits...)
 	}
+	if conferenceOn(s) {
+		units = append(units, ConferenceUnit)
+	}
 	us, err := ag.Units(ctx, units)
 	if err != nil {
 		return nil, err
@@ -153,8 +156,12 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		mmtelFn = &NFHealth{Key: "mmtel", Name: "MMTel services (TAS, Ut)", Component: TASComponent, FQDN: "tas." + s.Domain}
 		fns = append(fns, mmtelFn)
 	}
+	mmtelUnits := MMTelUnits
+	if conferenceOn(s) {
+		mmtelUnits = append(append([]string{}, MMTelUnits...), ConferenceUnit)
+	}
 	unitsOf := map[string][]string{
-		"mmtel": MMTelUnits,
+		"mmtel": mmtelUnits,
 		"pcscf": {"kamailio-pcscf.service"}, "icscf": {"kamailio-icscf.service"}, "scscf": {"kamailio-scscf.service"},
 		"hss":   {"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"},
 		"media": {"rtpengine-daemon.service"}, "dns": {"named.service"},

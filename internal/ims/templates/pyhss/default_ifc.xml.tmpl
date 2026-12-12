@@ -121,6 +121,45 @@
       </ApplicationServer>
     </InitialFilterCriteria>
 
+[[- if .MMTel.Conference.Enabled]]
+
+    <!-- MMTel TAS: conference subscriptions and out-of-dialog REFERs to a conference URI -->
+    <InitialFilterCriteria>
+      <Priority>45</Priority>
+      <TriggerPoint>
+        <ConditionTypeCNF>1</ConditionTypeCNF>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>0</Group>
+          <Method>SUBSCRIBE</Method>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>0</Group>
+          <Method>REFER</Method>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>1</Group>
+          <SessionCase>0</SessionCase>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>2</Group>
+          <RequestURI>@conf\.[[regexQuote .Domain]]</RequestURI>
+          <Extension></Extension>
+        </SPT>
+      </TriggerPoint>
+      <ApplicationServer>
+        <ServerName>sip:tas.[[.Domain]]:[[.MMTel.Port]]</ServerName>
+        <DefaultHandling>0</DefaultHandling>
+      </ApplicationServer>
+    </InitialFilterCriteria>
+[[- end]]
+
     <!-- MMTel TAS: the called party's services (forwarding, barring, caller ID), registered or not -->
     <InitialFilterCriteria>
       <Priority>50</Priority>

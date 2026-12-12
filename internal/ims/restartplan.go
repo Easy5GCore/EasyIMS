@@ -56,6 +56,7 @@ var unitNames = map[string]string{
 	SMSCUnit:                             "SMSC (VectorCore SMSC)",
 	TASUnit:                              "TAS (MMTel)",
 	MMTelUnit:                            "MMTel services (easyims-mmtel)",
+	ConferenceUnit:                       "Conference focus (Asterisk)",
 	"pyhss-metric.service":               "HSS metrics (pyHSS)",
 	"prometheus-node-exporter.service":   "Node exporter",
 	"prometheus-mysqld-exporter.service": "MariaDB exporter",
@@ -207,6 +208,9 @@ func planServices(in planInput) []ServiceAction {
 			need(TASUnit).add(true, "its configuration changed", path)
 		case MMTelComponent:
 			need(MMTelUnit).add(true, "its configuration changed", path)
+		case ConferenceComponent:
+			// Conferences in progress end; calls and other services don't.
+			need(ConferenceUnit).add(true, "its configuration changed", path)
 		default:
 			// Not a file this planner knows: restart the IMS services.
 			for _, u := range StartOrder {
@@ -278,6 +282,9 @@ func planServices(in planInput) []ServiceAction {
 	if !s.MMTel.Enabled {
 		off = append(off, MMTelUnits...)
 	}
+	if !conferenceOn(s) {
+		off = append(off, ConferenceUnit)
+	}
 	for _, u := range off {
 		known, active := running(u)
 		if known && !active {
@@ -292,6 +299,10 @@ func planServices(in planInput) []ServiceAction {
 		case u == SMSCUnit:
 			reason = "SMS over IMS is off"
 		case slices.Contains(MMTelUnits, u):
+			reason = "MMTel is off"
+		case u == ConferenceUnit && s.MMTel.Enabled:
+			reason = "conferences are off"
+		case u == ConferenceUnit:
 			reason = "MMTel is off"
 		}
 		add(u, actStop, reason, nil)
@@ -466,6 +477,9 @@ func planUnits(s Site) []string {
 	}
 	if !s.MMTel.Enabled {
 		us = append(us, MMTelUnits...)
+	}
+	if !conferenceOn(s) {
+		us = append(us, ConferenceUnit)
 	}
 	return us
 }

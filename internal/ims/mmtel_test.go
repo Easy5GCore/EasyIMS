@@ -149,6 +149,8 @@ func TestMMTelValidate(t *testing.T) {
 	s.MMTel.Ut.Auth = []string{"subnet", "gba"}
 	s.MMTel.Services.DNDCode = 404
 	s.MMTel.Conference.Enabled = true
+	s.MMTel.Conference.EventsPort = s.MMTel.Conference.Port
+	s.MMTel.Conference.RTPMax = s.MMTel.Conference.RTPMin + 9
 	s.SCSCF.ASIP = "127.0.0.9"
 	err := s.Validate()
 	if err == nil {
@@ -156,7 +158,7 @@ func TestMMTelValidate(t *testing.T) {
 	}
 	joined := err.Error()
 	for _, want := range []string{"TAS address", "P-CSCF's port", `unknown Ut authentication method "gba"`, "trusted subnet",
-		"Do Not Disturb", "conference focus is not available", "replaces the external one"} {
+		"Do Not Disturb", "events port must differ", "too few for conferences of 6", "replaces the external one"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no error about %q in:\n%s", want, joined)
 		}

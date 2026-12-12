@@ -18,6 +18,7 @@ func planSite() Site {
 	s.Metrics.Enabled = true
 	s.MMTel.Enabled = true
 	s.MMTel.Ut.Enabled = true
+	s.MMTel.Conference.Enabled = true
 	s.Normalize()
 	return s
 }
@@ -106,6 +107,7 @@ func TestPlanOnlyWhatChanged(t *testing.T) {
 		{"/etc/hosts", []string{"/etc/hosts"}, append(cscfSorted(), TASUnit), []string{AsteriskUnit}},
 		{"TAS", []string{"/etc/kamailio_tas/tas.cfg"}, []string{TASUnit}, nil},
 		{"easyims-mmtel", []string{mmtelConfig}, []string{MMTelUnit}, nil},
+		{"conference focus", []string{conferenceDir + "pjsip.conf"}, []string{ConferenceUnit}, nil},
 	}
 	for _, c := range cases {
 		plan := planFor(t, s, c.changed...)
@@ -214,8 +216,32 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 			t.Errorf("MMTel off: %+v", a)
 		}
 	}
-	if !slices.Equal(sorted(stops), sorted(MMTelUnits)) {
+	if !slices.Equal(sorted(stops), sorted(append([]string{ConferenceUnit}, MMTelUnits...))) {
 		t.Errorf("MMTel off stops %v", stops)
+	}
+
+	// Conferences off: only the focus stops.
+	s = planSite()
+	s.MMTel.Conference.Enabled = false
+	in = planInput{Site: s, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{}}
+	for _, u := range planUnits(s) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
+	}
+	stops = nil
+	for _, a := range planServices(in) {
+		switch a.Action {
+		case actStop:
+			stops = append(stops, a.Unit)
+			if a.Reason != "conferences are off" {
+				t.Errorf("stop reason %q", a.Reason)
+			}
+		case actNone:
+		default:
+			t.Errorf("conferences off: %+v", a)
+		}
+	}
+	if !slices.Equal(stops, []string{ConferenceUnit}) {
+		t.Errorf("conferences off stops %v", stops)
 	}
 
 	// Unknown states: start, which leaves a running service alone.

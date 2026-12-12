@@ -48,6 +48,8 @@ var allowedPathPrefixes = []string{
 	"/etc/asterisk/",
 	// The built-in SMSC (ADR-0027).
 	"/etc/vectorcore-smsc/",
+	// The MMTel conference focus (ADR-0029).
+	"/etc/asterisk-conference/",
 }
 
 // allowedSystemdUnitFile restricts /etc/systemd/system to EasyIMS-related
@@ -73,6 +75,7 @@ var allowedUnitPatterns = []string{
 	"grafana-server.service",
 	"asterisk.service",
 	"vectorcore-smsc.service",
+	"asterisk-conference.service",
 }
 
 var errForbidden = errors.New("path is not on the agent allow-list")

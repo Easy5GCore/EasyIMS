@@ -92,7 +92,7 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent, TASComponent, MMTelComponent}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent, TASComponent, MMTelComponent, ConferenceComponent}
 
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
@@ -109,6 +109,10 @@ func startOrder(s Site) []string {
 	}
 	if s.MMTel.Enabled {
 		out = append(out, MMTelUnits...)
+	}
+	if conferenceOn(s) {
+		// After easyims-mmtel, which then finds ARI at its first try.
+		out = append(out, ConferenceUnit)
 	}
 	if s.Metrics.Enabled {
 		out = append(out, MonitoringUnits...)

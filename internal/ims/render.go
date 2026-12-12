@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"strings"
 	"text/template"
 
@@ -75,6 +76,9 @@ func funcs() template.FuncMap {
 		"secret": func(component, path, key string) string {
 			return "«secret:" + configengine.SecretName(component, path, key) + "»"
 		},
+		// regexQuote escapes text for a regular expression (iFC RequestURI
+		// trigger points are POSIX regular expressions).
+		"regexQuote": regexp.QuoteMeta,
 	}
 }
 
@@ -103,6 +107,7 @@ func Render(s Site) ([]File, error) {
 		return nil, err
 	}
 	out = append(out, mm...)
+	out = append(out, conferenceFiles(s)...)
 	return out, nil
 }
 

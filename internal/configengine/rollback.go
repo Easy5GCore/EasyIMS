@@ -109,7 +109,7 @@ func versionSource(component string, r RevisionMeta, ch *changeInfo) string {
 		deploy = VersionPSTNDeploy
 	case ch != nil && ch.jobSource == "sms_deploy", ch == nil && component == "smsc":
 		deploy = VersionSMSDeploy
-	case ch != nil && ch.jobSource == "mmtel_deploy", ch == nil && (component == "tas" || component == "mmtel"):
+	case ch != nil && ch.jobSource == "mmtel_deploy", ch == nil && (component == "tas" || component == "mmtel" || component == "conference"):
 		deploy = VersionMMTelDeploy
 	case ch != nil && ch.jobSource == "addresses_apply":
 		deploy = VersionAddresses

@@ -33,8 +33,6 @@ type MMTelState struct {
 	XCAPNames []string `json:"xcap_names"`
 	// FactoryURIs are the conference factory URIs the TAS recognises.
 	FactoryURIs []string `json:"factory_uris"`
-	// ConferenceAvailable says whether this build has the conference focus.
-	ConferenceAvailable bool `json:"conference_available"`
 	// EmergencyNumbers can never be forwarding targets.
 	EmergencyNumbers []string `json:"emergency_numbers"`
 	// ExternalAS is the application server address set in IMS setup; it
@@ -52,7 +50,7 @@ func (s *Server) mmtelState(ctx context.Context) (*MMTelState, error) {
 	on := eff
 	on.MMTel.Enabled = true
 	out := &MMTelState{MMTel: eff.MMTel, Deployed: st.Deployed, Problems: []string{}, Addresses: []AddressOption{}, Domain: eff.Domain,
-		PCSCFIP: eff.PCSCF.IP, XCAPNames: ims.XCAPNames(on), FactoryURIs: ims.FactoryURIs(eff), ConferenceAvailable: ims.ConferenceFocusAvailable,
+		PCSCFIP: eff.PCSCF.IP, XCAPNames: ims.XCAPNames(on), FactoryURIs: ims.FactoryURIs(eff),
 		EmergencyNumbers: append([]string{}, eff.PSTN.Emergency.Numbers...), ExternalAS: eff.SCSCF.ASIP}
 	if out.XCAPNames == nil {
 		out.XCAPNames = []string{}

@@ -11,10 +11,18 @@ listen=tcp:[[.MMTel.IP]]:[[.MMTel.Port]]
 #!define HOSTNAME "tas.[[.Domain]]"
 alias=tas.[[.Domain]]
 [[- if .MMTel.Conference.Enabled]]
-alias=conf.[[.Domain]]
+// Conference URIs (conf.<domain>) are not an alias: a phone's in-dialog
+// request to one arrives with this TAS's Route, which loose_route() follows
+// only when the R-URI is somebody else.
 #!define WITH_CONFERENCE
 #!define CONF_DOMAIN "conf.[[.Domain]]"
 #!define CONF_FOCUS "sip:[[.MMTel.Conference.IP]]:[[.MMTel.Conference.Port]]"
+#!define CONF_IP "[[.MMTel.Conference.IP]]"
+#!define CONF_EVENTS "sip:[[.MMTel.Conference.IP]]:[[.MMTel.Conference.EventsPort]]"
+// Calls the focus places go to the S-CSCF as originating requests (an AS
+// acting as originating UA, TS 24.229 §5.7.3): on-net or PSTN as dialled.
+#!define SCSCF_URI "sip:[[.SCSCF.IP]]:[[.SCSCF.Port]]"
+#!define SCSCF_ORIG "sip:orig@[[.SCSCF.IP]]:[[.SCSCF.Port]];lr"
 [[- else]]
 ##!define WITH_CONFERENCE
 [[- end]]

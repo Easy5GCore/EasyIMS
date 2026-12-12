@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -95,7 +96,7 @@ type SiteVersion struct {
 func managedUnits(s Site) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, u := range append(append(append(append(startOrder(s), "named.service", AsteriskUnit, SMSCUnit), MonitoringUnits...), StartOrder...), MMTelUnits...) {
+	for _, u := range append(append(append(append(startOrder(s), "named.service", AsteriskUnit, SMSCUnit), MonitoringUnits...), StartOrder...), slices.Concat(MMTelUnits, []string{ConferenceUnit})...) {
 		if !seen[u] {
 			seen[u] = true
 			out = append(out, u)
