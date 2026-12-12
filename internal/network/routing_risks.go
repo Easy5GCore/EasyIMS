@@ -22,6 +22,26 @@ func docASN(a uint32) bool {
 
 // carriesManagement reports why interface n carries management traffic,
 // or "" when it doesn't.
+// announcesManagement says why announcing p touches the management network
+// (it overlaps a subnet of a link that carries management traffic), or "".
+func announcesManagement(m Model, p netip.Prefix, admin Admin) string {
+	for _, f := range m.Interfaces {
+		if !f.Enabled {
+			continue
+		}
+		for _, c := range f.Addresses {
+			cp, err := netip.ParsePrefix(c)
+			if err != nil || cp.Bits() == cp.Addr().BitLen() || !cp.Masked().Overlaps(p) {
+				continue
+			}
+			if why := carriesManagement(m, f.Name, admin); why != "" {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
 func carriesManagement(m Model, n string, admin Admin) string {
 	f := m.Find(n)
 	if f == nil {
@@ -101,8 +121,14 @@ func routingRisks(st *agentapi.NetState, old, m Model, admin Admin, impacts []Ro
 		if a.Kind == AdvCustom && a.Anchor && caErr == nil && !ca.IsLoopback() && p.Contains(ca) {
 			w = append(w, fmt.Sprintf("%s has a discard route and covers your browser's address (%s): unless a more specific route reaches you, replies to you are discarded and the change is reverted.", p, ca))
 		}
+		isNew := !slices.ContainsFunc(oldAdvertised(old), func(o Advertised) bool { return o.Prefix == a.Prefix })
+		if a.Kind != AdvServiceAddress && isNew {
+			if why := announcesManagement(m, p, admin); why != "" {
+				w = append(w, fmt.Sprintf("%s covers the management network (%s). This host doesn't forward: a router that prefers this announcement sends traffic for the other hosts in it here, where it is dropped. Announce it only if you mean to.", p, why))
+			}
+		}
 		if a.Kind == AdvServiceAddress {
-			if f := m.Find(a.Interface); f != nil && f.Kind == KindDummy && !slices.ContainsFunc(oldAdvertised(old), func(o Advertised) bool { return o.Prefix == a.Prefix }) {
+			if f := m.Find(a.Interface); f != nil && f.Kind == KindDummy && isNew {
 				w = append(w, fmt.Sprintf("%s on %s becomes routed: hosts beyond the neighbors can reach it. Check that the services on it allow only the sources they should (Firewall tab).", p.Addr(), a.Interface))
 			}
 		}
