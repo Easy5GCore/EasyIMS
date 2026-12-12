@@ -89,22 +89,26 @@ type State struct {
 
 // Tx is a network transaction as the UI sees it.
 type Tx struct {
-	ID       string             `json:"id"`
-	Status   string             `json:"status" enum:"pending,committed,rolled_back,failed"`
-	Reason   string             `json:"reason,omitempty" required:"false"`
-	Summary  string             `json:"summary"`
-	Takeover bool               `json:"takeover"`
-	Created  string             `json:"created"`
-	Deadline string             `json:"deadline"`
-	Finished string             `json:"finished,omitempty" required:"false"`
-	Links    []agentapi.NetLink `json:"links,omitempty" required:"false"`
-	Errors   []string           `json:"errors,omitempty" required:"false"`
+	ID       string `json:"id"`
+	Status   string `json:"status" enum:"pending,committed,rolled_back,failed"`
+	Reason   string `json:"reason,omitempty" required:"false"`
+	Summary  string `json:"summary"`
+	Takeover bool   `json:"takeover"`
+	Created  string `json:"created"`
+	Deadline string `json:"deadline"`
+	Finished string `json:"finished,omitempty" required:"false"`
+	// ActorName is who started the change.
+	ActorName string             `json:"actor_name,omitempty" required:"false"`
+	Links     []agentapi.NetLink `json:"links,omitempty" required:"false"`
+	Errors    []string           `json:"errors,omitempty" required:"false"`
 }
 
 type txMeta struct {
 	Model Model `json:"model"`
 	// RollbackOf is the history version the change rolls back to.
 	RollbackOf uint64 `json:"rollback_of,omitempty"`
+	// Actor is who started the change.
+	Actor string `json:"actor,omitempty"`
 }
 
 func toTx(t *agentapi.NetTx) *Tx {
@@ -114,6 +118,12 @@ func toTx(t *agentapi.NetTx) *Tx {
 	out := &Tx{ID: t.ID, Status: t.Status, Reason: t.Reason, Summary: t.Summary, Takeover: t.Takeover,
 		Created: t.Created.UTC().Format("2006-01-02T15:04:05Z"), Deadline: t.Deadline.UTC().Format("2006-01-02T15:04:05Z"),
 		Links: t.Links, Errors: t.Errors}
+	var m struct {
+		Actor string `json:"actor"`
+	}
+	if json.Unmarshal([]byte(t.Meta), &m) == nil {
+		out.ActorName = m.Actor
+	}
 	if !t.Finished.IsZero() {
 		out.Finished = t.Finished.UTC().Format("2006-01-02T15:04:05Z")
 	}
@@ -499,7 +509,7 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	for _, f := range Render(req.Model) {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
-	meta, _ := json.Marshal(txMeta{Model: req.Model, RollbackOf: req.RollbackOf})
+	meta, _ := json.Marshal(txMeta{Model: req.Model, RollbackOf: req.RollbackOf, Actor: req.Actor.Name})
 	summary := summarize(p)
 	if req.RollbackOf != 0 {
 		summary = fmt.Sprintf("roll back to version %d: %s", req.RollbackOf, summary)

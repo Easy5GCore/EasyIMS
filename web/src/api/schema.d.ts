@@ -4313,6 +4313,7 @@ export interface components {
              * @example /api/v1/schemas/NetworkTx.json
              */
             readonly $schema?: string;
+            actor_name?: string;
             created: string;
             deadline: string;
             errors?: string[];

@@ -6385,6 +6385,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "actor_name": {
+            "type": "string"
+          },
           "created": {
             "type": "string"
           },

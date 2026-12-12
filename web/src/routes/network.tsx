@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
-import { cn, fmtBytes, fmtTime } from "@/lib/utils";
+import { cn, fmtBytes, fmtRelative, fmtTime } from "@/lib/utils";
+import { isChangeMine, markChangeMine } from "@/lib/history";
 import { Page } from "@/components/layout/AppShell";
 import { ServiceAddresses } from "@/components/network/ServiceAddresses";
 import {
@@ -37,7 +38,10 @@ import {
   Th,
   Textarea,
 } from "@/components/ui";
-import { HistoryButton } from "@/components/history/SettingsHistory";
+import {
+  HistoryButton,
+  useNetworkTxFollowed,
+} from "@/components/history/SettingsHistory";
 
 const DiffViewer = lazy(() =>
   import("@/components/monaco/editors").then((m) => ({
@@ -145,6 +149,8 @@ export function NetworkPage() {
   } | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const rates = useRates(st?.links);
+  // A rollback started from the History dialog is confirmed there.
+  const followed = useNetworkTxFollowed(st?.pending?.id);
 
   const model = draft ?? st?.model;
   const dirty =
@@ -216,7 +222,7 @@ export function NetworkPage() {
         }
       />
 
-      {st.pending && (
+      {st.pending && !followed && (
         <PendingTx
           tx={st.pending}
           writable={writable}
@@ -1703,7 +1709,8 @@ function ReviewDialog({
           body: { model, acknowledge: ack, timeout_sec: timeout },
         }),
       ),
-    onSuccess: () => {
+    onSuccess: (tx) => {
+      markChangeMine(tx.id);
       void qc.invalidateQueries({ queryKey: ["network"] });
       onApplied();
     },
@@ -1907,41 +1914,91 @@ function PendingTx({
     onSuccess: done,
   });
   const failed = (tx.links ?? []).filter((l) => l.setup === "failed");
+  // Another session's change can be hidden in this tab; a banner stays.
+  const [hidden, setHidden] = useState(false);
+  const mine = isChangeMine(tx.id);
+  const who = tx.actor_name || "someone";
+  const title = mine
+    ? "Keep these network settings?"
+    : "A network change from another session is waiting for confirmation";
+  const origin = (
+    <p className="text-[12.5px] text-fg-muted">
+      Started by <span className="font-medium text-fg">{who}</span>{" "}
+      {mine ? "in this browser" : "from another session"} at{" "}
+      {fmtTime(tx.created)} ({fmtRelative(tx.created)}) · reverts in{" "}
+      <span className="font-semibold tabular-nums">{left}s</span>
+    </p>
+  );
+  if (hidden)
+    return (
+      <Callout tone="warn" title={title} className="mb-4">
+        {origin}
+        <Button
+          className="mt-2"
+          size="sm"
+          variant="outline"
+          onClick={() => setHidden(false)}
+        >
+          Show the change
+        </Button>
+      </Callout>
+    );
   return (
     <Dialog
       open
-      onOpenChange={() => {}}
-      title="Keep these network settings?"
+      onOpenChange={(o) => !o && !mine && setHidden(true)}
+      title={title}
       description={tx.summary}
       footer={
-        writable && (
-          <>
+        <>
+          {!mine && (
             <Button
-              variant="outline"
-              disabled={revert.isPending || keep.isPending}
-              onClick={() => revert.mutate()}
+              variant="ghost"
+              className="mr-auto"
+              onClick={() => setHidden(true)}
             >
-              Revert now
+              Leave it pending
             </Button>
-            <Button
-              variant="primary"
-              disabled={keep.isPending || revert.isPending || left === 0}
-              onClick={() => keep.mutate()}
-            >
-              Keep changes
-            </Button>
-          </>
-        )
+          )}
+          {writable && (
+            <>
+              <Button
+                variant="outline"
+                disabled={revert.isPending || keep.isPending}
+                onClick={() => revert.mutate()}
+              >
+                Revert now
+              </Button>
+              <Button
+                variant="primary"
+                disabled={keep.isPending || revert.isPending || left === 0}
+                onClick={() => keep.mutate()}
+              >
+                Keep the new settings
+              </Button>
+            </>
+          )}
+        </>
       }
     >
       <div className="space-y-3 text-sm">
+        {origin}
         <div className="flex items-center gap-3">
-          <ShieldAlert className="size-8 text-warn" />
-          <p>
-            The change is applied. If this page still works, keep it. Otherwise
-            it is reverted automatically in{" "}
-            <span className="font-semibold tabular-nums">{left}s</span>.
-          </p>
+          <ShieldAlert className="size-8 shrink-0 text-warn" />
+          {mine ? (
+            <p>
+              The change is applied. If this page still works, keep it.
+              Otherwise it is reverted automatically in{" "}
+              <span className="font-semibold tabular-nums">{left}s</span>.
+            </p>
+          ) : (
+            <p>
+              This change was not made in this browser: {who} applied it and it
+              waits for someone to confirm it. If you don't know about it,
+              leave it pending: it is reverted automatically in{" "}
+              <span className="font-semibold tabular-nums">{left}s</span>.
+            </p>
+          )}
         </div>
         {failed.length > 0 && (
           <Callout tone="err" title="Some interfaces failed to configure">

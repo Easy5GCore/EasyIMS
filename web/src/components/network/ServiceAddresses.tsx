@@ -16,7 +16,9 @@ import {
   X,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, fmtRelative, fmtTime } from "@/lib/utils";
+import { useMe } from "@/lib/auth";
+import { isChangeMine, markChangeMine } from "@/lib/history";
 import {
   Badge,
   Button,
@@ -425,6 +427,7 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
         }
       />
       <div className="space-y-3 p-4">
+        <AddressTxDialog writable={writable} />
         {!writable && (
           <p className="text-[12.5px] text-fg-muted">
             Read-only: changing service addresses needs the config.write
@@ -557,7 +560,6 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
           }}
         />
       )}
-      <AddressTxDialog writable={writable} />
     </Card>
   );
 }
@@ -653,7 +655,10 @@ function ApplyDialog({
           },
         }),
       ),
-    onSuccess: onApplied,
+    onSuccess: (tx) => {
+      markChangeMine(tx.id);
+      onApplied();
+    },
   });
   const r = review.data;
   const blocked =
@@ -686,7 +691,7 @@ function ApplyDialog({
       }
     >
       {review.isLoading && <Spinner />}
-      <ErrorBox error={review.error ?? apply.error} />
+      <ErrorBox error={review.error} />
       {r && (
         <div className="space-y-4">
           {r.problems.length > 0 && (
@@ -783,6 +788,7 @@ function ApplyDialog({
             canDeploy={writable && !blocked}
             deploying={apply.isPending}
             onDeploy={(overwrite) => apply.mutate(overwrite)}
+            error={apply.error}
             confirmTitle="Apply the new service addresses?"
             confirmDescription={`Writes the files above, updates the firewall and restarts the affected services; calls in progress may drop. Then you have ${timeout / 60} minutes to keep the change, or it is rolled back.`}
           />
@@ -808,12 +814,16 @@ export function AddressTxDialog({ writable }: { writable: boolean }) {
     refetchInterval: (q) => (activeTx(q.state.data?.tx) ? 1000 : 5000),
   });
   const tx = data?.tx;
+  const me = useMe().data;
+  // A change from another session can be hidden in this tab: a banner
+  // stays in its place.
+  const [hidden, setHidden] = useState("");
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (tx?.status !== "pending") return;
+    if (!activeTx(tx)) return;
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
-  }, [tx?.status]);
+  }, [tx]);
   const done = () => {
     void qc.invalidateQueries({ queryKey: ["bindings-tx"] });
     void qc.invalidateQueries({ queryKey: ["bindings"] });
@@ -856,6 +866,24 @@ export function AddressTxDialog({ writable }: { writable: boolean }) {
   const left = tx.deadline
     ? Math.max(0, Math.round((new Date(tx.deadline).getTime() - now) / 1000))
     : 0;
+  const mine = isChangeMine(tx.id);
+  const who =
+    (tx.actor_name || "someone") +
+    (me && tx.actor_id === me.id ? " (you)" : "");
+  const origin = (
+    <p className="text-[12.5px] text-fg-muted">
+      Started by <span className="font-medium text-fg">{who}</span>{" "}
+      {mine ? "in this browser" : "from another session"} at{" "}
+      {fmtTime(tx.created)} ({fmtRelative(tx.created)})
+      {tx.status === "pending" && (
+        <>
+          {" "}
+          · rolls back in{" "}
+          <span className="font-semibold tabular-nums">{left}s</span>
+        </>
+      )}
+    </p>
+  );
   const title = tx.restores
     ? {
         applying: `Rolling the IMS configuration back to version #${tx.restores}…`,
@@ -869,8 +897,12 @@ export function AddressTxDialog({ writable }: { writable: boolean }) {
         committed: "",
       }[tx.status]
     : {
-        applying: "Applying the new service addresses…",
-        pending: "Keep these service addresses?",
+        applying: mine
+          ? "Applying the new service addresses…"
+          : "Another session is applying new service addresses…",
+        pending: mine
+          ? "Keep these service addresses?"
+          : "A service-address change from another session is waiting for confirmation",
         rolling_back: "Rolling the service addresses back…",
         rolled_back: tx.auto_reverted
           ? "The service addresses were rolled back"
@@ -889,47 +921,92 @@ export function AddressTxDialog({ writable }: { writable: boolean }) {
         {label}
       </Link>
     ) : null;
+  // Another session's change in progress may be hidden from this tab.
+  const hideable = !finished && !mine;
+  if (hideable && hidden === tx.id)
+    return (
+      <Callout tone="warn" title={title}>
+        {origin}
+        <Button
+          className="mt-2"
+          size="sm"
+          variant="outline"
+          onClick={() => setHidden("")}
+        >
+          Show the change
+        </Button>
+      </Callout>
+    );
   return (
     <Dialog
       open
-      onOpenChange={() => {}}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (finished) dismiss();
+        else if (hideable) setHidden(tx.id);
+      }}
       title={title}
       description={tx.summary}
       footer={
         tx.status === "pending" && writable ? (
           <>
+            {!mine && (
+              <Button
+                variant="ghost"
+                className="mr-auto"
+                onClick={() => setHidden(tx.id)}
+              >
+                Leave it pending
+              </Button>
+            )}
             <Button
               variant="outline"
               disabled={revert.isPending || keep.isPending}
               onClick={() => revert.mutate(tx.id)}
             >
-              Revert now
+              {tx.restores ? "Undo the rollback" : "Roll back now"}
             </Button>
             <Button
               variant="primary"
               disabled={keep.isPending || revert.isPending || left === 0}
               onClick={() => keep.mutate(tx.id)}
             >
-              Keep changes
+              {tx.restores ? "Keep the rollback" : "Keep the new addresses"}
             </Button>
           </>
         ) : finished ? (
           <Button variant="primary" onClick={dismiss}>
             Close
           </Button>
+        ) : hideable ? (
+          <Button variant="ghost" onClick={() => setHidden(tx.id)}>
+            Hide
+          </Button>
         ) : null
       }
     >
       <div className="space-y-3 text-sm">
+        {origin}
         {tx.status === "pending" && (
           <div className="flex items-center gap-3">
             <ShieldAlert className="size-8 shrink-0 text-warn" />
-            <p>
-              The change is applied. If phones register, calls work and this
-              page still works, keep it. Otherwise it is rolled back
-              automatically in{" "}
-              <span className="font-semibold tabular-nums">{left}s</span>.
-            </p>
+            {mine ? (
+              <p>
+                The change is applied. If phones register, calls work and this
+                page still works, keep it. Otherwise it is rolled back
+                automatically in{" "}
+                <span className="font-semibold tabular-nums">{left}s</span>.
+              </p>
+            ) : (
+              <p>
+                This change was not made in this browser: {who} applied it and
+                it waits for someone to confirm it. If you don't know about it,
+                leave it pending: it is rolled back automatically in{" "}
+                <span className="font-semibold tabular-nums">{left}s</span>.
+                Keep it only if you know that phones and calls work with the
+                new addresses.
+              </p>
+            )}
           </div>
         )}
         {(tx.status === "rolled_back" ||

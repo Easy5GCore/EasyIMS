@@ -147,3 +147,28 @@ export function countdown(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+
+const mineKey = 'easyims.mine-changes'
+
+function mineIds(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(mineKey) ?? '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * markChangeMine notes that this browser started a change that waits for
+ * confirmation (network, service addresses, a rollback), so its prompt can
+ * tell it from one started in another session.
+ */
+export function markChangeMine(id: string) {
+  localStorage.setItem(mineKey, JSON.stringify([id, ...mineIds().filter((x) => x !== id)].slice(0, 20)))
+}
+
+/** isChangeMine: whether this browser started the change. */
+export function isChangeMine(id: string) {
+  return mineIds().includes(id)
+}

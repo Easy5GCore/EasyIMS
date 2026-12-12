@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { CheckCircle2, FileDiff, History, KeyRound, Lock, RotateCcw, ShieldAlert, XCircle } from 'lucide-react'
 import { api, errorMessage, unwrap, type Schemas } from '@/lib/api'
 import { cn, fmtRelative, fmtTime } from '@/lib/utils'
-import { countdown, settingsRollbackBlocked, settingsSource, type SettingsKind } from '@/lib/history'
+import { countdown, markChangeMine, settingsRollbackBlocked, settingsSource, type SettingsKind } from '@/lib/history'
 import { Badge, Button, Callout, Dialog, Empty, ErrorBox, Input, Segmented, Spinner } from '@/components/ui'
 import { DiffViewer } from '@/components/monaco/editors'
 import { JobSteps, useJob } from '@/components/config/JobProgress'
@@ -21,6 +21,23 @@ const emptyText: Record<SettingsKind, string> = {
   logship: 'A version is recorded each time a log shipping destination is added, changed or removed.',
   auth: 'A version is recorded each time the sign-in policy is saved.',
   packetcore: 'A version is recorded each time the packet core profile is saved.',
+}
+
+// Network changes whose confirmation a history dialog shows: the Network
+// page doesn't prompt for them a second time.
+const followed = new Set<string>()
+const followers = new Set<() => void>()
+const notifyFollowers = () => followers.forEach((f) => f())
+
+/** useNetworkTxFollowed: whether a history dialog shows this change's confirmation. */
+export function useNetworkTxFollowed(id?: string) {
+  return useSyncExternalStore(
+    (f) => {
+      followers.add(f)
+      return () => followers.delete(f)
+    },
+    () => !!id && followed.has(id),
+  )
 }
 
 /** The History button for a page header: opens the settings' history. */
@@ -228,6 +245,8 @@ function SettingsRollbackDialog({
         }),
       ),
     onSuccess: (r) => {
+      if (r.site_tx) markChangeMine(r.site_tx.id)
+      if (r.network_tx) markChangeMine(r.network_tx.id)
       setResult(r)
       onDone()
       void qc.invalidateQueries()
@@ -460,6 +479,14 @@ function SitePending({ id }: { id: string }) {
 /** Follows a network rollback: the countdown to keep it. */
 function NetworkPending({ id }: { id: string }) {
   const qc = useQueryClient()
+  useEffect(() => {
+    followed.add(id)
+    notifyFollowers()
+    return () => {
+      followed.delete(id)
+      notifyFollowers()
+    }
+  }, [id])
   const [outcome, setOutcome] = useState<'kept' | 'reverted'>()
   const net = useQuery({ queryKey: ['network'], queryFn: () => unwrap(api.GET('/network')), refetchInterval: outcome ? false : 1000 })
   const pending = net.data?.pending?.id === id ? net.data.pending : undefined
