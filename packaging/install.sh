@@ -201,7 +201,8 @@ if systemctl is-enabled --quiet kamailio.service 2>/dev/null; then
 	run systemctl disable --now kamailio.service
 fi
 # The P-CSCF's IMS modules, compiled here from upstream master: Ubuntu's 6.0.5
-# leaks IPsec SAs and SPIs (packaging/kamailio/README.md).
+# leaks IPsec SAs and SPIs. Also Ubuntu's ims_auth, auth and cdp with fixes
+# (packaging/kamailio/README.md).
 run bash "$HERE/kamailio/build-pcscf-modules.sh"
 
 step "Installing pyHSS"

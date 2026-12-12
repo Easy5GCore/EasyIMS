@@ -20,9 +20,10 @@ work=/var/lib/easyims/build/kamailio
 srclist=/etc/apt/sources.list.d/easyims-kamailio-src.sources
 # From upstream/ (IPsec fixes) ...
 VENDORED="ims_ipsec_pcscf ims_usrloc_pcscf ims_registrar_pcscf ims_qos"
-# ... and Ubuntu's sources with patches/ only (no secrets in the log).
-MODS="$VENDORED ims_auth auth"
-BUILD_DEPS=(build-essential pkg-config dpkg-dev bison flex libmnl-dev libxml2-dev)
+# ... and Ubuntu's sources with patches/ only (no secrets in the log; cdp's
+# peer socket race, fixed upstream after 6.0.5).
+MODS="$VENDORED ims_auth auth cdp"
+BUILD_DEPS=(build-essential pkg-config dpkg-dev bison flex libmnl-dev libxml2-dev libssl-dev)
 REF=/usr/lib/x86_64-linux-gnu/kamailio/modules/tm.so
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 --no-install-recommends)

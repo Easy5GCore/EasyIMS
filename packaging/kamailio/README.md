@@ -47,6 +47,20 @@ equivalent), and at DEBUG also XRES and CK; `auth` logged HA1 at DEBUG. The
 patched modules log the outcome only. The S-CSCF's and P-CSCF's `mpath` list
 EasyIMS's directory first.
 
+## Also: cdp's peer socket race
+
+The same build also compiles Ubuntu's own `cdp` with `patches/0005`,
+upstream's fix 7cfedf9223 (master; 55b8ad8594 on the 6.0 branch, in no
+release Ubuntu ships yet). The cdp timer process connects to a Diameter peer
+and passes the socket to the peer's receiver process, which sends the CER.
+6.0.5's timer then stored its own descriptor number in the shared peer too;
+when the receiver had already stored its own, the CER went to
+`getsockname()` with the timer's number ("I_Snd_CER(): Error on finding local
+host address > Socket operation on non-socket"), was not sent, and the peer
+was connected again. On VM 110 that happened on a few in 1000 CSCF starts,
+towards the HSS and the PCRF. All three CSCFs load this `cdp`: their `mpath`
+lists EasyIMS's directory first.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -58,21 +72,21 @@ nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
    index);
 2. installs the few build dependencies it needs, and removes again the ones
    it added once done;
-3. replaces the four modules' `.c` and `.h` files with the vendored upstream
-   ones in `upstream/` and applies `patches/` (master code 6.0.5's core does
-   not offer yet: the Min-Requested-Bandwidth AVP codes and `get_body_str()`,
-   copied from upstream);
+3. replaces the four P-CSCF modules' `.c` and `.h` files with the vendored
+   upstream ones in `upstream/` and applies `patches/` (master code 6.0.5's
+   core does not offer yet: the Min-Requested-Bandwidth AVP codes and
+   `get_body_str()`, copied from upstream; then `ims_auth`, `auth` and `cdp`);
 4. configures the tree the way Ubuntu's `debian/rules` does and builds the
-   four modules, so they get the core's exact version string and compile
+   seven modules, so they get the core's exact version string and compile
    flags, which Kamailio checks at load time; the build stops if either
    differs from the installed core's;
 5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and
-   `BUILD_INFO` to `/usr/lib/easyims/kamailio`, all four together (they share
-   structures), and holds the kamailio packages: an upgraded core would refuse
-   them.
+   `BUILD_INFO` to `/usr/lib/easyims/kamailio`, all together (the P-CSCF
+   modules share structures), and holds the kamailio packages: an upgraded
+   core would refuse them.
 
 A rerun with the same kamailio version and inputs keeps the installed build.
-The P-CSCF's `mpath` lists that directory first; without it Ubuntu's modules
+Every CSCF's `mpath` lists that directory first; without it Ubuntu's modules
 load. The agent's prerequisites list shows which build is loaded.
 
 On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
