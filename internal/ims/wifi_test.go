@@ -253,7 +253,7 @@ func TestIKEPingClassifies(t *testing.T) {
 		return ikeReply(req, append([]byte{ikeSA}, sa...), append([]byte{ikeKE}, 0, 14, 0, 0, 1, 2), append([]byte{ikeNotify}, notifyBody(notifyNATSrc, make([]byte, 20))...))
 	})
 	p := ikePing(context.Background(), ok)
-	if p.Result != "ok" || !slices.Equal(p.Chosen, []string{"AES-CBC-256", "PRF-HMAC-SHA2-256", "HMAC-SHA2-256-128", "MODP-2048"}) || !p.NATDetected {
+	if p.Result != "ok" || !slices.Equal(p.Chosen, []string{"AES-CBC-256", "PRF-HMAC-SHA2-256", "HMAC-SHA2-256-128", "MODP-2048"}) || !p.NATT {
 		t.Fatalf("%+v", p)
 	}
 	np := ikeResponder(t, func(req []byte) []byte {

@@ -4149,7 +4149,8 @@ export interface components {
             address: string;
             chosen: string[];
             detail: string;
-            nat_detected: boolean;
+            /** @description The ePDG supports NAT traversal (it sent NAT detection payloads) */
+            nat_t: boolean;
             /** @enum {string} */
             result: "ok" | "no_proposal_chosen" | "invalid_ke_payload" | "error_notify" | "no_answer" | "unreachable" | "bad_reply";
             /** Format: int64 */

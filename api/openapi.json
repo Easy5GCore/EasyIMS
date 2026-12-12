@@ -4444,7 +4444,8 @@
           "detail": {
             "type": "string"
           },
-          "nat_detected": {
+          "nat_t": {
+            "description": "The ePDG supports NAT traversal (it sent NAT detection payloads)",
             "type": "boolean"
           },
           "result": {
@@ -4470,7 +4471,7 @@
           "detail",
           "rtt_ms",
           "chosen",
-          "nat_detected"
+          "nat_t"
         ],
         "type": "object"
       },

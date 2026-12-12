@@ -62,9 +62,9 @@ type IKEPing struct {
 	RTTMs  int64  `json:"rtt_ms"`
 	// Chosen is the proposal the ePDG accepted, when it did.
 	Chosen []string `json:"chosen"`
-	// NATDetected: the ePDG's NAT detection hashes show an address
-	// translation between this host and the ePDG.
-	NATDetected bool `json:"nat_detected"`
+	// NATT: the ePDG answered with NAT detection payloads, so it supports
+	// NAT traversal (UDP 4500), which phones behind home routers need.
+	NATT bool `json:"nat_t" doc:"The ePDG supports NAT traversal (it sent NAT detection payloads)"`
 }
 
 type probeCache struct {
@@ -263,7 +263,7 @@ func ikePing(ctx context.Context, to netip.AddrPort) IKEPing {
 		case a.notify != 0 && a.notify < 16384:
 			p.Result, p.Detail = "error_notify", "the ePDG refused IKE_SA_INIT with "+notifyName(a.notify)
 		case len(a.chosen) > 0:
-			p.Result, p.Chosen, p.NATDetected = "ok", a.chosen, a.nat
+			p.Result, p.Chosen, p.NATT = "ok", a.chosen, a.nat
 			p.Detail = "IKE_SA_INIT answered with " + strings.Join(a.chosen, ", ")
 			if group != 14 {
 				p.Detail += fmt.Sprintf(" (after asking for group %d)", group)
