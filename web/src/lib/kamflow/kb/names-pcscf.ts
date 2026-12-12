@@ -344,7 +344,7 @@ export const pcscfNames: NameDoc[] = [
     summary:
       "Holds no data: its slot locks make the per-dialog check-and-set guards atomic across worker processes (`sht_lock`/`sht_unlock` with the fixed keys `offer_lock`, `answer_lock`, `ast_mo_answer_lock`, `mo_aar_lock`, `mt_aar_lock`).",
     details:
-      "Guards `$dlg_var(offer_registered)`, `answer_registered`, `ast_mo_answer_done` (NATMANAGE) and `mo_aar_dispatched` / `mt_aar_dispatched` (MO_reply / MT_reply), so two workers cannot both call `rtpengine_manage()` or send the Rx AAR for the same event. `size=4`, no autoexpire. It is declared inside `#!ifdef WITH_N5`: with N5 off, `sht_lock()` finds no table, logs an error and returns without locking, so the guards then run unlocked.",
+      "Guards `$dlg_var(offer_registered)`, `answer_registered`, `ast_mo_answer_done` (NATMANAGE) and `mo_aar_dispatched` / `mt_aar_dispatched` (MO_reply / MT_reply), so two workers cannot both call `rtpengine_manage()` or send the Rx AAR for the same event. `size=4`, no autoexpire. Declared whatever the policy interface (Rx, N5 or neither): these guards run either way. It used to be declared only with WITH_N5, so with N5 off `sht_lock()` found no table and the guards ran unlocked.",
   },
 
   /* ---------------------------------------------------------------- */
