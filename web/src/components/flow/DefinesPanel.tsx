@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { DefineInfo } from "@/lib/kamflow/preproc";
 import { defineDoc } from "@/lib/kamflow/kb";
 import { Md, Missing } from "./Explain";
+import { CollapseButton, ResizablePanel } from "./ResizablePanel";
 
 type Filter = "all" | "on" | "off";
 
@@ -17,7 +18,17 @@ export function maskValue(name: string, v?: string) {
   return v.replace(/(:\/\/[^:/@\s"]+:)[^@\s"]+@/g, "$1••••••@");
 }
 
-export function DefinesPanel({ defines, onOpen, onClose }: { defines: DefineInfo[]; onOpen: (file: string, line: number) => void; onClose: () => void }) {
+type DefinesPanelProps = { defines: DefineInfo[]; onOpen: (file: string, line: number) => void; onClose: () => void };
+
+export function DefinesPanel(p: DefinesPanelProps) {
+  return (
+    <ResizablePanel label="defines panel">
+      <DefinesList {...p} />
+    </ResizablePanel>
+  );
+}
+
+function DefinesList({ defines, onOpen, onClose }: DefinesPanelProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   // Feature switches first: tested by #!ifdef or documented; plain constants after.
@@ -43,6 +54,7 @@ export function DefinesPanel({ defines, onOpen, onClose }: { defines: DefineInfo
             #!define switches decide which #!ifdef branches Kamailio reads. {on} on, {defines.filter((d) => d.kind !== "subst").length - on} off.
           </p>
         </div>
+        <CollapseButton />
         <button onClick={onClose} className="rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="Close">
           <X className="size-4" />
         </button>

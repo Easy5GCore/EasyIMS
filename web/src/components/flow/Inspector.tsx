@@ -8,10 +8,12 @@ import type { RouteBlock, Stmt } from "@/lib/kamflow/ast";
 import type { CfgNode } from "@/lib/kamflow/cfg";
 import { routeTitle } from "@/lib/kamflow/cfg";
 import type { FollowResult } from "@/lib/kamflow/follow";
-import { callsOf, fnsOf, humanCond, pvsOf } from "@/lib/kamflow/humanize";
+import { explainStmt, type Explained } from "@/lib/kamflow/explain";
 import type { ComponentModel } from "@/lib/kamflow/model";
 import { routeLinks, type OvNode } from "@/lib/kamflow/overview";
-import { DefineLine, FnCard, Md, RouteCard, Section, SourceSnippet, VarList } from "./Explain";
+import { DefineLine, Md, RouteCard, Section, SourceSnippet } from "./Explain";
+import { CollapseButton, ResizablePanel } from "./ResizablePanel";
+import { TokenExplain } from "./TokenExplain";
 import { ICONS } from "./nodes";
 import { kindLabel } from "./visual";
 
@@ -55,6 +57,7 @@ function Header({ icon, kicker, title, where, onClose, onOpen }: { icon: string;
           </button>
         )}
       </div>
+      <CollapseButton />
       <button onClick={onClose} className="rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="Close">
         <X className="size-4" />
       </button>
@@ -102,27 +105,33 @@ function ScriptComment({ text }: { text?: string }) {
   if (!text) return null;
   return (
     <Section title="Comment in the script">
-      <blockquote className="whitespace-pre-line border-l-2 border-line-strong pl-3 text-[12px] italic leading-relaxed text-fg-muted">{text}</blockquote>
+      <blockquote className="whitespace-pre-line rounded-md border border-line bg-surface-2 px-3 py-2 text-[12px] italic leading-relaxed text-fg-muted">{text}</blockquote>
     </Section>
   );
 }
 
-function stmtFns(s: Stmt): string[] {
-  const out = new Set<string>();
-  if (s.k === "call") {
-    out.add(s.name);
-    s.args.forEach((a) => fnsOf(a, out));
-  }
-  if (s.k === "if" || s.k === "while") fnsOf(s.cond, out);
-  if (s.k === "switch") fnsOf(s.expr, out);
-  if (s.k === "assign") for (const c of callsOf(s.rhs)) out.add(c.name);
-  if (s.k === "route") out.add("route");
-  if (s.k === "exit" || s.k === "drop" || s.k === "return" || s.k === "break") out.add(s.k);
-  return [...out];
+export function Inspector(p: InspectorProps) {
+  return (
+    <ResizablePanel>
+      <InspectorView {...p} />
+    </ResizablePanel>
+  );
 }
 
-export function Inspector(p: InspectorProps) {
+function InspectorView(p: InspectorProps) {
   const { component, model, texts, cfg, ov, route, follow, onOpen, onDrill, onClose } = p;
+  // Every statement of the selected node, explained token by token.
+  const explained = useMemo(() => {
+    const out = new Map<number, Explained>();
+    if (!cfg) return out;
+    const ctx = { model, route };
+    for (const s of cfg.stmts) if (s.k !== "inactive") out.set(s.id, explainStmt(s, ctx));
+    return out;
+  }, [cfg, model, route]);
+  const tokens = (s: Stmt, more?: { listOpen?: boolean; aside?: React.ReactNode; readingLabel?: string }) => {
+    const ex = explained.get(s.id) ?? explainStmt(s, { model, route });
+    return <TokenExplain key={s.id} ex={ex} component={component} onDrill={onDrill} onOpen={onOpen} {...more} />;
+  };
   const callers = useMemo(() => {
     const target = ov?.route ?? (cfg?.kind === "start" ? route : undefined);
     if (!target) return [];
@@ -228,8 +237,6 @@ export function Inspector(p: InspectorProps) {
   const kicker =
     cfg.kind === "decision" ? "Condition" : cfg.kind === "switch" ? "Switch" : cfg.kind === "loop" ? "Loop" : cfg.kind === "action" ? "Steps" : cfg.kind === "io" ? "External I/O" : cfg.kind === "async" ? "Async external call" : cfg.kind === "call" ? "Route call" : cfg.kind === "arm" ? "Transaction handler" : cfg.kind === "reply" ? "SIP reply" : cfg.kind === "relay" ? "Relay" : cfg.kind === "inactive" ? "Inactive #!ifdef branch" : cfg.kind === "end" ? "End" : cfg.kind === "unparsed" ? "Not understood" : "Exit";
   const target = cfg.target ? model.byId.get(cfg.target) : undefined;
-  const fnNames = [...new Set(cfg.stmts.flatMap(stmtFns))];
-  const pvs = [...new Set(cfg.stmts.flatMap((s) => [...pvsOf(s)]))];
   const snippet = cfg.kind === "end" ? undefined : { line: cfg.line, endLine: cfg.kind === "decision" || cfg.kind === "switch" || cfg.kind === "loop" ? Math.min(cfg.endLine, cfg.line + 2) : cfg.endLine };
 
   return (
@@ -237,20 +244,23 @@ export function Inspector(p: InspectorProps) {
       <Header icon={cfg.kind === "io" || cfg.kind === "async" ? "io" : cfg.kind} kicker={kicker} title={cfg.kind === "action" ? `${cfg.items.filter((i) => !i.log).length} steps` : cfg.title} where={{ file: cfg.file, line: cfg.line }} onOpen={() => onOpen(cfg.file, cfg.line)} onClose={onClose} />
       <Body>
         <FollowNote follow={follow} stmts={cfg.stmts} />
-        {(cfg.kind === "decision" || cfg.kind === "loop") && first && (first.k === "if" || first.k === "while") && (
-          <Section title="Condition">
-            <code className="mono block whitespace-pre-wrap break-words rounded-md bg-surface-2 px-2.5 py-2 text-[12px] text-fg">{first.condSrc}</code>
-            <p className="text-[12.5px] leading-snug text-fg">
-              <span className="text-fg-subtle">Reads as: </span>
-              {humanCond(first.cond)}
-            </p>
+        {first && (first.k === "if" || first.k === "while") && cfg.kind !== "action" && (
+          <Section title={first.k === "while" ? "Loop condition" : "Condition"}>
+            {tokens(first)}
             <p className="text-[11.5px] text-fg-subtle">“yes” follows the branch where this is true, “no” the other one{first.k === "while" ? "; the loop repeats while it is true" : ""}.</p>
           </Section>
         )}
         {cfg.kind === "switch" && first?.k === "switch" && (
           <Section title="Switch">
-            <code className="mono block rounded-md bg-surface-2 px-2.5 py-2 text-[12px] text-fg">switch ({first.exprSrc})</code>
-            <p className="text-[12px] leading-snug text-fg-muted">Jumps to the case whose value equals the expression; a case without break falls through into the next one.</p>
+            {tokens(first, { readingLabel: "Does" })}
+            <p className="text-[11.5px] leading-snug text-fg-subtle">A case without break falls through into the next one.</p>
+          </Section>
+        )}
+        {cfg.kind !== "action" && cfg.kind !== "call" && cfg.kind !== "inactive" && cfg.kind !== "switch" && first && first.k !== "if" && first.k !== "while" && (
+          <Section title={cfg.stmts.length > 1 ? "The statements" : "The statement"}>
+            {cfg.stmts.map((s) => (
+              <div key={s.id}>{tokens(s)}</div>
+            ))}
           </Section>
         )}
         {cfg.kind === "call" && (
@@ -285,52 +295,25 @@ export function Inspector(p: InspectorProps) {
         )}
         {cfg.kind === "action" && (
           <Section title="Steps, in order">
-            <ol className="space-y-1.5">
+            <p className="text-[11.5px] leading-snug text-fg-subtle">Hover a marked word for what it is; click it for the full explanation.</p>
+            <ol className="space-y-3">
               {cfg.items.map((it, i) => (
-                <li key={i} className={cn(it.log && "opacity-70")}>
-                  {it.fn ? (
-                    <FnCard
-                      name={it.fn}
-                      component={component}
-                      compact
-                      line={
-                        <button className="mono text-[11px] text-fg-subtle hover:text-accent" onClick={(e) => { e.stopPropagation(); onOpen(it.stmt.file, it.stmt.line); }}>
-                          :{it.stmt.line}
-                        </button>
-                      }
-                    />
-                  ) : (
-                    <div className="rounded-lg border border-line bg-surface p-2.5">
-                      <div className="flex items-baseline gap-2">
-                        <code className="mono min-w-0 flex-1 break-words text-[12px] text-fg">{it.text}</code>
-                        <button className="mono shrink-0 text-[11px] text-fg-subtle hover:text-accent" onClick={() => onOpen(it.stmt.file, it.stmt.line)}>
-                          :{it.stmt.line}
-                        </button>
-                      </div>
-                      {it.stmt.k === "assign" && <p className="mt-0.5 text-[11.5px] text-fg-subtle">Sets {it.stmt.lhs}.</p>}
-                    </div>
-                  )}
-                  {it.stmt.comment && <p className="mt-1 pl-2 text-[11.5px] italic text-fg-subtle">{it.stmt.comment}</p>}
+                <li key={i} className={cn(it.log && "opacity-75")}>
+                  {tokens(it.stmt, {
+                    listOpen: false,
+                    aside: (
+                      <button className="mono text-[11px] text-fg-subtle hover:text-accent" onClick={() => onOpen(it.stmt.file, it.stmt.line)}>
+                        :{it.stmt.line}
+                      </button>
+                    ),
+                  })}
+                  {it.stmt.comment && <p className="mt-1 text-[11.5px] italic leading-snug text-fg-subtle">{it.stmt.comment}</p>}
                 </li>
               ))}
             </ol>
           </Section>
         )}
-        {cfg.kind !== "action" && cfg.kind !== "call" && cfg.kind !== "inactive" && fnNames.length > 0 && (
-          <Section title={fnNames.length === 1 ? "Function" : "Functions"}>
-            <div className="space-y-2">
-              {fnNames.map((n, i) => (
-                <FnCard key={n} name={n} component={component} compact={i > 0 || cfg.kind === "decision"} />
-              ))}
-            </div>
-          </Section>
-        )}
-        {pvs.length > 0 && cfg.kind !== "inactive" && (
-          <Section title="Variables">
-            <VarList pvs={pvs.slice(0, 16)} />
-          </Section>
-        )}
-        <ScriptComment text={cfg.stmts.map((s) => s.comment).filter(Boolean)[0] ?? (cfg.kind === "end" ? undefined : undefined)} />
+        {cfg.kind !== "action" && <ScriptComment text={cfg.stmts.map((s) => s.comment).filter(Boolean)[0]} />}
         <GuardList guards={cfg.guards} model={model} />
         {snippet && (
           <Section title="Source">
