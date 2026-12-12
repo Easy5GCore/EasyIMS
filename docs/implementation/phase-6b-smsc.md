@@ -26,9 +26,9 @@
 | SC address | `+<CC>5550000000` | E.164; RP-OA of MT messages and status reports |
 | Maximum queue lifetime | 168h | Waiting messages expire after this |
 | Retention | 720h | Finished messages, text included, are deleted after this; 0 keeps them |
-| Accept-Contact | `*;+g.3gpp.smsip` | Sent on MT and submit-report MESSAGEs |
-| MT Request-Disposition | `no-fork` | |
-| Submit-report Request-Disposition | `no-fork` | |
+| Accept-Contact | `*;+g.3gpp.smsip;require;explicit` | Sent on MT and submit-report MESSAGEs (TS 24.341 §5.3.3.4.2/3); blank sends none |
+| MT Request-Disposition | `no-fork` | TS 24.341 §5.3.3.4.2 |
+| Submit-report Request-Disposition | `fork` | TS 24.341 §5.3.3.4.3 |
 | API port | 8092 | Loopback only; EasyIMS proxies it |
 | SMPP port | 2775 | Loopback; EasyIMS's test ESME binds here |
 | SMPP enquire-link interval and response timeout | 30s / 10s | |

@@ -18,6 +18,7 @@ import type { Explanation } from "@/lib/explain/types";
 import { fmtTime } from "@/routes/trace";
 import { Explainable, ExplanationView, TokenRow } from "./Explain";
 import { messageEx } from "./explainers";
+import { SMSBody } from "./SMSBody";
 
 type FlowMessage = Schemas["TraceFlowMessage"];
 type Detail = Schemas["TraceMessageDetail"];
@@ -144,6 +145,7 @@ export function MessagePanel({
         </p>
       </section>
       <Fields m={m} method={flowMsg?.method ?? ""} ctx={ctx} />
+      {m.sms && <SMSBody d={m.sms} />}
       {m.proto === "diameter" ? (
         <div className="mono border-t border-line px-3 py-2 text-[12px] leading-5">
           {m.avps.map((a, i) => (

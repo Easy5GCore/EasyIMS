@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allEntries } from "./kb/index.ts";
+import { smsKeys } from "./kb/sms.ts";
 import {
   explain,
   explainResult,
@@ -329,4 +330,24 @@ test("diagnosis: 500 after a 408 reads as a failed S-CSCF re-selection", () => {
     }),
     "warn",
   );
+});
+
+test("every SMS element the decoder emits is explained", () => {
+  for (const k of smsKeys) assert.ok(lookup("sms", k), `no entry for ${k}`);
+  for (const t of [
+    "RP-DATA ms-to-network", "RP-DATA network-to-ms", "RP-ACK ms-to-network", "RP-ACK network-to-ms",
+    "RP-ERROR ms-to-network", "RP-ERROR network-to-ms", "RP-SMMA ms-to-network",
+    "SMS-SUBMIT", "SMS-DELIVER", "SMS-STATUS-REPORT", "SMS-DELIVER-REPORT", "SMS-SUBMIT-REPORT", "SMS-COMMAND",
+  ])
+    assert.ok(lookup("sms", t), `no entry for ${t}`);
+  // TS 24.011 table 8.4: every cause the decoder names has its own entry.
+  for (const c of [1, 8, 10, 21, 22, 27, 28, 29, 30, 38, 41, 42, 47, 50, 69, 81, 95, 96, 97, 98, 99, 111, 127]) {
+    const m = lookup("sms", `RP-Cause ${c}: x`);
+    assert.ok(m, `no entry for cause ${c}`);
+    assert.equal(m.groups.code, String(c));
+  }
+  assert.equal(lookup("sms", "RP-Cause 22: Memory capacity exceeded")?.entry.severity, "warn");
+  assert.equal(lookup("sms", "RP-Cause 200: x"), undefined);
+  assert.ok(lookup("sip-param", "no-fork", { header: "request-disposition" }));
+  assert.ok(lookup("sip-header", "In-Reply-To"));
 });

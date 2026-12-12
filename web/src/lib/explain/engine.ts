@@ -179,6 +179,7 @@ const kindNames: Record<Kind, string> = {
   n5: "N5 item",
   log: "log message",
   "log-field": "log field",
+  sms: "SMS element",
 };
 
 export function kindName(k: Kind) {

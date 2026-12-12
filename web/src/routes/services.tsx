@@ -61,8 +61,8 @@ export function ServicesPage() {
     const k = s.group || 'other'
     groups.set(k, [...(groups.get(k) ?? []), s])
   }
-  const order = ['ims', 'hss', 'media', 'pstn', 'data', 'host', 'monitoring', 'management']
-  const groupTitle: Record<string, string> = { ims: 'IMS core', hss: 'Subscriber data', media: 'Media', pstn: 'PSTN Breakout', data: 'Databases', host: 'Host', monitoring: 'Monitoring', management: 'EasyIMS' }
+  const order = ['ims', 'hss', 'media', 'pstn', 'sms', 'data', 'host', 'monitoring', 'management']
+  const groupTitle: Record<string, string> = { ims: 'IMS core', hss: 'Subscriber data', media: 'Media', pstn: 'PSTN Breakout', sms: 'SMS', data: 'Databases', host: 'Host', monitoring: 'Monitoring', management: 'EasyIMS' }
 
   return (
     <Page>

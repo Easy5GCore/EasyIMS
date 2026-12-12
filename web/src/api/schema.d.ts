@@ -1689,6 +1689,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SMS over IMS settings: the SMSC the S-CSCF relays SMS to, and the built-in SMSC's settings */
+        get: operations["getSMS"];
+        /** Save the SMS settings without deploying */
+        put: operations["saveSMS"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/delivery-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest delivery reports the SMSC recorded */
+        get: operations["listSMSDeliveryReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy the saved settings. A change to the built-in SMSC alone restarts it and leaves the IMS running */
+        post: operations["deploySMS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest messages, without their text */
+        get: operations["listSMSMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One message, without its text */
+        get: operations["getSMSMessage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/messages/{id}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One message with its text. Every reveal is written to the audit log (without the text) */
+        post: operations["revealSMSMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages waiting for delivery (next retry first), without their text */
+        get: operations["listSMSQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/queue/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a waiting message; it is not delivered */
+        delete: operations["cancelSMSMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/queue/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Try to deliver a waiting message now */
+        post: operations["retrySMSMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subscribers the SMSC can deliver to over IMS (from the S-CSCF's third-party REGISTER) */
+        get: operations["listSMSRegistrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The built-in SMSC's live state: messages waiting, delivered and failed, and subscribers registered for SMS */
+        get: operations["getSMSStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test message: EasyIMS hands it to the SMSC over SMPP, as an application would */
+        post: operations["sendSMSTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscribers": {
         parameters: {
             query?: never;
@@ -2791,7 +2996,7 @@ export interface components {
             job_status?: string;
             reason: string;
             /** @enum {string} */
-            source: "gui" | "ims_deploy" | "pstn_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
+            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
         };
         CoreAck: {
             at: string;
@@ -3365,7 +3570,7 @@ export interface components {
             id: number;
             /** Format: int64 */
             job_id?: number;
-            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
+            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
             source: string;
             summary: string;
         };
@@ -3744,7 +3949,7 @@ export interface components {
             state: "disabled" | "needs_host_key" | "pending" | "ok" | "error";
         };
         LogFunction: {
-            /** @description ims, hss, media, pstn, data, host or management */
+            /** @description ims, hss, media, pstn, sms, data, host or management */
             group: string;
             id: string;
             kernel?: boolean;
@@ -4984,10 +5189,245 @@ export interface components {
             port: number;
         };
         SMSC: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSC.json
+             */
+            readonly $schema?: string;
+            /** @description Accept-Contact of MT MESSAGEs and submit reports; blank sends none */
+            accept_contact?: string;
+            /**
+             * Format: int64
+             * @description Port of the SMSC's API and metrics on 127.0.0.1
+             */
+            api_port?: number;
+            /**
+             * Format: int64
+             * @description Diameter listener on the SMSC address (no peers are configured)
+             */
+            diameter_port?: number;
+            /** @description SMS over IMS: the S-CSCF relays SMS (SIP MESSAGE with application/vnd.3gpp.sms) to the SMSC */
             enabled: boolean;
+            /** @description SMSC SIP address (smsc.<domain>); a loopback address such as 127.0.1.5 for the built-in SMSC */
             ip: string;
+            /** @enum {string} */
+            log_level?: "debug" | "info" | "warn" | "error";
+            /**
+             * @description builtin runs EasyIMS's SMSC on this host; external relays SMS to an SMSC elsewhere
+             * @enum {string}
+             */
+            mode?: "builtin" | "external";
+            /**
+             * @description Request-Disposition of MT MESSAGEs
+             * @enum {string}
+             */
+            mt_request_disposition?: "no-fork" | "fork";
             /** Format: int64 */
             port: number;
+            /**
+             * Format: int64
+             * @description Hours an undelivered message waits before it expires (1–8760)
+             */
+            queue_hours?: number;
+            /**
+             * @description Request-Disposition of submit reports (RP-ACK/RP-ERROR)
+             * @enum {string}
+             */
+            report_request_disposition?: "no-fork" | "fork";
+            /**
+             * Format: int64
+             * @description Days finished messages, text included, are kept; 0 keeps them
+             */
+            retention_days?: number;
+            /** @description Service centre address, E.164 with +; blank: +<country code>5550000000 */
+            sc_address?: string;
+            /**
+             * Format: int64
+             * @description Seconds between SMPP enquire_link keep-alives
+             */
+            smpp_enquire_link?: number;
+            /**
+             * Format: int64
+             * @description Most SMPP sessions at once
+             */
+            smpp_max_connections?: number;
+            /**
+             * Format: int64
+             * @description SMPP server port on 127.0.0.1 (EasyIMS's test messages use it)
+             */
+            smpp_port?: number;
+            /**
+             * Format: int64
+             * @description Seconds to wait for an SMPP response
+             */
+            smpp_response_timeout?: number;
+            /**
+             * @description SIP transport the SMSC listens on
+             * @enum {string}
+             */
+            transport?: "udp" | "tcp";
+        };
+        SMSCStatus: {
+            /** Format: int64 */
+            delivered: number;
+            /** Format: int64 */
+            expired: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            registered: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: double */
+            uptime_sec: number;
+            version: string;
+            /** Format: int64 */
+            waiting: number;
+        };
+        SMSDecoded: {
+            direction: string;
+            /** @description Where decoding stopped, when the body is malformed */
+            error?: string;
+            fields: components["schemas"]["SMSField"][];
+            hex: string;
+            rp: string;
+            text?: string;
+            /** @description The message text is hidden: viewing it needs the sms.content permission */
+            text_hidden: boolean;
+            tp?: string;
+        };
+        SMSDeliveryReport: {
+            id: string;
+            interface: string;
+            message_id: string;
+            /** Format: date-time */
+            reported_at: string;
+            /** @enum {string} */
+            status: "DELIVRD" | "FAILED" | "EXPIRED" | "UNDELIV";
+        };
+        SMSField: {
+            key: string;
+            /** @enum {string} */
+            layer: "RP" | "TP" | "UDH";
+            name: string;
+            /** @description The element's bytes in hex */
+            raw?: string;
+            value: string;
+        };
+        SMSMessage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSMessage.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            delivered_at?: string;
+            /** @description Interface it was delivered on, when it was */
+            egress: string;
+            /** @enum {string} */
+            encoding: "gsm7" | "ucs2" | "text" | "binary";
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Sender's number (international digits) */
+            from: string;
+            id: string;
+            /**
+             * @description sm: a short message; status_report: a status report the SMSC generated
+             * @enum {string}
+             */
+            kind: "sm" | "status_report";
+            /**
+             * Format: int64
+             * @description Characters (bytes for binary data)
+             */
+            length: number;
+            /** Format: date-time */
+            next_retry_at?: string;
+            /** @description Interface the message came in on (sip3gpp, smpp, internal …) and the peer */
+            origin: string;
+            /** @description Why it waits, or why it failed */
+            reason?: string;
+            ref_message_id?: string;
+            /** @description The sender asked for a status report */
+            report_wanted: boolean;
+            /** Format: int64 */
+            retries: number;
+            /** @description Part n of m of a concatenated message */
+            segment?: string;
+            /** @enum {string} */
+            status: "QUEUED" | "DISPATCHED" | "WAIT_TIMER" | "WAIT_EVENT" | "WAIT_TIMER_EVENT" | "DELIVERED" | "FAILED" | "EXPIRED";
+            /** Format: date-time */
+            submitted_at: string;
+            /** @description Message text; only in a reveal */
+            text?: string;
+            /** @description Recipient's number (international digits) */
+            to: string;
+        };
+        SMSRegistration: {
+            /** @description The public identity MT messages are addressed to */
+            aor: string;
+            current: boolean;
+            /** Format: date-time */
+            expires: string;
+            imsi: string;
+            msisdn: string;
+            /** @description The S-CSCF that registered it (MT messages are routed through it) */
+            scscf: string;
+        };
+        SMSState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSState.json
+             */
+            readonly $schema?: string;
+            /** @description The deployed SMS settings are the saved ones */
+            applied: boolean;
+            country_code: string;
+            deployed: boolean;
+            domain: string;
+            /** Format: int64 */
+            national_length: number;
+            problems: string[];
+            smsc: components["schemas"]["SMSC"];
+        };
+        SMSStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSStatus.json
+             */
+            readonly $schema?: string;
+            error?: string;
+            running: boolean;
+            status?: components["schemas"]["SMSCStatus"];
+        };
+        SMSTestRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSTestRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Sender number shown on the phone; blank uses the service centre address */
+            from?: string;
+            /** @description Up to 160 GSM 7-bit characters in one message; longer or other text goes as UCS-2 in parts of 67 */
+            text: string;
+            /** @description Recipient as a subscriber would dial it: an MSISDN, a national number, or + and the international number */
+            to: string;
+        };
+        SMSTestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSTestResult.json
+             */
+            readonly $schema?: string;
+            message?: components["schemas"]["SMSMessage"];
+            /** Format: int64 */
+            parts: number;
         };
         Scan: {
             /**
@@ -5225,7 +5665,7 @@ export interface components {
             /** Format: int64 */
             job_id?: number;
             /** @enum {string} */
-            source: "ims_deploy" | "pstn_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
+            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
             summary: string;
         };
         StaticIP: {
@@ -5757,6 +6197,7 @@ export interface components {
             proto: string;
             /** @description SIP text, the Diameter AVPs as text, or the N5 request or answer (HTTP/2 shown as text). Keys and vectors are masked */
             raw: string;
+            sms?: components["schemas"]["SMSDecoded"];
             source: string;
             src: string;
             src_role: string;
@@ -9547,6 +9988,408 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetupStatusOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveSMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SMSC"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSMSDeliveryReports: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSDeliveryReport"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deploySMS: {
+        parameters: {
+            query?: {
+                /** @description Files where the new configuration replaces your conflicting edits */
+                overwrite?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PstnDeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSMSMessages: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Only messages from or to a number containing these digits */
+                number?: string;
+                /** @description waiting: in the queue; failed: failed or expired */
+                status?: "waiting" | "delivered" | "failed" | "";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSMessage"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSMessage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revealSMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSMessage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSMSQueue: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSMessage"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelSMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    retrySMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSMSRegistrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSRegistration"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSMSStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    sendSMSTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SMSTestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSTestResult"];
                 };
             };
             /** @description Error */

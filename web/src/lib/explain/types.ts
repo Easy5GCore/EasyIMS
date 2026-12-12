@@ -43,7 +43,11 @@ export type Kind =
    * whole line when there is no Kamailio prefix). Use scope to narrow. */
   | "log"
   /** Anatomy of a log line: level names, prefix fields, columns. */
-  | "log-field";
+  | "log-field"
+  /** SMS over IMS body (RP and TP layers): a decoder key ("RP-MR",
+   * "TP-DCS"), a message type ("RP-DATA ms-to-network", "SMS-SUBMIT") or
+   * a cause ("RP-Cause 22: Memory capacity exceeded"). */
+  | "sms";
 
 /** Kamailio instances of the IMS, by systemd unit. */
 export type Node = "pcscf" | "icscf" | "scscf";

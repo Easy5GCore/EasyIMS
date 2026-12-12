@@ -6,6 +6,7 @@ import { sipEntries } from "./sip.ts";
 import { sdpEntries } from "./sdp.ts";
 import { diameterEntries } from "./diameter.ts";
 import { n5Entries } from "./n5.ts";
+import { smsEntries } from "./sms.ts";
 import { pcscfScriptEntries } from "./script-pcscf.ts";
 import { icscfScriptEntries } from "./script-icscf.ts";
 import { scscfScriptEntries } from "./script-scscf.ts";
@@ -24,4 +25,5 @@ export const allEntries: Entry[] = [
   ...sdpEntries,
   ...diameterEntries,
   ...n5Entries,
+  ...smsEntries,
 ];

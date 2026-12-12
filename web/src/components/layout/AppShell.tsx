@@ -24,6 +24,7 @@ import {
   Network,
   HeartPulse,
   LineChart,
+  MessageSquareText,
   RadioTower,
   Settings2,
   X,
@@ -50,6 +51,7 @@ const groupIcon: Record<string, ReactNode> = {
   hss: <Database className="size-3.5" />,
   media: <Radio className="size-3.5" />,
   pstn: <PhoneOutgoing className="size-3.5" />,
+  sms: <MessageSquareText className="size-3.5" />,
   data: <Database className="size-3.5" />,
   host: <Network className="size-3.5" />,
   monitoring: <LineChart className="size-3.5" />,
@@ -300,6 +302,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "PSTN Breakout",
       icon: <PhoneOutgoing className="size-4" />,
       perm: "config.read",
+    },
+    {
+      to: "/sms",
+      label: "SMS",
+      icon: <MessageSquareText className="size-4" />,
+      perm: "sms.read",
     },
     {
       to: "/packet-core",

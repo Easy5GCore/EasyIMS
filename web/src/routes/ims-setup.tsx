@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   keepPreviousData,
   useMutation,
@@ -1191,7 +1192,17 @@ function ServicesStep({ site, set }: StepProps) {
       <Card>
         <CardHeader
           title="SMS over IMS"
-          description="Relays SIP MESSAGE to an external SMSC."
+          description={
+            <>
+              The S-CSCF relays SMS (SIP MESSAGE) to the SMSC: the built-in
+              one on this host, or an external SMSC. The built-in SMSC's
+              settings, messages and queue are on the{" "}
+              <Link to="/sms" className="text-accent hover:underline">
+                SMS page
+              </Link>
+              .
+            </>
+          }
           actions={
             <Switch
               checked={site.smsc.enabled}
@@ -1200,6 +1211,18 @@ function ServicesStep({ site, set }: StepProps) {
           }
         />
         {site.smsc.enabled && (
+          <div className="px-4 pt-4">
+            <Segmented
+              value={site.smsc.mode === "external" ? "external" : "builtin"}
+              onChange={(v) => set((s) => void (s.smsc.mode = v))}
+              options={[
+                { value: "builtin", label: "Built-in SMSC" },
+                { value: "external", label: "External SMSC" },
+              ]}
+            />
+          </div>
+        )}
+        {site.smsc.enabled && site.smsc.mode === "external" && (
           <div className="grid gap-4 p-4 sm:grid-cols-2">
             <Field label="SMSC address">
               <Input
@@ -1220,6 +1243,19 @@ function ServicesStep({ site, set }: StepProps) {
               />
             </Field>
           </div>
+        )}
+        {site.smsc.enabled && site.smsc.mode !== "external" && (
+          <p className="p-4 text-[12.5px] text-fg-muted">
+            The built-in SMSC listens on{" "}
+            <span className="mono">
+              {site.smsc.ip}:{site.smsc.port}
+            </span>{" "}
+            (loopback). Its other settings are on the{" "}
+            <Link to="/sms" search={{ section: "settings" }} className="text-accent hover:underline">
+              SMS page
+            </Link>
+            .
+          </p>
         )}
       </Card>
       <MonitoringCard site={site} set={set} />

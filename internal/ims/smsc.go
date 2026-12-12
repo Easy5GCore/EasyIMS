@@ -73,9 +73,16 @@ type SMSC struct {
 // the operator chooses otherwise (ADR-0027 decision 3).
 const defaultSMSRetentionDays = 30
 
+// smsAcceptContact is the Accept-Contact TS 24.341 §5.3.3.4.2 and
+// §5.3.3.4.3 require on MESSAGEs to a UE: +g.3gpp.smsip, explicit and
+// require (RFC 3841).
+const smsAcceptContact = "*;+g.3gpp.smsip;require;explicit"
+
 // DefaultSMSC is SMS over IMS as installed: on, with the built-in SMSC.
+// A blank Accept-Contact is the operator's choice to send none, so the
+// default is set here rather than in normalize.
 func DefaultSMSC() SMSC {
-	c := SMSC{Enabled: true, Mode: SMSCModeBuiltin, RetentionDays: defaultSMSRetentionDays}
+	c := SMSC{Enabled: true, Mode: SMSCModeBuiltin, RetentionDays: defaultSMSRetentionDays, AcceptContact: smsAcceptContact}
 	c.normalize("1")
 	return c
 }
@@ -125,8 +132,10 @@ func (c *SMSC) normalize(countryCode string) {
 	if c.MTRequestDisposition == "" {
 		c.MTRequestDisposition = "no-fork"
 	}
+	// TS 24.341: no-fork for a short message (§5.3.3.4.2), fork for a
+	// submit report (§5.3.3.4.3).
 	if c.ReportRequestDisposition == "" {
-		c.ReportRequestDisposition = "no-fork"
+		c.ReportRequestDisposition = "fork"
 	}
 }
 

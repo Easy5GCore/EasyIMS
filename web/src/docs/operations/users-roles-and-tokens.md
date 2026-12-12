@@ -34,6 +34,9 @@ Everyone who uses EasyIMS signs in with their own account, and what they may do 
 | `network.read` | View host networking |
 | `network.write` | Change host networking and the firewall |
 | `jobs.read` | View jobs and their progress |
+| `sms.read` | View the SMS log, queue and status, without message text |
+| `sms.manage` | Retry and delete waiting SMS, and send test messages |
+| `sms.content` | Read the text of SMS messages; every reveal is audited |
 
 ## Roles
 
@@ -42,8 +45,8 @@ Three roles are built in; they are marked **built-in** and can't be changed or d
 | Role | For | Permissions |
 |---|---|---|
 | **admin** | Full control, including users and Advanced mode | All |
-| **operator** | Day-to-day operation: services, settings, subscribers, network | Everything except `system.write`, `users.manage`, `config.advanced` and `secrets.export` |
-| **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `subscribers.read`, `network.read`, `jobs.read` |
+| **operator** | Day-to-day operation: services, settings, subscribers, network | Everything except `system.write`, `users.manage`, `config.advanced`, `secrets.export` and `sms.content` |
+| **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `subscribers.read`, `network.read`, `jobs.read`, `sms.read` |
 
 Note that the **viewer** role can read logs and traces, which contain subscriber identities, but not the audit log.
 

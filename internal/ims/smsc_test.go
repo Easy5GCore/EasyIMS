@@ -91,6 +91,7 @@ func TestSMSCRender(t *testing.T) {
 		}
 	}
 	for _, want := range []string{`address: "+15550000000"`, `address: "127.0.1.5"`, "port: 2775", "retention: 720h",
+		`accept_contact: "*;+g.3gpp.smsip;require;explicit"`, `mt_request_disposition: "no-fork"`, `submit_report_request_disposition: "fork"`,
 		`fqdn: "smsc.` + s.Domain + `"`, `dsn: "/var/lib/vectorcore-smsc/smsc.db"`} {
 		if !strings.Contains(yml, want) && !(strings.HasPrefix(want, `address: "+1`) && s.PSTN.Numbering.CountryCode != "1") {
 			t.Errorf("smsc.yaml lacks %s", want)

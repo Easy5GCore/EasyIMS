@@ -456,6 +456,7 @@ export function headerValueTokens(
   const hex = () => explain("sip-header", name, ctx);
   switch (h) {
     case "call-id":
+    case "in-reply-to":
       return [tok(value, tc.callid, hex)];
     case "cseq": {
       const m = /^(\s*\d+)(\s+)(\S+)(.*)$/.exec(value);
