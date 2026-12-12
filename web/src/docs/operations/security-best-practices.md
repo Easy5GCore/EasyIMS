@@ -27,6 +27,7 @@ Passwords and keys found in configuration files (database passwords, carrier pas
 - A 256-bit key-encryption key is sealed with `systemd-creds`, bound to the host's TPM when it has one, in `/etc/easyims/credentials/`. Each secret is encrypted with its own data key (AES-256-GCM).
 - Files show `«secret:name»` placeholders, on screen and in every stored revision. The real value is written only into the file on disk.
 - The **Secrets** page lists each secret, the files it is found in and when it changed. Values are never displayed or logged; **Change secret** (needs `config.advanced`) replaces one, and is audited as `secret.set`.
+- Secrets EasyIMS generates (database passwords, pyHSS's provisioning key, the conference ARI password, the SMPP test account) can be **rotated** from the Secrets page: a new random value is deployed everywhere it is used, restarting only the services concerned. Secrets stored in the configuration history under older masking rules are re-masked automatically. See [Secret rotation and history masking](/docs/operations/secret-rotation).
 
 ### Subscriber keys
 
