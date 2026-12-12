@@ -516,16 +516,11 @@ func frrReload(ctx context.Context) error {
 	if running, err := run(cctx, vtyshBin, "-c", "show running-config"); err == nil {
 		if file, err := os.ReadFile(frrConf); err == nil {
 			if gone := droppedInterfaces(running, string(file)); len(gone) > 0 {
-				stage := filepath.Join(netStateDir, "frr-reload-stage.conf")
 				body := string(file)
 				for _, n := range gone {
 					body += "interface " + n + "\nexit\n!\n"
 				}
-				if err := os.WriteFile(stage, []byte(body), 0o600); err != nil {
-					return err
-				}
-				out, err := run(cctx, frrReloadPy, "--reload", "--stdout", "--log-level", "warning", stage)
-				_ = os.Remove(stage)
+				out, err := frrReloadStage(cctx, body)
 				if err != nil {
 					return fmt.Errorf("frr-reload.py --reload (interfaces %s line by line) failed: %s", strings.Join(gone, ", "), redactFRR(strings.TrimSpace(out)))
 				}
@@ -537,6 +532,31 @@ func frrReload(ctx context.Context) error {
 		return fmt.Errorf("frr-reload.py --reload failed: %s", redactFRR(strings.TrimSpace(out)))
 	}
 	return nil
+}
+
+// frrReloadStage reloads FRR from a configuration that isn't frr.conf.
+// frr-reload.py runs "write" after reloading any file other than
+// <confdir>/frr.conf, which would overwrite frr.conf with the running
+// configuration and leave a frr.conf.sav copy; so the stage file is
+// frr.conf in a private directory given as the confdir (with a copy of
+// vtysh.conf, which frr-reload.py and vtysh read from there).
+func frrReloadStage(ctx context.Context, body string) (string, error) {
+	dir := filepath.Join(netStateDir, "frr-reload-stage")
+	_ = os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	if v, err := os.ReadFile(filepath.Join(filepath.Dir(frrConf), "vtysh.conf")); err == nil {
+		if err := os.WriteFile(filepath.Join(dir, "vtysh.conf"), v, 0o600); err != nil {
+			return "", err
+		}
+	}
+	stage := filepath.Join(dir, "frr.conf")
+	if err := os.WriteFile(stage, []byte(body), 0o600); err != nil {
+		return "", err
+	}
+	return run(ctx, frrReloadPy, "--reload", "--stdout", "--log-level", "warning", "--confdir", dir, stage)
 }
 
 // droppedInterfaces lists the interfaces the running configuration has a
