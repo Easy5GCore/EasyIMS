@@ -36,6 +36,8 @@ func (s *Server) registerPacketCore() {
 			Version string   `json:"version" enum:"2.7,2.8"`
 			VoLTE   bool     `json:"volte"`
 			VoNR    bool     `json:"vonr"`
+			VoWiFi  *bool    `json:"vowifi,omitempty" required:"false" doc:"Wi-Fi calling through an ePDG in the packet core; omitted keeps the saved value"`
+			EPDG    string   `json:"epdg,omitempty" required:"false" enum:"vectorcore,osmo,generic" doc:"The ePDG the Wi-Fi calling requirements are written for; omitted keeps the saved value"`
 			Acks    []string `json:"acks" doc:"Manual requirements confirmed (ids from manual)"`
 		}
 	}
@@ -50,7 +52,16 @@ func (s *Server) registerPacketCore() {
 			if err != nil {
 				return nil, err
 			}
-			p := packetcore.Profile{Core: in.Body.Core, Version: in.Body.Version, VoLTE: in.Body.VoLTE, VoNR: in.Body.VoNR, Acks: map[string]packetcore.Ack{}}
+			p := packetcore.Profile{Core: in.Body.Core, Version: in.Body.Version, VoLTE: in.Body.VoLTE, VoNR: in.Body.VoNR, VoWiFi: old.VoWiFi, EPDG: old.EPDG, Acks: map[string]packetcore.Ack{}}
+			if in.Body.VoWiFi != nil {
+				p.VoWiFi = *in.Body.VoWiFi
+			}
+			if in.Body.EPDG != "" {
+				p.EPDG = in.Body.EPDG
+			}
+			if p.EPDG == "" {
+				p.EPDG = packetcore.EPDGVectorCore
+			}
 			for _, id := range in.Body.Acks {
 				if a, ok := old.Acks[id]; ok {
 					p.Acks[id] = a
@@ -65,7 +76,7 @@ func (s *Server) registerPacketCore() {
 				s.recordSetting(ctx, histPacketCore, old, saved, settingsver.SourceSave, actorOf(ctx), "")
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "packetcore.profile", TargetType: "packet-core", Result: audit.ResultSuccess,
-				Details: map[string]any{"core": p.Core, "version": p.Version, "volte": p.VoLTE, "vonr": p.VoNR, "acks": in.Body.Acks}})
+				Details: map[string]any{"core": p.Core, "version": p.Version, "volte": p.VoLTE, "vonr": p.VoNR, "vowifi": p.VoWiFi, "epdg": p.EPDG, "acks": in.Body.Acks}})
 			st, err := svc.State(ctx)
 			if err != nil {
 				return nil, err

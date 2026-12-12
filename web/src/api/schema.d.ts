@@ -5508,10 +5508,17 @@ export interface components {
             acks: string[];
             /** @enum {string} */
             core: "open5gs" | "generic";
+            /**
+             * @description The ePDG the Wi-Fi calling requirements are written for; omitted keeps the saved value
+             * @enum {string}
+             */
+            epdg?: "vectorcore" | "osmo" | "generic";
             /** @enum {string} */
             version: "2.7" | "2.8";
             volte: boolean;
             vonr: boolean;
+            /** @description Wi-Fi calling through an ePDG in the packet core; omitted keeps the saved value */
+            vowifi?: boolean;
         };
         PrometheusStatus: {
             error?: string;

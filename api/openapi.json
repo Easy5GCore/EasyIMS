@@ -8356,6 +8356,15 @@
             ],
             "type": "string"
           },
+          "epdg": {
+            "description": "The ePDG the Wi-Fi calling requirements are written for; omitted keeps the saved value",
+            "enum": [
+              "vectorcore",
+              "osmo",
+              "generic"
+            ],
+            "type": "string"
+          },
           "version": {
             "enum": [
               "2.7",
@@ -8367,6 +8376,10 @@
             "type": "boolean"
           },
           "vonr": {
+            "type": "boolean"
+          },
+          "vowifi": {
+            "description": "Wi-Fi calling through an ePDG in the packet core; omitted keeps the saved value",
             "type": "boolean"
           }
         },
