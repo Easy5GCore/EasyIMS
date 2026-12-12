@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -180,9 +181,11 @@ func backfillSite(s *Site, raw []byte) {
 			if s.SMSC.Enabled {
 				s.SMSC.Mode = SMSCModeExternal
 			} else {
+				// The address it had (127.0.1.5:5060 by default) is kept
+				// when the built-in SMSC can use it: a loopback address.
 				ip, port := s.SMSC.IP, s.SMSC.Port
 				s.SMSC = DefaultSMSC()
-				if ip != "" {
+				if a, err := netip.ParseAddr(ip); err == nil && a.IsLoopback() && port > 0 {
 					s.SMSC.IP, s.SMSC.Port = ip, port
 				}
 			}

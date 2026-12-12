@@ -139,6 +139,13 @@ func TestSMSCBackfill(t *testing.T) {
 	if !s.SMSC.Builtin() || s.SMSC.Port != 5065 {
 		t.Errorf("disabled: %+v", s.SMSC)
 	}
+	// A non-loopback address it had can't be the built-in SMSC's.
+	s = testSite()
+	s.SMSC = SMSC{IP: "192.0.2.60", Port: 5065}
+	backfillSite(&s, []byte(`{"site":{"smsc":{"enabled":false,"ip":"192.0.2.60","port":5065}}}`))
+	if !s.SMSC.Builtin() || s.SMSC.IP != "127.0.1.5" || s.SMSC.Port != 5060 {
+		t.Errorf("disabled, external address: %+v", s.SMSC)
+	}
 	// A site that has a mode is left alone.
 	s = testSite()
 	s.SMSC = SMSC{Enabled: false, Mode: SMSCModeBuiltin, RetentionDays: 0}
