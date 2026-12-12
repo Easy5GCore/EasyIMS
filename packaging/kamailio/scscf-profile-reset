@@ -1,0 +1,25 @@
+#!/bin/sh
+# ExecStartPre of kamailio-scscf (as root, over MariaDB's socket).
+#
+# The S-CSCF keeps each subscriber's service profile (the iFC) from the HSS
+# with the registration, and stores it in its database. Kamailio's
+# ims_usrloc_scscf keeps that copy when the subscriber registers again (it
+# compares only the public identities, and the S-CSCF has no Push-Profile
+# handling), so a changed profile in the HSS reaches a subscriber only after
+# all of its registrations have ended.
+#
+# EasyIMS gives every subscriber the HSS's default iFC
+# (/opt/pyhss/default_ifc.xml; SMS over IMS adds to it). When that file has
+# changed since the S-CSCF last started, the stored registrations are dropped
+# here: each UE's next registration then loads the new profile from the HSS.
+# Deployments restart the S-CSCF when the file changes.
+set -eu
+ifc=/opt/pyhss/default_ifc.xml
+state=/var/lib/easyims/scscf-default-ifc.sha256
+[ -f "$ifc" ] || exit 0
+now=$(sha256sum "$ifc" | cut -d' ' -f1)
+[ "$(cat "$state" 2>/dev/null || true)" = "$now" ] && exit 0
+echo "the HSS's default iFC changed: dropping the S-CSCF's stored registrations (each UE loads the new profile when it registers again)"
+mariadb --database=scscf -e "DELETE FROM impu_contact; DELETE FROM impu_subscriber; DELETE FROM contact; DELETE FROM subscriber_scscf; DELETE FROM impu"
+install -d -m 0755 "$(dirname "$state")"
+echo "$now" >"$state"

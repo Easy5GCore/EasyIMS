@@ -11,6 +11,10 @@ User=kamailio
 Group=kamailio
 RuntimeDirectory=kamailio_scscf
 RuntimeDirectoryMode=0770
+# Drops the stored registrations when the HSS's default iFC changed, so
+# that each UE's next registration loads the new profile. Runs as root ("+")
+# over MariaDB's socket; a failure does not block the start.
+ExecStartPre=-+/usr/lib/easyims/kamailio/scscf-profile-reset
 ExecStart=/usr/sbin/kamailio -f /etc/kamailio_scscf/kamailio_scscf.cfg -Y /run/kamailio_scscf -m 128 -M 32 -DD -E -e
 Restart=on-failure
 RestartSec=5

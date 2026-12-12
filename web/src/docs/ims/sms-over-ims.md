@@ -133,7 +133,8 @@ phone that is still not registered goes straight back to waiting.
 
 The phones the SMSC can deliver to now, with MSISDN, IMSI and when the registration ends. A phone
 that is registered with the IMS but missing here did not get the SMSC's third-party `REGISTER`:
-check that SMS is on and that the subscriber's iFC is the default one.
+check that SMS is on and that the subscriber's iFC is the default one. A phone that stayed registered
+through the deploy that turned SMS on appears after its next registration: see Settings.
 
 ### Send a test SMS
 
@@ -148,6 +149,12 @@ text.
 SMS settings are part of the IMS site. Save them, then **Deploy**: a change to the built-in SMSC
 alone restarts only the SMSC and keeps its queue. Turning SMS on or off, or changing the SMSC's
 address, also changes the S-CSCF and the iFC, and restarts the IMS services.
+
+The S-CSCF keeps the iFC it got from the HSS with each registration, and keeps it when the phone
+registers again. So when the iFC changes, the S-CSCF drops its stored registrations as it restarts.
+Each phone then gets the new iFC, and with it SMS, at its next registration. Until then the IMS can't
+reach the phone for calls or SMS, and messages for it wait in the queue. A phone that has to be
+reachable sooner can be restarted or put in flight mode and back.
 
 | Setting | Default | What it does |
 |---|---|---|

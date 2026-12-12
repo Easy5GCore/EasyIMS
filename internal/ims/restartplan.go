@@ -39,6 +39,9 @@ const (
 
 const resolvedUnit = "systemd-resolved.service"
 
+// defaultIFCFile is the HSS's default iFC, every subscriber's profile.
+const defaultIFCFile = "/opt/pyhss/default_ifc.xml"
+
 var unitNames = map[string]string{
 	"named.service":                      "DNS (BIND)",
 	resolvedUnit:                         "systemd-resolved",
@@ -155,6 +158,12 @@ func planServices(in planInput) []ServiceAction {
 			}
 			if s.Metrics.Enabled {
 				need("pyhss-metric.service").add(true, "pyHSS's configuration changed", path)
+			}
+			if path == defaultIFCFile {
+				// The S-CSCF keeps the profile it stored with a registration;
+				// its start drops them when this file changed
+				// (scscf-profile-reset in its unit).
+				need("kamailio-scscf.service").add(true, "the subscribers' default iFC changed: UEs load it when they register again", path)
 			}
 		case "rtpengine":
 			need("rtpengine-daemon.service").add(true, "its configuration changed", path)

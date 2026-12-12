@@ -76,7 +76,7 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyims-api bin/easyims-agent bin/easyimsctl packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/upstream/UPSTREAM; do
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
 

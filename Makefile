@@ -40,7 +40,7 @@ dist: build
 	cp -r packaging/systemd packaging/etc packaging/sql packaging/pyhss $(DIST)/packaging/
 	[ ! -d packaging/observability ] || cp -r packaging/observability $(DIST)/packaging/
 	mkdir -p $(DIST)/kamailio
-	cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/upstream packaging/kamailio/patches $(DIST)/kamailio/
+	cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/scscf-profile-reset packaging/kamailio/upstream packaging/kamailio/patches $(DIST)/kamailio/
 	mkdir -p $(DIST)/packaging/vectorcore-smsc
 	cp packaging/vectorcore-smsc/install-smsc.sh $(DIST)/packaging/vectorcore-smsc/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh

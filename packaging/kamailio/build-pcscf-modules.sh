@@ -43,6 +43,7 @@ inputs=$(cd "$here" && find upstream patches build-pcscf-modules.sh -type f | LC
 
 install -d -m 0755 "$dst"
 install -m 0755 "$here/pcscf-location-reset" "$dst/pcscf-location-reset"
+install -m 0755 "$here/scscf-profile-reset" "$dst/scscf-profile-reset"
 
 runtime_ok() {
 	local p

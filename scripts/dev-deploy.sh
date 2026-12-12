@@ -14,7 +14,7 @@ trap 'rm -rf "$stage" "$out"' EXIT
 cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc packaging/vectorcore-smsc/install-smsc.sh "$stage/"
 cp packaging/systemd/*.service packaging/etc/easyims.yaml packaging/sql/bootstrap.sql "$stage/"
 mkdir -p "$stage/kamailio"
-cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/upstream packaging/kamailio/patches "$stage/kamailio/"
+cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/scscf-profile-reset packaging/kamailio/upstream packaging/kamailio/patches "$stage/kamailio/"
 tar -C "$stage" -czf "$out/bundle.tgz" .
 scp "${ssh_opts[@]}" -q "$out/bundle.tgz" "$target:/tmp/easyims-bundle.tgz"
 ssh "${ssh_opts[@]}" "$target" 'bash -s' <<'REMOTE'
