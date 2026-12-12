@@ -33,6 +33,7 @@ import {
   Switch,
   Tip,
 } from "@/components/ui";
+import { isSecretKey } from "@/lib/secretkey";
 
 export type SettingChange = Change;
 
@@ -161,7 +162,6 @@ function mariadbGroup(section: string) {
 }
 
 // Names whose values are secrets (as the server masks them).
-const secretNameRe = /(password|passwd|secret|api_?key|token|requirepass|provisioning_key|masterauth|[-_]pass$)/i;
 
 /* ---------- Lazy rows ---------- */
 
@@ -1185,7 +1185,7 @@ function AddSetting({
     setErr("");
   };
   const n = name.trim();
-  const secret = secretNameRe.test(n);
+  const secret = isSecretKey(n);
 
   const submit = () => {
     const rule = nameRules[format];

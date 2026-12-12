@@ -15,13 +15,20 @@ import (
 // secret under a key the engine does not recognise stays in clear in the
 // configuration history.
 func TestPlaceholdersReadBack(t *testing.T) {
-	for name, s := range map[string]Site{"base": testSite(), "pstn": pstnSite(), "conference": conferenceSite()} {
+	all := conferenceSite()
+	all.Rx.Enabled, all.Rx.PeerIP, all.N5.Enabled, all.N5.SCPIP = true, "192.0.2.20", true, "192.0.2.21"
+	all.Metrics.Enabled, all.SMSC.Enabled = true, true
+	for name, s := range map[string]Site{"base": testSite(), "pstn": pstnSite(), "conference": conferenceSite(),
+		"mmtel": mmtelSite(), "plan": planSite(), "all": all} {
 		files, err := Render(s)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		for _, f := range files {
-			if f.Delete || !strings.Contains(f.Content, "«secret:") {
+			// Every file, not only those with placeholders: a value the
+			// engine would take for a secret in a file rendered without
+			// one would never match its rendering either.
+			if f.Delete {
 				continue
 			}
 			vals := map[string]string{}

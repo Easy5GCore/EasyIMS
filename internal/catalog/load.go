@@ -14,6 +14,8 @@ import (
 	"sync"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/paulmataruso/easyims/internal/secretkey"
 )
 
 //go:embed data/*.json.gz
@@ -267,6 +269,14 @@ func patch(e *Entry, fields map[string]any) error {
 }
 
 func (p *Project) index() {
+	// A setting named after a secret but about one (a format, a length,
+	// a lifetime: MariaDB's max-password-errors) is not a secret, however
+	// the generator marked it.
+	for i := range p.Entries {
+		if p.Entries[i].Secret && secretkey.Excluded(p.Entries[i].Name) {
+			p.Entries[i].Secret = false
+		}
+	}
 	sort.SliceStable(p.Entries, func(i, j int) bool { return p.Entries[i].Key < p.Entries[j].Key })
 	p.byKey = make(map[string]int, len(p.Entries))
 	p.byRole = map[string]map[string]int{}
@@ -300,6 +310,18 @@ func (p *Project) index() {
 			}
 		}
 	}
+}
+
+// SecretNames lists the names of the project's secret settings.
+func (p *Project) SecretNames() []string {
+	var out []string
+	for _, e := range p.Entries {
+		if e.Secret {
+			out = append(out, e.Name)
+			out = append(out, e.Aliases...)
+		}
+	}
+	return out
 }
 
 // Project returns a project's catalog, or nil.

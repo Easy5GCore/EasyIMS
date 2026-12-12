@@ -24,6 +24,11 @@ type Component struct {
 	// ValidateRoot is the directory the validator stages, for a component
 	// that lists single files rather than a Root of its own.
 	ValidateRoot string `json:"-"`
+	// SecretKeys are keys whose values are always secrets in this
+	// component's files, whatever their names (lower case; the setting's
+	// own name, not its section). The settings catalog's secret settings
+	// count too; any other key is judged by its name (internal/secretkey).
+	SecretKeys []string `json:"-"`
 }
 
 // DefaultComponents follows the layout of the reference server (VM 103,
@@ -69,6 +74,7 @@ func DefaultComponents() []Component {
 			Name: "redis", Title: "Redis", Group: "data",
 			Files: []string{"/etc/redis/redis.conf"},
 			Units: []string{"redis-server.service"}, Apply: "restart",
+			SecretKeys: []string{"requirepass", "masterauth"},
 		},
 		{
 			Name: "dns", Title: "DNS (BIND)", Group: "host",
@@ -77,6 +83,7 @@ func DefaultComponents() []Component {
 			Units: []string{"named.service"}, Apply: "reload",
 			Disruptive: "BIND reloads its zones; name lookups continue.",
 			Validator:  "named-checkconf", Entry: "named.conf",
+			SecretKeys: []string{"secret"},
 		},
 		{
 			Name: "hosts", Title: "Hosts file", Group: "host",
@@ -113,6 +120,7 @@ func DefaultComponents() []Component {
 			Units:      []string{"asterisk.service"},
 			Apply:      "reload",
 			Disruptive: "A reload keeps calls up. After a modules.conf or rtp.conf change the gateway restarts, which drops PSTN and short-code calls.",
+			SecretKeys: []string{"password", "secret", "md5secret", "remotesecret", "md5_cred", "outbound_auth/password", "inbound_auth/password"},
 		},
 		{
 			Name: "smsc", Title: "SMSC (VectorCore SMSC)", Group: "sms",
@@ -140,6 +148,7 @@ func DefaultComponents() []Component {
 			Apply:      "restart",
 			Disruptive: "Phones cannot read or change their supplementary services for a few seconds; calls continue without services until it is back.",
 			Validator:  "easyims-mmtel", Entry: "mmtel.yaml",
+			SecretKeys: []string{"password", "db_password", "ari_password", "hss_provisioning_key", "hss_key"},
 		},
 		{
 			Name: "conference", Title: "Conference focus (Asterisk)", Group: "mmtel",
@@ -148,6 +157,7 @@ func DefaultComponents() []Component {
 			Units:      []string{"asterisk-conference.service"},
 			Apply:      "restart",
 			Disruptive: "Conferences in progress end; ordinary calls are not affected.",
+			SecretKeys: []string{"password", "secret"},
 		},
 		{
 			Name: "grafana", Title: "Dashboards (Grafana)", Group: "monitoring",
@@ -155,6 +165,7 @@ func DefaultComponents() []Component {
 			Units:      []string{"grafana-server.service"},
 			Apply:      "restart",
 			Disruptive: "Dashboards are unavailable for a few seconds.",
+			SecretKeys: []string{"admin_password", "secret_key", "bind_password", "client_secret", "password"},
 		},
 	}
 }

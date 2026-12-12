@@ -53,6 +53,7 @@ import (
 	"time"
 
 	"github.com/paulmataruso/easyims/internal/catalog"
+	"github.com/paulmataruso/easyims/internal/secretkey"
 )
 
 // Pinned upstream versions. Update these (and re-run) when EasyIMS moves to
@@ -234,12 +235,4 @@ func collapse(s string) string {
 	return strings.Join(strings.Fields(spaceRun.Replace(s)), " ")
 }
 
-func secretName(name string) bool {
-	n := strings.ToLower(name)
-	for _, w := range []string{"password", "passwd", "secret", "api_key", "apikey", "token", "requirepass", "provisioning_key"} {
-		if strings.Contains(n, w) {
-			return true
-		}
-	}
-	return strings.HasSuffix(n, "-pass") || strings.HasSuffix(n, "_pass")
-}
+func secretName(name string) bool { return secretkey.Is(name) }

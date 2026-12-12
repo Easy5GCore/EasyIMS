@@ -5,25 +5,35 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/paulmataruso/easyims/internal/secretkey"
 )
 
 // Secret values in config files are replaced by «secret:NAME» placeholders
 // before content is shown, stored in revisions or diffed. The agent puts the
 // real values back only when it writes the live file.
 
+// MaskRulesVersion numbers the masking rules. The history scrub
+// (ScrubHistory) runs again at startup whenever it grows, so values a
+// newer rule recognises are masked in revisions stored under older ones.
+const MaskRulesVersion = 2
+
 var (
 	placeholderRe = regexp.MustCompile(`«secret:([A-Za-z0-9_.\-]+)»`)
 	// scheme://user:password@host
 	urlCredRe = regexp.MustCompile(`([a-z][a-z0-9+.\-]*://)([^:/@\s"'<>]+):([^@\s"'<>]+)@`)
-	// key: value / key = value / key value / #!define KEY "value" /
-	// export KEY=value where key names a secret (or ends in -pass/_pass:
-	// Redis tls-key-file-pass, rtpengine mysql-pass).
-	kvSecretRe = regexp.MustCompile(`(?im)^(\s*(?:#!define\s+|export\s+)?)([A-Za-z0-9_.\-]*(?:` + secretWords + `)[A-Za-z0-9_\-]*|[A-Za-z0-9_.\-]*[-_]pass)(\s*[:=]\s*|\s+)("[^"\n]*"|'[^'\n]*'|[^\s#;\n]+)`)
-	// modparam("module", "param", "value") where param names a secret.
-	modSecretRe = regexp.MustCompile(`(?im)^(\s*modparam\s*\(\s*"([A-Za-z0-9_]+)"\s*,\s*"([A-Za-z0-9_]*(?:` + secretWords + `|_pass)[A-Za-z0-9_]*)"\s*,\s*)"([^"\n]*)"`)
+	// key: value / key = value / key value / "key": "value" / - key: value /
+	// #!define KEY "value" / export KEY=value. Whether key names a secret
+	// is decided by isSecretKey. An unquoted value runs to whitespace or an
+	// unescaped ';' ('#' inside a value is part of it).
+	kvLineRe = regexp.MustCompile(`(?m)^([ \t]*(?:-[ \t]+)?(?:#!(?:define|trydef|redefine)[ \t]+|export[ \t]+)?)(["']?)([A-Za-z0-9_.\-/]+)(["']?)([ \t]*[:=][ \t]*|[ \t]+)("[^"\n]*"|'[^'\n]*'|(?:[^\s#;\\]|\\.)(?:[^\s;\\]|\\.)*)`)
+	// modparam("module", "param", "value").
+	modParamRe = regexp.MustCompile(`(?m)^(\s*modparam\s*\(\s*"([A-Za-z0-9_]+)"\s*,\s*"([A-Za-z0-9_]+)"\s*,\s*)"([^"\n]*)"`)
+	// Kamailio #!substdef "/NAME/value/flags" (any delimiter).
+	substLineRe = regexp.MustCompile(`(?m)^(\s*#!subst(?:def|defs)?\s+")([^"\n]*)(".*)$`)
+	// systemd Environment=NAME=value NAME2="value 2".
+	envLineRe = regexp.MustCompile(`(?m)^(\s*Environment\s*=\s*)(.*)$`)
 )
-
-const secretWords = `password|passwd|secret|api_key|apikey|token|requirepass|provisioning_key|masterauth`
 
 var nameCleanRe = regexp.MustCompile(`[^A-Za-z0-9_.\-]+`)
 
@@ -109,10 +119,11 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 		name := pick(secretName(component, path, "url_"+sm[2]), sm[3])
 		return sm[1] + sm[2] + ":«secret:" + name + "»@"
 	})
-	out = kvSecretRe.ReplaceAllStringFunc(out, func(m string) string {
-		sm := kvSecretRe.FindStringSubmatch(m)
-		val := sm[4]
-		if ignorableSecret(val) || strings.Contains(val, "«secret:") {
+	sec := secretKeyTest(component, path)
+	out = kvLineRe.ReplaceAllStringFunc(out, func(m string) string {
+		sm := kvLineRe.FindStringSubmatch(m)
+		key, val := sm[3], sm[6]
+		if sm[2] != sm[4] || !sec(key, val) || strings.Contains(val, "«secret:") {
 			return m
 		}
 		q := ""
@@ -120,20 +131,113 @@ func mask(component, path, content string, avoid func(string) bool) (string, map
 			q = val[:1]
 			val = val[1 : len(val)-1]
 		}
-		name := pick(secretName(component, path, sm[2]), val)
-		return sm[1] + sm[2] + sm[3] + q + "«secret:" + name + "»" + q
+		if ignorableSecret(val) {
+			return m
+		}
+		name := pick(secretName(component, path, key), val)
+		return sm[1] + sm[2] + key + sm[4] + sm[5] + q + "«secret:" + name + "»" + q
 	})
-	out = modSecretRe.ReplaceAllStringFunc(out, func(m string) string {
-		sm := modSecretRe.FindStringSubmatch(m)
-		param := strings.ToLower(sm[3])
-		if ignorableSecret(sm[4]) || strings.Contains(sm[4], "«secret:") ||
-			strings.Contains(param, "_column") || strings.HasSuffix(param, "_mode") || strings.HasSuffix(param, "_avp") {
-			return m // names of columns, modes and AVPs, not secrets
+	out = modParamRe.ReplaceAllStringFunc(out, func(m string) string {
+		sm := modParamRe.FindStringSubmatch(m)
+		if !sec(sm[3], sm[4]) || strings.Contains(sm[4], "«secret:") {
+			return m
 		}
 		name := pick(secretName(component, path, sm[2]+"_"+sm[3]), sm[4])
 		return sm[1] + `"«secret:` + name + `»"`
 	})
+	out = substLineRe.ReplaceAllStringFunc(out, func(m string) string {
+		sm := substLineRe.FindStringSubmatch(m)
+		body := sm[2] // /NAME/value/flags
+		if len(body) < 3 {
+			return m
+		}
+		d := body[:1]
+		parts := strings.SplitN(body[1:], d, 3)
+		if len(parts) < 2 || !sec(parts[0], parts[1]) || strings.Contains(parts[1], "«secret:") {
+			return m
+		}
+		parts[1] = "«secret:" + pick(secretName(component, path, parts[0]), parts[1]) + "»"
+		return sm[1] + d + strings.Join(parts, d) + sm[3]
+	})
+	out = envLineRe.ReplaceAllStringFunc(out, func(m string) string {
+		sm := envLineRe.FindStringSubmatch(m)
+		changed := false
+		toks := splitEnvAssignments(sm[2])
+		for i, t := range toks {
+			q := ""
+			if strings.HasPrefix(t, `"`) && strings.HasSuffix(t, `"`) && len(t) >= 2 {
+				q, t = `"`, t[1:len(t)-1]
+			}
+			k, v, ok := strings.Cut(t, "=")
+			if !ok || !sec(k, v) || strings.Contains(v, "«secret:") {
+				continue
+			}
+			toks[i] = q + k + "=«secret:" + pick(secretName(component, path, k), v) + "»" + q
+			changed = true
+		}
+		if !changed {
+			return m
+		}
+		return sm[1] + strings.Join(toks, " ")
+	})
 	return out, found
+}
+
+// secretKeyTest returns the test of whether a key holds a secret in a
+// component's file: the key-name rules (secretkey) or the secret settings
+// the component declares (Component.SecretKeys, the settings catalog). A
+// declared key is a secret whatever its name. Values that are switches,
+// empty markers or references are never secrets, nor is a path under a
+// key-class name (private_key = /etc/tls/key.pem).
+func secretKeyTest(component, path string) func(key, val string) bool {
+	decl := declaredSecretKeys(component, path)
+	return func(key, val string) bool {
+		k := strings.ToLower(key)
+		if ignorableSecret(val) || secretkey.NotAValue(val) {
+			return false
+		}
+		if decl[k] {
+			return true
+		}
+		switch secretkey.Classify(key) {
+		case secretkey.Password:
+			return true
+		case secretkey.Key:
+			return !secretkey.PathLike(val)
+		}
+		return false
+	}
+}
+
+// splitEnvAssignments splits a systemd Environment= value into its
+// assignments, keeping double-quoted ones whole.
+func splitEnvAssignments(s string) []string {
+	var out []string
+	var cur strings.Builder
+	inQ := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' && i+1 < len(s):
+			cur.WriteByte(c)
+			i++
+			cur.WriteByte(s[i])
+		case c == '"':
+			inQ = !inQ
+			cur.WriteByte(c)
+		case (c == ' ' || c == '\t') && !inQ:
+			if cur.Len() > 0 {
+				out = append(out, cur.String())
+				cur.Reset()
+			}
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	if cur.Len() > 0 {
+		out = append(out, cur.String())
+	}
+	return out
 }
 
 // asteriskSecretRe is an Asterisk secret line: password, secret or a
