@@ -973,7 +973,7 @@ type dbSpec struct {
 func databases(s Site) []dbSpec {
 	return []dbSpec{
 		{"pcscf", "/etc/kamailio_pcscf/pcscf.cfg", "url_pcscf", agentapi.DBProvisionRequest{Database: "pcscf", User: "pcscf",
-			Schemas: []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_dialog"}}},
+			Schemas: []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_dialog", "htable"}}},
 		{"icscf", "/etc/kamailio_icscf/icscf.cfg", "url_icscf", agentapi.DBProvisionRequest{Database: "icscf", User: "icscf",
 			Schemas: []string{"standard", "ims_icscf"},
 			Seed: []agentapi.DBSeed{
