@@ -548,7 +548,8 @@ func promDuration(d time.Duration) string {
 
 // overviewHistory keeps the last hour of the figures Prometheus doesn't
 // have: calls counted by Call-ID and the IPsec SAs. RecordOverview fills
-// it once a minute; it lives in memory and starts empty with the API.
+// it once a minute and stores each sample in overview_samples, from which
+// it reloads the hour when the API starts.
 type overviewHistory struct {
 	mu    sync.Mutex
 	calls []OverviewPoint
@@ -595,6 +596,7 @@ func (h *overviewHistory) attach(o *IMSOverview, now time.Time) {
 // RecordOverview samples the calls and the IPsec SAs every minute until
 // ctx ends, for the trends Prometheus can't give.
 func (p *Provisioner) RecordOverview(ctx context.Context, ag OverviewAgent) {
+	p.loadOverviewHistory(ctx, time.Now())
 	t := time.NewTicker(gaugeStep)
 	defer t.Stop()
 	for {
@@ -622,6 +624,7 @@ func (p *Provisioner) recordOnce(ctx context.Context, ag OverviewAgent, now time
 			p.hist.mu.Lock()
 			p.hist.add(&p.hist.calls, now, int64(n.Active))
 			p.hist.mu.Unlock()
+			p.saveOverviewSample(ctx, seriesCalls, now, int64(n.Active))
 		} else if p.log != nil {
 			p.log.Debug("overview: calls", slog.String("err", err.Error()))
 		}
@@ -631,6 +634,64 @@ func (p *Provisioner) recordOnce(ctx context.Context, ag OverviewAgent, now time
 			p.hist.mu.Lock()
 			p.hist.add(&p.hist.ipsec, now, int64(c.UEs))
 			p.hist.mu.Unlock()
+			p.saveOverviewSample(ctx, seriesIPsec, now, int64(c.UEs))
+		}
+	}
+}
+
+// Series names in overview_samples.
+const (
+	seriesCalls = "calls"
+	seriesIPsec = "ipsec"
+)
+
+// saveOverviewSample stores one sample and drops the series' rows that
+// have left the window. A failure only costs the trend after a restart.
+func (p *Provisioner) saveOverviewSample(ctx context.Context, series string, t time.Time, v int64) {
+	if p.db == nil {
+		return
+	}
+	if _, err := p.db.ExecContext(ctx,
+		`INSERT INTO overview_samples (series, t, v) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)`,
+		series, t.Unix(), float64(v)); err != nil {
+		if p.log != nil {
+			p.log.Debug("overview: save sample", slog.String("err", err.Error()))
+		}
+		return
+	}
+	_, _ = p.db.ExecContext(ctx, `DELETE FROM overview_samples WHERE series = ? AND t < ?`,
+		series, t.Add(-OverviewWindow).Unix())
+}
+
+// loadOverviewHistory fills the history with the stored samples of the
+// last hour.
+func (p *Provisioner) loadOverviewHistory(ctx context.Context, now time.Time) {
+	if p.db == nil {
+		return
+	}
+	rows, err := p.db.QueryContext(ctx,
+		`SELECT series, t, v FROM overview_samples WHERE t >= ? ORDER BY t`,
+		now.Add(-OverviewWindow).Unix())
+	if err != nil {
+		if p.log != nil {
+			p.log.Debug("overview: load samples", slog.String("err", err.Error()))
+		}
+		return
+	}
+	defer rows.Close()
+	p.hist.mu.Lock()
+	defer p.hist.mu.Unlock()
+	for rows.Next() {
+		var series string
+		var pt OverviewPoint
+		if rows.Scan(&series, &pt.T, &pt.V) != nil {
+			continue
+		}
+		switch series {
+		case seriesCalls:
+			p.hist.calls = append(p.hist.calls, pt)
+		case seriesIPsec:
+			p.hist.ipsec = append(p.hist.ipsec, pt)
 		}
 	}
 }
