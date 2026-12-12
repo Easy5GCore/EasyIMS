@@ -12,6 +12,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/configengine"
 	mmadmin "github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/mmtel/daemon"
+	"github.com/paulmataruso/easyims/internal/mmtel/engine"
 	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
 	"github.com/paulmataruso/easyims/internal/network"
 )
@@ -32,6 +33,56 @@ type MMTel struct {
 	Defaults    MMTelDefaults `json:"defaults"`
 	Ut          Ut            `json:"ut"`
 	Conference  Conference    `json:"conference"`
+	// FeatureCodes are the codes phones without Ut dial (ADR-0029 Q5).
+	FeatureCodes FeatureCodes `json:"feature_codes"`
+}
+
+// FeatureCodes are star codes subscribers dial to change their services
+// from a phone without Ut, and to hide or show their number on one call
+// (North American vertical service codes by default). A blank code turns
+// that one off.
+type FeatureCodes struct {
+	Enabled  bool   `json:"enabled" doc:"Let subscribers change forwarding, Do Not Disturb and anonymous call rejection, and hide or show their number on one call, by dialling codes"`
+	CFUOn    string `json:"cfu_on" doc:"Forward all calls: the code, then the number (the code alone forwards to the last number again)"`
+	CFUOff   string `json:"cfu_off" doc:"Stop forwarding all calls"`
+	CFBOn    string `json:"cfb_on" doc:"Forward calls when busy: the code, then the number"`
+	CFBOff   string `json:"cfb_off" doc:"Stop forwarding when busy"`
+	CFNROn   string `json:"cfnr_on" doc:"Forward calls not answered: the code, then the number"`
+	CFNROff  string `json:"cfnr_off" doc:"Stop forwarding calls not answered"`
+	DNDOn    string `json:"dnd_on" doc:"Do Not Disturb on"`
+	DNDOff   string `json:"dnd_off" doc:"Do Not Disturb off"`
+	ACROn    string `json:"acr_on" doc:"Reject calls from hidden numbers"`
+	ACROff   string `json:"acr_off" doc:"Accept calls from hidden numbers again"`
+	HideOnce string `json:"hide_once" doc:"Hide my number on this call: the code, then the number to call"`
+	ShowOnce string `json:"show_once" doc:"Show my number on this call (when it is hidden by default): the code, then the number to call"`
+	// Answer ends the call after a change: there is no announcement.
+	Answer int `json:"answer" enum:"403,404,480,486,487,603" doc:"SIP response that ends the call after a change code (there is no announcement)"`
+}
+
+// Codes maps engine feature names to the codes set.
+func (f FeatureCodes) Codes() map[string]string {
+	out := map[string]string{}
+	for k, v := range map[string]string{
+		engine.FeatureCFUOn: f.CFUOn, engine.FeatureCFUOff: f.CFUOff, engine.FeatureCFBOn: f.CFBOn,
+		engine.FeatureCFBOff: f.CFBOff, engine.FeatureCFNROn: f.CFNROn, engine.FeatureCFNROff: f.CFNROff,
+		engine.FeatureDNDOn: f.DNDOn, engine.FeatureDNDOff: f.DNDOff, engine.FeatureACROn: f.ACROn,
+		engine.FeatureACROff: f.ACROff, engine.FeatureHideOnce: f.HideOnce, engine.FeatureShowOnce: f.ShowOnce,
+	} {
+		if v != "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// DefaultFeatureCodes are the North American codes, off.
+func DefaultFeatureCodes() FeatureCodes {
+	d := engine.DefaultFeatureCodes
+	return FeatureCodes{CFUOn: d[engine.FeatureCFUOn], CFUOff: d[engine.FeatureCFUOff], CFBOn: d[engine.FeatureCFBOn],
+		CFBOff: d[engine.FeatureCFBOff], CFNROn: d[engine.FeatureCFNROn], CFNROff: d[engine.FeatureCFNROff],
+		DNDOn: d[engine.FeatureDNDOn], DNDOff: d[engine.FeatureDNDOff], ACROn: d[engine.FeatureACROn],
+		ACROff: d[engine.FeatureACROff], HideOnce: d[engine.FeatureHideOnce], ShowOnce: d[engine.FeatureShowOnce],
+		Answer: 603}
 }
 
 // MMTelServices are the network-wide service switches and rules.
@@ -149,6 +200,7 @@ func DefaultMMTel() MMTel {
 			AutoCreate: true, RateLimit: 120},
 		Conference: Conference{IP: "127.0.1.7", Port: 5060, ARIPort: 8089, RTPMin: 31000, RTPMax: 31999,
 			FactoryURIs: []string{}, MaxParticipants: 6, EventsPort: 5062},
+		FeatureCodes: DefaultFeatureCodes(),
 	}
 }
 
@@ -199,6 +251,18 @@ func (m *MMTel) normalize(s *Site) {
 	for i, n := range m.Services.ForbiddenTargets {
 		m.Services.ForbiddenTargets[i] = digitsOnly(n)
 	}
+	fc := &m.FeatureCodes
+	for _, p := range []*string{&fc.CFUOn, &fc.CFUOff, &fc.CFBOn, &fc.CFBOff, &fc.CFNROn, &fc.CFNROff,
+		&fc.DNDOn, &fc.DNDOff, &fc.ACROn, &fc.ACROff, &fc.HideOnce, &fc.ShowOnce} {
+		*p = strings.ReplaceAll(strings.TrimSpace(*p), " ", "")
+	}
+	// Never configured (a site from before feature codes): the defaults.
+	if len(fc.Codes()) == 0 {
+		on := fc.Enabled
+		*fc = d.FeatureCodes
+		fc.Enabled = on
+	}
+	fillI(&fc.Answer, d.FeatureCodes.Answer)
 }
 
 // utIP is the address Ut listens on.
@@ -331,6 +395,28 @@ func (m MMTel) validate(s Site) []error {
 		for _, u := range c.FactoryURIs {
 			if !strings.HasPrefix(strings.ToLower(u), "sip:") || !strings.Contains(u, "@") {
 				bad("factory URI %q must be a sip: URI with a user part", u)
+			}
+		}
+	}
+	if fc := m.FeatureCodes; fc.Enabled {
+		codes := fc.Codes()
+		for _, err := range engine.CheckFeatureCodes(codes) {
+			bad("feature codes: %v", err)
+		}
+		if !slices.Contains(engine.FeatureAnswers, fc.Answer) {
+			bad("the answer after a feature code must be one of %v", engine.FeatureAnswers)
+		}
+		if s.PSTN.Enabled {
+			for _, f := range engine.Features {
+				c := codes[f]
+				if c == "" {
+					continue
+				}
+				for _, sc := range s.PSTN.ShortCodes {
+					if sc.Enabled && (strings.HasPrefix(sc.Code, c) || strings.HasPrefix(c, sc.Code)) {
+						bad("feature code %s clashes with the PSTN gateway's short code %s (%s)", c, sc.Code, sc.Name)
+					}
+				}
 			}
 		}
 	}
@@ -558,6 +644,10 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	e.NumbersOnly = sv.NumbersOnly
 	e.Forbidden = append(append([]string{}, s.PSTN.Emergency.Numbers...), sv.ForbiddenTargets...)
 	e.Emergency = append([]string{}, s.PSTN.Emergency.Numbers...)
+	if m.FeatureCodes.Enabled {
+		e.FeatureCodes = m.FeatureCodes.Codes()
+		e.FeatureAnswer = m.FeatureCodes.Answer
+	}
 	for svc, on := range map[string]bool{"cdiv": sv.CDIV, "icb": sv.ICB, "ocb": sv.OCB, "oir": sv.OIR, "oip": sv.OIP, "tir": sv.TIR} {
 		if !on {
 			e.Disable = append(e.Disable, svc)

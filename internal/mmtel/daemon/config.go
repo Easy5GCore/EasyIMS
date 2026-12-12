@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -103,6 +104,11 @@ type Engine struct {
 	Forbidden []string `yaml:"forbidden"`
 	// Emergency numbers pass the TAS untouched.
 	Emergency []string `yaml:"emergency"`
+	// FeatureCodes are the codes phones dial to change their services
+	// (feature name → code, engine.Features); absent or empty: off.
+	FeatureCodes map[string]string `yaml:"feature_codes,omitempty"`
+	// FeatureAnswer ends the call of a change code (603 by default).
+	FeatureAnswer int `yaml:"feature_answer,omitempty"`
 }
 
 // Conference is the ad-hoc conference focus (TS 24.147, TS 24.605): a
@@ -189,6 +195,9 @@ func (c *Config) defaults() {
 	}
 	if c.Engine.DefaultNoReplyTimer == 0 {
 		c.Engine.DefaultNoReplyTimer = 20
+	}
+	if c.Engine.FeatureAnswer == 0 {
+		c.Engine.FeatureAnswer = 603
 	}
 	if c.Provision.NoReplyTimer == 0 {
 		c.Provision.NoReplyTimer = 20
@@ -278,6 +287,12 @@ func (c Config) Validate() error {
 			bad("conference: max_participants must be 3–32")
 		}
 	}
+	for _, e := range engine.CheckFeatureCodes(c.Engine.FeatureCodes) {
+		bad("engine: feature_codes: %v", e)
+	}
+	if !slices.Contains(engine.FeatureAnswers, c.Engine.FeatureAnswer) {
+		bad("engine: feature_answer must be one of %v", engine.FeatureAnswers)
+	}
 	for _, d := range c.Engine.Disable {
 		switch d {
 		case "cdiv", "icb", "ocb", "oir", "oip", "tir":
@@ -312,7 +327,7 @@ func (c Config) EngineConfig() engine.Config {
 		ConferenceEnabled: e.Conference, FactoryURIs: e.FactoryURIs, FocusHost: e.FocusHost, DNDCode: e.DNDCode,
 		DisableCDIV: contains(e.Disable, "cdiv"), DisableICB: contains(e.Disable, "icb"), DisableOCB: contains(e.Disable, "ocb"),
 		DisableOIR: contains(e.Disable, "oir"), DisableOIP: contains(e.Disable, "oip"), DisableTIR: contains(e.Disable, "tir"),
-		Emergency: e.Emergency,
+		Emergency: e.Emergency, FeatureCodes: e.FeatureCodes, FeatureAnswer: e.FeatureAnswer,
 	}
 }
 

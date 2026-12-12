@@ -1,7 +1,8 @@
 // Package engine decides what the TAS does with a call: the MMTel service
 // logic of TS 24.604 (diversion), TS 24.607/24.608 (identity
 // presentation and restriction), TS 24.611 (barring, anonymous call
-// rejection) and the conference factory of TS 24.147. kamailio-tas asks
+// rejection), the conference factory of TS 24.147 and dialled feature
+// codes (features.go). kamailio-tas asks
 // for a Decision on every initial INVITE it gets over ISC and carries it
 // out; the SIP mechanics (timers, failure routes, headers) stay in the
 // Kamailio script. Decisions are pure functions of the request and the
@@ -49,6 +50,11 @@ type Config struct {
 	// Emergency numbers are never barred or made anonymous here: the
 	// S-CSCF's emergency handling answers them (TS 22.088 §1.4).
 	Emergency []string
+	// FeatureCodes maps features (Features) to the codes phones dial;
+	// empty switches dialled codes off.
+	FeatureCodes map[string]string
+	// FeatureAnswer is the response that ends a change code's call.
+	FeatureAnswer int
 }
 
 // Request is what kamailio-tas tells the engine about an initial request.
@@ -77,7 +83,7 @@ type Subscriber struct {
 type Decision struct {
 	V      int    `json:"v"`
 	Known  bool   `json:"known"`  // the served user has service data
-	Action string `json:"action"` // continue, reject, divert, conference
+	Action string `json:"action"` // continue, reject, divert, conference, feature
 	Code   int    `json:"code,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	// Service names the service behind the action, for logs and metrics.
@@ -115,6 +121,13 @@ type Decision struct {
 	// Conference: where the factory request goes.
 	Focus string `json:"focus,omitempty"`
 	Room  string `json:"room,omitempty"`
+
+	// Feature codes: a change code ("feature": easyims-mmtel makes the
+	// change and fills in Code and Reason, which end the call), or the
+	// Request-URI without a per-call code.
+	Feature string `json:"feature,omitempty"`
+	Number  string `json:"number,omitempty"`
+	RURI    string `json:"ruri,omitempty"`
 }
 
 // Lookup finds a subscriber by an identity (IMPU, MSISDN or IMSI form).
@@ -137,17 +150,53 @@ func Decide(cfg Config, req Request, lookup Lookup) (Decision, error) {
 	if err != nil {
 		return d, err
 	}
+	d.Known = ok
+	if req.Case == "orig" {
+		once := ""
+		// A diverted leg (below) was not dialled by this caller.
+		if h, hit := matchFeature(cfg, req.RURI); hit && !strings.Contains(req.History, "cause=") {
+			if off, why := featureDisabled(cfg, h.Feature); off && h.Refuse == 0 {
+				h.Refuse, h.Why = 403, why
+			}
+			if !PerCall(h.Feature) || h.Refuse != 0 {
+				d.Action, d.Service, d.Feature, d.Number = "feature", featureService(h.Feature), h.Feature, h.Number
+				d.Code, d.Reason = h.Refuse, h.Why
+				return d, nil
+			}
+			req.RURI, d.RURI, once = h.URI, h.URI, h.Feature
+		}
+		if !ok {
+			return callerID(cfg, req, simservs.Services{}, d, once), nil
+		}
+		return decideOrig(cfg, req, sub, d, once), nil
+	}
 	if !ok {
 		return d, nil
-	}
-	d.Known = true
-	if req.Case == "orig" {
-		return decideOrig(cfg, req, sub, d), nil
 	}
 	return decideTerm(cfg, req, sub, d), nil
 }
 
-func decideOrig(cfg Config, req Request, sub Subscriber, d Decision) Decision {
+// callerID applies OIR: the document's default, or a per-call code (once)
+// that overrides it.
+func callerID(cfg Config, req Request, s simservs.Services, d Decision, once string) Decision {
+	switch {
+	case once == FeatureHideOnce:
+		d.Privacy, d.Anonymize, d.Service = "id", 1, "OIR"
+	case once == FeatureShowOnce:
+		// Privacy: none asks for presentation (TS 24.607 §4.5.2.4) and
+		// replaces any Privacy the phone set itself.
+		d.Privacy, d.Service = "none", "OIR"
+	case !cfg.DisableOIR && s.OIR.Present && s.OIR.Active && s.OIR.Restricted:
+		// Temporary mode: the UE may ask for presentation per call with
+		// Privacy: none (TS 24.607 §4.5.2.4).
+		if !privacyHas(req.Privacy, "none") && !privacyHas(req.Privacy, "id") {
+			d.Privacy, d.Anonymize, d.Service = "id", 1, "OIR"
+		}
+	}
+	return d
+}
+
+func decideOrig(cfg Config, req Request, sub Subscriber, d Decision, once string) Decision {
 	s := sub.Doc
 	// A request this TAS diverted comes back through the S-CSCF's
 	// originating route (Kamailio re-runs the caller's originating iFCs
@@ -172,13 +221,7 @@ func decideOrig(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 			return d
 		}
 	}
-	if !cfg.DisableOIR && s.OIR.Present && s.OIR.Active && s.OIR.Restricted {
-		// Temporary mode: the UE may ask for presentation per call with
-		// Privacy: none (TS 24.607 §4.5.2.4).
-		if !privacyHas(req.Privacy, "none") && !privacyHas(req.Privacy, "id") {
-			d.Privacy, d.Anonymize, d.Service = "id", 1, "OIR"
-		}
-	}
+	d = callerID(cfg, req, s, d, once)
 	if !cfg.DisableTIR && s.TIP.Present && !s.TIP.Active {
 		d.StripCOLP = 1
 	}

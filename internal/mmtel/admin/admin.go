@@ -292,7 +292,7 @@ func (s *Service) SetDND(ctx context.Context, imsi, msisdn string, on bool, expe
 // Version is one entry of a subscriber's history.
 type ServicesVersion struct {
 	Version   int       `json:"version"`
-	Source    string    `json:"source" enum:"ut,gui,provision,rollback"`
+	Source    string    `json:"source" enum:"ut,gui,provision,rollback,code"`
 	Actor     string    `json:"actor"`
 	Summary   string    `json:"summary"`
 	DND       bool      `json:"dnd"`

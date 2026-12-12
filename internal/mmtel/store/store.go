@@ -31,6 +31,8 @@ const (
 	SourceGUI       = "gui"
 	SourceProvision = "provision"
 	SourceRollback  = "rollback"
+	// SourceCode is a feature code the subscriber dialled (*72 …).
+	SourceCode = "code"
 )
 
 // Names of the database and its account.

@@ -671,6 +671,9 @@ func (s *Server) serveDecide(w http.ResponseWriter, r *http.Request) {
 		Video: q.Get("video") == "1", CallID: q.Get("cid"),
 	}
 	d, err := engine.Decide(s.ecfg, req, s.subscriberLookup(r.Context()))
+	if err == nil && d.Action == "feature" {
+		s.feature(r.Context(), req, &d)
+	}
 	el := s.now().Sub(start).Seconds()
 	s.m.add("easyims_mmtel_decide_seconds_sum", el)
 	s.m.inc("easyims_mmtel_decide_seconds_count")
@@ -684,7 +687,7 @@ func (s *Server) serveDecide(w http.ResponseWriter, r *http.Request) {
 	s.calls.Record(req.CallID, req.Case, req.Served, req.RURI, req.From, req.PAI)
 	if d.Action != "continue" || d.Service != "" {
 		s.log.Info("decide", "case", req.Case, "served", req.Served, "callid", req.CallID, "action", d.Action,
-			"service", d.Service, "code", d.Code, "target", d.Target)
+			"service", d.Service, "code", d.Code, "target", d.Target, "feature", d.Feature, "ruri", d.RURI)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(d)
@@ -745,6 +748,7 @@ func (s *Server) describeMetrics() {
 		"easyims_mmtel_decide_seconds_sum":      "Total time spent deciding, seconds.",
 		"easyims_mmtel_decide_seconds_count":    "Number of decisions timed.",
 		"easyims_mmtel_registrations_total":     "Third-party REGISTERs received by kind.",
+		"easyims_mmtel_feature_codes_total":     "Dialled change codes (*72 …), by feature and result (changed, unchanged, refused, error).",
 	} {
 		s.m.describe(name, help)
 	}

@@ -62,6 +62,22 @@ func TestMMTelRender(t *testing.T) {
 	if !slices.Contains(cfg.Engine.Forbidden, "911") {
 		t.Errorf("emergency numbers are forwarding targets: %v", cfg.Engine.Forbidden)
 	}
+	// Feature codes are off by default; on, the daemon gets them all.
+	if len(cfg.Engine.FeatureCodes) != 0 || strings.Contains(y.Content, "feature_codes") {
+		t.Errorf("feature codes on by default: %v", cfg.Engine.FeatureCodes)
+	}
+	fs := mmtelSite()
+	fs.MMTel.FeatureCodes.Enabled = true
+	fs.MMTel.FeatureCodes.ACROff = ""
+	fy := renderMap(t, fs)[mmtelConfig]
+	fcfg, err := daemon.Parse([]byte(placeholderRe.ReplaceAllString(fy.Content, "x")))
+	if err != nil {
+		t.Fatalf("mmtel.yaml with feature codes: %v", err)
+	}
+	if len(fcfg.Engine.FeatureCodes) != 11 || fcfg.Engine.FeatureCodes["cfu_on"] != "*72" || fcfg.Engine.FeatureCodes["acr_off"] != "" ||
+		fcfg.Engine.FeatureAnswer != 603 {
+		t.Errorf("feature codes: %v %d", fcfg.Engine.FeatureCodes, fcfg.Engine.FeatureAnswer)
+	}
 
 	tas := got["/etc/kamailio_tas/tas.cfg"].Content
 	for _, want := range []string{"listen=udp:127.0.1.6:5060", `#!define MMTEL_URL "mmtel=>http://127.0.0.1:9166"`,
@@ -151,6 +167,10 @@ func TestMMTelValidate(t *testing.T) {
 	s.MMTel.Conference.Enabled = true
 	s.MMTel.Conference.EventsPort = s.MMTel.Conference.Port
 	s.MMTel.Conference.RTPMax = s.MMTel.Conference.RTPMin + 9
+	s.MMTel.FeatureCodes.Enabled = true
+	s.MMTel.FeatureCodes.DNDOn = "*7"
+	s.MMTel.FeatureCodes.CFBOn = "*99"
+	s.MMTel.FeatureCodes.Answer = 200
 	s.SCSCF.ASIP = "127.0.0.9"
 	err := s.Validate()
 	if err == nil {
@@ -158,7 +178,9 @@ func TestMMTelValidate(t *testing.T) {
 	}
 	joined := err.Error()
 	for _, want := range []string{"TAS address", "P-CSCF's port", `unknown Ut authentication method "gba"`, "trusted subnet",
-		"Do Not Disturb", "events port must differ", "too few for conferences of 6", "replaces the external one"} {
+		"Do Not Disturb", "events port must differ", "too few for conferences of 6", "replaces the external one",
+		"cfu_off (*73) and dnd_on (*7): one code starts the other", "feature code *99 clashes with the PSTN gateway's short code *999",
+		"answer after a feature code"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no error about %q in:\n%s", want, joined)
 		}
