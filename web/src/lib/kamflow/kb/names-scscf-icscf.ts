@@ -182,7 +182,7 @@ export const scscfIcscfNames: NameDoc[] = [
     name: "RR_CUSTOM_USER_AVP",
     component: "scscf",
     summary:
-      "The AVP named in rr's `custom_user_avp` (`$avp(i:2)`). `record_route()` uses its value as the user part of the Record-Route it inserts. Route orig sets `mo` and route term sets `mt`, for INVITE and SUBSCRIBE.",
+      "The AVP named in rr's `custom_user_avp` (`$avp(i:2)`). `record_route()` uses its value as the user part of the Record-Route it inserts. Route orig sets `mo` and route term sets `mt`, for INVITE, SUBSCRIBE and REFER.",
     values: {
       mo: "the caller's side: the Record-Route is `sip:mo@…`, so in-dialog requests of that leg come back with Route user `mo` and go to `route[orig_subsequent]`",
       mt: "the callee's side: the Record-Route is `sip:mt@…`, so in-dialog requests come back with Route user `mt` and go to `route[term_subsequent]`",

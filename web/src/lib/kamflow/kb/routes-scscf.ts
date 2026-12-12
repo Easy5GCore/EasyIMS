@@ -207,7 +207,7 @@ export const scscfRoutes: RouteDoc[] = [
       "Originating processing for an initial request from a registered UE (via the P-CSCF) or returning from an AS on the originating side: dialog tracking, Record-Route, originating iFCs, the caller's asserted identity, optional online charging, then `route(FINAL_ORIG)`.",
     steps:
       "1. `set_dlg_profile(\"orig\")` marks the dialog as originating.\n" +
-      "2. INVITE/SUBSCRIBE: `record_route()` with user `mo` (`$avp(RR_CUSTOM_USER_AVP)`), so later in-dialog requests are recognised as originating (`sip:mo@…`).\n" +
+      "2. INVITE/SUBSCRIBE/REFER: `record_route()` with user `mo` (`$avp(RR_CUSTOM_USER_AVP)`), so later in-dialog requests are recognised as originating (`sip:mo@…`).\n" +
       "3. `t_newtran()`.\n" +
       "4. `isc_match_filter(\"orig\", \"location\")`: if an originating iFC matches, the module forwards the request to that AS (with a Route back to the S-CSCF carrying the ISC mark), `isc_orig_failure` is armed and the block exits. The request returns from the AS later and is evaluated against the next iFC.\n" +
       "5. Not from an AS: a `P-Asserted-Identity` is added from From only if none is present. EasyIMS change: the P-CSCF's asserted identity (checked against the registration) is kept; replacing it with From let a phone choose its caller ID.\n" +
@@ -297,7 +297,7 @@ export const scscfRoutes: RouteDoc[] = [
     steps:
       "1. The R-URI domain is set to the IMS domain when it differs. The PSTN gateway dials into the core with an R-URI host such as the I-CSCF's address, and the iFC lookup needs the exact registered IMPU.\n" +
       "2. `set_dlg_profile(\"term\")`.\n" +
-      "3. INVITE/SUBSCRIBE: `record_route()` with user `mt`, so later in-dialog requests are recognised as terminating.\n" +
+      "3. INVITE/SUBSCRIBE/REFER: `record_route()` with user `mt`, so later in-dialog requests are recognised as terminating.\n" +
       "4. `isc_match_filter(\"term\", \"location\")`: a matching terminating iFC sends the request to that AS (for example the TAS for call forwarding), `isc_term_failure` is armed; exit.\n" +
       "5. `WITH_RO_TERM` (not defined): terminating Ro CCR.\n" +
       "6. `route(FINAL_TERM)`.",

@@ -25,7 +25,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "and classifies every initial request as either terminating (towards a UE, `MT`) or originating (from a UE, `MO`, or `REGISTER`).\n\n" +
       "A request is terminating when its first Route header is `sip:term@pcscf.<domain>`: that is the Path entry the P-CSCF inserted at registration, " +
       "which the S-CSCF puts back as a Route when it sends a request to the UE. Everything else comes from a UE. " +
-      "The block ends by record-routing INVITE and SUBSCRIBE and relaying through `RELAY`.",
+      "The block ends by record-routing INVITE, SUBSCRIBE and REFER (a REFER's NOTIFYs come back on its dialog) and relaying through `RELAY`.",
     steps:
       "1. Logs a notice line with method, R-URI, From, source address, To and Call-ID.\n" +
       "2. `route(REQINIT)`: memory, Max-Forwards, sanity and shutdown checks; absorbs retransmissions; 100 Trying for INVITE.\n" +
@@ -42,7 +42,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "11. Originating: `force_rport()`, `add_contact_alias()` for INVITE and REGISTER, `FLT_NAT`. A REGISTER goes to `route(REGISTER)` and stops there. " +
       "Any other request gets Record-Route user `mo`, flag `FLT_MOBILE_ORIG`, longer timers (`t_set_fr(120000, 30000)`) and `route(MO)`; an INVITE then gets the `DEC_*` flags for its arrival protocol (`DEC_RTP` for UDP/TCP) and `NATMANAGE`.\n" +
       "12. An MO INVITE gets its P-Charging-Vector here (`sip_p_charging_vector(\"g\")`), after the last `msg_apply_changes()`, so the icid-generated-at address is filled in.\n" +
-      "13. `record_route()` for INVITE and SUBSCRIBE, then `route(RELAY)`.\n\n" +
+      "13. `record_route()` for INVITE, SUBSCRIBE and REFER, then `route(RELAY)`.\n\n" +
       "The `WITH_SBC` / `WITH_SBC_CALL` branches (an SBC dispatcher set in front of the core) and the `WITH_WEBSOCKET` port check are compiled out: EasyIMS never defines those names.",
     ims:
       "P-CSCF procedures of TS 24.229 §5.2: §5.2.6.3 (requests initiated by the UE) and §5.2.6.4 (requests terminated by the UE). " +

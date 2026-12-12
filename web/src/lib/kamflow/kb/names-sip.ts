@@ -92,7 +92,7 @@ export const httpCodes: NameDoc[] = [
 export const sipHeaders: NameDoc[] = [
   { type: "header", name: "Via", summary: "The path a request has taken so far, one entry per hop; replies retrace it. Counting Vias tells whether a request came straight from the UE (exactly one Via) or through other proxies.", ref: `${RFC3261} 20.42` },
   { type: "header", name: "Route", summary: "The proxies a request must still pass, in order (loose routing). In IMS it carries the Service-Route/Path entries learned at registration and, inside dialogs, the Record-Route set.", ref: `${RFC3261} 20.34` },
-  { type: "header", name: "Record-Route", summary: "Added by a proxy that wants to stay on the path of all later requests of the dialog; the CSCFs record-route INVITE and SUBSCRIBE.", ref: `${RFC3261} 20.30` },
+  { type: "header", name: "Record-Route", summary: "Added by a proxy that wants to stay on the path of all later requests of the dialog; the CSCFs record-route INVITE, SUBSCRIBE and REFER.", ref: `${RFC3261} 20.30` },
   { type: "header", name: "Contact", summary: "Where the sender can be reached directly (its device address); in REGISTER, the address being registered, with feature tags such as +sip.instance and +g.3gpp.icsi-ref as parameters.", ref: `${RFC3261} 20.10; RFC 3840` },
   { type: "header", name: "Expires", summary: "How long (in seconds) a registration or subscription should last; 0 means remove it (de-register / unsubscribe).", ref: `${RFC3261} 20.19` },
   { type: "header", name: "Path", summary: "Added to a REGISTER by proxies (here the P-CSCF, as `sip:term@<P-CSCF>;lr`) so that requests to the user later come back through them; the S-CSCF stores it with the contact.", ref: "RFC 3327; TS 24.229 5.2.2" },

@@ -301,7 +301,7 @@ export const coreFunctions: FnDoc[] = [
     module: "textops",
     summary: "Tests the SIP method; several methods can be given separated by `|` (for replies: the method in CSeq).",
     details:
-      "The main dispatcher in every script: e.g. `is_method(\"REGISTER\")`, `is_method(\"INVITE|SUBSCRIBE\")` (dialog-forming: record-route), `is_method(\"BYE|PRACK\")`, `is_method(\"CANCEL\")`, `is_method(\"ACK\")`, `is_method(\"OPTIONS\")`, `is_method(\"NOTIFY\")`, `is_method(\"MESSAGE\")` (SMS over IMS).",
+      "The main dispatcher in every script: e.g. `is_method(\"REGISTER\")`, `is_method(\"INVITE|SUBSCRIBE|REFER\")` (dialog-forming: record-route), `is_method(\"BYE|PRACK\")`, `is_method(\"CANCEL\")`, `is_method(\"ACK\")`, `is_method(\"OPTIONS\")`, `is_method(\"NOTIFY\")`, `is_method(\"MESSAGE\")` (SMS over IMS).",
     params: [{ name: "method", doc: "Method name or `|`-separated list.", as: "methods" }],
     returns: "1 (true) on match, -1 otherwise.",
     docUrl: MOD + "textops.html#textops.f.is_method",
@@ -517,7 +517,7 @@ export const coreFunctions: FnDoc[] = [
     module: "rr",
     summary: "Inserts a Record-Route header for this proxy so the rest of the dialog passes through it.",
     details:
-      "Called for dialog-forming requests (`is_method(\"INVITE|SUBSCRIBE\")`) at the P-CSCF and S-CSCF. With the rr settings EasyIMS uses (`add_username` 1, `custom_user_avp` `$avp(RR_CUSTOM_USER_AVP)`, `append_fromtag` 1, `enable_full_lr` 1) the entry looks like `<sip:mo@<ip>:<port>;lr=on;ftag=...>`: the user part is `mo` or `mt` (set just before the call), so later in-dialog requests reveal which leg they belong to via `$route_uri`, and the ftag lets `is_direction()` tell caller from callee.",
+      "Called for dialog-forming requests (`is_method(\"INVITE|SUBSCRIBE|REFER\")`) at the P-CSCF and S-CSCF. With the rr settings EasyIMS uses (`add_username` 1, `custom_user_avp` `$avp(RR_CUSTOM_USER_AVP)`, `append_fromtag` 1, `enable_full_lr` 1) the entry looks like `<sip:mo@<ip>:<port>;lr=on;ftag=...>`: the user part is `mo` or `mt` (set just before the call), so later in-dialog requests reveal which leg they belong to via `$route_uri`, and the ftag lets `is_direction()` tell caller from callee.",
     returns: "1 on success, -1 on error.",
     ims: "The P-CSCF and S-CSCF must remain in the path of every request of an IMS dialog (TS 24.229 §5.2.6.3, §5.4.3.2).",
     docUrl: MOD + "rr.html#rr.f.record_route",
