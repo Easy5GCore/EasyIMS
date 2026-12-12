@@ -155,7 +155,7 @@ func networkFile(m Model, f Interface) *ini {
 			w.kv("ConfigureWithoutCarrier", "yes")
 		}
 		w.kvs("Address", f.Addresses)
-		if f.Gateway4 != "" {
+		if f.Gateway4 != "" && !floatingDefault(m) {
 			w.kv("Gateway", f.Gateway4)
 		}
 		if f.Gateway6 != "" {
@@ -167,9 +167,16 @@ func networkFile(m Model, f Interface) *ini {
 		}
 	}
 	w.kvs("VLAN", m.VLANsOn(f.Name))
+	if master == "" && f.Gateway4 != "" && floatingDefault(m) {
+		// 'Prefer a learned default': the static default becomes a
+		// floating route that zebra reads as distance 250.
+		w.section("Route")
+		w.kv("Gateway", f.Gateway4)
+		w.kv("Metric", floatingMetric)
+	}
 	for _, r := range m.Routes {
-		if r.Interface != f.Name {
-			continue
+		if r.Interface != f.Name || r.Source == SourceLearned {
+			continue // a learned UE pool has no static route
 		}
 		w.section("Route")
 		w.kv("Destination", r.Destination)
@@ -179,7 +186,10 @@ func networkFile(m Model, f Interface) *ini {
 		if r.OnLink {
 			w.kv("GatewayOnLink", "yes")
 		}
-		if r.Metric > 0 {
+		switch {
+		case r.Source == SourceLearnedFallback:
+			w.kv("Metric", floatingMetric)
+		case r.Metric > 0:
 			w.kv("Metric", r.Metric)
 		}
 		if r.Table > 0 {
@@ -187,6 +197,12 @@ func networkFile(m Model, f Interface) *ini {
 		}
 	}
 	return w
+}
+
+// floatingDefault reports whether the static IPv4 default gateway yields
+// to a learned default.
+func floatingDefault(m Model) bool {
+	return m.Routing != nil && m.Routing.Import.PreferLearnedDefault
 }
 
 // Plan is what applying a new model needs besides writing the files.

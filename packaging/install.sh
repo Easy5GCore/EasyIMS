@@ -205,6 +205,11 @@ fi
 # (packaging/kamailio/README.md).
 run bash "$HERE/kamailio/build-pcscf-modules.sh"
 
+# Dynamic routing (OSPF/BGP, ADR-0023): FRR and its exporter, stopped until
+# routing is turned on in Network, Dynamic routing.
+step "Installing FRR (dynamic routing, off until set up)"
+run bash "$HERE/packaging/frr/install-frr.sh"
+
 step "Installing pyHSS"
 run bash "$HERE/packaging/pyhss/install-pyhss.sh"
 

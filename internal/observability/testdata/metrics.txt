@@ -2415,3 +2415,44 @@ easyims_mmtel_ut_bindings
 easyims_mmtel_ut_changes_total
 easyims_mmtel_ut_rejected_total
 easyims_mmtel_ut_requests_total
+
+## prometheus-frr-exporter 1.10.0 (Ubuntu prometheus-frr-exporter 1.10.0-1) against FRR 10.5.1:
+# scraped from the packaged binary pointed at the daemon sockets of an FRR 10.5.1
+# container with an OSPF adjacency, two BGP neighbors (one Established, one
+# absent) and a BFD session, with the arguments EasyIMS renders
+# (internal/network/routing_render.go renderExporter).
+frr_bfd_peer_count
+frr_bfd_peer_state
+frr_bfd_peer_uptime
+frr_bgp_peer_groups_count_total
+frr_bgp_peer_groups_memory_bytes
+frr_bgp_peer_message_received_total
+frr_bgp_peer_message_sent_total
+frr_bgp_peer_prefixes_accepted_count_total
+frr_bgp_peer_prefixes_advertised_count_total
+frr_bgp_peer_prefixes_filtered_count_total
+frr_bgp_peer_prefixes_received_count_total
+frr_bgp_peer_state
+frr_bgp_peer_uptime_seconds
+frr_bgp_peers_count_total
+frr_bgp_peers_memory_bytes
+frr_bgp_rib_count_total
+frr_bgp_rib_memory_bytes
+frr_collector_up
+frr_exporter_build_info
+frr_ospf_area_lsa_asbr_number
+frr_ospf_area_lsa_network_number
+frr_ospf_area_lsa_nssa_number
+frr_ospf_area_lsa_number
+frr_ospf_area_lsa_summary_number
+frr_ospf_data_ls_max_age
+frr_ospf_lsa_as_opaque_counter
+frr_ospf_lsa_external_counter
+frr_ospf_neighbor_adjacencies
+frr_ospf_neighbor_state
+frr_ospf_neighbors
+frr_route_total
+frr_route_total_fib
+frr_scrape_duration_seconds
+frr_scrapes_total
+frr_status_up

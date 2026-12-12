@@ -176,7 +176,7 @@ func TestDaemonsAndExporter(t *testing.T) {
 			t.Errorf("daemons lacks %q", want)
 		}
 	}
-	if !strings.Contains(f.Exporter, `--web.listen-address=127.0.0.1:9342`) {
+	if !strings.Contains(f.Exporter, `--web.listen-address=127.0.0.1:9342`) || !strings.Contains(f.Exporter, "--collector.bgp.peer-descriptions.plain-text --collector.bgp.accepted-filtered-prefixes") {
 		t.Errorf("exporter not on loopback: %s", f.Exporter)
 	}
 	if !strings.Contains(f.PromTargets, `"127.0.0.1:9342"`) || PromTargets(9342, false) != "[]\n" {
@@ -213,5 +213,48 @@ func TestTakeSecrets(t *testing.T) {
 	}
 	if m.Routing.Transits[0].OSPF.Key != "" || m.Routing.BGP.Neighbors[0].Password != "" {
 		t.Error("the model still holds a secret")
+	}
+}
+
+// networkdFile returns one rendered networkd file's content.
+func networkdFile(t *testing.T, m Model, name string) string {
+	t.Helper()
+	for _, r := range Render(m) {
+		if r.Name == FilePrefix+name {
+			return r.Content
+		}
+	}
+	t.Fatalf("no %s rendered", name)
+	return ""
+}
+
+func TestNetworkdLearnedRoutes(t *testing.T) {
+	m := rtBase()
+	eth0 := networkdFile(t, m, "eth0.network")
+	if !strings.Contains(eth0, "Gateway=172.16.0.1\n") || strings.Contains(eth0, "4194304000") {
+		t.Fatalf("without routing the default is a plain Gateway:\n%s", eth0)
+	}
+
+	m = routingFixtures()["bgp-only"]
+	m.Routing.Import.PreferLearnedDefault = true
+	m.Routes[0].Source = SourceLearnedFallback
+	eth0 = networkdFile(t, m, "eth0.network")
+	if strings.Contains(eth0, "[Network]\n") && strings.Contains(strings.SplitN(eth0, "[Route]", 2)[0], "Gateway=") {
+		t.Fatalf("the floating default must not be a [Network] Gateway:\n%s", eth0)
+	}
+	// zebra reads metric 250<<24 as distance 250 (checked on FRR 10.5.1).
+	for _, want := range []string{
+		"[Route]\nGateway=172.16.0.1\nMetric=4194304000\n",
+		"[Route]\nDestination=10.45.0.0/16\nGateway=172.16.0.168\nMetric=4194304000\n",
+	} {
+		if !strings.Contains(eth0, want) {
+			t.Errorf("missing %q in:\n%s", want, eth0)
+		}
+	}
+
+	m.Routes[0].Source = SourceLearned
+	eth0 = networkdFile(t, m, "eth0.network")
+	if strings.Contains(eth0, "10.45.0.0/16") {
+		t.Fatalf("a learned UE pool has no static route:\n%s", eth0)
 	}
 }

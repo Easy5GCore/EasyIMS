@@ -799,3 +799,69 @@ b.ts("Scrape duration", "How long each target took to scrape.", [
     ("max by (job, role) (scrape_duration_seconds)", "{{job}} {{role}}"),
 ], unit="s", w=8)
 b.save("ims-host.json")
+
+# ---------------------------------------------------------------- routing
+# prometheus-frr-exporter; scraped only while dynamic routing is on.
+BGPSTATE = [{"type": "value", "options": {"0": {"text": "DOWN", "color": "red", "index": 0},
+                                          "1": {"text": "ESTABLISHED", "color": "green", "index": 1},
+                                          "2": {"text": "ADMIN DOWN", "color": "orange", "index": 2}}}]
+OSPFSTATE = [{"type": "value", "options": {
+    "1": {"text": "DOWN", "color": "red", "index": 0}, "2": {"text": "INIT", "color": "orange", "index": 1},
+    "3": {"text": "2-WAY", "color": "blue", "index": 2}, "4": {"text": "EXSTART", "color": "orange", "index": 3},
+    "5": {"text": "EXCHANGE", "color": "orange", "index": 4}, "6": {"text": "LOADING", "color": "orange", "index": 5},
+    "7": {"text": "FULL", "color": "green", "index": 6}}}]
+PEER = "{{peer}} {{peer_desc}}"
+b = Board("easyims-routing", "IMS: Dynamic routing",
+          "OSPF and BGP through FRR (Network, Dynamic routing): neighbor states, prefixes sent and received, BFD and "
+          "the route table. Empty while dynamic routing is off.",
+          ["routing", "frr", "bgp", "ospf"])
+b.row("FRR")
+up(b, "FRR exporter", 'job="frr"', "Prometheus can read prometheus-frr-exporter. No data means dynamic routing is off.")
+b.stat("FRR running", "The exporter can reach FRR's daemons.", "max(frr_status_up)", mappings=UPMAP, steps=UPSTEPS,
+       color="background")
+b.stat("BGP sessions up", "Neighbors in state Established, of all configured BGP neighbors.",
+       [("count(frr_bgp_peer_state == 1) or vector(0)", "established"), ("count(frr_bgp_peer_state)", "configured")])
+b.stat("OSPF neighbors Full", "OSPF adjacencies in state Full.", "count(frr_ospf_neighbor_state == 7) or vector(0)")
+b.stat("BFD sessions up", "BFD sessions up, of all BFD sessions.",
+       [("sum(frr_bfd_peer_state) or vector(0)", "up"), ("max(frr_bfd_peer_count)", "sessions")])
+b.stat("Routes in the kernel", "Routes zebra installed in the kernel (FIB), IPv4 and IPv6.",
+       "sum(frr_route_total_fib)")
+b.row("BGP")
+b.stat("Neighbor state", "Each BGP neighbor's session state.",
+       [("max by (peer, peer_desc) (frr_bgp_peer_state)", PEER)],
+       mappings=BGPSTATE, steps=UPSTEPS, color="background", w=24, h=5)
+b.ts("Prefixes received and accepted", "Routes each neighbor sends, and how many passed the import policy and the "
+     "management guard. A gap between the two is the filter at work.", [
+    ("max by (peer, peer_desc) (frr_bgp_peer_prefixes_received_count_total)", "received " + PEER),
+    ("max by (peer, peer_desc) (frr_bgp_peer_prefixes_accepted_count_total)", "accepted " + PEER),
+], w=12)
+b.ts("Prefixes advertised", "Routes EasyIMS sends each neighbor (its service addresses).", [
+    ("max by (peer, peer_desc) (frr_bgp_peer_prefixes_advertised_count_total)", PEER),
+], w=12)
+b.ts("Session uptime", "Time since each session was established; a drop to zero is a reset.", [
+    ("max by (peer, peer_desc) (frr_bgp_peer_uptime_seconds)", PEER),
+], unit="s", w=12)
+b.ts("BGP messages", "Messages per second from and to each neighbor (keepalives, updates).", [
+    (f"sum by (peer, peer_desc) (rate(frr_bgp_peer_message_received_total[{RI}]))", "in " + PEER),
+    (f"-sum by (peer, peer_desc) (rate(frr_bgp_peer_message_sent_total[{RI}]))", "out " + PEER),
+], unit="ops", w=12, minv=None)
+b.row("OSPF")
+b.stat("Neighbor state", "Each OSPF neighbor's adjacency state (Full is up).",
+       [("max by (neighbor, iface) (frr_ospf_neighbor_state)", "{{neighbor}} on {{iface}}")],
+       mappings=OSPFSTATE, steps=[{"color": "red", "value": None}, {"color": "green", "value": 7}],
+       color="background", w=24, h=5)
+b.ts("Adjacencies", "Neighbors seen and adjacencies formed per interface.", [
+    ("max by (area, iface) (frr_ospf_neighbors)", "seen {{iface}} area {{area}}"),
+    ("max by (area, iface) (frr_ospf_neighbor_adjacencies)", "formed {{iface}} area {{area}}"),
+], w=12)
+b.ts("LSAs", "Link-state advertisements in each area's database.", [
+    ("max by (area) (frr_ospf_area_lsa_number)", "area {{area}}"),
+], w=12)
+b.row("BFD and routes")
+b.stat("BFD peers", "Each BFD session's state.", [("max by (peer, iface) (frr_bfd_peer_state)", "{{peer}} on {{iface}}")],
+       mappings=UPMAP, steps=UPSTEPS, color="background", w=12, h=5)
+b.ts("Route table", "Routes zebra knows (RIB) and installed (FIB), per address family.", [
+    ("max by (afi) (frr_route_total)", "RIB {{afi}}"),
+    ("max by (afi) (frr_route_total_fib)", "FIB {{afi}}"),
+], w=12)
+b.save("ims-routing.json")

@@ -223,3 +223,40 @@ func TestRoutingSecretsLifecycle(t *testing.T) {
 		t.Fatalf("routing off: %+v", last.Routing)
 	}
 }
+
+func TestTurnRoutingOffInModel(t *testing.T) {
+	s, _, _ := testService(t)
+	ctx := context.Background()
+	if res, err := TurnRoutingOffInModel(ctx, s.db); err != nil || res.Before != nil {
+		t.Fatalf("no saved model: %+v %v", res, err)
+	}
+	m := routingFixtures()["bgp-only"]
+	m.Routes[0].Source = SourceLearned
+	if err := s.save(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.saveRoutingConf(ctx, "router bgp 65010\n"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := TurnRoutingOffInModel(ctx, s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Before.Routing == nil || res.After.Routing != nil || len(res.Pools) != 1 || res.Pools[0] != "10.45.0.0/16" {
+		t.Fatalf("result: %+v", res)
+	}
+	saved, err := s.saved(ctx)
+	if err != nil || saved.Routing != nil || saved.Routes[0].Source != "" || saved.Routes[0].Gateway != "172.16.0.168" {
+		t.Fatalf("saved: %+v %v", saved, err)
+	}
+	if errs := saved.Validate(); len(errs) != 0 {
+		t.Fatalf("the model after recovery must stay valid: %v", errs)
+	}
+	if conf, _ := s.RoutingConf(ctx); conf != "" {
+		t.Fatal("the drift baseline must go")
+	}
+	res, err = TurnRoutingOffInModel(ctx, s.db)
+	if err != nil || res.Before.Routing != nil || len(res.Pools) != 0 {
+		t.Fatalf("second run must change nothing: %+v %v", res, err)
+	}
+}

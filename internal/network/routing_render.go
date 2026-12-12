@@ -825,7 +825,9 @@ func RenderDaemons(on []string) string {
 }
 
 func renderExporter(port int, bgp6 bool) string {
-	args := fmt.Sprintf("--web.listen-address=127.0.0.1:%d --collector.bgp.peer-descriptions", port)
+	// Descriptions are plain text (the Description field), not JSON; the
+	// accepted count is what the Routing dashboard compares with received.
+	args := fmt.Sprintf("--web.listen-address=127.0.0.1:%d --collector.bgp.peer-descriptions --collector.bgp.peer-descriptions.plain-text --collector.bgp.accepted-filtered-prefixes", port)
 	if bgp6 {
 		args += " --collector.bgp6"
 	}

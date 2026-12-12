@@ -3,7 +3,9 @@ Description=EasyIMS network guard (reverts a network change that was not confirm
 Documentation=https://github.com/paulmataruso/EasyIMS
 DefaultDependencies=no
 After=local-fs.target
-Before=systemd-networkd.service network-pre.target easyims-firewall.service
+# frr.service too: an unconfirmed change's FRR files are restored before
+# FRR starts.
+Before=systemd-networkd.service network-pre.target easyims-firewall.service frr.service
 Wants=network-pre.target
 ConditionPathExists=/var/lib/easyims/net/pending
 

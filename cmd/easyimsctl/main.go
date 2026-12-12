@@ -17,11 +17,14 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/db"
+	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/secrets"
+	"github.com/paulmataruso/easyims/internal/settingsver"
 	"github.com/paulmataruso/easyims/internal/version"
 )
 
@@ -40,6 +43,9 @@ Commands:
   user unlock USER                clear a lockout and re-enable the account
   user disable-mfa USER           remove two-factor sign-in (authenticator app and passkeys)
   audit verify                    verify the audit log hash chain
+  routing disable                 stop dynamic routing (FRR) now and turn it off in the
+                                  saved network settings: the recovery when a routing
+                                  change went wrong and the web UI can't be reached
   kek generate                    print a new random key-encryption key (hex)
 `
 
@@ -124,6 +130,11 @@ func run(cfgPath string, args []string) error {
 		return fmt.Errorf("audit chain broken at record %d: %s", res.BrokenAt, res.Reason)
 	case "user":
 		return userCmd(ctx, cfg, d, args[1:])
+	case "routing":
+		if len(args) < 2 || args[1] != "disable" {
+			return errors.New("usage: easyimsctl routing disable")
+		}
+		return routingDisable(ctx, cfg, d)
 	}
 	flag.Usage()
 	return fmt.Errorf("unknown command %q", args[0])
@@ -273,4 +284,41 @@ func promptPassword() (string, error) {
 		return "", err
 	}
 	return string(a), nil
+}
+
+// routingDisable stops FRR through the agent (it refuses while a network
+// change awaits confirmation), then turns routing off in the saved model
+// with a history version and an audit record.
+func routingDisable(ctx context.Context, cfg appconfig.Config, d *sql.DB) error {
+	st, err := agentapi.NewClient(cfg.Agent.Socket).RoutingDisable(ctx)
+	if err != nil {
+		return fmt.Errorf("agent: %w", err)
+	}
+	fmt.Println("FRR stopped and disabled; the routing firewall rules are removed.")
+	if st.Installed {
+		fmt.Println("FRR's files are back to what the package installed (EasyIMS's versions stay in the network history).")
+	}
+	res, err := network.TurnRoutingOffInModel(ctx, d)
+	if err != nil {
+		return fmt.Errorf("FRR is stopped, but the saved network settings could not be changed: %w", err)
+	}
+	actor := audit.Actor{Type: "system", Name: "easyimsctl"}
+	if u := os.Getenv("SUDO_USER"); u != "" {
+		actor.Name = "easyimsctl (" + u + ")"
+	}
+	changed := res.Before != nil && res.Before.Routing != nil
+	if changed {
+		summary := "dynamic routing turned off by easyimsctl routing disable"
+		if _, err := settingsver.New(d).Record(ctx, settingsver.KindNetwork, *res.Before, *res.After, settingsver.SourceApply, actor, summary); err != nil {
+			fmt.Fprintln(os.Stderr, "warning: network history not recorded:", err)
+		}
+		fmt.Println("Dynamic routing is now off in the saved network settings.")
+		for _, p := range res.Pools {
+			fmt.Printf("UE pool %s was learned; it is a static route to its packet core again from the next network change.\n", p)
+		}
+	} else {
+		fmt.Println("Dynamic routing was already off in the saved network settings.")
+	}
+	return audit.New(d).Write(ctx, audit.Entry{Actor: actor, Action: "network.routing.disable", TargetType: "network", TargetID: "routing",
+		Details: map[string]any{"model_changed": changed, "pools_now_static": res.Pools}})
 }

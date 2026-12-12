@@ -42,6 +42,9 @@ var componentFunctions = map[string]struct{ id, title string }{
 var hostFunctions = []Function{
 	{ID: "time", Title: "Time", Group: "host", Units: []string{"chrony.service"}},
 	{ID: "network", Title: "Network", Group: "host", Units: []string{"systemd-networkd.service", "systemd-resolved.service"}},
+	// FRR's daemons (zebra, ospfd, bgpd, bfdd, watchfrr) log to the journal
+	// under frr.service.
+	{ID: "routing", Title: "Dynamic routing", Group: "host", Units: []string{"frr.service"}},
 	{ID: "firewall", Title: "Firewall", Group: "host", Kernel: true},
 	{ID: "easyims", Title: "EasyIMS", Group: "management",
 		Units: []string{"easyims-api.service", "easyims-agent.service", "easyims-net-guard.service", "easyims-firewall.service"}},

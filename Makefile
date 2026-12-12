@@ -41,7 +41,8 @@ dist: build
 	[ ! -d packaging/observability ] || cp -r packaging/observability $(DIST)/packaging/
 	mkdir -p $(DIST)/kamailio
 	cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/scscf-profile-reset packaging/kamailio/upstream packaging/kamailio/patches $(DIST)/kamailio/
-	mkdir -p $(DIST)/packaging/vectorcore-smsc
+	mkdir -p $(DIST)/packaging/vectorcore-smsc $(DIST)/packaging/frr
+	install -m 0755 packaging/frr/install-frr.sh $(DIST)/packaging/frr/
 	cp packaging/vectorcore-smsc/install-smsc.sh $(DIST)/packaging/vectorcore-smsc/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
