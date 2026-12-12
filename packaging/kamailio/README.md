@@ -141,6 +141,31 @@ byte, so profiles stored before the patch still load (without the flags).
 the first S-CSCF restart after the change treats the stored profiles as
 changed: UEs are deactivated and register again with complete profiles.
 
+## Also: the S-CSCF's RPCs write through
+
+`patches/0013` (EasyIMS's own) gives `ims_usrloc_scscf` a database
+connection in RPC processes, as Kamailio's `usrloc` has. With `db_mode` 1
+every change of a registration or reg-event subscription is written
+through, but only SIP workers, the timer and the main process were
+connected. `regscscf.deactivate_impu` (and `dereg_impu`) run in the ctl
+process: each NOTIFY they queue bumps the subscription's version, and the
+write failed with three errors per subscription ("invalid connection
+parameter", "Unable to use table [subscriber_scscf]", "db will be out of
+sync"), leaving the stored subscription behind (seen on VM 110). With the
+connection the write succeeds and nothing is logged.
+
+## Also: no leaked dialogs
+
+`patches/0014` (EasyIMS's own) builds Ubuntu's `ims_dialog` (the P-CSCF's
+and the S-CSCF's) so `dlg_get()` no longer keeps the reference it takes:
+it stayed in the script context, which is cleared without releasing it (and
+not at all after an event route), so every dialog `dlg_get()` found stayed
+in memory, in state deleted. The P-CSCF calls it for each call the PCF ends
+(route `N5_END_CALL`) and on its Rx error paths. Like the `dialog` module,
+the context now keeps the dialog's id, and `$dlg(h_id)`, `$dlg(state)` and
+`$dlg(ref)` look the dialog up for each read. `dlg_terminate()` releases
+the reference it takes too.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -156,9 +181,9 @@ nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
    upstream ones in `upstream/` and applies `patches/` (master code 6.0.5's
    core does not offer yet: the Min-Requested-Bandwidth AVP codes and
    `get_body_str()`, copied from upstream; then `ims_auth`, `auth`, `cdp`,
-   `nghttp2`, `ims_registrar_scscf` and `ims_usrloc_scscf`);
+   `nghttp2`, `ims_registrar_scscf`, `ims_usrloc_scscf` and `ims_dialog`);
 4. configures the tree the way Ubuntu's `debian/rules` does and builds the
-   ten modules, so they get the core's exact version string and compile
+   eleven modules, so they get the core's exact version string and compile
    flags, which Kamailio checks at load time; the build stops if either
    differs from the installed core's;
 5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and
