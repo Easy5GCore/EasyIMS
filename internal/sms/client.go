@@ -204,6 +204,10 @@ func (r rawMessage) message(withText bool) SMSMessage {
 	} else {
 		m.NextRetryAt = nil
 	}
+	if m.Status == "DELIVERED" {
+		// VectorCore keeps the reason of the last failed attempt.
+		m.Reason = ""
+	}
 	// VectorCore stores decoded text as UTF-8 for every text encoding
 	// (codec.Encoding: 0 GSM 7-bit, 1 UCS-2, 2 UTF-8, 3 binary).
 	text := ""

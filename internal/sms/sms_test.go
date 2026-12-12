@@ -323,7 +323,7 @@ func TestClient(t *testing.T) {
 			io.WriteString(w, `[{"msisdn":"1666","sip_aor":"sip:1666@ims","s_cscf":"127.0.1.2:6060","registered":true,"expiry":"2099-01-01T00:00:00Z"},
 				{"msisdn":"1777","registered":true,"expiry":"2001-01-01T00:00:00Z"}]`)
 		case "GET /api/v1/messages/m1":
-			io.WriteString(w, `{"id":"m1","status":"DELIVERED","payload":"8J+YgCBvaw==","encoding":1,"udh":"BQADKgMC","submitted_at":"2026-12-12T09:00:00Z","delivered_at":"2026-12-12T09:00:01Z","next_retry_at":"2026-12-12T09:00:30Z","origin_iface":"sip3gpp","origin_peer":"127.0.1.2:6060"}`)
+			io.WriteString(w, `{"id":"m1","status":"DELIVERED","payload":"8J+YgCBvaw==","encoding":1,"udh":"BQADKgMC","submitted_at":"2026-12-12T09:00:00Z","delivered_at":"2026-12-12T09:00:01Z","next_retry_at":"2026-12-12T09:00:30Z","origin_iface":"sip3gpp","origin_peer":"127.0.1.2:6060","retry_count":1,"deferred_reason":"sgd_lookup"}`)
 		case "GET /api/v1/messages/gone":
 			w.WriteHeader(404)
 		case "POST /api/v1/messages/queue/q1/retry":
@@ -354,7 +354,7 @@ func TestClient(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 	m, err := c.Message(ctx, "m1", true)
-	if err != nil || m.Text != "😀 ok" || m.Length != 4 || m.Segment != "2 of 3" || m.NextRetryAt != nil || m.Origin != "sip3gpp (127.0.1.2:6060)" {
+	if err != nil || m.Text != "😀 ok" || m.Length != 4 || m.Segment != "2 of 3" || m.NextRetryAt != nil || m.Reason != "" || m.Origin != "sip3gpp (127.0.1.2:6060)" {
 		t.Fatalf("%+v %v", m, err)
 	}
 	if m, _ := c.Message(ctx, "m1", false); m.Text != "" {

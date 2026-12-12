@@ -2,7 +2,7 @@
 
 - **Status:** In progress (2026-12-12). Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
 - **Rule:** build first, verify in Phase 8. Every item here is "built, unverified" until its test below passes.
-- **Progress:** M1–M6 built (13 patches, 0001–0013). M7: Go and web tests pass; T1 passed on VM 110 (it found the unit's missing `AF_NETLINK`); T2–T12 wait for the integrated deploy.
+- **Progress:** M1–M6 built (13 patches, 0001–0013). M7: Go and web tests pass; T1–T12 passed on VM 110 on 2026-12-12 (results under the table).
 
 ## Milestones
 
@@ -41,7 +41,7 @@
 ## Test plan
 
 **Tools:**
-- `carstenbock/sipp_ipsec` in the lab UEs' namespaces (`EasyIMS-lab/sipp.py`). Its message builder accepts `\xNN` escapes and `[file name=…]`, so binary RP-DATA bodies can be written into scenarios.
+- `carstenbock/sipp_ipsec` in the lab UEs' namespaces (`EasyIMS-lab/sipp.py`). Its message builder accepts `\xNN` escapes and `[file name=…]`, so binary RP-DATA bodies can be written into scenarios. `EasyIMS-lab/gen_sms.py` writes the SMS scenarios (`scen/sms_*.xml`).
 - The EasyIMS "send test SMS" tool.
 - A real handset with SMS over IP enabled.
 
@@ -65,3 +65,22 @@
 | T10 | Trace | The MO and MT ladders show the SMSC column, with RP/TP decoded and explained |
 | T11 | Metrics | `smsc_messages_in_total` and `smsc_messages_out_total` rise; the SMS dashboard shows them |
 | T12 | Restart | Restart the SMSC with messages queued: they survive and are delivered |
+
+**Results, 2026-12-12 (VM 110, sipp_ipsec UEs over IPsec, N5 off; then the regressions with N5 on):**
+
+| # | Result | Notes |
+|---|---|---|
+| T2 | Pass | 202, then the submit report with `In-Reply-To`; DELIVERED with no retry. Found: the SMSC answered 200 (patch 0012), and the S-CSCF kept the subscribers' old iFC, so no third-party REGISTER reached the SMSC (`scscf-profile-reset`) |
+| T3 | Pass | `Accept-Contact: *;+g.3gpp.smsip;require;explicit`, `Request-Disposition: no-fork`, PAI `sip:smsc@smsc.<domain>`; the UE's RP-ACK (matching RP-MR, `In-Reply-To`) got 202 |
+| T4 | Pass | WAIT_TIMER (no registration) while UE2 was away; delivered 2 ms after UE2's registration, not at the 30 s timer |
+| T5 | Pass | SMS-STATUS-REPORT to UE1 after delivery, logged as a `status_report` |
+| T6 | Pass | UCS-2 with an emoji intact; three GSM-7 parts with their UDH (ref 42, 1–3 of 3), reassembling to the 400 characters sent |
+| T7 | Pass | Test SMS over SMPP delivered to UE2; `sms.test.send` audited without the text; the text is hidden until **Show text**, which writes `sms.content.reveal`; an operator gets 403 and the page shows the permission notice |
+| T8 | Pass | Lifetime set to 2 min in Advanced mode: WAIT_TIMER, then EXPIRED with the reason shown; rolled back to 168 h |
+| T9 | Pass | A MESSAGE to UE2 with `From: sip:smsc@…` went to the SMSC (PAI UE1); UE2 got it from the SMSC with originator UE1 |
+| T10 | Pass | MO and MT ladders with the SMSC column; RP and TP decoded; the stored body is a placeholder and the user data is masked |
+| T11 | Pass | `smsc_messages_in_total`/`out_total` rise; the IMS: SMS board shows them. Found: `smsc_delivery_reports_total` was never counted (patch 0013) |
+| T12 | Pass | Two queued messages survived an SMSC restart and were delivered when UE2 registered |
+| Regressions | Pass | `twoway_test.sh` (N5 on); inbound PSTN to DID 15125550100 → UE2 answered; UE1 to 999 → 200; a no-change deploy restarts nothing; an SMSC-only change restarts only the SMSC |
+
+Known limits: sipgo has no tel URI support, so a 202 to a MESSAGE with `To: <tel:…>` carries `To: <sip:tel:…>` (phones match responses by Via branch). After a failed SIP attempt VectorCore records the last route's reason ("no registration"), not the SIP code. Changing the default iFC in Advanced mode (pyHSS component) restarts only pyHSS: the S-CSCF drops its stored profiles at its next restart.
