@@ -476,14 +476,16 @@ function Stat({
   tone,
   value,
   detail,
+  className,
 }: {
   label: string;
   tone?: "ok" | "warn" | "err" | "neutral";
   value: ReactNode;
   detail?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="min-w-0 px-4 py-3">
+    <div className={cn("min-w-0 border-line px-4 py-3", className)}>
       <div className="text-[11.5px] text-fg-muted">{label}</div>
       <div className="mt-0.5 flex items-center gap-2">
         {tone && <Dot tone={tone} />}
@@ -645,23 +647,30 @@ function OverviewSection({
             </>
           }
         />
-        <div className="grid grid-cols-2 divide-x divide-line lg:grid-cols-4">
+        {/* Borders per cell: divide-x leaves a stray edge and no row line in two columns. */}
+        <div className="grid grid-cols-2 lg:grid-cols-4">
           <Stat
             label="PSTN gateway"
             tone={gw.tone}
             value={gw.value}
-            detail={gw.detail}
+            detail={
+              gw.detail && <span title={String(gw.detail)}>{gw.detail}</span>
+            }
+            className="border-r"
           />
           <Stat
+            className="lg:border-r"
             label="Uptime"
             value={status?.running ? fmtDuration(status.uptime_seconds) : "—"}
           />
           <Stat
+            className="border-t border-r lg:border-t-0"
             label="Calls now"
             value={status?.running ? status.calls : "—"}
             detail="active calls"
           />
           <Stat
+            className="border-t lg:border-t-0"
             label="Channels now"
             value={status?.running ? status.channels : "—"}
             detail="IMS and carrier legs"

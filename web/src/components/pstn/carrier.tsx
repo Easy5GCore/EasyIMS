@@ -255,7 +255,16 @@ export function CarrierAuthField({
         value={ed.c.auth}
         onChange={(v) => !readOnly && ed.upd((x) => void (x.auth = v))}
         options={[
-          { value: "registration", label: "Registration (username and password)" },
+          {
+            value: "registration",
+            // The long form clips "IP authentication" in phone-width dialogs.
+            label: (
+              <>
+                Registration
+                <span className="hidden sm:inline"> (username and password)</span>
+              </>
+            ),
+          },
           { value: "ip", label: "IP authentication" },
         ]}
       />

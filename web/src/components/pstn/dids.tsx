@@ -362,7 +362,8 @@ export function DIDTable({
           <Table>
             <thead>
               <tr>
-                <Th className="w-52">DID</Th>
+                {/* Inputs are w-full: without a minimum the cells collapse in narrow layouts. */}
+                <Th className="w-52 min-w-44">DID</Th>
                 <Th className="min-w-64">Subscriber</Th>
                 <Th>
                   <Tip content="The number carriers show when this subscriber calls out. One DID per subscriber; without one, the MSISDN is sent.">
@@ -371,7 +372,7 @@ export function DIDTable({
                     </span>
                   </Tip>
                 </Th>
-                <Th>Note</Th>
+                <Th className="min-w-40">Note</Th>
                 <Th className="w-12" />
               </tr>
             </thead>

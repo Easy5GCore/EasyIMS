@@ -602,10 +602,11 @@ export function ShortCodesSection({
         <Table>
           <thead>
             <tr>
-              <Th className="w-28">Code</Th>
-              <Th>Name</Th>
+              {/* Inputs are w-full: without a minimum the cells collapse in narrow layouts. */}
+              <Th className="w-28 min-w-24">Code</Th>
+              <Th className="min-w-44">Name</Th>
               <Th>Action</Th>
-              <Th className="w-36">Parameter</Th>
+              <Th className="w-36 min-w-32">Parameter</Th>
               <Th>Enabled</Th>
               <Th className="w-12" />
             </tr>
