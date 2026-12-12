@@ -1094,21 +1094,28 @@ function ConferenceSection({
             />
           </Field>
         </div>
-        <div className="flex flex-wrap gap-x-8 gap-y-2 px-4 pb-4">
-          <Switch
-            checked={c.keep_without_creator}
-            onCheckedChange={(v) =>
-              set((x) => void (x.conference.keep_without_creator = v))
-            }
-            label="Keep going after the person who started it hangs up (while two others remain)"
-          />
-          <Switch
-            checked={c.join_tones}
-            onCheckedChange={(v) =>
-              set((x) => void (x.conference.join_tones = v))
-            }
-            label="Tone when someone joins or leaves"
-          />
+        <div className="border-t border-line">
+          <Row
+            label="Keep going after the person who started it hangs up"
+            hint="While two others remain; otherwise the conference ends with its creator"
+          >
+            <Switch
+              checked={c.keep_without_creator}
+              onCheckedChange={(v) =>
+                set((x) => void (x.conference.keep_without_creator = v))
+              }
+              label="Keep going after the person who started it hangs up"
+            />
+          </Row>
+          <Row label="Tone when someone joins or leaves">
+            <Switch
+              checked={c.join_tones}
+              onCheckedChange={(v) =>
+                set((x) => void (x.conference.join_tones = v))
+              }
+              label="Tone when someone joins or leaves"
+            />
+          </Row>
         </div>
       </Card>
       <Card>
