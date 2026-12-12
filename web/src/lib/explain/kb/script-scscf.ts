@@ -544,9 +544,9 @@ export const scscfScriptEntries: Entry[] = [
     id: "log.scscf.apply-privacy.present",
     kind: "log",
     scope,
-    match: /^Privacy header present/,
+    match: /^(?:Privacy header present|Privacy \[(?<privacy>[^\]]*)\] requested: removing P-Asserted-Identity)/,
     title: "Privacy: id, P-Asserted-Identity removed",
-    text: "The message carries 'Privacy: id' (the user asked to hide their identity), so the S-CSCF removes P-Asserted-Identity. Runs on replies of the originating leg and on requests towards the callee. The check only matches a header value of exactly 'id' (not 'id;user').",
+    text: "The message carries 'Privacy: id' (the user asked to hide their identity), so the S-CSCF removes P-Asserted-Identity. Runs on replies of the originating leg and on requests towards the callee. Any Privacy value that includes 'id' counts ('id', 'id;critical', 'user;id').",
     severity: "info",
     source: `${CFG} route[apply_privacy]; RFC 3325 §9.3`,
     where:
