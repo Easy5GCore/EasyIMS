@@ -122,10 +122,11 @@ The I-CSCF, S-CSCF and HSS addresses and ports. Defaults are in the table above.
 
 The wizard refuses two services on the same address and port.
 
-> [!WARNING]
-> Change the I-CSCF address only if you must. The P-CSCF's registration path currently sends
-> REGISTER to `127.0.1.1:4060` directly, so moving the I-CSCF breaks registration.
-> <!-- verify: P-CSCF route[REGISTER_CONTINUE] relays to a hard-coded sip:127.0.1.1:4060 (register.cfg) -->
+> [!NOTE]
+> The P-CSCF sends every REGISTER to `icscf.<IMS domain>` on the I-CSCF SIP port, and the site's DNS
+> resolves that name to the I-CSCF address, so a changed I-CSCF address or port takes effect at the
+> next deploy.
+> <!-- verify: P-CSCF route[REGISTER_CONTINUE] sets $du = ICSCF_URI, sip:icscf.<domain>:<ICSCF.Port> (pcscf.cfg.tmpl, register.cfg) -->
 
 ### Database (step 1)
 

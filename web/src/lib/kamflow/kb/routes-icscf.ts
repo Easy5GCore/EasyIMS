@@ -16,7 +16,9 @@ export const icscfRoutes: RouteDoc[] = [
     steps:
       "1. `route(REQINIT)`: overload, Max-Forwards, sanity, shutdown, OPTIONS and retransmission checks.\n" +
       "2. **CANCEL**: relayed with `t_relay()` when `t_check_trans()` finds its INVITE transaction, otherwise answered 481. EasyIMS change: an orphaned CANCEL routed as an initial request used to loop between the I- and S-CSCF until Max-Forwards ran out.\n" +
-      "3. **In-dialog request** (`has_totag()`): `loose_route()` pops the I-CSCF's own Route entry and sets the next hop, then `t_relay()`; on failure `sl_reply_error()`. This only happens for dialogs the I-CSCF Record-Routed itself, in practice calls from the PSTN gateway (PRACK, UPDATE, BYE). UE-to-UE calls never pass the I-CSCF in-dialog.\n" +
+      "3. **In-dialog request** (`has_totag()`): `loose_route()` pops the I-CSCF's own Route entry and sets the next hop, then `t_relay()`; on failure `sl_reply_error()`. This happens for requests that carry a Route, in practice calls from the PSTN gateway (Asterisk's outbound proxy is the I-CSCF: PRACK, UPDATE, BYE). UE-to-UE calls never pass the I-CSCF in-dialog.\n" +
+      "   EasyIMS change, the loop guard: an in-dialog request with no Route for the I-CSCF (`loose_route()` false) is not processed as an initial request. An ACK is relayed only when `t_check_trans()` finds its INVITE transaction (an ACK to a non-2xx), otherwise dropped; anything else gets **481 Call/Transaction Does Not Exist**. " +
+      "Before, such a request (a reg-event re-SUBSCRIBE sent to the subscribed IMPU's domain, i.e. this I-CSCF) went through the LIR and, once the IMPU was de-registered, the I-CSCF relayed it to itself until Max-Forwards ran out (483 after 70 hops).\n" +
       "4. **REGISTER**: `route(register)` (UAR to the HSS, then forward to the S-CSCF).\n" +
       "5. **NOTIFY for the reg event** (`search()` finds `Event: reg`): relayed with `t_relay()`. A reg-event NOTIFY inside its subscription dialog has a To tag and already took step 3, so this only catches one without.\n" +
       "6. **INVITE, SUBSCRIBE, MESSAGE, INFO, PUBLISH**: `route(initial_request)` (LIR to the HSS, then forward to the serving S-CSCF).\n" +
@@ -33,7 +35,7 @@ export const icscfRoutes: RouteDoc[] = [
     purpose:
       "First block of every request. It refuses or drops requests that should not be processed and absorbs retransmissions, so the rest of the script only sees new, well-formed requests.",
     steps:
-      "1. Shared-memory check: computes `1 - free/total` and answers 503 \"Server overloaded\" above 95. In practice the integer division makes the value 1 (or 0), so this guard never fires.\n" +
+      "1. Shared-memory check: `$var(used) = 100 - free / (total / 100)`, the percentage of shared memory in use, and 503 \"Server overloaded\" above 95. EasyIMS change: the script used to compute `1 - free/total`, which integer division makes 1 (or 0), so the guard never fired.\n" +
       "2. Script-mode SIP capture (`setflag(FLT_CAPTURE)` + `sip_trace_mode(\"t\")`) is compiled out (`CAPTURE_SCRIPT_MODE` is not defined); siptrace `trace_mode` 1 already mirrors every message to the HEP collector.\n" +
       "3. `mf_process_maxfwd_header(\"10\")`: 483 \"Too Many Hops\" when Max-Forwards is exhausted (a missing header is set to 10).\n" +
       "4. `sanity_check(\"1511\", \"7\")`: RFC 3261 checks on the R-URI, required headers, CSeq, Content-Length and Expires, plus URI parsing of R-URI, From and To. Via and Proxy-Require checks are left out (IMS phones send `Proxy-Require: sec-agree`). Malformed requests are logged and dropped.\n" +

@@ -2440,7 +2440,7 @@ const params: Entry[] = [
     kind: "sip-param",
     match: /^algorithm="?MD5"?$/i,
     title: "algorithm=MD5: plain SIP digest",
-    text: "Password-based SIP digest (no SIM involved, no IPsec keys). Used by clients without an ISIM/USIM when the S-CSCF's default algorithm is MD5.",
+    text: "Password-based SIP digest (no SIM involved, no IPsec keys). EasyIMS doesn't offer it: pyHSS would use the subscriber's secret key K as the digest password, and the S-CSCF refuses a REGISTER naming it with 403.",
     source: "RFC 3261 §22.4; TS 24.229 §5.4.1.2.1B",
   },
   {

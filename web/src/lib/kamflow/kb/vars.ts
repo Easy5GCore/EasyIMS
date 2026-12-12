@@ -49,7 +49,7 @@ export const vars: VarDoc[] = [
     name: "$du",
     summary: "The destination URI (outbound proxy): where the request is actually sent, regardless of the R-URI.",
     details:
-      "pv module; writable; `$du = $null` clears it. EasyIMS sets it to force the next hop: the P-CSCF sends REGISTER to the I-CSCF (`sip:127.0.1.1:4060`), the S-CSCF sends to ICSCF_URI or to the SMSC (VECTORCORE_SMSC_IP/PORT), and dispatcher/ipsec_forward()/loose_route() set it implicitly.",
+      "pv module; writable; `$du = $null` clears it. EasyIMS sets it to force the next hop: the P-CSCF sends REGISTER to the I-CSCF (ICSCF_URI, `sip:icscf.<domain>:<port>`), the S-CSCF sends to ICSCF_URI or to the SMSC (VECTORCORE_SMSC_IP/PORT), and dispatcher/ipsec_forward()/loose_route() set it implicitly.",
   },
   {
     name: "$dd",
@@ -169,7 +169,7 @@ export const vars: VarDoc[] = [
     name: "$aa",
     summary: "The `algorithm` parameter of the Authorization header.",
     details:
-      "pv module (auth attribute 6). The S-CSCF route[REGISTER] refuses with 403 any REGISTER whose algorithm is present and not `AKAv1-MD5` (EasyIMS is IMS-AKA only); an empty algorithm is challenged with AKAv1-MD5.",
+      "pv module (auth attribute 6). The S-CSCF route[REGISTER] refuses with 403 any REGISTER whose algorithm is present and not `AKAv1-MD5` (EasyIMS is IMS-AKA only); a REGISTER without one is challenged with the site's algorithm (REG_AUTH_DEFAULT_ALG: HSS-Selected or AKAv1-MD5).",
   },
   {
     name: "$expires(...)",
@@ -213,7 +213,7 @@ export const vars: VarDoc[] = [
     name: "$pr",
     summary: "The transport protocol the message arrived on (`udp`, `tcp`, `tls`, `ws`...).",
     details:
-      "pv module. The P-CSCF onreply_route[REGISTER_reply] chooses the NAT-ping record type (WITH_PING_UDP / WITH_PING_TCP) with `$pr == \"udp\"` / `\"tcp\"`.\n\nCaution: in that reply route the message in hand is the I-CSCF's reply, so `$pr` is the transport of the P-CSCF → I-CSCF hop (UDP, or TCP when the forwarded REGISTER exceeded `udp_mtu` 1300), not necessarily the UE's own transport; `$T_req($pr)` would give the UE's.",
+      "pv module. The P-CSCF onreply_route[REGISTER_reply] chooses the NAT-ping record type (WITH_PING_UDP / WITH_PING_TCP / WITH_PING_TLS) from `$var(ue_pr) = $T_req($pr)`: the transport the UE's REGISTER arrived on.\n\nIn that reply route `$pr` alone would be the transport of the I-CSCF's reply (UDP, or TCP when the forwarded REGISTER exceeded `udp_mtu` 1300), not the UE's; a UE on UDP could then get a TCP keepalive record. Earlier scripts made that mistake.",
   },
   {
     name: "$Ri",
@@ -357,7 +357,7 @@ export const vars: VarDoc[] = [
     name: "$stat(...)",
     summary: "A Kamailio statistic; here `$stat(free_size)` and `$stat(total_size)` of shared memory.",
     details:
-      "pv module. REQINIT computes the percentage of shared memory in use and answers 503 `Server overloaded` above 95 %.\n\nThe P-CSCF computes `100 - free / (total / 100)`. The I-CSCF and S-CSCF still use `1 - free / total`, which in integer arithmetic is always 1, so their overload 503 never triggers.",
+      "pv module. REQINIT computes the percentage of shared memory in use and answers 503 `Server overloaded` above 95 %.\n\nAll three CSCFs compute `100 - free / (total / 100)`. The I-CSCF and S-CSCF used to compute `1 - free / total`, which in integer arithmetic is always 1 (or 0), so their overload 503 never triggered.",
   },
   {
     name: "$cfg(...)",

@@ -375,7 +375,7 @@ export const pcscfScriptEntries: Entry[] = [
     scope: S,
     match: /^Destination URI: <null>$/,
     title: "No destination URI set",
-    text: "$du is empty at this point. In a request route the next hop then comes from the Route set or the Request-URI (route[REGISTER] sets $du to the I-CSCF 127.0.1.1:4060 later); in a reply route it is always empty, because replies follow the Via headers. The next journal line, 'Request URI: ...', belongs to this entry.",
+    text: "$du is empty at this point. In a request route the next hop then comes from the Route set or the Request-URI (route[REGISTER] sets $du to the I-CSCF, ICSCF_URI = sip:icscf.<domain>:<port>, later); in a reply route it is always empty, because replies follow the Via headers. The next journal line, 'Request URI: ...', belongs to this entry.",
     severity: "muted",
     where: DUMP_WHERE,
     source: `${REG}; ${MO}; ${MT}`,

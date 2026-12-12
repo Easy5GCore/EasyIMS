@@ -121,7 +121,7 @@ export const imsFunctions: FnDoc[] = [
     params: [
       { name: "route", doc: "`REG_MAR_REPLY`: run when the MAA arrives.", as: "route" },
       { name: "realm", doc: "`$td`." },
-      { name: "algorithm", doc: "`$avp(alg)`: always `AKAv1-MD5` in EasyIMS (other algorithms are refused with 403 before this point)." },
+      { name: "algorithm", doc: "`$avp(alg)` = REG_AUTH_DEFAULT_ALG: `HSS-Selected` (MAR scheme `Unknown`, the HSS picks) or `AKAv1-MD5`. A REGISTER naming another algorithm is refused with 403 before this point." },
     ],
     returns:
       "0 (stops the script) when the 401 was sent from a cached vector or the MAR is out. -2 on an error before sending. In `REG_MAR_REPLY`, `$avp(s:maa_return_code)`: 1 the 401 was sent, -1 the module sent an error reply, -2 error (the script sends 500).",
@@ -480,7 +480,7 @@ export const imsFunctions: FnDoc[] = [
       "IPSEC_FORWARD_FLAGS is 897 = 1 (force the send socket for requests) + 128 (set a full destination URI with `;transport=tcp/tls` for TCP/TLS) + 256 (use the Via for replies and the next hop's protocol for requests) + 512 (try TCP when no UDP protected socket exists). For UDP a reply goes from the P-CSCF client port to the UE's port in the Via (or its server port); a TCP reply goes back over the ports the request used; a request goes from the P-CSCF client port to the UE server port.",
     params: [
       { name: "domain", doc: "`pcscf_location`.", as: "usrloc" },
-      { name: "flags", doc: "`IPSEC_FORWARD_FLAGS` (897); `route[MT]` adds `IPSEC_FORWARD_ADD_SECVERIFY` (1024)." },
+      { name: "flags", doc: "`IPSEC_FORWARD_FLAGS` (897) everywhere. Ubuntu's module read this parameter through a char pointer, so it got 0xffffff81; EasyIMS's build (patch 0009) passes the whole value, 0x381." },
     ],
     returns: "1 destination set; -1 contact or tunnel not found, no socket, or no usable Contact in the reply.",
     ims: "Protected messages over the Gm SAs, TS 33.203 7.1; TS 24.229 5.2.2.2.",
@@ -565,7 +565,7 @@ export const imsFunctions: FnDoc[] = [
     returns: "1 added; -1 error (no dialog outside a request route, bad value).",
     overloads: {
       pcscf:
-        "`orig` in `route[MO]` and `term` in `route[MT]` (no value). In `route/rtp.cfg` (NATMANAGE): `caller` with `$fU` on the initial request from the MO side and `callee` with `$tU` on the initial reply on the MT side; `is_in_profile()` then tells in-dialog messages from the caller and the callee apart for the contact alias and the N5 flow directions.",
+        "`orig` in `route[MO]` and `term` in `route[MT]` (no value). In `route/rtp.cfg` (NATMANAGE): `caller` with `$fU` on the initial request from the MO side and `callee` with `$tU` on the initial reply on the MT side; `as` with `$fU` when the PSTN gateway (an AS, no `g.3gpp` Contact) answers an MO call; `is_in_profile()` then tells in-dialog messages from the caller and the callee apart for the contact alias and the N5 flow directions.",
       scscf: "`orig` in `route[orig]` and `term` in `route[term]`; the request route uses `is_in_profile()` with them to send subsequent requests to `orig_subsequent` / `term_subsequent`.",
     },
     docUrl: DOC + "ims_dialog.html",

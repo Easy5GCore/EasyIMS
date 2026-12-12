@@ -15,9 +15,10 @@ listen=tcp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 #!define IPSEC_SERVER_PORT [[.PCSCF.IPsecServerPort]]
 #!define IPSEC_MAX_CONN [[.PCSCF.IPsecMaxConn]]
 #!define IPSEC_DELETE_UNUSED_TUNNELS 1
+// ipsec_forward() flags: 1 force the send socket, 128 a full destination URI
+// for TCP/TLS, 256 Via for replies and the next hop's protocol for requests,
+// 512 TCP when no UDP protected socket exists.
 #!define IPSEC_FORWARD_FLAGS 897
-// Bit 10 is used by mt.cfg; stock modules ignore it, so it must be defined.
-#!define IPSEC_FORWARD_ADD_SECVERIFY 1024
 #!define RX_IMS_REG_DIALOG_DIRECTION 3
 #!define RX_AF_SIGNALING_IP "[[.PCSCF.IP]]"
 #!substdef "/N5_BIND_IP/[[.PCSCF.IP]]/g"
@@ -28,6 +29,9 @@ listen=tcp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 #!substdef "/N5_QOS_REF_VIDEO/[[.N5.QoSRefVideo]]/g"
 
 alias=pcscf.[[.Domain]]
+
+// The I-CSCF, where the P-CSCF sends every REGISTER (TS 24.229 5.2.2.1).
+#!define ICSCF_URI "sip:icscf.[[.Domain]]:[[.ICSCF.Port]]"
 
 // rtpengine (IMS-AGW) control socket.
 #!define RTPENGINE_SOCK "1 == udp:ims-agw.[[.Domain]]:2223"

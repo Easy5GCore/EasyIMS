@@ -395,7 +395,7 @@ export const scscfScriptEntries: Entry[] = [
     match:
       /^ALGORITHM IS \[(?<alg>[^\]]*)\] and User-Agent is \[(?<ua>.*?)\]?$/,
     title: "REGISTER: algorithm {alg}",
-    text: "First line of route[REGISTER] for every REGISTER the I-CSCF forwards: the algorithm in the UE's Authorization header ({alg}; AKAv1-MD5 is IMS AKA) and its User-Agent ({ua}). With no algorithm ('<null>') the script forces MD5, so such a UE is challenged with SIP Digest MD5 rather than the configured default algorithm.",
+    text: "First line of route[REGISTER] for every REGISTER the I-CSCF forwards: the algorithm in the UE's Authorization header ({alg}; AKAv1-MD5 is IMS AKA) and its User-Agent ({ua}). With no algorithm ('<null>', normal for a first REGISTER) the UE is challenged with the site's authentication algorithm (HSS-Selected or AKAv1-MD5); a REGISTER naming anything but AKAv1-MD5 is refused with 403.",
     severity: "info",
     source: `${CFG} route[REGISTER]; kamailio 6.0.5 ims_auth/authorize.c`,
     where: "S-CSCF route[REGISTER] (kamailio_scscf.cfg)",

@@ -84,8 +84,10 @@ subscriber's `ims` APN: that is why the core needs a QCI 1 rule.
   when the phone de-registers, when the network de-registers it (the S-CSCF's reg-event `NOTIFY`) or
   when its registration expires. With Rx on too, only NR phones get one. It is on by default with N5;
   the switch is **Signalling session at registration** in the N5 card. The sessions are saved in the
-  P-CSCF's database when it stops and reloaded when it starts.
-  <!-- verify: WITH_N5_REG, n5.registration_session; htable n5_reg saved to the pcscf n5_reg table (dbmode=1) -->
+  P-CSCF's database every 15 seconds when they changed and when it stops, and reloaded when it
+  starts, so a P-CSCF that was killed loses at most the last 15 seconds. Right after a start it
+  deletes the sessions whose registration expired while it was down.
+  <!-- verify: WITH_N5_REG, n5.registration_session; htable n5_reg saved to the pcscf n5_reg table (dbmode=1, route N5_REG_SAVE every 15 s, route N5_REG_SWEEP once per start) -->
 
 **Notifications from the PCF.** The P-CSCF listens for the PCF's notifications on its own address
 and the N5 notification port (default 7777, HTTP/2 without TLS), the address every app session it
@@ -100,7 +102,9 @@ address.
 - **Events** (`POST …/notify`): call sessions subscribe to `FAILED_RESOURCES_ALLOCATION`, which ends
   the call; registration sessions also to `ACCESS_TYPE_CHANGE`, which updates whether the phone is on
   NR. Other events are logged. Open5GS's PCF sends terminations only.
-- Notifications and the P-CSCF's answers appear in the SIP trace as arrows from the PCF column.
+- Notifications and the P-CSCF's answers appear in the SIP trace as arrows from the PCF column. That
+  column shows the SCP's address: the P-CSCF's requests go there, and a PCF on the SCP's host
+  behind NAT (Open5GS in containers) notifies from it. The message's **PCF address** field says so.
 
 <!-- verify: nghttp2 module built by packaging/kamailio/build-pcscf-modules.sh; event_route[nghttp2:request] in kamailio_pcscf.cfg -->
 

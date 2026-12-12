@@ -230,7 +230,10 @@ export const pcscfRoutes: RouteDoc[] = [
     kind: "event_route",
     name: "htable:mod-init",
     title: "htable module start",
-    purpose: "Runs once when the htable module initialises at start-up, before the SIP workers start. EasyIMS only writes a debug log line here.",
+    purpose:
+      "Runs once when the htable module initialises at start-up, after it loaded its tables from the database and before the SIP workers start. " +
+      "It writes a debug log line and, with `WITH_N5_REG`, records the load time in `$shv(n5_reg_loaded)`: `N5_REG_SWEEP` uses it to find the saved `n5_reg` rows that had already expired, which htable skipped.",
+    related: ["N5_REG_SWEEP", "N5_REG_SAVE"],
   },
   {
     component: "pcscf",
@@ -355,7 +358,7 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "`WITH_N5`. Run by the rtimer `N5_REAPER` every 10 seconds in its own process, so no SIP worker, htable timer or HTTP/2 listener waits for the PCF. " +
       "Takes up to 20 entries from htable `n5_gone`, one per pass (open iterator, read one, close iterator, so no slot stays locked during the HTTP request), removes each and calls `N5_DELETE` with its use, Call-ID, UE and reason. " +
-      "Entries come from expired registrations, network de-registrations and sessions the PCF terminated.",
+      "Entries come from expired registrations, network de-registrations, sessions the PCF terminated and, once after a start, the sessions whose registration expired while the P-CSCF was down (`N5_REG_SWEEP`).",
     related: ["N5_DELETE", "htable:expired:n5_reg", "N5_REG_NOTIFY", "N5_SESSION_GONE"],
   },
   {
@@ -482,7 +485,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "2. Replaces Supported and Require with `path`.\n" +
       "3. Adds or extends P-Visited-Network-ID with the IMS domain.\n" +
       "4. Arms `failure_route[REGISTER_failure]` and `onreply_route[REGISTER_reply]` (the `WITH_SBC` variant is compiled out).\n" +
-      "5. Sets the destination to the I-CSCF, `sip:127.0.1.1:4060`, and calls `RELAY`.",
+      "5. Sets the destination to the I-CSCF, `$du = ICSCF_URI` (`sip:icscf.<domain>:<I-CSCF port>`, resolved through the site's DNS to the I-CSCF address in the settings), and calls `RELAY`.",
     ims: "TS 24.229 §5.2.2: the P-CSCF inserts Path and P-Visited-Network-ID and forwards the REGISTER to an I-CSCF of the home network.",
     related: ["REGISTER", "REG_AAR_REPLY", "REGISTER_reply", "REGISTER_failure", "RELAY"],
   },
@@ -530,7 +533,8 @@ export const pcscfRoutes: RouteDoc[] = [
       "It keeps one Npcf_PolicyAuthorization application session per UE address (that is, per IMS PDU session) that subscribes to the signalling path status; it carries no media and installs no PCC rule. " +
       "Failures are logged and never fail the registration.\n\n" +
       "The session id and the REGISTER's Call-ID are stored in htable `n5_reg` keyed by the UE address, with the registration's expiry plus 60 s. " +
-      "The table is saved to the database table `n5_reg` at shutdown and reloaded at start, so a restarted P-CSCF still deletes its sessions and recognises the PCF's notifications for them.",
+      "The table is saved to the database table `n5_reg` (every 15 s when it changed, by `N5_REG_SAVE`, and at a clean shutdown) and reloaded at start, so a restarted P-CSCF still deletes its sessions and recognises the PCF's notifications for them. " +
+      "Every write to `n5_reg` sets `$shv(n5_reg_dirty)`.",
     steps:
       "1. Reads the stored session for the UE (`n5_reg`).\n" +
       "2. De-registration (Expires 0 in the request or Contact): removes the entry and, if a session exists, deletes it with `N5_DELETE` (reason `de-registration`).\n" +
@@ -555,8 +559,43 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "Runs from the htable timer when an `n5_reg` entry expires, that is when a UE's registration ran out without a de-registration. " +
       "The timer holds the htable slot lock, so the route must not wait for the PCF: it only queues the session in htable `n5_gone` " +
-      "(key = session id, value `registration;<Call-ID>;<UE>;registration expired`), and `N5_REAPER` sends the delete.",
-    related: ["N5_REAPER", "N5_REG_SIGNALLING"],
+      "(key = session id, value `registration;<Call-ID>;<UE>;registration expired`), and `N5_REAPER` sends the delete. It also marks the table changed (`$shv(n5_reg_dirty)`) for `N5_REG_SAVE`.",
+    related: ["N5_REAPER", "N5_REG_SIGNALLING", "N5_REG_SAVE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_REG_SAVE",
+    title: "Save the N5 registration sessions",
+    purpose:
+      "`WITH_N5` + `WITH_N5_REG`. Run by the rtimer `N5_REG_SAVE` every 15 seconds in its own process. " +
+      "htable's `dbmode=1` writes `n5_reg` to the database only at a clean shutdown, so a P-CSCF that was killed (a stop that ran past the unit's `TimeoutStopSec`) would come back with the table as it was at its previous start. " +
+      "This route keeps the saved copy at most 15 s old.",
+    steps:
+      "1. On its first run after a start: `N5_REG_SWEEP`, once (`$shv(n5_reg_swept)`).\n" +
+      "2. Nothing to do unless `$shv(n5_reg_dirty)` is set (every write to `n5_reg` sets it: a new or refreshed session, a de-registration, a network de-registration, an expired entry, a session the PCF ended).\n" +
+      "3. Clears the flag, then calls the RPC `htable.store n5_reg` through `jsonrpc_exec()`: it deletes the table's rows and writes the live entries with their expiry.\n" +
+      "4. An answer other than 200 sets the flag again (retried on the next run) and logs a warning.\n\n" +
+      "The flag is cleared before the store, so a write that happens during the store is saved on the next run rather than lost.",
+    related: ["N5_REG_SWEEP", "N5_REG_SIGNALLING", "htable:expired:n5_reg", "N5_SESSION_GONE", "htable:mod-init"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_REG_SWEEP",
+    title: "Delete the sessions that expired while the P-CSCF was down",
+    purpose:
+      "`WITH_N5` + `WITH_N5_REG`. Called once per start by `N5_REG_SAVE`, before its first store. " +
+      "htable skips a saved row whose expiry has passed when it loads the table (`db_expires`), so the registration sessions whose UE's registration ran out while the P-CSCF was stopped " +
+      "would never reach `htable:expired:n5_reg` and would stay at the PCF. This route reads those rows from the database and queues their deletes.",
+    steps:
+      "1. Nothing to do if the load time `$shv(n5_reg_loaded)` (set in `htable:mod-init`) is unknown.\n" +
+      "2. `sql_query()` on the P-CSCF database: the `n5_reg` rows with an expiry before the load time.\n" +
+      "3. For each row with a session id that is not the UE's current one in memory (the UE may have registered again since): queues the session in `n5_gone` " +
+      "(`registration;<Call-ID>;<UE>;registration expired while the P-CSCF was down`), for `N5_REAPER` to delete.\n" +
+      "4. Any rows: sets `$shv(n5_reg_dirty)`, so the store right after removes them from the database, and logs how many sessions it queued.",
+    ims: "TS 29.514 §4.2.4.2: the AF terminates the application session context it no longer needs.",
+    related: ["N5_REG_SAVE", "N5_REAPER", "htable:mod-init", "htable:expired:n5_reg"],
   },
   {
     component: "pcscf",
@@ -734,8 +773,8 @@ export const pcscfRoutes: RouteDoc[] = [
       "1. `set_dlg_profile(\"term\")`.\n" +
       "2. INVITE with SDP: removes the QoS precondition attributes `a=curr:qos`, `a=des:qos` and `a=conf:qos` with `sdp_remove_line_by_prefix()`.\n" +
       "3. INVITE: removes the `precondition` option tag from Require and Supported, so the UE does not wait for resource reservation signalling before alerting.\n" +
-      "4. `WITH_IPSEC`: when the next hop is an IPsec client, `ipsec_forward()` with `IPSEC_FORWARD_FLAGS | IPSEC_FORWARD_ADD_SECVERIFY`. " +
-      "Bit 10 (Security-Verify on the INVITE) comes from an NMS-patched module; the modules EasyIMS builds ignore it (pcscf.cfg.tmpl).\n" +
+      "4. `WITH_IPSEC`: when the next hop is an IPsec client, `ipsec_forward(\"pcscf_location\", IPSEC_FORWARD_FLAGS)`. " +
+      "Earlier scripts OR-ed in a bit 1024 meant to add Security-Verify to the INVITE; no ims_ipsec_pcscf implements it, and in sec-agree Security-Verify only goes from the UE to the P-CSCF, so it was removed.\n" +
       "5. Arms `onreply_route[MT_reply]`.",
     ims: "TS 24.229 §5.2.6.4 (requests terminated by the UE) and §5.2.7.3 (UE-terminating INVITE).",
     related: ["", "MT_reply", "NATMANAGE", "ENC_RTP"],
@@ -939,7 +978,8 @@ export const pcscfRoutes: RouteDoc[] = [
       "10. Initial dialog, MO INVITE: `set_dlg_profile(\"caller\", $fU)`; for a real UE (not the test-number bot on Contact ports 15100–15149) removes `a=des:qos`/`a=curr:qos` and switches the offer to `ICE=remove`; " +
       "then one offer per dialog (`$dlg_var(offer_registered)` under the `rtp_manage_lock` htable lock) with `rtpengine_manage(offer flags)`.\n" +
       "11. Initial dialog, MT reply: `set_dlg_profile(\"callee\", $tU)`; for a real UE caller removes the QoS preconditions and the `timer` option tag; one answer per dialog (`answer_registered`) with `rtpengine_manage(answer flags)`.\n" +
-      "12. Answers from a non-UE far end (the Asterisk PSTN gateway or an AS, no `g.3gpp` in Contact): on the MO side every new CSeq/status reply with SDP is passed to rtpengine as an answer (`ast_mo_answer_done`); an MT request from such an end is passed as an offer.",
+      "12. Answers from a non-UE far end (the Asterisk PSTN gateway or an AS, no `g.3gpp` in Contact): on the MO side every new CSeq/status reply with SDP is passed to rtpengine as an answer (`ast_mo_answer_done`), and the dialog joins the `as` profile under `$fU` (answered by an application server, here the PSTN gateway), which the N5 direction checks in mo.cfg test; an MT request from such an end is passed as an offer. " +
+      "EasyIMS change: the `as` profile was declared and tested but never set, so those `!is_in_profile(\"as\")` tests were always true.",
     ims: "The IMS-AGW under P-CSCF control (TS 23.334); EasyIMS drives rtpengine directly instead of over Iq/H.248.",
     related: ["", "MO_reply", "MT_reply", "WITHINDLG", "NAT_REPLY", "ADD_CONTACT_ALIAS_ONCE", "REMOVE_BITALIGNED", "ENC_RTP", "DEC_RTP"],
   },

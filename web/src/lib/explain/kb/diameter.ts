@@ -2988,7 +2988,7 @@ export const diameterEntries: Entry[] = [
     text: 'MAA: the HSS does not support the authentication scheme the S-CSCF asked for. The S-CSCF answers 403 "Forbidden - HSS Authentication Scheme Unsupported".',
     severity: "error",
     action:
-      "Check the S-CSCF authentication algorithm setting (HSS-Selected, AKAv1-MD5, MD5) against what the subscriber supports.",
+      "Check the S-CSCF authentication algorithm setting (HSS-Selected or AKAv1-MD5) and that the subscriber has AKA keys in the HSS.",
     source: "TS 29.229 §6.2.2.6; kamailio 6.0.5 ims_auth/cxdx_mar.c",
   },
   {

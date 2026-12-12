@@ -290,7 +290,8 @@ export const defines: DefineDoc[] = [
   {
     name: "ICSCF_URI",
     summary:
-      "S-CSCF: the I-CSCF's SIP address. Originating requests for a callee not registered on this S-CSCF are sent there (`$du = ICSCF_URI` in route FINAL_ORIG) for the HSS location query.",
+      "The I-CSCF's SIP address. P-CSCF: `sip:icscf.<domain>:<I-CSCF port>`, where route REGISTER_CONTINUE sends every REGISTER (`$du = ICSCF_URI`); the name resolves through the site's DNS to the I-CSCF address. " +
+      "S-CSCF: `sip:<I-CSCF address>:<port>`; originating requests for a callee not registered on this S-CSCF are sent there (`$du = ICSCF_URI` in route FINAL_ORIG) for the HSS location query.",
     setting: SETUP + " → Addresses → Internal addresses (I-CSCF address and port)",
   },
   {
@@ -318,7 +319,8 @@ export const defines: DefineDoc[] = [
   {
     name: "REG_AUTH_DEFAULT_ALG",
     summary:
-      "S-CSCF: ims_auth `registration_default_algorithm`. The REGISTER route always challenges with AKAv1-MD5 and refuses any other algorithm, so this value only matters where the module falls back to its default.",
+      "S-CSCF: the authentication algorithm every REGISTER is challenged with (`$avp(alg) = REG_AUTH_DEFAULT_ALG` in route REGISTER, then `ims_www_challenge()`); also ims_auth `registration_default_algorithm`. " +
+      "`HSS-Selected` sends the MAR with scheme `Unknown` and the HSS picks (pyHSS: Digest-AKAv1-MD5); `AKAv1-MD5` asks for IMS AKA. MD5 is not a choice: pyHSS would answer it with the subscriber's secret key K.",
     setting: SETUP + " → Services → Registration → Authentication (site `scscf.auth_algorithm`)",
   },
   {
@@ -370,12 +372,8 @@ export const defines: DefineDoc[] = [
   {
     name: "IPSEC_FORWARD_FLAGS",
     summary:
-      "P-CSCF: flags for `ipsec_forward()`, 897 = 1 (force the send socket) + 128 (build a full destination URI with transport for TCP) + 256 (route replies by Via, requests by the next hop's protocol) + 512 (try TCP when no UDP socket matches).",
-  },
-  {
-    name: "IPSEC_FORWARD_ADD_SECVERIFY",
-    summary:
-      "P-CSCF: bit 10 (1024) OR-ed into the `ipsec_forward()` flags of an initial MT INVITE, meant to add Require/Security-Verify sec-agree headers. Neither the stock nor EasyIMS's ims_ipsec_pcscf implements bit 10, so it currently has no effect; it is defined so the expression compiles.",
+      "P-CSCF: flags for `ipsec_forward()`, 897 = 1 (force the send socket) + 128 (build a full destination URI with transport for TCP) + 256 (route replies by Via, requests by the next hop's protocol) + 512 (try TCP when no UDP socket matches). " +
+      "The module EasyIMS builds reads the whole value (patch 0009; Ubuntu's read only its first byte, sign-extended). The former IPSEC_FORWARD_ADD_SECVERIFY (1024) is gone: no module implements it, and the P-CSCF never sends Security-Verify to a UE.",
   },
   {
     name: "RX_IMS_REG_DIALOG_DIRECTION",

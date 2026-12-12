@@ -87,6 +87,7 @@ managed:
     - "subst:HOSTNAME"
     - "subst:PCRF_REALM"
     - "define:PROM_PORT"
+    - "define:ICSCF_URI"
   icscf:
     - "core:listen"
     - "core:alias"
@@ -165,7 +166,7 @@ entries:
       default_text: "not defined (off)"
       shipped: "wizard"
       roles: ["pcscf"]
-      description: "Turns on 3GPP IPsec (sec-agree) between UE and P-CSCF. Loads ims_ipsec_pcscf.so, sets its listen address, client/server ports, max connections, ipsec_spi_id_start 4096 and ipsec_preferred_ealg \"null\" (integrity only, no encryption), and declares the ipsec_clients htable; the main route marks a source IP as an IPsec client when its REGISTER carries exactly one Security-Client header. On a 401 to REGISTER it calls ipsec_create() (503 if that fails) and strips ck/ik from WWW-Authenticate; on 200 OK and in route[MO], route[MT] and their in-dialog/reply routes it calls ipsec_forward() for IPsec clients, and the NATPING failure path also tears down the UE's SAs. When absent, plain SIP is used and CK/IK are passed through to the UE in WWW-Authenticate; IPSEC_LISTEN_ADDR, IPSEC_*_PORT, IPSEC_MAX_CONN, IPSEC_FORWARD_FLAGS, IPSEC_FORWARD_ADD_SECVERIFY and IPSEC_DELETE_UNUSED_TUNNELS are only read when this is on."
+      description: "Turns on 3GPP IPsec (sec-agree) between UE and P-CSCF. Loads ims_ipsec_pcscf.so, sets its listen address, client/server ports, max connections, ipsec_spi_id_start 4096 and ipsec_preferred_ealg \"null\" (integrity only, no encryption), and declares the ipsec_clients htable; the main route marks a source IP as an IPsec client when its REGISTER carries exactly one Security-Client header. On a 401 to REGISTER it calls ipsec_create() (503 if that fails) and strips ck/ik from WWW-Authenticate; on 200 OK and in route[MO], route[MT] and their in-dialog/reply routes it calls ipsec_forward() for IPsec clients, and the NATPING failure path also tears down the UE's SAs. When absent, plain SIP is used and CK/IK are passed through to the UE in WWW-Authenticate; IPSEC_LISTEN_ADDR, IPSEC_*_PORT, IPSEC_MAX_CONN, IPSEC_FORWARD_FLAGS and IPSEC_DELETE_UNUSED_TUNNELS are only read when this is on."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:IPSEC_LISTEN_ADDR"
@@ -231,19 +232,7 @@ entries:
       type: "int"
       shipped: "897"
       roles: ["pcscf"]
-      description: "Bitmask passed to every ipsec_forward() call (REGISTER 200 OK, route[MO], route[MT], in-dialog requests and replies). The shipped 897 is 1+128+256+512: send requests from the forced tunnel socket, build the destination URI with ;transport=tcp/tls, take the reply destination from the last Via, and switch to TCP when no UDP socket exists for the source port. Other bits exist (e.g. 2 reverse contact search, 16 ignore alias param, 32 keep existing dst_uri, 64 TCP port selection). Only used with WITH_IPSEC, where it must be defined."
-      impact: "restart"
-      source: "EasyIMS routing scripts"
-    - key: "define:IPSEC_FORWARD_ADD_SECVERIFY"
-      kind: "define"
-      name: "IPSEC_FORWARD_ADD_SECVERIFY"
-      section: "Defines"
-      group: "Script constants"
-      type: "int"
-      shipped: "1024"
-      internal: true
-      roles: ["pcscf"]
-      description: "Extra ipsec_forward() bit (bit 10) that route[MT] ORs onto IPSEC_FORWARD_FLAGS for initial terminating requests only, meant to add Require/Security-Verify sec-agree headers to the MT INVITE for devices that demand them. Stock ims_ipsec_pcscf ignores this bit; it only has an effect with a module patched to honour it. It must stay defined whenever WITH_IPSEC is on, because mt.cfg references it unconditionally inside that block."
+      description: "Bitmask passed to every ipsec_forward() call (REGISTER 200 OK, route[MO], route[MT], in-dialog requests and replies). The shipped 897 is 1+128+256+512: send requests from the forced tunnel socket, build the destination URI with ;transport=tcp/tls, take the reply destination from the last Via, and switch to TCP when no UDP socket exists for the source port. Other bits exist (e.g. 2 reverse contact search, 16 ignore alias param, 32 keep existing dst_uri, 64 TCP port selection); no higher bit means anything (route[MT] used to add a 1024 \"Security-Verify\" bit that no module implements). EasyIMS's module build reads the whole value (packaging/kamailio patch 0009; stock 6.0.5 reads only its low byte, sign-extended). Only used with WITH_IPSEC, where it must be defined."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:RX_IMS_REG_DIALOG_DIRECTION"
@@ -1240,9 +1229,9 @@ entries:
       group: "Script values"
       type: "string"
       shipped: "{SCSCF.AuthAlgorithm}"
-      values: ["AKAv1-MD5", "AKAv2-MD5", "MD5", "HSS-Selected"]
+      values: ["HSS-Selected", "AKAv1-MD5"]
       roles: ["scscf"]
-      description: "Sets ims_auth registration_default_algorithm, the algorithm used when a challenge is issued with an empty algorithm. route[REGISTER] always passes an explicit algorithm to ims_www_challenge(): the one from the REGISTER's Authorization header ($aa), or MD5 when the request carries none. So this default only applies when that value is present but empty. If unset, the module default AKAv1-MD5 applies."
+      description: "The S-CSCF's authentication algorithm (site scscf.auth_algorithm). route[REGISTER] challenges every REGISTER with it (ims_www_challenge with $avp(alg) = REG_AUTH_DEFAULT_ALG), and it also sets ims_auth registration_default_algorithm. HSS-Selected sends the MAR with SIP-Authentication-Scheme Unknown and pyHSS picks (Digest-AKAv1-MD5); AKAv1-MD5 asks for IMS AKA. A REGISTER naming an algorithm other than AKAv1-MD5 is refused with 403. MD5 is not offered: pyHSS answers a Digest-MD5 MAR with the subscriber's secret key K as the password, and plain digest gives no keys for IPsec."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:TCP_PROCESSES"
@@ -1597,9 +1586,9 @@ entries:
       section: "Defines"
       group: "Script values"
       type: "string"
-      shipped: "sip:{ICSCF.IP}:{ICSCF.Port}"
-      roles: ["scscf"]
-      description: "Where the S-CSCF sends originating requests for the terminating lookup (the I-CSCF)."
+      shipped: "P-CSCF: sip:icscf.{Domain}:{ICSCF.Port}; S-CSCF: sip:{ICSCF.IP}:{ICSCF.Port}"
+      roles: ["pcscf", "scscf"]
+      description: "The I-CSCF. The P-CSCF sends every REGISTER there (TS 24.229 5.2.2.1), by the I-CSCF's name in the home domain so the address and port follow the site settings; the S-CSCF sends originating requests there for the terminating lookup."
       impact: "restart"
       source: "EasyIMS routing scripts"
   pyhss:

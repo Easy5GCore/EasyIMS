@@ -14,6 +14,11 @@ RuntimeDirectoryMode=0770
 ExecStart=/usr/sbin/kamailio -f /etc/kamailio_scscf/kamailio_scscf.cfg -Y /run/kamailio_scscf -m 128 -M 32 -DD -E -e
 Restart=on-failure
 RestartSec=5
+# A stop that hangs is killed after 20 s instead of systemd's 90: Kamailio
+# stopped within about 1.5 s of its start can deadlock in its shutdown (cdp
+# lock, SIGTERM handler). EasyIMS deployments wait until a CSCF has run for
+# 10 s before they stop or restart it.
+TimeoutStopSec=20
 LimitNOFILE=65536
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE

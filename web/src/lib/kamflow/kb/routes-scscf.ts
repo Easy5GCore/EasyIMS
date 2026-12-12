@@ -53,7 +53,7 @@ export const scscfRoutes: RouteDoc[] = [
     purpose:
       "First block of every request: refuses or drops requests that should not be processed and absorbs retransmissions.",
     steps:
-      "1. Shared-memory check: `1 - free/total` above 95 gives 503 \"Server overloaded\"; the integer division makes the value 1 (or 0), so it never fires.\n" +
+      "1. Shared-memory check: `100 - free / (total / 100)` (percent in use) above 95 gives 503 \"Server overloaded\". EasyIMS change: it used to be `1 - free/total`, which integer division makes 1 (or 0), so it never fired.\n" +
       "2. Script-mode SIP capture is compiled out (`CAPTURE_SCRIPT_MODE` not defined); siptrace `trace_mode` 1 mirrors every message to the HEP collector anyway.\n" +
       "3. `mf_process_maxfwd_header(\"10\")`: 483 \"Too Many Hops\".\n" +
       "4. `sanity_check(\"1511\", \"7\")`: malformed requests are logged and dropped (Via and Proxy-Require checks are left out).\n" +
@@ -88,7 +88,12 @@ export const scscfRoutes: RouteDoc[] = [
       "1. `t_newtran()`; failure: stateless 500.\n" +
       "2. Initial SUBSCRIBE (no To tag): an identity with no record here gets `assign_server_unreg(\"SUBSCRIBE_UNREG_SAR_REPLY\", …)` first. `can_subscribe_to_reg()` refuses a subscriber that may not watch this identity with 403 \"Forbidden to SUBSCRIBE\".\n" +
       "3. Refresh (To tag present): no checks.\n" +
-      "4. `subscribe_to_reg(\"location\")`: **1** success; **-1** gives 500 \"Server Error saving subscription\"; **-2** means the 200 OK went out but the NOTIFY failed (logged only).",
+      "4. Initial SUBSCRIBE with no Record-Route: the 200 OK gets `Record-Route: <URI;lr>` (`append_to_reply()`), the fallback for Ubuntu's stock module (below).\n" +
+      "5. `subscribe_to_reg(\"location\")`: **1** success; **-1** gives 500 \"Server Error saving subscription\"; **-2** means the 200 OK went out but the NOTIFY failed (logged only).\n\n" +
+      "The 200 OK's Contact: Ubuntu's ims_registrar_scscf puts the subscribed IMPU there, so the subscriber's in-dialog SUBSCRIBEs (refresh, un-SUBSCRIBE) went to the home domain, the I-CSCF, which relayed them to itself once the IMPU was de-registered (483 after 70 hops). " +
+      "EasyIMS builds the module with patch 0010, which puts this S-CSCF's own URI (`scscf_name`) there, the address its NOTIFYs already came from; refreshes then come straight back here. " +
+      "The appended Record-Route only helps a subscriber with no proxy in between (the P-CSCF's own subscription) on the stock module: a UAS-appended entry goes after a proxy's, the wrong place for a UE's dialog. " +
+      "The S-CSCF never adds itself to the SUBSCRIBE's own Record-Route: the module stores the request's route set for its NOTIFYs and would send them to itself.",
     ims: "TS 24.229 §5.4.2.1 (subscription to the reg event at the S-CSCF); RFC 3680.",
     related: ["", "SUBSCRIBE_UNREG_SAR_REPLY", "PUBLISH"],
   },
@@ -123,12 +128,12 @@ export const scscfRoutes: RouteDoc[] = [
     purpose:
       "Authenticates a REGISTER with IMS-AKA and, once the UE has answered the challenge, registers it with the HSS and in usrloc. Every branch ends with `exit`; the replies (401, 200 OK) are sent by the modules after their Diameter answers arrive.",
     steps:
-      "1. The algorithm is fixed to `AKAv1-MD5`. A REGISTER naming any other algorithm in its Authorization header (`$aa`) gets 403 \"Authentication scheme not supported\". EasyIMS change: a REGISTER with no algorithm used to be challenged with MD5, which made pyHSS hand out the subscriber's K.\n" +
+      "1. `$avp(alg) = REG_AUTH_DEFAULT_ALG`, the site's authentication algorithm (HSS-Selected or AKAv1-MD5). A REGISTER naming any algorithm other than AKAv1-MD5 in its Authorization header (`$aa`) gets 403 \"Authentication scheme not supported\". EasyIMS change: a REGISTER with no algorithm used to be challenged with MD5, which made pyHSS hand out the subscriber's K, and the setting had no effect.\n" +
       "2. `ims_www_authenticate(\"$td\")` checks the response against the stored vector:\n" +
       "   - **-2** (wrong RES): 403 \"Authentication Failed\".\n" +
       "   - **-3** (user unknown): 400 \"Bad Request\".\n" +
       "   - **-9** (the UE sent AUTS, its sequence number is out of sync): `ims_www_resync_auth(\"REG_RESYNC_REPLY\", …)` sends a MAR with the resync data.\n" +
-      "   - anything else (no credentials yet, stale nonce): `ims_www_challenge(\"REG_MAR_REPLY\", \"$td\", \"AKAv1-MD5\")` sends a MAR to fetch an authentication vector; the 401 follows in `REG_MAR_REPLY`.\n" +
+      "   - anything else (no credentials yet, stale nonce): `ims_www_challenge(\"REG_MAR_REPLY\", \"$td\", \"$avp(alg)\")` sends a MAR to fetch an authentication vector (scheme `Unknown` for HSS-Selected, so the HSS picks); the 401 follows in `REG_MAR_REPLY` with the scheme the HSS answered.\n" +
       "3. Authenticated, first registration (`impu_registered()` false): `save(\"PRE_REG_SAR_REPLY\", \"location\")` sends a SAR (REGISTRATION) and downloads the service profile.\n" +
       "4. Authenticated re-registration or de-registration: `isc_match_filter_reg(\"1\", …)` sends third-party REGISTERs to ASs whose iFCs match a re-registration, then `save(\"REG_SAR_REPLY\", \"location\")`.",
     ims:
@@ -206,7 +211,7 @@ export const scscfRoutes: RouteDoc[] = [
       "3. `t_newtran()`.\n" +
       "4. `isc_match_filter(\"orig\", \"location\")`: if an originating iFC matches, the module forwards the request to that AS (with a Route back to the S-CSCF carrying the ISC mark), `isc_orig_failure` is armed and the block exits. The request returns from the AS later and is evaluated against the next iFC.\n" +
       "5. Not from an AS: a `P-Asserted-Identity` is added from From only if none is present. EasyIMS change: the P-CSCF's asserted identity (checked against the registration) is kept; replacing it with From let a phone choose its caller ID.\n" +
-      "6. `WITH_RO` (not defined in EasyIMS): for INVITE an initial Ro CCR to the OCS (`Ro_CCR`, resumes in `CHARGING_CCR_ORIG_REPLY`); failure to send gives 402.\n" +
+      "6. `WITH_RO` (not defined in EasyIMS): for INVITE an initial Ro CCR to the OCS (`Ro_CCR`, resumes in `CHARGING_CCR_ORIG_REPLY`); a negative `$rc` gives 402, a positive one (no CCR sent) continues with `route(FINAL_ORIG)`.\n" +
       "7. `route(FINAL_ORIG)`.",
     ims: "TS 24.229 §5.4.3.2 (originating requests at the S-CSCF); iFC evaluation per TS 29.228 Annex B / TS 23.218.",
     related: ["FINAL_ORIG", "isc_orig_failure", "CHARGING_CCR_ORIG_REPLY", ""],
@@ -235,7 +240,8 @@ export const scscfRoutes: RouteDoc[] = [
       "Resumed by ims_charging when the OCS answers the originating initial CCR. `$avp(s:cca_return_code)` **1** continues with `route(FINAL_ORIG)`. **-1** maps `$avp(s:cca_result_code)` to a SIP reply: 5030 (user unknown) and 5031 (rating failed) give 403, 4010 (end user service denied) 402, 5006 (resources exceeded) 486, others 402. **-2** and unknown values give 500 \"Charging Error\".\n\n" +
       "Only reachable with `WITH_RO`, which EasyIMS does not define (ims_charging is not even loaded); the `RO_*` defines are set but unused.",
     steps:
-      "Pitfall in the upstream block: the `case -1` branch has no `break` after its inner `switch`, so it falls into `case -2` and tries a second reply (500), which fails because the transaction has already been answered.",
+      "EasyIMS fixes in this block and in route orig: the `case -1` branch ends with `break` after its inner `switch` (it used to fall into `case -2` and try a second reply, 500, on an answered transaction). " +
+      "In route orig, `Ro_CCR()`'s result is read from `$rc` into `$var(cc_ret)`: a negative value gives 402; a positive one (no CCR was sent) goes on with `route(FINAL_ORIG)` instead of stopping the call; 0 (the CCR is on its way) ends the script and this route resumes it.",
     ims: "Online charging over Ro: TS 32.299 (CCR/CCA); result codes from RFC 4006.",
     related: ["orig", "FINAL_ORIG"],
   },
@@ -322,7 +328,7 @@ export const scscfRoutes: RouteDoc[] = [
       "Terminating counterpart of `CHARGING_CCR_ORIG_REPLY`: on CCA success `route(FINAL_TERM)`, on failure the same result-code to SIP mapping (403/402/486, else 402; 500 on error).\n\n" +
       "Only reachable with `WITH_RO_TERM`, which EasyIMS does not define.",
     steps:
-      "Same upstream pitfall: `case -1` falls through into `case -2` and attempts a second reply.",
+      "Same EasyIMS fixes: `break` after the inner `switch` of `case -1`, and in route term `$var(cc_ret) = $rc` with a positive result going on to `route(FINAL_TERM)`.",
     ims: "TS 32.299 (Ro).",
     related: ["term", "FINAL_TERM"],
   },

@@ -67,9 +67,12 @@ receives on the reverse pair.
 I-CSCF, which picks the S-CSCF with the HSS (UAR). The S-CSCF challenges with a vector from the HSS
 (MAR), and on success registers the user and downloads the profile (SAR).
 
-**IMS AKA only.** The S-CSCF challenges every REGISTER with AKAv1-MD5. A REGISTER that names another
-algorithm is refused with `403 Authentication scheme not supported`. Plain digest (MD5) clients
-therefore can't register.
+**IMS AKA only.** The S-CSCF challenges every REGISTER with the **Authentication** setting:
+HSS-Selected (the default) lets the HSS choose, and pyHSS chooses AKAv1-MD5; AKAv1-MD5 asks for it.
+A REGISTER that names any other algorithm is refused with `403 Authentication scheme not supported`.
+Plain digest (MD5) clients therefore can't register. MD5 isn't offered: pyHSS answers an MD5
+request with the subscriber's secret key K as the digest password, which would hand K to the
+S-CSCF, and digest gives no keys for IPsec.
 
 **IPsec at the P-CSCF.** With IPsec on, the P-CSCF:
 
@@ -91,8 +94,15 @@ succeeds. If the PCRF later tears that session down, for example because the pho
 P-CSCF deletes the registration. With N5 also on, phones on NR skip the Rx request. See
 [QoS and policy](/docs/ims/qos-and-policy).
 
+**Registration state (reg event).** After registering, the phone and the P-CSCF each subscribe to
+the registration state at the S-CSCF. The S-CSCF answers with its own address as `Contact` (the
+EasyIMS build of its registrar), so refreshes and the final un-subscribe go straight back to it.
+The I-CSCF answers `481` to an in-dialog request that isn't routed through it, rather than
+treating it as a new request.
+<!-- verify: packaging/kamailio patch 0010 (ims_registrar_scscf subscribe_reply Contact = scscf_name); kamailio_icscf.cfg has_totag() guard -->
+
 **Keep-alives.** With NAT pings on, the P-CSCF sends a SIP `OPTIONS` to every registered phone every
-30 seconds, to its protected port when it uses IPsec. After more than 10 failed pings in a row
+30 seconds, to its protected port when it uses IPsec, over the transport the phone registered with. After more than 10 failed pings in a row
 (about five and a half minutes) it removes the registration and its IPsec tunnels.
 
 **Restarts.** Registrations and IPsec tunnels survive a restart of the P-CSCF: they are stored in
@@ -132,14 +142,14 @@ and TCP. The firewall opens them, and ESP, for the UE pools automatically.
 
 | Option | Default | What it does |
 |---|---|---|
-| Authentication | HSS-Selected | The S-CSCF's default authentication algorithm (`REG_AUTH_DEFAULT_ALG`). Choices: HSS-Selected, AKAv1-MD5, MD5 (digest). |
+| Authentication | HSS-Selected | The algorithm the S-CSCF challenges every REGISTER with (`REG_AUTH_DEFAULT_ALG`). HSS-Selected asks the HSS to choose (pyHSS: AKAv1-MD5); AKAv1-MD5 asks for IMS AKA. A site saved with MD5 is moved to AKAv1-MD5. |
 | Maximum registration time (s) | 7200 (60 to 604800) | The longest registration the CSCFs accept; phones asking for more get this. The same value sets related timers in all three CSCFs. |
 | Keep NAT bindings open | on | The P-CSCF's `OPTIONS` pings to registered phones (`WITH_NATPING`). |
 
 > [!NOTE]
-> The S-CSCF currently accepts IMS AKA only, so every subscriber authenticates with AKAv1-MD5
-> whichever value **Authentication** has.
-> <!-- verify: S-CSCF route[REGISTER] forces AKAv1-MD5 and refuses other algorithms with 403 (kamailio_scscf.cfg) -->
+> Both choices give IMS AKA with pyHSS. HSS-Selected sends the HSS the scheme `Unknown`; pick
+> AKAv1-MD5 if your HSS answers that with an error.
+> <!-- verify: S-CSCF route[REGISTER] challenges with REG_AUTH_DEFAULT_ALG and refuses other algorithms with 403 (kamailio_scscf.cfg) -->
 
 The TCP worker counts are on the same card; see [IMS architecture](/docs/ims/architecture#registration-workers-step-4).
 
@@ -164,7 +174,7 @@ The TCP worker counts are on the same card; see [IMS architecture](/docs/ims/arc
 | 401 sent, no second REGISTER | The phone rejected the challenge: K or OPc differ between the SIM and the HSS. |
 | Second REGISTER never arrives | IPsec traffic doesn't reach the P-CSCF: ESP or the protected ports are blocked, or the UPF NATs the UE pool. |
 | `503` to REGISTER | IPsec tunnels could not be created; often too few port pairs. |
-| `403 Authentication scheme not supported` | The client asked for digest (MD5); only IMS AKA is accepted. |
+| `403 Authentication scheme not supported` | The client named an algorithm other than AKAv1-MD5, such as digest (MD5); only IMS AKA is accepted. |
 | Phone registers, then drops after a few minutes | NAT pings fail (protected ports filtered), or the PCRF ended the signalling session. |
 | Registration fails right after a SIM change | SQN out of sync. The S-CSCF resynchronises automatically; if it doesn't, set SQN on the subscriber's page. |
 
