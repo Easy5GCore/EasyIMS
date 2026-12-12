@@ -481,25 +481,38 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 }
 
 func applyFiles(ctx context.Context, req agentapi.NetApplyRequest, snap txSnapshot) error {
+	// changed: whether networkd has anything new to load. A rewritten file
+	// counts as changed for networkd even with the same content, and a
+	// reload then reconfigures its link (dropping addresses EasyIMS doesn't
+	// manage), so unchanged files are left alone: a firewall-only change
+	// doesn't touch the interfaces.
+	changed := len(req.Reconfigure) > 0
 	for _, n := range req.Delete {
 		if _, err := netlink.LinkByName(n); err == nil {
 			if _, err := run(ctx, "networkctl", "delete", n); err != nil {
 				return err
 			}
+			changed = true
 		}
 	}
 	keep := map[string]bool{}
 	for _, f := range req.Files {
 		keep[f.Name] = true
-		if err := atomicWrite(filepath.Join(netDir, f.Name), []byte(f.Content), 0o644); err != nil {
+		path := filepath.Join(netDir, f.Name)
+		if old, err := os.ReadFile(path); err == nil && string(old) == f.Content {
+			continue
+		}
+		if err := atomicWrite(path, []byte(f.Content), 0o644); err != nil {
 			return err
 		}
+		changed = true
 	}
 	for _, f := range snap.Files {
 		if !keep[f] {
 			if err := os.Remove(filepath.Join(netDir, f)); err != nil && !os.IsNotExist(err) {
 				return err
 			}
+			changed = true
 		}
 	}
 	restart := false
@@ -507,11 +520,13 @@ func applyFiles(ctx context.Context, req agentapi.NetApplyRequest, snap txSnapsh
 		if err := atomicWrite(netConf, []byte(netConfWanted), 0o644); err != nil {
 			return err
 		}
-		restart = true
+		restart, changed = true, true
 	}
 	syscall.Sync()
-	if err := reloadNetworkd(ctx, restart, req.Reconfigure); err != nil {
-		return err
+	if changed {
+		if err := reloadNetworkd(ctx, restart, req.Reconfigure); err != nil {
+			return err
+		}
 	}
 	if req.Firewall != nil {
 		return loadFirewall(ctx, *req.Firewall)
