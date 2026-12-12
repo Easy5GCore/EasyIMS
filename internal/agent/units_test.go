@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
@@ -39,5 +40,24 @@ func TestUnitActionNoOp(t *testing.T) {
 		if got := unitActionNoOp(c.action, c.before, c.after); got != c.want {
 			t.Errorf("%s: no-op = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestReplacedModules(t *testing.T) {
+	// A CSCF started before build-pcscf-modules.sh replaced the modules
+	// (moved to .old and removed), plus files that don't count.
+	maps := `55d0c0a00000-55d0c0a40000 r--p 00000000 08:01 1311 /usr/sbin/kamailio
+7f10a0000000-7f10a0010000 r--p 00000000 08:01 2001 /usr/lib/easyims/kamailio/.old/modules/ims_usrloc_scscf.so (deleted)
+7f10a0010000-7f10a0050000 r-xp 00010000 08:01 2001 /usr/lib/easyims/kamailio/.old/modules/ims_usrloc_scscf.so (deleted)
+7f10a0100000-7f10a0110000 r--p 00000000 08:01 2002 /usr/lib/easyims/kamailio/.old/modules/cdp.so (deleted)
+7f10a0200000-7f10a0210000 r--p 00000000 08:01 3001 /usr/lib/easyims/kamailio/modules/auth.so
+7f10a0300000-7f10a0310000 r--p 00000000 08:01 4001 /usr/lib/x86_64-linux-gnu/libssl.so.3 (deleted)
+7f10a0400000-7f10a0410000 rw-s 00000000 00:01 5001 /dev/zero (deleted)
+`
+	if got := replacedModules(maps); !slices.Equal(got, []string{"cdp.so", "ims_usrloc_scscf.so"}) {
+		t.Fatalf("replaced %v", got)
+	}
+	if got := replacedModules("55d0c0a00000-55d0c0a40000 r--p 00000000 08:01 1311 /usr/sbin/kamailio\n"); got != nil {
+		t.Fatalf("nothing replaced: %v", got)
 	}
 }

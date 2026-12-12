@@ -474,7 +474,7 @@ func (p *Provisioner) restoreUnits(sc *jobs.StepContext, v *SiteVersion, changed
 	var failed []string
 	in := planInput{Site: v.Site, Changed: changed}
 	for _, f := range v.Files {
-		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: !f.Exists})
 	}
 	planned := map[string]ServiceAction{}
 	for _, a := range planServices(in) {

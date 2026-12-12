@@ -7,6 +7,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -147,7 +150,34 @@ func (m *unitManager) status(ctx context.Context, name string) (agentapi.UnitSta
 			st.MemoryCurrent = propUint64(sp, "MemoryCurrent")
 		}
 	}
+	if st.MainPID > 0 {
+		if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/maps", st.MainPID)); err == nil {
+			st.ReplacedModules = replacedModules(string(b))
+		}
+	}
 	return st, nil
+}
+
+// replacedModules returns the names of the files under EasyIMS's own build
+// directory that a process mapped (its /proc/<pid>/maps) and that were
+// replaced or removed since: the kernel marks those "(deleted)". The
+// Kamailio module build moves the previous modules aside and removes them,
+// so a CSCF started before a rebuild lists the modules it loaded.
+func replacedModules(maps string) []string {
+	var out []string
+	for _, line := range strings.Split(maps, "\n") {
+		const gone = " (deleted)"
+		i := strings.Index(line, agentapi.OwnBuildDir)
+		if i < 0 || !strings.HasSuffix(line, gone) {
+			continue
+		}
+		name := path.Base(strings.TrimSuffix(line[i:], gone))
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (s *Server) handleUnits(w http.ResponseWriter, r *http.Request) {

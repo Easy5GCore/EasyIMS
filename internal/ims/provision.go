@@ -30,6 +30,7 @@ import (
 type Agent interface {
 	ReadFile(ctx context.Context, path string) (*agentapi.FileInfo, error)
 	StatFiles(ctx context.Context, paths []string) ([]agentapi.FileInfo, error)
+	ListFiles(ctx context.Context, dir string) ([]agentapi.FileInfo, error)
 	WriteFiles(ctx context.Context, req agentapi.FileWriteBatchRequest) ([]agentapi.FileInfo, error)
 	Validate(ctx context.Context, req agentapi.ValidateRequest) (*agentapi.ValidateResponse, error)
 	Units(ctx context.Context, names []string) ([]agentapi.UnitStatus, error)
@@ -570,6 +571,11 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwr
 	if err != nil {
 		return nil, err
 	}
+	stale, err := p.staleZoneFiles(ctx, files)
+	if err != nil {
+		return nil, err
+	}
+	files = append(files, stale...)
 	pre, err := p.prerequisitesFor(ctx, s)
 	if err != nil {
 		return nil, err
@@ -625,7 +631,7 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwr
 	sort.SliceStable(out.Files, func(i, j int) bool { return out.Files[i].Component < out.Files[j].Component })
 	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s))}
 	for _, f := range files {
-		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete})
 	}
 	for _, pf := range out.Files {
 		if pf.Status != "unchanged" {
@@ -947,6 +953,14 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 				sort.Strings(kept)
 				keptNote = "; kept your edits in " + strings.Join(kept, ", ")
 			}
+			stale, err := p.staleZoneFiles(sc, files)
+			if err != nil {
+				return err
+			}
+			for _, f := range stale {
+				sc.Log.Infof("%s is the zone file of a zone BIND no longer serves (named.conf.local doesn't name it): it is removed", f.Path)
+			}
+			files = append(files, stale...)
 			secrets, err = p.secretsFor(sc, files, true)
 			if err != nil {
 				return err
@@ -1190,7 +1204,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			// the others carry up.
 			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s))}
 			for _, f := range files {
-				in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+				in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete})
 			}
 			plan := planServices(in)
 			var list strings.Builder

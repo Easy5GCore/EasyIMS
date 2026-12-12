@@ -86,6 +86,8 @@ var monitoringFileUnits = map[string]struct {
 // planFile is a file a deployment writes or removes.
 type planFile struct {
 	Path, Component string
+	// Delete: the deployment removes the file.
+	Delete bool
 }
 
 // planInput is what the plan is made from.
@@ -136,8 +138,10 @@ func planServices(in planInput) []ServiceAction {
 		return needs[unit]
 	}
 	comp := map[string]string{}
+	removed := map[string]bool{}
 	for _, f := range in.Files {
 		comp[f.Path] = f.Component
+		removed[f.Path] = f.Delete
 	}
 	paths := make([]string, 0, len(in.Changed))
 	for p, ok := range in.Changed {
@@ -178,6 +182,9 @@ func planServices(in planInput) []ServiceAction {
 			switch {
 			case path == ResolvedDropIn:
 				need(resolvedUnit).add(true, "its DNS settings changed", path)
+			case IsZoneFile(path) && removed[path]:
+				// A zone file named.conf.local no longer names (the
+				// deployment removes only those): BIND doesn't read it.
 			case IsZoneFile(path):
 				need("named.service").add(false, "a zone changed", path)
 				namesChanged = append(namesChanged, path)
@@ -245,6 +252,21 @@ func planServices(in planInput) []ServiceAction {
 	sort.Strings(roles)
 	for _, r := range roles {
 		need("kamailio-"+r+".service").add(true, in.DB[r], "")
+	}
+	// A rebuild of what EasyIMS builds on the host (its Kamailio modules)
+	// reaches a running service only when it restarts: until then it runs
+	// the copy it loaded, which the build replaced.
+	units := make([]string, 0, len(in.Status))
+	for u := range in.Status {
+		units = append(units, u)
+	}
+	sort.Strings(units)
+	for _, u := range units {
+		st := in.Status[u]
+		if len(st.ReplacedModules) == 0 || (st.ActiveState != "active" && st.ActiveState != "reloading") {
+			continue
+		}
+		need(u).add(true, "EasyIMS rebuilt modules it loaded ("+strings.Join(st.ReplacedModules, ", ")+"): it still runs the previous build", "")
 	}
 
 	// known: the state is known (a unit missing from a known Status is not

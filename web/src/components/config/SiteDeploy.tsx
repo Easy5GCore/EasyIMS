@@ -226,7 +226,7 @@ export function ReviewStep({
           <Card>
             <CardHeader
               title="Files"
-              description={`${counts.new} new · ${counts.changed} changed · ${counts.unchanged} unchanged${counts.conflict ? ` · ${counts.conflict} in conflict` : ""}. Your own edits to these files are kept and merged with the new configuration; existing files are kept in the revision history and restored if the deployment fails.`}
+              description={`${counts.new} new · ${counts.changed} changed · ${counts.unchanged} unchanged${counts.delete ? ` · ${counts.delete} removed` : ""}${counts.conflict ? ` · ${counts.conflict} in conflict` : ""}. Your own edits to these files are kept and merged with the new configuration; existing files are kept in the revision history and restored if the deployment fails.`}
             />
             <Table>
               <thead>

@@ -79,6 +79,69 @@ func TestPlanNothingChanged(t *testing.T) {
 	}
 }
 
+// Removing the zone file of a zone BIND no longer serves restarts nothing.
+func TestPlanRemovedZoneFile(t *testing.T) {
+	s := planSite()
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := zonePath("old.example.org")
+	in := planInput{Site: s, Changed: map[string]bool{old: true}, Status: map[string]agentapi.UnitStatus{}}
+	for _, f := range files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+	}
+	in.Files = append(in.Files, planFile{Path: old, Component: dnsComponentName, Delete: true})
+	for _, u := range planUnits(s) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active", CanReload: u == "named.service"}
+	}
+	for _, a := range planServices(in) {
+		if a.Action != actNone {
+			t.Errorf("%s: %s (%s)", a.Unit, a.Action, a.Reason)
+		}
+	}
+}
+
+// A rebuild of EasyIMS's own Kamailio modules restarts the running CSCFs
+// that loaded the replaced ones, and nothing else.
+func TestPlanRebuiltModules(t *testing.T) {
+	s := planSite()
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := planInput{Site: s, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{}}
+	for _, f := range files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component})
+	}
+	for _, u := range planUnits(s) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
+	}
+	in.Status["kamailio-scscf.service"] = agentapi.UnitStatus{Name: "kamailio-scscf.service", ActiveState: "active",
+		ReplacedModules: []string{"ims_usrloc_scscf.so"}}
+	in.Status["kamailio-pcscf.service"] = agentapi.UnitStatus{Name: "kamailio-pcscf.service", ActiveState: "active",
+		ReplacedModules: []string{"cdp.so", "ims_ipsec_pcscf.so"}}
+	// Not running: started anyway, not restarted.
+	in.Status["kamailio-icscf.service"] = agentapi.UnitStatus{Name: "kamailio-icscf.service", ActiveState: "inactive",
+		ReplacedModules: []string{"cdp.so"}}
+	plan := map[string]ServiceAction{}
+	for _, a := range planServices(in) {
+		plan[a.Unit] = a
+	}
+	if got := actionsOf(plan, actRestart); !slices.Equal(got, []string{"kamailio-pcscf.service", "kamailio-scscf.service"}) {
+		t.Fatalf("restarts %v", got)
+	}
+	if r := plan["kamailio-pcscf.service"].Reason; !strings.Contains(r, "cdp.so, ims_ipsec_pcscf.so") || !strings.Contains(r, "rebuilt") {
+		t.Errorf("P-CSCF reason %q", r)
+	}
+	if a := plan["kamailio-icscf.service"]; a.Action != actStart {
+		t.Errorf("I-CSCF: %s (%s)", a.Action, a.Reason)
+	}
+	if got := actionsOf(plan, actNone); len(got) != len(startOrder(s))-3 {
+		t.Errorf("unchanged services %v", got)
+	}
+}
+
 func TestPlanOnlyWhatChanged(t *testing.T) {
 	s := planSite()
 	cases := []struct {

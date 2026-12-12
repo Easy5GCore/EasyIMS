@@ -1,13 +1,17 @@
 package ims
 
 import (
+	"context"
 	"fmt"
 	"net/netip"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
 )
 
 // Paths of the DNS files EasyIMS manages.
@@ -284,6 +288,52 @@ func dnsFiles(s Site) []File {
 	}
 	files = append(files, File{Path: ResolvedDropIn, Component: dnsComponentName, Content: renderResolvedDropIn(s), Mode: 0o644, Owner: "root", Group: "root"})
 	return files
+}
+
+// staleZoneFiles returns, for removal, the zone files of zones BIND no
+// longer serves, such as db.<old domain> after a domain change: files in
+// BindZoneDir that an IMS deployment wrote (the history holds their
+// rendering) and that the named.conf.local being deployed (files, with the
+// admin's edits merged) doesn't name. A file EasyIMS never wrote, or one a
+// zone still uses, stays. The removal is part of the deployment's review,
+// and the removed file stays in the configuration history.
+func (p *Provisioner) staleZoneFiles(ctx context.Context, files []File) ([]File, error) {
+	local := ""
+	deployed := map[string]bool{}
+	for _, f := range files {
+		if f.Delete {
+			continue
+		}
+		if f.Path == BindLocalPath {
+			local = f.Content
+		}
+		deployed[f.Path] = true
+	}
+	if local == "" {
+		return nil, nil // BIND isn't managed (hosts mode): its files stay as they are
+	}
+	live, err := p.agent.ListFiles(ctx, BindZoneDir)
+	if err != nil {
+		if agentapi.IsCode(err, "not_found") {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("list %s: %w", BindZoneDir, err)
+	}
+	var out []File
+	for _, fi := range live {
+		if path.Dir(fi.Path) != BindZoneDir || !strings.HasPrefix(path.Base(fi.Path), "db.") || deployed[fi.Path] ||
+			strings.Contains(local, `"`+fi.Path+`"`) {
+			continue
+		}
+		_, ours, err := p.engine.LastBase(ctx, dnsComponentName, fi.Path)
+		if err != nil {
+			return nil, err
+		}
+		if ours {
+			out = append(out, File{Path: fi.Path, Component: dnsComponentName, Delete: true})
+		}
+	}
+	return out, nil
 }
 
 // NameRecord is one DNS name the site defines.
