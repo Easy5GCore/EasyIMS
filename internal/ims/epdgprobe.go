@@ -95,6 +95,9 @@ func (p *Provisioner) EPDGCheck(ctx context.Context, s Site) *EPDGProbeResult {
 	return r
 }
 
+// dnsPort is the resolver port (tests change it).
+var dnsPort = "53"
+
 // ProbeEPDG resolves the ePDG and sends each address an IKE_SA_INIT,
 // within budget.
 func ProbeEPDG(ctx context.Context, s Site, budget time.Duration) *EPDGProbeResult {
@@ -114,7 +117,7 @@ func ProbeEPDG(ctx context.Context, s Site, budget time.Duration) *EPDGProbeResu
 		r.DNS = d
 		res := net.DefaultResolver
 		if d.Resolver != "" {
-			server := net.JoinHostPort(d.Resolver, "53")
+			server := net.JoinHostPort(d.Resolver, dnsPort)
 			res = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 				var dl net.Dialer
 				return dl.DialContext(ctx, network, server)
@@ -129,6 +132,12 @@ func ProbeEPDG(ctx context.Context, s Site, budget time.Duration) *EPDGProbeResu
 		for _, ip := range ips {
 			ip = ip.Unmap()
 			d.Addresses = append(d.Addresses, ip.String())
+			if ip.IsLoopback() || ip.IsUnspecified() {
+				// Public DNS answers 127.0.0.1 for the ePDG names of test
+				// PLMNs such as 001-01: a sinkhole, never probed.
+				d.Error = "the name resolves to " + ip.String() + ", a sinkhole (public DNS does this for test PLMNs such as 001-01), not an ePDG"
+				continue
+			}
 			addrs = append(addrs, ip)
 		}
 	}
@@ -165,10 +174,13 @@ func dnsError(err error) string {
 }
 
 func summarizeProbe(r *EPDGProbeResult) (string, string) {
-	if r.DNS != nil && len(r.DNS.Addresses) == 0 {
+	if r.DNS != nil && len(r.IKE) == 0 {
 		where := "this host's resolver"
 		if r.DNS.Resolver != "" {
 			where = "DNS server " + r.DNS.Resolver
+		}
+		if len(r.DNS.Addresses) > 0 {
+			return "fail", fmt.Sprintf("%s answers %s with %s, a sinkhole, not an ePDG. Public DNS does this for test PLMNs such as 001-01. Phones on Wi-Fi resolve the name through the Wi-Fi network's DNS: that resolver must answer it with the ePDG's address, or phones need a static ePDG address.", where, r.DNS.Name, strings.Join(r.DNS.Addresses, ", "))
 		}
 		return "fail", fmt.Sprintf("%s does not resolve %s (%s). Phones on Wi-Fi resolve it through the Wi-Fi network's DNS: that resolver must answer for it, or phones need a static ePDG address.", where, r.DNS.Name, r.DNS.Error)
 	}

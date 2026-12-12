@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -295,6 +296,56 @@ func keGroup(req []byte) int {
 		next, off = int(req[off]), off+plen
 	}
 	return 0
+}
+
+// A resolver that answers 127.0.0.1 (as public DNS does for the ePDG names
+// of test PLMNs) is reported as a sinkhole, and loopback is never probed.
+func TestProbeSinkhole(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			q := buf[:n]
+			if n < 12 {
+				continue
+			}
+			end := 12
+			for end < n && q[end] != 0 {
+				end += int(q[end]) + 1
+			}
+			end += 5 // root label, QTYPE, QCLASS
+			resp := append([]byte{}, q[:end]...)
+			resp[2], resp[3] = 0x81, 0x80
+			binary.BigEndian.PutUint16(resp[4:], 1)
+			qtype := binary.BigEndian.Uint16(q[end-4:])
+			if qtype == 1 {
+				binary.BigEndian.PutUint16(resp[6:], 1)
+				resp = append(resp, 0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 127, 0, 0, 1)
+			} else {
+				binary.BigEndian.PutUint16(resp[6:], 0)
+			}
+			binary.BigEndian.PutUint16(resp[8:], 0)
+			binary.BigEndian.PutUint16(resp[10:], 0)
+			_, _ = pc.WriteTo(resp, from)
+		}
+	}()
+	old := dnsPort
+	dnsPort = strconv.Itoa(pc.LocalAddr().(*net.UDPAddr).Port)
+	defer func() { dnsPort = old }()
+	s := testSite()
+	s.WiFi.Probe = EPDGProbe{Enabled: true, Resolver: "127.0.0.1"}
+	r := ProbeEPDG(context.Background(), s, 5*time.Second)
+	if r.Status != "fail" || len(r.IKE) != 0 || r.DNS == nil || !slices.Equal(r.DNS.Addresses, []string{"127.0.0.1"}) || !strings.Contains(r.Summary, "sinkhole") {
+		t.Fatalf("%+v %+v", r, r.DNS)
+	}
 }
 
 func TestForIdentitiesTakesFullIdentities(t *testing.T) {
