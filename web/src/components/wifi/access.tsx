@@ -1,0 +1,206 @@
+import { useQuery } from "@tanstack/react-query";
+import { Signal, Wifi } from "lucide-react";
+import { api, unwrap, type Schemas } from "@/lib/api";
+import { fmtRelative, fmtTime } from "@/lib/utils";
+import { ageText, cellAccessLabel } from "@/lib/wifi";
+import { Badge, Callout } from "@/components/ui";
+
+// What the P-CSCF knows of each registered phone's access (LTE, 5G NR or
+// Wi-Fi, ADR-0028), shared by the subscriber, Overview and Health pages.
+
+export type AccessState = Schemas["AccessState"];
+export type UEAccess = Schemas["UEAccess"];
+export type WrongAPN = Schemas["WrongAPN"];
+type Access = UEAccess["access"];
+
+export const accessLabel: Record<Access, string> = {
+  lte: "LTE",
+  nr: "5G NR",
+  wifi: "Wi-Fi",
+};
+
+const accessTone = { lte: "info", nr: "accent", wifi: "neutral" } as const;
+
+const accessTitle: Record<Access, string> = {
+  lte: "Registered over LTE (4G radio), through the packet core",
+  nr: "Registered over 5G NR (New Radio), through the packet core",
+  wifi: "Registered over Wi-Fi, through the packet core's ePDG (evolved Packet Data Gateway): an encrypted tunnel from the phone over the internet",
+};
+
+/** AccessBadge says how a phone reached the IMS: LTE, 5G NR or Wi-Fi. */
+export function AccessBadge({ access }: { access: Access }) {
+  const Icon = access === "wifi" ? Wifi : Signal;
+  return (
+    <Badge tone={accessTone[access]} title={accessTitle[access]}>
+      <Icon className="size-3" aria-hidden />
+      {accessLabel[access]}
+    </Badge>
+  );
+}
+
+/** useUEAccess asks the P-CSCF which access the phones registered with
+ * these identities use (IMSI or MSISDN; see identityKeys). */
+export function useUEAccess(identities: string[], enabled = true) {
+  return useQuery({
+    queryKey: ["ue-access", identities],
+    queryFn: () =>
+      unwrap(
+        api.GET("/ims/ue-access", {
+          params: { query: { identity: identities } },
+        }),
+      ),
+    enabled: enabled && identities.length > 0,
+    refetchInterval: 10_000,
+  });
+}
+
+/** LastCell is the cell a phone on Wi-Fi last saw (Cellular-Network-Info). */
+export function LastCell({ u }: { u: UEAccess }) {
+  if (!u.last_cell) return null;
+  const access = cellAccessLabel(u.last_cell_access);
+  return (
+    <span>
+      <span className="mono">{u.last_cell}</span>
+      {access && <span className="text-fg-muted"> · {access}</span>}
+      {u.last_cell_age_seconds ? (
+        <span className="text-fg-muted">
+          {" "}
+          · seen {ageText(u.last_cell_age_seconds)} before registering
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** When shows a time as "3m ago" with the full time on hover. */
+export function When({ ts }: { ts: string }) {
+  return <span title={fmtTime(ts)}>{fmtRelative(ts)}</span>;
+}
+
+/** OutsidePools flags a phone whose address is in none of the UE pools. */
+export function OutsidePools({ u }: { u: UEAccess }) {
+  if (u.in_ue_pool !== false) return null;
+  return (
+    <Badge
+      tone="warn"
+      title="Its address is in none of the UE (phone) address pools declared under Network."
+    >
+      outside the UE pools
+    </Badge>
+  );
+}
+
+/**
+ * RegistrationAccess lists a subscriber's registrations with their access.
+ * Phones on Wi-Fi show the access point and the last cell they saw.
+ */
+export function RegistrationAccess({ ues }: { ues: UEAccess[] }) {
+  return (
+    <ul className="divide-y divide-line">
+      {ues.map((u) => (
+        <li key={u.ue_ip + u.impu} className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <AccessBadge access={u.access} />
+            <span className="mono min-w-0 truncate text-[12.5px]" title={u.impu}>
+              {u.impu}
+            </span>
+            <OutsidePools u={u} />
+          </div>
+          <dl className="mt-2 grid grid-cols-[minmax(110px,max-content)_1fr] gap-x-6 gap-y-1.5 text-[13px]">
+            <dt className="text-fg-muted">Phone&apos;s IP address</dt>
+            <dd className="mono min-w-0 break-all">{u.ue_ip}</dd>
+            {u.access === "wifi" ? (
+              <>
+                <dt className="text-fg-muted">Wi-Fi access point</dt>
+                <dd className="min-w-0">
+                  {u.ap_mac ? (
+                    <span
+                      className="mono"
+                      title="The access point's hardware (MAC) address, as the phone reported it"
+                    >
+                      {u.ap_mac}
+                    </span>
+                  ) : (
+                    <span className="text-fg-subtle">not reported</span>
+                  )}
+                </dd>
+                <dt className="text-fg-muted">Last mobile cell</dt>
+                <dd className="min-w-0">
+                  {u.last_cell ? (
+                    <LastCell u={u} />
+                  ) : (
+                    <span className="text-fg-subtle">not reported</span>
+                  )}
+                </dd>
+              </>
+            ) : (
+              u.cell && (
+                <>
+                  <dt className="text-fg-muted">Cell</dt>
+                  <dd className="mono min-w-0 break-all">{u.cell}</dd>
+                </>
+              )
+            )}
+            <dt className="text-fg-muted">Last registered</dt>
+            <dd>
+              <When ts={u.updated_at} />
+              <span className="text-fg-muted">
+                {" "}
+                over {u.transport.toUpperCase()}
+              </span>
+            </dd>
+            {u.expires_at && new Date(u.expires_at).getFullYear() > 1971 && (
+              <>
+                <dt className="text-fg-muted">Expires</dt>
+                <dd>{fmtTime(u.expires_at)}</dd>
+              </>
+            )}
+          </dl>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * WrongAPNPanel shows the Wi-Fi registrations the P-CSCF refused because
+ * they came from outside the UE pools, with the server's explanation.
+ */
+export function WrongAPNPanel({
+  entries,
+  help,
+  className,
+}: {
+  entries: WrongAPN[];
+  help: string;
+  className?: string;
+}) {
+  if (entries.length === 0) return null;
+  return (
+    <Callout
+      tone="warn"
+      title="Wi-Fi registrations refused: the ePDG used the wrong APN (access point name)"
+      className={className}
+    >
+      <ul className="mt-1.5 space-y-1">
+        {entries.map((w) => (
+          <li key={w.ue_ip + w.impu} className="text-[12.5px]">
+            <span className="mono">{w.impu || "unknown identity"}</span>
+            <span className="text-fg-muted">
+              {" "}
+              from <span className="mono">{w.ue_ip}</span> ·{" "}
+              {w.count === 1 ? "once" : `${w.count} times`}, last{" "}
+              <When ts={w.last} />
+              {w.count > 1 && (
+                <>
+                  , first <When ts={w.first} />
+                </>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[12.5px]">{help}</p>
+    </Callout>
+  );
+}

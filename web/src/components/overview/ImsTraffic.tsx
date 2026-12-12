@@ -137,6 +137,55 @@ type Spec = {
   link?: React.ReactNode;
 };
 
+/** AccessSplit splits the registered UEs by access, as the P-CSCF saw
+ * their last REGISTER, and flags Wi-Fi registrations it refused. */
+function AccessSplit({ a }: { a: Overview["access"] }) {
+  if (!a.available) {
+    return (
+      <p
+        className="mt-1 truncate text-[11.5px] text-fg-subtle"
+        title={a.reason}
+      >
+        By access: not known{a.reason ? ` (${a.reason})` : ""}
+      </p>
+    );
+  }
+  const parts: { n: number; label: string; title: string }[] = [
+    { n: a.lte, label: "LTE", title: "On LTE (4G radio)" },
+    { n: a.nr, label: "5G NR", title: "On 5G NR (New Radio)" },
+    {
+      n: a.wifi,
+      label: "Wi-Fi",
+      title:
+        "On Wi-Fi calling, through the packet core's ePDG (evolved Packet Data Gateway)",
+    },
+  ];
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-fg-muted">
+      {parts.map((p, i) => (
+        <span key={p.label} title={p.title}>
+          {i > 0 && <span className="text-fg-subtle">· </span>}
+          <span className="font-medium text-fg tabular-nums">
+            {p.n.toLocaleString()}
+          </span>{" "}
+          {p.label}
+        </span>
+      ))}
+      {a.wrong_apn > 0 && (
+        <Link
+          to="/health"
+          hash="wifi"
+          title="Phones on Wi-Fi that the P-CSCF refused because the ePDG gave them an address outside the IMS pool. See Health for what to fix."
+          className="ml-0.5 inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn-soft px-2 py-px text-[11.5px] font-medium whitespace-nowrap text-warn hover:border-warn/70"
+        >
+          <TriangleAlert className="size-3" aria-hidden />
+          {a.wrong_apn} refused on Wi-Fi
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function TrafficCard({
   spec,
   card,
@@ -199,6 +248,9 @@ function TrafficCard({
           </p>
         )}
       </div>
+      {spec.key === "registered" && card.available && o.access && (
+        <AccessSplit a={o.access} />
+      )}
       <div className="mt-1.5 flex h-7 items-end">
         {hasTrend ? (
           <Sparkline card={card} from={from} to={to} />
@@ -213,8 +265,10 @@ function TrafficCard({
           </p>
         )}
       </div>
+      {/* Keeps the hints of a row's cards level when one card is taller. */}
+      <div className="min-h-1.5 flex-1" />
       <Tip content={spec.detail}>
-        <p className="mt-1.5 cursor-default truncate border-t border-line/70 pt-1.5 text-[11.5px] text-fg-muted">
+        <p className="cursor-default truncate border-t border-line/70 pt-1.5 text-[11.5px] text-fg-muted">
           {spec.hint}
         </p>
       </Tip>
@@ -238,7 +292,7 @@ export function ImsTraffic() {
       icon: <UsersRound className="size-4" />,
       hint: "UEs registered at the S-CSCF",
       detail:
-        "UE contacts bound at the S-CSCF: one per registered UE. IMPUs counts every public identity they registered, implicit ones included.",
+        "UE contacts bound at the S-CSCF: one per registered UE. IMPUs counts every public identity they registered, implicit ones included. LTE, 5G NR and Wi-Fi split the UEs by the access the P-CSCF saw in their last REGISTER.",
       link: can("subscribers.read") ? (
         <Link className={drill} to="/subscribers">
           Subscribers

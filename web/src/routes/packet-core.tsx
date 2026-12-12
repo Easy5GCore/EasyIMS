@@ -35,8 +35,16 @@ import { HistoryButton } from "@/components/history/SettingsHistory";
 
 type State = Schemas["CoreState"];
 type Profile = Schemas["CoreProfile"];
+type ProfileIn = Omit<Schemas["ProfileInBody"], "$schema">;
 type Check = Schemas["CoreCheck"];
 type CoreDNS = Schemas["CoreDNSGuide"];
+
+/** The ePDGs the Wi-Fi calling requirements are written for. */
+const epdgOptions: { value: Profile["epdg"]; label: string }[] = [
+  { value: "vectorcore", label: "vectorcore-ePDG + vectorcore-aaa" },
+  { value: "osmo", label: "osmo-epdg + strongswan-epdg" },
+  { value: "generic", label: "Another ePDG (standards)" },
+];
 
 const statusText = {
   ready: { tone: "ok", label: "Ready" },
@@ -82,13 +90,8 @@ export function PacketCorePage() {
     queryFn: () => unwrap(api.GET("/packet-core")),
   });
   const save = useMutation({
-    mutationFn: (p: {
-      core: Profile["core"];
-      version: Profile["version"];
-      volte: boolean;
-      vonr: boolean;
-      acks: string[];
-    }) => unwrap(api.PUT("/packet-core/profile", { body: p })),
+    mutationFn: (p: ProfileIn) =>
+      unwrap(api.PUT("/packet-core/profile", { body: p })),
     onSuccess: (d) => qc.setQueryData(["packet-core"], d),
   });
   const checks = useMutation({
@@ -107,6 +110,8 @@ export function PacketCorePage() {
       version: patch.version ?? p.version,
       volte: patch.volte ?? p.volte,
       vonr: patch.vonr ?? p.vonr,
+      vowifi: patch.vowifi ?? p.vowifi,
+      epdg: patch.epdg ?? p.epdg ?? "vectorcore",
       acks: patch.acks ?? Object.keys(p.acks ?? {}),
     });
   };
@@ -171,7 +176,7 @@ export function PacketCorePage() {
                     </Select>
                   </Field>
                 )}
-                <div className="flex gap-6">
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
                   <label className="flex items-center gap-2 text-[13px]">
                     <Switch
                       checked={d.profile.volte}
@@ -190,7 +195,50 @@ export function PacketCorePage() {
                     />
                     VoNR (5GC)
                   </label>
+                  <label className="flex items-center gap-2 text-[13px]">
+                    <Switch
+                      checked={d.profile.vowifi}
+                      disabled={!write}
+                      onCheckedChange={(v) => update({ vowifi: v })}
+                      label="Wi-Fi calling (VoWiFi)"
+                    />
+                    Wi-Fi calling (VoWiFi)
+                  </label>
                 </div>
+                {d.profile.vowifi && (
+                  <div className="space-y-3">
+                    <Field
+                      label="ePDG"
+                      hint="The core's ePDG (evolved Packet Data Gateway) ends the encrypted tunnel phones open over Wi-Fi. The requirements and checks below are written for the one chosen here. EasyIMS never sets it up."
+                    >
+                      <Select
+                        value={d.profile.epdg ?? "vectorcore"}
+                        disabled={!write}
+                        onChange={(e) =>
+                          update({ epdg: e.target.value as Profile["epdg"] })
+                        }
+                      >
+                        {epdgOptions.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <p className="text-[12.5px] text-fg-muted">
+                      Phones on Wi-Fi use the same ims APN (access point
+                      name) and address pool as on LTE. How the IMS treats
+                      them, and an optional check that phones can reach the
+                      ePDG, are under{" "}
+                      <Link to="/ims" className="text-accent hover:underline">
+                        IMS setup
+                      </Link>{" "}
+                      → Packet core → Wi-Fi calling.
+                      {d.profile.epdg === "osmo" &&
+                        " osmo-epdg carries no voice bearer per call: keep Wi-Fi call QoS off there."}
+                    </p>
+                  </div>
+                )}
               </div>
             </Card>
 
@@ -247,7 +295,9 @@ export function PacketCorePage() {
                 description={
                   result
                     ? `Last run ${fmtRelative(result.at)}`
-                    : "Routes, addresses, an Rx capabilities exchange with the PCRF and PCF discovery through the SCP."
+                    : d.profile.vowifi
+                      ? "Routes, addresses, an Rx capabilities exchange with the PCRF, PCF discovery through the SCP and, for Wi-Fi calling, the IMS pool's IP version, refused Wi-Fi registrations and the ePDG."
+                      : "Routes, addresses, an Rx capabilities exchange with the PCRF and PCF discovery through the SCP."
                 }
                 actions={
                   <div className="flex items-center gap-2">
@@ -303,6 +353,8 @@ export function PacketCorePage() {
                                   version: d.profile.version,
                                   volte: d.profile.volte,
                                   vonr: d.profile.vonr,
+                                  vowifi: d.profile.vowifi,
+                                  epdg: d.profile.epdg ?? "vectorcore",
                                   acks: next,
                                 },
                                 { onSuccess: () => checks.mutate() },

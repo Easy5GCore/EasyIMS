@@ -22,6 +22,7 @@ import {
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { epdgAddressError, epdgName, resolverError } from "@/lib/wifi";
 import { Page } from "@/components/layout/AppShell";
 import {
   Badge,
@@ -52,7 +53,7 @@ import { deployGate } from "@/lib/emergency";
 
 type ApiSite = Schemas["Site"];
 /** Site is the wizard's working copy: optional API fields are always present. */
-type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx" | "metrics"> & {
+type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi"> & {
   domain: string;
   epc_realm: string;
   domain_5gc: string;
@@ -61,6 +62,10 @@ type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx" | "metrics"> & {
   n5: ApiSite["n5"] & { pcf_ip: string };
   rx: ApiSite["rx"] & { realm: string };
   metrics: Metrics;
+  wifi: {
+    qos: Schemas["WiFi"]["qos"];
+    epdg_probe: { enabled: boolean; address: string; resolver: string };
+  };
 };
 type Metrics = Schemas["Metrics"];
 type AddressOption = Schemas["AddressOption"];
@@ -110,6 +115,15 @@ function strip(s: ApiSite): Site {
     n5: { ...rest.n5, pcf_ip: rest.n5.pcf_ip ?? "" },
     rx: { ...rest.rx, realm: rest.rx.realm ?? "" },
     metrics: rest.metrics ?? defaultMetrics,
+    // Mirrors DefaultWiFi on the server, for sites saved before Wi-Fi calling.
+    wifi: {
+      qos: rest.wifi?.qos ?? "off",
+      epdg_probe: {
+        enabled: rest.wifi?.epdg_probe?.enabled ?? false,
+        address: rest.wifi?.epdg_probe?.address ?? "",
+        resolver: rest.wifi?.epdg_probe?.resolver ?? "",
+      },
+    },
   };
 }
 
@@ -1090,6 +1104,7 @@ function CoreStep({ site, set }: StepProps) {
           </div>
         )}
       </Card>
+      <WiFiCard site={site} set={set} />
       <Card>
         <CardHeader
           title="Charging (OCS)"
@@ -1141,6 +1156,151 @@ function CoreStep({ site, set }: StepProps) {
         </div>
       </Card>
     </div>
+  );
+}
+
+/**
+ * WiFiCard is how the IMS treats phones that call over Wi-Fi (ADR-0028):
+ * per-call QoS, and the optional read-only ePDG check shown on Health.
+ */
+function WiFiCard({ site, set }: StepProps) {
+  const w = site.wifi;
+  const probe = w.epdg_probe;
+  const plmnName = epdgName(site.mcc, site.mnc);
+  const addrErr = epdgAddressError(probe.address);
+  const resErr = resolverError(probe.resolver);
+  const noPolicy = w.qos === "cellular" && !site.rx.enabled && !site.n5.enabled;
+  return (
+    <Card>
+      <CardHeader
+        title="Wi-Fi calling"
+        description="Phones can call over Wi-Fi through the packet core's ePDG (evolved Packet Data Gateway), which ends an encrypted tunnel the phone opens over the internet. The phone then registers with the P-CSCF, this IMS's entry point, as it does on LTE. EasyIMS never sets up the ePDG: these settings are how the IMS treats those phones."
+      />
+      <div className="space-y-4 p-4">
+        <Field
+          label="QoS for phones on Wi-Fi"
+          hint="QoS (quality of service) here means a voice bearer: a path through the packet core reserved for one call. Changing this restarts the P-CSCF."
+        >
+          <Select
+            className="w-full"
+            value={w.qos}
+            onChange={(e) =>
+              set(
+                (s) =>
+                  void (s.wifi.qos = e.target.value as Site["wifi"]["qos"]),
+              )
+            }
+          >
+            <option value="off">
+              Off: calls use the tunnel&apos;s default bearer (recommended)
+            </option>
+            <option value="cellular">
+              Same as cellular: a voice bearer per call over Rx/N5. The ePDG
+              must support dedicated bearers. osmo-epdg doesn&apos;t.
+            </option>
+          </Select>
+        </Field>
+        {noPolicy && (
+          <Callout tone="warn">
+            Rx and N5 are both off, so calls on Wi-Fi get no voice bearer
+            either way. Turn one of them on above, or leave QoS off.
+          </Callout>
+        )}
+
+        <div className="flex items-start gap-3">
+          <Switch
+            checked={probe.enabled}
+            onCheckedChange={(v) =>
+              set((s) => void (s.wifi.epdg_probe.enabled = v))
+            }
+            label="ePDG check"
+          />
+          <div className="text-[13px]">
+            <div className="font-medium">ePDG check</div>
+            <p className="text-fg-muted">
+              Shows on the Health page whether phones can find and reach the
+              ePDG. It is read-only: one DNS lookup of the ePDG&apos;s name,
+              then one IKE_SA_INIT to each address, the first message of the
+              IKEv2 (Internet Key Exchange) handshake a phone sends to open its
+              tunnel. No tunnel is set up and nothing changes on the ePDG. The
+              result is kept for a minute. This changes no files and restarts
+              nothing.
+            </p>
+          </div>
+        </div>
+        {(probe.enabled || addrErr || resErr) && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="ePDG address"
+              error={addrErr}
+              hint="An IP address or host name. Leave empty to check the name phones build from the MCC and MNC."
+            >
+              <Input
+                className="mono"
+                value={probe.address}
+                placeholder={plmnName}
+                aria-invalid={!!addrErr}
+                onChange={(e) =>
+                  set(
+                    (s) =>
+                      void (s.wifi.epdg_probe.address = e.target.value.trim()),
+                  )
+                }
+              />
+            </Field>
+            <Field
+              label="DNS server"
+              error={resErr}
+              hint="Ideally the one your Wi-Fi network gives phones, such as the router's address: phones look the ePDG up there. Leave empty to use this host's resolver."
+            >
+              <Input
+                className="mono"
+                value={probe.resolver}
+                placeholder="This host's resolver"
+                aria-invalid={!!resErr}
+                onChange={(e) =>
+                  set(
+                    (s) =>
+                      void (s.wifi.epdg_probe.resolver = e.target.value.trim()),
+                  )
+                }
+              />
+            </Field>
+          </div>
+        )}
+
+        <Callout tone="neutral" title="Before offering Wi-Fi calling">
+          <ul className="list-disc space-y-1 pl-4">
+            <li>
+              Emergency calls can&apos;t complete over Wi-Fi: EasyIMS refuses
+              every emergency call (design record ADR-0020), so the phone has
+              to place it over a mobile network instead.
+            </li>
+            <li>
+              In the US, an operator that offers Wi-Fi calling with PSTN service
+              (calls to and from ordinary phone numbers) must collect a
+              Registered Location for each line (47 CFR 9.11).
+            </li>
+          </ul>
+        </Callout>
+      </div>
+      <ul className="list-disc space-y-1.5 border-t border-line py-3 pr-4 pl-8 text-[12.5px] text-fg-muted">
+        <li>
+          There is no Wi-Fi APN (access point name) or Wi-Fi address pool.
+          Phones on Wi-Fi get their address from the IMS APN&apos;s pool, as on
+          LTE. A registration over Wi-Fi from outside the UE (phone) address
+          pools declared under{" "}
+          <Link to="/network" className="text-accent hover:underline">
+            Network
+          </Link>{" "}
+          is refused: it means the ePDG used another APN.
+        </li>
+        <li>
+          IPv6: keep the IMS APN IPv4-only. The P-CSCF listens on IPv4, and a
+          phone on Wi-Fi prefers IPv6 when the APN offers it.
+        </li>
+      </ul>
+    </Card>
   );
 }
 

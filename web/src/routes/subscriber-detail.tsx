@@ -24,6 +24,13 @@ import { useCan } from "@/lib/auth";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { SubscriberDIDs } from "@/components/pstn/dids";
+import {
+  AccessBadge,
+  RegistrationAccess,
+  useUEAccess,
+  WrongAPNPanel,
+} from "@/components/wifi/access";
+import { identityKeys } from "@/lib/wifi";
 import { ServicesTab } from "@/components/mmtel/services";
 import {
   emptyKeys,
@@ -397,6 +404,7 @@ export function SubscriberDetailPage() {
             ) : (
               <Badge>not registered</Badge>
             )}
+            <HeaderAccess s={s} />
           </span>
         }
         actions={
@@ -627,6 +635,7 @@ function OverviewTab({ s, domain }: { s: Detail; domain?: string }) {
           </Link>
         </div>
       </Card>
+      <AccessCard s={s} />
       <SubscriberDIDs
         msisdns={[s.msisdn, ...s.extra_msisdns].filter(Boolean)}
       />
@@ -637,6 +646,71 @@ function OverviewTab({ s, domain }: { s: Detail; domain?: string }) {
         </Callout>
       )}
     </div>
+  );
+}
+
+/* ---------- access (LTE, 5G NR, Wi-Fi) ---------- */
+
+/** useSubscriberAccess asks the P-CSCF about the subscriber's phones, by
+ * IMSI and every MSISDN: the user parts of its IMPI and IMPUs. */
+function useSubscriberAccess(s: Detail) {
+  const can = useCan();
+  const allowed = can("services.read");
+  const ids = identityKeys([s.imsi, s.msisdn, ...s.extra_msisdns]);
+  return { allowed, q: useUEAccess(ids, allowed) };
+}
+
+/** HeaderAccess puts one badge per access in use beside the title. */
+function HeaderAccess({ s }: { s: Detail }) {
+  const { allowed, q } = useSubscriberAccess(s);
+  if (!allowed || !q.data?.available) return null;
+  const seen = [...new Set(q.data.ues.map((u) => u.access))];
+  return (
+    <>
+      {seen.map((a) => (
+        <AccessBadge key={a} access={a} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * AccessCard shows each of the subscriber's registrations with its access,
+ * and the Wi-Fi registrations the P-CSCF refused for this subscriber.
+ */
+function AccessCard({ s }: { s: Detail }) {
+  const { allowed, q } = useSubscriberAccess(s);
+  if (!allowed) return null;
+  const st = q.data;
+  return (
+    <Card>
+      <CardHeader
+        title="Access"
+        description="How each registration reached the IMS: LTE, 5G NR (New Radio) or Wi-Fi calling. Read from the P-CSCF, the IMS entry point the phone talks to, as it saw the phone's last registration."
+      />
+      {q.error ? (
+        <ErrorBox error={q.error} className="m-4" />
+      ) : !st ? (
+        <div className="px-4 py-3">
+          <Spinner />
+        </div>
+      ) : !st.available ? (
+        <p className="px-4 py-3 text-[12.5px] text-fg-muted">
+          Not known right now{st.reason ? `: ${st.reason}` : ""}.
+        </p>
+      ) : st.ues.length === 0 ? (
+        <p className="px-4 py-3 text-[12.5px] text-fg-muted">
+          No phone of this subscriber is registered at the P-CSCF.
+        </p>
+      ) : (
+        <RegistrationAccess ues={st.ues} />
+      )}
+      {st && st.wrong_apn.length > 0 && (
+        <div className="border-t border-line p-4">
+          <WrongAPNPanel entries={st.wrong_apn} help={st.wrong_apn_help} />
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -1955,6 +2029,7 @@ function IMSTab({
           />
         </div>
       </Card>
+      <AccessCard s={s} />
     </div>
   );
 }
