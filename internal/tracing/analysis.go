@@ -3,6 +3,7 @@ package tracing
 import (
 	"context"
 	"fmt"
+	"iter"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,6 +128,43 @@ var roleHints = map[string]string{
 	RolePCRF:  "Check the Rx connection from the P-CSCF to the PCRF (Open5GS) and that the PCRF is running.",
 }
 
+// requestPath writes the hops of a request in time order: "UE → P-CSCF →
+// S-CSCF", and ", then S-CSCF → PSTN GW" for a hop that does not continue
+// from the last one (a proxy trying elsewhere after a failure). A hop seen
+// again (a retransmission, or a second capture point) is left out.
+func requestPath(hops iter.Seq2[string, string]) string {
+	var b strings.Builder
+	last := ""
+	seen := map[[2]string]bool{}
+	for from, to := range hops {
+		if from == to || seen[[2]string{from, to}] {
+			continue
+		}
+		seen[[2]string{from, to}] = true
+		switch {
+		case last == "":
+			b.WriteString(from + " → " + to)
+		case from == last:
+			b.WriteString(" → " + to)
+		default:
+			b.WriteString(", then " + from + " → " + to)
+		}
+		last = to
+	}
+	return b.String()
+}
+
+// settledBy is the index of the final response that settled a transaction
+// for its originator: the last one sent to it, else the last one seen.
+func settledBy(statuses []int, to []string, origin string) int {
+	for i := len(statuses) - 1; i >= 0; i-- {
+		if origin != "" && to[i] == origin {
+			return i
+		}
+	}
+	return len(statuses) - 1
+}
+
 // Analysis explains a dialog's outcome with the logs of the units involved.
 func (s *Service) Analysis(ctx context.Context, id uint64) (*Analysis, error) {
 	d, msgs, _, err := s.flowData(ctx, id)
@@ -236,17 +274,14 @@ func (s *Service) Analysis(ctx context.Context, id uint64) (*Analysis, error) {
 			a.Path = append(a.Path, hop(x))
 		}
 		slices.SortStableFunc(a.Path, func(p, q Hop) int { return p.TS.Compare(q.TS) })
-		var stages []string
-		for _, r := range reqs {
-			if len(stages) == 0 {
-				stages = append(stages, r.from)
+		if p := requestPath(func(yield func(from, to string) bool) {
+			for _, r := range reqs {
+				if !yield(r.from, r.to) {
+					return
+				}
 			}
-			if stages[len(stages)-1] != r.to {
-				stages = append(stages, r.to)
-			}
-		}
-		if len(stages) > 0 {
-			a.Details = append(a.Details, "The "+strings.ToUpper(method)+" went "+strings.Join(stages, " → ")+".")
+		}); p != "" {
+			a.Details = append(a.Details, "The "+strings.ToUpper(method)+" went "+p+".")
 		}
 		switch {
 		case len(finals) == 0:
@@ -288,15 +323,33 @@ func (s *Service) Analysis(ctx context.Context, id uint64) (*Analysis, error) {
 			}
 		default:
 			// The first failure response is where the request was rejected;
-			// later ones are the same answer relayed back.
+			// later ones are the same answer relayed back. A failure the
+			// originator never got is a detour, not the outcome: the S-CSCF
+			// tries the I-CSCF first for a number outside the IMS and, on
+			// its 604, breaks out to the PSTN gateway.
+			statuses, tos := make([]int, len(finals)), make([]string, len(finals))
+			for i, f := range finals {
+				statuses[i], tos[i] = f.m.Status, f.to
+			}
+			origin := ""
+			if len(reqs) > 0 {
+				origin = reqs[0].from
+			}
+			final := finals[settledBy(statuses, tos, origin)]
 			var fail *lab
 			for i := range finals {
 				if finals[i].m.Status >= 300 {
+					if final.m.Status < 300 {
+						if finals[i].m.Status != 401 && finals[i].m.Status != 407 {
+							a.Details = append(a.Details, fmt.Sprintf("%s answered %d %s to %s, which then routed the %s elsewhere.",
+								finals[i].from, finals[i].m.Status, finals[i].m.reasonText(), finals[i].to, what))
+						}
+						continue
+					}
 					fail = &finals[i]
 					break
 				}
 			}
-			final := finals[len(finals)-1]
 			switch {
 			case fail == nil:
 				a.Verdict = "ok"

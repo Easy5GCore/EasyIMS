@@ -2,6 +2,7 @@ package tracing
 
 import (
 	"io"
+	"iter"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -303,5 +304,46 @@ func TestTrunkOnPCSCFAddress(t *testing.T) {
 	l := newLabeller(tp)
 	if p := l.parts[l.column(ap(s.Rx.PeerIP+":5062"), RolePSTN, "sip")]; p.Role != RoleCarrier || p.Label != "Carrier Lab" {
 		t.Errorf("carrier column: %+v", p)
+	}
+}
+
+// A PSTN breakout: the S-CSCF asks the I-CSCF first, gets its 604 and
+// routes the call to the PSTN gateway, whose 200 reaches the UE. The
+// call is settled by the 200 the UE got, not by the 604.
+func TestSettledByTheOriginatorsAnswer(t *testing.T) {
+	statuses := []int{604, 200, 200, 200}
+	to := []string{RoleSCSCF, RoleSCSCF, RolePCSCF, "UE1"}
+	if i := settledBy(statuses, to, "UE1"); i != 3 {
+		t.Errorf("settled by %d, want the 200 to UE1", i)
+	}
+	// The originator's answer is a failure: it settles the call.
+	if i := settledBy([]int{486, 486, 486}, []string{RoleSCSCF, RolePCSCF, "UE1"}, "UE1"); i != 2 {
+		t.Errorf("settled by %d", i)
+	}
+	// Nothing reached the originator (traced partway): the last one seen.
+	if i := settledBy([]int{604, 200}, []string{RoleSCSCF, RolePCSCF}, "UE1"); i != 1 {
+		t.Errorf("settled by %d without an answer to the originator", i)
+	}
+}
+
+func TestRequestPath(t *testing.T) {
+	hops := func(h ...[2]string) iter.Seq2[string, string] {
+		return func(yield func(string, string) bool) {
+			for _, x := range h {
+				if !yield(x[0], x[1]) {
+					return
+				}
+			}
+		}
+	}
+	// PSTN breakout: the S-CSCF tries the I-CSCF, then the gateway; the
+	// P-CSCF to S-CSCF hop is also seen by the S-CSCF's capture.
+	got := requestPath(hops([2]string{"UE1", "P-CSCF"}, [2]string{"P-CSCF", "S-CSCF"}, [2]string{"P-CSCF", "S-CSCF"},
+		[2]string{"S-CSCF", "I-CSCF"}, [2]string{"S-CSCF", "PSTN GW"}))
+	if want := "UE1 → P-CSCF → S-CSCF → I-CSCF, then S-CSCF → PSTN GW"; got != want {
+		t.Errorf("path %q, want %q", got, want)
+	}
+	if got := requestPath(hops()); got != "" {
+		t.Errorf("no hops: %q", got)
 	}
 }
