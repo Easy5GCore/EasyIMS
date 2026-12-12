@@ -136,10 +136,11 @@ type UnitStatus struct {
 	MemoryCurrent uint64    `json:"memory_current"`
 	FragmentPath  string    `json:"fragment_path"`
 	CanReload     bool      `json:"can_reload"`
-	// ReplacedModules are files under EasyIMS's own build directory
-	// (OwnBuildDir) that the service's main process loaded and that were
-	// replaced or removed since: a rebuild it runs the old copy of until it
-	// restarts. File names only, sorted.
+	// ReplacedModules are modules the service's main process runs an
+	// outdated copy of until it restarts: files under EasyIMS's own build
+	// directory (OwnBuildDir) replaced or removed since it loaded them, and
+	// packaged Kamailio modules EasyIMS builds itself now (its build comes
+	// first in the CSCFs' mpath). File names only, sorted.
 	ReplacedModules []string `json:"replaced_modules,omitempty"`
 }
 

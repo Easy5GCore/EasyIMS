@@ -44,6 +44,7 @@ func TestUnitActionNoOp(t *testing.T) {
 }
 
 func TestReplacedModules(t *testing.T) {
+	none := func(string) bool { return false }
 	// A CSCF started before build-pcscf-modules.sh replaced the modules
 	// (moved to .old and removed), plus files that don't count.
 	maps := `55d0c0a00000-55d0c0a40000 r--p 00000000 08:01 1311 /usr/sbin/kamailio
@@ -54,10 +55,29 @@ func TestReplacedModules(t *testing.T) {
 7f10a0300000-7f10a0310000 r--p 00000000 08:01 4001 /usr/lib/x86_64-linux-gnu/libssl.so.3 (deleted)
 7f10a0400000-7f10a0410000 rw-s 00000000 00:01 5001 /dev/zero (deleted)
 `
-	if got := replacedModules(maps); !slices.Equal(got, []string{"cdp.so", "ims_usrloc_scscf.so"}) {
+	if got := replacedModules(maps, none); !slices.Equal(got, []string{"cdp.so", "ims_usrloc_scscf.so"}) {
 		t.Fatalf("replaced %v", got)
 	}
-	if got := replacedModules("55d0c0a00000-55d0c0a40000 r--p 00000000 08:01 1311 /usr/sbin/kamailio\n"); got != nil {
+	if got := replacedModules("55d0c0a00000-55d0c0a40000 r--p 00000000 08:01 1311 /usr/sbin/kamailio\n", none); got != nil {
 		t.Fatalf("nothing replaced: %v", got)
+	}
+
+	// EasyIMS builds ims_dialog now: a CSCF that loads EasyIMS's modules
+	// still runs Ubuntu's copy; the TAS, which loads none of EasyIMS's
+	// modules (its mpath does not search them), does not count.
+	owned := func(n string) bool { return n == "ims_dialog.so" || n == "auth.so" }
+	cscf := `7f10a0200000-7f10a0210000 r--p 00000000 08:01 3001 /usr/lib/easyims/kamailio/modules/auth.so
+7f10a0500000-7f10a0510000 r--p 00000000 08:01 6001 /usr/lib/x86_64-linux-gnu/kamailio/modules/ims_dialog.so
+7f10a0510000-7f10a0520000 r-xp 00010000 08:01 6001 /usr/lib/x86_64-linux-gnu/kamailio/modules/ims_dialog.so
+7f10a0600000-7f10a0610000 r--p 00000000 08:01 6002 /usr/lib/x86_64-linux-gnu/kamailio/modules/tm.so
+`
+	if got := replacedModules(cscf, owned); !slices.Equal(got, []string{"ims_dialog.so"}) {
+		t.Fatalf("shadowed %v", got)
+	}
+	tas := `7f10a0500000-7f10a0510000 r--p 00000000 08:01 6001 /usr/lib/x86_64-linux-gnu/kamailio/modules/auth.so
+7f10a0600000-7f10a0610000 r--p 00000000 08:01 6002 /usr/lib/x86_64-linux-gnu/kamailio/modules/tm.so
+`
+	if got := replacedModules(tas, owned); got != nil {
+		t.Fatalf("TAS: %v", got)
 	}
 }

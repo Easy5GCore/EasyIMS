@@ -152,28 +152,60 @@ func (m *unitManager) status(ctx context.Context, name string) (agentapi.UnitSta
 	}
 	if st.MainPID > 0 {
 		if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/maps", st.MainPID)); err == nil {
-			st.ReplacedModules = replacedModules(string(b))
+			st.ReplacedModules = replacedModules(string(b), ownModule)
 		}
 	}
 	return st, nil
 }
 
-// replacedModules returns the names of the files under EasyIMS's own build
-// directory that a process mapped (its /proc/<pid>/maps) and that were
-// replaced or removed since: the kernel marks those "(deleted)". The
-// Kamailio module build moves the previous modules aside and removes them,
-// so a CSCF started before a rebuild lists the modules it loaded.
-func replacedModules(maps string) []string {
-	var out []string
+// ownModules is where build-pcscf-modules.sh installs the Kamailio modules
+// EasyIMS builds; the CSCFs' mpath searches it first.
+const ownModules = agentapi.OwnBuildDir + "kamailio/modules/"
+
+// ownModule reports whether EasyIMS builds a module of that name now.
+func ownModule(name string) bool {
+	_, err := os.Stat(ownModules + name)
+	return err == nil
+}
+
+// replacedModules returns the modules a process (its /proc/<pid>/maps)
+// runs an outdated copy of:
+//   - files under EasyIMS's own build directory that were replaced or
+//     removed since it loaded them: the kernel marks those "(deleted)" (the
+//     module build moves the previous modules aside and removes them);
+//   - in a process that loads modules from EasyIMS's build (so its mpath
+//     searches that first), a Kamailio module it loaded from elsewhere that
+//     EasyIMS builds now (owned): its next start loads EasyIMS's copy.
+//
+// File names only, sorted.
+func replacedModules(maps string, owned func(name string) bool) []string {
+	var out, other []string
+	usesOwn := false
 	for _, line := range strings.Split(maps, "\n") {
 		const gone = " (deleted)"
-		i := strings.Index(line, agentapi.OwnBuildDir)
-		if i < 0 || !strings.HasSuffix(line, gone) {
+		f := strings.Index(line, "/")
+		if f < 0 {
 			continue
 		}
-		name := path.Base(strings.TrimSuffix(line[i:], gone))
-		if !slices.Contains(out, name) {
-			out = append(out, name)
+		file := strings.TrimSuffix(line[f:], gone)
+		name := path.Base(file)
+		switch {
+		case strings.HasPrefix(file, agentapi.OwnBuildDir):
+			usesOwn = true
+			if strings.HasSuffix(line, gone) && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		case strings.Contains(file, "/kamailio/modules") && strings.HasSuffix(name, ".so"):
+			if !slices.Contains(other, name) {
+				other = append(other, name)
+			}
+		}
+	}
+	if usesOwn {
+		for _, name := range other {
+			if owned(name) && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
 		}
 	}
 	sort.Strings(out)
