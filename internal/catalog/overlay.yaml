@@ -60,6 +60,7 @@ corrections:
 managed:
   pcscf:
     - "core:listen"
+    - "core:tcp_source_ipv4"
     - "core:alias"
     - "define:IPSEC_LISTEN_ADDR"
     - "define:IPSEC_CLIENT_PORT"
@@ -77,6 +78,7 @@ managed:
     - "define:WITH_NATPING"
     - "define:WITH_IPSEC"
     - "substdef:N5_BIND_IP"
+    - "define:N5_SOURCE_IP"
     - "substdef:N5_BIND_PORT"
     - "substdef:SCP_BIND_IP"
     - "substdef:SCP_BIND_PORT"
@@ -278,9 +280,20 @@ entries:
       section: "Substitutions"
       group: "Script values"
       type: "string"
-      shipped: "{PCSCF.IP}"
+      shipped: "{PCSCF.CoreIP or PCSCF.IP}"
       roles: ["pcscf"]
-      description: "Address the P-CSCF's nghttp2 listener binds (modparam nghttp2 listen_addr, cleartext HTTP/2) and the host part of the notifUri \"http://N5_BIND_IP:N5_BIND_PORT/n5/<use>/<key>\" that every application session create sends (its own per session: reg and the UE address, mo or mt and the Call-ID, hex-encoded, so that a bodyless termination from Open5GS 2.8 still names it) (calls subscribe to FAILED_RESOURCES_ALLOCATION, registration sessions also to ACCESS_TYPE_CHANGE). The PCF posts {notifUri}/terminate and /notify here directly, not through the SCP; event_route[nghttp2:request] handles them. EasyIMS sets it to the P-CSCF's address. Only used with WITH_N5."
+      description: "Address the P-CSCF's nghttp2 listener binds (modparam nghttp2 listen_addr, cleartext HTTP/2) and the host part of the notifUri \"http://N5_BIND_IP:N5_BIND_PORT/n5/<use>/<key>\" that every application session create sends (its own per session: reg and the UE address, mo or mt and the Call-ID, hex-encoded, so that a bodyless termination from Open5GS 2.8 still names it) (calls subscribe to FAILED_RESOURCES_ALLOCATION, registration sessions also to ACCESS_TYPE_CHANGE). The PCF posts {notifUri}/terminate and /notify here directly, not through the SCP; event_route[nghttp2:request] handles them. EasyIMS sets it to the P-CSCF's core-facing address when one is set (Network, service addresses: P-CSCF Rx/N5), else to its SIP address. Only used with WITH_N5."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
+    - key: "define:N5_SOURCE_IP"
+      kind: "define"
+      name: "N5_SOURCE_IP"
+      section: "Defines"
+      group: "Script values"
+      type: "string"
+      shipped: "{PCSCF.CoreIP}"
+      roles: ["pcscf"]
+      description: "Source address of the P-CSCF's N5 requests to the SCP (modparam http_client netinterface, curl's CURLOPT_INTERFACE). Defined only when the site sets a core-facing P-CSCF address (Network, service addresses: P-CSCF Rx/N5); otherwise the kernel picks the source by its routes. Only used with WITH_N5."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "substdef:N5_BIND_PORT"

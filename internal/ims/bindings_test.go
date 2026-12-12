@@ -49,8 +49,8 @@ func TestBindingsSlots(t *testing.T) {
 			t.Errorf("%s faces %s, want %s", id, sl.Face, face)
 		}
 	}
-	if sl := slotByID(slots, "pcscf.rx"); sl.Follows != "pcscf" || sl.Address != "192.0.2.10" || sl.Port != 3871 {
-		t.Errorf("Rx follows the P-CSCF: %+v", sl)
+	if sl := slotByID(slots, "pcscf.rx"); !sl.Inherited || sl.Inherit != "pcscf" || !sl.Editable || sl.Address != "192.0.2.10" || sl.Port != 3871 {
+		t.Errorf("Rx inherits the P-CSCF's address: %+v", sl)
 	}
 	if sl := slotByID(slots, "pstn.media"); !sl.Inherited || sl.Address != s.Media.IP {
 		t.Errorf("gateway media inherits rtpengine's address: %+v", sl)
@@ -58,7 +58,7 @@ func TestBindingsSlots(t *testing.T) {
 	if sl := slotByID(slots, "media"); !sl.PublicSupported || !sl.Editable {
 		t.Errorf("media slot: %+v", sl)
 	}
-	for _, id := range []string{"icscf", "scscf", "hss", "pstn.ims", "pcscf.rx"} {
+	for _, id := range []string{"icscf", "scscf", "hss", "pstn.ims"} {
 		if slotByID(slots, id).Editable {
 			t.Errorf("%s must not be editable here", id)
 		}
@@ -110,7 +110,7 @@ func TestApplyBindings(t *testing.T) {
 	}
 	for _, ch := range []BindingChange{
 		{ID: "icscf", Address: strp("192.0.2.10")},
-		{ID: "pcscf.rx", Address: strp("192.0.2.10")},
+		{ID: "pcscf.rx", Port: intp(3870)},
 		{ID: "trunk:acme:rtp", Address: strp("192.0.2.10")},
 		{ID: "pcscf", Public: strp("203.0.113.1")},
 		{ID: "media", Addresses: []string{"192.0.2.10"}},
@@ -395,5 +395,94 @@ func TestCheckBindingsSingleNIC(t *testing.T) {
 	}
 	if warn != 4 { // P-CSCF, media, DNS, the trunk
 		t.Errorf("%d warnings, want 4", warn)
+	}
+}
+
+// The P-CSCF's core-facing address (Rx, N5): blank follows the P-CSCF; set
+// through the Rx or N5 slot, it moves the Diameter acceptor and connection,
+// the N5 listener and requests, and their firewall rules.
+func TestPCSCFCoreAddress(t *testing.T) {
+	s := testSite()
+	s.Rx.Enabled, s.Rx.PeerFQDN, s.Rx.PeerIP = true, "pcrf.example.org", "198.51.100.20"
+	s.N5.Enabled, s.N5.SCPIP = true, "198.51.100.21"
+	file := func(s Site, suffix string) string {
+		files, err := Render(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if strings.HasSuffix(f.Path, suffix) {
+				return f.Content
+			}
+		}
+		t.Fatalf("no %s", suffix)
+		return ""
+	}
+	xml, cfg := file(s, "kamailio_pcscf/pcscf.xml"), file(s, "kamailio_pcscf/pcscf.cfg")
+	if !strings.Contains(xml, `bind="192.0.2.10"`) || strings.Contains(xml, "src_addr") {
+		t.Errorf("default: the acceptor binds the P-CSCF address and the peer has no source:\n%s", xml)
+	}
+	if !strings.Contains(cfg, "/N5_BIND_IP/192.0.2.10/") || !strings.Contains(cfg, "##!define N5_SOURCE_IP") {
+		t.Errorf("default: N5 on the P-CSCF address, no N5 source:\n%s", cfg)
+	}
+	if !strings.Contains(cfg, "tcp_source_ipv4=192.0.2.10\n") {
+		t.Errorf("unforced TCP connections leave from the P-CSCF address:\n%s", cfg)
+	}
+	if sl := slotByID(Bindings(s), "pcscf.n5"); sl.Follows != "pcscf.rx" || sl.Editable {
+		t.Errorf("with Rx on, N5 moves with Rx: %+v", sl)
+	}
+
+	got, err := ApplyBindings(s, []BindingChange{{ID: "pcscf.rx", Address: strp("198.51.100.10")}})
+	if err != nil || got.PCSCF.CoreIP != "198.51.100.10" {
+		t.Fatalf("core address not set: %v %+v", err, got.PCSCF)
+	}
+	slots := Bindings(got)
+	if sl := slotByID(slots, "pcscf.rx"); sl.Inherited || sl.Address != "198.51.100.10" {
+		t.Errorf("Rx slot: %+v", sl)
+	}
+	if sl := slotByID(slots, "pcscf.n5"); sl.Address != "198.51.100.10" {
+		t.Errorf("N5 slot: %+v", sl)
+	}
+	if sl := slotByID(slots, "pcscf"); sl.Address != "192.0.2.10" {
+		t.Errorf("the P-CSCF's SIP address must stay: %+v", sl)
+	}
+	xml, cfg = file(got, "kamailio_pcscf/pcscf.xml"), file(got, "kamailio_pcscf/pcscf.cfg")
+	if !strings.Contains(xml, `bind="198.51.100.10"`) || !strings.Contains(xml, `src_addr="198.51.100.10"`) {
+		t.Errorf("core: Diameter on the core address:\n%s", xml)
+	}
+	for _, w := range []string{"/N5_BIND_IP/198.51.100.10/", `#!define N5_SOURCE_IP "198.51.100.10"`, `#!define RX_AF_SIGNALING_IP "192.0.2.10"`, "listen=udp:192.0.2.10:5060"} {
+		if !strings.Contains(cfg, w) {
+			t.Errorf("core: missing %q in:\n%s", w, cfg)
+		}
+	}
+	fw := &network.Firewall{Mode: network.FirewallAppliance, SSHPort: 22}
+	have := map[string]bool{}
+	for _, c := range network.DiffServiceRules(fw, FirewallBindings(s), FirewallBindings(got)) {
+		have[c.Change+" "+c.Service+" "+c.Address+" "+c.Ports] = true
+	}
+	for _, w := range []string{
+		"close The P-CSCF (Rx Diameter) 192.0.2.10 3871", "open The P-CSCF (Rx Diameter) 198.51.100.10 3871",
+		"close The P-CSCF (N5 notifications) 192.0.2.10 7777", "open The P-CSCF (N5 notifications) 198.51.100.10 7777",
+	} {
+		if !have[w] {
+			t.Errorf("missing rule change %q in %v", w, have)
+		}
+	}
+
+	// With Rx off the N5 slot sets it; blank follows the P-CSCF again.
+	got.Rx.Enabled = false
+	if sl := slotByID(Bindings(got), "pcscf.n5"); !sl.Editable || sl.Follows != "" || sl.Inherited {
+		t.Errorf("N5 slot without Rx: %+v", sl)
+	}
+	back, _ := ApplyBindings(got, []BindingChange{{ID: "pcscf.n5", Address: strp("")}})
+	if sl := slotByID(Bindings(back), "pcscf.n5"); back.PCSCF.CoreIP != "" || !sl.Inherited || sl.Address != "192.0.2.10" {
+		t.Errorf("blank should follow the P-CSCF: %+v", sl)
+	}
+
+	bad := s
+	bad.PCSCF.CoreIP = "not-an-ip"
+	bad.Normalize()
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "core-facing") {
+		t.Errorf("a bad core address must be refused: %v", err)
 	}
 }

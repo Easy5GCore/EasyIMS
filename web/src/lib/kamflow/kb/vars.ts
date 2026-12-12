@@ -55,7 +55,7 @@ export const vars: VarDoc[] = [
     name: "$fs",
     summary: "The forced send socket (`proto:ip:port`) of the request, or null when Kamailio picks one.",
     details:
-      "pv module; writable; `$fs = $null` un-forces it. `loose_route()` (rr `force_send_socket`) and `ipsec_forward()` force it. The P-CSCF's route UE_SEND_SOCKET clears it for requests to a UE without IPsec, so that with `tcp_reuse_port` a TCP connection to that UE does not leave from port 5060.",
+      "pv module; writable; `$fs = $null` un-forces it. `loose_route()` (rr `force_send_socket`) and `ipsec_forward()` force it. The P-CSCF's route UE_SEND_SOCKET clears it for requests to a UE without IPsec, so that with `tcp_reuse_port` a TCP connection to that UE does not leave from port 5060 (an unforced connection leaves from the `tcp_source_ipv4` address on an ephemeral port).",
   },
   {
     name: "$dd",

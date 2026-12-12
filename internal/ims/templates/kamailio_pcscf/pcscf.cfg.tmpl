@@ -2,6 +2,12 @@
 # individual values in Configuration → P-CSCF (Settings or Advanced).
 listen=udp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 listen=tcp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
+// A TCP connection the P-CSCF opens without a forced socket (to a UE
+// without IPsec, route UE_SEND_SOCKET) leaves from this address on an
+// ephemeral port. Without it Kamailio binds such a connection to its first
+// TCP listener, port 5060 included (tcp_reuse_port lets it). IPv4 only:
+// the listen lines above take an IPv4 P-CSCF address.
+[[if not (isIPv6 .PCSCF.IP)]]tcp_source_ipv4=[[.PCSCF.IP]][[end]]
 
 // Prometheus metrics (xhttp_prom): every Kamailio statistic on a loopback-only
 // HTTP listener, scraped by the local Prometheus. Declared after the SIP
@@ -21,7 +27,10 @@ listen=tcp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 #!define IPSEC_FORWARD_FLAGS 897
 #!define RX_IMS_REG_DIALOG_DIRECTION 3
 #!define RX_AF_SIGNALING_IP "[[.PCSCF.IP]]"
-#!substdef "/N5_BIND_IP/[[.PCSCF.IP]]/g"
+// N5 (and Rx, in pcscf.xml) use the P-CSCF's core-facing address when
+// one is set (P-CSCF core_ip), else its SIP address.
+#!substdef "/N5_BIND_IP/[[.PCSCF.CoreAddr]]/g"
+[[if .PCSCF.CoreIP]]#!define N5_SOURCE_IP "[[.PCSCF.CoreIP]]"[[else]]##!define N5_SOURCE_IP[[end]]
 #!substdef "/N5_BIND_PORT/[[.N5.BindPort]]/g"
 #!substdef "/SCP_BIND_IP/scp.[[.Domain5GC]]/g"
 #!substdef "/SCP_BIND_PORT/[[.N5.SCPPort]]/g"

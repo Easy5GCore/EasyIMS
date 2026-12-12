@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"path"
 	"regexp"
 	"strings"
@@ -79,6 +80,12 @@ func funcs() template.FuncMap {
 		// regexQuote escapes text for a regular expression (iFC RequestURI
 		// trigger points are POSIX regular expressions).
 		"regexQuote": regexp.QuoteMeta,
+		// isIPv6 tells an IPv6 address from an IPv4 one (Kamailio has
+		// separate parameters for each family).
+		"isIPv6": func(a string) bool {
+			ip, err := netip.ParseAddr(a)
+			return err == nil && ip.Is6() && !ip.Is4In6()
+		},
 	}
 }
 

@@ -7399,6 +7399,10 @@
       "PCSCF": {
         "additionalProperties": false,
         "properties": {
+          "core_ip": {
+            "description": "Address the P-CSCF uses towards the packet core for Rx (Diameter to the PCRF) and N5 (requests to the SCP, the PCF's notifications); blank uses the P-CSCF address",
+            "type": "string"
+          },
           "diameter_port": {
             "format": "int64",
             "type": "integer"

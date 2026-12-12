@@ -99,7 +99,7 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "Called last by `MT`, `MT_indialog` and `MO_indialog`. `loose_route()` forces the socket of the P-CSCF's own Route entry (rr `force_send_socket`), its SIP port 5060, and with `tcp_reuse_port=yes` a TCP connection Kamailio opens on a forced socket leaves from that port. " +
       "A request too large for UDP (`udp_mtu_try_proto=TCP`) to a UE registered over UDP from its port 5060 therefore opened P-CSCF:5060 → UE:5060, the same four-tuple the UE's own TCP connection for its next large request needs: iOS then fails that connect with EADDRINUSE and the INVITE never leaves the phone. " +
-      "Un-forced (`$fs = $null`), the P-CSCF connects from an ephemeral port (a connection the UE opened is still reused) and UDP leaves from the first SIP socket, the same 5060.",
+      "Un-forced (`$fs = $null`), the P-CSCF connects from an ephemeral port: the site include sets `tcp_source_ipv4` to the P-CSCF address, since without it Kamailio binds an unforced connection to its first TCP listener, port 5060 included. A connection the UE opened is still reused, and UDP leaves from the first SIP socket, the same 5060.",
     steps:
       "1. A request with one Via (it came from the UE) or no forced socket: nothing to do.\n" +
       "2. `WITH_IPSEC` and the next hop is an IPsec client: keep the socket `ipsec_forward()` forced. The P-CSCF's TCP connections to such a UE must start at its protected client port (TS 33.203 §7.1, port_pc to port_us), which is why `tcp_reuse_port` stays on.\n" +

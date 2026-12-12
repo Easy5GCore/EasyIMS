@@ -5163,6 +5163,8 @@ export interface components {
             v: number;
         };
         PCSCF: {
+            /** @description Address the P-CSCF uses towards the packet core for Rx (Diameter to the PCRF) and N5 (requests to the SCP, the PCF's notifications); blank uses the P-CSCF address */
+            core_ip?: string;
             /** Format: int64 */
             diameter_port: number;
             /** @description Address UEs reach the P-CSCF on (the address the core hands out as P-CSCF) */

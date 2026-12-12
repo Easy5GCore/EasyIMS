@@ -400,8 +400,14 @@ export const defines: DefineDoc[] = [
   {
     name: "N5_BIND_IP",
     summary:
-      "P-CSCF (`#!substdef`): the P-CSCF address of the N5 notification listener (nghttp2 `listen_addr`) and the host of the `notifUri` sent to the PCF.",
-    setting: SETUP + " → Addresses → UE-facing address → P-CSCF address",
+      "P-CSCF (`#!substdef`): the P-CSCF address of the N5 notification listener (nghttp2 `listen_addr`) and the host of the `notifUri` sent to the PCF: its core-facing address when one is set, else its SIP address.",
+    setting: "Network → Service addresses → P-CSCF, N5 towards the PCF (blank: the P-CSCF address)",
+  },
+  {
+    name: "N5_SOURCE_IP",
+    summary:
+      "P-CSCF: source address of the N5 requests to the SCP (http_client `netinterface`, curl's CURLOPT_INTERFACE). Defined only when the P-CSCF has a core-facing address of its own; otherwise the kernel picks the source by its routes.",
+    setting: "Network → Service addresses → P-CSCF, Rx/N5 towards the packet core (blank: not defined)",
   },
   {
     name: "N5_BIND_PORT",

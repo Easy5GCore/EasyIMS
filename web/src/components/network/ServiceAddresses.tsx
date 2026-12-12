@@ -74,6 +74,10 @@ function slotAddrs(s: Slot): string[] {
   return s.multi ? (s.addresses ?? []) : s.address ? [s.address] : [];
 }
 
+/** The slot an inheriting slot takes its address from, by name. */
+const inheritLabel = (id?: string) =>
+  id === "media" ? "rtpengine" : id === "pcscf" ? "the P-CSCF" : id;
+
 /** Ports and protocol as one short string, such as 5060 udp+tcp. */
 const portText = (s: Slot) =>
   [s.ports, s.proto].filter(Boolean).join(" ").trim();
@@ -142,7 +146,6 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
       .map((a) => ({ slot: s, addr: a })),
   );
   const dns = data.slots.find((s) => s.id === "dns");
-  const media = data.slots.find((s) => s.id === "media");
 
   const change = (id: string, patch: Partial<Change>) =>
     setChanges((c) => ({ ...c, [id]: { ...(c[id] ?? { id }), ...patch } }));
@@ -191,7 +194,9 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
               <span className="font-semibold text-fg">{s.component}</span>
               <Badge tone={f.tone}>{f.label}</Badge>
               {!s.active && <Badge>off</Badge>}
-              {s.inherited && <Badge tone="neutral">follows {s.inherit}</Badge>}
+              {s.inherited && (
+                <Badge tone="neutral">follows {inheritLabel(s.inherit)}</Badge>
+              )}
               {!s.editable && (
                 <Lock
                   className="size-3 text-fg-subtle"
@@ -274,8 +279,8 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
           >
             {s.inherit && (
               <option value="">
-                Same as {s.inherit === "media" ? "rtpengine" : s.inherit} (
-                {media?.address || "—"})
+                Same as {inheritLabel(s.inherit)} (
+                {data.slots.find((x) => x.id === s.inherit)?.address || "—"})
               </option>
             )}
             {!hostAddrs.has(addr) && !s.inherited && (

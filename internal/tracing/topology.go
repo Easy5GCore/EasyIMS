@@ -193,7 +193,7 @@ func newTopology(site ims.Site) *topology {
 			add(RolePCSCF, site.PCSCF.IP, site.PCSCF.IPsecServerPort+n, "sip")
 		}
 	}
-	add(RolePCSCF, site.PCSCF.IP, site.PCSCF.DiameterPort, "diameter")
+	add(RolePCSCF, site.PCSCF.CoreAddr(), site.PCSCF.DiameterPort, "diameter")
 	add(RoleICSCF, site.ICSCF.IP, site.ICSCF.Port, "sip")
 	add(RoleICSCF, site.ICSCF.IP, site.ICSCF.DiameterPort, "diameter")
 	add(RoleSCSCF, site.SCSCF.IP, site.SCSCF.Port, "sip")
@@ -225,7 +225,7 @@ func newTopology(site ims.Site) *topology {
 	// The P-CSCF's N5 end: its address with the notification listener's
 	// port (no capture port either). Its N5 requests leave from ephemeral
 	// ports; the listener is the port the PCF knows it by.
-	if a, err := netip.ParseAddr(site.PCSCF.IP); err == nil && site.N5.Enabled && site.N5.BindPort > 0 && site.N5.BindPort <= 65535 {
+	if a, err := netip.ParseAddr(site.PCSCF.CoreAddr()); err == nil && site.N5.Enabled && site.N5.BindPort > 0 && site.N5.BindPort <= 65535 {
 		t.pcscfN5 = netip.AddrPortFrom(a.Unmap(), uint16(site.N5.BindPort))
 		if _, taken := t.byAddr[t.pcscfN5]; !taken {
 			t.byAddr[t.pcscfN5] = RolePCSCF

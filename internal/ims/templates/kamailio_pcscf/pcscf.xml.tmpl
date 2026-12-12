@@ -12,10 +12,10 @@
     Tc="30"
     Workers="4"
     QueueLength="32">
-  <Acceptor port="[[.PCSCF.DiameterPort]]" bind="[[.PCSCF.IP]]"/>
+  <Acceptor port="[[.PCSCF.DiameterPort]]" bind="[[.PCSCF.CoreAddr]]"/>
   <Auth id="16777236" vendor="10415"/>
   <Auth id="16777236" vendor="0"/>
   <SupportedVendor vendor="10415"/>
-  <Peer FQDN="[[.Rx.PeerFQDN]]" port="[[.Rx.Port]]"/>
+  <Peer FQDN="[[.Rx.PeerFQDN]]" port="[[.Rx.Port]]"[[if .PCSCF.CoreIP]] src_addr="[[.PCSCF.CoreIP]]"[[end]]/>
   <DefaultRoute FQDN="[[.Rx.PeerFQDN]]" metric="10"/>
 </DiameterPeer>

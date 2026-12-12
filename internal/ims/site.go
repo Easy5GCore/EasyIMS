@@ -96,6 +96,19 @@ type PCSCF struct {
 	NATPing             bool   `json:"nat_ping"`
 	TCPProcesses        int    `json:"tcp_processes"`
 	RegistrationExpires int    `json:"registration_expires"`
+	// CoreIP is the P-CSCF's address towards the packet core for Rx and
+	// N5, when that is not the UE-facing IP: the Diameter acceptor and
+	// the source of its connection to the PCRF, the N5 notification
+	// listener, and the source of its N5 requests to the SCP. Blank uses IP.
+	CoreIP string `json:"core_ip,omitempty" required:"false" doc:"Address the P-CSCF uses towards the packet core for Rx (Diameter to the PCRF) and N5 (requests to the SCP, the PCF's notifications); blank uses the P-CSCF address"`
+}
+
+// CoreAddr is the P-CSCF's address towards the packet core (Rx, N5).
+func (p PCSCF) CoreAddr() string {
+	if p.CoreIP != "" {
+		return p.CoreIP
+	}
+	return p.IP
 }
 
 // SCSCF is the serving CSCF.
@@ -293,6 +306,7 @@ func (s Site) Validate() error {
 		}
 	}
 	ip("P-CSCF", s.PCSCF.IP, true)
+	ip("P-CSCF core-facing", s.PCSCF.CoreIP, false)
 	ip("Media", s.Media.IP, true)
 	if s.Media.AdvertisedIP != "" {
 		if a, err := netip.ParseAddr(s.Media.AdvertisedIP); err != nil || a.IsLoopback() || a.IsUnspecified() {
@@ -400,7 +414,7 @@ func (s Site) ASPortsClash() bool {
 	seen := map[string]bool{}
 	for _, ep := range append([]string{
 		fmt.Sprintf("%s:%d", s.PCSCF.IP, s.PCSCF.Port),
-		fmt.Sprintf("%s:%d/d", s.PCSCF.IP, s.PCSCF.DiameterPort),
+		fmt.Sprintf("%s:%d/d", s.PCSCF.CoreAddr(), s.PCSCF.DiameterPort),
 		fmt.Sprintf("%s:%d", s.ICSCF.IP, s.ICSCF.Port),
 		fmt.Sprintf("%s:%d/d", s.ICSCF.IP, s.ICSCF.DiameterPort),
 		fmt.Sprintf("%s:%d", s.SCSCF.IP, s.SCSCF.Port),

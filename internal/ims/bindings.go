@@ -108,15 +108,26 @@ func Bindings(s Site) []BindingSlot {
 		out = append(out, BindingSlot{ID: "pcscf.ipsec", Component: "P-CSCF", Purpose: "IPsec-protected SIP from phones", Face: FaceUE,
 			Address: pc.IP, Ports: ports, Proto: "udp+tcp+esp", Follows: "pcscf", Active: true})
 	}
+	// Rx and N5 share one core-facing address (PCSCF.CoreIP): the P-CSCF
+	// address unless set. With both on, N5 moves with Rx.
+	core, inherited := pc.CoreAddr(), pc.CoreIP == ""
+	coreNote := " Rx and N5 share this address; by default it is the P-CSCF's own."
 	if s.Rx.Enabled {
 		out = append(out, BindingSlot{ID: "pcscf.rx", Component: "P-CSCF", Purpose: "Diameter Rx towards the PCRF", Face: FaceCore,
-			Address: pc.IP, Port: pc.DiameterPort, Ports: strconv.Itoa(pc.DiameterPort), Proto: "tcp+sctp", Follows: "pcscf", Active: true,
-			Note: fmt.Sprintf("The PCRF (%s) connects to and is reached from the P-CSCF's address; pcscf.%s resolves to it.", orDash(s.Rx.PeerIP), s.Domain)})
+			Address: core, Port: pc.DiameterPort, Ports: strconv.Itoa(pc.DiameterPort), Proto: "tcp+sctp", Editable: true,
+			Inherited: inherited, Inherit: "pcscf", Active: true,
+			Note: fmt.Sprintf("The P-CSCF connects to the PCRF (%s) from this address and accepts Diameter on it.", orDash(s.Rx.PeerIP)) + coreNote})
 	}
 	if s.N5.Enabled {
-		out = append(out, BindingSlot{ID: "pcscf.n5", Component: "P-CSCF", Purpose: "N5 towards the PCF (notifications in)", Face: FaceCore,
-			Address: pc.IP, Port: s.N5.BindPort, Ports: strconv.Itoa(s.N5.BindPort), Proto: "tcp", Follows: "pcscf", Active: true,
-			Note: fmt.Sprintf("Requests go to the SCP (%s); the PCF sends its notifications to this address.", orDash(s.N5.SCPIP))})
+		slot := BindingSlot{ID: "pcscf.n5", Component: "P-CSCF", Purpose: "N5 towards the PCF (notifications in)", Face: FaceCore,
+			Address: core, Port: s.N5.BindPort, Ports: strconv.Itoa(s.N5.BindPort), Proto: "tcp", Active: true,
+			Note: fmt.Sprintf("Requests go to the SCP (%s) from this address; the PCF sends its notifications to it.", orDash(s.N5.SCPIP)) + coreNote}
+		if s.Rx.Enabled {
+			slot.Follows = "pcscf.rx"
+		} else {
+			slot.Editable, slot.Inherited, slot.Inherit = true, inherited, "pcscf"
+		}
+		out = append(out, slot)
 	}
 	out = append(out, BindingSlot{ID: "media", Component: "rtpengine", Purpose: "RTP media from phones", Face: FaceUE,
 		Address: s.Media.IP, Ports: portRange(s.Media.PortMin, s.Media.PortMax), Proto: "udp", Editable: true, Active: true,
@@ -215,6 +226,13 @@ func ApplyBindings(s Site, changes []BindingChange) (Site, error) {
 			}
 			if ch.Port != nil {
 				s.PCSCF.Port = *ch.Port
+			}
+		case ch.ID == "pcscf.rx" || ch.ID == "pcscf.n5":
+			if ch.Port != nil || ch.Public != nil {
+				return s, unsupported("only the address can be changed (blank: the P-CSCF's own)")
+			}
+			if ch.Address != nil {
+				s.PCSCF.CoreIP = trim(ch.Address)
 			}
 		case ch.ID == "media":
 			if ch.Port != nil {
@@ -416,7 +434,8 @@ func CheckBindings(slots []BindingSlot, hosts []BindingHost) []BindingIssue {
 			if !h.Up {
 				warn(sl.ID, "%s: %s is on %s, which is down", label, a, h.Interface)
 			}
-			if h.Management && sl.Face != FaceInternal && !mgmtWarned[sl.ID] {
+			// An inherited address is warned about with the slot it comes from.
+			if h.Management && sl.Face != FaceInternal && !sl.Inherited && !mgmtWarned[sl.ID] {
 				mgmtWarned[sl.ID] = true
 				warn(sl.ID, "%s shares the management interface %s; a dedicated interface or VLAN keeps phone and carrier traffic apart from administration", label, h.Interface)
 			}
@@ -577,10 +596,10 @@ func FirewallBindings(site Site) []network.Binding {
 		add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (IPsec ESP)", Proto: "esp", From: network.FromUE})
 	}
 	if site.Rx.Enabled {
-		add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (Rx Diameter)", Proto: "tcp+sctp", Ports: fmt.Sprint(pc.DiameterPort), From: network.FromCore})
+		add(network.Binding{Address: pc.CoreAddr(), UsedBy: "The P-CSCF (Rx Diameter)", Proto: "tcp+sctp", Ports: fmt.Sprint(pc.DiameterPort), From: network.FromCore})
 	}
 	if site.N5.Enabled {
-		add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (N5 notifications)", Proto: "tcp", Ports: fmt.Sprint(site.N5.BindPort), From: network.FromCore})
+		add(network.Binding{Address: pc.CoreAddr(), UsedBy: "The P-CSCF (N5 notifications)", Proto: "tcp", Ports: fmt.Sprint(site.N5.BindPort), From: network.FromCore})
 	}
 	add(network.Binding{Address: site.Media.IP, UsedBy: "rtpengine (media)", Proto: "udp", Ports: fmt.Sprintf("%d-%d", site.Media.PortMin, site.Media.PortMax), From: network.FromUE})
 	add(network.Binding{Address: site.ICSCF.IP, UsedBy: "The I-CSCF", Proto: "tcp+udp", Ports: fmt.Sprint(site.ICSCF.Port), From: network.FromLocal})

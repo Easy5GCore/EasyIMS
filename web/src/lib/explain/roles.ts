@@ -29,6 +29,8 @@ export interface SiteInfo {
     ipsec_client_port: number;
     ipsec_server_port: number;
     ipsec_max_conn: number;
+    /** Address towards the packet core (Rx, N5); blank: the SIP address. */
+    core_ip?: string;
   };
   icscf?: { ip: string; port: number };
   scscf?: { ip: string; port: number };
@@ -253,6 +255,8 @@ export class Roles {
       return at("PCF", "PCF (via the SCP)");
     if (s.n5?.enabled && s.n5.pcf_ip && s.n5.pcf_ip === ip) return at("PCF");
     if (s.rx?.enabled && s.rx.peer_ip === ip) return at("PCRF");
+    // The P-CSCF's core-facing address: its Rx and N5 end.
+    if (s.pcscf?.core_ip && s.pcscf.core_ip === ip) return at("P-CSCF");
     if (s.pcscf?.ip === ip)
       return { name: ip, role: "", text: `${ip}:${port} (the IMS host)` };
     return undefined;
