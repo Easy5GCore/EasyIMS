@@ -562,7 +562,7 @@ export const pcscfScriptEntries: Entry[] = [
     match:
       /^N5: UE (?<ue>\S+) de-registered by the network: its registration session (?<id>\S+) is deleted$/,
     title: "N5: {ue} de-registered by the network",
-    text: "The S-CSCF's reg-event NOTIFY lists the UE's contact as terminated (the HSS or an operator de-registered it, or the S-CSCF's registration expired) and no contact at that address is still active, so the P-CSCF queues the delete of its N5 registration session; the delete follows within seconds.",
+    text: "The S-CSCF's reg-event NOTIFY lists the UE's contact as terminated, or terminates the registration of the public identity the UE registered without listing contacts (the HSS or an operator de-registered it, or the S-CSCF's registration expired), and no contact at that address is still active, so the P-CSCF queues the delete of its N5 registration session; the delete follows within seconds.",
     severity: "info",
     where: "P-CSCF route[N5_REG_NOTIFY] in route/register.cfg",
     source: `${REG}; TS 24.229 §5.2.3; RFC 3680`,
