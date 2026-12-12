@@ -3,8 +3,8 @@ title: MMTel supplementary services and Ut
 summary: Call forwarding, barring, caller ID and Do Not Disturb through the built-in telephony application server, and the Ut (XCAP) interface phones use to change them.
 order: 8
 routes: [/mmtel, /subscribers/$imsi]
-settings: ["define:MMTEL_URL", "define:DECISION_TIMEOUT_MS", "define:WITH_CONFERENCE", "define:CONF_DOMAIN", "define:CONF_FOCUS"]
-tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info]
+settings: ["define:MMTEL_URL", "define:DECISION_TIMEOUT_MS", "define:WITH_CONFERENCE", "define:CONF_DOMAIN", "define:CONF_FOCUS", "define:CONF_IP", "define:CONF_EVENTS", "define:SCSCF_URI", "define:SCSCF_ORIG"]
+tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info, conference, three-way calling, conf, isfocus, refer, replaces, conference factory, asterisk-conference, ari]
 ---
 
 VoLTE phones expect the network to provide the services a mobile network always had: call
@@ -175,9 +175,56 @@ firewall opens the Ut ports to the UE pools.
 
 ### Conferences
 
-Three-way calling through a conference focus (TS 24.147). The focus is not part of this version:
-the switch stays off and calls to the conference factory URI fail. Phones that
-merge calls themselves still can.
+Three-way calling and conferences (CONF, TS 24.147 and TS 24.605), as VoLTE phones do them
+(GSMA IR.92 §2.3.3): with two calls up, the user presses **Merge**; the phone calls the
+**conference factory URI**, gets a conference, and asks it (REFER) to take over each call.
+
+How it works:
+
+1. The phone sends an INVITE to `sip:mmtel@conf-factory.<IMS domain>` (or the 3GPP default
+   `…ims.mncXXX.mccYYY.3gppnetwork.org`, or an extra factory URI you add). The S-CSCF sends it to
+   the TAS, which asks `easyims-mmtel` and gets a new conference URI,
+   `sip:conf-<id>@conf.<IMS domain>`.
+2. The TAS sends the call to the **conference focus**, a second Asterisk 22
+   (`asterisk-conference.service`, its own settings in `/etc/asterisk-conference/`) that mixes
+   the voices. `easyims-mmtel` runs every conference through the focus's ARI interface.
+   The phone gets the conference URI with `;isfocus` as the Contact and shows a conference.
+3. The phone sends REFER to the conference for each call to merge, naming the call with a
+   Replaces header. The focus calls that person (through the TAS and the S-CSCF, as the
+   conference's own call), and their phone swaps the call with the inviting phone for the one with
+   the conference. The phone hears progress (NOTIFY with `100 Trying`, then `200 OK` or the
+   failure).
+4. Phones that subscribe to the **conference event package** get the participant list
+   (`application/conference-info+xml`, RFC 4575) each time it changes. `easyims-mmtel` answers
+   those subscriptions, and REFERs sent to the conference URI outside the call, on the events
+   port.
+5. A REFER with `method=BYE` removes a participant. When the person who started the conference
+   hangs up, it ends for everyone, unless **Keep going after the person who started it hangs up**
+   is on (it then lasts while two others remain).
+
+People outside this IMS can be added: the focus's call goes through the S-CSCF like any call and
+out through the [PSTN gateway](/docs/pstn/overview). A PSTN call already in progress is taken over
+without dialling again (the gateway honours Replaces).
+
+Voice is mixed in AMR-WB, AMR, G.722 or G.711, whichever each phone offers first; Asterisk's own
+AMR codec module transcodes between them. Media goes through rtpengine as for any call.
+
+| Option | Default | What it does |
+|---|---|---|
+| Conferences | off | Turns the focus on: renders and starts `asterisk-conference`, adds an iFC sending SUBSCRIBE and REFER for conference URIs to the TAS, and DNS for `conf.<IMS domain>`. Off, a call to the factory URI gets 403 and phones merge calls themselves if they can. |
+| Most participants | 6 (3 to 32) | A conference that is full answers 486 to someone dialling in and refuses further REFERs. |
+| Media ports | 31000–31999 | The focus's RTP ports. Must not overlap rtpengine's or the PSTN gateway's, and need four per participant. |
+| Extra factory URIs | none | More URIs that create a conference, for phones configured with another one. |
+| Keep going after the person who started it hangs up | off | See above. |
+| Tone when someone joins or leaves | off | A short beep to everyone. |
+| Focus SIP address and port | `127.0.1.7`, 5060 | Loopback; only the TAS talks to it. |
+| Events port | 5062 | Where `easyims-mmtel` answers conference subscriptions and REFERs outside the call, on the focus address. |
+| ARI port | 8089 | On `127.0.0.1`; `easyims-mmtel` drives the focus here, with a password the deployment generates. |
+
+The MMTel page's **Live** card shows whether `easyims-mmtel` reaches the focus, and the
+conferences and people in them now. Restarting `asterisk-conference` ends the conferences in
+progress; ordinary calls are not affected. Restarting `easyims-mmtel` does not end them: it picks
+the conferences up again from the focus.
 
 ### Advanced
 

@@ -7,7 +7,7 @@
 >
 > §2 and the ENUM, N5 and emergency rows are corrected in place.
 
-- **Status:** Phase 0 inventory, amended as above. Built: the CSCFs with IPsec, pyHSS, rtpengine, BIND, Rx and N5 as script clients, the §2 interconnect, and the host and management services. Built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md): the MMTel AS (`kamailio-tas`) and XCAP/Ut inside `easyims-mmtel` (no OpenXCAP, no separate Ut gateway). Not built: the conference focus. Unverified until Phase 8
+- **Status:** Phase 0 inventory, amended as above. Built: the CSCFs with IPsec, pyHSS, rtpengine, BIND, Rx and N5 as script clients, the §2 interconnect, and the host and management services. Built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md): the MMTel AS (`kamailio-tas`) and XCAP/Ut inside `easyims-mmtel` (no OpenXCAP, no separate Ut gateway). The conference focus is built too (`asterisk-conference`, a second Asterisk 22 driven over ARI by `easyims-mmtel`). Unverified until Phase 8
 - **Date:** 2026-12-10
 
 Classification used below:

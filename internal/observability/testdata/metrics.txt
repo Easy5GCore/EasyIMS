@@ -2388,7 +2388,18 @@ smsc_store_forward_queued
 smsc_store_forward_retried_total
 
 ## easyims-mmtel (internal/mmtel/daemon/server.go, registered in Server.metrics).
-# Counters are created on first use; the gauges are always present.
+# Counters are created on first use; the gauges are always present (the
+# conference gauges while conferences are on).
+easyims_mmtel_conference_events_total
+easyims_mmtel_conference_invites_total
+easyims_mmtel_conference_joins_total
+easyims_mmtel_conference_notifies_total
+easyims_mmtel_conference_participants
+easyims_mmtel_conference_removals_total
+easyims_mmtel_conference_subscriptions
+easyims_mmtel_conference_up
+easyims_mmtel_conferences
+easyims_mmtel_conferences_created_total
 easyims_mmtel_decide_errors_total
 easyims_mmtel_decide_seconds_count
 easyims_mmtel_decide_seconds_sum

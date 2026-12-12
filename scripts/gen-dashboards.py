@@ -618,8 +618,9 @@ b.save("ims-sms.json")
 TAS = 'role="tas"'
 b = Board("easyims-mmtel", "IMS: MMTel services",
           "The MMTel TAS (kamailio-tas) and easyims-mmtel: call decisions per service, forwarding and barring "
-          "outcomes, decision latency, and phones' Ut (XCAP) traffic and authentication. Empty while MMTel is off.",
-          ["mmtel", "tas", "ut"])
+          "outcomes, decision latency, phones' Ut (XCAP) traffic and authentication, and conferences. Empty while "
+          "MMTel is off.",
+          ["mmtel", "tas", "ut", "conference"])
 b.row("Services")
 up(b, "TAS", 'job="kamailio",' + TAS, "Prometheus can read the TAS's statistics (Kamailio xhttp_prom).")
 up(b, "easyims-mmtel", 'job="mmtel"', "Prometheus can read easyims-mmtel's metrics.")
@@ -669,6 +670,34 @@ b.ts("Changes refused", "Ut changes refused, by XCAP error (for example a servic
      "a forbidden target).", [
     (f"sum by (reason) (rate(easyims_mmtel_ut_rejected_total[{RI}])) * 60", "{{reason}}"),
 ], w=12, stack=True, decimals=1)
+b.row("Conferences")
+b.stat("Focus reachable", "1 while easyims-mmtel reaches the conference focus (asterisk-conference) over ARI. "
+       "Empty while conferences are off.",
+       "max(easyims_mmtel_conference_up)", decimals=0,
+       steps=[{"color": "red", "value": None}, {"color": "green", "value": 1}])
+b.stat("Conferences now", "Conferences in progress.", "max(easyims_mmtel_conferences)", decimals=0)
+b.stat("People in conferences", "Participants connected to a conference now.",
+       "max(easyims_mmtel_conference_participants)", decimals=0)
+b.stat("Created in range", "Conferences phones created through the factory URI in the dashboard's time range.",
+       "sum(increase(easyims_mmtel_conferences_created_total[$__range]))", decimals=0)
+b.ts("Conferences and participants", "Conferences in progress, the people in them, and phones subscribed to "
+     "the conference event package (who is in the call).", [
+    ("max(easyims_mmtel_conferences)", "conferences"),
+    ("max(easyims_mmtel_conference_participants)", "participants"),
+    ("max(easyims_mmtel_conference_subscriptions)", "subscriptions"),
+], w=12, decimals=0)
+b.ts("People added", "Participants the focus called for a phone's REFER, per minute, by outcome (answered, busy, "
+     "declined, no_answer, unavailable, full, bad_target, error), and calls dialling a conference URI "
+     "(joined, full, unknown).", [
+    (f"sum by (result) (rate(easyims_mmtel_conference_invites_total[{RI}])) * 60", "invite {{result}}"),
+    (f"sum by (result) (rate(easyims_mmtel_conference_joins_total[{RI}])) * 60", "dial-in {{result}}"),
+    (f"sum(rate(easyims_mmtel_conference_removals_total[{RI}])) * 60", "removed"),
+], w=12, stack=True, decimals=1)
+b.ts("Conference events listener", "Requests to easyims-mmtel's conference listener (SUBSCRIBE, REFER outside the "
+     "call) by method and answer, and the NOTIFYs it sends, per minute.", [
+    (f"sum by (method, code) (rate(easyims_mmtel_conference_events_total[{RI}])) * 60", "{{method}} {{code}}"),
+    (f"sum by (event) (rate(easyims_mmtel_conference_notifies_total[{RI}])) * 60", "NOTIFY {{event}}"),
+], w=24, decimals=1)
 b.save("ims-mmtel.json")
 
 # ---------------------------------------------------------------- host
