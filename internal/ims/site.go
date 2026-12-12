@@ -169,13 +169,6 @@ type N5 struct {
 	RegistrationSession bool `json:"registration_session" required:"false" doc:"Create an N5 application session for each registered UE's IMS signalling (no media, no QoS flow change); default on"`
 }
 
-// SMSC is the external SMS centre for SMS over IMS.
-type SMSC struct {
-	Enabled bool   `json:"enabled"`
-	IP      string `json:"ip"`
-	Port    int    `json:"port"`
-}
-
 // Defaults returns a site with the reference layout. The UE-facing
 // address is left empty: it must be chosen (no hardcoded addresses).
 func Defaults() Site {
@@ -190,7 +183,7 @@ func Defaults() Site {
 		Media:    Media{PortMin: 20000, PortMax: 30000, TOS: 184},
 		Rx:       Rx{Enabled: true, Port: 3868},
 		N5:       N5{Enabled: false, SCPPort: 7777, BindPort: 7777, RegistrationSession: true},
-		SMSC:     SMSC{Enabled: false, IP: "127.0.1.5", Port: 5060},
+		SMSC:     DefaultSMSC(),
 		DNS:      DNS{Mode: "bind", ServeIPs: []string{}, TTL: 3600},
 		Database: Database{MaxConnections: DefaultMaxConnections},
 		Metrics:  DefaultMetrics(),
@@ -243,6 +236,7 @@ func (s *Site) Normalize() {
 	}
 	s.Metrics.normalize()
 	s.PSTN.normalize()
+	s.SMSC.normalize(s.PSTN.Numbering.CountryCode)
 }
 
 var (
@@ -357,10 +351,6 @@ func (s Site) Validate() error {
 			}
 		}
 	}
-	if s.SMSC.Enabled {
-		ip("SMSC", s.SMSC.IP, true)
-		port("SMSC", s.SMSC.Port)
-	}
 	switch s.DNS.Mode {
 	case "bind", "hosts":
 	default:
@@ -388,6 +378,7 @@ func (s Site) Validate() error {
 	}
 	errs = append(errs, s.Metrics.validate()...)
 	errs = append(errs, s.PSTN.validate(s)...)
+	errs = append(errs, s.SMSC.validate(s)...)
 	if s.ASPortsClash() {
 		bad("two services use the same address and port")
 	}
@@ -398,7 +389,7 @@ func (s Site) Validate() error {
 // listeners EasyIMS creates.
 func (s Site) ASPortsClash() bool {
 	seen := map[string]bool{}
-	for _, ep := range []string{
+	for _, ep := range append([]string{
 		fmt.Sprintf("%s:%d", s.PCSCF.IP, s.PCSCF.Port),
 		fmt.Sprintf("%s:%d/d", s.PCSCF.IP, s.PCSCF.DiameterPort),
 		fmt.Sprintf("%s:%d", s.ICSCF.IP, s.ICSCF.Port),
@@ -408,7 +399,7 @@ func (s Site) ASPortsClash() bool {
 		fmt.Sprintf("%s:%d/d", s.HSS.IP, s.HSS.DiameterPort),
 		pstnEndpoint(s),
 		asEndpoint(s),
-	} {
+	}, smscEndpoints(s)...) {
 		if ep == "" {
 			continue
 		}

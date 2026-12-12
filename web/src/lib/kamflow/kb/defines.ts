@@ -58,7 +58,7 @@ export const defines: DefineDoc[] = [
   {
     name: "ROUTE_SMS_TO_VECTORCORE",
     summary:
-      "S-CSCF: SMS over IMS. A SIP MESSAGE from a UE is relayed to the external SMSC (VECTORCORE_SMSC_IP:VECTORCORE_SMSC_PORT) right after REQINIT, before any iFC processing; a MESSAGE from user `smsc` (an MT delivery) goes through normal terminating routing.",
+      "S-CSCF: SMS over IMS. A SIP MESSAGE with Content-Type application/vnd.3gpp.sms is relayed to the SMSC (VECTORCORE_SMSC_IP:VECTORCORE_SMSC_PORT) right after REQINIT, before any iFC processing, unless it came from the SMSC's own address (SMSC_SOURCE_IP): those are MT messages and submit reports, which go through normal terminating routing.",
     setting: SETUP + " → Services → SMS over IMS switch (site `smsc.enabled`, off by default)",
   },
   /* ---------------------------------------------------------------- */
@@ -337,6 +337,12 @@ export const defines: DefineDoc[] = [
     name: "VECTORCORE_SMSC_PORT",
     summary: "S-CSCF: the SMSC's SIP port.",
     setting: SETUP + " → Services → SMS over IMS → SMSC port",
+  },
+  {
+    name: "SMSC_SOURCE_IP",
+    summary:
+      "S-CSCF: the SMSC's IP address. With ROUTE_SMS_TO_VECTORCORE, an SMS MESSAGE whose source address (`$si`) is this one comes from the SMSC (an MT message or a submit report) and is delivered to the UE; every other SMS MESSAGE is relayed to the SMSC, so a UE can't pose as the SMSC.",
+    setting: "SMS → Settings → SMSC address",
   },
   {
     name: "PROM_PORT",

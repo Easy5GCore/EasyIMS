@@ -115,6 +115,15 @@ func DefaultComponents() []Component {
 			Disruptive: "A reload keeps calls up. After a modules.conf or rtp.conf change the gateway restarts, which drops PSTN and short-code calls.",
 		},
 		{
+			Name: "smsc", Title: "SMSC (VectorCore SMSC)", Group: "sms",
+			Root:       "/etc/vectorcore-smsc",
+			Files:      []string{"/etc/systemd/system/vectorcore-smsc.service"},
+			Units:      []string{"vectorcore-smsc.service"},
+			Apply:      "restart",
+			Disruptive: "Restarting the SMSC delays SMS for a few seconds; queued messages are kept and sent after it starts.",
+			Validator:  "vectorcore-smsc", Entry: "smsc.yaml",
+		},
+		{
 			Name: "grafana", Title: "Dashboards (Grafana)", Group: "monitoring",
 			Root:       "/etc/grafana",
 			Units:      []string{"grafana-server.service"},

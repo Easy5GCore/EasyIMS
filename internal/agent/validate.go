@@ -57,7 +57,15 @@ var validators = map[string]validator{
 	"systemd-analyze": func(entry string, _ []string) ([]string, error) {
 		return []string{"systemd-analyze", "verify", entry}, nil
 	},
+	// The built-in SMSC's own check (EasyIMS's patch 0011): strict
+	// parsing, choices, ports and addresses.
+	"vectorcore-smsc": func(entry string, _ []string) ([]string, error) {
+		return []string{smscBinary, "-check", "-c", entry}, nil
+	},
 }
+
+// smscBinary is the built-in SMSC, installed by the EasyIMS installer.
+const smscBinary = "/usr/lib/easyims/bin/vectorcore-smsc"
 
 // kamailioErrRe matches Kamailio's parse error location.
 var kamailioErrRe = regexp.MustCompile(`(?:in config file|config file:?)\s+(\S+?),?\s+line\s+(\d+)(?:,\s*column\s+(\d+))?[^:]*:\s*(.*)`)

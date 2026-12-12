@@ -1,0 +1,98 @@
+From: EasyIMS
+Subject: retention: delete finished messages after smsc.retention
+
+Delivered, failed and expired messages (with their text) and their delivery
+reports were kept forever. smsc.retention (a duration; 0 keeps them) now
+bounds how long, checked every ten minutes. EasyIMS.
+---
+--- a/cmd/smsc/main.go
++++ b/cmd/smsc/main.go
+@@ -314,6 +314,30 @@
+ 	retrySched := forwarder.NewRetryScheduler(fwd, 15*time.Second)
+ 	go retrySched.Run(ctx)
+ 
++	// ── Retention (EasyIMS) ──────────────────────────────────────────────────
++	type purger interface {
++		PurgeFinishedMessages(ctx context.Context, before time.Time) (int64, error)
++	}
++	if p, ok := st.(purger); ok && cfg.SMSC.Retention > 0 {
++		keep := cfg.SMSC.Retention
++		go func() {
++			t := time.NewTicker(10 * time.Minute)
++			defer t.Stop()
++			for {
++				if n, err := p.PurgeFinishedMessages(ctx, time.Now().Add(-keep)); err != nil {
++					slog.Warn("retention purge failed", "err", err)
++				} else if n > 0 {
++					slog.Info("retention purge", "deleted", n, "older_than", keep)
++				}
++				select {
++				case <-ctx.Done():
++					return
++				case <-t.C:
++				}
++			}
++		}()
++	}
++
+ 	// ── Expiry Sweeper ────────────────────────────────────────────────────────
+ 	sweeper := forwarder.NewExpirySweeper(fwd, 60*time.Second,
+ 		func(expCtx context.Context, m store.Message) {
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -37,6 +37,8 @@
+ 	SGdTFATimeout        time.Duration `yaml:"sgd_tfa_timeout"`         // wait for MT-Forward answer (TFA) from the MME
+ 	SGdMSISDNEncoding    string        `yaml:"sgd_msisdn_encoding"`     // tbcd (TS 29.329) | legacy_prefixed
+ 	ShMSISDNEncoding     string        `yaml:"sh_msisdn_encoding"`      // Sh UDR User-Identity MSISDN: tbcd (TS 29.329) | legacy_prefixed
++	// Retention deletes finished messages older than this (EasyIMS); 0 keeps them.
++	Retention time.Duration `yaml:"retention"`
+ }
+ 
+ type NumberingConfig struct {
+--- a/internal/store/postgres/messages.go
++++ b/internal/store/postgres/messages.go
+@@ -193,6 +193,20 @@
+ 		return nil, nil
+ 	}
+ 	return &msgs[0], nil
++}
++
++// PurgeFinishedMessages deletes finished messages submitted before the
++// given time, with their delivery reports (EasyIMS retention).
++func (db *DB) PurgeFinishedMessages(ctx context.Context, before time.Time) (int64, error) {
++	const which = `SELECT id FROM messages WHERE status IN ('DELIVERED','FAILED','EXPIRED') AND submitted_at < $1`
++	if _, err := db.pool.Exec(ctx, `DELETE FROM delivery_reports WHERE message_id IN (`+which+`)`, before); err != nil {
++		return 0, fmt.Errorf("purge delivery reports: %w", err)
++	}
++	tag, err := db.pool.Exec(ctx, `DELETE FROM messages WHERE id IN (`+which+`)`, before)
++	if err != nil {
++		return 0, fmt.Errorf("purge messages: %w", err)
++	}
++	return tag.RowsAffected(), nil
+ }
+ 
+ func (db *DB) DeleteMessage(ctx context.Context, id string) error {
+--- a/internal/store/sqlite/messages.go
++++ b/internal/store/sqlite/messages.go
+@@ -215,6 +215,21 @@
+ 	return &msgs[0], nil
+ }
+ 
++// PurgeFinishedMessages deletes finished messages submitted before the
++// given time, with their delivery reports (EasyIMS retention).
++func (db *DB) PurgeFinishedMessages(ctx context.Context, before time.Time) (int64, error) {
++	cut := before.UTC().Format(time.RFC3339)
++	const which = `SELECT id FROM messages WHERE status IN ('DELIVERED','FAILED','EXPIRED') AND julianday(submitted_at) < julianday(?)`
++	if _, err := db.db.ExecContext(ctx, `DELETE FROM delivery_reports WHERE message_id IN (`+which+`)`, cut); err != nil {
++		return 0, fmt.Errorf("purge delivery reports: %w", err)
++	}
++	res, err := db.db.ExecContext(ctx, `DELETE FROM messages WHERE id IN (`+which+`)`, cut)
++	if err != nil {
++		return 0, fmt.Errorf("purge messages: %w", err)
++	}
++	return res.RowsAffected()
++}
++
+ func (db *DB) DeleteMessage(ctx context.Context, id string) error {
+ 	_, err := db.db.ExecContext(ctx, `DELETE FROM messages WHERE id=?`, id)
+ 	if err != nil {

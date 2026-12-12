@@ -1,0 +1,19 @@
+From: EasyIMS
+Subject: isc: keep the S-CSCF's Via port in the registration
+
+The S-CSCF's address in the registration cache is where MT MESSAGEs go
+(Route). Only the Via host was kept, so MT went to port 5060 while the
+EasyIMS S-CSCF listens on 6060. From open5gs-nms (found live 2026-09-10).
+---
+--- a/internal/sip/isc/register.go
++++ b/internal/sip/isc/register.go
+@@ -102,6 +102,9 @@
+ 	scscf := ""
+ 	if via := req.Via(); via != nil {
+ 		scscf = via.Host
++		if via.Port != 0 { // EasyIMS: the S-CSCF is not on 5060
++			scscf = via.Host + ":" + strconv.Itoa(via.Port)
++		}
+ 	}
+ 
+ 	expiry := time.Now().Add(time.Duration(expires) * time.Second)

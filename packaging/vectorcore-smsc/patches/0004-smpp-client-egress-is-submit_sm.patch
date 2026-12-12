@@ -1,0 +1,23 @@
+From: EasyIMS
+Subject: forwarder: an outbound SMPP client sends submit_sm
+
+An outbound client is an ESME towards an upstream SMSC (osmo-msc, a
+carrier): MT hand-off from an ESME is submit_sm. deliver_sm was dropped by
+osmo-msc, so every routed message timed out. From open5gs-nms.
+---
+--- a/internal/forwarder/forwarder.go
++++ b/internal/forwarder/forwarder.go
+@@ -1104,9 +1104,11 @@
+ 	if f.smppMgr == nil {
+ 		return fmt.Errorf("SMPP manager not configured")
+ 	}
+-	pdu, err := smppcodec.EncodeDeliverSM(msg)
++	// EasyIMS: an outbound SMPP client is an ESME towards an upstream
++	// SMSC; MT hand-off from an ESME is submit_sm, not deliver_sm.
++	pdu, err := smppcodec.EncodeSubmitSM(msg)
+ 	if err != nil {
+-		return fmt.Errorf("encode deliver_sm: %w", err)
++		return fmt.Errorf("encode submit_sm: %w", err)
+ 	}
+ 	pdu.SequenceNumber = 0 // assigned by Link.SendAndWait
+ 	resp, err := f.smppMgr.SendViaPeer(peerName, pdu)

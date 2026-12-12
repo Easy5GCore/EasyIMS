@@ -72,6 +72,14 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		p.Group = agentapi.PrereqPSTN
 		items = append(items, p)
 	}
+	// The built-in SMSC (packaging/vectorcore-smsc); needed only while it runs.
+	for _, p := range []agentapi.Prerequisite{
+		file("SMSC", smscBinary, "the EasyIMS installer installs the SMSC (packaging/vectorcore-smsc)"),
+		account("vectorcore-smsc"),
+	} {
+		p.Group = agentapi.PrereqSMSC
+		items = append(items, p)
+	}
 	writeJSON(w, map[string]any{"items": items})
 }
 

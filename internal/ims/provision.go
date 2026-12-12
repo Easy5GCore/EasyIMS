@@ -91,7 +91,7 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent}
 
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
@@ -102,6 +102,9 @@ func startOrder(s Site) []string {
 	out = append(out, StartOrder...)
 	if s.PSTN.Enabled {
 		out = append(out, AsteriskUnit)
+	}
+	if s.SMSC.Builtin() {
+		out = append(out, SMSCUnit)
 	}
 	if s.Metrics.Enabled {
 		out = append(out, MonitoringUnits...)
@@ -168,6 +171,22 @@ func backfillSite(s *Site, raw []byte) {
 		// carriers), so it answers the test short codes.
 		if _, ok := keys.Site["pstn"]; !ok {
 			s.PSTN = DefaultPSTN()
+		}
+		// Saved before EasyIMS had its own SMSC (no smsc.mode): SMS that
+		// was off gets the built-in SMSC, like the PSTN gateway above; an
+		// SMSC that was set stays as the external SMSC it was.
+		var smsc map[string]json.RawMessage
+		if json.Unmarshal(keys.Site["smsc"], &smsc) != nil || smsc["mode"] == nil {
+			if s.SMSC.Enabled {
+				s.SMSC.Mode = SMSCModeExternal
+			} else {
+				ip, port := s.SMSC.IP, s.SMSC.Port
+				s.SMSC = DefaultSMSC()
+				if ip != "" {
+					s.SMSC.IP, s.SMSC.Port = ip, port
+				}
+			}
+			s.SMSC.RetentionDays = defaultSMSRetentionDays
 		}
 		// Saved before the N5 registration session existed: on, its default.
 		var n5 map[string]json.RawMessage
@@ -429,6 +448,16 @@ func (p *Provisioner) validateRoles(ctx context.Context, files []File, secrets m
 	if len(overlay) > 0 {
 		rv := RoleValidation{Component: dnsComponentName}
 		res, err := p.agent.Validate(ctx, agentapi.ValidateRequest{Validator: "named-checkconf", Root: "/etc/bind", Entry: "named.conf", Overlay: overlay})
+		if err != nil {
+			rv.Error = err.Error()
+		} else {
+			rv.Result = res
+		}
+		out = append(out, rv)
+	}
+	if sms := overlayUnder(files, smscDir); len(sms) > 0 {
+		rv := RoleValidation{Component: smscComponent}
+		res, err := p.agent.Validate(ctx, agentapi.ValidateRequest{Validator: "vectorcore-smsc", Root: strings.TrimSuffix(smscDir, "/"), Entry: "smsc.yaml", Overlay: sms})
 		if err != nil {
 			rv.Error = err.Error()
 		} else {
@@ -1186,7 +1215,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 
 // versionSummary describes a deployed site in one line.
 func versionSummary(source string, s Site) string {
-	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionAddresses: "Service-address change",
+	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionAddresses: "Service-address change",
 		VersionSnapshot: "Configuration in force before a change", VersionRollback: "Rollback", VersionAutoRollback: "Automatic rollback"}[source]
 	if what == "" {
 		what = source
@@ -1305,6 +1334,9 @@ func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.
 			continue
 		}
 		if x.Group == agentapi.PrereqPSTN && !s.PSTN.Enabled {
+			continue
+		}
+		if x.Group == agentapi.PrereqSMSC && !s.SMSC.Builtin() {
 			continue
 		}
 		out = append(out, x)

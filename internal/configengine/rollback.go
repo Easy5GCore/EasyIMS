@@ -39,6 +39,7 @@ const (
 	VersionGUI        = "gui"         // a reviewed draft applied from the GUI
 	VersionIMSDeploy  = "ims_deploy"  // an IMS-setup deployment
 	VersionPSTNDeploy = "pstn_deploy" // a deployment of the PSTN gateway (Asterisk)
+	VersionSMSDeploy  = "sms_deploy"  // a deployment from the SMS page (the SMSC)
 	VersionAddresses  = "addresses"   // a service-address change (Network page)
 	VersionRollback   = "rollback"    // a rollback to an earlier version
 	VersionExternal   = "external"    // changed outside EasyIMS
@@ -80,7 +81,7 @@ type ComponentVersion struct {
 	// JobStatus is the status of the job that wrote the version, when one
 	// did (a failed deployment restores the previous files).
 	JobStatus  string        `json:"job_status,omitempty"`
-	Source     string        `json:"source" enum:"gui,ims_deploy,pstn_deploy,addresses,rollback,external,initial,upgrade"`
+	Source     string        `json:"source" enum:"gui,ims_deploy,pstn_deploy,sms_deploy,addresses,rollback,external,initial,upgrade"`
 	AuthorName string        `json:"author_name"`
 	Reason     string        `json:"reason"`
 	CreatedAt  time.Time     `json:"created_at"`
@@ -105,6 +106,8 @@ func versionSource(component string, r RevisionMeta, ch *changeInfo) string {
 		deploy = VersionRollback // the IMS site rolled back to an earlier deployment
 	case ch != nil && ch.jobSource == "pstn_deploy", ch == nil && component == "asterisk":
 		deploy = VersionPSTNDeploy
+	case ch != nil && ch.jobSource == "sms_deploy", ch == nil && component == "smsc":
+		deploy = VersionSMSDeploy
 	case ch != nil && ch.jobSource == "addresses_apply":
 		deploy = VersionAddresses
 	}

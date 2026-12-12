@@ -1,0 +1,96 @@
+From: EasyIMS
+Subject: config: -check validates a config file and exits
+
+EasyIMS validates a configuration before it applies it. -check parses the
+file strictly (an unknown key is an error, as is a value of the wrong
+type) and checks the enumerations, ports and addresses the SMSC needs;
+it prints what is wrong and exits 1, or exits 0. EasyIMS.
+---
+--- a/cmd/smsc/main.go
++++ b/cmd/smsc/main.go
+@@ -162,7 +162,17 @@
+ 	cfgPath := flag.String("c", "config.yaml", "path to config file")
+ 	debug := flag.Bool("d", false, "enable debug logging (overrides config)")
+ 	showVersion := flag.Bool("v", false, "print version and exit")
++	check := flag.Bool("check", false, "check the config file and exit (EasyIMS)")
+ 	flag.Parse()
++
++	if *check {
++		if err := config.Check(*cfgPath); err != nil {
++			fmt.Fprintln(os.Stderr, "config error:", err)
++			os.Exit(1)
++		}
++		fmt.Println("config OK:", *cfgPath)
++		os.Exit(0)
++	}
+ 
+ 	if *showVersion {
+ 		fmt.Printf("VectorCore SMSC %s\n", version)
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -128,6 +128,65 @@
+ 	return &cfg, nil
+ }
+ 
++// Check parses the config file strictly and checks its values (EasyIMS):
++// an unknown key, a value of the wrong type, an unsupported choice or a
++// port out of range is an error.
++func Check(path string) error {
++	data, err := os.ReadFile(path)
++	if err != nil {
++		return fmt.Errorf("read config %q: %w", path, err)
++	}
++	var cfg Config
++	dec := yaml.NewDecoder(strings.NewReader(string(data)))
++	dec.KnownFields(true)
++	if err := dec.Decode(&cfg); err != nil {
++		return fmt.Errorf("parse config %q: %w", path, err)
++	}
++	cfg.applyDefaults()
++	var errs []string
++	bad := func(f string, a ...any) { errs = append(errs, fmt.Sprintf(f, a...)) }
++	oneOf := func(name, v string, ok ...string) {
++		for _, o := range ok {
++			if v == o {
++				return
++			}
++		}
++		bad("%s %q must be one of %s", name, v, strings.Join(ok, ", "))
++	}
++	oneOf("sip.transport", cfg.SIP.Transport, "udp", "tcp")
++	oneOf("diameter.transport", cfg.Diameter.Transport, "tcp", "sctp")
++	oneOf("database.driver", cfg.Database.Driver, "sqlite", "postgres")
++	if cfg.Log.Level != "" {
++		oneOf("log.level", cfg.Log.Level, "debug", "info", "warn", "error")
++	}
++	for name, l := range map[string]string{"sip": cfg.SIP.Listen, "smpp.server": cfg.SMPP.Server.Listen, "diameter": cfg.Diameter.Listen, "api": cfg.API.Listen} {
++		host, port, err := net.SplitHostPort(l)
++		if err != nil {
++			bad("%s listen address %q: %v", name, l, err)
++			continue
++		}
++		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
++			bad("%s port %q is out of range", name, port)
++		}
++		if host != "" && net.ParseIP(host) == nil {
++			bad("%s address %q is not an IP address", name, host)
++		}
++	}
++	if strings.TrimSpace(cfg.SIP.FQDN) == "" {
++		bad("sip.fqdn is required")
++	}
++	if cfg.Database.DSN == "" {
++		bad("database.dsn is required")
++	}
++	if cfg.SMSC.Retention < 0 || cfg.SMSC.MaxQueueLifetime < 0 {
++		bad("smsc durations can't be negative")
++	}
++	if len(errs) > 0 {
++		return fmt.Errorf("%s", strings.Join(errs, "; "))
++	}
++	return nil
++}
++
+ func (c *Config) applyDefaults() {
+ 	c.Numbering.DefaultCountryCode = strings.TrimPrefix(strings.TrimSpace(c.Numbering.DefaultCountryCode), "+")
+ 	if c.SMSC.SGdSCAddressEncoding == "" {

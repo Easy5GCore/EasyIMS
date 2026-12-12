@@ -1,0 +1,22 @@
+From: EasyIMS
+Subject: smpp: send single-part GSM 7-bit unpacked
+
+SMPP short_message with data_coding 0 carries one septet per octet; the
+SMSC packs it for the air interface. Pre-packed septets were packed again
+and the handset showed garbage. Concatenated parts keep the UDH branch.
+From open5gs-nms.
+---
+--- a/internal/codec/smpp/encode.go
++++ b/internal/codec/smpp/encode.go
+@@ -84,8 +84,9 @@
+ 			pdu.ESMClass = smpp.ESMClassUDHI
+ 			pdu.ShortMessage = payload
+ 		} else {
+-			packed, _ := tpdu.EncodeGSM7(msg.Text)
+-			pdu.ShortMessage = packed
++			// EasyIMS: single-part GSM 7-bit goes out unpacked, one septet
++			// per octet, as SMPP peers expect for data_coding 0.
++			pdu.ShortMessage = []byte(msg.Text)
+ 		}
+ 
+ 	case codec.EncodingUCS2:

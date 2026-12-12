@@ -147,6 +147,7 @@ func Bindings(s Site) []BindingSlot {
 		out = append(out, BindingSlot{ID: "pstn.ims", Component: "PSTN gateway (Asterisk)", Purpose: "SIP from the S-CSCF and I-CSCF (ibcf." + s.Domain + ")", Face: FaceInternal,
 			Address: p.IP, Port: p.Port, Ports: strconv.Itoa(p.Port), Proto: "udp+tcp", Active: true})
 	}
+	out = append(out, smscSlots(s)...)
 	out = append(out,
 		BindingSlot{ID: "icscf", Component: "I-CSCF", Purpose: "SIP between the CSCFs", Face: FaceInternal,
 			Address: s.ICSCF.IP, Port: s.ICSCF.Port, Ports: strconv.Itoa(s.ICSCF.Port), Proto: "udp+tcp", Active: true},
@@ -606,6 +607,14 @@ func FirewallBindings(site Site) []network.Binding {
 		// host; it never needs a rule (loopback traffic is accepted).
 		add(network.Binding{Address: firstNonEmpty(p.MediaIP, site.Media.IP), UsedBy: "PSTN gateway media (IMS side)", Proto: "udp",
 			Ports: fmt.Sprintf("%d-%d", p.RTPMin, p.RTPMax), From: network.FromLocal})
+	}
+	if c := site.SMSC; c.Builtin() {
+		// All on loopback, reached from this host only: ISC from the
+		// S-CSCF, the API and SMPP server for EasyIMS and Prometheus.
+		add(network.Binding{Address: c.IP, UsedBy: "The SMSC (ISC)", Proto: c.Transport, Ports: fmt.Sprint(c.Port), From: network.FromLocal})
+		add(network.Binding{Address: c.IP, UsedBy: "The SMSC (Diameter, no peers)", Proto: "tcp", Ports: fmt.Sprint(c.DiameterPort), From: network.FromLocal})
+		add(network.Binding{Address: SMSCAPIAddr, UsedBy: "The SMSC (API and metrics)", Proto: "tcp", Ports: fmt.Sprint(c.APIPort), From: network.FromLocal})
+		add(network.Binding{Address: SMSCAPIAddr, UsedBy: "The SMSC (SMPP)", Proto: "tcp", Ports: fmt.Sprint(c.SMPPPort), From: network.FromLocal})
 	}
 	return out
 }

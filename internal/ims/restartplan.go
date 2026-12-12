@@ -50,6 +50,7 @@ var unitNames = map[string]string{
 	"kamailio-icscf.service":             "I-CSCF",
 	"kamailio-pcscf.service":             "P-CSCF",
 	AsteriskUnit:                         "PSTN gateway (Asterisk)",
+	SMSCUnit:                             "SMSC (VectorCore SMSC)",
 	"pyhss-metric.service":               "HSS metrics (pyHSS)",
 	"prometheus-node-exporter.service":   "Node exporter",
 	"prometheus-mysqld-exporter.service": "MariaDB exporter",
@@ -185,6 +186,10 @@ func planServices(in planInput) []ServiceAction {
 			need("grafana-server.service").add(true, "its configuration changed", path)
 		case asteriskComponent:
 			need(AsteriskUnit).add(asteriskRestartFiles[path], "its configuration changed", path)
+		case smscComponent:
+			// The SMSC reads its configuration at start; its queue is on
+			// disk, so a restart loses no message.
+			need(SMSCUnit).add(true, "its configuration changed", path)
 		default:
 			// Not a file this planner knows: restart the IMS services.
 			for _, u := range StartOrder {
@@ -245,14 +250,22 @@ func planServices(in planInput) []ServiceAction {
 	if !s.PSTN.Enabled {
 		off = append(off, AsteriskUnit)
 	}
+	if !s.SMSC.Builtin() {
+		off = append(off, SMSCUnit)
+	}
 	for _, u := range off {
 		known, active := running(u)
 		if known && !active {
 			continue
 		}
 		reason := "monitoring is off"
-		if u == AsteriskUnit {
+		switch {
+		case u == AsteriskUnit:
 			reason = "the PSTN gateway is off"
+		case u == SMSCUnit && s.SMSC.Enabled:
+			reason = "SMS goes to an external SMSC"
+		case u == SMSCUnit:
+			reason = "SMS over IMS is off"
 		}
 		add(u, actStop, reason, nil)
 	}
@@ -420,6 +433,9 @@ func planUnits(s Site) []string {
 	}
 	if !s.PSTN.Enabled {
 		us = append(us, AsteriskUnit)
+	}
+	if !s.SMSC.Builtin() {
+		us = append(us, SMSCUnit)
 	}
 	return us
 }

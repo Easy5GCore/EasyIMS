@@ -45,11 +45,13 @@ var allowedPathPrefixes = []string{
 	"/etc/grafana/",
 	// The PSTN gateway (research note 14).
 	"/etc/asterisk/",
+	// The built-in SMSC (ADR-0027).
+	"/etc/vectorcore-smsc/",
 }
 
 // allowedSystemdUnitFile restricts /etc/systemd/system to EasyIMS-related
 // units and drop-in directories.
-var allowedUnitPrefixes = []string{"easyims", "kamailio", "pyhss", "rtpengine", "mariadb", "redis-server", "named", "bind9", "chrony", "asterisk"}
+var allowedUnitPrefixes = []string{"easyims", "kamailio", "pyhss", "rtpengine", "mariadb", "redis-server", "named", "bind9", "chrony", "asterisk", "vectorcore-smsc"}
 
 // allowedUnitPatterns are glob patterns for units the agent may query and control.
 var allowedUnitPatterns = []string{
@@ -69,6 +71,7 @@ var allowedUnitPatterns = []string{
 	"prometheus-*-exporter.service",
 	"grafana-server.service",
 	"asterisk.service",
+	"vectorcore-smsc.service",
 }
 
 var errForbidden = errors.New("path is not on the agent allow-list")

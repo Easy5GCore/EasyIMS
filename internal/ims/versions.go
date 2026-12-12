@@ -30,6 +30,7 @@ import (
 const (
 	VersionIMSDeploy    = "ims_deploy"
 	VersionPSTNDeploy   = "pstn_deploy"
+	VersionSMSDeploy    = "sms_deploy"
 	VersionAddresses    = "addresses_apply"
 	VersionSnapshot     = "live_snapshot"
 	VersionRollback     = "rollback"
@@ -71,7 +72,7 @@ type VersionUnit struct {
 type SiteVersionMeta struct {
 	ID        uint64    `json:"id"`
 	Created   time.Time `json:"created"`
-	Source    string    `json:"source" enum:"ims_deploy,pstn_deploy,addresses_apply,live_snapshot,rollback,auto_rollback"`
+	Source    string    `json:"source" enum:"ims_deploy,pstn_deploy,sms_deploy,addresses_apply,live_snapshot,rollback,auto_rollback"`
 	JobID     uint64    `json:"job_id,omitempty" required:"false"`
 	ActorID   uint64    `json:"actor_id,omitempty" required:"false"`
 	ActorName string    `json:"actor_name"`
@@ -93,7 +94,7 @@ type SiteVersion struct {
 func managedUnits(s Site) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, u := range append(append(append(startOrder(s), "named.service", AsteriskUnit), MonitoringUnits...), StartOrder...) {
+	for _, u := range append(append(append(startOrder(s), "named.service", AsteriskUnit, SMSCUnit), MonitoringUnits...), StartOrder...) {
 		if !seen[u] {
 			seen[u] = true
 			out = append(out, u)

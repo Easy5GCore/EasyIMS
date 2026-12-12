@@ -97,6 +97,7 @@ func Render(s Site) ([]File, error) {
 	out = append(out, mon...)
 	out = append(out, dnsFiles(s)...)
 	out = append(out, asteriskFiles(s)...)
+	out = append(out, smscFiles(s)...)
 	return out, nil
 }
 

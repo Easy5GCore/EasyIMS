@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/sms"
 )
 
 // HealthAgent is what health checks need from the agent.
@@ -107,6 +108,12 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.Metrics.Enabled {
 		units = append(units, MonitoringUnits...)
 	}
+	if s.PSTN.Enabled {
+		units = append(units, AsteriskUnit)
+	}
+	if s.SMSC.Builtin() {
+		units = append(units, SMSCUnit)
+	}
 	us, err := ag.Units(ctx, units)
 	if err != nil {
 		return nil, err
@@ -132,12 +139,18 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		pstnFn = &NFHealth{Key: "pstn", Name: "PSTN gateway (Asterisk)", Component: asteriskComponent, FQDN: "ibcf." + s.Domain}
 		fns = append(fns, pstnFn)
 	}
+	var smscFn *NFHealth
+	if s.SMSC.Builtin() {
+		smscFn = &NFHealth{Key: "smsc", Name: "SMSC (VectorCore SMSC)", Component: smscComponent, FQDN: "smsc." + s.Domain}
+		fns = append(fns, smscFn)
+	}
 	unitsOf := map[string][]string{
 		"pcscf": {"kamailio-pcscf.service"}, "icscf": {"kamailio-icscf.service"}, "scscf": {"kamailio-scscf.service"},
 		"hss":   {"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service"},
 		"media": {"rtpengine-daemon.service"}, "dns": {"named.service"},
 		"monitoring": MonitoringUnits,
 		"pstn":       {AsteriskUnit},
+		"smsc":       {SMSCUnit},
 	}
 	for _, f := range fns {
 		f.Metrics, f.Problems, f.Units = []Metric{}, []string{}, []UnitBrief{}
@@ -181,6 +194,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.Metrics.Enabled {
 		_ = running(fns[6])
 		run(func() { monitoringHealth(cctx, s, fns[6]) })
+	}
+	if smscFn != nil && running(smscFn) {
+		run(func() { smscHealth(cctx, s.SMSC, smscFn) })
 	}
 	if pstnFn != nil && running(pstnFn) {
 		run(func() { pstnHealth(cctx, ag, s.PSTN, pstnFn) })
@@ -565,6 +581,26 @@ func agentMessage(err error) string {
 }
 
 // pstnHealth summarises the PSTN gateway: calls and the carriers' state.
+// smscHealth reads the built-in SMSC's API: messages waiting, delivered
+// and failed, and subscribers it can deliver to.
+func smscHealth(ctx context.Context, c SMSC, f *NFHealth) {
+	st, err := sms.NewClient(c.APIPort).Status(ctx)
+	if err != nil {
+		f.Problems = append(f.Problems, "SMSC API: "+err.Error())
+		return
+	}
+	tone := ""
+	if st.Waiting > 0 {
+		tone = "warn"
+	}
+	f.Metrics = append(f.Metrics,
+		Metric{Label: "Waiting", Value: strconv.Itoa(st.Waiting), Tone: tone},
+		Metric{Label: "Delivered", Value: strconv.Itoa(st.Delivered)},
+		Metric{Label: "Failed or expired", Value: strconv.Itoa(st.Failed + st.Expired)},
+		Metric{Label: "Registered for SMS", Value: strconv.Itoa(st.Registered)},
+	)
+}
+
 func pstnHealth(ctx context.Context, ag HealthAgent, p PSTN, f *NFHealth) {
 	st := PSTNState(ctx, ag, p)
 	if st.Error != "" {

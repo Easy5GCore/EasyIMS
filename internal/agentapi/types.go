@@ -250,6 +250,9 @@ const PrereqMonitoring = "monitoring"
 // PrereqPSTN marks the PSTN gateway's prerequisites.
 const PrereqPSTN = "pstn"
 
+// PrereqSMSC marks the built-in SMSC's prerequisites.
+const PrereqSMSC = "smsc"
+
 // AsteriskRequest is a read-only query of the PSTN gateway: one of the
 // agent's fixed commands, with an optional object name.
 type AsteriskRequest struct {

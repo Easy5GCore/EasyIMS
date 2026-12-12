@@ -16,7 +16,10 @@
     </PublicIdentity>
 
 [[- if .SMSC.Enabled]]
-    <!-- Route SIP MESSAGE to SMSC (SMS over IMS) -->
+    <!-- SMS over IMS: originating MESSAGEs that carry SMS go to the SMSC
+         (the S-CSCF relays them first; this covers an S-CSCF without that
+         relay). REGISTER below: third-party registration, which tells the
+         SMSC where to deliver and wakes the UE's waiting messages. -->
     <InitialFilterCriteria>
       <Priority>20</Priority>
       <TriggerPoint>
@@ -39,6 +42,14 @@
           <Group>2</Group>
           <SessionCase>0</SessionCase>
           <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>3</Group>
+          <SIPHeader>
+            <Header>Content-Type</Header>
+            <Content>application/vnd.3gpp.sms</Content>
+          </SIPHeader>
         </SPT>
       </TriggerPoint>
       <ApplicationServer>

@@ -1,0 +1,60 @@
+From: EasyIMS
+Subject: api: retry a waiting message now; list IMS registrations
+
+POST /api/v1/messages/queue/{id}/retry makes a waiting message due at once
+(the retry scheduler picks it up on its next pass). GET
+/api/v1/registrations lists the IMS registration cache filled from
+third-party REGISTERs. EasyIMS's GUI uses both.
+---
+--- a/internal/api/handlers.go
++++ b/internal/api/handlers.go
+@@ -894,6 +894,49 @@
+ 		return nil, dbErr(st.DeleteMessage(ctx, input.ID))
+ 	})
+ 
++	// EasyIMS: make a waiting message due now.
++	huma.Register(api, huma.Operation{OperationID: "retry-queue-message", Method: http.MethodPost,
++		Path: "/api/v1/messages/queue/{id}/retry", Summary: "Retry a queued or waiting message now",
++		Tags: []string{"Messages"}, DefaultStatus: http.StatusNoContent,
++	}, func(ctx context.Context, input *struct {
++		ID string `path:"id"`
++	}) (*struct{}, error) {
++		msg, err := st.GetMessage(ctx, input.ID)
++		if err != nil {
++			return nil, dbErr(err)
++		}
++		if msg == nil {
++			return nil, notFound("message not found")
++		}
++		ok, err := st.RequeueMessageForAlert(ctx, input.ID, time.Now(), msg.RouteCursor, "", []string{
++			store.MessageStatusQueued,
++			store.MessageStatusWaitTimer,
++			store.MessageStatusWaitEvent,
++			store.MessageStatusWaitTimerEvent,
++		})
++		if err != nil {
++			return nil, dbErr(err)
++		}
++		if !ok {
++			return nil, huma.Error409Conflict("only queued or waiting messages can be retried", nil)
++		}
++		return nil, nil
++	})
++
++	// EasyIMS: the IMS registration cache.
++	huma.Register(api, huma.Operation{OperationID: "list-ims-registrations", Method: http.MethodGet,
++		Path: "/api/v1/registrations", Summary: "List IMS registrations learned from third-party REGISTER", Tags: []string{"Messages"},
++	}, func(ctx context.Context, input *struct{}) (*struct{ Body []store.IMSRegistration }, error) {
++		v, err := st.ListIMSRegistrations(ctx)
++		if err != nil {
++			return nil, dbErr(err)
++		}
++		if v == nil {
++			v = []store.IMSRegistration{}
++		}
++		return &struct{ Body []store.IMSRegistration }{v}, nil
++	})
++
+ 	huma.Register(api, huma.Operation{OperationID: "list-delivery-reports", Method: http.MethodGet,
+ 		Path: "/api/v1/delivery-reports", Summary: "List recent delivery reports", Tags: []string{"Messages"},
+ 	}, func(ctx context.Context, input *struct {

@@ -54,7 +54,7 @@ var historyTitles = map[string]string{
 type HistoryVersion struct {
 	ID        uint64    `json:"id"`
 	Created   time.Time `json:"created"`
-	Source    string    `json:"source" doc:"How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, addresses_apply, live_snapshot, rollback, auto_rollback"`
+	Source    string    `json:"source" doc:"How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, addresses_apply, live_snapshot, rollback, auto_rollback"`
 	ActorName string    `json:"actor_name"`
 	Summary   string    `json:"summary"`
 	JobID     uint64    `json:"job_id,omitempty" required:"false"`

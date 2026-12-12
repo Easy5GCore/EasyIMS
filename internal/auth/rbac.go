@@ -23,6 +23,11 @@ const (
 	PermNetworkRead      Permission = "network.read"
 	PermNetworkWrite     Permission = "network.write"
 	PermJobsRead         Permission = "jobs.read"
+	// SMS (ADR-0027): the log and queue without message text, acting on
+	// the queue and sending test messages, and reading message text.
+	PermSMSRead    Permission = "sms.read"
+	PermSMSManage  Permission = "sms.manage"
+	PermSMSContent Permission = "sms.content"
 )
 
 // AllPermissions lists every permission with a description.
@@ -46,6 +51,9 @@ var AllPermissions = []struct {
 	{PermNetworkRead, "View host networking"},
 	{PermNetworkWrite, "Change host networking and firewall"},
 	{PermJobsRead, "View jobs and workflow progress"},
+	{PermSMSRead, "View the SMS log, queue and status (without message text)"},
+	{PermSMSManage, "Retry and cancel waiting SMS, and send test messages"},
+	{PermSMSContent, "Read the text of SMS messages (every reveal is audited)"},
 }
 
 // BuiltinRole describes a role created at first start.
@@ -68,7 +76,7 @@ var BuiltinRoles = []BuiltinRole{
 		Permissions: []Permission{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
-			PermNetworkRead, PermNetworkWrite, PermJobsRead,
+			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage,
 		},
 	},
 	{
@@ -76,7 +84,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead,
 		},
 	},
 }

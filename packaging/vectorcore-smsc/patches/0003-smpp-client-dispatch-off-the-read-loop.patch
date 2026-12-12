@@ -1,0 +1,17 @@
+From: EasyIMS
+Subject: smpp client: dispatch messages off the read loop
+
+Routing a message received on an outbound SMPP client session waits for
+SMPP responses read by the same loop, so it deadlocked. From open5gs-nms.
+---
+--- a/cmd/smsc/main.go
++++ b/cmd/smsc/main.go
+@@ -366,7 +366,7 @@
+ 	clientMgr.SetOnMessage(func(msg *codec.Message, _ *smpp.Link, clientName string) {
+ 		msg.IngressInterface = codec.InterfaceSMPP
+ 		msg.IngressPeer = clientName
+-		fwd.Dispatch(ctx, msg)
++		go fwd.Dispatch(ctx, msg) // EasyIMS: don't block the SMPP client read loop
+ 	})
+ 
+ 	// Now start client manager so sessions get the correct callback.

@@ -1,0 +1,35 @@
+From: EasyIMS
+Subject: isc: return when a client transaction ends without a response
+
+A MESSAGE that times out (Timer F) ended the transaction but the sender
+kept waiting on ctx, which has no deadline for submit reports: the
+goroutine hung. From open5gs-nms; the submit-report loop is fixed too.
+---
+--- a/internal/sip/isc/handler.go
++++ b/internal/sip/isc/handler.go
+@@ -177,6 +177,11 @@
+ 			return nil
+ 		case <-ctx.Done():
+ 			return ctx.Err()
++		case <-tx.Done(): // EasyIMS: don't wait forever for a submit report's answer
++			if e := tx.Err(); e != nil {
++				return fmt.Errorf("submit report transaction ended: %w", e)
++			}
++			return fmt.Errorf("submit report transaction ended with no response")
+ 		}
+ 	}
+ }
+--- a/internal/sip/isc/sender.go
++++ b/internal/sip/isc/sender.go
+@@ -80,6 +80,11 @@
+ 			return fmt.Errorf("S-CSCF returned %d %s", code, resp.Reason)
+ 		case <-ctx.Done():
+ 			return ctx.Err()
++		case <-tx.Done(): // EasyIMS: Timer F and transport errors end the transaction
++			if e := tx.Err(); e != nil {
++				return fmt.Errorf("SIP MESSAGE transaction ended: %w", e)
++			}
++			return fmt.Errorf("SIP MESSAGE transaction ended with no response")
+ 		}
+ 	}
+ }

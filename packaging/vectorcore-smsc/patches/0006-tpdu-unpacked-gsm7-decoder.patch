@@ -1,0 +1,35 @@
+From: EasyIMS
+Subject: tpdu: add a decoder for unpacked GSM 7-bit
+
+One septet per octet, with the extension table, as SMPP peers send
+short_message for data_coding 0. From open5gs-nms.
+---
+--- a/internal/codec/tpdu/dcs.go
++++ b/internal/codec/tpdu/dcs.go
+@@ -169,6 +169,26 @@
+ // EncodeGSM7 converts a UTF-8 string to a GSM 7-bit packed byte slice.
+ // Returns the packed bytes and the septet count (TP-UDL value).
+ // Characters not representable in GSM7 are replaced with '?'.
++// DecodeGSM7Unpacked maps unpacked GSM 7-bit octets (one septet per
++// byte, as in SMPP short_message for data_coding 0) to text. EasyIMS.
++func DecodeGSM7Unpacked(b []byte) string {
++	runes := make([]rune, 0, len(b))
++	for i := 0; i < len(b); i++ {
++		c := b[i]
++		if c == 0x1B && i+1 < len(b) {
++			i++
++			if ext := b[i]; ext < 128 && gsm7Ext[ext] != 0 {
++				runes = append(runes, gsm7Ext[ext])
++			} else {
++				runes = append(runes, ' ')
++			}
++		} else if c < 128 {
++			runes = append(runes, gsm7Basic[c])
++		}
++	}
++	return string(runes)
++}
++
+ func EncodeGSM7(text string) (packed []byte, septets int) {
+ 	raw := make([]byte, 0, len(text)*2)
+ 	for _, r := range text {

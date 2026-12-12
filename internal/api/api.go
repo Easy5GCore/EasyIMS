@@ -234,6 +234,7 @@ func (s *Server) handler() http.Handler {
 		s.registerConfig()
 		s.registerIMS()
 		s.registerPSTN()
+		s.registerSMS()
 		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()

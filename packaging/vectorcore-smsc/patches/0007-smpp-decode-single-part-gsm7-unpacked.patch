@@ -1,0 +1,18 @@
+From: EasyIMS
+Subject: smpp: decode single-part GSM 7-bit short_message unpacked
+
+The counterpart of 0005 for messages received over SMPP. From open5gs-nms.
+---
+--- a/internal/codec/smpp/decode.go
++++ b/internal/codec/smpp/decode.go
+@@ -70,6 +70,10 @@
+ 	// Decode text payload
+ 	switch msg.Encoding {
+ 	case codec.EncodingGSM7:
++		if !hasUDHI && msg.Concat == nil {
++			msg.Text = tpdu.DecodeGSM7Unpacked(payload) // EasyIMS: unpacked for data_coding 0
++			break
++		}
+ 		// UDL in submit_sm is byte count of ShortMessage, but septets = octets * 8 / 7
+ 		// The tpdu GSM7 decoder handles the pack/unpack correctly
+ 		septets := (len(payload)*8 - udhOctets*8) / 7

@@ -85,6 +85,8 @@ func TestPlanOnlyWhatChanged(t *testing.T) {
 	}{
 		{"PSTN dialplan", []string{asteriskDir + "extensions.conf"}, nil, []string{AsteriskUnit}},
 		{"PSTN modules", []string{asteriskDir + "modules.conf", asteriskDir + "pjsip.conf"}, []string{AsteriskUnit}, nil},
+		{"SMSC", []string{SMSCConfig}, []string{SMSCUnit}, nil},
+		{"SMSC unit file", []string{smscUnitFile}, []string{SMSCUnit}, nil},
 		{"P-CSCF", []string{"/etc/kamailio_pcscf/pcscf.cfg"}, []string{"kamailio-pcscf.service"}, nil},
 		{"S-CSCF unit file", []string{"/etc/systemd/system/kamailio-scscf.service"}, []string{"kamailio-scscf.service"}, nil},
 		{"pyHSS", []string{"/etc/pyhss/config.yaml"}, []string{"pyhss-api.service", "pyhss-diameter.service", "pyhss-hss.service", "pyhss-metric.service"}, nil},
@@ -170,6 +172,21 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	}
 	if !slices.Equal(stops, []string{"prometheus.service", AsteriskUnit}) {
 		t.Errorf("stops %v", stops)
+	}
+
+	// SMS to an external SMSC: the built-in one stops.
+	s.SMSC.Mode = SMSCModeExternal
+	in = planInput{Site: s, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{
+		SMSCUnit: {Name: SMSCUnit, ActiveState: "active"},
+	}}
+	stops = nil
+	for _, a := range planServices(in) {
+		if a.Action == actStop {
+			stops = append(stops, a.Unit+": "+a.Reason)
+		}
+	}
+	if !slices.Equal(stops, []string{SMSCUnit + ": SMS goes to an external SMSC"}) {
+		t.Errorf("SMSC external: stops %v", stops)
 	}
 
 	// Unknown states: start, which leaves a running service alone.

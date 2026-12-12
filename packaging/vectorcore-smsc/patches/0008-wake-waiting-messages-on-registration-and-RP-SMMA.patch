@@ -1,0 +1,122 @@
+From: EasyIMS
+Subject: isc: deliver waiting messages when the UE registers or has memory again
+
+A message for an unregistered UE waited for the next timer retry (up to an
+hour) after the UE registered. Now a third-party REGISTER and an RP-SMMA
+requeue that subscriber's waiting messages at once, through the same path
+as an SGd/S6c Alert-Service-Centre, and wake the retry scheduler. EasyIMS.
+---
+--- a/cmd/smsc/main.go
++++ b/cmd/smsc/main.go
+@@ -567,6 +567,17 @@
+ 	}
+ 	sgdServer.SetOnAlertServiceCentre(triggerSGdAlertRetry)
+ 
++	// EasyIMS: a registration or an RP-SMMA delivers waiting messages now.
++	wakeIMS := func(msisdn, imsi string) {
++		if err := triggerAlertRetry("ims", msisdn, imsi, "", ""); err != nil {
++			slog.Warn("IMS wake-up requeue failed", "msisdn", msisdn, "err", err)
++			return
++		}
++		retrySched.Kick()
++	}
++	regHandler.OnRegistered = wakeIMS
++	msgHandler.OnMemoryAvailable = func(msisdn string) { wakeIMS(msisdn, "") }
++
+ 	syncHSSPeers := func() {
+ 		peers, err := st.ListDiameterPeers(ctx)
+ 		if err != nil {
+--- a/internal/forwarder/retry.go
++++ b/internal/forwarder/retry.go
+@@ -15,11 +15,20 @@
+ type RetryScheduler struct {
+ 	f        *Forwarder
+ 	interval time.Duration
++	kick     chan struct{}
++}
++
++// Kick runs a retry pass now instead of at the next tick (EasyIMS).
++func (r *RetryScheduler) Kick() {
++	select {
++	case r.kick <- struct{}{}:
++	default:
++	}
+ }
+ 
+ // NewRetryScheduler creates a RetryScheduler that polls every interval.
+ func NewRetryScheduler(f *Forwarder, interval time.Duration) *RetryScheduler {
+-	return &RetryScheduler{f: f, interval: interval}
++	return &RetryScheduler{f: f, interval: interval, kick: make(chan struct{}, 1)}
+ }
+ 
+ // Run starts the retry loop and blocks until ctx is cancelled.
+@@ -31,6 +40,8 @@
+ 		case <-ctx.Done():
+ 			return
+ 		case <-ticker.C:
++			r.tick(ctx)
++		case <-r.kick:
+ 			r.tick(ctx)
+ 		}
+ 	}
+--- a/internal/sip/isc/handler.go
++++ b/internal/sip/isc/handler.go
+@@ -28,6 +28,9 @@
+ 	Client   *sipgo.Client
+ 	SIPLocal string
+ 	Settings Settings
++	// OnMemoryAvailable is called for an RP-SMMA (EasyIMS): the UE has
++	// memory again, so its waiting messages are delivered.
++	OnMemoryAvailable func(msisdn string)
+ }
+ 
+ // Handle is the sipgo request handler for SIP MESSAGE on the ISC interface.
+@@ -60,6 +63,26 @@
+ 		slog.Debug("ISC RP-ACK/RP-ERROR received", "from", req.From(), "in_reply_to", inReplyTo)
+ 		if h.OnResult != nil && inReplyTo != "" && len(body) > 0 {
+ 			h.OnResult(inReplyTo, append([]byte(nil), body...))
++		}
++		if body[0]&0x07 == 0x06 && h.OnMemoryAvailable != nil { // RP-SMMA (TS 24.011 8.2.2)
++			sender := ""
++			if pai := req.GetHeader("P-Asserted-Identity"); pai != nil {
++				sender = msisdnFromURI(pai.Value())
++			} else if from := req.From(); from != nil {
++				sender = msisdnFromURI(from.Address.String())
++			}
++			if sender != "" {
++				go h.OnMemoryAvailable(sender)
++			}
++		}
++		if body[0]&0x07 == 0x06 && len(body) >= 2 && h.Client != nil {
++			// RP-SMMA is answered with RP-ACK (TS 24.011 7.3.2), in its own MESSAGE
++			// like a submit report, so the UE stops retransmitting it.
++			go func(mr byte) {
++				if err := h.sendSubmitReport(context.Background(), req, mr); err != nil {
++					slog.Warn("ISC RP-SMMA answer failed", "err", err)
++				}
++			}(body[1])
+ 		}
+ 		respond(tx, req, sip.StatusOK, "OK")
+ 		return
+--- a/internal/sip/isc/register.go
++++ b/internal/sip/isc/register.go
+@@ -16,6 +16,9 @@
+ // S-CSCF to maintain the local IMS registration cache.
+ type RegisterHandler struct {
+ 	Registry *registry.Registry
++	// OnRegistered is called after a registration is stored (EasyIMS):
++	// it delivers the subscriber's waiting messages.
++	OnRegistered func(msisdn, imsi string)
+ }
+ 
+ // HandleRegister processes a 3rd-party REGISTER from the S-CSCF.
+@@ -126,6 +129,9 @@
+ 	}
+ 
+ 	respond(tx, req, 200, "OK")
++	if h.OnRegistered != nil {
++		go h.OnRegistered(msisdn, imsi)
++	}
+ }
+ 
+ // isIMSI returns true if s looks like an IMSI-derived user part:
