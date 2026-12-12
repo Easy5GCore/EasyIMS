@@ -1,6 +1,6 @@
 # ADR-0028: VoWiFi (Wi-Fi Calling): the ePDG stays in the packet core; EasyIMS makes its IMS side Wi-Fi-ready
 
-- **Status:** Proposed
+- **Status:** Accepted (IMS side being built). Owner's picks 2026-12-12: target core Open5GS; reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg + strongswan-epdg (Supreeth Herle's branches), both first-class.
 - **Date:** 2026-12-12
 - **Deciders:** project owner, architect
 - **Research:** [17-vowifi.md](../research/17-vowifi.md) (local), [07-open5gs-integration.md](../research/07-open5gs-integration.md), [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md), [02-hss-pyhss.md](../research/02-hss-pyhss.md)
@@ -36,13 +36,13 @@ The owner asked four things:
 
   It has **no ePDG, no AAA and no N3IWF**.
 - **pyHSS** has no SWx, SWm, STa or S6b. EAP-AKA must come from the core's HSS.
-- **osmo-epdg** (Osmocom, AGPL-3.0+, v0.1.2, an Erlang daemon with an embedded AAA plus a strongSwan 5.9.3 fork) is the open-source ePDG that works with Open5GS. Real phones need fixes that live in forks and issue attachments:
+- **osmo-epdg** (Osmocom, AGPL-3.0+, v0.1.2, an Erlang daemon with an embedded AAA plus a strongSwan 5.9.3 fork) is the long-standing open-source ePDG that works with Open5GS, and is a supported target (decision 7). Real phones need fixes that live in forks and issue attachments:
   - upstream hard-codes the P-CSCF address and the S2b APN (`internet`);
   - it lacks SQN resync and Samsung's legacy P-CSCF attributes;
   - it has no handover indication, no dedicated bearer (kernel `gtp`) and no emergency support.
 
   Its strongSwan fork has no Ubuntu 26.04 package.
-- **Newer ePDGs are very young.** vectorcore-ePDG (Go, Apache-2.0) was created in June 2026 and has one maintainer. carstenbock/epdg has no licence.
+- **Newer ePDGs are very young.** vectorcore-ePDG (Go, Apache-2.0, with vectorcore-aaa in Erlang for SWm/S6b/SWx) was created in June 2026 and has one maintainer. It takes the APN from the phone's IDr, asks the PGW for the P-CSCF in APCO, and needs root, kernel ≥ 5.15 and an XDP-capable interface for its GTP-U path. It is a supported target (decision 7). carstenbock/epdg has no licence.
 - **N3IWF is not used for Wi-Fi Calling** by phones. AOSP's Iwlan is ePDG-only, and GSMA reports that operators reach the 5GC through ePDGs.
 - **Phones:**
   - iPhones do Wi-Fi Calling on the 001-01 test PLMN. Apple treats MCC 999 and US CBRS 315-010 as data-only, so there is no IMS voice there.
@@ -79,9 +79,9 @@ The owner asked four things:
    - **same as cellular**: Rx, then N5.
 
    Open ePDGs can't carry a dedicated bearer, and a failed bearer can end a call. Registration-time Rx on Wi-Fi needs Open5GS ≥ 2.7.7.
-3. **No Wi-Fi pool.** VoWiFi is not its own APN: the ePDG's tunnel carries the UE's IMS APN, so Wi-Fi UEs come from the IMS pool EasyIMS already routes and allows, with nothing new to declare. (Amended 2026-12-12 at the owner's review: an earlier draft added a "used by Wi-Fi calling" pool flag, which only worked around upstream osmo-epdg forcing every S2b session onto `internet`, issue #665.) Instead, when a REGISTER that says Wi-Fi comes from an undeclared address, the GUI explains the likely cause: the ePDG is not honouring the IMS APN. Fix the ePDG; if that can't be done, the operator can declare the pool it really uses with the existing UE-pool card.
+3. **No Wi-Fi pool.** VoWiFi is not its own APN: the ePDG's tunnel carries the UE's IMS APN, so Wi-Fi UEs come from the IMS pool EasyIMS already routes and allows, with nothing new to declare. (Amended 2026-12-12 at the owner's review: an earlier draft added a "used by Wi-Fi calling" pool flag, which only worked around upstream osmo-epdg forcing every S2b session onto `internet`, issue #665.) Instead, when a REGISTER that says Wi-Fi comes from an undeclared address, the P-CSCF refuses it (403 with a `Warning: 399` that names the cause), records it for a day, and the GUI (Health, the subscriber page, the packet-core checks) explains the likely cause: the ePDG is not honouring the IMS APN. It is never silently accepted. The declared pools are rendered into the P-CSCF configuration at deployment, so a pool change takes effect at the next IMS deployment. Fix the ePDG; if that can't be done, the operator can declare the pool it really uses with the existing UE-pool card.
 4. **Transport.** Re-test and fix the P-CSCF's TCP handling for iPhones (`tcp_reuse_port=yes` with `udp_mtu_try_proto=TCP` gives `EADDRINUSE` on the phone's TCP INVITE). The fix must not break other UEs. Wi-Fi makes the TCP switch more frequent, because the tunnel shrinks the path MTU.
-5. **IPv6 warning.** Over Wi-Fi the UE prefers IPv6 (IR.51 §5.1), so the GUI warns when the IMS APN is dual-stack and the P-CSCF has no IPv6 access leg.
+5. **IPv6 warning.** Over Wi-Fi the UE prefers IPv6 (IR.51 §5.1), so the GUI warns when the IMS APN is dual-stack and the P-CSCF has no IPv6 access leg. EasyIMS can't see the APN's PDN type in the core: the packet-core checks warn when an IPv6 UE pool is declared and the P-CSCF is IPv4-only, and the requirements sheet asks for an IPv4-only IMS DNN.
 6. **Requirements sheet: a "Wi-Fi calling (ePDG)" section**, Open5GS first:
    - Open5GS ≥ 2.7.7;
    - the SMF's S6b `ConnectPeer` and the HSS's SWx `ConnectPeer` for the AAA;
@@ -91,12 +91,16 @@ The owner asked four things:
    - a handset table.
 
    A generic, standards-level variant covers other cores and commercial ePDGs.
-7. **Reference ePDG for documentation and the lab:** osmo-epdg + strongswan-epdg in the community-maintained build (Supreeth Herle's branches) with Open5GS ≥ 2.7.7. Docs name its known limits: no handover, no dedicated bearer, no emergency.
+7. **Reference ePDGs for documentation and the lab** (owner's pick, 2026-12-12), both first-class with Open5GS ≥ 2.7.7, each with its own part of the requirements sheet (APN, P-CSCF through APCO or static, PGW address or discovery, AAA wiring):
+    - **vectorcore-ePDG + vectorcore-aaa** (VectorCore Mobile), built from source;
+    - **osmo-epdg + strongswan-epdg** in the community-maintained build (Supreeth Herle's branches). Docs name its known limits: no handover, no dedicated bearer, no emergency. Upstream forces the S2b APN `internet` (#665), which EasyIMS refuses as a wrong APN (decision 3); the docs say which build honours `ims`.
+
+    A generic, standards-level part covers other ePDGs.
 8. **Visibility:**
    - access per registration (LTE, NR, Wi-Fi, with AP MAC and last cell);
    - the Overview's Registered card split by access;
    - SIP-trace explain entries for `Cellular-Network-Info`, the Wi-Fi access values, `RAT-Type WLAN` / `IP-CAN-Type NON_3GPP_EPS`, and re-registration on access change;
-   - an optional read-only ePDG probe: DNS resolution of the ePDG FQDN plus a classified `IKE_SA_INIT`.
+   - an optional read-only ePDG probe on Health, off by default and set in the GUI: DNS resolution of the ePDG FQDN (or a configured address) through a chosen resolver, plus one classified `IKE_SA_INIT` per address (answer and chosen proposal, `NO_PROPOSAL_CHOSEN`, `INVALID_KE_PAYLOAD`, no answer, unreachable), cached for a minute. It never authenticates.
 9. **Emergency is unchanged** (ADR-0020). The Wi-Fi calling card states that emergency calls can't complete over Wi-Fi. For US operators with PSTN breakout, it also states the Registered Location duty for non-fixed VoIP (47 CFR 9.11).
 10. **Not done:**
     - no N3IWF;
@@ -108,7 +112,7 @@ The owner asked four things:
     - the owner wants it.
 
     If it goes ahead, the ePDG runs on its own host or network namespace, away from the P-CSCF's sec-agree SAs.
-12. **Scheduling.** After the current order of work (PSTN, open bugs, SMSC). Labelled "built, unverified" until the Phase 8 lab runs:
+12. **Scheduling.** Brought forward by the owner on 2026-12-12: the IMS side is being built now, with a lab of Open5GS plus both reference ePDGs. Each part is labelled "built, unverified" until it has run in that lab:
     - SWu-IKEv2 as the UE, with sipp_ipsec inside its tunnel namespace;
     - then an iPhone and a CoIMS-prepared Pixel on 001-01;
     - LTE↔Wi-Fi handover only with an LTE RAN (UERANSIM is 5G-only).
@@ -117,10 +121,10 @@ The owner asked four things:
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
-| W1 | Scope | (a) skip; (b) Wi-Fi-ready IMS + external ePDG; (c) own an ePDG now | (b) |
+| W1 | Scope | (a) skip; (b) Wi-Fi-ready IMS + external ePDG; (c) own an ePDG now | (b). **Owner, 2026-12-12: (b), target core Open5GS, reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg (Herle's branches)** |
 | W2 | QoS for Wi-Fi UEs | (a) off (default bearer); (b) same as cellular | (a) as default, (b) selectable |
 | W3 | Registrations from a non-IMS pool used by the ePDG | Withdrawn: standard ePDGs use the IMS APN and its pool; a misbehaving ePDG gets a diagnostic, not a feature | n/a |
-| W4 | When | (a) before Phase 8; (b) after PSTN, open bugs and SMSC | (b) |
+| W4 | When | (a) before Phase 8; (b) after PSTN, open bugs and SMSC | (b). **Owner, 2026-12-12: now** |
 | W5 | Lab PLMN and handsets | (a) 001-01 with an iPhone and a CoIMS Pixel; (b) the owner's PLMN | (a) |
 | W6 | ePDG FQDN DNS for Wi-Fi LANs | (a) documented record; (b) an EasyIMS Wi-Fi DNS view | (a) |
 
