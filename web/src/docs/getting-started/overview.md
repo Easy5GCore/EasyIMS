@@ -39,6 +39,7 @@ the network for voice at all.
 | I-CSCF | Entry point of the home domain: asks the HSS which S-CSCF serves a user | Kamailio |
 | S-CSCF | Registrar and call router: authenticates, applies service profiles, routes calls | Kamailio |
 | HSS | Subscriber database: identities, SIM keys, service profiles | pyHSS |
+| TAS (MMTel) | Supplementary services: call forwarding, barring, caller ID, Do Not Disturb; Ut for phones' settings | Kamailio and `easyims-mmtel`, when turned on |
 | Media relay | Anchors RTP for every call | rtpengine |
 | PSTN gateway | Calls to and from SIP carriers, short codes, transcoding | Asterisk |
 | DNS | Authoritative names for the IMS, EPC and 5GC domains | BIND |
@@ -58,8 +59,8 @@ These are outside the current scope:
 
 - **Emergency calls.** Numbers such as 911 are refused, and a test code stands in for them. See
   [Emergency calls](/docs/pstn/emergency).
-- **A telephony application server (MMTel TAS).** Supplementary services such as call forwarding
-  and XCAP/Ut configuration are not provided.
+- **Network conference calls.** The MMTel TAS provides forwarding, barring and caller ID (see
+  [MMTel supplementary services and Ut](/docs/ims/mmtel)), but there is no conference focus yet.
 - **Online charging (Ro).** The S-CSCF has a name for an OCS, but charging stays off.
 - **Wi-Fi calling (ePDG).**
 

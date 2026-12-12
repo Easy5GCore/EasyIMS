@@ -2,7 +2,7 @@
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
 - **Amended by [ADR-0024](0024-pcscf-modules-from-upstream-master.md)** (P-CSCF modules from upstream master) and **[ADR-0025](0025-pstn-asterisk-gateway.md)** (no SBC instance: PSTN goes through an Asterisk gateway).
-- **Status:** Accepted as amended. Built for the P-, I- and S-CSCF: one instance each (`kamailio-pcscf`, `kamailio-icscf`, `kamailio-scscf` services) from Ubuntu's Kamailio 6.0.x with the VM 103 scripts. The TAS instance is not built yet (Phase 5, [ADR-0005](0005-tas-mmtel.md)). Unverified until Phase 8
+- **Status:** Accepted as amended. Built for the P-, I- and S-CSCF: one instance each (`kamailio-pcscf`, `kamailio-icscf`, `kamailio-scscf` services) from Ubuntu's Kamailio 6.0.x with the VM 103 scripts. The TAS instance is built as `kamailio-tas` ([ADR-0029](0029-mmtel-tas-ut-own-xcap.md)). Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Research:** [01-kamailio-ims.md](../research/01-kamailio-ims.md)
 - **Architecture:** [03-ims-core-kamailio.md](../architecture/03-ims-core-kamailio.md)

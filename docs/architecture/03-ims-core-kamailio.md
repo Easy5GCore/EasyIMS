@@ -15,14 +15,14 @@
 >
 > The `sbc` and N5 text below is corrected in place.
 
-- **Status:** Phase 0 design, amended as above. Built for the P-, I- and S-CSCF. The `tas` instance waits for Phase 5. Unverified until Phase 8
+- **Status:** Phase 0 design, amended as above. Built for the P-, I- and S-CSCF. The `tas` instance is built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md) (`kamailio-tas` on `127.0.1.6:5060`; iFC priorities 30, 40 and 50). Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** [research/01-kamailio-ims.md](../research/01-kamailio-ims.md), [research/03-diameter.md](../research/03-diameter.md), [research/10-supporting-services.md](../research/10-supporting-services.md)
 - **Decision:** [ADR-0002](../decisions/0002-kamailio-instance-per-role.md)
 
 ## 1. Recommendation in one paragraph
 
-Run **one Kamailio 6.1.x process per role**: P-CSCF, I-CSCF, S-CSCF, TAS and SBC. *(As built: Ubuntu's 6.0.x for the P-, I- and S-CSCF. The TAS waits for Phase 5, and there is no SBC.)* Each runs as its own instance of an EasyIMS-owned systemd template unit, under its own system user, with its own config directory, runtime directory, RPC socket, Diameter identity and memory limits.
+Run **one Kamailio 6.1.x process per role**: P-CSCF, I-CSCF, S-CSCF, TAS and SBC. *(As built: Ubuntu's 6.0.x for the P-, I- and S-CSCF. The TAS is built (ADR-0029), and there is no SBC.)* Each runs as its own instance of an EasyIMS-owned systemd template unit, under its own system user, with its own config directory, runtime directory, RPC socket, Diameter identity and memory limits.
 - **Packages:** deb.kamailio.org `kamailio61`, mirrored into the EasyIMS APT snapshot. The Ubuntu archive is too old (5.7.4 on noble, 6.0.5 on resolute).
 - **Routing logic:** native `kamailio.cfg`, not KEMI. The IMS modules export almost nothing to KEMI, and their async Diameter calls resume only into native `route[]` blocks.
 - **What EasyIMS manages:** the whole config of each role, kept in its normal location: the main cfg, `listen` sockets, `cdp` XML and DB tables. EasyIMS ships a tested default routing script per role. Every parameter is a GUI setting, and the route code can be edited in Advanced mode. Upgrades three-way merge the admin's edits ([ADR-0014](../decisions/0014-configuration-engine.md)).

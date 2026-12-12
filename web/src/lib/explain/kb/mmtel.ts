@@ -1,0 +1,252 @@
+// MMTel supplementary services (ADR-0029): the SIP headers and parameters
+// the TAS (kamailio-tas) and the S-CSCF's ISC use, and the TAS's log lines
+// (internal/ims/templates/kamailio_tas/kamailio_tas.cfg, all "MMTel: ...").
+import type { Entry } from "../types.ts";
+
+const CFG = "EasyIMS kamailio_tas/kamailio_tas.cfg";
+const script = { module: "<script>" } as const;
+
+const headers: Entry[] = [
+  {
+    id: "sip.hdr.p-served-user",
+    kind: "sip-header",
+    match: "P-Served-User",
+    title: "P-Served-User: whose services apply",
+    text: "Added by the S-CSCF on requests it sends to an application server over ISC: the user whose services the AS must run, with sescase (orig: the caller's leg, term: the called party's) and regstate (reg or unreg). The MMTel TAS uses it to pick the subscriber and the service set.",
+    source: "RFC 5502; TS 24.229 §5.4.3.2, §5.4.3.3; " + CFG + " route[MMTEL]",
+  },
+  {
+    id: "sip.hdr.diversion",
+    kind: "sip-header",
+    match: "Diversion",
+    title: "Diversion: the call was forwarded (pre-IMS form)",
+    text: "Who forwarded the call and why (reason), and how many times (counter). IMS records forwarding in History-Info instead; the EasyIMS TAS adds Diversion only when MMTel → Services → Add a Diversion header is on, for carriers and voicemail systems that need it.",
+    source: "RFC 5806; TS 24.604 §4.5.2.6.2",
+  },
+  {
+    id: "sip.hdr.refer-sub",
+    kind: "sip-header",
+    match: "Refer-Sub",
+    title: "Refer-Sub: whether a REFER creates a subscription",
+    text: "false asks the recipient of the REFER not to send NOTIFYs about the transfer's progress. IMS phones send it when adding a party to a conference.",
+    source: "RFC 4488",
+  },
+  {
+    id: "sip.hdr.x-3gpp-intended-identity",
+    kind: "sip-header",
+    match: "X-3GPP-Intended-Identity",
+    title: "X-3GPP-Intended-Identity: whom a Ut request acts for",
+    text: "HTTP header (not SIP) of Ut/XCAP requests: the public identity the phone acts for. easyims-mmtel refuses a request whose header names another subscriber than the document it changes.",
+    source: "TS 24.109 §5.2.3.4; TS 24.623 §5.2.1",
+  },
+];
+
+const params: Entry[] = [
+  {
+    id: "sip.param.p-served-user.sescase",
+    kind: "sip-param",
+    scope: { header: "p-served-user" },
+    match: "sescase",
+    title: "sescase={value}: which leg",
+    text: "orig: the served user is calling (originating services: outgoing barring, caller ID restriction). term: the served user is called (terminating services: forwarding, incoming barring, Do Not Disturb, caller ID presentation).",
+    source: "RFC 5502 §6",
+  },
+  {
+    id: "sip.param.p-served-user.regstate",
+    kind: "sip-param",
+    scope: { header: "p-served-user" },
+    match: "regstate",
+    title: "regstate={value}: registered or not",
+    text: "reg: the served user is registered. unreg: not registered (the S-CSCF runs the unregistered iFCs); for a called party the TAS applies forwarding on not registered (CFNL) or, if allowed, not reachable.",
+    source: "RFC 5502 §6; TS 24.604 §4.5.2.6.5",
+  },
+  {
+    id: "sip.param.history-info.index",
+    kind: "sip-param",
+    scope: { header: "history-info" },
+    match: "index",
+    title: "index={value}: position in the retargeting tree",
+    text: "Dotted index of this entry (1, 1.1, 1.1.1): each retarget adds a level below the entry it came from.",
+    source: "RFC 7044 §9.3",
+  },
+  {
+    id: "sip.param.history-info.mp",
+    kind: "sip-param",
+    scope: { header: "history-info" },
+    match: "mp",
+    title: "mp={value}: retargeted by changing the user",
+    text: "This target replaced the user of the entry with index {value}: the call was forwarded (diverted) from that user, for example by the MMTel TAS.",
+    source: "RFC 7044 §9.4",
+  },
+  {
+    id: "sip.param.history-info.rc",
+    kind: "sip-param",
+    scope: { header: "history-info" },
+    match: "rc",
+    title: "rc={value}: same user, new contact",
+    text: "This entry is the entry {value} resolved to a registered contact of the same user (not a diversion).",
+    source: "RFC 7044 §9.4",
+  },
+  {
+    id: "sip.param.history-info.np",
+    kind: "sip-param",
+    scope: { header: "history-info" },
+    match: "np",
+    title: "np={value}: no change of target",
+    text: "The request URI did not change at this step (a hop recorded for completeness).",
+    source: "RFC 7044 §9.4",
+  },
+  {
+    id: "sip.param.diversion.reason",
+    kind: "sip-param",
+    scope: { header: "diversion" },
+    match: "reason",
+    title: "reason={value}: why it was forwarded",
+    text: "unconditional (always), user-busy (busy), no-answer, unavailable (not reachable or not registered), deflection, time-of-day, do-not-disturb, out-of-service, away, unknown.",
+    source: "RFC 5806 §4",
+  },
+  {
+    id: "sip.param.diversion.counter",
+    kind: "sip-param",
+    scope: { header: "diversion" },
+    match: "counter",
+    title: "counter={value}: forwards so far",
+    text: "How many times the call has been forwarded.",
+    source: "RFC 5806 §4",
+  },
+];
+
+const uriParams: Entry[] = [
+  {
+    id: "sip.uri.cause",
+    kind: "uri-param",
+    match: /^cause=(?<code>\d+)$/,
+    title: "cause={code}: why the call was forwarded here",
+    text: "In a History-Info entry, the diversion that led to this target: 302 always (CFU), 486 busy (CFB), 408 no answer (CFNRy), 503 not reachable (CFNRc), 404 not registered (CFNL), 480 temporarily unavailable, 487 deflection during alerting, 480 Do Not Disturb.",
+    source: "RFC 4458 §3; TS 24.604 §4.5.2.6.2, Table 4.5.2.6.2-1",
+  },
+  {
+    id: "sip.uri.cause.plain",
+    kind: "uri-param",
+    match: "cause",
+    title: "cause: the forwarding cause",
+    text: "A SIP response code saying why the call was forwarded to this URI (RFC 4458), as the MMTel TAS writes in History-Info.",
+    source: "RFC 4458 §3",
+  },
+  {
+    id: "sip.uri.target",
+    kind: "uri-param",
+    match: "target",
+    title: "target: the original called identity",
+    text: "In a forwarded call's URI, the identity the call was originally for (RFC 4458 voicemail and IVR targets).",
+    source: "RFC 4458 §3",
+  },
+];
+
+const featureTags: Entry[] = [
+  {
+    id: "sip.feature.isfocus",
+    kind: "feature-tag",
+    match: "isfocus",
+    title: "isfocus: this is a conference",
+    text: "In a Contact, says the URI is a conference focus. The phone then shows a conference and sends REFERs to it to add or remove participants. The EasyIMS TAS adds it to replies from the conference focus.",
+    source:
+      "RFC 4579 §3; TS 24.147 §5.3.2.3.1; " +
+      CFG +
+      " onreply_route[CONF_REPLY]",
+  },
+];
+
+const logs: Entry[] = [
+  {
+    id: "log.tas.not-isc",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: (?<method>\S+) to (?<ruri>\S+) did not come over ISC; refused/,
+    title: "TAS: request not from the S-CSCF",
+    text: "The TAS got a {method} for {ruri} without the S-CSCF's ISC Route header, so it did not come through the iFCs; it answers 404. Only the S-CSCF should send requests to the TAS.",
+    severity: "warn",
+    source: CFG + " request_route",
+    where: "TAS request_route",
+  },
+  {
+    id: "log.tas.register-failed",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: registration of (?<impu>\S+) not recorded \(HTTP (?<rc>\d+)\)/,
+    title: "TAS: third-party registration not recorded",
+    text: "easyims-mmtel did not take the REGISTER copy for {impu} (HTTP {rc}; below 100 is a connection error). The registration itself succeeded; only Ut is affected: that phone needs a Ut password or gets 403 until its next registration.",
+    severity: "warn",
+    action: "Check that easyims-mmtel is running (Services) and its log.",
+    source: CFG + " route[THIRD_PARTY_REGISTER]",
+    where: "TAS route[THIRD_PARTY_REGISTER]",
+  },
+  {
+    id: "log.tas.no-psu",
+    kind: "log",
+    scope: script,
+    match: /^MMTel: INVITE without P-Served-User/,
+    title: "TAS: no served user",
+    text: "The INVITE has no P-Served-User header, so the TAS cannot tell whose services apply; the call continues unchanged.",
+    severity: "warn",
+    source: CFG + " route[MMTEL]",
+    where: "TAS route[MMTEL]",
+  },
+  {
+    id: "log.tas.no-decision",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: no decision for (?<case>\S+) (?<served>\S+) \(HTTP (?<rc>\d+)\)/,
+    title: "TAS: no decision, services skipped",
+    text: "easyims-mmtel did not answer for {served} ({case}) within the decision timeout or failed (HTTP {rc}; 28 is a timeout, 7 no connection). The call continues without supplementary services.",
+    severity: "warn",
+    action:
+      "Check easyims-mmtel (Services, logs) and the decision timeout on the MMTel page.",
+    source: CFG + " route[MMTEL]",
+    where: "TAS route[MMTEL]",
+  },
+  {
+    id: "log.tas.reject",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: (?<svc>\S+) rejects the call to (?<served>\S+) with (?<code>\d+)/,
+    title: "TAS: {svc} refuses the call",
+    text: "A supplementary service refused the call ({code}): OCB or ICB barring (603), ACR anonymous call rejection (433) or DND Do Not Disturb. Served user: {served}.",
+    severity: "warn",
+    source: CFG + " route[MMTEL]",
+    where: "TAS route[MMTEL]",
+  },
+  {
+    id: "log.tas.divert",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: (?<svc>\S+) forwards the call to (?<served>\S+) to (?<target>\S+?)(?: after (?<code>\d+))?$/,
+    title: "TAS: {svc} forwards the call",
+    text: "Call forwarding ({svc}) sends the call for {served} to {target}. CFU and CFNL forward at once; CFB, CFNRy and CFNRc after the phone was busy, did not answer, or could not be reached. The S-CSCF then routes the call to the target as a call from the forwarding subscriber.",
+    source: CFG + " route[MMTEL], failure_route[MMTEL_FAILURE]",
+    where: "TAS route[MMTEL] / failure_route[MMTEL_FAILURE]",
+  },
+  {
+    id: "log.tas.conference",
+    kind: "log",
+    scope: script,
+    match: /^MMTel: conference (?<focus>\S+) for (?<served>\S+)/,
+    title: "TAS: conference created",
+    text: "{served} called the conference factory; the call goes to the conference focus as {focus}.",
+    source: CFG + " route[CONF_FACTORY]",
+    where: "TAS route[CONF_FACTORY]",
+  },
+];
+
+export const mmtelEntries: Entry[] = [
+  ...logs,
+  ...headers,
+  ...params,
+  ...uriParams,
+  ...featureTags,
+];

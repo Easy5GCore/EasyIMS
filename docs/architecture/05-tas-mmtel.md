@@ -1,6 +1,6 @@
 # TAS / MMTel architecture
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Proposed (Phase 0); superseded for the build by [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md). As built: `kamailio-tas` carries out per-call decisions from `easyims-mmtel` (Go), which also serves Ut/XCAP itself and keeps the simservs documents in MariaDB. No OpenXCAP, no TAS projection table, no `easyims-utgw`; the conference focus is not built. This document is kept for its findings and the service analysis.
 - **Date:** 2026-12-10
 - **Evidence:** [research/04-tas-mmtel-xcap.md](../research/04-tas-mmtel-xcap.md) (full comparison table, per-service spec analysis, 47 sources)
 - **Decision:** [ADR-0005](../decisions/0005-tas-mmtel.md)

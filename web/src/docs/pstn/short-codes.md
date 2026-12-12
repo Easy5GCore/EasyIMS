@@ -13,7 +13,7 @@ Short codes are numbers the PSTN gateway answers itself. They test handsets and 
 
 A **short code** (also called a service code or feature code) is a number that means something inside your network rather than on the PSTN. In IMS, codes that start with `*` or `#` are "dial strings". TS 24.238 says a phone should send them as `sip:<digits>;phone-context=<home domain>@<domain>;user=dialstring`, though real handsets vary and some send them as `tel:` or `user=phone` URIs.
 
-Normally a telephony application server would handle them. EasyIMS has none, so the gateway, which can answer a call and play media, handles them. The S-CSCF sends any number starting with `*` or `#` straight to the gateway. Codes without `*` or `#`, such as `999`, take the normal path: the HSS doesn't know them, so the S-CSCF hands them to the gateway as it would a PSTN number. Either way the gateway checks its short codes before any route, so a short code never reaches a carrier.
+Normally a telephony application server would handle them. EasyIMS's MMTel TAS does not, so the gateway, which can answer a call and play media, handles them. The S-CSCF sends any number starting with `*` or `#` straight to the gateway. Codes without `*` or `#`, such as `999`, take the normal path: the HSS doesn't know them, so the S-CSCF hands them to the gateway as it would a PSTN number. Either way the gateway checks its short codes before any route, so a short code never reaches a carrier.
 
 ## The default codes
 

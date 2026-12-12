@@ -2386,3 +2386,20 @@ smsc_smpp_sessions_connected
 smsc_store_forward_expired
 smsc_store_forward_queued
 smsc_store_forward_retried_total
+
+## easyims-mmtel (internal/mmtel/daemon/server.go, registered in Server.metrics).
+# Counters are created on first use; the gauges are always present.
+easyims_mmtel_decide_errors_total
+easyims_mmtel_decide_seconds_count
+easyims_mmtel_decide_seconds_sum
+easyims_mmtel_decisions_total
+easyims_mmtel_documents
+easyims_mmtel_documents_created_total
+easyims_mmtel_registrations_total
+easyims_mmtel_services_active
+easyims_mmtel_up
+easyims_mmtel_ut_auth_total
+easyims_mmtel_ut_bindings
+easyims_mmtel_ut_changes_total
+easyims_mmtel_ut_rejected_total
+easyims_mmtel_ut_requests_total

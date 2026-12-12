@@ -13,7 +13,7 @@
 >
 > The PSTN parts below are corrected in place. Each correction is marked with the text it replaces.
 
-- **Status:** Phase 0 design, amended as above. Built: the P-, I- and S-CSCF, pyHSS, rtpengine, the PSTN gateway, DNS, the management plane, the network and firewall engine, and observability. Not built: the TAS/MMTel parts (Phase 5) and the Ut gateway. Unverified until Phase 8
+- **Status:** Phase 0 design, amended as above. Built: the P-, I- and S-CSCF, pyHSS, rtpengine, the PSTN gateway, DNS, the management plane, the network and firewall engine, and observability. The TAS/MMTel and Ut are built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md) (`kamailio-tas` and `easyims-mmtel`; no OpenXCAP or separate Ut gateway); the conference focus is not built. Unverified until Phase 8
 - **Date:** 2026-12-10
 - **Evidence:** the research notes in [`docs/research/`](../research/README.md)
 - **Decisions:** the ADRs in [`docs/decisions/`](../decisions/README.md)
@@ -145,7 +145,7 @@ Cross-cutting rules, taken from the owner's master prompt and enforced in code r
 - *`named` in BIND mode;*
 - *the Prometheus exporters, Prometheus and Grafana (ADR-0019).*
 
-*The CSCFs and the HSS use `127.0.1.1`–`127.0.1.3`. `easyims-kamailio@tas`, the conference focus, OpenXCAP and the Ut gateway are not built (Phase 5).*
+*The CSCFs and the HSS use `127.0.1.1`–`127.0.1.3`. As built ([ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md)): `kamailio-tas` on `127.0.1.6:5060` and `easyims-mmtel` (Ut on the P-CSCF address, control on `127.0.0.1:9166`); no OpenXCAP or Ut gateway; the conference focus is not built.*
 
 Full binding rules are in [10-service-bindings.md](10-service-bindings.md). Every default above can be changed in the UI, and the wizard checks for conflicts. EasyIMS defaults to `127.0.10.0/24` to stay clear of common loopback users such as systemd-resolved (`127.0.0.53`).
 

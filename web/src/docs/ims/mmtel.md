@@ -1,0 +1,236 @@
+---
+title: MMTel supplementary services and Ut
+summary: Call forwarding, barring, caller ID and Do Not Disturb through the built-in telephony application server, and the Ut (XCAP) interface phones use to change them.
+order: 8
+routes: [/mmtel, /subscribers/$imsi]
+settings: ["define:MMTEL_URL", "define:DECISION_TIMEOUT_MS", "define:WITH_CONFERENCE", "define:CONF_DOMAIN", "define:CONF_FOCUS"]
+tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info]
+---
+
+VoLTE phones expect the network to provide the services a mobile network always had: call
+forwarding, call barring, hiding or showing the caller's number, call waiting. In IMS they are the
+**MMTel supplementary services**, carried out by a telephony application server (TAS) and changed
+from the phone's settings menu over the **Ut** interface. EasyIMS has its own TAS and Ut server
+(ADR-0029).
+
+## Concepts
+
+### The TAS and ISC
+
+An application server sits beside the S-CSCF, not in front of it. The subscriber's **initial filter
+criteria** (iFC, see [Subscribers and the HSS](/docs/ims/subscribers-and-hss#service-profile-and-filter-criteria))
+tell the S-CSCF which requests to send to it over **ISC**, the S-CSCF's SIP interface to application
+servers. The TAS works as a proxy: it may change the request (a new destination for a forwarded
+call, an anonymous caller) or refuse it, and sends it back to the S-CSCF, which carries on.
+
+The `P-Served-User` header tells the TAS whose services apply and on which leg:
+
+- **originating** (`sescase=orig`): the caller's services: outgoing barring and caller ID
+  restriction;
+- **terminating** (`sescase=term`): the called party's: forwarding, incoming barring, Do Not
+  Disturb, caller ID presentation. `regstate` says whether the called party is registered.
+
+### The services
+
+| Service | Spec | What it does |
+|---|---|---|
+| Communication diversion (CDIV) | TS 24.604 | Forwarding: always (CFU), when busy (CFB), no answer (CFNRy), not reachable (CFNRc), not registered (CFNL). |
+| Incoming barring (ICB) | TS 24.611 | Refuses all incoming calls (BAIC), or only anonymous ones (anonymous call rejection, ACR, 433). |
+| Outgoing barring (OCB) | TS 24.611 | Refuses all outgoing calls (BAOC), international calls (BOIC), or international calls except to the home country (BOIC-exHC). |
+| OIP / OIR | TS 24.607 | Showing the caller's number to the called party, and the caller hiding it (CLIP/CLIR in GSM terms). |
+| TIP / TIR | TS 24.608 | Showing the answering party's number to the caller, and the answering party hiding it (COLP/COLR). |
+| Communication waiting | TS 24.615 | A second call while in a call. The phone does this itself; the network only stores the setting. |
+| Do Not Disturb | EasyIMS | Refuses every incoming call. Not a 3GPP service, so phones cannot change it. |
+
+### Ut and simservs
+
+Each subscriber's settings are one XML document, **simservs** (TS 24.623), which the phone reads
+and changes over HTTP with **XCAP** (RFC 4825). When the user opens *Call forwarding* in the phone's
+settings, the phone fetches the part it needs (for example
+`/simservs.ngn.etsi.org/users/sip:+15125550100@…/simservs.xml/~~/simservs/communication-diversion`)
+and writes back the changed rule. The phone finds the server by name: `xcap.<IMS domain>` in the
+3GPP default form `xcap.ims.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` (TS 23.003), unless the operator
+configured another name on the phone.
+
+## How EasyIMS does it
+
+![MMTel in EasyIMS](img/ims-mmtel.svg "The S-CSCF sends registrations and calls to the TAS over ISC; easyims-mmtel decides per call and serves Ut to phones; settings are in its database.")
+
+Two services run on the appliance when MMTel is on:
+
+| Service | Does | Listens on (defaults) |
+|---|---|---|
+| `kamailio-tas` | The TAS: SIP from the S-CSCF, carries out each decision (forwarding, rejects, identity changes) | `127.0.1.6:5060` (`tas.<IMS domain>`), metrics on `127.0.0.1:9165` |
+| `easyims-mmtel` | The service logic, the subscribers' simservs documents, and Ut for phones | Control API on `127.0.0.1:9166`; Ut on the P-CSCF address, port 80 |
+
+The settings live in their own MariaDB database (`mmtel`). Every change, from the phone, the GUI or
+provisioning, is kept as a version (the last 50 per subscriber).
+
+**Filter criteria.** Turning MMTel on adds three iFCs to every subscriber's default service profile,
+all to `sip:tas.<IMS domain>`:
+
+| Priority | Matches | Why |
+|---|---|---|
+| 30 | REGISTER, with the phone's REGISTER included | Third-party registration: the TAS learns the address each phone registered from, which lets the phone use Ut from it. |
+| 40 | INVITE, originating | The caller's services. |
+| 50 | INVITE, terminating (registered or not) | The called party's services. |
+
+All three use *session continued* default handling: if the TAS does not answer, calls continue
+without supplementary services rather than fail. The HSS and S-CSCF apply new iFCs at the phones'
+next registration.
+
+**A call through the TAS.** For each initial INVITE the TAS asks `easyims-mmtel` for a decision
+(within 800 ms by default; without one the call continues untouched) and carries it out:
+
+- **refused** (barring, anonymous rejection, Do Not Disturb): 603, 433 or the Do Not Disturb
+  response, with a `Reason` header naming the service;
+- **forwarded now** (always, not registered): the target becomes the new request URI, a
+  `History-Info` entry records the diversion with its cause (RFC 7044, RFC 4458), and the S-CSCF
+  routes the call there as a call from the forwarding subscriber;
+- **forwarding armed** (busy, no answer, not reachable): the call rings normally; the TAS shortens
+  the ringing time to the subscriber's no-reply time, and if the phone answers busy (486), does not
+  answer in time or cannot be reached, it sends the call to that rule's target instead;
+- **identity**: an anonymous `From` and no `P-Asserted-Identity` when the caller hides the number or
+  the called party does not see numbers, `Privacy: id` on the answer for TIR.
+
+A forwarded call is never barred again on its way out (the caller did not dial the new target), a
+call is forwarded at most 5 times by default (then it stops at the last party), and emergency numbers pass
+the TAS untouched.
+
+**New subscribers** get a document when they are added in EasyIMS: every service, all off, with
+the network's defaults for caller ID, call waiting and the no-reply time. Existing subscribers get
+one on their phone's first Ut request, or with *Give every subscriber the default services* on the
+MMTel page.
+
+**Who may use Ut.** A Ut request names a subscriber (in the path and in
+`X-3GPP-Intended-Identity`). `easyims-mmtel` lets it act for that subscriber when:
+
+1. **Registered address** (on by default): the request comes from an address that subscriber's
+   phone registered to IMS from. This is the usual case for phones that use Ut over the IMS APN.
+2. **Ut password** (on by default): HTTP Digest with the password set on the subscriber's
+   *Supplementary services* tab. For phones that use Ut over the internet APN, whose address the
+   IMS does not know. The user name is the IMSI or MSISDN, as the phone sends it.
+3. **Trusted UE pools** (off): any request from the listed prefixes. For labs only: anyone on those
+   pools can change anyone's forwarding.
+
+Otherwise it gets 403 (or a password challenge, when the subscriber has a password). 3GPP's own
+method, GBA (TS 33.222), needs a BSF and the SIM's GBA keys and is not supported.
+
+## The MMTel page
+
+<!-- verify: web/src/routes/mmtel.tsx sections and defaults (internal/ims/mmtel.go DefaultMMTel) -->
+
+The page edits the MMTel part of the IMS site. Save keeps a draft; **Deploy** reviews and applies
+it like the other site pages. A change to MMTel alone restarts only `kamailio-tas` and
+`easyims-mmtel`; turning MMTel on or off also changes DNS and every subscriber's filter criteria.
+
+### Overview
+
+| Option | Default | What it does |
+|---|---|---|
+| MMTel application server | off | Runs the TAS and `easyims-mmtel` and adds the iFCs. Needs the IMS setup's external application server address to be empty. |
+
+Once deployed, the overview shows live counts (subscribers with services, phones registered for Ut,
+decisions, decision errors, Ut requests and refusals, active forwarding and Do Not Disturb) and the
+**Give every subscriber the default services** button.
+
+### Services
+
+| Option | Default | What it does |
+|---|---|---|
+| Call forwarding, incoming barring, outgoing barring, caller ID restriction, caller ID presentation, connected number | all on | A service switched off is ignored for every subscriber; their settings are kept. |
+| Most forwards per call | 5 (1 to 10) | Stops forwarding loops: a call already forwarded this often is not forwarded again. |
+| Not registered counts as not reachable | on | A *not reachable* rule also forwards calls to a phone that is not registered, when the subscriber has no *not registered* rule. Many phones only offer *not reachable*. |
+| Tell the caller (181) | on | Sends `181 Call Is Being Forwarded` when the rule asks for it. |
+| Add a Diversion header | off | Adds an RFC 5806 `Diversion` header next to `History-Info`, for carriers and voicemail systems that only read that. |
+| Numbers only | off | Forwarding targets must be telephone numbers, not SIP addresses. |
+| Numbers calls may never be forwarded to | none | Besides the emergency numbers of PSTN → Numbers, which are always refused as targets. |
+| Do Not Disturb response | 486 Busy Here | What callers of a subscriber in Do Not Disturb get. With 486 the subscriber's busy forwarding applies; 480 or 603 refuse the call outright. |
+
+### New subscribers
+
+| Option | Default | What it does |
+|---|---|---|
+| No-reply time | 20 s (5 to 180) | How long the phone rings before forwarding on no answer. |
+| Own number on outgoing calls | shown | Caller ID restriction's starting value. |
+| Show callers' numbers (OIP), show the answering party's number (TIP), call waiting | on | The starting values. |
+
+These apply only when a subscriber's document is created; existing subscribers keep theirs.
+
+### Ut (phone settings)
+
+| Option | Default | What it does |
+|---|---|---|
+| Ut (XCAP) for phones | off | Serves Ut. Off, the services still work and are managed in EasyIMS only. |
+| Address | the P-CSCF's | Where Ut listens. Phones must reach it from the APN they use for Ut. Also on the [Service addresses](/docs/network/service-addresses) page. |
+| HTTP port | 80 | Phones use 80 unless configured otherwise. Must differ from the P-CSCF's SIP port on a shared address. |
+| Requests a minute per phone | 120 | Above this a phone gets 429 for a while. |
+| Also serve HTTPS | off, port 443 | With a self-signed certificate created on first start for the XCAP names. |
+| How phones prove who they are | registered address, Ut password | See above. At least one is needed; trusted pools need at least one prefix. |
+| Accept phones' non-standard requests | on | Tolerates missing namespace prefixes, a missing `simservs` step and an `XCAP.3gpp.org` path prefix, which some phones send. |
+| Create settings on first request | on | A subscriber the HSS knows gets the default document when its phone first asks, instead of 404, which some phones read as "not supported". |
+
+With Ut on, DNS answers `xcap.<IMS domain>` and the 3GPP default name with the Ut address, and the
+firewall opens the Ut ports to the UE pools.
+
+### Conferences
+
+Three-way calling through a conference focus (TS 24.147). The focus is not part of this version:
+the switch stays off and calls to the conference factory URI fail. Phones that
+merge calls themselves still can.
+
+### Advanced
+
+| Option | Default | What it does |
+|---|---|---|
+| TAS SIP address and port | `127.0.1.6`, 5060 | Loopback only; `tas.<IMS domain>` resolves to it. |
+| `easyims-mmtel` control port | 9166 | On `127.0.0.1`: decisions, registrations and Prometheus metrics. |
+| Decision timeout | 800 ms (100 to 5000) | How long the TAS waits for a decision before the call continues without services. |
+
+## A subscriber's supplementary services
+
+The **Supplementary services** tab of a subscriber shows the same document the phone sees:
+
+- **Settings**: forwarding (target and on/off per condition, the no-reply time), barring, caller ID
+  and call waiting, and which services the subscriber has. A service removed here disappears from
+  the phone's menu; phones can change settings but cannot add or remove services. Rules the
+  phone added that the form does not cover are listed and kept.
+- **Do Not Disturb**: applied at once.
+- **Ut access**: the Ut password (stored as a hash only), the addresses the phone registered from,
+  and its last Ut request.
+- **XML**: the document itself, editable, checked by the same rules as a phone's change.
+- **History**: every version with who made it (the phone over Ut, a user, provisioning, a
+  restore); compare any version with the current one or restore it.
+
+A save checks that nobody (the phone included) changed the document in between; if so, reload and
+redo the change. Deleting a subscriber deletes its document; changing its MSISDN updates it.
+
+## Best practices
+
+- **Deploy MMTel, then re-register a phone** (flight mode on and off) to pick up the new iFCs, and
+  test forwarding from the GUI before relying on phones' Ut.
+- **Keep the decision timeout short.** Calls wait for the decision; a slow one delays every call.
+- **Prefer the registered-address method over passwords** when phones use the IMS APN for Ut: it
+  needs no setup on the phone.
+- **Use History-Info-aware targets.** A forwarded call to a carrier carries `History-Info`; turn on
+  the Diversion header only for carriers or voicemail systems that need it.
+
+## Common mistakes
+
+- **Expecting the phone's menu to work on a test PLMN.** Many phones disable Ut for 001/01 or for
+  unknown operators, or need an operator profile that enables it. The settings still work from the
+  GUI.
+- **Ut not reachable from the phone's APN.** Phones often use the internet APN for Ut; that APN's
+  pool must be routed to the Ut address, and the phone then needs a Ut password (its address there
+  is not its IMS address).
+- **Forgetting the phones' re-registration.** Until a phone registers again, its calls do not pass
+  the TAS.
+- **Setting an external application server in IMS setup** as well as turning MMTel on: deploy
+  refuses it.
+
+## See also
+
+- [Subscribers and the HSS](/docs/ims/subscribers-and-hss)
+- [Calls and media](/docs/ims/calls-and-media)
+- [DNS and naming](/docs/ims/dns-and-naming)
+- [Call trace](/docs/operations/call-trace)

@@ -105,7 +105,8 @@ Decisions it could settle carry a *→ yes* or *→ no* badge. A bar above the c
 This is a **static walk** of the script, not a recording. It knows the method, whether the request has a To tag (in-dialog), the direction (from or to a phone), which component the request is at, and the flags and variables the script sets on the way. It assumes:
 
 - the phone is registered;
-- no application server is involved;
+- no application server is involved (the S-CSCF's hand-off to the MMTel TAS is not followed; open
+  the TAS's own script, `kamailio_tas.cfg`, to walk it);
 - the message is a first transmission.
 
 Anything that depends on the actual message content or on another node's answer (a header's value, a database lookup, a Diameter result) is shown as *can't tell*. For replies, it first follows the request to find which reply or failure route that request armed.

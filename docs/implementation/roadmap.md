@@ -97,6 +97,8 @@ See [08](../architecture/08-core-network-integration.md).
 
 ## Phase 5: TAS / MMTel (≈8–12 wk)
 
+*As built ([ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md)): `kamailio-tas` plus `easyims-mmtel`, which holds the service logic, the simservs documents (MariaDB) and its own Ut/XCAP server with registered-address, digest and subnet authentication. No OpenXCAP, projection table or `easyims-utgw`; iFCs in the default profile, not per profile; no announcements. The conference focus is the remaining Phase 5 item.*
+
 - The `kamailio@tas` routing script: CDIV (all five variants), OIP/OIR, OCB/ICB, ACR, DND; History-Info; diversion-loop guards.
 - The supplementary-services model, UI and profile defaults; the TAS projection with htable reload.
 - iFC sets per profile; third-party REGISTER handling.

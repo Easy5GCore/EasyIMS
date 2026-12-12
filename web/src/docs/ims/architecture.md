@@ -50,6 +50,13 @@ The Home Subscriber Server holds the subscriber's identities, SIM keys and servi
 answers the CSCFs over the Diameter **Cx** interface. It can also serve application servers over
 **Sh**. See [Subscribers and the HSS](/docs/ims/subscribers-and-hss).
 
+### TAS: supplementary services
+
+The telephony application server gets the registrations and calls that the S-CSCF's filter
+criteria send it over **ISC**, and applies the subscriber's supplementary services: forwarding,
+barring, caller ID, Do Not Disturb. Phones change their settings over **Ut** (XCAP). EasyIMS's own
+TAS runs when MMTel is turned on; see [MMTel supplementary services and Ut](/docs/ims/mmtel).
+
 ### Media relay, PSTN gateway
 
 Media does not pass through the CSCFs. The P-CSCF steers it through **rtpengine**, which relays RTP
@@ -66,7 +73,7 @@ gateway functions (IBCF, MGCF) toward SIP carriers (see the [PSTN overview](/doc
 | Cx | I-CSCF or S-CSCF and HSS | Diameter | `hss.<domain>`, port 3868, inside the host |
 | Rx | P-CSCF and PCRF | Diameter | From `pcscf.<domain>` port 3871 to the PCRF |
 | N5 | P-CSCF and PCF | HTTP/2 (Npcf_PolicyAuthorization) | Through the SCP, port 7777 |
-| ISC | S-CSCF and application server | SIP | Only toward an external SMSC, when SMS over IMS is on |
+| ISC | S-CSCF and application server | SIP | Toward the MMTel TAS (`tas.<domain>`) when MMTel is on, and an external SMSC when SMS over IMS is on |
 | Sh | Application server and HSS | Diameter | Supported by pyHSS; nothing in EasyIMS uses it |
 | ng | P-CSCF and rtpengine | rtpengine control protocol | `127.0.0.1:2223` |
 
@@ -84,11 +91,13 @@ and HSS listen on loopback addresses inside the host.
 | `pyhss-hss`, `pyhss-diameter`, `pyhss-api` | HSS | `127.0.1.3`: Diameter 3868; provisioning API on `127.0.0.1:8080` |
 | `rtpengine-daemon` | Media relay | The media address: UDP 20000 to 30000; control on `127.0.0.1:2223` |
 | `asterisk` | PSTN gateway | `127.0.1.4` toward the IMS; each carrier's own address and port |
+| `kamailio-tas` | MMTel TAS (when on) | `127.0.1.6`: SIP 5060 |
+| `easyims-mmtel` | MMTel service logic and Ut (when on) | `127.0.0.1:9166`; Ut on the P-CSCF address, HTTP 80 |
 | `named` | DNS | `127.0.0.1:53`, plus any address you add |
 | `mariadb`, `redis-server` | State | Local only |
 
-The three Kamailio instances are built from the same Kamailio packages with a configuration per
-role. The P-CSCF additionally loads IMS modules that EasyIMS compiles from upstream source at install
+The Kamailio instances (three, four with the MMTel TAS) are built from the same Kamailio packages
+with a configuration per role. The P-CSCF additionally loads IMS modules that EasyIMS compiles from upstream source at install
 time (see [Registration and security](/docs/ims/registration-and-security#why-easyims-builds-its-own-p-cscf-modules)).
 
 **State.** MariaDB holds one database per CSCF (registrations, dialogs, the I-CSCF's S-CSCF list),
@@ -148,13 +157,14 @@ exceeds the UDP size limit.
 
 | Option | Default | What it does |
 |---|---|---|
-| AS address | empty | Publishes the name `tas.<domain>` for a telephony application server. |
+| AS address | empty | Publishes the name `tas.<domain>` for an external telephony application server. |
 | AS port | 5060 | Its SIP port. |
 
 > [!NOTE]
-> These fields only publish the DNS name today. No filter criterion or route sends calls to the
-> application server yet, so leave them empty unless you are preparing one.
-> <!-- verify: AS fields only create tas.<domain> (dns.go); no iFC or dispatcher entry uses it -->
+> These fields only publish the DNS name of an external server; no filter criterion sends calls to
+> it. For supplementary services turn on the built-in TAS on the [MMTel services](/mmtel) page
+> instead, which needs these fields empty.
+> <!-- verify: AS fields only create tas.<domain> (dns.go); MMTel validation refuses them when on -->
 
 ## Best practices
 
@@ -169,7 +179,8 @@ exceeds the UDP size limit.
 
 ## Common mistakes
 
-- **Expecting supplementary services** such as call forwarding: there is no application server.
+- **Expecting call forwarding without MMTel**: supplementary services need the TAS turned on and
+  deployed, and the phones registered again (see [MMTel](/docs/ims/mmtel)).
 - **Exposing the HSS or S-CSCF** by moving them to a real interface "for monitoring": use the
   metrics and logs instead.
 - **Reading a ladder with one CSCF per function as two machines.** In EasyIMS the originating and

@@ -614,6 +614,63 @@ b.ts("SMPP sessions", "SMPP sessions bound to the SMSC (EasyIMS's test messages 
 ], w=12, h=6)
 b.save("ims-sms.json")
 
+# ---------------------------------------------------------------- MMTel
+TAS = 'role="tas"'
+b = Board("easyims-mmtel", "IMS: MMTel services",
+          "The MMTel TAS (kamailio-tas) and easyims-mmtel: call decisions per service, forwarding and barring "
+          "outcomes, decision latency, and phones' Ut (XCAP) traffic and authentication. Empty while MMTel is off.",
+          ["mmtel", "tas", "ut"])
+b.row("Services")
+up(b, "TAS", 'job="kamailio",' + TAS, "Prometheus can read the TAS's statistics (Kamailio xhttp_prom).")
+up(b, "easyims-mmtel", 'job="mmtel"', "Prometheus can read easyims-mmtel's metrics.")
+b.stat("Subscribers with services", "Subscribers that have a supplementary-service document.",
+       "max(easyims_mmtel_documents)", decimals=0)
+b.stat("Phones registered for Ut", "Registered phone addresses that may use Ut without a password.",
+       "max(easyims_mmtel_ut_bindings)", decimals=0)
+b.stat("Decisions in range", "Calls the TAS asked easyims-mmtel about in the dashboard's time range.",
+       "sum(increase(easyims_mmtel_decisions_total[$__range]))", decimals=0)
+b.stat("Decision errors in range", "Decisions that failed; those calls continued without supplementary services.",
+       "sum(increase(easyims_mmtel_decide_errors_total[$__range]))", decimals=0,
+       steps=[{"color": "green", "value": None}, {"color": "red", "value": 1}])
+b.ts("Decisions by action", "What the TAS did with calls: continue unchanged, divert (forward), reject "
+     "(barring, anonymous rejection, Do Not Disturb), conference.", [
+    (f"sum by (action) (rate(easyims_mmtel_decisions_total[{RI}])) * 60", "{{action}}"),
+], w=12, stack=True, decimals=1)
+b.ts("Decisions by service", "Calls per minute where a service applied (CFU, CFNL, CDIV armed for busy or no answer, "
+     "OCB, ICB, ACR, DND, OIR); '-' means none did.", [
+    (f'sum by (service) (rate(easyims_mmtel_decisions_total{{service!="-"}}[{RI}])) * 60', "{{service}}"),
+], w=12, stack=True, decimals=1)
+b.ts("Decision time", "Average time easyims-mmtel takes per decision. Calls wait for it; the TAS gives up after the "
+     "decision timeout (800 ms by default).", [
+    (avg_ms("easyims_mmtel_decide_seconds_sum", "easyims_mmtel_decide_seconds_count") + " * 1000", "average"),
+], unit="ms", w=12)
+b.ts("Active services", "Subscribers with each service active (forwarding rules, barring, DND).", [
+    ("max by (service) (easyims_mmtel_services_active)", "{{service}}"),
+], w=12)
+b.row("TAS signalling")
+b.ts("Requests from the S-CSCF", "INVITEs and third-party REGISTERs the iFCs send to the TAS, per second.", [
+    (rate(kam("core_rcv_requests_invite", "tas")), "INVITE"),
+    (rate(kam("core_rcv_requests_register", "tas")), "REGISTER"),
+], w=12)
+b.ts("Third-party registrations", "REGISTER copies easyims-mmtel processed, by kind (register, deregister, unreadable).", [
+    (f"sum by (kind) (rate(easyims_mmtel_registrations_total[{RI}])) * 60", "{{kind}}"),
+], w=12, decimals=1)
+b.row("Ut (XCAP)")
+b.ts("Ut requests", "Phones' Ut requests per minute by HTTP status.", [
+    (f"sum by (code) (rate(easyims_mmtel_ut_requests_total[{RI}])) * 60", "{{code}}"),
+], w=12, stack=True, decimals=1)
+b.ts("Ut authentication", "How Ut requests were let in (registered address, password, trusted pool) or refused.", [
+    (f"sum by (method, result) (rate(easyims_mmtel_ut_auth_total[{RI}])) * 60", "{{method}} {{result}}"),
+], w=12, decimals=1)
+b.ts("Changes from phones", "Services phones changed over Ut, per minute.", [
+    (f"sum by (service) (rate(easyims_mmtel_ut_changes_total[{RI}])) * 60", "{{service}}"),
+], w=12, stack=True, decimals=1)
+b.ts("Changes refused", "Ut changes refused, by XCAP error (for example a service the subscriber does not have, "
+     "a forbidden target).", [
+    (f"sum by (reason) (rate(easyims_mmtel_ut_rejected_total[{RI}])) * 60", "{{reason}}"),
+], w=12, stack=True, decimals=1)
+b.save("ims-mmtel.json")
+
 # ---------------------------------------------------------------- host
 NETX = 'device!~"lo|veth.*|docker.*|br-.*"'
 FSX = 'fstype!~"tmpfs|ramfs|squashfs|overlay"'

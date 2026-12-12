@@ -19,7 +19,7 @@ const roleText: Record<string, string> = {
   PCRF: "Policy and Charging Rules Function: authorises QoS for the IMS sessions over Rx.",
   PCF: "Policy Control Function of the 5G core, reached over N5 (HTTP/2) through the SCP: the address shown is the SCP's, where the P-CSCF sends its requests and where a PCF behind the SCP's host (NATed, as Open5GS in containers is) sends its notifications from. The P-CSCF asks it for the call's media QoS and, while a 5G UE is registered, keeps an application session for its IMS signalling. The arrows are the P-CSCF's own account of each request and answer, not captured packets.",
   "AS/TAS":
-    "Application server (telephony AS): services triggered by the iFCs, e.g. supplementary services.",
+    "Telephony application server: the EasyIMS MMTel TAS (kamailio-tas with easyims-mmtel). The S-CSCF's iFCs send it registrations and calls; it applies supplementary services (forwarding, barring, caller ID, Do Not Disturb) and returns the request to the S-CSCF.",
   SMSC: "SMS centre for SMS over IP.",
   OCS: "Online charging system (Ro).",
 };

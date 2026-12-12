@@ -21,7 +21,7 @@ People and equipment also use:
 
 ### Where IMS interprets numbers
 
-In an IMS, a phone sends a dialled number either as a `tel:` URI or as `sip:<digits>@<domain>;user=phone`. A number not in `+` form carries a `phone-context` that says where it should be interpreted (TS 24.229). Number interpretation is normally an application-server job. EasyIMS has no telephony application server for this, so the S-CSCF and the PSTN gateway apply one site numbering plan, and both normalise in exactly the same way.
+In an IMS, a phone sends a dialled number either as a `tel:` URI or as `sip:<digits>@<domain>;user=phone`. A number not in `+` form carries a `phone-context` that says where it should be interpreted (TS 24.229). Number interpretation is normally an application-server job. EasyIMS's MMTel TAS does not do it, so the S-CSCF and the PSTN gateway apply one site numbering plan, and both normalise in exactly the same way.
 
 ### Routes
 

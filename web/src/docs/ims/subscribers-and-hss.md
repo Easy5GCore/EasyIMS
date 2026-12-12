@@ -65,7 +65,9 @@ a call comes in (LIR); the S-CSCF records itself with SAR.
   The public identities are `sip:<MSISDN>@<IMS domain>`, `tel:<MSISDN>` and
   `sip:<IMSI>@<IMS domain>`, plus the same for every additional MSISDN.
 - **One S-CSCF.** pyHSS's S-CSCF pool holds the single S-CSCF, `sip:scscf.<IMS domain>:6060`.
-- **The default service profile has no filter criteria**, because there is no application server.
+- **The default service profile's filter criteria** depend on what is turned on; with nothing on
+  it has none. With MMTel on, three send REGISTERs (priority 30) and originating and terminating
+  INVITEs (40 and 50) to the TAS ([MMTel](/docs/ims/mmtel#how-easyims-does-it)).
   With SMS over IMS on, it gains two: a third-party REGISTER to the SMSC (priority 10), and
   originating `MESSAGE` requests to the SMSC (priority 20).
 - **Every subscriber gets the `ims` APN** in the HSS, created on first use with QCI 5.

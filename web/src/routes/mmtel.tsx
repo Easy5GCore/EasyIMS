@@ -5,6 +5,7 @@ import { Link, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  ExternalLink,
   FileDiff,
   Gauge,
   ListChecks,
@@ -175,6 +176,7 @@ export function MMTelPage() {
               <Badge>off</Badge>
             )}
             {!writable && <Badge>read-only</Badge>}
+            <GrafanaLink />
             <HistoryButton kind="site" />
             {dirty && (
               <Badge tone="warn">
@@ -370,6 +372,31 @@ function Num({
       onChange={(e) => onChange(Number(e.target.value))}
       className={cn("w-28", className)}
     />
+  );
+}
+
+const MMTEL_DASHBOARD = "easyims-mmtel";
+
+function GrafanaLink() {
+  const can = useCan();
+  const q = useQuery({
+    queryKey: ["observability"],
+    queryFn: () => unwrap(api.GET("/observability")),
+    enabled: can("services.read"),
+    staleTime: 60_000,
+  });
+  const board = q.data?.dashboards.find((b) => b.uid === MMTEL_DASHBOARD);
+  if (!q.data?.enabled || !board || !q.data.status?.grafana.up) return null;
+  return (
+    <a
+      href={board.url}
+      target="_blank"
+      rel="noopener"
+      title={board.description}
+      className="inline-flex h-7 items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-fg shadow-xs transition-colors hover:bg-surface-3"
+    >
+      <ExternalLink className="size-3.5" /> {board.title} in Grafana
+    </a>
   );
 }
 

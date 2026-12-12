@@ -13,6 +13,7 @@ import { scscfScriptEntries } from "./script-scscf.ts";
 import { moduleEntries } from "./modules.ts";
 import { otherLogEntries } from "./other-logs.ts";
 import { logFieldEntries } from "./log-fields.ts";
+import { mmtelEntries } from "./mmtel.ts";
 
 export const allEntries: Entry[] = [
   ...pcscfScriptEntries,
@@ -21,6 +22,7 @@ export const allEntries: Entry[] = [
   ...moduleEntries,
   ...otherLogEntries,
   ...logFieldEntries,
+  ...mmtelEntries,
   ...sipEntries,
   ...sdpEntries,
   ...diameterEntries,

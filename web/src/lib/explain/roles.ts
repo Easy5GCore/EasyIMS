@@ -151,7 +151,9 @@ export class Roles {
     if (!p || p.role !== "UE") return this.nameOf(i);
     const sub = this.columnSub(i);
     const ip = p.key.slice(3);
-    return sub && sub !== ip ? `${this.names[i]} ${sub} (${ip})` : `${this.names[i]} (${ip})`;
+    return sub && sub !== ip
+      ? `${this.names[i]} ${sub} (${ip})`
+      : `${this.names[i]} (${ip})`;
   }
 
   private portNote(
@@ -313,7 +315,11 @@ export function legPhrase(
       case "S-CSCF>S-CSCF":
         return "The S-CSCF passes the request from its originating to its terminating handling (both users are served by the same S-CSCF).";
       case "S-CSCF>AS/TAS":
-        return "The S-CSCF sends the request to an application server because an initial filter criterion (iFC) matched.";
+        return reg
+          ? "The S-CSCF sends a copy of the registration to the application server (third-party REGISTER, iFC). The MMTel TAS learns where the phone registered from, for Ut."
+          : "The S-CSCF sends the request to an application server because an initial filter criterion (iFC) matched; for the MMTel TAS, to apply the served user's supplementary services.";
+      case "AS/TAS>S-CSCF":
+        return "The application server returns the request to the S-CSCF after its services ran. A new Request-URI with a History-Info entry means the call was forwarded.";
     }
     return undefined;
   }
