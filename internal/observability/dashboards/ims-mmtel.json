@@ -1004,15 +1004,95 @@
       ]
     },
     {
+      "type": "timeseries",
+      "title": "Dialled feature codes",
+      "description": "Change codes subscribers dialled (*72 and a number, *78 …) per minute, by feature and result: changed, unchanged (already so), refused (malformed, service not provided, target not allowed), error. Empty while feature codes are off.",
+      "id": 15,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 12,
+            "gradientMode": "none",
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "axisBorderShow": false,
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum by (feature, result) (rate(easyims_mmtel_feature_codes_total[$__rate_interval])) * 60",
+          "legendFormat": "{{feature}} {{result}}",
+          "range": true,
+          "instant": false,
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
       "type": "row",
       "title": "Ut (XCAP)",
       "collapsed": false,
-      "id": 15,
+      "id": 16,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 30
+        "y": 38
       },
       "panels": []
     },
@@ -1020,7 +1100,7 @@
       "type": "timeseries",
       "title": "Ut requests",
       "description": "Phones' Ut requests per minute by HTTP status.",
-      "id": 16,
+      "id": 17,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1029,7 +1109,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 31
+        "y": 39
       },
       "fieldConfig": {
         "defaults": {
@@ -1100,7 +1180,7 @@
       "type": "timeseries",
       "title": "Ut authentication",
       "description": "How Ut requests were let in (registered address, password, trusted pool) or refused.",
-      "id": 17,
+      "id": 18,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1109,7 +1189,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 31
+        "y": 39
       },
       "fieldConfig": {
         "defaults": {
@@ -1180,7 +1260,7 @@
       "type": "timeseries",
       "title": "Changes from phones",
       "description": "Services phones changed over Ut, per minute.",
-      "id": 18,
+      "id": 19,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1189,7 +1269,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 39
+        "y": 47
       },
       "fieldConfig": {
         "defaults": {
@@ -1260,7 +1340,7 @@
       "type": "timeseries",
       "title": "Changes refused",
       "description": "Ut changes refused, by XCAP error (for example a service the subscriber does not have, a forbidden target).",
-      "id": 19,
+      "id": 20,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1269,7 +1349,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 39
+        "y": 47
       },
       "fieldConfig": {
         "defaults": {
@@ -1340,12 +1420,12 @@
       "type": "row",
       "title": "Conferences",
       "collapsed": false,
-      "id": 20,
+      "id": 21,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 55
       },
       "panels": []
     },
@@ -1353,7 +1433,7 @@
       "type": "stat",
       "title": "Focus reachable",
       "description": "1 while easyims-mmtel reaches the conference focus (asterisk-conference) over ARI. Empty while conferences are off.",
-      "id": 21,
+      "id": 22,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1362,7 +1442,7 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 48
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -1424,7 +1504,7 @@
       "type": "stat",
       "title": "Conferences now",
       "description": "Conferences in progress.",
-      "id": 22,
+      "id": 23,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1433,7 +1513,7 @@
         "h": 4,
         "w": 4,
         "x": 4,
-        "y": 48
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -1491,7 +1571,7 @@
       "type": "stat",
       "title": "People in conferences",
       "description": "Participants connected to a conference now.",
-      "id": 23,
+      "id": 24,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1500,7 +1580,7 @@
         "h": 4,
         "w": 4,
         "x": 8,
-        "y": 48
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -1558,7 +1638,7 @@
       "type": "stat",
       "title": "Created in range",
       "description": "Conferences phones created through the factory URI in the dashboard's time range.",
-      "id": 24,
+      "id": 25,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1567,7 +1647,7 @@
         "h": 4,
         "w": 4,
         "x": 12,
-        "y": 48
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -1625,7 +1705,7 @@
       "type": "timeseries",
       "title": "Conferences and participants",
       "description": "Conferences in progress, the people in them, and phones subscribed to the conference event package (who is in the call).",
-      "id": 25,
+      "id": 26,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1634,7 +1714,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 52
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -1729,7 +1809,7 @@
       "type": "timeseries",
       "title": "People added",
       "description": "Participants the focus called for a phone's REFER, per minute, by outcome (answered, busy, declined, no_answer, unavailable, full, bad_target, error), and calls dialling a conference URI (joined, full, unknown).",
-      "id": 26,
+      "id": 27,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1738,7 +1818,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 52
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -1833,7 +1913,7 @@
       "type": "timeseries",
       "title": "Conference events listener",
       "description": "Requests to easyims-mmtel's conference listener (SUBSCRIBE, REFER outside the call) by method and answer, and the NOTIFYs it sends, per minute.",
-      "id": 27,
+      "id": 28,
       "datasource": {
         "type": "prometheus",
         "uid": "easyims-prometheus"
@@ -1842,7 +1922,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 60
+        "y": 68
       },
       "fieldConfig": {
         "defaults": {

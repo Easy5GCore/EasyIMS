@@ -656,6 +656,11 @@ b.ts("Requests from the S-CSCF", "INVITEs and third-party REGISTERs the iFCs sen
 b.ts("Third-party registrations", "REGISTER copies easyims-mmtel processed, by kind (register, deregister, unreadable).", [
     (f"sum by (kind) (rate(easyims_mmtel_registrations_total[{RI}])) * 60", "{{kind}}"),
 ], w=12, decimals=1)
+b.ts("Dialled feature codes", "Change codes subscribers dialled (*72 and a number, *78 …) per minute, by feature and "
+     "result: changed, unchanged (already so), refused (malformed, service not provided, target not allowed), "
+     "error. Empty while feature codes are off.", [
+    (f"sum by (feature, result) (rate(easyims_mmtel_feature_codes_total[{RI}])) * 60", "{{feature}} {{result}}"),
+], w=24, stack=True, decimals=1)
 b.row("Ut (XCAP)")
 b.ts("Ut requests", "Phones' Ut requests per minute by HTTP status.", [
     (f"sum by (code) (rate(easyims_mmtel_ut_requests_total[{RI}])) * 60", "{{code}}"),

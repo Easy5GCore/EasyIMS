@@ -4,7 +4,7 @@ summary: Call forwarding, barring, caller ID and Do Not Disturb through the buil
 order: 8
 routes: [/mmtel, /subscribers/$imsi]
 settings: ["define:MMTEL_URL", "define:DECISION_TIMEOUT_MS", "define:WITH_CONFERENCE", "define:CONF_DOMAIN", "define:CONF_FOCUS", "define:CONF_IP", "define:CONF_EVENTS", "define:SCSCF_URI", "define:SCSCF_ORIG"]
-tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info, conference, three-way calling, conf, isfocus, refer, replaces, conference factory, asterisk-conference, ari]
+tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info, conference, three-way calling, conf, isfocus, refer, replaces, conference factory, asterisk-conference, ari, feature codes, star codes, vertical service codes, "*72", "*73", "*67", "*82", "*78", "*77"]
 ---
 
 VoLTE phones expect the network to provide the services a mobile network always had: call
@@ -226,6 +226,41 @@ conferences and people in them now. Restarting `asterisk-conference` ends the co
 progress; ordinary calls are not affected. Restarting `easyims-mmtel` does not end them: it picks
 the conferences up again from the focus.
 
+### Dialled codes
+
+Phones without Ut (or on a network whose Ut they will not use) can still change their services:
+the subscriber dials a **feature code**, as on North American phone lines. The TAS sees the call
+before the S-CSCF routes star codes to the PSTN gateway; `easyims-mmtel` makes the change exactly
+as a phone's Ut request would (the same checks: not to the subscriber's own number, not to an
+emergency number, only services the subscriber has) and records it in the subscriber's
+**History** as *Dialled code*, with the code.
+
+| Service | On | Off |
+|---|---|---|
+| Forward all calls (CFU) | `*72` and the number; `*72` alone forwards to the last number again | `*73` |
+| Forward when busy (CFB) | `*90` and the number | `*91` |
+| Forward calls not answered (CFNRy) | `*92` and the number | `*93` |
+| Do Not Disturb | `*78` | `*79` |
+| Reject calls from hidden numbers (ACR) | `*77` | `*87` |
+
+Two codes go before the number of a call and affect only that call: **`*67`** hides the caller's
+number (Privacy: id), **`*82`** shows it to a subscriber who hides it by default (Privacy: none,
+which also overrides the phone's own setting). The TAS takes the code off and the call goes on to
+the number dialled; outgoing barring applies to that number.
+
+The number may follow the code directly or after a `*`, and may end in `#`
+(`*72*5125550100#`). There is no announcement: the call ends at once with the response chosen
+under **After a change** (603 by default; phones show a declined or ended call) and a reason
+phrase that says what changed, such as `Call forwarding on`. A code that cannot be carried out
+ends with 484 (the number is missing or is not a number) or 403 (the service is not provided, or
+the target is not allowed), with the reason.
+
+| Option | Default | What it does |
+|---|---|---|
+| Feature codes | off | Turns dialled codes on. |
+| The codes | as above | Each is `*` or `#` and 1–4 digits; blank turns that one off. No code may start another or one of the PSTN gateway's short codes (`*99` would clash with `*999`). |
+| Response that ends the call | 603 | 603, 487, 486, 480, 404 or 403. 603 is never retried on another route; pick another if your phones show it badly. |
+
 ### Advanced
 
 | Option | Default | What it does |
@@ -246,8 +281,8 @@ The **Supplementary services** tab of a subscriber shows the same document the p
 - **Ut access**: the Ut password (stored as a hash only), the addresses the phone registered from,
   and its last Ut request.
 - **XML**: the document itself, editable, checked by the same rules as a phone's change.
-- **History**: every version with who made it (the phone over Ut, a user, provisioning, a
-  restore); compare any version with the current one or restore it.
+- **History**: every version with who made it (the phone over Ut, a dialled code, a user,
+  provisioning, a restore); compare any version with the current one or restore it.
 
 A save checks that nobody (the phone included) changed the document in between; if so, reload and
 redo the change. Deleting a subscriber deletes its document; changing its MSISDN updates it.
@@ -274,6 +309,8 @@ redo the change. Deleting a subscriber deletes its document; changing its MSISDN
   the TAS.
 - **Setting an external application server in IMS setup** as well as turning MMTel on: deploy
   refuses it.
+- **Dialling `*72` without a number** the first time: there is no number to forward to yet, so the
+  call ends with 484. Dial the code and the number together.
 
 ## See also
 
