@@ -122,3 +122,14 @@ func TestDaemonsOn(t *testing.T) {
 		t.Errorf("daemons: %v", got)
 	}
 }
+
+func TestDroppedInterfaces(t *testing.T) {
+	running := "frr version 10.5.1\n!\ninterface eth0\n ip ospf area 0.0.0.51\nexit\n!\ninterface rtlab0\n ip ospf area 0.0.0.51 10.199.250.1\n ip ospf passive 10.199.250.1\nexit\n!\nrouter bgp 65010\n neighbor 10.0.0.1 interface remote-as external\nexit\n"
+	file := "frr defaults traditional\n!\ninterface eth0\n ip ospf area 0.0.0.51\nexit\n!\nrouter bgp 65010\nexit\n"
+	if got := droppedInterfaces(running, file); !slices.Equal(got, []string{"rtlab0"}) {
+		t.Errorf("got %q, want [rtlab0]", got)
+	}
+	if got := droppedInterfaces(file, file); len(got) != 0 {
+		t.Errorf("same config: got %q", got)
+	}
+}

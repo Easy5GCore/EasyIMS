@@ -24,7 +24,12 @@ func TestRoutingValidation(t *testing.T) {
 		{"router id zero", "ospf-only", func(m *Model) { m.Routing.RouterID = "0.0.0.0" }, "can't be a router ID"},
 		{"transit unmanaged", "bgp-only", func(m *Model) { m.Routing.Transits[0].Interface = "eth9" }, "is not a managed interface"},
 		{"transit dummy", "bgp-only", func(m *Model) { m.Routing.Transits = append(m.Routing.Transits, Transit{Interface: "ims0"}) }, "a transit must be an ethernet, bond or VLAN"},
-		{"transit dhcp", "bgp-only", func(m *Model) { m.Interfaces[2].DHCP4 = true }, "DHCP and router advertisements aren't allowed on a transit"},
+		{"transit dhcp", "bgp-only", func(m *Model) { m.Interfaces[2].DHCP4 = true }, "DHCP isn't allowed on a transit"},
+		{"transit RA with OSPFv3", "dual-stack", func(m *Model) { m.Interfaces[2].AcceptRA = true }, "IPv6 routing (OSPFv3 or an IPv6 BGP neighbor) needs a static IPv6 address"},
+		{"transit DHCPv6 with an IPv6 neighbor", "dual-stack", func(m *Model) {
+			m.Routing.OSPF.IPv6 = false
+			m.Interfaces[2].DHCP6 = true
+		}, "IPv6 routing (OSPFv3 or an IPv6 BGP neighbor) needs a static IPv6 address"},
 		{"ospf area", "ospf-only", func(m *Model) { m.Routing.Transits[0].OSPF.Area = "0.0.0.300" }, "is not an area ID"},
 		{"dead vs hello", "ospf-only", func(m *Model) { m.Routing.Transits[0].OSPF.Hello, m.Routing.Transits[0].OSPF.Dead = 10, 10 }, "must be longer than the hello"},
 		{"md5 length", "ospf-md5-mgmt-transit", func(m *Model) { m.Routing.Transits[0].OSPF.Key = "12345678901234567" }, "at most 16 characters"},
@@ -84,5 +89,59 @@ func TestRoutingValidation(t *testing.T) {
 				t.Errorf("want a problem with %q, got %q", c.want, p)
 			}
 		})
+	}
+}
+
+// TestTransitAcceptsRAForIPv4Routing: IPv4-only routing may use a link that
+// also takes IPv6 router advertisements, such as a management interface
+// (found live on the dev VM: its eth0 has SLAAC).
+func TestTransitAcceptsRAForIPv4Routing(t *testing.T) {
+	for _, base := range []string{"ospf-only", "bgp-only", "ospf-and-bgp"} {
+		m := routingFixtures()[base]
+		for i := range m.Interfaces {
+			if m.Routing.IsTransit(m.Interfaces[i].Name) {
+				m.Interfaces[i].AcceptRA = true
+			}
+		}
+		m.Normalize()
+		for _, p := range m.Validate() {
+			if strings.Contains(p, "IPv6") || strings.Contains(p, "DHCP") {
+				t.Errorf("%s: unexpected problem %q", base, p)
+			}
+		}
+	}
+}
+
+func TestPinRouterID(t *testing.T) {
+	fx := routingFixtures()
+	// The fixture's automatic ID is its advertised /32.
+	old := fx["ospf-and-bgp"]
+	old.Routing.RouterID = ""
+	want := old.ResolvedRouterID()
+	if want == "" {
+		t.Fatal("fixture has no automatic router ID")
+	}
+	// Withdrawing every advertised prefix keeps the ID while the host
+	// still has the address.
+	m := routingFixtures()["ospf-and-bgp"]
+	m.Routing.RouterID = ""
+	m.Routing.Advertise = nil
+	m.PinRouterID(old)
+	if m.Routing.RouterID != want {
+		t.Errorf("kept: got %q, want %q", m.Routing.RouterID, want)
+	}
+	// First setup (no routing in force): resolved from the new model.
+	m = routingFixtures()["ospf-and-bgp"]
+	m.Routing.RouterID = ""
+	m.PinRouterID(Model{})
+	if m.Routing.RouterID != want {
+		t.Errorf("first: got %q, want %q", m.Routing.RouterID, want)
+	}
+	// An explicit ID is never changed.
+	m = routingFixtures()["ospf-and-bgp"]
+	m.Routing.RouterID = "192.0.2.9"
+	m.PinRouterID(old)
+	if m.Routing.RouterID != "192.0.2.9" {
+		t.Errorf("explicit: got %q", m.Routing.RouterID)
 	}
 }

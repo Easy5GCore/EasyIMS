@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -196,5 +197,26 @@ func TestPrefixListMatch(t *testing.T) {
 		if _, ok := listMatches(l["Y"], netip.MustParsePrefix(p)); ok != want {
 			t.Errorf("Y %s: %v", p, ok)
 		}
+	}
+}
+
+// TestCaptureDelta: a vtysh change shows in the running delta as a line to
+// delete (FRR runs it, frr.conf lacks it) and is captured as it runs; the
+// EasyIMS line it replaced, a line to add, is skipped (seen live, L14).
+func TestCaptureDelta(t *testing.T) {
+	d := ReloadDelta{
+		Add:    []string{"router bgp 65010" + DeltaSep + "neighbor 172.16.0.252 description lab-r2"},
+		Delete: []string{"router bgp 65010" + DeltaSep + "no neighbor 172.16.0.252 description drift-test", "router bgp 65010" + DeltaSep + "bgp default ipv4-unicast"},
+	}
+	c := captureDelta(Model{}, d)
+	want := []string{"router bgp 65010" + DeltaSep + "neighbor 172.16.0.252 description drift-test", "router bgp 65010" + DeltaSep + "no bgp default ipv4-unicast"}
+	if !slices.Equal(c.Captured, want) {
+		t.Errorf("captured %q, want %q", c.Captured, want)
+	}
+	if len(c.Skipped) != 1 || !strings.Contains(c.Skipped[0], "description lab-r2") {
+		t.Errorf("skipped %q", c.Skipped)
+	}
+	if got := deltaToConfig(c.Captured); got != "router bgp 65010\n neighbor 172.16.0.252 description drift-test\n no bgp default ipv4-unicast\nexit" {
+		t.Errorf("config %q", got)
 	}
 }

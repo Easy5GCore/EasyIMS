@@ -231,7 +231,7 @@ It stops and disables FRR, removes the routing firewall rules, puts FRR's packag
 |---|---|
 | OSPF neighbor stuck in **Init** or never seen | Area, link type, hello/dead timers or authentication differ between the ends, or the key ID differs |
 | OSPF stuck in **ExStart** or **Exchange** | The MTU differs between the two ends; fix the MTU (or, as a last resort, **Ignore MTU**) |
-| BGP in **Active** or **Connect** | No TCP session to port 179: wrong neighbor address, the router isn't configured for this host, or a firewall in between |
+| BGP in **Active** or **Connect** | No TCP session to port 179: wrong neighbor address or password (a TCP-MD5 mismatch drops the connection silently, so FRR can't name it), the router isn't configured for this host, or a firewall in between |
 | BGP drops with "Reached received prefix count" | The neighbor sent more routes than max prefixes; raise the limit or filter on the router. It retries after the retry time |
 | BGP up but **0 accepted** | The import choice doesn't match what the neighbor sends, or the guard rejects it (see Received) |
 | A learned default isn't used | Expected: the static default gateway stays primary unless **Prefer a learned default** is on |

@@ -331,8 +331,25 @@ func (s *Service) Preview(ctx context.Context, m Model, admin Admin) (*Preview, 
 		return nil, err
 	}
 	entered := m.TakeSecrets()
+	if err := s.pinRouterID(ctx, st, &m); err != nil {
+		return nil, err
+	}
 	p, _, err := s.preview(ctx, st, m, admin, entered)
 	return p, err
+}
+
+// pinRouterID applies Model.PinRouterID against the network in force.
+func (s *Service) pinRouterID(ctx context.Context, st *agentapi.NetState, m *Model) error {
+	if m.Routing == nil || m.Routing.RouterID != "" {
+		return nil
+	}
+	old, _, _, err := s.current(ctx, st)
+	if err != nil {
+		return err
+	}
+	m.Normalize()
+	m.PinRouterID(old)
+	return nil
 }
 
 func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, admin Admin, entered map[string]string) (*Preview, *routingApply, error) {
@@ -548,6 +565,9 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	entered := req.Model.TakeSecrets()
 	st, err := s.agent.NetState(ctx)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.pinRouterID(ctx, st, &req.Model); err != nil {
 		return nil, nil, err
 	}
 	p, ra, err := s.preview(ctx, st, req.Model, req.Admin, entered)

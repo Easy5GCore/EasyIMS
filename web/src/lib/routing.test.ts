@@ -27,6 +27,8 @@ test("neighbor states are coloured as the plan says", () => {
 test("hints come from FRR's reset reasons and stuck states", () => {
   assert.match(neighborHint("bgp", "Idle", "Reached received prefix count"), /max-prefix/);
   assert.match(neighborHint("bgp", "Active", ""), /port 179/);
+  // A wrong MD5 password, live: Connect, with an old notification as the reason.
+  assert.match(neighborHint("bgp", "Connect", "BGP Notification received"), /password on both ends/);
   assert.match(neighborHint("ospf", "ExStart/-"), /MTU/);
   assert.match(neighborHint("ospf", "Init/DROther"), /area, link type, timers and authentication/);
   assert.equal(neighborHint("bgp", "Established", ""), "");

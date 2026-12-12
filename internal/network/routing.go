@@ -416,6 +416,26 @@ func (m Model) ResolvedRouterID() string {
 	return ""
 }
 
+// PinRouterID makes an automatic router ID explicit when the model is
+// applied, so a later change (withdrawing the service address it came
+// from, say) doesn't change it: a new router ID resets every BGP session
+// and restarts OSPF. The ID in force is kept while this host still has
+// that address; otherwise it is resolved afresh.
+func (m *Model) PinRouterID(old Model) {
+	if m.Routing == nil || m.Routing.RouterID != "" {
+		return
+	}
+	if id := old.ResolvedRouterID(); id != "" {
+		if a, err := netip.ParseAddr(id); err == nil {
+			if _, ok := m.hostAddrs()[a]; ok {
+				m.Routing.RouterID = id
+				return
+			}
+		}
+	}
+	m.Routing.RouterID = m.ResolvedRouterID()
+}
+
 // hostAddrs are every static address in the model.
 func (m Model) hostAddrs() map[netip.Addr]string {
 	out := map[netip.Addr]string{}
@@ -702,15 +722,36 @@ func (m Model) validateRouting(bad func(string, ...any)) {
 		case m.MasterOf(f.Name) != "":
 			bad("%s is a port of %s; use %s", w, m.MasterOf(f.Name), m.MasterOf(f.Name))
 		}
-		if f.DHCP4 || f.DHCP6 || f.AcceptRA {
-			bad("%s: DHCP and router advertisements aren't allowed on a transit link; give it a static address", w)
+		if f.DHCP4 {
+			bad("%s: DHCP isn't allowed on a transit link; give it a static IPv4 address", w)
 		}
 		v4, v6 := false, false
+		var nets6 []netip.Prefix
 		for _, s := range f.Addresses {
 			if p, err := netip.ParsePrefix(s); err == nil {
 				v4 = v4 || p.Addr().Is4()
 				v6 = v6 || p.Addr().Is6()
+				if p.Addr().Is6() {
+					nets6 = append(nets6, p.Masked())
+				}
 			}
+		}
+		// IPv6 routing on the link (OSPFv3, or an IPv6 BGP neighbor on its
+		// subnet) needs a fixed IPv6 address; IPv4-only routing doesn't
+		// care whether the link also takes router advertisements (a
+		// management interface usually does).
+		routes6 := t.OSPF != nil && r.OSPF != nil && r.OSPF.IPv6
+		if r.BGP != nil {
+			for _, n := range r.BGP.Neighbors {
+				if a, err := netip.ParseAddr(n.Address); err == nil && a.Is6() {
+					for _, p := range nets6 {
+						routes6 = routes6 || p.Contains(a)
+					}
+				}
+			}
+		}
+		if routes6 && (f.DHCP6 || f.AcceptRA) {
+			bad("%s: IPv6 routing (OSPFv3 or an IPv6 BGP neighbor) needs a static IPv6 address; turn off DHCPv6 and router advertisements on it", w)
 		}
 		if t.OSPF != nil {
 			if r.OSPF == nil {

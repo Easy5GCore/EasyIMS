@@ -103,18 +103,7 @@ func (s *Service) CaptureDrift(ctx context.Context) (*DriftCapture, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := s.runningDelta(ctx, st)
-	out := &DriftCapture{Model: *m, Captured: []string{}, Skipped: []string{}}
-	for _, l := range d.Add {
-		if strings.Contains(l, "«secret:") {
-			out.Skipped = append(out.Skipped, l+" (holds a secret: enter it in the neighbor or link settings)")
-			continue
-		}
-		out.Captured = append(out.Captured, l)
-	}
-	for _, l := range d.Delete {
-		out.Skipped = append(out.Skipped, l+" (a removal: change the setting it comes from instead)")
-	}
+	out := captureDelta(*m, s.runningDelta(ctx, st))
 	if len(out.Captured) > 0 {
 		r := *m.Routing
 		adv := strings.TrimRight(r.Advanced, "\n")
@@ -125,6 +114,39 @@ func (s *Service) CaptureDrift(ctx context.Context) (*DriftCapture, error) {
 		out.Model.Routing = &r
 	}
 	return out, nil
+}
+
+// captureDelta sorts the running delta (frr-reload.py --test of frr.conf
+// against FRR's running configuration) for Capture into Advanced. The
+// lines reload would delete are the ones FRR runs and frr.conf lacks:
+// those were added outside EasyIMS, and are captured as they run (the
+// inverse of their "no" form). The lines reload would add are EasyIMS's
+// own lines missing from FRR: a removal can't be kept in the snippet.
+func captureDelta(m Model, d ReloadDelta) *DriftCapture {
+	out := &DriftCapture{Model: m, Captured: []string{}, Skipped: []string{}}
+	for _, l := range d.Delete {
+		parts := strings.Split(l, DeltaSep)
+		leaf := parts[len(parts)-1]
+		if after, ok := strings.CutPrefix(leaf, "no "); ok {
+			leaf = after
+		} else {
+			leaf = "no " + leaf
+		}
+		parts[len(parts)-1] = leaf
+		line := strings.Join(parts, DeltaSep)
+		switch {
+		case strings.Contains(l, "«secret:"):
+			out.Skipped = append(out.Skipped, line+" (holds a secret: enter it in the neighbor or link settings)")
+		case strings.HasPrefix(leaf, "hostname ") || strings.HasPrefix(leaf, "frr "):
+			out.Skipped = append(out.Skipped, line+" (EasyIMS sets this itself)")
+		default:
+			out.Captured = append(out.Captured, line)
+		}
+	}
+	for _, l := range d.Add {
+		out.Skipped = append(out.Skipped, l+" (an EasyIMS line FRR no longer runs: re-apply puts it back, or change the setting it comes from)")
+	}
+	return out
 }
 
 // RoutingSuggestion is the wizard's defaults for a transit interface.

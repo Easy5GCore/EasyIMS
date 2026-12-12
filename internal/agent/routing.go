@@ -506,11 +506,59 @@ func writeFRRFile(path, content string) (bool, error) {
 func frrReload(ctx context.Context) error {
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	// An interface whose stanza leaves frr.conf (a withdrawn service
+	// address, a removed transit, or the rollback of either) would be
+	// deleted with "no interface X", which FRR refuses while the interface
+	// exists, failing the whole reload. Reload first with an empty stanza
+	// for it, which makes frr-reload.py remove its lines one by one; an
+	// empty stanza leaves nothing in the running configuration, so the
+	// second reload, from frr.conf itself, has nothing left to do for it.
+	if running, err := run(cctx, vtyshBin, "-c", "show running-config"); err == nil {
+		if file, err := os.ReadFile(frrConf); err == nil {
+			if gone := droppedInterfaces(running, string(file)); len(gone) > 0 {
+				stage := filepath.Join(netStateDir, "frr-reload-stage.conf")
+				body := string(file)
+				for _, n := range gone {
+					body += "interface " + n + "\nexit\n!\n"
+				}
+				if err := os.WriteFile(stage, []byte(body), 0o600); err != nil {
+					return err
+				}
+				out, err := run(cctx, frrReloadPy, "--reload", "--stdout", "--log-level", "warning", stage)
+				_ = os.Remove(stage)
+				if err != nil {
+					return fmt.Errorf("frr-reload.py --reload (interfaces %s line by line) failed: %s", strings.Join(gone, ", "), redactFRR(strings.TrimSpace(out)))
+				}
+			}
+		}
+	}
 	out, err := run(cctx, frrReloadPy, "--reload", "--stdout", "--log-level", "warning", frrConf)
 	if err != nil {
 		return fmt.Errorf("frr-reload.py --reload failed: %s", redactFRR(strings.TrimSpace(out)))
 	}
 	return nil
+}
+
+// droppedInterfaces lists the interfaces the running configuration has a
+// stanza for and the new frr.conf doesn't.
+func droppedInterfaces(running, file string) []string {
+	stanzas := func(conf string) []string {
+		var out []string
+		for _, l := range strings.Split(conf, "\n") {
+			if f := strings.Fields(l); len(f) >= 2 && f[0] == "interface" && !strings.HasPrefix(l, " ") && !slices.Contains(out, f[1]) {
+				out = append(out, f[1])
+			}
+		}
+		return out
+	}
+	want := stanzas(file)
+	var gone []string
+	for _, n := range stanzas(running) {
+		if !slices.Contains(want, n) {
+			gone = append(gone, n)
+		}
+	}
+	return gone
 }
 
 // residual runs frr-reload.py --test against frr.conf and returns the lines
@@ -583,11 +631,18 @@ func applyRouting(ctx context.Context, r *agentapi.NetRouting) (string, []string
 			return "", nil, err
 		}
 		action = "restarted"
-	case confChanged:
+	default:
+		// Reload even when frr.conf is unchanged: FRR's running
+		// configuration may have drifted from it (a vtysh change), and
+		// re-applying EasyIMS's configuration must put it back. With no
+		// difference, frr-reload.py changes nothing (found live, L14).
 		if err := frrReload(ctx); err != nil {
 			return "", nil, err
 		}
 		action = "reloaded"
+		if !confChanged {
+			action = "reloaded (frr.conf unchanged)"
+		}
 	}
 	if !enabled && active {
 		if _, err := run(ctx, "systemctl", "enable", frrUnit); err != nil {

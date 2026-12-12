@@ -25,6 +25,12 @@ export function stateTone(state: string): Tone {
  * what to check. */
 export function neighborHint(protocol: string, state: string, reason?: string): string {
   const r = (reason ?? "").toLowerCase();
+  const s = state.toLowerCase();
+  // While BGP can't even open TCP, the last reset reason is history; a
+  // TCP-MD5 password mismatch looks exactly like this (the segments are
+  // dropped silently), so it is named here (seen live in the lab, L8).
+  if (protocol === "bgp" && (s === "active" || s === "connect"))
+    return "No TCP session to port 179: check the address, the password on both ends (a mismatch drops the connection silently), the neighbor's configuration and the firewalls between.";
   if (r.includes("prefix count")) return "The neighbor sent more routes than the max-prefix limit; the session stays down until the retry time or a soft reset.";
   if (r.includes("password") || r.includes("md5") || r.includes("tcp-ao")) return "Check the password on both ends.";
   if (r.includes("hold timer")) return "Keepalives stopped arriving: check the link and the neighbor.";
@@ -32,8 +38,6 @@ export function neighborHint(protocol: string, state: string, reason?: string): 
   if (r.includes("peer closed") || r.includes("notification received")) return "The neighbor closed the session; its logs say why.";
   if (r.includes("admin") && r.includes("shutdown")) return "The session is shut down in the settings.";
   if (r.includes("remote as") || r.includes("bad peer as") || r.includes("open message error")) return "Check the AS numbers on both ends.";
-  const s = state.toLowerCase();
-  if (protocol === "bgp" && (s === "active" || s === "connect")) return "No TCP session to port 179: check the address, the neighbor's configuration and the firewalls between.";
   if (protocol === "bgp" && s === "idle" && !r) return "Not trying yet (the neighbor isn't reachable, or the session is shut down).";
   if (protocol === "ospf" && (s.startsWith("init") || s.startsWith("down"))) return "Hellos don't match: check the area, link type, timers and authentication on both ends.";
   if (protocol === "ospf" && (s.startsWith("exstart") || s.startsWith("exchange"))) return "Stuck exchanging databases: usually the MTU differs between the two ends.";
