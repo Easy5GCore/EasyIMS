@@ -6171,6 +6171,7 @@ export interface components {
             /** Format: int32 */
             n_restarts: number;
             name: string;
+            replaced_modules?: string[];
             sub_state: string;
             title: string;
             unit_file_state: string;
@@ -7120,6 +7121,7 @@ export interface components {
             /** Format: int32 */
             n_restarts: number;
             name: string;
+            replaced_modules?: string[];
             sub_state: string;
             unit_file_state: string;
         };

@@ -10180,6 +10180,12 @@
           "name": {
             "type": "string"
           },
+          "replaced_modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "sub_state": {
             "type": "string"
           },
@@ -13065,6 +13071,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "replaced_modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "sub_state": {
             "type": "string"
