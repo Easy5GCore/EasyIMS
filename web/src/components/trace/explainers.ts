@@ -17,7 +17,7 @@ const roleText: Record<string, string> = {
     "Serving-CSCF: registrar and session controller. It authenticates the UE (AKA, MAR), registers it with the HSS (SAR), applies the service profile's iFCs and routes calls.",
   HSS: "Home Subscriber Server (pyHSS): subscriber identities, authentication vectors and service profiles, reached over Diameter Cx and Sh.",
   PCRF: "Policy and Charging Rules Function: authorises QoS for the IMS sessions over Rx.",
-  PCF: "Policy Control Function of the 5G core, reached over N5 (HTTP/2) through the SCP shown here. The P-CSCF asks it for the call's media QoS and, while a 5G UE is registered, keeps an application session for its IMS signalling. The arrows are the P-CSCF's own account of each request and answer, not captured packets.",
+  PCF: "Policy Control Function of the 5G core, reached over N5 (HTTP/2) through the SCP: the address shown is the SCP's, where the P-CSCF sends its requests and where a PCF behind the SCP's host (NATed, as Open5GS in containers is) sends its notifications from. The P-CSCF asks it for the call's media QoS and, while a 5G UE is registered, keeps an application session for its IMS signalling. The arrows are the P-CSCF's own account of each request and answer, not captured packets.",
   "AS/TAS":
     "Application server (telephony AS): services triggered by the iFCs, e.g. supplementary services.",
   SMSC: "SMS centre for SMS over IP.",

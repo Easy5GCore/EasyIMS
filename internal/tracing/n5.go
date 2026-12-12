@@ -13,7 +13,9 @@ import (
 )
 
 // RolePCF is the PCF, which the P-CSCF reaches over N5 through the SCP:
-// its column carries the SCP's address.
+// its column carries the SCP's address, which is also where a PCF behind
+// the SCP's host (NATed) sends its notifications from. Every N5 endpoint
+// that is not the P-CSCF is the PCF (topology.roleProto).
 const RolePCF = "PCF"
 
 // n5DialogMethod is the method of a dialog that has only N5 messages so
@@ -155,6 +157,21 @@ func (t *topology) n5Peer(host string) netip.AddrPort {
 		return netip.AddrPortFrom(a.Unmap(), uint16(port))
 	}
 	return netip.AddrPortFrom(netip.IPv4Unspecified(), uint16(port))
+}
+
+// notePCFAddress marks a notification's sender when it is the SCP's
+// address: a PCF behind the SCP's host (NATed, as Open5GS in containers
+// is) notifies from there. That address is the PCF, its ladder column,
+// not the SCP the P-CSCF's own requests go to.
+func (t *topology) notePCFAddress(md *MessageDetail) {
+	if t == nil || !t.n5.IsValid() {
+		return
+	}
+	for i, f := range md.Fields {
+		if f.Name == "PCF address" && f.Value == t.n5.Addr().String() {
+			md.Fields[i].Value += " (the PCF, notifying from the SCP's address)"
+		}
+	}
 }
 
 // n5Detail fills a message detail from an N5 record: the decoded fields,

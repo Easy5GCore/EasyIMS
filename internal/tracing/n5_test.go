@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -311,6 +312,22 @@ func TestN5Notification(t *testing.T) {
 	if got["Operation"] != "Npcf_PolicyAuthorization_Notify (terminate)" || got["PCF address"] != "192.0.2.41" ||
 		got["Termination cause"] != "PDU_SESSION_TERMINATION" || got["SCP"] != "" || !strings.HasSuffix(got["Session"], "/app-sessions/3") {
 		t.Errorf("fields %v", got)
+	}
+	// A notification from the SCP's address (the PCF NATed behind its
+	// host) is the PCF's, and says so; another sender is left alone.
+	s.topo.notePCFAddress(md)
+	if md.Fields[slices.IndexFunc(md.Fields, func(f Field) bool { return f.Name == "PCF address" })].Value != "192.0.2.41" {
+		t.Error("a PCF address other than the SCP's was annotated")
+	}
+	natted := &MessageDetail{Fields: []Field{}}
+	n5Detail(natted, []byte(strings.ReplaceAll(term, "192.0.2.41", "192.0.2.40")))
+	s.topo.notePCFAddress(natted)
+	if i := slices.IndexFunc(natted.Fields, func(f Field) bool { return f.Name == "PCF address" }); i < 0 ||
+		natted.Fields[i].Value != "192.0.2.40 (the PCF, notifying from the SCP's address)" {
+		t.Errorf("NATed notification fields %v", natted.Fields)
+	}
+	if r := s.topo.roleProto(netip.MustParseAddrPort("192.0.2.40:40123"), "n5"); r != RolePCF {
+		t.Errorf("the SCP's address on another port is %q, want the PCF", r)
 	}
 
 	// Events, for a session the P-CSCF did not know (its own dialog).

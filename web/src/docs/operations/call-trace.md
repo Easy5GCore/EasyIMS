@@ -62,6 +62,7 @@ Search by number, IMPU, IMSI, IP or Call-ID. Filter by kind (Call, Registration,
 Open a dialog to see its ladder. Columns, left to right: **UE**, **P-CSCF**, **I-CSCF**, **S-CSCF**, **PSTN GW**, **Carrier**, **AS/TAS**, **SMSC**, **HSS**, **PCRF**, **PCF**, **OCS**, then unknown addresses and other phones.
 
 - Roles come from the saved IMS site addresses and ports, and for Diameter from the Origin-Host.
+- The PCF column carries the SCP's address (labelled **PCF (via the SCP)**): the P-CSCF reaches the PCF through the SCP, and a PCF behind NAT on the SCP's host sends its notifications from that address too.
 - A phone is labelled UE1, UE2…, with its +MSISDN (or IMSI, or IP) underneath.
 - The far side of the PSTN gateway is labelled with the carrier's name when the address matches one of its hosts.
 - The party that sent the dialog-creating INVITE or MESSAGE is tagged **MO**; the party it reached is tagged **MT**. CSCFs are never tagged.

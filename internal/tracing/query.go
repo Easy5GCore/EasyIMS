@@ -642,6 +642,7 @@ func (s *Service) Message(ctx context.Context, id uint64) (*MessageDetail, error
 	}
 	if m.Proto == "n5" {
 		n5Detail(md, m.Payload)
+		l.t.notePCFAddress(md)
 		return md, nil
 	}
 	if m.Proto == "sip" {

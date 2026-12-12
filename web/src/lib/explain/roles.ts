@@ -223,8 +223,10 @@ export class Roles {
     if (s.scscf?.ip === ip && (port === undefined || port === s.scscf.port))
       return at("S-CSCF");
     if (s.hss?.ip === ip) return at("HSS");
+    // The SCP's address is the PCF's column: the P-CSCF's N5 requests go
+    // there, and a PCF behind the SCP's host (NATed) notifies from it.
     if (s.n5?.enabled && s.n5.scp_ip === ip)
-      return at("SCP", "SCP (to the PCF)");
+      return at("PCF", "PCF (via the SCP)");
     if (s.n5?.enabled && s.n5.pcf_ip && s.n5.pcf_ip === ip) return at("PCF");
     if (s.rx?.enabled && s.rx.peer_ip === ip) return at("PCRF");
     if (s.pcscf?.ip === ip)
