@@ -79,6 +79,7 @@ type knownSecrets struct {
 	names   map[string]string // name -> value
 	byValue map[string]string // value -> canonical name
 	forms   []valueForm       // longest first
+	repl    *strings.Replacer // forms -> placeholders
 }
 
 type valueForm struct{ text, name string }
@@ -188,6 +189,11 @@ func (ks *knownSecrets) rebuild() {
 		}
 		return ks.forms[i].text < ks.forms[j].text
 	})
+	pairs := make([]string, 0, 2*len(ks.forms))
+	for _, f := range ks.forms {
+		pairs = append(pairs, f.text, "«secret:"+f.name+"»")
+	}
+	ks.repl = strings.NewReplacer(pairs...)
 }
 
 // jsonForms are v as it appears in text and inside JSON strings (Go's
@@ -216,11 +222,7 @@ func (ks *knownSecrets) replaceValues(s string) (string, int) {
 	if len(ks.forms) == 0 || s == "" {
 		return s, 0
 	}
-	pairs := make([]string, 0, 2*len(ks.forms))
-	for _, f := range ks.forms {
-		pairs = append(pairs, f.text, "«secret:"+f.name+"»")
-	}
-	r := strings.NewReplacer(pairs...)
+	r := ks.repl
 	n := 0
 	rep := func(seg string) string {
 		if seg == "" {

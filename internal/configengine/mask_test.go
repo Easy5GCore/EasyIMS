@@ -90,7 +90,6 @@ func TestMaskFormats(t *testing.T) {
 	}
 }
 
-
 // TestDeclaredSecretKeys: a component's declared keys and its catalog's
 // secret settings are secrets whatever the name rules say.
 func TestDeclaredSecretKeys(t *testing.T) {

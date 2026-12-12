@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -434,13 +432,9 @@ func (s *Server) smsPassword(ctx context.Context) (string, error) {
 	if err != nil && !errors.Is(err, secretstore.ErrNotFound) {
 		return "", err
 	}
-	b := make([]byte, 18)
-	if _, err := rand.Read(b); err != nil {
+	if pw, err = newSMPPPassword(); err != nil {
 		return "", err
 	}
-	// SMPP 3.4 allows 8 characters; VectorCore takes any length, and the
-	// account only works from 127.0.0.1.
-	pw = strings.NewReplacer("+", "x", "/", "y", "=", "").Replace(base64.StdEncoding.EncodeToString(b))
 	if _, err := s.d.Secrets.Put(ctx, smsSecret, pw, "EasyIMS's SMPP password on the built-in SMSC (test messages)"); err != nil {
 		return "", fmt.Errorf("store the SMPP password: %w", err)
 	}

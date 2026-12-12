@@ -1656,6 +1656,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/secrets/history-scrub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last re-masking of secret values stored in the configuration history and job logs (counts only) */
+        get: operations["getHistoryScrub"];
+        put?: never;
+        /** Re-mask secret values stored in the configuration history, deployed versions, drafts and job logs with the current rules (runs by itself at startup when the rules change) */
+        post: operations["runHistoryScrub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/rotatable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Secrets EasyIMS generates for the deployed site, with the files, services and database accounts rotating each one touches */
+        get: operations["listRotatableSecrets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/secrets/{name}": {
         parameters: {
             query?: never;
@@ -1667,6 +1702,23 @@ export interface paths {
         /** Set a secret's value (takes effect at the next apply of a file that uses it) */
         put: operations["setSecret"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/{name}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a generated secret a new random value: the site in force is deployed again, which sets it on database accounts, rewrites the files that hold it and restarts only the services whose files changed */
+        post: operations["rotateSecret"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3868,6 +3920,17 @@ export interface components {
             /** Format: int64 */
             version_id?: number;
         };
+        HistoryScrubState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryScrubState.json
+             */
+            readonly $schema?: string;
+            last?: components["schemas"]["ScrubReport"];
+            /** Format: int64 */
+            rules_version: number;
+        };
         HistoryVersion: {
             actor_name: string;
             /** Format: date-time */
@@ -5568,6 +5631,18 @@ export interface components {
              */
             version?: number;
         };
+        RotatableSecret: {
+            copies: string[];
+            database?: string;
+            description: string;
+            files: string[];
+            impact: string[];
+            /** @enum {string} */
+            kind: "deploy" | "smpp";
+            name: string;
+            title: string;
+            units: string[];
+        };
         RouteFor: {
             /**
              * Format: uri
@@ -5917,6 +5992,66 @@ export interface components {
             /** Format: date-time */
             last_scrape?: string;
             role?: string;
+        };
+        ScrubCount: {
+            /** Format: int64 */
+            changed: number;
+            /** Format: int64 */
+            masked: number;
+            /** Format: int64 */
+            rows: number;
+            table: string;
+        };
+        ScrubInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ScrubInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Count only; change nothing */
+            dry_run?: boolean;
+        };
+        ScrubReport: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ScrubReport.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            audit_records: number;
+            current: boolean;
+            dry_run: boolean;
+            /** Format: int64 */
+            kept: number;
+            /** Format: int64 */
+            known_values: number;
+            /** Format: date-time */
+            ran_at: string;
+            /** Format: int64 */
+            remaining: number;
+            /** Format: int64 */
+            rows_changed: number;
+            /** Format: int64 */
+            rules_version: number;
+            /** Format: int64 */
+            settings_rows: number;
+            tables: components["schemas"]["ScrubCount"][];
+            trigger: string;
+            /** Format: int64 */
+            values_masked: number;
+        };
+        SecretRotation: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SecretRotation.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id?: number;
+            message: string;
         };
         SecretState: {
             adm1: boolean;
@@ -10561,6 +10696,97 @@ export interface operations {
             };
         };
     };
+    getHistoryScrub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryScrubState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runHistoryScrub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScrubInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScrubReport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listRotatableSecrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotatableSecret"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     setSecret: {
         parameters: {
             query?: never;
@@ -10582,6 +10808,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rotateSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretRotation"];
+                };
             };
             /** @description Error */
             default: {

@@ -3916,6 +3916,31 @@
         ],
         "type": "object"
       },
+      "HistoryScrubState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HistoryScrubState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/ScrubReport"
+          },
+          "rules_version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rules_version"
+        ],
+        "type": "object"
+      },
       "HistoryVersion": {
         "additionalProperties": false,
         "properties": {
@@ -8827,6 +8852,65 @@
         },
         "type": "object"
       },
+      "RotatableSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "database": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "impact": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "deploy",
+              "smpp"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "description",
+          "kind",
+          "copies",
+          "files",
+          "units",
+          "impact"
+        ],
+        "type": "object"
+      },
       "RouteFor": {
         "additionalProperties": false,
         "properties": {
@@ -9686,6 +9770,159 @@
           "instance",
           "health",
           "duration_ms"
+        ],
+        "type": "object"
+      },
+      "ScrubCount": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "masked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "rows",
+          "changed",
+          "masked"
+        ],
+        "type": "object"
+      },
+      "ScrubInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ScrubInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "Count only; change nothing",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ScrubReport": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ScrubReport.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "audit_records": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "kept": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "known_values": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ran_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "remaining": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rows_changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rules_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ScrubCount"
+            },
+            "type": "array"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "values_masked": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rules_version",
+          "ran_at",
+          "dry_run",
+          "trigger",
+          "tables",
+          "rows_changed",
+          "values_masked",
+          "kept",
+          "known_values",
+          "audit_records",
+          "settings_rows",
+          "remaining",
+          "current"
+        ],
+        "type": "object"
+      },
+      "SecretRotation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SecretRotation.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ],
         "type": "object"
       },
@@ -18179,6 +18416,113 @@
         "x-permission": "config.read"
       }
     },
+    "/secrets/history-scrub": {
+      "get": {
+        "operationId": "getHistoryScrub",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryScrubState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The last re-masking of secret values stored in the configuration history and job logs (counts only)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "config.read"
+      },
+      "post": {
+        "operationId": "runHistoryScrub",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScrubInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrubReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Re-mask secret values stored in the configuration history, deployed versions, drafts and job logs with the current rules (runs by itself at startup when the rules change)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "config.advanced"
+      }
+    },
+    "/secrets/rotatable": {
+      "get": {
+        "operationId": "listRotatableSecrets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RotatableSecret"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Secrets EasyIMS generates for the deployed site, with the files, services and database accounts rotating each one touches",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "config.read"
+      }
+    },
     "/secrets/{name}": {
       "put": {
         "operationId": "setSecret",
@@ -18224,6 +18568,50 @@
           "system"
         ],
         "x-permission": "config.advanced"
+      }
+    },
+    "/secrets/{name}/rotate": {
+      "post": {
+        "operationId": "rotateSecret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.\\-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretRotation"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give a generated secret a new random value: the site in force is deployed again, which sets it on database accounts, rewrites the files that hold it and restarts only the services whose files changed",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "config.advanced config.write"
       }
     },
     "/services": {
