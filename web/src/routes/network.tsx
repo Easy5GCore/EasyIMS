@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowDown,
+  ArrowUp,
   History,
   MoreHorizontal,
   Network,
@@ -478,7 +480,9 @@ function InterfacesTab({
     model.interfaces.find((f) => f.members?.includes(n))?.name;
   return (
     <>
-      <Card>
+      {/* Below 768 px of card width the MTU moves under the state and
+          receive and send share one column, so nothing scrolls sideways. */}
+      <Card className="@container">
         <Table>
           <thead>
             <tr>
@@ -486,9 +490,10 @@ function InterfacesTab({
               <Th>Type</Th>
               <Th>State</Th>
               <Th>Addresses</Th>
-              <Th>MTU</Th>
-              <Th className="text-right">Receive</Th>
-              <Th className="text-right">Send</Th>
+              <Th className="hidden @3xl:table-cell">MTU</Th>
+              <Th className="hidden text-right @3xl:table-cell">Receive</Th>
+              <Th className="hidden text-right @3xl:table-cell">Send</Th>
+              <Th className="text-right @3xl:hidden">Traffic</Th>
               <Th />
             </tr>
           </thead>
@@ -543,6 +548,9 @@ function InterfacesTab({
                         {l.speed_mbps} Mb/s
                       </div>
                     )}
+                    <div className="text-xs text-fg-subtle @3xl:hidden">
+                      MTU {f.mtu || l?.mtu || "—"}
+                    </div>
                   </Td>
                   <Td>
                     {m ? (
@@ -553,9 +561,9 @@ function InterfacesTab({
                       <div className="space-y-0.5">
                         {f.addresses.map((a) => (
                           <div key={a} className="mono text-[12.5px]">
-                            {a}
+                            {a}{" "}
                             {usedBy(a).length > 0 && (
-                              <span className="ml-1.5 font-sans text-[11px] text-accent">
+                              <span className="font-sans text-[11px] text-accent">
                                 {usedBy(a).join(", ")}
                               </span>
                             )}
@@ -590,12 +598,30 @@ function InterfacesTab({
                       </div>
                     )}
                   </Td>
-                  <Td className="text-[13px]">{f.mtu || l?.mtu || "—"}</Td>
-                  <Td className="text-right text-[13px] tabular-nums">
+                  <Td className="hidden text-[13px] @3xl:table-cell">
+                    {f.mtu || l?.mtu || "—"}
+                  </Td>
+                  <Td className="hidden text-right text-[13px] tabular-nums @3xl:table-cell">
                     {rate(rates[f.name]?.rx)}
                   </Td>
-                  <Td className="text-right text-[13px] tabular-nums">
+                  <Td className="hidden text-right text-[13px] tabular-nums @3xl:table-cell">
                     {rate(rates[f.name]?.tx)}
+                  </Td>
+                  <Td className="whitespace-nowrap text-right text-[13px] tabular-nums @3xl:hidden">
+                    <div className="flex items-center justify-end gap-1">
+                      <ArrowDown
+                        className="size-3 text-fg-subtle"
+                        aria-label="Receive"
+                      />
+                      {rate(rates[f.name]?.rx)}
+                    </div>
+                    <div className="flex items-center justify-end gap-1">
+                      <ArrowUp
+                        className="size-3 text-fg-subtle"
+                        aria-label="Send"
+                      />
+                      {rate(rates[f.name]?.tx)}
+                    </div>
                   </Td>
                   <Td className="w-8">
                     {writable && (

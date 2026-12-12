@@ -69,20 +69,27 @@ export function JobsPage() {
         ) : !rows.length ? (
           <Empty icon={<ListChecks className="size-6" />} title={data?.length ? 'No jobs match' : 'No jobs yet'} />
         ) : (
+          // Below 896 px of card width, who started the job, when and how
+          // long it took move under its title instead of three columns.
+          <div className="@container">
           <Table>
             <thead>
               <tr>
                 <Th className="w-16">#</Th>
                 <Th>Job</Th>
                 <Th>Status</Th>
-                <Th>Started by</Th>
-                <Th>Started</Th>
-                <Th className="text-right">Duration</Th>
+                <Th className="hidden @4xl:table-cell">Started by</Th>
+                <Th className="hidden @4xl:table-cell">Started</Th>
+                <Th className="hidden text-right @4xl:table-cell">Duration</Th>
                 <Th>Summary</Th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((j) => (
+              {rows.map((j) => {
+                const by = j.created_by_name ?? (j.created_by ? `user #${j.created_by}` : 'system')
+                const started = <span title={fmtTime(j.started_at ?? j.created_at)}>{fmtRelative(j.started_at ?? j.created_at)}</span>
+                const took = fmtMs(jobDuration(j.started_at, j.finished_at, now))
+                return (
                 <tr key={j.id} className="cursor-pointer hover:bg-surface-2/60" onClick={() => navigate({ to: '/jobs/$id', params: { id: String(j.id) } })}>
                   <Td className="mono text-fg-subtle">{j.id}</Td>
                   <Td>
@@ -93,24 +100,27 @@ export function JobsPage() {
                       <span className="mono">{j.kind}</span>
                       {j.trigger && <> · {j.trigger}</>}
                     </p>
+                    <p className="text-[11.5px] text-fg-muted @4xl:hidden">
+                      {by} · {started} · <span className="mono tabular-nums">{took}</span>
+                    </p>
                   </Td>
                   <Td>
                     <Badge tone={jobTone(j.status)}>{jobStatusLabel[j.status] ?? j.status}</Badge>
                     {!j.finished_at && j.status === 'running' && <p className="mono mt-0.5 text-[11px] text-fg-subtle">{j.progress}%</p>}
                   </Td>
-                  <Td className="text-fg-muted">{j.created_by_name ?? (j.created_by ? `user #${j.created_by}` : 'system')}</Td>
-                  <Td className="text-fg-muted">
-                    <span title={fmtTime(j.started_at ?? j.created_at)}>{fmtRelative(j.started_at ?? j.created_at)}</span>
-                  </Td>
-                  <Td className="mono text-right text-fg-muted tabular-nums">{fmtMs(jobDuration(j.started_at, j.finished_at, now))}</Td>
+                  <Td className="hidden text-fg-muted @4xl:table-cell">{by}</Td>
+                  <Td className="hidden text-fg-muted @4xl:table-cell">{started}</Td>
+                  <Td className="mono hidden text-right text-fg-muted tabular-nums @4xl:table-cell">{took}</Td>
                   <Td className="max-w-md text-[12.5px] text-fg-muted">
                     {j.summary ? <span className="line-clamp-2">{j.summary}</span> : <span className="text-fg-subtle">—</span>}
                     {j.error && <p className="mt-0.5 line-clamp-1 text-[12px] text-err" title={j.error}>{j.error}</p>}
                   </Td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </Table>
+          </div>
         )}
       </Card>
     </Page>

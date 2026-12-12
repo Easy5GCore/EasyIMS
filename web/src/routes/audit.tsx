@@ -72,13 +72,26 @@ export function AuditPage() {
               {rows.map((r) => (
                 <Fragment key={r.id}>
                   <tr className="cursor-pointer hover:bg-surface-2/60" onClick={() => setOpen(open === r.id ? undefined : r.id)}>
-                    <Td className="whitespace-nowrap text-fg-muted">{fmtTime(r.ts)}</Td>
-                    <Td>
-                      {r.actor_name || r.actor_type}
-                      {r.ip && <span className="mono ml-1.5 text-[11.5px] text-fg-subtle">{r.ip}</span>}
+                    <Td className="text-fg-muted">
+                      <TimeParts ts={r.ts} />
                     </Td>
-                    <Td className="mono text-[12.5px]">{r.action}</Td>
-                    <Td className="text-fg-muted">{[r.target_type, r.target_id].filter(Boolean).join(' ')}</Td>
+                    <Td>
+                      {r.actor_name || r.actor_type}{' '}
+                      {r.ip && <span className="mono whitespace-nowrap text-[11.5px] text-fg-subtle">{r.ip}</span>}
+                    </Td>
+                    <Td className="mono text-[12.5px]">
+                      {r.action.split('.').map((part, i) => (
+                        <Fragment key={i}>
+                          {i > 0 && (
+                            <>
+                              .<wbr />
+                            </>
+                          )}
+                          {part}
+                        </Fragment>
+                      ))}
+                    </Td>
+                    <Td className="text-fg-muted [overflow-wrap:anywhere]">{[r.target_type, r.target_id].filter(Boolean).join(' ')}</Td>
                     <Td>
                       <Badge tone={resultTone[r.result as keyof typeof resultTone] ?? 'neutral'}>{r.result}</Badge>
                     </Td>
@@ -106,5 +119,17 @@ export function AuditPage() {
         )}
       </Card>
     </Page>
+  )
+}
+
+/** The date and the time of day, kept whole each, so a narrow table can put them on two lines. */
+function TimeParts({ ts }: { ts?: string | null }) {
+  const d = ts ? new Date(ts) : undefined
+  if (!d || isNaN(d.getTime()) || d.getFullYear() < 1971) return <>{fmtTime(ts)}</>
+  return (
+    <>
+      <span className="whitespace-nowrap">{d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' })}</span>{' '}
+      <span className="whitespace-nowrap tabular-nums">{d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+    </>
   )
 }
