@@ -1,20 +1,26 @@
-ims_dialog: dlg_get() and dlg_terminate() release the dialog reference
-they take. EasyIMS fix, not upstream (master is the same as 6.0.5).
+ims_dialog: release the dialog references dlg_get(), dlg_terminate() and
+its own BYEs take. EasyIMS fix, not upstream (master is the same as 6.0.5).
 
-dlg_get() found the dialog with get_dlg(), which takes a reference, and
-kept it in the script context (_dlg_ctx.dlg) for $dlg(); nothing ever
-released it: the context is cleared without an unref, and not at all
-after an event route. Each dialog dlg_get() found stayed in memory for
-good, in state deleted. The P-CSCF uses dlg_get() for every call the PCF
-ends (event_route[nghttp2:request], route N5_END_CALL) and on its Rx
-error paths: one dialog leaked per such call (seen on VM 110).
+Every call the P-CSCF ends itself (the PCF ended its session: route
+N5_END_CALL; an Rx failure: dlg_terminate()) left its dialog in memory for
+good, in state Deleted (seen on VM 110). Three references were never
+released:
 
-Like the dialog module's dlg_get(), the context now keeps the dialog's id
-(get_iuid) and the reference is released at once; $dlg(h_id), $dlg(state)
-and $dlg(ref), the only fields $dlg() serves, look the dialog up by that
-id for each read (null once it is gone), and $dlg_ctx(set) says whether
-dlg_get() selected one. dlg_terminate() also took a reference through
-dlg_get_msg_dialog() and kept it; it releases it now too.
+- dlg_get() found the dialog with get_dlg(), which takes a reference, and
+  kept it in the script context (_dlg_ctx.dlg) for $dlg(); the context is
+  cleared without an unref, and not at all after an event route. Like the
+  dialog module's dlg_get(), the context now keeps the dialog's id
+  (get_iuid) and the reference is released at once; $dlg(h_id),
+  $dlg(state) and $dlg(ref), the only fields $dlg() serves, look the
+  dialog up by that id for each read (null once it is gone), and
+  $dlg_ctx(set) says whether dlg_get() selected one.
+- dlg_terminate() took a reference through dlg_get_msg_dialog() and kept
+  it; it releases it now.
+- send_bye() takes a reference for each BYE's reply callback. The callback
+  that moves the dialog to Deleted released the dialog's own references
+  (hash table, timer) but not its BYE's: ims_dialog dropped the dialog
+  module's "+ 1" there. Restored; a BYE answered after the dialog is
+  Deleted (the other leg's, or after a timeout) already released its own.
 
 --- a/src/modules/ims_dialog/dlg_var.h
 +++ b/src/modules/ims_dialog/dlg_var.h
@@ -215,3 +221,20 @@ dlg_get_msg_dialog() and kept it; it releases it now too.
  	return 1;
  }
  
+--- a/src/modules/ims_dialog/dlg_req_within.c
++++ b/src/modules/ims_dialog/dlg_req_within.c
+@@ -210,8 +210,12 @@
+ 				DLGCB_TERMINATED, dlg, ps->req, ps->rpl, DLG_DIR_NONE, 0);
+ 
+ 		/* derefering the dialog */
+-		unref_dlg(dlg,
+-				unref); /*removed the extra +1 on the unref that is usually added in the unref of next_state_dlg */
++		/* EasyIMS: + 1, the reference send_bye() took for this callback, as
++		 * the dialog module does: without it every dialog ims_dialog ended
++		 * itself (dlg_terminate(), dlg2.end_dlg) kept one reference and
++		 * stayed in memory, deleted. The DELETED->DELETED case below
++		 * releases the other BYE's. */
++		unref_dlg(dlg, unref + 1);
+ 	}
+ 
+ 	if(new_state == DLG_STATE_DELETED && old_state == DLG_STATE_DELETED) {

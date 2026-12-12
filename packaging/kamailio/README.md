@@ -164,7 +164,10 @@ in memory, in state deleted. The P-CSCF calls it for each call the PCF ends
 (route `N5_END_CALL`) and on its Rx error paths. Like the `dialog` module,
 the context now keeps the dialog's id, and `$dlg(h_id)`, `$dlg(state)` and
 `$dlg(ref)` look the dialog up for each read. `dlg_terminate()` releases
-the reference it takes too.
+the reference it takes too, and so does the reply callback of a BYE that
+`ims_dialog` sends itself (when it ends a call: `dlg2.end_dlg`,
+`dlg_terminate()`, a timeout): the callback that deleted the dialog kept
+its BYE's reference, which the `dialog` module releases (`unref + 1`).
 
 ## Build and install (on the target, at install time)
 
