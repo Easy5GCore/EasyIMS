@@ -93,16 +93,23 @@ func wifiRequirements(p Profile, in Inputs, add func(Requirement)) {
 	switch p.EPDG {
 	case EPDGOsmo:
 		r.Snippets = append(r.Snippets, Snippet{Title: "osmo-epdg (sys.config) and strongswan-epdg", Language: "text", Text: strings.TrimSpace(fmt.Sprintf(`
-osmo-epdg: the S2b peer is the SMF/PGW-C's GTP-C address; its embedded AAA
-  talks SWx to the core's HSS and answers the SMF's S6b (realm %s).
-strongswan-epdg: answers the phone's CFG_REQUEST with the P-CSCF the PGW
-  returned in APCO (%s), not a fixed address.
-Build: the community branches (herlesupreeth/osmo-epdg fix_vowifi_qos_provisioning,
-  herlesupreeth/strongswan-epdg fix_dns_parse) or a release with the same fixes.`, realm, pcscf))})
+osmo-epdg: the APN comes from the phone's IDr; the S2b peer is the
+  SMF/PGW-C's GTP-C address (static). Its embedded AAA (Origin-Host
+  aaa-osmo.%s) connects to the core's HSS for SWx, and
+  listens on 3868 for the SMF's S6b: add it to the HSS's peers and a
+  ConnectPeer to it in smf.conf. The host needs the gtp kernel module.
+strongswan-epdg: answers the phone's CFG_REQUEST with the P-CSCF and DNS
+  the PGW returned in APCO (%s).
+Build (as run in the EasyIMS lab): herlesupreeth/osmo-epdg
+  fix_vowifi_qos_provisioning (73959fc) and herlesupreeth/strongswan-epdg
+  fix_dns_parse (46c8c53), or a release with the same fixes.`, realm, pcscf))})
 		r.Notes = append(r.Notes,
-			"Upstream osmo-epdg puts every S2b session on the APN \"internet\" whatever the phone asks for (docker_open5gs issue #665), so phones get an internet-pool address and EasyIMS refuses their Wi-Fi registrations. Use a build that sends the phone's APN, or, if that can't be done, declare the pool it really uses in Network → Routes → UE pool routing and give that APN the ims PCC rules.",
-			"Upstream strongswan-epdg hands phones a fixed P-CSCF (10.74.0.31): the fix_dns_parse branch hands out the APCO's.",
-			"Limits: no Wi-Fi/LTE handover (each move is a fresh attach and drops calls), no dedicated bearer (one kernel GTP tunnel per phone), no emergency, no SQN resynchronisation upstream.",
+			"osmo-epdg sends the APN the phone asks for, but keeps the first APN each IMSI attached with until it restarts (both branches; the cause behind docker_open5gs issue #665). A phone that once attached for \"internet\" keeps landing in that pool, and EasyIMS refuses its Wi-Fi registrations as a wrong APN. Restart osmo-epdg to clear it.",
+			"strongswan-epdg master hands phones a fixed P-CSCF and DNS (10.74.0.31); fix_dns_parse hands out the APCO's.",
+			"osmo-epdg master mishandles the PGW's Create Bearer Request, and a Delete Bearer tears the whole session down, which breaks Wi-Fi calls once the PCRF installs a voice bearer; fix_vowifi_qos_provisioning fixes both. With it the bearer requests are accepted, but voice still shares the phone's one kernel GTP tunnel: no separate voice bearer in the data path, so QoS for Wi-Fi stays off with it.",
+			"Wait for its SWx and S6b Diameter links before phones attach: without S6b the attach fails (\"No S6b Diameter Peer\", cause 100).",
+			"These branches start its state machines with debug tracing, which logs the SWx authentication vectors (CK/IK): remove it before production.",
+			"Limits: no Wi-Fi/LTE handover (each move is a fresh attach and drops calls), no separate voice bearer, no emergency, no SQN resynchronisation upstream.",
 			"Samsung phones that ask only for the legacy P-CSCF attributes (16389/16390) need strongSwan's attr plugin to serve them.")
 	case EPDGGeneric:
 		r.Notes = append(r.Notes,

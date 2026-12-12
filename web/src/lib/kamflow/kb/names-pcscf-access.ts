@@ -45,7 +45,7 @@ export const pcscfAccessNames: NameDoc[] = [
     summary:
       "REGISTERs refused because they said Wi-Fi but came from outside the declared UE pools, by UE IP address: `<first>|<last>|<count>|<IMPU>|<P-Access-Network-Info>` (times in Unix seconds).",
     details:
-      "Written by route WIFI_POOL_CHECK (only with WITH_WIFI_POOL_CHECK) each time it refuses a REGISTER from that address: the first time is kept, the last time and the count move. The sign of an ePDG that put the phone's session on another APN than `ims` (upstream osmo-epdg sends every session to `internet`). easyims-agent reads it for Health, the subscriber page and the Packet core page's check \"Phones on Wi-Fi register from the IMS pool\". `size=4;autoexpire=86400`: an entry is kept a day after it was last written, memory only.",
+      "Written by route WIFI_POOL_CHECK (only with WITH_WIFI_POOL_CHECK) each time it refuses a REGISTER from that address: the first time is kept, the last time and the count move. The sign of an ePDG that put the phone's session on another APN than `ims` (osmo-epdg keeps the first APN each IMSI attached with, such as `internet`, until it restarts). easyims-agent reads it for Health, the subscriber page and the Packet core page's check \"Phones on Wi-Fi register from the IMS pool\". `size=4;autoexpire=86400`: an entry is kept a day after it was last written, memory only.",
     setting: POOLS,
   },
 

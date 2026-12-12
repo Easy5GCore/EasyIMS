@@ -37,9 +37,9 @@ The owner asked four things:
   It has **no ePDG, no AAA and no N3IWF**.
 - **pyHSS** has no SWx, SWm, STa or S6b. EAP-AKA must come from the core's HSS.
 - **osmo-epdg** (Osmocom, AGPL-3.0+, v0.1.2, an Erlang daemon with an embedded AAA plus a strongSwan 5.9.3 fork) is the long-standing open-source ePDG that works with Open5GS, and is a supported target (decision 7). Real phones need fixes that live in forks and issue attachments:
-  - upstream hard-codes the P-CSCF address and the S2b APN (`internet`);
+  - strongswan-epdg `master` hard-codes the P-CSCF and DNS address; osmo-epdg keeps the first APN each IMSI attached with until it restarts (the lab found no hard-coded `internet`; this stickiness explains #665), and its `master` mishandles Create/Delete Bearer;
   - it lacks SQN resync and Samsung's legacy P-CSCF attributes;
-  - it has no handover indication, no dedicated bearer (kernel `gtp`) and no emergency support.
+  - it has no handover indication, no separate voice bearer (one kernel `gtp` tunnel per phone) and no emergency support.
 
   Its strongSwan fork has no Ubuntu 26.04 package.
 - **Newer ePDGs are very young.** vectorcore-ePDG (Go, Apache-2.0, with vectorcore-aaa in Erlang for SWm/S6b/SWx) was created in June 2026 and has one maintainer. It takes the APN from the phone's IDr, asks the PGW for the P-CSCF in APCO, and needs root, kernel ≥ 5.15 and an XDP-capable interface for its GTP-U path. It is a supported target (decision 7). carstenbock/epdg has no licence.
@@ -78,7 +78,7 @@ The owner asked four things:
    - **off** (default): no per-call Rx/N5 for Wi-Fi UEs, so calls use the default bearer;
    - **same as cellular**: Rx, then N5.
 
-   osmo-epdg can't carry a dedicated bearer, and a failed bearer can end a call; vectorcore-ePDG accepted them in the lab (S2b Create/Delete Bearer, 2026-12-12). Registration-time Rx on Wi-Fi needs Open5GS ≥ 2.7.7.
+   osmo-epdg has no separate voice bearer (its `master` drops the call on the bearer request), and a failed bearer can end a call; vectorcore-ePDG accepted them in the lab (S2b Create/Delete Bearer, 2026-12-12). Registration-time Rx on Wi-Fi needs Open5GS ≥ 2.7.7.
 3. **No Wi-Fi pool.** VoWiFi is not its own APN: the ePDG's tunnel carries the UE's IMS APN, so Wi-Fi UEs come from the IMS pool EasyIMS already routes and allows, with nothing new to declare. (Amended 2026-12-12 at the owner's review: an earlier draft added a "used by Wi-Fi calling" pool flag, which only worked around upstream osmo-epdg forcing every S2b session onto `internet`, issue #665.) Instead, when a REGISTER that says Wi-Fi comes from an undeclared address, the P-CSCF refuses it (403 with a `Warning: 399` that names the cause), records it for a day, and the GUI (Health, the subscriber page, the packet-core checks) explains the likely cause: the ePDG is not honouring the IMS APN. It is never silently accepted. The declared pools are rendered into the P-CSCF configuration at deployment, so a pool change takes effect at the next IMS deployment. Fix the ePDG; if that can't be done, the operator can declare the pool it really uses with the existing UE-pool card.
 4. **Transport.** Re-test and fix the P-CSCF's TCP handling for iPhones (`tcp_reuse_port=yes` with `udp_mtu_try_proto=TCP` gives `EADDRINUSE` on the phone's TCP INVITE). The fix must not break other UEs. Wi-Fi makes the TCP switch more frequent, because the tunnel shrinks the path MTU.
 5. **IPv6 warning.** Over Wi-Fi the UE prefers IPv6 (IR.51 §5.1), so the GUI warns when the IMS APN is dual-stack and the P-CSCF has no IPv6 access leg. EasyIMS can't see the APN's PDN type in the core: the packet-core checks warn when an IPv6 UE pool is declared and the P-CSCF is IPv4-only, and the requirements sheet asks for an IPv4-only IMS DNN.
@@ -93,7 +93,9 @@ The owner asked four things:
    A generic, standards-level variant covers other cores and commercial ePDGs.
 7. **Reference ePDGs for documentation and the lab** (owner's pick, 2026-12-12), both first-class with Open5GS ≥ 2.7.7, each with its own part of the requirements sheet (APN, P-CSCF through APCO or static, PGW address or discovery, AAA wiring):
     - **vectorcore-ePDG + vectorcore-aaa** (VectorCore Mobile), built from source;
-    - **osmo-epdg + strongswan-epdg** in the community-maintained build (Supreeth Herle's branches). Docs name its known limits: no handover, no dedicated bearer, no emergency. Upstream forces the S2b APN `internet` (#665), which EasyIMS refuses as a wrong APN (decision 3); the docs say which build honours `ims`.
+    - **osmo-epdg + strongswan-epdg** in the community-maintained build (Supreeth Herle's branches). Docs name its known limits: no handover, no separate voice bearer, no emergency, and the APN kept per IMSI until a restart, which EasyIMS refuses as a wrong APN when it isn't `ims` (decision 3).
+
+    Lab, 2026-12-12 (Open5GS 2.8.0, a software UE, the P-CSCF on VM 110): through both ePDGs the UE got an `ims`-pool address and the P-CSCF from APCO, registered, and called a cellular UE in both directions, ending cleanly. vectorcore-ePDG accepted each call's dedicated bearer.
 
     A generic, standards-level part covers other ePDGs.
 8. **Visibility:**

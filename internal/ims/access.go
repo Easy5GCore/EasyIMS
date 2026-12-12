@@ -84,7 +84,8 @@ type AccessState struct {
 const WrongAPNHelp = "These phones registered over Wi-Fi (P-Access-Network-Info says IEEE-802.11, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC) " +
 	"from an address outside every declared UE pool, so the P-CSCF refused them (403). The ePDG is not using the IMS APN: a phone's " +
 	"Wi-Fi calling tunnel names the IMS APN (\"ims\"), and the ePDG's S2b session must ask the PGW/SMF for that APN, so the phone gets an " +
-	"address from the same IMS pool as on LTE. Upstream osmo-epdg, for one, sends every session to \"internet\". Fix the ePDG's APN " +
+	"address from the same IMS pool as on LTE. osmo-epdg, for one, keeps the first APN each IMSI attached with until it restarts, " +
+	"so a phone that first came up on \"internet\" stays there. Fix the ePDG's APN " +
 	"handling; if that can't be done, declare the pool it really uses in Network → Routes → UE pool routing."
 
 // KamRPC is the read-only Kamailio RPC the access view needs.

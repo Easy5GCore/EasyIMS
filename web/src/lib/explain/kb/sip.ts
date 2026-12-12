@@ -517,7 +517,7 @@ const statusPhrases: Entry[] = [
     kind: "sip-status",
     match: /^403 (?:Forbidden - )?Wi-Fi access outside the IMS UE pools/i,
     title: "403 from the P-CSCF: Wi-Fi REGISTER from outside the IMS UE pools",
-    text: "The REGISTER says Wi-Fi (its P-Access-Network-Info is IEEE-802.11, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC) but its source address is in none of the UE pools declared under Network. A phone on Wi-Fi calling gets its address from the APN its ePDG tunnel names, the IMS APN, so from the same IMS pool as on LTE: this one came from another pool, so the ePDG is not using the IMS APN (upstream osmo-epdg, for one, sends every session to \"internet\"). The reply carries Warning: 399 with the same text. The P-CSCF records the refusal for a day and Health, the subscriber page and the Packet core checks show it.",
+    text: "The REGISTER says Wi-Fi (its P-Access-Network-Info is IEEE-802.11, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC) but its source address is in none of the UE pools declared under Network. A phone on Wi-Fi calling gets its address from the APN its ePDG tunnel names, the IMS APN, so from the same IMS pool as on LTE: this one came from another pool, so the ePDG is not using the IMS APN (osmo-epdg, for one, keeps the first APN each IMSI attached with, such as \"internet\", until it restarts). The reply carries Warning: 399 with the same text. The P-CSCF records the refusal for a day and Health, the subscriber page and the Packet core checks show it.",
     severity: "error",
     action:
       "Make the ePDG ask the PGW/SMF for the APN the phone names (ims). If that can't be done, declare the pool it really uses in Network → Routes → UE pool routing, give that APN the ims PCC rules, and deploy the IMS again.",

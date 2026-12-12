@@ -147,15 +147,26 @@ From VectorCore Mobile: an ePDG in Go with an AAA (`vectorcore-aaa`) for SWm, S6
 From Osmocom and sysmocom: `osmo-epdg` (Erlang, with an embedded AAA) and `strongswan-epdg` (a
 strongSwan fork for the IKEv2 side). Use the community branches maintained by Supreeth Herle
 (`osmo-epdg` `fix_vowifi_qos_provisioning`, `strongswan-epdg` `fix_dns_parse`) or a release with the
-same fixes.
+same fixes. The EasyIMS lab ran commits 73959fc and 46c8c53 of those branches with Open5GS 2.8.0:
+phones got `ims` addresses and the P-CSCF from the core, registered, and called in both directions.
 
-- **Upstream forces the APN `internet`** for every session, whatever the phone asks for
-  (docker_open5gs issue #665). Phones then get an internet-pool address, and EasyIMS refuses their
-  Wi-Fi registrations as a wrong APN. Use a build that sends the phone's APN.
-- **Upstream hands phones a fixed P-CSCF** (`10.74.0.31`) instead of the one from the PGW's APCO;
-  the `fix_dns_parse` branch hands out the APCO's.
+- **It keeps the first APN each IMSI attached with** until osmo-epdg restarts. It sends the APN the
+  phone asks for, but a phone that once attached for `internet` keeps landing in the internet pool
+  (the cause behind docker_open5gs issue #665), and EasyIMS refuses its Wi-Fi registrations as a
+  wrong APN. Restart osmo-epdg to clear it.
+- **strongswan-epdg `master` hands phones a fixed P-CSCF and DNS** (`10.74.0.31`); the
+  `fix_dns_parse` branch hands out the ones from the PGW's APCO.
+- **osmo-epdg `master` breaks calls when the PCRF asks for a voice bearer**: it mishandles the
+  Create Bearer Request, and a Delete Bearer tears the whole session down.
+  `fix_vowifi_qos_provisioning` fixes both, but voice still shares the phone's single kernel GTP
+  tunnel, so there is no separate voice bearer: keep Wi-Fi QoS off with it.
+- Its AAA is built in: it connects to the core's HSS for SWx and listens for the SMF's S6b. Let
+  both Diameter links come up before phones attach ("No S6b Diameter Peer" otherwise). The host
+  needs the `gtp` kernel module.
+- These branches start its state machines with debug tracing, which writes the SWx authentication
+  vectors to its log: remove that before production.
 - Limits: **no Wi-Fi/LTE handover** (each move is a fresh attach, and a call in progress drops),
-  **no dedicated bearer**, **no emergency support**, and **no SQN resynchronisation** upstream.
+  **no separate voice bearer**, **no emergency support**, and **no SQN resynchronisation** upstream.
 - Samsung phones that ask only for the legacy P-CSCF attributes need strongSwan's `attr` plugin to
   serve them.
 
@@ -209,7 +220,8 @@ In **IMS setup → Packet core → Wi-Fi calling**:
 Keep QoS **off** unless your ePDG carries dedicated bearers. With **same as cellular**, the PCRF
 installs the voice rule and the PGW sends a Create Bearer Request over S2b, which the ePDG must
 accept. vectorcore-ePDG does: in the EasyIMS lab it accepted the voice bearer of each call and
-released it at hang-up. osmo-epdg can't: the request fails, and a failed bearer can end the call. The
+released it at hang-up. osmo-epdg (`fix_vowifi_qos_provisioning`) accepts the request but has no
+separate voice bearer to put it on, and its `master` branch drops the call. The
 registration-time Rx is sent either way.
 
 The P-CSCF also gets the UE pools from **Network → Routes → UE pool routing** and the firewall's UE
@@ -299,7 +311,7 @@ In the US, an operator that offers Wi-Fi calling with PSTN service must also col
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| The Wi-Fi REGISTER gets `403 Forbidden - Wi-Fi access outside the IMS UE pools` | Wrong APN: the ePDG put the phone's session on another APN (upstream osmo-epdg: `internet`), so its address is in no declared pool | Make the ePDG use the APN the phone names. Otherwise declare the pool it uses and deploy the IMS again. |
+| The Wi-Fi REGISTER gets `403 Forbidden - Wi-Fi access outside the IMS UE pools` | Wrong APN: the ePDG put the phone's session on another APN (osmo-epdg keeps the first APN an IMSI used, such as `internet`), so its address is in no declared pool | Make the ePDG use the APN the phone names (osmo-epdg: restart it). Otherwise declare the pool it uses and deploy the IMS again. |
 | Log: "the registration Rx of Wi-Fi UE … was refused" | Open5GS older than 2.7.7, or a wrong APN (no Gx session for that address on `ims`) | Upgrade Open5GS; check the ePDG's APN. The phone registers anyway. |
 | An Rx answer says `RAT-Type` EUTRAN for a phone on Wi-Fi | Open5GS 2.8.0's PCRF hardcodes EUTRAN and 3GPP-EPS in Rx answers | Nothing is wrong; read the Gx request from the SMF for the real values. |
 | The phone never offers Wi-Fi calling | The handset's settings for your PLMN (iPhone on 999-xx or 315-010, Pixel without CoIMS, Samsung on an unknown PLMN) | See [Handsets](#handsets). |
@@ -309,7 +321,8 @@ In the US, an operator that offers Wi-Fi calling with PSTN service must also col
 | ePDG check: `INVALID_KE_PAYLOAD` | The ePDG wants a Diffie-Hellman group phones don't commonly offer | Allow the common groups (MODP-1024/2048, ECP-256). |
 | vectorcore-ePDG doesn't start | Its certificate lacks the key usage `digitalSignature` | Reissue the certificate with it (TS 33.402 §8.2.4.3). |
 | `vectorcore-aaa` answers a session termination with 5001 | The ePDG's SWm `destination_host` is set | Leave it unset. |
-| Phones on osmo-epdg register to the wrong P-CSCF | Upstream strongswan-epdg hands out a fixed P-CSCF | Use the `fix_dns_parse` branch, which hands out the APCO's. |
+| Phones on osmo-epdg register to the wrong P-CSCF | strongswan-epdg `master` hands out a fixed P-CSCF (`10.74.0.31`) | Use the `fix_dns_parse` branch, which hands out the APCO's. |
+| A phone on Wi-Fi never reaches the P-CSCF at all (nothing in the SIP trace) | Its address is in a pool with no route to EasyIMS, often the wrong APN's | Check the phone's address; fix the APN as above. The 403 refusal only shows when the packets arrive. |
 | Calls on Wi-Fi drop with QoS set to same as cellular | The ePDG refuses the dedicated bearer | Set QoS for UEs on Wi-Fi back to off. |
 | Calls drop when the phone moves between LTE and Wi-Fi | The ePDG or the core doesn't hand the session over (osmo-epdg never does) | Expected with that ePDG; the phone re-registers on the new access. |
 

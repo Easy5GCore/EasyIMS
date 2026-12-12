@@ -213,7 +213,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "Wi-Fi calling (ADR-0028): decides whether this call leg gets per-call QoS (Rx, then N5) when the UE is on Wi-Fi. " +
       "Input: `$var(ue_acc)` and `$var(ue_ip)` from `UE_ON_NR` (called just before through `UE_ACCESS_FROM_TREQ` or `UE_ACCESS_FROM_MSG`). Output: `$var(wifi_noqos)`, 1 when the leg gets none.\n\n" +
       "Without `WITH_WIFI_QOS` (Wi-Fi calling QoS **off**, the default) a UE on Wi-Fi gets `$var(wifi_noqos)` 1 and an INFO line; its calls then use the default bearer of the ePDG's session. " +
-      "Some ePDGs (osmo-epdg) carry no dedicated bearer, so the PCRF's bearer request would fail, and a failed bearer can end the call; vectorcore-ePDG accepts them. " +
+      "Some ePDGs carry no separate voice bearer (osmo-epdg; its master branch drops the call on the bearer request), and a failed bearer can end the call; vectorcore-ePDG accepts them. " +
       "With `WITH_WIFI_QOS` (**same as cellular**) the body is compiled out and every UE gets `$var(wifi_noqos)` 0: Rx, then N5, as on LTE; the ePDG must then accept the PGW's Create Bearer Request over S2b.",
     steps:
       "1. `$var(wifi_noqos)` = 0.\n" +
@@ -250,7 +250,7 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "`WITH_WIFI_POOL_CHECK` (defined when at least one UE pool is declared under Network). Called first in `REGISTER`. " +
       "An ePDG gives the phone an address of the APN its tunnel names, which for Wi-Fi calling is the IMS APN, so a phone on Wi-Fi registers from the same IMS pool as on LTE (ADR-0028: there is no Wi-Fi APN or pool). " +
-      "A REGISTER that says Wi-Fi but comes from outside every declared pool means the ePDG put the session on another APN (upstream osmo-epdg sends every S2b session to `internet`): " +
+      "A REGISTER that says Wi-Fi but comes from outside every declared pool means the ePDG put the session on another APN (osmo-epdg keeps the first APN each IMSI attached with, such as `internet`, until it restarts): " +
       "it is refused with 403, never silently accepted, and recorded in htable `wifi_bad_apn` for a day, which Health, the subscriber page and the Packet core checks explain.",
     steps:
       "1. No P-Access-Network-Info, or one that doesn't say Wi-Fi (`IEEE-802.11...`, `3GPP-WLAN`, `untrusted-non-3GPP-VIRTUAL-EPC`): return, nothing checked.\n" +

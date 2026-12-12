@@ -534,7 +534,7 @@ entries:
       default_text: "not defined (off)"
       shipped: "wizard (IMS setup → Packet core → Wi-Fi calling → QoS for UEs on Wi-Fi: same as cellular)"
       roles: ["pcscf"]
-      description: "Wi-Fi calling QoS (ADR-0028). Defined: a UE on Wi-Fi (P-Access-Network-Info IEEE-802.11*, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC; ue_access 2) gets per-call Rx and N5 like a cellular UE (Rx first, then N5). Not defined (the default): route WIFI_CALL_QOS sets $var(wifi_noqos) and the MO/MT reply routes skip Rx_AAR and the N5 authorization for that leg, so its media stays on the default bearer of the ePDG's tunnel: some ePDGs (osmo-epdg) carry no dedicated bearer, and a failed one can end the call; vectorcore-ePDG accepts them (S2b Create Bearer). Registration-time Rx (the signalling-path subscription) is sent either way; Open5GS 2.7.7 and later accept it on Wi-Fi."
+      description: "Wi-Fi calling QoS (ADR-0028). Defined: a UE on Wi-Fi (P-Access-Network-Info IEEE-802.11*, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC; ue_access 2) gets per-call Rx and N5 like a cellular UE (Rx first, then N5). Not defined (the default): route WIFI_CALL_QOS sets $var(wifi_noqos) and the MO/MT reply routes skip Rx_AAR and the N5 authorization for that leg, so its media stays on the default bearer of the ePDG's tunnel: some ePDGs carry no separate voice bearer (osmo-epdg; its master branch drops the call on the bearer request), and a failed one can end the call; vectorcore-ePDG accepts them (S2b Create Bearer). Registration-time Rx (the signalling-path subscription) is sent either way; Open5GS 2.7.7 and later accept it on Wi-Fi."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:WITH_WIFI_POOL_CHECK"

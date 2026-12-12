@@ -235,7 +235,7 @@ export function PacketCorePage() {
                       </Link>{" "}
                       → Packet core → Wi-Fi calling.
                       {d.profile.epdg === "osmo" &&
-                        " osmo-epdg carries no voice bearer per call: keep Wi-Fi call QoS off there."}
+                        " osmo-epdg has no separate voice bearer per call: keep Wi-Fi call QoS off there."}
                     </p>
                   </div>
                 )}

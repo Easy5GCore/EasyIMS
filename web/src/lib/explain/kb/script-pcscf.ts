@@ -518,7 +518,7 @@ export const pcscfScriptEntries: Entry[] = [
     text: "The REGISTER says Wi-Fi (P-Access-Network-Info IEEE-802.11, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC) but came from {ue}, which is in none of the UE pools declared under Network. A phone's Wi-Fi calling tunnel names the IMS APN, and the ePDG must ask the PGW/SMF for that APN, so the phone gets an address from the same IMS pool as on LTE. This one did not: the ePDG is not using the IMS APN (upstream osmo-epdg sends every session to \"internet\"). The P-CSCF answered 403 with Warning: 399, saved no contact and recorded the refusal in htable wifi_bad_apn for a day (Health, the subscriber page and the Packet core checks list it).",
     severity: "error",
     action:
-      "Fix the ePDG so its S2b session asks for the APN the phone names (ims); with osmo-epdg use a build that does. If that can't be done, declare the pool it really uses in Network → Routes → UE pool routing, give that APN the ims PCC rules, and deploy the IMS again (the pools are rendered into the P-CSCF at deployment).",
+      "Fix the ePDG so its S2b session asks for the APN the phone names (ims); with osmo-epdg, restart it (it keeps the first APN each IMSI attached with). If that can't be done, declare the pool it really uses in Network → Routes → UE pool routing, give that APN the ims PCC rules, and deploy the IMS again (the pools are rendered into the P-CSCF at deployment).",
     where: "P-CSCF route[WIFI_POOL_CHECK] in kamailio_pcscf.cfg, called first in route[REGISTER] (route/register.cfg)",
     source: `${MAIN} route[WIFI_POOL_CHECK]; EasyIMS ADR-0028; TS 23.402 §7.2; docker_open5gs issue #665`,
     fields: { impu: "Public identity (To)", ue: "Source address" },

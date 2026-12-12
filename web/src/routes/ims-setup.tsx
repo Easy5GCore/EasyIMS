@@ -1196,7 +1196,7 @@ function WiFiCard({ site, set }: StepProps) {
             </option>
             <option value="cellular">
               Same as cellular: a voice bearer per call over Rx/N5. The ePDG
-              must support dedicated bearers. osmo-epdg doesn&apos;t.
+              must support dedicated bearers (vectorcore-ePDG does, osmo-epdg doesn&apos;t).
             </option>
           </Select>
         </Field>
