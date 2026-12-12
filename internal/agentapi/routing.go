@@ -10,6 +10,14 @@ import (
 // third backend, next to networkd and nftables: the API renders the files,
 // the agent checks, applies, re-checks and rolls them back.
 
+// RoutingFirewallBegin and RoutingFirewallEnd mark the routing rules in
+// the ruleset file, so the recovery switch can drop them without the
+// renderer.
+const (
+	RoutingFirewallBegin = "# EasyIMS routing rules begin"
+	RoutingFirewallEnd   = "# EasyIMS routing rules end"
+)
+
 // RoutingSecretName is the secret-store name of a routing secret: kind
 // "bgp" (a neighbor's TCP-MD5 password, id = its address) or "ospf" (a
 // transit link's OSPF key, id = the interface). The renderer writes

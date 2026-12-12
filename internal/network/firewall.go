@@ -356,6 +356,7 @@ func RenderFirewall(m Model, bindings []Binding, auto map[string][]string) strin
 			w("\tset %s_v6 {\n\t\ttype ipv6_addr\n\t\tflags interval\n\t\telements = { %s }\n\t}", n, strings.Join(s.v6, ", "))
 		}
 	}
+	renderRoutingSets(m, w)
 	policy := "drop"
 	if f.Mode == FirewallScoped {
 		policy = "accept"
@@ -400,6 +401,7 @@ func RenderFirewall(m Model, bindings []Binding, auto map[string][]string) strin
 			rule(sr.Service+": everyone else", drops, "drop")
 		}
 	}
+	renderRoutingRules(m, f.Mode, w)
 	for i, r := range f.Rules {
 		c := r.Description
 		if c == "" {
@@ -510,6 +512,10 @@ func Audit(m Model, bindings []Binding, auto map[string][]string, listeners []Li
 		if f.SSHPort > 0 && l.Proto == "tcp" && l.Port == f.SSHPort && e.Service == "" {
 			e.Service = "SSH"
 		}
+		rsvc, rdetail, routed := routingExposure(m, l)
+		if routed && e.Service == "" {
+			e.Service = rsvc
+		}
 		a, _ := netip.ParseAddr(strings.Split(l.Address, "%")[0])
 		switch {
 		case a.IsLoopback():
@@ -532,6 +538,8 @@ func Audit(m Model, bindings []Binding, auto map[string][]string, listeners []Li
 				}
 			}
 			switch {
+			case routed && match == nil:
+				e.Reach, e.Detail = "restricted", rdetail
 			case match != nil:
 				src := sourceMatches(fromToSources(match.From), sets)
 				if len(src) == 1 && src[0] == "" {

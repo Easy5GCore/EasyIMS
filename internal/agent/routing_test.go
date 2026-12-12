@@ -106,7 +106,7 @@ func TestRoutingQueryArgs(t *testing.T) {
 }
 
 func TestStripRoutingRules(t *testing.T) {
-	rules := "table inet easyims {\n chain input {\n  " + RoutingFirewallBegin + "\n  ip saddr @bgp_peers4 tcp dport 179 accept\n  " + RoutingFirewallEnd + "\n  tcp dport 22 accept\n }\n}\n"
+	rules := "table inet easyims {\n chain input {\n  " + agentapi.RoutingFirewallBegin + "\n  ip saddr @bgp_peers4 tcp dport 179 accept\n  " + agentapi.RoutingFirewallEnd + "\n  tcp dport 22 accept\n }\n}\n"
 	out, found := stripRoutingRules(rules)
 	if !found || strings.Contains(out, "179") || !strings.Contains(out, "dport 22 accept") {
 		t.Errorf("found %v:\n%s", found, out)

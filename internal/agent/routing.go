@@ -729,13 +729,6 @@ func frrErrors(ctx context.Context, since time.Time) []string {
 
 // ----- recovery -----
 
-// routingFirewallBegin and routingFirewallEnd mark the routing rules in the
-// ruleset file, so the recovery switch can drop them without the renderer.
-const (
-	RoutingFirewallBegin = "# EasyIMS routing rules begin"
-	RoutingFirewallEnd   = "# EasyIMS routing rules end"
-)
-
 // stripRoutingRules removes the marked routing block from a ruleset.
 func stripRoutingRules(rules string) (string, bool) {
 	var out []string
@@ -743,10 +736,10 @@ func stripRoutingRules(rules string) (string, bool) {
 	for _, l := range strings.Split(rules, "\n") {
 		t := strings.TrimSpace(l)
 		switch {
-		case t == RoutingFirewallBegin:
+		case t == agentapi.RoutingFirewallBegin:
 			in, found = true, true
 			continue
-		case t == RoutingFirewallEnd:
+		case t == agentapi.RoutingFirewallEnd:
 			in = false
 			continue
 		case in:
