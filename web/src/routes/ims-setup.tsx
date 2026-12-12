@@ -208,7 +208,7 @@ export function IMSSetupPage() {
           </div>
         }
       />
-      <ErrorBox error={save.error ?? deploy.error} className="mb-4" />
+      <ErrorBox error={save.error} className="mb-4" />
       {missing.length > 0 && (
         <Callout
           tone="warn"
@@ -276,6 +276,7 @@ export function IMSSetupPage() {
               canDeploy={writable && missing.length === 0}
               deploying={deploy.isPending}
               onDeploy={(overwrite) => deploy.mutate({ s: site, overwrite })}
+              error={deploy.error}
             />
           )}
           {step === 5 && <DeployStep jobId={jobId} onBack={() => setStep(4)} />}

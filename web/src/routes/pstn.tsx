@@ -307,7 +307,7 @@ export function PSTNPage() {
           </div>
         }
       />
-      <ErrorBox error={save.error ?? deploy.error} className="mb-4" />
+      <ErrorBox error={save.error} className="mb-4" />
 
       {wizard ? (
         <SetupWizard
@@ -447,6 +447,7 @@ export function PSTNPage() {
                   problems={problems}
                   deploying={deploy.isPending}
                   onDeploy={(overwrite) => deploy.mutate(overwrite)}
+                  error={deploy.error}
                 />
               )}
               {section === "deploy" && (
@@ -1024,11 +1025,13 @@ function ReviewSection({
   problems,
   deploying,
   onDeploy,
+  error,
 }: {
   writable: boolean;
   problems: string[];
   deploying: boolean;
   onDeploy: (overwrite: string[]) => void;
+  error?: unknown;
 }) {
   // Always the saved site, fetched fresh: deployment uses exactly that.
   const q = useQuery({
@@ -1079,6 +1082,7 @@ function ReviewSection({
         canDeploy={writable && missing.length === 0}
         deploying={deploying}
         onDeploy={onDeploy}
+        error={error}
         confirmTitle="Deploy the PSTN settings?"
         confirmDescription="Writes the files above. A PSTN-only change reloads the gateway without restarting the IMS; changes to other IMS settings restart its services and drop calls in progress."
       />

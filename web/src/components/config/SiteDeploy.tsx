@@ -56,6 +56,7 @@ export function ReviewStep({
   onDeploy,
   confirmTitle = "Deploy the IMS core?",
   confirmDescription = "Creates the databases, writes the files above and (re)starts the IMS services. Calls in progress are dropped.",
+  error,
 }: {
   site: Site;
   canDeploy: boolean;
@@ -63,6 +64,8 @@ export function ReviewStep({
   onDeploy: (overwrite: string[]) => void;
   confirmTitle?: string;
   confirmDescription?: string;
+  /** Why the deployment was refused, shown next to the Deploy button. */
+  error?: unknown;
 }) {
   const [overwrite, setOverwrite] = useState<string[]>([]);
   const preview = useMutation({
@@ -214,6 +217,7 @@ export function ReviewStep({
               </tbody>
             </Table>
           </Card>
+          <ErrorBox error={error} />
           <div className="flex items-center justify-end gap-3">
             {!valid && (
               <span className="text-[12.5px] text-err">
