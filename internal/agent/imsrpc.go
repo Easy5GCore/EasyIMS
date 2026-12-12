@@ -34,6 +34,15 @@ var kamMethods = map[string]bool{
 	"ulpcscf.status": true, "ulscscf.status": true, "ulscscf.showimpu": true,
 	"dispatcher.list": true, "rtpengine.show": true,
 	"dlg2.list": true, "dlg.list": true,
+	"htable.dump": true,
+}
+
+// kamTables are the htables htable.dump may read, by role: the P-CSCF's
+// record of each UE's access and of refused Wi-Fi registrations (ADR-0028).
+// Nothing secret is in them; other tables (IPsec clients, N5 sessions)
+// stay closed.
+var kamTables = map[string]map[string]bool{
+	"pcscf": {"ue_acc": true, "ue_access": true, "wifi_bad_apn": true},
 }
 
 var rtpCommands = map[string]bool{"ping": true, "statistics": true, "list": true}
@@ -77,7 +86,20 @@ func (s *Server) kamRPC(ctx context.Context, req agentapi.KamailioRPCRequest) (j
 			return nil, badReq{errors.New("params must be strings, numbers or booleans")}
 		}
 	}
+	if req.Method == "htable.dump" {
+		name, _ := firstParam(req.Params).(string)
+		if len(req.Params) != 1 || !kamTables[req.Role][name] {
+			return nil, badReq{fmt.Errorf("htable %q of the %s may not be read", name, req.Role)}
+		}
+	}
 	return s.kamCall(ctx, req.Role, req.Method, req.Params)
+}
+
+func firstParam(ps []any) any {
+	if len(ps) == 0 {
+		return nil
+	}
+	return ps[0]
 }
 
 // kamCall sends one JSON-RPC request to a role's jsonrpcs datagram socket.

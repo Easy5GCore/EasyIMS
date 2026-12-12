@@ -63,6 +63,15 @@ alias=pcscf.[[.Domain]]
 // N5 at registration: an application session for each UE's IMS signalling
 // (no media), kept while the UE stays registered.
 [[if and .N5.Enabled .N5.RegistrationSession]]#!define WITH_N5_REG[[else]]##!define WITH_N5_REG[[end]]
+// Wi-Fi calling (ADR-0028; IMS setup → Policy → Wi-Fi calling). With
+// WITH_WIFI_QOS a UE on Wi-Fi gets per-call Rx/N5 like a cellular UE;
+// without it none, and its calls use the default bearer.
+[[if .WiFiQoS]]#!define WITH_WIFI_QOS[[else]]##!define WITH_WIFI_QOS[[end]]
+// The UE pools declared under Network (UE pool routing and the firewall's
+// UE pools). A REGISTER that says Wi-Fi from outside them is refused: the
+// ePDG is not using the IMS APN. No pools declared: no check.
+[[if .UEPoolList]]#!define WITH_WIFI_POOL_CHECK
+#!define UE_POOLS "[[.UEPoolList]]"[[else]]##!define WITH_WIFI_POOL_CHECK[[end]]
 // The reg event (TS 24.229 5.2.3): after a UE's first registration the
 // P-CSCF subscribes to its registration state at the S-CSCF, whose NOTIFYs
 // tell it when the network de-registers the UE.

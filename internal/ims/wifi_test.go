@@ -1,0 +1,298 @@
+package ims
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"net"
+	"net/netip"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// changedFiles renders a and b and lists the paths whose content differs.
+func changedFiles(t *testing.T, a, b Site) []string {
+	t.Helper()
+	fa, err := Render(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb, err := Render(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]string{}
+	for _, f := range fa {
+		byPath[f.Path] = f.Content
+	}
+	var out []string
+	for _, f := range fb {
+		if byPath[f.Path] != f.Content {
+			out = append(out, f.Path)
+		}
+		delete(byPath, f.Path)
+	}
+	for p := range byPath {
+		out = append(out, p)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestWiFiProbeSettingsRestartNothing(t *testing.T) {
+	a := planSite()
+	b := a
+	b.WiFi.Probe = EPDGProbe{Enabled: true, Address: "epdg.example.net", Resolver: "192.0.2.53"}
+	if ch := changedFiles(t, a, b); len(ch) != 0 {
+		t.Fatalf("the ePDG check changed files: %v", ch)
+	}
+	plan := planFor(t, b)
+	if r := actionsOf(plan, actRestart); len(r) != 0 {
+		t.Fatalf("restarts %v", r)
+	}
+}
+
+func TestWiFiQoSRestartsOnlyThePCSCF(t *testing.T) {
+	a := planSite()
+	b := a
+	b.WiFi.QoS = WiFiQoSCellular
+	ch := changedFiles(t, a, b)
+	if !slices.Equal(ch, []string{"/etc/kamailio_pcscf/pcscf.cfg"}) {
+		t.Fatalf("changed %v", ch)
+	}
+	plan := planFor(t, b, ch...)
+	if r := actionsOf(plan, actRestart); !slices.Equal(r, []string{"kamailio-pcscf.service"}) {
+		t.Fatalf("restarts %v", r)
+	}
+}
+
+func TestWiFiPoolCheckRendering(t *testing.T) {
+	pcscfCfg := func(s Site) string {
+		files, err := Render(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if f.Path == "/etc/kamailio_pcscf/pcscf.cfg" {
+				return f.Content
+			}
+		}
+		t.Fatal("no pcscf.cfg")
+		return ""
+	}
+	s := testSite()
+	c := pcscfCfg(s)
+	if !strings.Contains(c, "##!define WITH_WIFI_POOL_CHECK") || strings.Contains(c, "UE_POOLS") || !strings.Contains(c, "##!define WITH_WIFI_QOS") {
+		t.Fatalf("without pools / QoS off:\n%s", c)
+	}
+	s = s.WithUEPools([]string{"10.62.0.0/16", "10.45.0.0/16"})
+	s.WiFi.QoS = WiFiQoSCellular
+	c = pcscfCfg(s)
+	if !strings.Contains(c, "\n#!define WITH_WIFI_POOL_CHECK\n#!define UE_POOLS \"10.62.0.0/16,10.45.0.0/16\"") || !strings.Contains(c, "\n#!define WITH_WIFI_QOS") {
+		t.Fatalf("with pools / QoS cellular:\n%s", c)
+	}
+	// A pool that isn't a prefix never reaches the configuration.
+	if _, err := Render(testSite().WithUEPools([]string{"10.62.0.1/16"})); err == nil {
+		t.Fatal("a host address accepted as a pool")
+	}
+	// The pools are not saved with the site.
+	b, _ := json.Marshal(s)
+	if strings.Contains(string(b), "10.62.0.0") {
+		t.Fatal("pools saved with the site")
+	}
+}
+
+func TestWiFiValidate(t *testing.T) {
+	for _, c := range []struct {
+		w  WiFi
+		ok bool
+	}{
+		{WiFi{QoS: "off"}, true},
+		{WiFi{QoS: "cellular", Probe: EPDGProbe{Enabled: true, Address: "epdg.epc.mnc001.mcc001.pub.3gppnetwork.org", Resolver: "192.0.2.53"}}, true},
+		{WiFi{QoS: "on"}, false},
+		{WiFi{QoS: "off", Probe: EPDGProbe{Address: "not a name"}}, false},
+		{WiFi{QoS: "off", Probe: EPDGProbe{Address: "127.0.0.1"}}, false},
+		{WiFi{QoS: "off", Probe: EPDGProbe{Resolver: "dns.example"}}, false},
+	} {
+		s := testSite()
+		s.WiFi = c.w
+		s.Normalize()
+		if err := s.Validate(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c.w, err)
+		}
+	}
+	s := testSite()
+	s.MNC = "1"
+	if s.EPDGName() != "epdg.epc.mnc1.mcc001.pub.3gppnetwork.org" && testSite().EPDGName() != "epdg.epc.mnc001.mcc001.pub.3gppnetwork.org" {
+		t.Fatal(testSite().EPDGName())
+	}
+}
+
+func TestParsePANIAndCNI(t *testing.T) {
+	for _, c := range []struct{ in, acc, mac, cell string }{
+		{"IEEE-802.11;i-wlan-node-id=a0b1c2d3e4f5", AccessWiFi, "a0:b1:c2:d3:e4:f5", ""},
+		{"IEEE-802.11ac; i-wlan-node-id=\"A0:B1:C2:D3:E4:F5\"", AccessWiFi, "a0:b1:c2:d3:e4:f5", ""},
+		{"3GPP-WLAN", AccessWiFi, "", ""},
+		{"untrusted-non-3GPP-VIRTUAL-EPC;network-provided", AccessWiFi, "", ""},
+		{"3GPP-E-UTRAN-FDD; utran-cell-id-3gpp=0010100010019B01", AccessLTE, "", "0010100010019B01"},
+		{"3GPP-NR-FDD;nrcgi=001010000000001", AccessNR, "", "001010000000001"},
+	} {
+		acc, mac, cell := ParsePANI(c.in)
+		if acc != c.acc || mac != c.mac || cell != c.cell {
+			t.Errorf("%q: %q %q %q", c.in, acc, mac, cell)
+		}
+	}
+	acc, cell, age := ParseCellularNetworkInfo("3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010019B01;cell-info-age=1200")
+	if acc != "3GPP-E-UTRAN-FDD" || cell != "0010100010019B01" || age != 1200 {
+		t.Fatal(acc, cell, age)
+	}
+}
+
+type fakeKam struct{ tables map[string]string }
+
+func (f fakeKam) KamailioRPC(_ context.Context, role, method string, params ...any) (json.RawMessage, error) {
+	if role != "pcscf" || method != "htable.dump" {
+		return nil, net.ErrClosed
+	}
+	return json.RawMessage(f.tables[params[0].(string)]), nil
+}
+
+func TestReadAccess(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	until := "1800003600"
+	dump := `[{"entry":1,"size":2,"slot":[` +
+		`{"name":"10.62.0.5","value":"wifi|1799999000|` + until + `|udp|sip:001010000009903@ims.mnc001.mcc001.3gppnetwork.org|3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010019B01;cell-info-age=60|IEEE-802.11;i-wlan-node-id=a0b1c2d3e4f5","type":"str"},` +
+		`{"name":"10.62.0.6","value":"lte|1799999000|` + until + `|tcp|sip:+15550009901@ims.mnc001.mcc001.3gppnetwork.org||3GPP-E-UTRAN-FDD; utran-cell-id-3gpp=0010100010019B01","type":"str"}]},` +
+		`{"entry":3,"size":1,"slot":[{"name":"10.45.0.9","value":"nr|1799999000|1799999500|udp|sip:x@d||3GPP-NR-FDD","type":"str"}]}]`
+	bad := `{"entry":0,"size":1,"slot":[{"name":"10.61.0.2","value":"1799999000|1799999900|3|sip:001010000009904@ims.mnc001.mcc001.3gppnetwork.org|IEEE-802.11","type":"str"}]}`
+	st := ReadAccess(context.Background(), fakeKam{map[string]string{"ue_acc": dump, "wifi_bad_apn": bad}}, testSite(), []string{"10.62.0.0/16"}, now)
+	if !st.Available || st.WiFi != 1 || st.LTE != 1 || st.NR != 0 || len(st.UEs) != 2 {
+		t.Fatalf("%+v", st)
+	}
+	w := st.UEs[1]
+	if w.Access != AccessWiFi || w.APMAC != "a0:b1:c2:d3:e4:f5" || w.LastCell != "0010100010019B01" || w.LastCellAgeSeconds != 60 || w.InUEPool == nil || !*w.InUEPool {
+		t.Fatalf("%+v", w)
+	}
+	if len(st.WrongAPN) != 1 || st.WrongAPN[0].Count != 3 || st.WrongAPN[0].UEIP != "10.61.0.2" {
+		t.Fatalf("%+v", st.WrongAPN)
+	}
+	sub := st.ForIdentities([]string{"001010000009903"})
+	if len(sub.UEs) != 1 || sub.WiFi != 1 || len(sub.WrongAPN) != 0 {
+		t.Fatalf("%+v", sub)
+	}
+	if sub = st.ForIdentities([]string{"+15550009901"}); len(sub.UEs) != 1 || sub.LTE != 1 {
+		t.Fatalf("%+v", sub)
+	}
+	if sub = st.ForIdentities([]string{"001010000009904"}); len(sub.WrongAPN) != 1 {
+		t.Fatalf("%+v", sub)
+	}
+	// An empty table and a missing one.
+	st = ReadAccess(context.Background(), fakeKam{map[string]string{"ue_acc": "[]"}}, testSite(), nil, now)
+	if !st.Available || len(st.UEs) != 0 || len(st.WrongAPN) != 0 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+// ikeResponder answers IKE_SA_INIT requests on a local UDP port with what
+// reply() builds, for the probe's classification.
+func ikeResponder(t *testing.T, reply func(req []byte) []byte) netip.AddrPort {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if r := reply(buf[:n]); r != nil {
+				_, _ = pc.WriteTo(r, from)
+			}
+		}
+	}()
+	return netip.MustParseAddrPort(pc.LocalAddr().String())
+}
+
+func ikeReply(req []byte, payloads ...[]byte) []byte {
+	h := make([]byte, 28)
+	copy(h, req[:8])
+	copy(h[8:], []byte{1, 2, 3, 4, 5, 6, 7, 8})
+	h[17], h[18], h[19] = 0x20, ikeSAInit, 0x20
+	var body []byte
+	for i, p := range payloads {
+		next := byte(0)
+		if i+1 < len(payloads) {
+			next = payloads[i+1][0]
+		}
+		body = append(body, payload(next, p[1:])...)
+	}
+	if len(payloads) > 0 {
+		h[16] = payloads[0][0]
+	}
+	binary.BigEndian.PutUint32(h[24:], uint32(28+len(body)))
+	return append(h, body...)
+}
+
+func TestIKEPingClassifies(t *testing.T) {
+	// A chosen proposal: AES-CBC-256, PRF-HMAC-SHA2-256, HMAC-SHA2-256-128, MODP-2048.
+	sa := []byte{0, 0, 0, 44, 1, 1, 0, 4,
+		3, 0, 0, 12, 1, 0, 0, 12, 0x80, 14, 1, 0,
+		3, 0, 0, 8, 2, 0, 0, 5,
+		3, 0, 0, 8, 3, 0, 0, 12,
+		0, 0, 0, 8, 4, 0, 0, 14}
+	ok := ikeResponder(t, func(req []byte) []byte {
+		if _, err := parseSAInitReply(append(append([]byte{}, req[:17]...), append([]byte{0x20, ikeSAInit, 0x20}, req[20:]...)...), [8]byte(req[:8])); err != nil {
+			t.Errorf("our own request does not parse: %v", err)
+		}
+		return ikeReply(req, append([]byte{ikeSA}, sa...), append([]byte{ikeKE}, 0, 14, 0, 0, 1, 2), append([]byte{ikeNotify}, notifyBody(notifyNATSrc, make([]byte, 20))...))
+	})
+	p := ikePing(context.Background(), ok)
+	if p.Result != "ok" || !slices.Equal(p.Chosen, []string{"AES-CBC-256", "PRF-HMAC-SHA2-256", "HMAC-SHA2-256-128", "MODP-2048"}) || !p.NATDetected {
+		t.Fatalf("%+v", p)
+	}
+	np := ikeResponder(t, func(req []byte) []byte {
+		return ikeReply(req, append([]byte{ikeNotify}, notifyBody(notifyNoProposal, nil)...))
+	})
+	if p := ikePing(context.Background(), np); p.Result != "no_proposal_chosen" {
+		t.Fatalf("%+v", p)
+	}
+	// INVALID_KE_PAYLOAD for group 19: the probe asks again with ECP-256.
+	groups := []int{}
+	ke := ikeResponder(t, func(req []byte) []byte {
+		g := keGroup(req)
+		groups = append(groups, g)
+		if g != 19 {
+			return ikeReply(req, append([]byte{ikeNotify}, notifyBody(notifyInvalidKE, []byte{0, 19})...))
+		}
+		return ikeReply(req, append([]byte{ikeSA}, sa...))
+	})
+	if p := ikePing(context.Background(), ke); p.Result != "ok" || !slices.Equal(groups, []int{14, 19}) {
+		t.Fatalf("%+v %v", p, groups)
+	}
+	// Nothing listening: ICMP port unreachable.
+	pc, _ := net.ListenPacket("udp", "127.0.0.1:0")
+	closed := netip.MustParseAddrPort(pc.LocalAddr().String())
+	pc.Close()
+	if p := ikePing(context.Background(), closed); p.Result != "unreachable" {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// keGroup reads the DH group of a request's KE payload.
+func keGroup(req []byte) int {
+	next, off := int(req[16]), 28
+	for next != 0 && off+4 <= len(req) {
+		plen := int(binary.BigEndian.Uint16(req[off+2:]))
+		if next == ikeKE {
+			return int(binary.BigEndian.Uint16(req[off+4:]))
+		}
+		next, off = int(req[off]), off+plen
+	}
+	return 0
+}

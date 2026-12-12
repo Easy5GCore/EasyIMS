@@ -953,6 +953,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/ue-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Each registered UE's access (LTE, NR or Wi-Fi) as the P-CSCF saw its last REGISTER, and Wi-Fi registrations refused for coming from outside the UE pools */
+        get: operations["getUEAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/versions": {
         parameters: {
             query?: never;
@@ -2721,6 +2738,40 @@ export interface components {
             /** @description The SHA256 fingerprint the administrator verified */
             fingerprint: string;
         };
+        AccessSplit: {
+            available: boolean;
+            /** Format: int64 */
+            lte: number;
+            /** Format: int64 */
+            nr: number;
+            reason?: string;
+            /** Format: int64 */
+            wifi: number;
+            /** Format: int64 */
+            wrong_apn: number;
+        };
+        AccessState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AccessState.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            /** Format: int64 */
+            lte: number;
+            /** Format: int64 */
+            nr: number;
+            reason?: string;
+            ue_pools: string[];
+            ues: components["schemas"]["UEAccess"][];
+            /** Format: int64 */
+            wifi: number;
+            /** @enum {string} */
+            wifi_qos: "off" | "cellular";
+            wrong_apn: components["schemas"]["WrongAPN"][];
+            wrong_apn_help: string;
+        };
         AckInputBody: {
             /**
              * Format: uri
@@ -3362,12 +3413,19 @@ export interface components {
             /** @enum {string} */
             core: "open5gs" | "generic";
             /**
+             * @description The ePDG the Wi-Fi calling requirements are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG
+             * @enum {string}
+             */
+            epdg: "vectorcore" | "osmo" | "generic";
+            /**
              * @description Open5GS release line
              * @enum {string}
              */
             version: "2.7" | "2.8";
             volte: boolean;
             vonr: boolean;
+            /** @description Wi-Fi calling through an ePDG in the packet core */
+            vowifi: boolean;
         };
         CoreRequirement: {
             /** Format: int64 */
@@ -3537,6 +3595,31 @@ export interface components {
             base_raw_sha: string;
             content: string;
             delete?: boolean;
+        };
+        EPDGDNS: {
+            addresses: string[];
+            error?: string;
+            name: string;
+            resolver: string;
+        };
+        EPDGProbe: {
+            /** @description ePDG address or host name; blank uses epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org */
+            address?: string;
+            /** @description Run the ePDG check on the Health page (off by default) */
+            enabled: boolean;
+            /** @description DNS server (IP address) to resolve the ePDG name with, such as the Wi-Fi network's; blank uses this host's resolver */
+            resolver?: string;
+        };
+        EPDGProbeResult: {
+            /** Format: date-time */
+            checked_at: string;
+            dns?: components["schemas"]["EPDGDNS"];
+            from_plmn: boolean;
+            ike: components["schemas"]["IKEPing"][];
+            /** @enum {string} */
+            status: "ok" | "warn" | "fail";
+            summary: string;
+            target: string;
         };
         Emergency: {
             /** @description Emergency numbers; calls to them and to urn:service:sos are refused and never routed to a carrier */
@@ -3875,6 +3958,7 @@ export interface components {
             dns: components["schemas"]["NameCheck"][];
             functions: components["schemas"]["NFHealth"][];
             peers: components["schemas"]["DiameterPeer"][];
+            wifi: components["schemas"]["WiFiHealth"];
         };
         HistoryCheck: {
             command: string;
@@ -4060,6 +4144,17 @@ export interface components {
             settings: components["schemas"]["TimeSettings"];
             state: components["schemas"]["TimeState"];
         };
+        IKEPing: {
+            /** @description ip:port */
+            address: string;
+            chosen: string[];
+            detail: string;
+            nat_detected: boolean;
+            /** @enum {string} */
+            result: "ok" | "no_proposal_chosen" | "invalid_ke_payload" | "error_notify" | "no_answer" | "unreachable" | "bad_reply";
+            /** Format: int64 */
+            rtt_ms: number;
+        };
         IMSOverview: {
             /**
              * Format: uri
@@ -4067,6 +4162,7 @@ export interface components {
              * @example /api/v1/schemas/IMSOverview.json
              */
             readonly $schema?: string;
+            access: components["schemas"]["AccessSplit"];
             calls: components["schemas"]["OverviewCard"];
             /** Format: date-time */
             checked_at: string;
@@ -6383,6 +6479,7 @@ export interface components {
             rx: components["schemas"]["Rx"];
             scscf: components["schemas"]["SCSCF"];
             smsc: components["schemas"]["SMSC"];
+            wifi?: components["schemas"]["WiFi"];
         };
         SiteVersionMeta: {
             /** Format: int64 */
@@ -7084,6 +7181,34 @@ export interface components {
             known: boolean;
             msisdn?: string;
         };
+        UEAccess: {
+            /** @enum {string} */
+            access: "lte" | "nr" | "wifi";
+            ap_mac?: string;
+            cell?: string;
+            cellular_network_info?: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The public identity it registered (the REGISTER's To URI) */
+            impu: string;
+            in_ue_pool?: boolean;
+            last_cell?: string;
+            last_cell_access?: string;
+            /**
+             * Format: int64
+             * @description cell-info-age: how long ago the UE saw that cell; 0 when not given
+             */
+            last_cell_age_seconds?: number;
+            pani: string;
+            /** @description udp, tcp or tls: how the REGISTER came */
+            transport: string;
+            ue_ip: string;
+            /**
+             * Format: date-time
+             * @description Its last REGISTER's 200 OK
+             */
+            updated_at: string;
+        };
         UnitActionResponse: {
             /**
              * Format: uri
@@ -7336,6 +7461,29 @@ export interface components {
             /** Format: int64 */
             revision_id: number;
             source: string;
+        };
+        WiFi: {
+            epdg_probe: components["schemas"]["EPDGProbe"];
+            /**
+             * @description Per-call QoS for UEs on Wi-Fi: off (default bearer, no per-call Rx/N5) or cellular (Rx, then N5, as on LTE)
+             * @enum {string}
+             */
+            qos: "off" | "cellular";
+        };
+        WiFiHealth: {
+            access: components["schemas"]["AccessState"];
+            epdg?: components["schemas"]["EPDGProbeResult"];
+        };
+        WrongAPN: {
+            /** Format: int64 */
+            count: number;
+            /** Format: date-time */
+            first: string;
+            impu: string;
+            /** Format: date-time */
+            last: string;
+            pani: string;
+            ue_ip: string;
         };
     };
     responses: never;
@@ -9259,6 +9407,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getUEAccess: {
+        parameters: {
+            query?: {
+                /** @description Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part) */
+                identity?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessState"];
                 };
             };
             /** @description Error */

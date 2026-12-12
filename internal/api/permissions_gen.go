@@ -90,6 +90,7 @@ var operationAuth = map[string]opAuth{
 	"getTraceMessage":              {Permissions: []string{"logs.read"}},
 	"getTraceSettings":             {Permissions: []string{"logs.read"}},
 	"getTraceStatus":               {Permissions: []string{"logs.read"}},
+	"getUEAccess":                  {Permissions: []string{"services.read"}},
 	"getUser":                      {Permissions: []string{"users.manage"}},
 	"importOpen5GS":                {Permissions: []string{"subscribers.write"}},
 	"imsSiteNames":                 {Permissions: []string{"config.read"}},

@@ -56,6 +56,21 @@ type IMSOverview struct {
 	Media      OverviewCard `json:"media"`
 	SIPErrors  OverviewCard `json:"sip_errors"`
 	IPsec      OverviewCard `json:"ipsec"`
+	// Access splits the registered UEs by access, as the P-CSCF saw their
+	// last REGISTER (ADR-0028).
+	Access AccessSplit `json:"access"`
+}
+
+// AccessSplit is the registered UEs by access.
+type AccessSplit struct {
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty" required:"false"`
+	LTE       int    `json:"lte"`
+	NR        int    `json:"nr"`
+	WiFi      int    `json:"wifi"`
+	// WrongAPN counts the phones refused in the last day because they
+	// registered over Wi-Fi from outside the UE pools (Health explains).
+	WrongAPN int `json:"wrong_apn"`
 }
 
 // OverviewCard is one figure.
@@ -130,6 +145,7 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 		for _, c := range cards {
 			c.Reason = "IMS isn't deployed yet"
 		}
+		o.Access.Reason = "IMS isn't deployed yet"
 		return o
 	}
 	down := unitsDown(ctx, ag)
@@ -157,6 +173,16 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 			}
 			o.Registered.Available, o.Registered.Value = true, st["ims_usrloc_scscf.active_contacts"]
 			o.Registered.Figures = append(o.Registered.Figures, OverviewFigure{Label: "IMPUs", Value: st["ims_usrloc_scscf.active_impus"]})
+		})
+	}
+
+	// Registered by access: the P-CSCF's record of each UE's last REGISTER.
+	if r := down["pcscf"]; r != "" {
+		o.Access.Reason = r
+	} else {
+		run(liveBudget, func(ctx context.Context) {
+			a := ReadAccess(ctx, ag, s, nil, now)
+			o.Access = AccessSplit{Available: a.Available, Reason: a.Reason, LTE: a.LTE, NR: a.NR, WiFi: a.WiFi, WrongAPN: len(a.WrongAPN)}
 		})
 	}
 

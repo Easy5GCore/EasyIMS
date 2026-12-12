@@ -36,6 +36,16 @@ type Health struct {
 	Functions []NFHealth     `json:"functions"`
 	Peers     []DiameterPeer `json:"peers"`
 	DNS       []NameCheck    `json:"dns"`
+	// WiFi is Wi-Fi calling (ADR-0028): UEs by access, refused Wi-Fi
+	// registrations and the optional ePDG check.
+	WiFi WiFiHealth `json:"wifi"`
+}
+
+// WiFiHealth is the Wi-Fi calling part of Health.
+type WiFiHealth struct {
+	Access *AccessState `json:"access"`
+	// EPDG is the ePDG check; absent when it is off (IMS setup → Policy).
+	EPDG *EPDGProbeResult `json:"epdg,omitempty" required:"false"`
 }
 
 // NFHealth is one network function.
@@ -220,6 +230,24 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	}
 	if mmtelFn != nil && running(mmtelFn) {
 		run(func() { mmtelHealth(cctx, s.MMTel, mmtelFn) })
+	}
+	// Wi-Fi calling: the P-CSCF's access records, and the ePDG check of
+	// the deployed site when it is on.
+	live := st.Live()
+	live.Normalize()
+	var pools []string
+	if p.uePools != nil {
+		if pl, err := p.uePools(cctx); err == nil {
+			pools = pl
+		}
+	}
+	h.WiFi.Access = &AccessState{Reason: "the P-CSCF isn't running", UEs: []UEAccess{}, WrongAPN: []WrongAPN{}, WiFiQoS: live.WiFi.QoS,
+		UEPools: append([]string{}, pools...), WrongAPNHelp: WrongAPNHelp}
+	if st.Deployed && running(fns[0]) {
+		run(func() { h.WiFi.Access = ReadAccess(cctx, ag, live, pools, time.Now()) })
+	}
+	if st.Deployed && live.WiFi.Probe.Enabled {
+		run(func() { h.WiFi.EPDG = p.EPDGCheck(ctx, live) })
 	}
 	wg.Wait()
 

@@ -18,6 +18,10 @@ type Profile struct {
 	Version string `json:"version" enum:"2.7,2.8" doc:"Open5GS release line"`
 	VoLTE   bool   `json:"volte"`
 	VoNR    bool   `json:"vonr"`
+	// VoWiFi adds the Wi-Fi calling (ePDG) requirements; EPDG picks the
+	// ePDG they are written for.
+	VoWiFi bool   `json:"vowifi" doc:"Wi-Fi calling through an ePDG in the packet core"`
+	EPDG   string `json:"epdg" enum:"vectorcore,osmo,generic" doc:"The ePDG the Wi-Fi calling requirements are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG"`
 	// Acks are the requirements that can't be checked from the IMS side,
 	// confirmed by an administrator.
 	Acks map[string]Ack `json:"acks"`
@@ -31,7 +35,7 @@ type Ack struct {
 
 // DefaultProfile is Open5GS 2.8 with VoLTE.
 func DefaultProfile() Profile {
-	return Profile{Core: "open5gs", Version: "2.8", VoLTE: true, Acks: map[string]Ack{}}
+	return Profile{Core: "open5gs", Version: "2.8", VoLTE: true, EPDG: EPDGVectorCore, Acks: map[string]Ack{}}
 }
 
 // ManualItems are the requirements only the administrator can confirm.
@@ -95,6 +99,9 @@ func Sheet(p Profile, in Inputs) []Requirement {
 		poolText = "the UE IMS pool (not declared yet: Network → Routes → UE pool routing)"
 	}
 	access := []string{}
+	if p.VoWiFi && p.EPDG == "" {
+		p.EPDG = EPDGVectorCore
+	}
 	if p.VoLTE {
 		access = append(access, "VoLTE")
 	}
@@ -226,6 +233,9 @@ Slice 1: SST 1, default S-NSSAI
 	add(Requirement{Title: "The same SIM credentials in the core and in EasyIMS", NeededFor: both,
 		Why:   "Without an ISIM the UE runs IMS-AKA with its USIM, so the IMS HSS needs the same K, OPc/OP and AMF. Each side keeps its own SQN.",
 		Notes: []string{"Subscribers → Import from Open5GS copies them; EasyIMS only reads from Open5GS."}})
+	if p.VoWiFi {
+		wifiRequirements(p, in, add)
+	}
 	return out
 }
 

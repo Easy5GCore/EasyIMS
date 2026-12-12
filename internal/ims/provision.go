@@ -58,6 +58,11 @@ type Provisioner struct {
 	net Network
 	// addr runs service-address changes (confirm or roll back).
 	addr *AddressTxs
+	// uePools reads the UE pools declared under Network, which the
+	// P-CSCF's Wi-Fi check uses (nil: none known, no check).
+	uePools func(ctx context.Context) ([]string, error)
+	// epdgProbe keeps the last ePDG check for a short while (Health).
+	epdgProbe probeCache
 }
 
 // Network is what provisioning needs from the host network service.
@@ -75,6 +80,11 @@ type Network interface {
 func (p *Provisioner) SetNetwork(n Network) {
 	p.net = n
 	p.firewall = n.RefreshFirewall
+	if up, ok := n.(interface {
+		UEPools(ctx context.Context) ([]string, error)
+	}); ok {
+		p.uePools = up.UEPools
+	}
 }
 
 // SetFirewallRefresh sets the hook that refreshes the host firewall after
@@ -214,6 +224,10 @@ func backfillSite(s *Site, raw []byte) {
 	// A site saved before monitoring existed has no metrics section: show
 	// it with the defaults, so saving it again keeps monitoring on.
 	s.Metrics.normalize()
+	// Saved before Wi-Fi calling settings existed: QoS off (the default).
+	if s.WiFi.QoS == "" {
+		s.WiFi.QoS = WiFiQoSOff
+	}
 }
 
 func (p *Provisioner) save(ctx context.Context, st State) error {
@@ -326,6 +340,13 @@ func countDiff(d string) (a, r int) {
 
 // renderAll renders the files plus the /etc/hosts splice against live content.
 func (p *Provisioner) renderAll(ctx context.Context, s Site) ([]File, error) {
+	if p.uePools != nil {
+		pools, err := p.uePools(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read the UE pools declared under Network: %w", err)
+		}
+		s = s.WithUEPools(pools)
+	}
 	files, err := Render(s)
 	if err != nil {
 		return nil, err

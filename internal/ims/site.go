@@ -44,6 +44,13 @@ type Site struct {
 	// MMTel is the multimedia telephony application server (TAS, Ut,
 	// conference); omitted, it is off.
 	MMTel MMTel `json:"mmtel" required:"false"`
+	// WiFi is how UEs on Wi-Fi calling are treated; omitted, the defaults
+	// apply (no per-call QoS on Wi-Fi, no ePDG check).
+	WiFi WiFi `json:"wifi" required:"false"`
+
+	// uePools are the UE pools declared under Network, set for rendering
+	// only (WithUEPools); never saved with the site.
+	uePools []string
 }
 
 // Database is the MariaDB tuning the IMS needs.
@@ -205,6 +212,7 @@ func Defaults() Site {
 		Metrics:  DefaultMetrics(),
 		PSTN:     DefaultPSTN(),
 		MMTel:    DefaultMMTel(),
+		WiFi:     DefaultWiFi(),
 	}
 }
 
@@ -255,6 +263,7 @@ func (s *Site) Normalize() {
 	s.PSTN.normalize()
 	s.SMSC.normalize(s.PSTN.Numbering.CountryCode)
 	s.MMTel.normalize(s)
+	s.WiFi.normalize()
 }
 
 var (
@@ -399,6 +408,10 @@ func (s Site) Validate() error {
 	errs = append(errs, s.PSTN.validate(s)...)
 	errs = append(errs, s.SMSC.validate(s)...)
 	errs = append(errs, s.MMTel.validate(s)...)
+	errs = append(errs, s.WiFi.validate()...)
+	if err := validatePools(s.uePools); err != nil {
+		errs = append(errs, err)
+	}
 	if s.MMTel.Enabled && s.SCSCF.ASIP != "" {
 		bad("the built-in MMTel application server replaces the external one: clear the application server address")
 	}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -97,7 +98,7 @@ func (s *Service) SaveProfile(ctx context.Context, p Profile) error {
 		return err
 	}
 	valid := map[string]bool{}
-	for _, m := range ManualItems {
+	for _, m := range manualFor(Profile{VoWiFi: true}) {
 		valid[m.ID] = true
 	}
 	for k := range p.Acks {
@@ -124,24 +125,7 @@ func (s *Service) inputs(ctx context.Context) (Inputs, bool, *network.State, err
 	if err != nil {
 		return Inputs{}, false, nil, err
 	}
-	in := Inputs{Site: site, UEPools: []string{}}
-	seen := map[string]bool{}
-	addPool := func(p string) {
-		if p != "" && !seen[p] {
-			seen[p] = true
-			in.UEPools = append(in.UEPools, p)
-		}
-	}
-	for _, r := range ns.Model.Routes {
-		if r.Purpose == network.PurposeUEPool {
-			addPool(r.Destination)
-		}
-	}
-	if ns.Model.Firewall != nil {
-		for _, p := range ns.Model.Firewall.UEPools {
-			addPool(p)
-		}
-	}
+	in := Inputs{Site: site, UEPools: ns.Model.UEPools()}
 	return in, st.Deployed, ns, nil
 }
 
@@ -157,7 +141,7 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 	}
 	sheet := Sheet(p, in)
 	site := in.Site
-	out := &State{Profile: p, Sheet: sheet, Markdown: Markdown(p, in, sheet), Manual: ManualItems, UEPools: in.UEPools,
+	out := &State{Profile: p, Sheet: sheet, Markdown: Markdown(p, in, sheet), Manual: manualFor(p), UEPools: in.UEPools,
 		Site: SiteSummary{Domain: site.Domain, PCSCFIP: site.PCSCF.IP, MediaIP: site.Media.IP,
 			RxEnabled: site.Rx.Enabled, RxPeer: site.Rx.PeerFQDN, RxPeerIP: site.Rx.PeerIP, RxPort: site.Rx.Port, RxRealm: rxRealm(site),
 			N5Enabled: site.N5.Enabled, SCP: net.JoinHostPort(site.N5.SCPIP, strconv.Itoa(site.N5.SCPPort)), Deployed: deployed,
@@ -249,8 +233,18 @@ func (s *Service) RunChecks(ctx context.Context) (*Checks, error) {
 		}
 	}
 
+	// Wi-Fi calling.
+	if p.VoWiFi {
+		for _, c := range s.wifiChecks(ctx, p, in) {
+			if c.Result == "fail" || c.Result == "warn" {
+				degraded = true
+			}
+			add(c)
+		}
+	}
+
 	// Manual items.
-	for _, m := range ManualItems {
+	for _, m := range manualFor(p) {
 		if a, ok := p.Acks[m.ID]; ok {
 			add(Check{ID: "ack_" + m.ID, Title: m.Title, Result: "pass", Detail: "Confirmed by " + a.By + "."})
 		} else {
@@ -261,7 +255,7 @@ func (s *Service) RunChecks(ctx context.Context) (*Checks, error) {
 	out := &Checks{At: time.Now().UTC(), Items: items, Status: "ready"}
 	for _, c := range items {
 		switch {
-		case c.Result == "fail" && c.ID != "rx" && c.ID != "n5":
+		case c.Result == "fail" && c.ID != "rx" && c.ID != "n5" && !strings.HasPrefix(c.ID, "wifi_"):
 			out.Status = "not_ready"
 		case c.Result == "warn" && len(c.ID) > 4 && c.ID[:4] == "ack_":
 			out.Status = "not_ready"
@@ -474,6 +468,11 @@ func (p Profile) Validate() error {
 	}
 	if !p.VoLTE && !p.VoNR {
 		return errors.New("choose VoLTE, VoNR or both")
+	}
+	switch p.EPDG {
+	case "", EPDGVectorCore, EPDGOsmo, EPDGGeneric:
+	default:
+		return fmt.Errorf("unknown ePDG %q", p.EPDG)
 	}
 	return nil
 }

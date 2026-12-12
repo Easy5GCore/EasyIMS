@@ -92,6 +92,25 @@ func (s *Server) registerIMS() {
 			return &struct{ Body ims.Health }{Body: *h}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "getUEAccess", Method: http.MethodGet, Path: "/ims/ue-access",
+		Summary: "Each registered UE's access (LTE, NR or Wi-Fi) as the P-CSCF saw its last REGISTER, and Wi-Fi registrations refused for coming from outside the UE pools",
+		Tags:    tags},
+		func(ctx context.Context, in *struct {
+			Identity []string `query:"identity" doc:"Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part)"`
+		}) (*struct{ Body ims.AccessState }, error) {
+			if _, err := require(ctx, auth.PermServicesRead); err != nil {
+				return nil, err
+			}
+			st, err := prov.UEAccess(ctx, s.d.Agent)
+			if err != nil {
+				return nil, s.imsErr(err)
+			}
+			if len(in.Identity) > 0 {
+				st = st.ForIdentities(in.Identity)
+			}
+			return &struct{ Body ims.AccessState }{Body: *st}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "getIMSSite", Method: http.MethodGet, Path: "/ims/site", Summary: "IMS site settings, host addresses and installed software", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body IMSSiteState }, error) {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {

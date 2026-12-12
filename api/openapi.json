@@ -280,6 +280,113 @@
         ],
         "type": "object"
       },
+      "AccessSplit": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "lte": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nr": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "wifi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wrong_apn": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "lte",
+          "nr",
+          "wifi",
+          "wrong_apn"
+        ],
+        "type": "object"
+      },
+      "AccessState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AccessState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "lte": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nr": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ue_pools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ues": {
+            "items": {
+              "$ref": "#/components/schemas/UEAccess"
+            },
+            "type": "array"
+          },
+          "wifi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wifi_qos": {
+            "enum": [
+              "off",
+              "cellular"
+            ],
+            "type": "string"
+          },
+          "wrong_apn": {
+            "items": {
+              "$ref": "#/components/schemas/WrongAPN"
+            },
+            "type": "array"
+          },
+          "wrong_apn_help": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "lte",
+          "nr",
+          "wifi",
+          "ues",
+          "wrong_apn",
+          "wifi_qos",
+          "ue_pools",
+          "wrong_apn_help"
+        ],
+        "type": "object"
+      },
       "AckInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2200,6 +2307,15 @@
             ],
             "type": "string"
           },
+          "epdg": {
+            "description": "The ePDG the Wi-Fi calling requirements are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG",
+            "enum": [
+              "vectorcore",
+              "osmo",
+              "generic"
+            ],
+            "type": "string"
+          },
           "version": {
             "description": "Open5GS release line",
             "enum": [
@@ -2213,6 +2329,10 @@
           },
           "vonr": {
             "type": "boolean"
+          },
+          "vowifi": {
+            "description": "Wi-Fi calling through an ePDG in the packet core",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2220,6 +2340,8 @@
           "version",
           "volte",
           "vonr",
+          "vowifi",
+          "epdg",
           "acks"
         ],
         "type": "object"
@@ -2750,6 +2872,97 @@
         "required": [
           "content",
           "base_raw_sha"
+        ],
+        "type": "object"
+      },
+      "EPDGDNS": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resolver": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "resolver",
+          "addresses"
+        ],
+        "type": "object"
+      },
+      "EPDGProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "ePDG address or host name; blank uses epdg.epc.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.pub.3gppnetwork.org",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Run the ePDG check on the Health page (off by default)",
+            "type": "boolean"
+          },
+          "resolver": {
+            "description": "DNS server (IP address) to resolve the ePDG name with, such as the Wi-Fi network's; blank uses this host's resolver",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "EPDGProbeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dns": {
+            "$ref": "#/components/schemas/EPDGDNS"
+          },
+          "from_plmn": {
+            "type": "boolean"
+          },
+          "ike": {
+            "items": {
+              "$ref": "#/components/schemas/IKEPing"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "warn",
+              "fail"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked_at",
+          "target",
+          "from_plmn",
+          "ike",
+          "status",
+          "summary"
         ],
         "type": "object"
       },
@@ -3638,6 +3851,9 @@
               "$ref": "#/components/schemas/DiameterPeer"
             },
             "type": "array"
+          },
+          "wifi": {
+            "$ref": "#/components/schemas/WiFiHealth"
           }
         },
         "required": [
@@ -3645,7 +3861,8 @@
           "deployed",
           "functions",
           "peers",
-          "dns"
+          "dns",
+          "wifi"
         ],
         "type": "object"
       },
@@ -4211,6 +4428,52 @@
         ],
         "type": "object"
       },
+      "IKEPing": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "ip:port",
+            "type": "string"
+          },
+          "chosen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "nat_detected": {
+            "type": "boolean"
+          },
+          "result": {
+            "enum": [
+              "ok",
+              "no_proposal_chosen",
+              "invalid_ke_payload",
+              "error_notify",
+              "no_answer",
+              "unreachable",
+              "bad_reply"
+            ],
+            "type": "string"
+          },
+          "rtt_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "result",
+          "detail",
+          "rtt_ms",
+          "chosen",
+          "nat_detected"
+        ],
+        "type": "object"
+      },
       "IMSOverview": {
         "additionalProperties": false,
         "properties": {
@@ -4222,6 +4485,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "access": {
+            "$ref": "#/components/schemas/AccessSplit"
           },
           "calls": {
             "$ref": "#/components/schemas/OverviewCard"
@@ -4258,7 +4524,8 @@
           "calls",
           "media",
           "sip_errors",
-          "ipsec"
+          "ipsec",
+          "access"
         ],
         "type": "object"
       },
@@ -10824,6 +11091,9 @@
           },
           "smsc": {
             "$ref": "#/components/schemas/SMSC"
+          },
+          "wifi": {
+            "$ref": "#/components/schemas/WiFi"
           }
         },
         "required": [
@@ -12964,6 +13234,75 @@
         ],
         "type": "object"
       },
+      "UEAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "enum": [
+              "lte",
+              "nr",
+              "wifi"
+            ],
+            "type": "string"
+          },
+          "ap_mac": {
+            "type": "string"
+          },
+          "cell": {
+            "type": "string"
+          },
+          "cellular_network_info": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "impu": {
+            "description": "The public identity it registered (the REGISTER's To URI)",
+            "type": "string"
+          },
+          "in_ue_pool": {
+            "type": "boolean"
+          },
+          "last_cell": {
+            "type": "string"
+          },
+          "last_cell_access": {
+            "type": "string"
+          },
+          "last_cell_age_seconds": {
+            "description": "cell-info-age: how long ago the UE saw that cell; 0 when not given",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pani": {
+            "type": "string"
+          },
+          "transport": {
+            "description": "udp, tcp or tls: how the REGISTER came",
+            "type": "string"
+          },
+          "ue_ip": {
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "Its last REGISTER's 200 OK",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ue_ip",
+          "access",
+          "impu",
+          "transport",
+          "updated_at",
+          "expires_at",
+          "pani"
+        ],
+        "type": "object"
+      },
       "UnitActionResponse": {
         "additionalProperties": false,
         "properties": {
@@ -13605,6 +13944,77 @@
           "language",
           "revision_id",
           "source"
+        ],
+        "type": "object"
+      },
+      "WiFi": {
+        "additionalProperties": false,
+        "properties": {
+          "epdg_probe": {
+            "$ref": "#/components/schemas/EPDGProbe"
+          },
+          "qos": {
+            "description": "Per-call QoS for UEs on Wi-Fi: off (default bearer, no per-call Rx/N5) or cellular (Rx, then N5, as on LTE)",
+            "enum": [
+              "off",
+              "cellular"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "qos",
+          "epdg_probe"
+        ],
+        "type": "object"
+      },
+      "WiFiHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/AccessState"
+          },
+          "epdg": {
+            "$ref": "#/components/schemas/EPDGProbeResult"
+          }
+        },
+        "required": [
+          "access"
+        ],
+        "type": "object"
+      },
+      "WrongAPN": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "first": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "impu": {
+            "type": "string"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pani": {
+            "type": "string"
+          },
+          "ue_ip": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ue_ip",
+          "impu",
+          "pani",
+          "first",
+          "last",
+          "count"
         ],
         "type": "object"
       }
@@ -16349,6 +16759,53 @@
           "ims"
         ],
         "x-permission": "config.read"
+      }
+    },
+    "/ims/ue-access": {
+      "get": {
+        "operationId": "getUEAccess",
+        "parameters": [
+          {
+            "description": "Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part)",
+            "explode": false,
+            "in": "query",
+            "name": "identity",
+            "schema": {
+              "description": "Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part)",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Each registered UE's access (LTE, NR or Wi-Fi) as the P-CSCF saw its last REGISTER, and Wi-Fi registrations refused for coming from outside the UE pools",
+        "tags": [
+          "ims"
+        ],
+        "x-permission": "services.read"
       }
     },
     "/ims/versions": {
