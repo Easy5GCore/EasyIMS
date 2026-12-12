@@ -1203,6 +1203,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pstn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** PSTN gateway settings: carriers, routes, numbers and short codes (passwords are never returned) */
+        get: operations["getPSTN"];
+        /** Save the PSTN gateway settings without deploying; a carrier password given here is stored encrypted */
+        put: operations["savePSTN"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pstn/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy the saved settings. A change to the PSTN gateway alone reloads it and leaves the IMS running */
+        post: operations["deployPSTN"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pstn/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live PSTN gateway state: calls and each carrier's registration and reachability */
+        get: operations["getPSTNStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pstn/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the saved settings do with a dialled number: short code, emergency, a route and its carriers, or refused */
+        post: operations["testPSTNNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -2066,6 +2135,81 @@ export interface components {
             /** Format: int64 */
             to: number;
         };
+        Carrier: {
+            /** @enum {string} */
+            auth: "registration" | "ip";
+            auth_username?: string;
+            /** @description Local address for this trunk (from the host's addresses) */
+            bind_ip: string;
+            /** Format: int64 */
+            bind_port: number;
+            /** @description Codecs in preference order: ulaw, alaw, g722 */
+            codecs: string[];
+            contact_user?: string;
+            /** @enum {string} */
+            dtmf: "rfc4733" | "inband" | "info";
+            /** @enum {string} */
+            egress: "e164" | "international" | "national";
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Registration expiry in seconds
+             */
+            expiry: number;
+            /** @description Public address when the trunk address is behind NAT */
+            external_ip?: string;
+            has_password?: boolean;
+            /** @description Carrier SIP servers, host or host:port */
+            hosts: string[];
+            /** @description Short name: lower-case letters, digits and '-' */
+            id: string;
+            /** @description Networks reached without NAT (CIDR), used with the public address */
+            local_nets?: string[];
+            /** @description Extra carrier source addresses (CIDR) besides its hosts */
+            match?: string[];
+            /**
+             * Format: int64
+             * @description Simultaneous calls; 0 means no limit
+             */
+            max_channels: number;
+            name: string;
+            /** @description Write-only; stored encrypted */
+            password?: string;
+            /**
+             * Format: int64
+             * @description Seconds between OPTIONS keepalives; 0 turns them off
+             */
+            qualify: number;
+            realm?: string;
+            /** @description Registrar URI when it differs from the first host, such as sip:reg.example.com */
+            registrar?: string;
+            /** @description Encrypt media (SDES); needs TLS */
+            srtp: boolean;
+            /** @description Digits put in front of every number sent to this carrier */
+            tech_prefix?: string;
+            /** @enum {string} */
+            transport: "udp" | "tcp" | "tls";
+            /** @description Send the caller's identity, marked private, on calls that withhold it */
+            trusted_identity: boolean;
+            username?: string;
+        };
+        CarrierStatus: {
+            auth: string;
+            /** Format: int64 */
+            channels: number;
+            detail: string;
+            enabled: boolean;
+            id: string;
+            name: string;
+            reachable?: string;
+            registration?: string;
+            rtt_ms?: string;
+            /**
+             * @description Summary for the GUI
+             * @enum {string}
+             */
+            state: "ok" | "warn" | "down" | "off";
+        };
         CatalogDocs: {
             /**
              * Format: uri
@@ -2364,6 +2508,15 @@ export interface components {
             prefix: string;
             token: string;
         };
+        DID: {
+            /** @description The subscriber's MSISDN */
+            msisdn: string;
+            note?: string;
+            /** @description The DID in international digits, such as 15125550100 */
+            number: string;
+            /** @description Use as the subscriber's caller ID towards carriers */
+            outbound_cli: boolean;
+        };
         DNS: {
             /** @enum {string} */
             mode: "bind" | "hosts";
@@ -2436,6 +2589,17 @@ export interface components {
             base_raw_sha: string;
             content: string;
             delete?: boolean;
+        };
+        Emergency: {
+            /** @description Emergency numbers; calls to them and to urn:service:sos are refused and never routed to a carrier */
+            numbers: string[];
+            /**
+             * Format: int64
+             * @description SIP response for emergency calls. 380 (Alternative Service) tells the UE to try another domain
+             * @enum {integer}
+             */
+            response_code: 380 | 403 | 404 | 488 | 500 | 503;
+            response_reason: string;
         };
         Entry: {
             aliases?: string[];
@@ -3013,7 +3177,7 @@ export interface components {
             state: "disabled" | "needs_host_key" | "pending" | "ok" | "error";
         };
         LogFunction: {
-            /** @description ims, hss, media, data, host or management */
+            /** @description ims, hss, media, pstn, data, host or management */
             group: string;
             id: string;
             kernel?: boolean;
@@ -3179,6 +3343,11 @@ export interface components {
         MetricsPorts: {
             /**
              * Format: int64
+             * @description PSTN gateway (Asterisk) metrics
+             */
+            asterisk?: number;
+            /**
+             * Format: int64
              * @description pyHSS metric service
              */
             hss: number;
@@ -3335,7 +3504,7 @@ export interface components {
         NetworkBinding: {
             address: string;
             /** @enum {string} */
-            from?: "mgmt" | "ue" | "core" | "any" | "local" | "";
+            from?: "mgmt" | "ue" | "core" | "carriers" | "any" | "local" | "";
             ports?: string;
             /** @description tcp, udp, tcp+udp, sctp or esp */
             proto?: string;
@@ -3564,6 +3733,19 @@ export interface components {
             summary: string;
             takeover: boolean;
         };
+        NumberingPlan: {
+            /** @description Country calling code, such as 1 (NANP) or 44 */
+            country_code: string;
+            /** @description Prefix dialled before an international number, such as 011 (NANP) or 00 */
+            intl_prefix: string;
+            /**
+             * Format: int64
+             * @description Digits in a national number without the trunk prefix (10 in NANP)
+             */
+            national_length: number;
+            /** @description Prefix dialled before a national number, such as 1 (NANP) or 0; may be blank */
+            trunk_prefix?: string;
+        };
         OCS: {
             ip: string;
         };
@@ -3635,6 +3817,92 @@ export interface components {
             registration_expires: number;
             /** Format: int64 */
             tcp_processes: number;
+        };
+        PSTN: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PSTN.json
+             */
+            readonly $schema?: string;
+            carriers: components["schemas"]["Carrier"][];
+            /** @description Write a call detail record per call */
+            cdr: boolean;
+            dids: components["schemas"]["DID"][];
+            emergency: components["schemas"]["Emergency"];
+            /** @description Run the PSTN gateway; it also answers the test short codes, so it is useful without carriers */
+            enabled: boolean;
+            /** @description Gateway SIP address on the IMS side (loopback) */
+            ip: string;
+            /** @enum {string} */
+            language: "en";
+            /** @description Address the gateway advertises for media towards the IMS; blank uses the media address */
+            media_ip?: string;
+            numbering: components["schemas"]["NumberingPlan"];
+            /** Format: int64 */
+            port: number;
+            routes: components["schemas"]["PSTNRoute"][];
+            /** Format: int64 */
+            rtp_port_max: number;
+            /**
+             * Format: int64
+             * @description Gateway RTP ports; must not overlap the rtpengine range
+             */
+            rtp_port_min: number;
+            short_codes: components["schemas"]["ShortCode"][];
+            /** @description Country tone set (ringback, busy) as in Asterisk indications.conf, such as us, uk, de */
+            tone_zone: string;
+            /** @description Transcode AMR/AMR-WB to and from G.711/G.722. AMR is patent-encumbered: check licensing before commercial use */
+            transcoding: boolean;
+        };
+        PSTNRoute: {
+            carriers: string[];
+            enabled: boolean;
+            /** Format: int64 */
+            max_len: number;
+            /** Format: int64 */
+            min_len: number;
+            name: string;
+            /** @description International digits the number starts with, such as 1 for NANP */
+            prefix?: string;
+        };
+        PSTNState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PSTNState.json
+             */
+            readonly $schema?: string;
+            actions: {
+                [key: string]: string;
+            };
+            addresses: components["schemas"]["AddressOption"][];
+            deployed: boolean;
+            domain: string;
+            problems: string[];
+            pstn: components["schemas"]["PSTN"];
+        };
+        PSTNStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PSTNStatus.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            calls: number;
+            carriers: components["schemas"]["CarrierStatus"][];
+            /** Format: int64 */
+            channels: number;
+            enabled: boolean;
+            error?: string;
+            running: boolean;
+            /**
+             * Format: int64
+             * @description Seconds since the gateway started
+             */
+            uptime_seconds: number;
+            version?: string;
         };
         Page: {
             /**
@@ -3787,6 +4055,16 @@ export interface components {
             up: boolean;
             version?: string;
         };
+        PstnDeployOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PstnDeployOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id: number;
+        };
         PutDraftInputBody: {
             /**
              * Format: uri
@@ -3937,6 +4215,23 @@ export interface components {
             component: string;
             error?: string;
             result?: components["schemas"]["ValidateResponse"];
+        };
+        RouteFor: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RouteFor.json
+             */
+            readonly $schema?: string;
+            /** @description Carriers in the order they are tried, with the number each one is sent */
+            carriers: string[];
+            detail: string;
+            input: string;
+            normalised: string;
+            /** @enum {string} */
+            result: "short_code" | "emergency" | "route" | "unrouted";
+            route?: string;
+            short_code?: string;
         };
         Rx: {
             enabled: boolean;
@@ -4168,6 +4463,15 @@ export interface components {
             needs_setup: boolean;
             version: string;
         };
+        ShortCode: {
+            /** @enum {string} */
+            action: "ani" | "echo" | "parrot" | "dtmf" | "tone" | "clock" | "callback" | "ringback" | "quality" | "emergency_test" | "alias" | "reject";
+            /** @description Digits, optionally starting with * or # */
+            code: string;
+            enabled: boolean;
+            name: string;
+            param?: string;
+        };
         SignInOptionsBody: {
             /**
              * Format: uri
@@ -4202,6 +4506,7 @@ export interface components {
             n5: components["schemas"]["N5"];
             ocs?: components["schemas"]["OCS"];
             pcscf: components["schemas"]["PCSCF"];
+            pstn?: components["schemas"]["PSTN"];
             rx: components["schemas"]["Rx"];
             scscf: components["schemas"]["SCSCF"];
             smsc: components["schemas"]["SMSC"];
@@ -4404,6 +4709,16 @@ export interface components {
             name: string;
             /** @description Value for ifc_path / sh_template_path (pyHSS resolves it from /opt) */
             path: string;
+        };
+        TestInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TestInBody.json
+             */
+            readonly $schema?: string;
+            /** @description A number as a subscriber would dial it */
+            number: string;
         };
         TicketInputBody: {
             /**
@@ -4732,10 +5047,13 @@ export interface components {
         };
         TraceParticipant: {
             addrs: string[];
+            /** @description MO (originating) or MT (terminating) party of the call or SMS */
+            direction?: string;
             key: string;
             label: string;
             /** @description IMS function, empty if unknown */
             role: string;
+            subscriber?: components["schemas"]["TraceSubscriberRef"];
         };
         TraceRoleStatus: {
             enabled: boolean;
@@ -4748,7 +5066,7 @@ export interface components {
             capture_id?: string;
             /** @description Interfaces captured on (capture source) */
             interfaces: string[];
-            /** @description CSCFs whose siptrace is switched on */
+            /** @description Nodes whose SIP is mirrored: the CSCFs (siptrace) and pstn, the PSTN gateway (HEP) */
             roles: string[];
             /** @enum {string} */
             scope: "all" | "user" | "callid" | "ip";
@@ -4799,7 +5117,7 @@ export interface components {
             duration_min: number;
             /** @description Interfaces to capture on */
             interfaces?: string[];
-            /** @description CSCFs to trace (default: all three) */
+            /** @description Nodes to trace: pcscf, icscf, scscf, and pstn (the PSTN gateway, when it is on). Default: all */
             roles?: string[];
             /** @enum {string} */
             scope?: "all" | "user" | "callid" | "ip";
@@ -4830,6 +5148,14 @@ export interface components {
             roles: components["schemas"]["TraceRoleStatus"][];
             session: components["schemas"]["TraceSession"];
             settings: components["schemas"]["TraceSettings"];
+        };
+        TraceSubscriberRef: {
+            /** @description The public identity the messages use for this UE */
+            impu?: string;
+            imsi?: string;
+            /** @description Found in the HSS; otherwise only what the messages say */
+            known: boolean;
+            msisdn?: string;
         };
         UnitActionResponse: {
             /**
@@ -7474,6 +7800,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PermOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPSTN: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PSTNState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    savePSTN: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PSTN"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PSTNState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deployPSTN: {
+        parameters: {
+            query?: {
+                /** @description Files where the new configuration replaces your conflicting edits */
+                overwrite?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PstnDeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPSTNStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PSTNStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testPSTNNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteFor"];
                 };
             };
             /** @description Error */

@@ -618,6 +618,214 @@
         ],
         "type": "object"
       },
+      "Carrier": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "enum": [
+              "registration",
+              "ip"
+            ],
+            "type": "string"
+          },
+          "auth_username": {
+            "type": "string"
+          },
+          "bind_ip": {
+            "description": "Local address for this trunk (from the host's addresses)",
+            "type": "string"
+          },
+          "bind_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codecs": {
+            "description": "Codecs in preference order: ulaw, alaw, g722",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contact_user": {
+            "type": "string"
+          },
+          "dtmf": {
+            "enum": [
+              "rfc4733",
+              "inband",
+              "info"
+            ],
+            "type": "string"
+          },
+          "egress": {
+            "enum": [
+              "e164",
+              "international",
+              "national"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expiry": {
+            "description": "Registration expiry in seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "external_ip": {
+            "description": "Public address when the trunk address is behind NAT",
+            "type": "string"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "hosts": {
+            "description": "Carrier SIP servers, host or host:port",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Short name: lower-case letters, digits and '-'",
+            "type": "string"
+          },
+          "local_nets": {
+            "description": "Networks reached without NAT (CIDR), used with the public address",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "match": {
+            "description": "Extra carrier source addresses (CIDR) besides its hosts",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_channels": {
+            "description": "Simultaneous calls; 0 means no limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "description": "Write-only; stored encrypted",
+            "type": "string"
+          },
+          "qualify": {
+            "description": "Seconds between OPTIONS keepalives; 0 turns them off",
+            "format": "int64",
+            "type": "integer"
+          },
+          "realm": {
+            "type": "string"
+          },
+          "registrar": {
+            "description": "Registrar URI when it differs from the first host, such as sip:reg.example.com",
+            "type": "string"
+          },
+          "srtp": {
+            "description": "Encrypt media (SDES); needs TLS",
+            "type": "boolean"
+          },
+          "tech_prefix": {
+            "description": "Digits put in front of every number sent to this carrier",
+            "type": "string"
+          },
+          "transport": {
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "type": "string"
+          },
+          "trusted_identity": {
+            "description": "Send the caller's identity, marked private, on calls that withhold it",
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "auth",
+          "transport",
+          "bind_ip",
+          "bind_port",
+          "hosts",
+          "expiry",
+          "codecs",
+          "dtmf",
+          "srtp",
+          "egress",
+          "trusted_identity",
+          "max_channels",
+          "qualify"
+        ],
+        "type": "object"
+      },
+      "CarrierStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "type": "string"
+          },
+          "channels": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reachable": {
+            "type": "string"
+          },
+          "registration": {
+            "type": "string"
+          },
+          "rtt_ms": {
+            "type": "string"
+          },
+          "state": {
+            "description": "Summary for the GUI",
+            "enum": [
+              "ok",
+              "warn",
+              "down",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "auth",
+          "channels",
+          "state",
+          "detail"
+        ],
+        "type": "object"
+      },
       "CatalogDocs": {
         "additionalProperties": false,
         "properties": {
@@ -1612,6 +1820,32 @@
         ],
         "type": "object"
       },
+      "DID": {
+        "additionalProperties": false,
+        "properties": {
+          "msisdn": {
+            "description": "The subscriber's MSISDN",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "number": {
+            "description": "The DID in international digits, such as 15125550100",
+            "type": "string"
+          },
+          "outbound_cli": {
+            "description": "Use as the subscriber's caller ID towards carriers",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "msisdn",
+          "outbound_cli"
+        ],
+        "type": "object"
+      },
       "DNS": {
         "additionalProperties": false,
         "properties": {
@@ -1824,6 +2058,40 @@
         "required": [
           "content",
           "base_raw_sha"
+        ],
+        "type": "object"
+      },
+      "Emergency": {
+        "additionalProperties": false,
+        "properties": {
+          "numbers": {
+            "description": "Emergency numbers; calls to them and to urn:service:sos are refused and never routed to a carrier",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "response_code": {
+            "description": "SIP response for emergency calls. 380 (Alternative Service) tells the UE to try another domain",
+            "enum": [
+              380,
+              403,
+              404,
+              488,
+              500,
+              503
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "response_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "numbers",
+          "response_code",
+          "response_reason"
         ],
         "type": "object"
       },
@@ -3470,7 +3738,7 @@
         "additionalProperties": false,
         "properties": {
           "group": {
-            "description": "ims, hss, media, data, host or management",
+            "description": "ims, hss, media, pstn, data, host or management",
             "type": "string"
           },
           "id": {
@@ -3944,6 +4212,11 @@
       "MetricsPorts": {
         "additionalProperties": false,
         "properties": {
+          "asterisk": {
+            "description": "PSTN gateway (Asterisk) metrics",
+            "format": "int64",
+            "type": "integer"
+          },
           "hss": {
             "description": "pyHSS metric service",
             "format": "int64",
@@ -4397,6 +4670,7 @@
               "mgmt",
               "ue",
               "core",
+              "carriers",
               "any",
               "local",
               ""
@@ -5126,6 +5400,34 @@
         ],
         "type": "object"
       },
+      "NumberingPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "country_code": {
+            "description": "Country calling code, such as 1 (NANP) or 44",
+            "type": "string"
+          },
+          "intl_prefix": {
+            "description": "Prefix dialled before an international number, such as 011 (NANP) or 00",
+            "type": "string"
+          },
+          "national_length": {
+            "description": "Digits in a national number without the trunk prefix (10 in NANP)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trunk_prefix": {
+            "description": "Prefix dialled before a national number, such as 1 (NANP) or 0; may be blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "country_code",
+          "national_length",
+          "intl_prefix"
+        ],
+        "type": "object"
+      },
       "OCS": {
         "additionalProperties": false,
         "properties": {
@@ -5348,6 +5650,252 @@
           "nat_ping",
           "tcp_processes",
           "registration_expires"
+        ],
+        "type": "object"
+      },
+      "PSTN": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PSTN.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "carriers": {
+            "items": {
+              "$ref": "#/components/schemas/Carrier"
+            },
+            "type": "array"
+          },
+          "cdr": {
+            "description": "Write a call detail record per call",
+            "type": "boolean"
+          },
+          "dids": {
+            "items": {
+              "$ref": "#/components/schemas/DID"
+            },
+            "type": "array"
+          },
+          "emergency": {
+            "$ref": "#/components/schemas/Emergency"
+          },
+          "enabled": {
+            "description": "Run the PSTN gateway; it also answers the test short codes, so it is useful without carriers",
+            "type": "boolean"
+          },
+          "ip": {
+            "description": "Gateway SIP address on the IMS side (loopback)",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "en"
+            ],
+            "type": "string"
+          },
+          "media_ip": {
+            "description": "Address the gateway advertises for media towards the IMS; blank uses the media address",
+            "type": "string"
+          },
+          "numbering": {
+            "$ref": "#/components/schemas/NumberingPlan"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/PSTNRoute"
+            },
+            "type": "array"
+          },
+          "rtp_port_max": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rtp_port_min": {
+            "description": "Gateway RTP ports; must not overlap the rtpengine range",
+            "format": "int64",
+            "type": "integer"
+          },
+          "short_codes": {
+            "items": {
+              "$ref": "#/components/schemas/ShortCode"
+            },
+            "type": "array"
+          },
+          "tone_zone": {
+            "description": "Country tone set (ringback, busy) as in Asterisk indications.conf, such as us, uk, de",
+            "type": "string"
+          },
+          "transcoding": {
+            "description": "Transcode AMR/AMR-WB to and from G.711/G.722. AMR is patent-encumbered: check licensing before commercial use",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "ip",
+          "port",
+          "rtp_port_min",
+          "rtp_port_max",
+          "transcoding",
+          "tone_zone",
+          "language",
+          "numbering",
+          "emergency",
+          "cdr",
+          "carriers",
+          "routes",
+          "dids",
+          "short_codes"
+        ],
+        "type": "object"
+      },
+      "PSTNRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "carriers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "max_len": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "min_len": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "description": "International digits the number starts with, such as 1 for NANP",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "enabled",
+          "min_len",
+          "max_len",
+          "carriers"
+        ],
+        "type": "object"
+      },
+      "PSTNState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PSTNState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/AddressOption"
+            },
+            "type": "array"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pstn": {
+            "$ref": "#/components/schemas/PSTN"
+          }
+        },
+        "required": [
+          "pstn",
+          "deployed",
+          "problems",
+          "actions",
+          "addresses",
+          "domain"
+        ],
+        "type": "object"
+      },
+      "PSTNStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PSTNStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "carriers": {
+            "items": {
+              "$ref": "#/components/schemas/CarrierStatus"
+            },
+            "type": "array"
+          },
+          "channels": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "uptime_seconds": {
+            "description": "Seconds since the gateway started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "running",
+          "uptime_seconds",
+          "channels",
+          "calls",
+          "carriers"
         ],
         "type": "object"
       },
@@ -5775,6 +6323,29 @@
         "required": [
           "up",
           "targets"
+        ],
+        "type": "object"
+      },
+      "PstnDeployOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PstnDeployOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
         ],
         "type": "object"
       },
@@ -6258,6 +6829,59 @@
         },
         "required": [
           "component"
+        ],
+        "type": "object"
+      },
+      "RouteFor": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RouteFor.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "carriers": {
+            "description": "Carriers in the order they are tried, with the number each one is sent",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "input": {
+            "type": "string"
+          },
+          "normalised": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "short_code",
+              "emergency",
+              "route",
+              "unrouted"
+            ],
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "short_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "normalised",
+          "result",
+          "carriers",
+          "detail"
         ],
         "type": "object"
       },
@@ -6968,6 +7592,48 @@
         ],
         "type": "object"
       },
+      "ShortCode": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "ani",
+              "echo",
+              "parrot",
+              "dtmf",
+              "tone",
+              "clock",
+              "callback",
+              "ringback",
+              "quality",
+              "emergency_test",
+              "alias",
+              "reject"
+            ],
+            "type": "string"
+          },
+          "code": {
+            "description": "Digits, optionally starting with * or #",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "param": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "enabled",
+          "action"
+        ],
+        "type": "object"
+      },
       "SignInOptionsBody": {
         "additionalProperties": false,
         "properties": {
@@ -7049,6 +7715,9 @@
           },
           "pcscf": {
             "$ref": "#/components/schemas/PCSCF"
+          },
+          "pstn": {
+            "$ref": "#/components/schemas/PSTN"
           },
           "rx": {
             "$ref": "#/components/schemas/Rx"
@@ -7758,6 +8427,29 @@
         "required": [
           "path",
           "name"
+        ],
+        "type": "object"
+      },
+      "TestInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TestInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "number": {
+            "description": "A number as a subscriber would dial it",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "number"
         ],
         "type": "object"
       },
@@ -8713,6 +9405,10 @@
             },
             "type": "array"
           },
+          "direction": {
+            "description": "MO (originating) or MT (terminating) party of the call or SMS",
+            "type": "string"
+          },
           "key": {
             "type": "string"
           },
@@ -8722,6 +9418,9 @@
           "role": {
             "description": "IMS function, empty if unknown",
             "type": "string"
+          },
+          "subscriber": {
+            "$ref": "#/components/schemas/TraceSubscriberRef"
           }
         },
         "required": [
@@ -8772,7 +9471,7 @@
             "type": "array"
           },
           "roles": {
-            "description": "CSCFs whose siptrace is switched on",
+            "description": "Nodes whose SIP is mirrored: the CSCFs (siptrace) and pstn, the PSTN gateway (HEP)",
             "items": {
               "type": "string"
             },
@@ -8887,7 +9586,7 @@
             "type": "array"
           },
           "roles": {
-            "description": "CSCFs to trace (default: all three)",
+            "description": "Nodes to trace: pcscf, icscf, scscf, and pstn (the PSTN gateway, when it is on). Default: all",
             "items": {
               "type": "string"
             },
@@ -8993,6 +9692,29 @@
           "settings",
           "interfaces",
           "ports"
+        ],
+        "type": "object"
+      },
+      "TraceSubscriberRef": {
+        "additionalProperties": false,
+        "properties": {
+          "impu": {
+            "description": "The public identity the messages use for this UE",
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "known": {
+            "description": "Found in the HSS; otherwise only what the messages say",
+            "type": "boolean"
+          },
+          "msisdn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "known"
         ],
         "type": "object"
       },
@@ -12996,6 +13718,194 @@
         "summary": "List permissions",
         "tags": [
           "roles"
+        ]
+      }
+    },
+    "/pstn": {
+      "get": {
+        "operationId": "getPSTN",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PSTNState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "PSTN gateway settings: carriers, routes, numbers and short codes (passwords are never returned)",
+        "tags": [
+          "pstn"
+        ]
+      },
+      "put": {
+        "operationId": "savePSTN",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PSTN"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PSTNState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the PSTN gateway settings without deploying; a carrier password given here is stored encrypted",
+        "tags": [
+          "pstn"
+        ]
+      }
+    },
+    "/pstn/deploy": {
+      "post": {
+        "operationId": "deployPSTN",
+        "parameters": [
+          {
+            "description": "Files where the new configuration replaces your conflicting edits",
+            "explode": false,
+            "in": "query",
+            "name": "overwrite",
+            "schema": {
+              "description": "Files where the new configuration replaces your conflicting edits",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PstnDeployOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Deploy the saved settings. A change to the PSTN gateway alone reloads it and leaves the IMS running",
+        "tags": [
+          "pstn"
+        ]
+      }
+    },
+    "/pstn/status": {
+      "get": {
+        "operationId": "getPSTNStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PSTNStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Live PSTN gateway state: calls and each carrier's registration and reachability",
+        "tags": [
+          "pstn"
+        ]
+      }
+    },
+    "/pstn/test": {
+      "post": {
+        "operationId": "testPSTNNumber",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteFor"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What the saved settings do with a dialled number: short code, emergency, a route and its carriers, or refused",
+        "tags": [
+          "pstn"
         ]
       }
     },

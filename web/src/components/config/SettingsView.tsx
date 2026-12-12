@@ -241,6 +241,22 @@ function DocText({ text }: { text: string }) {
   );
 }
 
+function FileComment({ text }: { text: string }) {
+  const clean = text
+    .split("\n")
+    .map((l) => l.replace(/^\s*(\/\/+|#+|;+)\s?/, ""))
+    .join("\n")
+    .trim();
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">
+        From the file's comments
+      </div>
+      <p className="whitespace-pre-line break-words">{clean}</p>
+    </div>
+  );
+}
+
 function HelpPanel({
   doc,
   projectTitle,
@@ -250,9 +266,15 @@ function HelpPanel({
   projectTitle?: string;
   setting?: Setting;
 }) {
+  // The file's own comment on the setting (Asterisk's ";" notes, a
+  // Kamailio "#" line): shown here, in full, rather than on the row.
+  const note = setting?.comment ? <FileComment text={setting.comment} /> : null;
   if (!doc) {
+    if (note && setting?.kind !== "modparam") {
+      return <div className="text-[12.5px] leading-relaxed text-fg-muted">{note}</div>;
+    }
     return (
-      <div className="text-[12.5px] text-fg-muted">
+      <div className="grid gap-3 text-[12.5px] text-fg-muted">
         {setting?.kind === "modparam" ? (
           <>
             <span className="mono">{setting.name}</span> is not a parameter of
@@ -264,6 +286,7 @@ function HelpPanel({
         ) : (
           <>No documentation for this setting in {projectTitle ?? "the settings catalog"}.</>
         )}
+        {note}
       </div>
     );
   }
@@ -286,6 +309,7 @@ function HelpPanel({
             </pre>
           </div>
         )}
+        {note && <div className="mt-3">{note}</div>}
       </div>
       <dl className="grid h-fit grid-cols-[88px_1fr] gap-x-2 gap-y-1 text-[12px]">
         <dt className="text-fg-subtle">Type</dt>
@@ -912,14 +936,8 @@ function SetRow({
       sub={
         <>
           <ConditionChips condition={s.condition} />
-          {s.comment ? (
-            <span className="truncate text-[11.5px] text-fg-subtle" title={s.comment}>
-              {s.comment.replace(/^(\/\/|#)\s*/, "")}
-            </span>
-          ) : (
-            doc?.description && (
-              <span className="truncate text-[11.5px] text-fg-subtle">{summary(doc.description)}</span>
-            )
+          {doc?.description && (
+            <span className="truncate text-[11.5px] text-fg-subtle">{summary(doc.description)}</span>
           )}
         </>
       }

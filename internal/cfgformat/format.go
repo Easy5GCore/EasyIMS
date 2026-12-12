@@ -99,6 +99,12 @@ func ForPath(p string) Format {
 		return Env{}
 	case base == "redis.conf" || strings.HasPrefix(slash, "/etc/redis/") && strings.HasSuffix(base, ".conf"):
 		return Redis{}
+	case strings.HasPrefix(slash, "/etc/asterisk/"):
+		// The dialplan is code, not settings: Advanced mode only.
+		if base == "extensions.conf" || !strings.HasSuffix(base, ".conf") {
+			return nil
+		}
+		return Asterisk{}
 	}
 	switch ext := strings.ToLower(filepath.Ext(base)); ext {
 	case ".cfg":
