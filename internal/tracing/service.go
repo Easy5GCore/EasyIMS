@@ -180,13 +180,21 @@ func (s *Service) Settings(ctx context.Context) (Settings, error) {
 
 // SaveSettings validates and stores the retention settings.
 func (s *Service) SaveSettings(ctx context.Context, st Settings) error {
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	return s.saveSetting(ctx, settingsSetting, st)
+}
+
+// Validate checks the retention limits.
+func (st Settings) Validate() error {
 	if st.MaxMessages < 1000 || st.MaxMessages > 2000000 {
 		return bad("max_messages must be between 1,000 and 2,000,000")
 	}
 	if st.MaxAgeHours < 1 || st.MaxAgeHours > 720 {
 		return bad("max_age_hours must be between 1 and 720")
 	}
-	return s.saveSetting(ctx, settingsSetting, st)
+	return nil
 }
 
 func (s *Service) session() Session {

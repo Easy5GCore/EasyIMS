@@ -112,10 +112,13 @@ type HSS struct {
 
 // Media is rtpengine.
 type Media struct {
-	IP      string `json:"ip" doc:"Media address used towards UEs"`
-	PortMin int    `json:"port_min"`
-	PortMax int    `json:"port_max"`
-	TOS     int    `json:"tos"`
+	IP string `json:"ip" doc:"Media address used towards UEs"`
+	// AdvertisedIP is the address put in SDP when the media address is
+	// behind NAT (rtpengine's "interface = local!advertised").
+	AdvertisedIP string `json:"advertised_ip,omitempty" required:"false" doc:"Public address advertised in SDP when the media address is behind NAT; blank advertises the media address"`
+	PortMin      int    `json:"port_min"`
+	PortMax      int    `json:"port_max"`
+	TOS          int    `json:"tos"`
 }
 
 // Rx is the Diameter Rx interface to the PCRF (4G QoS for voice bearers).
@@ -287,6 +290,11 @@ func (s Site) Validate() error {
 	}
 	ip("P-CSCF", s.PCSCF.IP, true)
 	ip("Media", s.Media.IP, true)
+	if s.Media.AdvertisedIP != "" {
+		if a, err := netip.ParseAddr(s.Media.AdvertisedIP); err != nil || a.IsLoopback() || a.IsUnspecified() {
+			bad("media advertised address %q must be a real address, not loopback", s.Media.AdvertisedIP)
+		}
+	}
 	ip("I-CSCF", s.ICSCF.IP, true)
 	ip("S-CSCF", s.SCSCF.IP, true)
 	ip("HSS", s.HSS.IP, true)

@@ -392,7 +392,7 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 		}
 	}
 	if req.TimeoutSec == 0 {
-		req.TimeoutSec = 120
+		req.TimeoutSec = 180
 	}
 	if req.TimeoutSec < 30 || req.TimeoutSec > 900 {
 		return nil, badReq{errors.New("the confirmation window must be 30-900 seconds")}

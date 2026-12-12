@@ -29,6 +29,12 @@ type RevisionMeta struct {
 	AuthorName string    `json:"author_name"`
 	Reason     string    `json:"reason"`
 	CreatedAt  time.Time `json:"created_at"`
+	// Restorable is true for a state the live file had (and can be rolled
+	// back to); false for an IMS-setup rendering that was merged with the
+	// admin's edits before it was written.
+	Restorable bool `json:"restorable"`
+	// Deleted marks the file's removal (its content is empty).
+	Deleted bool `json:"deleted,omitempty"`
 }
 
 // Revision includes content (secrets as placeholders).
@@ -41,6 +47,7 @@ type revisionInsert struct {
 	component, path, content, rawSHA, source, author, reason string
 	changeID                                                 *uint64
 	authorID                                                 uint64
+	deleted                                                  bool
 }
 
 func insertRevision(ctx context.Context, q interface {
@@ -55,9 +62,9 @@ func insertRevision(ctx context.Context, q interface {
 		changeID = *r.changeID
 	}
 	res, err := q.ExecContext(ctx,
-		`INSERT INTO config_revisions (component, path, content, sha256, raw_sha256, source, change_id, author_id, author_name, reason)
-		 VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		r.component, r.path, r.content, shaHex(r.content), r.rawSHA, r.source, changeID, authorID, r.author, r.reason)
+		`INSERT INTO config_revisions (component, path, content, sha256, raw_sha256, deleted, source, change_id, author_id, author_name, reason)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		r.component, r.path, r.content, shaHex(r.content), r.rawSHA, r.deleted, r.source, changeID, authorID, r.author, r.reason)
 	if err != nil {
 		return 0, err
 	}
@@ -65,14 +72,19 @@ func insertRevision(ctx context.Context, q interface {
 	return uint64(id), nil
 }
 
-const revCols = `id, component, path, sha256, raw_sha256, source, change_id, author_name, reason, created_at`
+const revCols = `id, component, path, sha256, raw_sha256, deleted, source, change_id, author_name, reason, created_at`
+
+// liveState selects the revisions that are states the live file had: as
+// written (with its raw sha256) or removed.
+const liveState = `(raw_sha256 <> '' OR deleted)`
 
 func scanMeta(sc interface{ Scan(...any) error }) (RevisionMeta, error) {
 	var m RevisionMeta
 	var change sql.NullInt64
-	if err := sc.Scan(&m.ID, &m.Component, &m.Path, &m.SHA256, &m.RawSHA, &m.Source, &change, &m.AuthorName, &m.Reason, &m.CreatedAt); err != nil {
+	if err := sc.Scan(&m.ID, &m.Component, &m.Path, &m.SHA256, &m.RawSHA, &m.Deleted, &m.Source, &change, &m.AuthorName, &m.Reason, &m.CreatedAt); err != nil {
 		return m, err
 	}
+	m.Restorable = m.RawSHA != "" || m.Deleted
 	if change.Valid {
 		v := uint64(change.Int64)
 		m.ChangeID = &v
@@ -80,8 +92,12 @@ func scanMeta(sc interface{ Scan(...any) error }) (RevisionMeta, error) {
 	return m, nil
 }
 
+// latestRevision returns the newest recorded state of a live file: as
+// written (with its raw sha256) or removed. An IMS-setup rendering that was
+// only merged doesn't count. A removed file's RawSHA is "", like the sha256
+// the agent reports for a missing file.
 func (e *Engine) latestRevision(ctx context.Context, component, path string) (*RevisionMeta, error) {
-	row := e.db.QueryRowContext(ctx, `SELECT `+revCols+` FROM config_revisions WHERE component = ? AND path = ? ORDER BY id DESC LIMIT 1`, component, path)
+	row := e.db.QueryRowContext(ctx, `SELECT `+revCols+` FROM config_revisions WHERE component = ? AND path = ? AND `+liveState+` ORDER BY id DESC LIMIT 1`, component, path)
 	m, err := scanMeta(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -126,7 +142,7 @@ func (e *Engine) GetRevision(ctx context.Context, id uint64) (*Revision, error) 
 	row := e.db.QueryRowContext(ctx, `SELECT `+revCols+`, content FROM config_revisions WHERE id = ?`, id)
 	var r Revision
 	var change sql.NullInt64
-	err := row.Scan(&r.ID, &r.Component, &r.Path, &r.SHA256, &r.RawSHA, &r.Source, &change, &r.AuthorName, &r.Reason, &r.CreatedAt, &r.Content)
+	err := row.Scan(&r.ID, &r.Component, &r.Path, &r.SHA256, &r.RawSHA, &r.Deleted, &r.Source, &change, &r.AuthorName, &r.Reason, &r.CreatedAt, &r.Content)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errors.New("revision not found")
 	}
@@ -137,6 +153,7 @@ func (e *Engine) GetRevision(ctx context.Context, id uint64) (*Revision, error) 
 		v := uint64(change.Int64)
 		r.ChangeID = &v
 	}
+	r.Restorable = r.RawSHA != "" || r.Deleted
 	return &r, nil
 }
 
@@ -145,6 +162,9 @@ func (e *Engine) RestoreToDraft(ctx context.Context, id uint64, userID uint64) (
 	r, err := e.GetRevision(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if r.Deleted {
+		return nil, errors.New("this revision records the file's removal; roll back to it instead")
 	}
 	if err := e.PutDraftFile(ctx, r.Component, r.Path, r.Content, userID); err != nil {
 		return nil, err
@@ -202,7 +222,7 @@ func (e *Engine) Changes(ctx context.Context, component string, limit int) ([]Ch
 // revision), used to tell the admin's own edits from EasyIMS's changes.
 func (e *Engine) LastBase(ctx context.Context, component, path string) (string, bool, error) {
 	var id uint64
-	err := e.db.QueryRowContext(ctx, `SELECT id FROM config_revisions WHERE component = ? AND path = ? AND source = ? ORDER BY id DESC LIMIT 1`,
+	err := e.db.QueryRowContext(ctx, `SELECT id FROM config_revisions WHERE component = ? AND path = ? AND source = ? AND NOT deleted ORDER BY id DESC LIMIT 1`,
 		component, path, SourceBase).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
@@ -215,4 +235,19 @@ func (e *Engine) LastBase(ctx context.Context, component, path string) (string, 
 		return "", false, err
 	}
 	return r.Content, true, nil
+}
+
+// LiveRecorded reports whether a live file's state (its raw sha256, "" when
+// the file is missing) is the newest one the history has, that is, the
+// file wasn't changed outside EasyIMS since. A file the history doesn't
+// know is recorded only if it is missing too.
+func (e *Engine) LiveRecorded(ctx context.Context, component, path, liveSHA string) (bool, error) {
+	last, err := e.latestRevision(ctx, component, path)
+	if err != nil {
+		return false, err
+	}
+	if last == nil {
+		return liveSHA == "", nil
+	}
+	return last.RawSHA == liveSHA, nil
 }

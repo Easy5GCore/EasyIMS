@@ -13,6 +13,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/settingsver"
 )
 
 // Two-factor sign-in: passkeys (preferred) and authenticator apps, the
@@ -420,12 +421,14 @@ func (s *Server) registerMFA() {
 			if err != nil {
 				return nil, err
 			}
+			before := s.d.Auth.Policy(ctx)
 			if err := s.d.Auth.SetPolicy(ctx, p.UserID, in.Body); err != nil {
 				if errors.Is(err, auth.ErrNoFactor) {
 					return nil, huma.Error409Conflict(err.Error())
 				}
 				return nil, s.internal(err)
 			}
+			s.recordSetting(ctx, histAuth, before, in.Body, settingsver.SourceSave, actorOf(ctx), "")
 			s.auditWrite(ctx, audit.Entry{Action: "auth.policy_set", TargetType: "settings", TargetID: "sign-in",
 				Details: map[string]any{"require_2fa": in.Body.Require2FA, "passkey_signin": in.Body.PasskeySignIn}})
 			return &struct{ Body auth.Policy }{Body: s.d.Auth.Policy(ctx)}, nil

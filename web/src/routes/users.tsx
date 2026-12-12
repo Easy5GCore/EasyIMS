@@ -7,6 +7,7 @@ import { useMe } from '@/lib/auth'
 import { fmtRelative, fmtTime } from '@/lib/utils'
 import { Page } from '@/components/layout/AppShell'
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Segmented, Spinner, Switch, Table, Td, Th } from '@/components/ui'
+import { HistoryButton } from '@/components/history/SettingsHistory'
 
 function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
@@ -472,7 +473,11 @@ function PolicyCard() {
   const p = policy.data
   return (
     <Card className="mt-4">
-      <CardHeader title="Sign-in policy" description="Applies to every user. Passkeys are the preferred second factor; an authenticator app is the fallback." />
+      <CardHeader
+        title="Sign-in policy"
+        description="Applies to every user. Passkeys are the preferred second factor; an authenticator app is the fallback."
+        actions={<HistoryButton kind="auth" />}
+      />
       <div className="divide-y divide-line">
         <ErrorBox error={policy.error ?? save.error} className="m-4" />
         {policy.isPending && <Spinner className="m-6" />}

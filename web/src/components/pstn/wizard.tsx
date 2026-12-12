@@ -416,6 +416,7 @@ export function SetupWizard({
             dirty={dirty}
             saving={saving}
             onEdit={go}
+            onBack={() => go(steps[idx - 1].key)}
             onSave={onSave}
             onReview={onReview}
           />
@@ -554,6 +555,7 @@ function ReviewSummary({
   dirty,
   saving,
   onEdit,
+  onBack,
   onSave,
   onReview,
 }: {
@@ -562,6 +564,7 @@ function ReviewSummary({
   dirty: boolean;
   saving: boolean;
   onEdit: (s: Step) => void;
+  onBack: () => void;
   onSave: () => Promise<boolean>;
   onReview: () => void;
 }) {
@@ -733,24 +736,29 @@ function ReviewSummary({
           )}
         </Callout>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {dirty && (
-          <Button
-            variant="outline"
-            loading={saving}
-            onClick={() => void saveAnd(false)}
-          >
-            <Save className="size-4" /> Save
-          </Button>
-        )}
-        <Button
-          variant="primary"
-          loading={saving}
-          onClick={() => void saveAnd(true)}
-        >
-          <Play className="size-4" />{" "}
-          {dirty ? "Save and review deployment" : "Review deployment"}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <Button variant="ghost" onClick={onBack}>
+          <ChevronLeft className="size-4" /> Back
         </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {dirty && (
+            <Button
+              variant="outline"
+              loading={saving}
+              onClick={() => void saveAnd(false)}
+            >
+              <Save className="size-4" /> Save
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            loading={saving}
+            onClick={() => void saveAnd(true)}
+          >
+            <Play className="size-4" />{" "}
+            {dirty ? "Save and review deployment" : "Review deployment"}
+          </Button>
+        </div>
       </div>
       <TestNumber dirty={dirty} />
     </>

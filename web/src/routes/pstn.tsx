@@ -46,6 +46,7 @@ import {
   Th,
   Tip,
 } from "@/components/ui";
+import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
 import {
@@ -247,6 +248,7 @@ export function PSTNPage() {
               <Badge>not deployed</Badge>
             )}
             {!writable && <Badge>read-only</Badge>}
+            <HistoryButton kind="site" />
             {dirty && (
               <Badge tone="warn">
                 <Dot tone="warn" /> unsaved changes
@@ -737,7 +739,7 @@ function OverviewSection({
                         <span className="flex items-center gap-1.5 text-[12.5px]">
                           <Dot tone={reach.tone} />
                           {reach.label}
-                          {c.rtt_ms && c.reachable === "Avail" && (
+                          {c.rtt_ms != null && c.reachable === "Avail" && (
                             <span className="text-fg-muted tabular-nums">
                               · {c.rtt_ms} ms
                             </span>

@@ -123,6 +123,36 @@ func require(ctx context.Context, perm auth.Permission) (*auth.Principal, error)
 	return p, nil
 }
 
+// opAuth is what an operation's handler checks before it runs.
+type opAuth struct {
+	Public      bool     // no sign-in needed
+	Permissions []string // always checked; empty = any signed-in user
+	Conditional []string // checked only for some inputs (e.g. secret fields)
+}
+
+// annotateOperation adds the x-permission extension (from
+// permissions_gen.go) so the API reference can show what each operation
+// needs: space-separated permissions that are all required ("" = any
+// signed-in user), x-permission-conditional for those needed only for some
+// inputs, and x-public for operations that need no sign-in.
+func annotateOperation(_ *huma.OpenAPI, op *huma.Operation) {
+	a, ok := operationAuth[op.OperationID]
+	if !ok {
+		return
+	}
+	if op.Extensions == nil {
+		op.Extensions = map[string]any{}
+	}
+	if a.Public {
+		op.Extensions["x-public"] = true
+		return
+	}
+	op.Extensions["x-permission"] = strings.Join(a.Permissions, " ")
+	if len(a.Conditional) > 0 {
+		op.Extensions["x-permission-conditional"] = strings.Join(a.Conditional, " ")
+	}
+}
+
 // OpenAPISpec returns the API's OpenAPI 3.1 document (no services needed).
 func OpenAPISpec() ([]byte, error) {
 	s := &Server{}
@@ -153,12 +183,17 @@ func (s *Server) handler() http.Handler {
 		ar.Use(s.csrf)
 		ar.Use(compressConfig)
 		ar.Get("/ws", s.serveWS)
+		// huma's own docs page loads its renderer from a CDN, which an
+		// offline appliance can't reach; the web UI has the API reference.
+		ar.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/docs/api", http.StatusFound)
+		})
 
 		cfg := huma.DefaultConfig("EasyIMS API", version.Version)
 		cfg.Info.Description = "Management API for EasyIMS, the IMS stack for VoLTE and VoNR. The web UI uses only this API."
 		cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
 		cfg.OpenAPIPath = "/openapi"
-		cfg.DocsPath = "/docs"
+		cfg.DocsPath = "" // see the /docs redirect above
 		cfg.SchemasPath = "/schemas"
 		cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 			"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
@@ -187,6 +222,7 @@ func (s *Server) handler() http.Handler {
 			return name
 		})
 		s.api = humachi.New(ar, cfg)
+		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation)
 
 		s.registerSetup()
 		s.registerAuth()
@@ -198,6 +234,7 @@ func (s *Server) handler() http.Handler {
 		s.registerConfig()
 		s.registerIMS()
 		s.registerPSTN()
+		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()
 		s.registerNetwork()
@@ -207,6 +244,7 @@ func (s *Server) handler() http.Handler {
 		s.registerTrace()
 		s.registerObservability()
 		s.registerOverview()
+		s.registerHistory()
 	})
 
 	// Grafana (ADR-0019): the EasyIMS session, no CSRF token (Grafana's
@@ -232,7 +270,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 			// Grafana runs inline scripts; only EasyIMS may frame it.
 			h.Set("X-Frame-Options", "SAMEORIGIN")
 			h.Set("Content-Security-Policy", "frame-ancestors 'self'")
-		} else if !strings.HasPrefix(r.URL.Path, "/api/v1/docs") {
+		} else {
 			// Monaco needs blob: workers and inline styles.
 			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 		}

@@ -1,0 +1,976 @@
+// Route blocks of the P-CSCF script (internal/ims/templates/kamailio_pcscf/:
+// kamailio_pcscf.cfg, pcscf.cfg.tmpl, route/register.cfg, route/mo.cfg,
+// route/mt.cfg, route/rtp.cfg), explained as EasyIMS uses them.
+//
+// Addresses used below: I-CSCF 127.0.1.1:4060, S-CSCF 127.0.1.2:6060 (ADR
+// 0011); the P-CSCF listens on its site IP (Gm side) and runs rtpengine as
+// the IMS-AGW (ADR 0006). The P-CSCF modules ims_ipsec_pcscf,
+// ims_usrloc_pcscf, ims_registrar_pcscf and ims_qos are built from upstream
+// master (ADR 0024); the rest is Ubuntu's Kamailio 6.0.5.
+import type { RouteDoc } from "./types.ts";
+
+export const pcscfRoutes: RouteDoc[] = [
+  // ------------------------------------------------------------------
+  // kamailio_pcscf.cfg: main route and common blocks
+  // ------------------------------------------------------------------
+  {
+    component: "pcscf",
+    kind: "request_route",
+    name: "",
+    title: "Main request route (every SIP request)",
+    purpose:
+      "Every SIP request the P-CSCF receives starts here: requests from UEs on the Gm side (plain UDP/TCP or through an IPsec security association) " +
+      "and requests from the core (the I-CSCF on 127.0.1.1:4060, the S-CSCF on 127.0.1.2:6060). " +
+      "It runs the common checks, handles CANCEL, reg-event NOTIFY and retransmissions, hands requests that carry a To tag to `WITHINDLG`, " +
+      "and classifies every initial request as either terminating (towards a UE, `MT`) or originating (from a UE, `MO`, or `REGISTER`).\n\n" +
+      "A request is terminating when its first Route header is `sip:term@pcscf.<domain>`: that is the Path entry the P-CSCF inserted at registration, " +
+      "which the S-CSCF puts back as a Route when it sends a request to the UE. Everything else comes from a UE. " +
+      "The block ends by record-routing INVITE and SUBSCRIBE and relaying through `RELAY`.",
+    steps:
+      "1. Logs a notice line with method, R-URI, From, source address, To and Call-ID.\n" +
+      "2. `route(REQINIT)`: memory, Max-Forwards, sanity and shutdown checks; absorbs retransmissions; 100 Trying for INVITE.\n" +
+      "3. `WITH_IPSEC`: for a REGISTER, records the source IP in htable `ipsec_clients` when the request carries exactly one Security-Client header, and clears it otherwise. " +
+      "Later routes call `ipsec_forward()` only for addresses in that table.\n" +
+      "4. CANCEL: relayed if it matches a transaction (`t_check_trans()`), otherwise ignored.\n" +
+      "5. NOTIFY addressed to the P-CSCF itself: `route(NOTIFY)` (reg-event).\n" +
+      "6. Retransmissions: `t_precheck_trans()` / `t_check_trans()` stop requests that are already being processed.\n" +
+      "7. `route(WITHINDLG)`: requests with a To tag end there.\n" +
+      "8. An UPDATE, BYE or PRACK without a To tag gets 403 (target refresh or subsequent request outside a dialog).\n" +
+      "9. Sets `FLT_DIALOG` (dialog tracking) for everything except REGISTER and SUBSCRIBE, then `loose_route()`.\n" +
+      "10. Terminating (`$route_uri` user `term`): `handle_ruri_alias()` takes the UE's real address out of the R-URI's `alias` parameter, `$du` is cleared so the request goes to the R-URI host and port, " +
+      "the `ENC_*` route matching the destination protocol sets the rtpengine flags (`ENC_RTP` for UDP/TCP), `NATMANAGE` runs, the Record-Route user becomes `mt`, and `route(MT)` follows.\n" +
+      "11. Originating: `force_rport()`, `add_contact_alias()` for INVITE and REGISTER, `FLT_NAT`. A REGISTER goes to `route(REGISTER)` and stops there. " +
+      "Any other request gets Record-Route user `mo`, flag `FLT_MOBILE_ORIG`, longer timers (`t_set_fr(120000, 30000)`) and `route(MO)`; an INVITE then gets the `DEC_*` flags for its arrival protocol (`DEC_RTP` for UDP/TCP) and `NATMANAGE`.\n" +
+      "12. An MO INVITE gets its P-Charging-Vector here (`sip_p_charging_vector(\"g\")`), after the last `msg_apply_changes()`, so the icid-generated-at address is filled in.\n" +
+      "13. `record_route()` for INVITE and SUBSCRIBE, then `route(RELAY)`.\n\n" +
+      "The `WITH_SBC` / `WITH_SBC_CALL` branches (an SBC dispatcher set in front of the core) and the `WITH_WEBSOCKET` port check are compiled out: EasyIMS never defines those names.",
+    ims:
+      "P-CSCF procedures of TS 24.229 §5.2: §5.2.6.3 (requests initiated by the UE) and §5.2.6.4 (requests terminated by the UE). " +
+      "The `term` user in the P-CSCF's Path entry (RFC 3327) is how the P-CSCF recognises the terminating case.",
+    related: ["REQINIT", "NOTIFY", "WITHINDLG", "REGISTER", "MO", "MT", "NATMANAGE", "ENC_RTP", "DEC_RTP", "RELAY"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "SBC_GET_CPARAMS",
+    title: "SBC: copy Contact parameters into C-Params (inactive)",
+    purpose:
+      "Adds a `C-Params` header carrying the Contact header's parameters, so an SBC in front of the core can restore them. " +
+      "It is only referenced from `WITH_SBC` code (as a reply route for INVITEs coming back from an SBC), and EasyIMS never defines `WITH_SBC`: this block never runs.",
+    related: [""],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "REQINIT",
+    title: "Initial checks for every request",
+    purpose:
+      "Called first from the main route. Rejects or drops requests the P-CSCF must not process (overload, too many hops, malformed, shutting down), " +
+      "answers OPTIONS addressed to the P-CSCF, absorbs retransmissions of requests it already has a transaction for, and sends 100 Trying for INVITE.",
+    steps:
+      "1. A MESSAGE without a Contact header gets `Contact: <sip:$Ri:$Rp>` (the P-CSCF's own receiving address), applied at once with `msg_apply_changes()`. " +
+      "ims_ipsec_pcscf rebuilds the stored request when it forwards a reply and fails without a Contact; RFC 3428 lets phones omit it, and replies to MO SMS were lost before this fix.\n" +
+      "2. OPTIONS to the P-CSCF itself: `options_reply()` answers 200 OK and the route ends.\n" +
+      "3. Shared memory more than 95 % in use: 503 Server overloaded.\n" +
+      "4. `CAPTURE_SCRIPT_MODE` (never defined): per-transaction siptrace from the script. EasyIMS mirrors every message at the core level instead (siptrace `trace_mode` 1, switched by siptrace.status).\n" +
+      "5. `WITH_ANTIFLOOD` (never defined): pike flood detection and an `ipban` htable.\n" +
+      "6. `mf_process_maxfwd_header(\"10\")`: Max-Forwards exhausted gives 483 Too Many Hops.\n" +
+      "7. `sanity_check(\"1511\", \"7\")`: a malformed request is logged and dropped without a reply.\n" +
+      "8. Initial requests while Kamailio's shutdown mode is set: 503 Server shutting down.\n" +
+      "9. `t_lookup_request()`: a retransmission of a request with a live transaction ends here; tm resends the last reply itself.\n" +
+      "10. INVITE only: `send_reply(\"100\", \"Trying\")`. RFC 4320 §4.1 forbids an immediate 100 to a non-INVITE request such as REGISTER.",
+    related: ["", "RELAY"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "RELAY",
+    title: "Relay statefully",
+    purpose:
+      "Forwards the current request with `t_relay()` (creating the transaction if there is none yet) and ends the script. " +
+      "When the relay fails (no route, DNS failure, send error), `sl_reply_error()` answers with the reply that matches Kamailio's internal error (for example 477 or 500).",
+    related: ["", "REGISTER_CONTINUE", "WITHINDLG"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "WITHINDLG",
+    title: "Requests inside an established dialog",
+    purpose:
+      "Handles every request that carries a To tag: ACK, BYE, re-INVITE, UPDATE, PRACK, in-dialog INFO or MESSAGE, NOTIFY for a subscription. " +
+      "Requests without a To tag return to the main route. Such requests follow the Record-Route set the P-CSCF built at dialog set-up, " +
+      "where the P-CSCF's own entry carries the user `mo` (the dialog was started by a UE served here) or `mt` (the dialog was started towards a UE served here).",
+    steps:
+      "1. `loose_route()` succeeds (the request carries the P-CSCF's Route entry):\n" +
+      "   - when no destination was set by it, `handle_ruri_alias()` routes to the UE's real address taken from the `alias` parameter of the R-URI (the UE's Contact);\n" +
+      "   - Route user `mt`: `route(MT_indialog)` (the request goes towards the UE); otherwise `route(MO_indialog)` (the request comes from the UE);\n" +
+      "   - `route(NATMANAGE)` updates rtpengine for re-INVITE, UPDATE, ACK with SDP and BYE;\n" +
+      "   - arms `failure_route[WITHINDLG_STALE_ROUTE]` and relays through `RELAY`.\n" +
+      "2. ACK without a Route for the P-CSCF: relayed if it matches a transaction (an ACK for a negative reply), otherwise discarded.\n" +
+      "3. Any other in-dialog request not routed to the P-CSCF: 404 Not here.",
+    ims: "TS 24.229 §5.2.6.3 and §5.2.6.4 cover target refresh and subsequent requests in both directions; the P-CSCF stays on the path through Record-Route.",
+    related: ["", "MO_indialog", "MT_indialog", "NATMANAGE", "WITHINDLG_STALE_ROUTE", "RELAY"],
+  },
+  {
+    component: "pcscf",
+    kind: "failure_route",
+    name: "WITHINDLG_STALE_ROUTE",
+    title: "Retry an in-dialog request that hit the I-CSCF (477)",
+    purpose:
+      "Armed by `WITHINDLG` for every in-dialog request it relays. If the request failed with 477, the dialog's remote target resolved to the I-CSCF, " +
+      "which only takes part in the initial INVITE and cannot route an in-dialog request. The route clears `$du`, adds a fresh branch from the current R-URI with `append_branch()` " +
+      "(the failed branch is used up, so a bare `t_relay()` would have nothing to send) and relays again, straight to the target. Any other failure is passed back unchanged.\n\n" +
+      "The root cause was found later: a Contact carrying two `alias` parameters, the first pointing at the I-CSCF. `ADD_CONTACT_ALIAS_ONCE` now prevents that; this route remains as a safety net.",
+    related: ["WITHINDLG", "ADD_CONTACT_ALIAS_ONCE"],
+  },
+  {
+    component: "pcscf",
+    kind: "failure_route",
+    name: "SBC_failure",
+    title: "SBC fail-over (inactive)",
+    purpose:
+      "Fail-over between SBCs of dispatcher set `DISPATCHER_LIST_SBC`: on a branch timeout or a 5xx/6xx it tries the next SBC with `ds_next_dst()` and relays again; " +
+      "when none is left it answers 504 with `Retry-After: 30`. The `WITH_IPBLOCK` part counts failed REGISTERs per source IP. " +
+      "Only `WITH_SBC` code arms this route, and EasyIMS defines neither `WITH_SBC` nor `WITH_IPBLOCK`, so it never runs.",
+    related: ["", "REGISTER_CONTINUE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "NOTIFY",
+    title: "reg-event NOTIFY from the S-CSCF",
+    purpose:
+      "Handles a NOTIFY addressed to the P-CSCF itself. `reginfo_handle_notify(\"pcscf_location\")` reads the reginfo XML body and updates the P-CSCF's own contact store " +
+      "(for example removes contacts the S-CSCF deregistered on the network side). The P-CSCF answers 200 when the body was applied and 500 otherwise. " +
+      "After a 200, with `WITH_N5` + `WITH_N5_REG`, `N5_REG_NOTIFY` queues the deletion of the N5 registration sessions of UEs the network de-registered.\n\n" +
+      "The P-CSCF subscribes to the reg event only with `WITH_REGINFO` (`subscribe_to_reginfo` 1), which the EasyIMS templates do not define; without that subscription the S-CSCF has no reason to notify the P-CSCF and this route is rarely reached.",
+    ims:
+      "TS 24.229 §5.2.3 (the P-CSCF's subscription to the user's registration-state event package, RFC 3680) and §5.2.5.2 (network-initiated de-registration).",
+    related: ["", "N5_REG_NOTIFY"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "UE_ON_NR",
+    title: "Is the UE on 5G NR?",
+    purpose:
+      "Decides whether a UE is attached over NR, which selects N5 (PCF) rather than Rx (PCRF) for its QoS when both are enabled. " +
+      "Input: `$var(pani)` (a P-Access-Network-Info value, possibly empty) and `$var(ue_ip)`. Output: `$var(ue_nr)`, 1 on NR, otherwise 0.\n\n" +
+      "A P-Access-Network-Info value starting with `3GPP-NR` means NR. The answer is remembered per UE IP in htable `ue_access` " +
+      "(expires with the registration; saved to the database table `htable` at shutdown and loaded at start). " +
+      "When the message carries no P-Access-Network-Info, the stored answer is used.",
+    ims: "Access types such as `3GPP-NR-FDD`, `3GPP-NR-TDD` and `3GPP-E-UTRAN-FDD` are defined for P-Access-Network-Info in TS 24.229 §7.2A.4.",
+    related: ["UE_ACCESS_FROM_MSG", "UE_ACCESS_FROM_TREQ"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "UE_ACCESS_FROM_MSG",
+    title: "Access type from the current message",
+    purpose:
+      "Takes P-Access-Network-Info and the source IP from the message being processed and calls `UE_ON_NR`. " +
+      "Used where the UE itself sent the message: the REGISTER (`REGISTER`), and replies from the called UE (`MT_reply`, `MT_indialog_reply`).",
+    related: ["UE_ON_NR", "REGISTER", "MT_reply", "MT_indialog_reply"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "UE_ACCESS_FROM_TREQ",
+    title: "Access type from the transaction's request",
+    purpose:
+      "Takes P-Access-Network-Info and the source IP from the request stored in the transaction (`$T_req(...)`) and calls `UE_ON_NR`. " +
+      "Used on replies where the UE sent the request: `MO_reply`, `MO_indialog_reply`, and the 200 OK of a REGISTER in `N5_REG_SIGNALLING`.",
+    related: ["UE_ON_NR", "MO_reply", "MO_indialog_reply", "N5_REG_SIGNALLING"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "NATPING",
+    title: "Keepalive OPTIONS to registered UEs",
+    purpose:
+      "Run by the rtimer `NATPING` every 30 seconds in its own process (`WITH_NATPING`, the P-CSCF NAT ping setting). " +
+      "It keeps NAT bindings, TCP connections and the path through the IPsec SAs alive, and finds UEs that have gone away.\n\n" +
+      "Each entry of htable `natping` is one registered UE: key = the address the UE registered from (`sip:ip:port`, with `;transport=tcp|tls` when not UDP; with IPsec, the UE's protected server port), " +
+      "value = its Contact URI. htable `natpingfrom` holds the local socket to send from (with IPsec, the P-CSCF's protected client port). Both are filled on the 200 OK of a REGISTER.",
+    steps:
+      "1. `route(preload_pcscf)`: after a restart, rebuilds `natping` from the database once.\n" +
+      "2. Locks `natping` and walks it with an htable iterator.\n" +
+      "3. For each UE, fills `$uac_req(...)`: method OPTIONS, R-URI and To = the Contact, From = `PCSCF_URL`, outbound URI = the UE's address, socket from `natpingfrom`, `evroute` 1; then `uac_req_send()`.\n" +
+      "4. Replies (or a timeout) arrive in `event_route[uac:reply]`.",
+    related: ["preload_pcscf", "uac:reply", "REGISTER_reply", "htable:expired:natping"],
+  },
+  {
+    component: "pcscf",
+    kind: "event_route",
+    name: "uac:reply",
+    title: "Result of a keepalive OPTIONS",
+    purpose:
+      "Runs for every OPTIONS sent by `NATPING` (`uac_req_send()` with `evroute` 1). `$uac_req(evtype)` is 1 when a SIP reply arrived and 2 when tm generated the result locally (no answer); `$uac_req(evcode)` is the status code.",
+    steps:
+      "1. 200 received: the failure counter `natpingfail` for this UE address is cleared.\n" +
+      "2. Anything else: the counter is increased.\n" +
+      "3. More than 10 failures in a row (about five minutes at 30 s): builds the contact's alias (`alias=ip~port~N`, N = 1 UDP, 2 TCP, 3 TLS), " +
+      "removes the UE's IPsec SAs with `ipsec_destroy_by_contact()` (`WITH_IPSEC`), deletes the contact from `pcscf_location` with `pcscf_unregister()`, " +
+      "and removes the UE from `natping`, `natpingfrom` and `natpingfail`.",
+    ims: "This is a local liveness check, not a 3GPP procedure: the S-CSCF and HSS still hold the registration until it expires or the UE re-registers.",
+    related: ["NATPING"],
+  },
+  {
+    component: "pcscf",
+    kind: "event_route",
+    name: "htable:expired:natping",
+    title: "A keepalive entry expired",
+    purpose:
+      "Runs from the htable timer when an entry of `natping` expires (its lifetime is the registration expiry, so this happens when a UE stopped re-registering). " +
+      "It only logs the key and value at INFO level; the UE simply drops out of the keepalive loop.",
+    related: ["NATPING"],
+  },
+  {
+    component: "pcscf",
+    kind: "event_route",
+    name: "htable:mod-init",
+    title: "htable module start",
+    purpose: "Runs once when the htable module initialises at start-up, before the SIP workers start. EasyIMS only writes a debug log line here.",
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "preload_pcscf",
+    title: "Rebuild the keepalive list after a restart",
+    purpose:
+      "Called by `NATPING` (`WITH_NATPING`). It runs once per Kamailio start: the shared variable `$shv(preload_pcscf)` marks it done. " +
+      "It reads `aor, received, received_port, received_proto` from table `pcscf_location` with `sql_query()` and refills htable `natping`, so keepalives resume for UEs registered before the restart.",
+    steps:
+      "1. Returns at once when `$shv(preload_pcscf)` is 1; otherwise sets it.\n" +
+      "2. Queries `pcscf_location` into result set `resultset`.\n" +
+      "3. Per row: key `sip:<received>:<port>` with `;transport=tcp` (proto 2) or `;transport=tls` (proto 3); value = the AOR's URI without its `alias` parameter. Written under the `natping` lock.\n" +
+      "4. `sql_result_free()`.",
+    related: ["NATPING"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "NRF_NFM",
+    title: "NRF self-registration (disabled)",
+    purpose:
+      "A disabled stub (`WITH_N5`): it logs a warning and returns. EasyIMS never registers the P-CSCF with the 5GC's NRF (ADR 0009, owner decision). " +
+      "The N5 requests reach the PCF through the SCP, which does its own discovery, so nothing depends on this route.",
+    related: ["NRF_NFM_SUBSCRIBE_PCF"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "NRF_NFM_SUBSCRIBE_PCF",
+    title: "NRF subscription to PCF (disabled)",
+    purpose: "A disabled stub (`WITH_N5`), only ever called from `NRF_NFM`: it logs a warning and returns.",
+    related: ["NRF_NFM"],
+  },
+  {
+    component: "pcscf",
+    kind: "event_route",
+    name: "nghttp2:request",
+    title: "PCF notifications (N5 listener)",
+    purpose:
+      "`WITH_N5`. The P-CSCF's HTTP/2 listener without TLS (h2c) on `N5_BIND_IP:N5_BIND_PORT`, the notifUri of every application session it creates; the PCF posts here directly, not through the SCP. " +
+      "nghttp2 runs it in its own process. Ubuntu does not package the nghttp2 module; EasyIMS builds it with the P-CSCF modules, with the upstream h2c fix.\n\n" +
+      "Every notification is answered 204, including one for a session the P-CSCF does not know (it is gone either way), and copied into the SIP trace in the call's or registration's dialog. " +
+      "Nothing here waits for the PCF: deletions are queued for `N5_REAPER`.",
+    steps:
+      "1. Anything other than `POST .../terminate` or `POST .../notify`: 404.\n" +
+      "2. Reads the session id from the body with `jansson_get()`: `resUri` for terminate, `evSubsUri` for notify (`.../app-sessions/{id}[/events-subscription]`).\n" +
+      "3. `N5_FIND_SESSION` identifies it as a registration or call session and finds its Call-ID and UE.\n" +
+      "4. Traces the request (with `x-easyims-from: <PCF address>`), answers `nghttp2_reply(\"204\", \"\")`, traces the answer.\n" +
+      "5. Unknown session: logged, done.\n" +
+      "6. terminate (TerminationInfo, `termCause` logged): `N5_SESSION_GONE` ends the call or forgets the registration session and queues the delete.\n" +
+      "7. notify (EventsNotification): `N5_EVENT` for each entry of `evNotifs`, at most 10.",
+    ims:
+      "TS 29.514 §4.2.5 (Npcf_PolicyAuthorization_Notify) and §5.5.1 (notification callbacks); §4.2.5.3 asks the AF to delete a session the PCF terminated.",
+    related: ["N5_FIND_SESSION", "N5_EVENT", "N5_SESSION_GONE", "N5_TRACE_REQ", "N5_TRACE_RSP"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_EVENT",
+    title: "One event of a PCF notification",
+    purpose:
+      "`WITH_N5`. Called by `event_route[nghttp2:request]` for each event of an EventsNotification, with what `N5_FIND_SESSION` found.",
+    steps:
+      "- FAILED_RESOURCES_ALLOCATION on a call session: the call's media cannot get its QoS, so `N5_SESSION_GONE` ends the call. On a registration session it is only logged (signalling resources lost).\n" +
+      "- ACCESS_TYPE_CHANGE: reads `ratType`; `NR` sets the UE's entry in htable `ue_access` to 1, any other RAT to 0, which steers later QoS requests between N5 and Rx (`UE_ON_NR`).\n" +
+      "- Any other event: logged.",
+    ims: "TS 29.514 §4.2.5.2 (notification about an application session context event), §4.2.5.8 (resources allocation outcome) and Annex B.12 (access type change for IMS); event names from the AfEvent enumeration (§5.6.3.7).",
+    related: ["nghttp2:request", "N5_SESSION_GONE", "UE_ON_NR"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_FIND_SESSION",
+    title: "Which session is this notification for?",
+    purpose:
+      "`WITH_N5`. Looks up application session id `$var(n5n_id)` with htable iterators: first in `n5_reg` (registration sessions, `WITH_N5_REG`), " +
+      "then in the MO and MT call maps (`mo_/mt_call_id_to_call_app_session_and_ue_ip_map`). " +
+      "Output: `$var(n5f_use)` (`registration`, `call` or empty when unknown), `$var(n5f_cid)` (Call-ID), `$var(n5f_ue)` (UE address) and, for a call, `$var(n5f_map)` and the dialog tags `$var(n5f_ft)` / `$var(n5f_tt)`. " +
+      "A linear search, acceptable because notifications are rare.",
+    related: ["nghttp2:request", "N5_SESSION_GONE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_SESSION_GONE",
+    title: "A session the PCF ended",
+    purpose:
+      "`WITH_N5`. For a call session: removes it from its call map and ends the call (`N5_END_CALL`). For a registration session: removes the UE from `n5_reg`. " +
+      "In both cases queues the session in htable `n5_gone` (`<use>;<Call-ID>;<UE>;<reason>`), so `N5_REAPER` sends the delete the PCF expects.",
+    related: ["nghttp2:request", "N5_EVENT", "N5_END_CALL", "N5_REAPER"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_END_CALL",
+    title: "End a call whose QoS session is gone",
+    purpose:
+      "`WITH_N5`. Ends the call with Call-ID `$var(n5f_cid)` and the recorded tags. `dlg_get()` selects the dialog; because `dlg_terminate()` cannot be used outside SIP routes, " +
+      "the route calls ims_dialog's RPC `dlg2.end_dlg` through `jsonrpc_exec()` with the dialog's hash entry and id: BYE to both sides of a confirmed call, or 488 and CANCEL while it is being set up, " +
+      "with `Reason: SIP;cause=503;text=\"Service Unavailable\"`. Missing tags or an already ended dialog are logged and skipped.",
+    ims: "TS 24.229 §5.2.8.1 (P-CSCF-initiated call release) and §5.2.8.1.2 for the Reason header when the network gives no cause.",
+    related: ["N5_SESSION_GONE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_DELETE",
+    title: "Delete an N5 application session",
+    purpose:
+      "`WITH_N5`. Deletes session `$var(n5d_id)` with `POST .../app-sessions/{id}/delete` through the SCP (the delete is a POST to the `delete` sub-resource, not an HTTP DELETE). " +
+      "Headers from `N5_SBI_HEADERS`; traced with `N5_TRACE_REQ` / `N5_TRACE_RSP`. 200 or 204 = deleted, 404 = already gone; anything else is logged as a warning. " +
+      "Called by `N5_REG_SIGNALLING` on a de-registration and by `N5_REAPER` for queued sessions.",
+    ims: "TS 29.514 §4.2.4.2: AF application session context termination.",
+    related: ["N5_REG_SIGNALLING", "N5_REAPER", "N5_SBI_HEADERS", "N5_TRACE_REQ", "N5_TRACE_RSP"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_REAPER",
+    title: "Delete queued N5 sessions",
+    purpose:
+      "`WITH_N5`. Run by the rtimer `N5_REAPER` every 10 seconds in its own process, so no SIP worker, htable timer or HTTP/2 listener waits for the PCF. " +
+      "Takes up to 20 entries from htable `n5_gone`, one per pass (open iterator, read one, close iterator, so no slot stays locked during the HTTP request), removes each and calls `N5_DELETE` with its use, Call-ID, UE and reason. " +
+      "Entries come from expired registrations, network de-registrations and sessions the PCF terminated.",
+    related: ["N5_DELETE", "htable:expired:n5_reg", "N5_REG_NOTIFY", "N5_SESSION_GONE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_SBI_HEADERS",
+    title: "SBI request headers for N5",
+    purpose:
+      "`WITH_N5`. Builds `$var(headers)` (without Content-Type): `3gpp-sbi-discovery-target-nf-type: PCF`, two `accept` headers (JSON and problem+json), " +
+      "`3gpp-sbi-max-rsp-time: 10000`, `3gpp-sbi-discovery-service-names: npcf-policyauthorization` and `3gpp-sbi-sender-timestamp` in UTC with milliseconds. " +
+      "The discovery headers let the SCP find a PCF for the request (indirect communication with delegated discovery).",
+    ims: "TS 29.500 §5.2.3 (3gpp-Sbi-* custom headers; 3gpp-Sbi-Discovery-* carry the discovery parameters for delegated discovery through the SCP, §5.2.3.2.7).",
+    related: ["N5_REG_SIGNALLING", "N5_DELETE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_TRACE_REQ",
+    title: "Copy an N5 request into the SIP trace",
+    purpose:
+      "Called just before every N5 HTTP request and for every PCF notification (`WITH_N5`). When tracing is on (`$shv(trace_on)` 1, kept equal to siptrace.status by easyims-agent) it sends the request to the trace collector " +
+      "as a HEP log record with `hlog()`, correlated by Call-ID, so the call or registration ladder shows P-CSCF and PCF. " +
+      "The record holds the request line, the SBI headers, an `x-easyims-n5: registration|call` header, for a notification `x-easyims-from` (`N5_TRACE_FROM`), and the JSON body. N5 carries no keys and no OAuth token here.\n\n" +
+      "Input: `$var(n5_cid)`, `$var(n5_use)`, `$var(n5_method)`, `$var(n5_url)`, `$var(headers)`, `$var(n5_body)`, optionally `$var(n5_from)`. It also empties `$var(result)` first, because http_client leaves it unchanged when an answer has no body.",
+    related: ["N5_TRACE_RSP", "N5_TRACE_FROM", "N5_REG_SIGNALLING", "N5_DELETE", "nghttp2:request", "MO_N5_CALL_PCF_POLICY_AUTH", "MT_N5_CALL_PCF_POLICY_AUTH"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_TRACE_FROM",
+    title: "Mark a traced N5 message as incoming",
+    purpose:
+      "`WITH_N5`. Sets `$var(n5_trace_from)` to an `x-easyims-from: <address>` line when `$var(n5_from)` holds the PCF's address (a notification the P-CSCF received), otherwise to nothing. " +
+      "The trace collector uses it to draw the message from the PCF to the P-CSCF instead of the other way.",
+    related: ["N5_TRACE_REQ", "N5_TRACE_RSP", "nghttp2:request"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_TRACE_RSP",
+    title: "Copy an N5 answer into the SIP trace",
+    purpose:
+      "Called right after every N5 HTTP request and after answering a PCF notification (`WITH_N5`), when tracing is on. Sends an `hlog()` record with `HTTP/2 <status>` (`$var(n5_rc)`; a value under 100 is a curl error, not an HTTP status), " +
+      "`x-easyims-n5`, `x-easyims-from` for a notification, `x-easyims-request` (method and URL), the `Location` header of a 201 and the answer body `$var(result)`.",
+    related: ["N5_TRACE_REQ", "N5_TRACE_FROM"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "PROMETHEUS",
+    title: "Prometheus metrics scrape",
+    purpose:
+      "`WITH_PROMETHEUS` (the metrics setting). Answers an HTTP request only when it arrived on the loopback metrics listener (`127.0.0.1:PROM_PORT`) for the metrics path (`prom_check_uri()`): " +
+      "`prom_dispatch()` returns every Kamailio statistic in Prometheus text format and the route exits. Anything else falls through to the caller (ADR 0019).",
+    related: ["xhttp:request"],
+  },
+  {
+    component: "pcscf",
+    kind: "event_route",
+    name: "xhttp:request",
+    title: "HTTP requests on the SIP TCP listeners",
+    purpose:
+      "xhttp hands every HTTP request received on a Kamailio TCP socket to this route. It is compiled in with `WITH_XHTTP` (set automatically by `WITH_PROMETHEUS`) and without `WITH_WEBSOCKET`. " +
+      "It calls `PROMETHEUS` first; any other request, on any socket, gets 404 Not Found and the connection is closed (`set_reply_close()`).",
+    related: ["PROMETHEUS"],
+  },
+  {
+    component: "pcscf",
+    kind: "event_route",
+    name: "core:worker-one-init",
+    title: "Restore the IPsec client list at start-up",
+    purpose:
+      "`WITH_IPSEC`. Runs once, in the first SIP worker, after start-up. The stored contacts and their IPsec tunnels come back after a restart " +
+      "(ims_usrloc_pcscf `db_mode` 1 and the upstream-master ims_ipsec_pcscf EasyIMS builds), but htable `ipsec_clients`, which decides where `ipsec_forward()` is used, lives only in memory. " +
+      "This route refills it from `pcscf_location` (contacts with `security_type` or `t_security_type` 1, keyed by their `received` address, as the main route keys it) and logs how many were restored.",
+    related: ["", "REGISTER_reply"],
+  },
+
+  // ------------------------------------------------------------------
+  // route/register.cfg
+  // ------------------------------------------------------------------
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "REGISTER",
+    title: "REGISTER from a UE (AKA and IPsec set-up)",
+    purpose:
+      "Entered from the main route for every REGISTER from a UE: initial registration, the protected REGISTER after the 401 challenge, re-registrations and de-registrations. " +
+      "It stores a pending contact, optionally subscribes to the signalling bearer over Rx, then (in `REGISTER_CONTINUE`) adds Path and P-Visited-Network-ID and sends the REGISTER to the I-CSCF.\n\n" +
+      "The IPsec part happens on the replies: the 401 creates the security associations (`REGISTER_reply` calls `ipsec_create()`), and the protected REGISTER and the 200 OK then travel through them.",
+    steps:
+      "1. Stores the start time in htable `a` (per Call-ID) for the `register_time` statistic.\n" +
+      "2. Strips any `;transport=` parameter from the R-URI.\n" +
+      "3. With a Contact: `pcscf_save_pending(\"pcscf_location\")` stores the contact as pending (it becomes registered on the 200 OK). Without one: 403 No contact header.\n" +
+      "4. Reduces the R-URI to `sip:[user@]domain`.\n" +
+      "5. `WITH_RX`: unless the UE is on NR (`UE_ACCESS_FROM_MSG`, with `WITH_N5`), and unless this is a de-registration, `Rx_AAR_Register(\"REG_AAR_REPLY\", \"pcscf_location\")` asks the PCRF to report the signalling bearer status. " +
+      "Its result: 0 = AAR sent, processing continues in `REG_AAR_REPLY` when the answer arrives; 1 = no AAR needed; -1/-2 = it could not be sent. All cases continue with `REGISTER_CONTINUE`: a failed AAR never blocks registration.\n" +
+      "6. Without `WITH_RX` the rest of the work (`REGISTER_CONTINUE`'s body) is part of this route: the `#!ifdef WITH_RX` block spans the end of this route and the start of `REGISTER_CONTINUE`.",
+    ims:
+      "TS 24.229 §5.2.2 (P-CSCF registration procedures) and TS 33.203 §7 (security association set-up). The P-CSCF adds itself to Path (RFC 3327) and negotiates IPsec with Security-Client / Security-Server / Security-Verify (RFC 3329, sec-agree).",
+    related: ["", "REG_AAR_REPLY", "REGISTER_CONTINUE", "REGISTER_reply", "REGISTER_failure", "UE_ACCESS_FROM_MSG"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "REG_AAR_REPLY",
+    title: "Rx answer for the registration's signalling subscription",
+    purpose:
+      "`WITH_RX`. The async reply route named in `Rx_AAR_Register()`: runs when the PCRF's AA-Answer arrives (or the request times out), with `$avp(s:aar_return_code)` 1 on success. " +
+      "Success and failure are only logged differently; both continue with `REGISTER_CONTINUE`. A PCRF answer such as IP-CAN_SESSION_NOT_AVAILABLE (a client with no Gx session, like a SIP test tool) must not fail the registration.",
+    ims: "TS 29.214 §4.4.5: subscription to notification of signalling path status.",
+    related: ["REGISTER", "REGISTER_CONTINUE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "REGISTER_CONTINUE",
+    title: "Forward the REGISTER to the I-CSCF",
+    purpose:
+      "`WITH_RX` makes this a separate route (called from `REGISTER` or `REG_AAR_REPLY`); without Rx the same statements run inside `REGISTER`. " +
+      "It prepares the REGISTER for the core and relays it to the I-CSCF.",
+    steps:
+      "1. Adds `Path: <sip:term@pcscf.<domain>;lr>`. The S-CSCF stores it and later routes terminating requests through it; the `term` user marks them as MT in the main route.\n" +
+      "2. Replaces Supported and Require with `path`.\n" +
+      "3. Adds or extends P-Visited-Network-ID with the IMS domain.\n" +
+      "4. Arms `failure_route[REGISTER_failure]` and `onreply_route[REGISTER_reply]` (the `WITH_SBC` variant is compiled out).\n" +
+      "5. Sets the destination to the I-CSCF, `sip:127.0.1.1:4060`, and calls `RELAY`.",
+    ims: "TS 24.229 §5.2.2: the P-CSCF inserts Path and P-Visited-Network-ID and forwards the REGISTER to an I-CSCF of the home network.",
+    related: ["REGISTER", "REG_AAR_REPLY", "REGISTER_reply", "REGISTER_failure", "RELAY"],
+  },
+  {
+    component: "pcscf",
+    kind: "onreply_route",
+    name: "REGISTER_reply",
+    title: "Replies to REGISTER (401 challenge, 200 OK)",
+    purpose:
+      "Runs for every reply to a REGISTER relayed by the P-CSCF. On a 401 it creates the IPsec security associations and removes the keys from the challenge; " +
+      "on a 200 OK it saves the registration, starts keepalives, forwards the 200 through IPsec and, with N5, manages the registration's PCF session.",
+    steps:
+      "1. `WITH_IMS_HDR_CACHE`: caches Service-Route and P-Associated-URI per Call-ID in htables, and puts them back into a later reply that lacks them.\n" +
+      "2. **200 OK**:\n" +
+      "   - `pcscf_save(\"pcscf_location\")` turns the pending contact into a registered one, with the Service-Route, the associated URIs and the security parameters;\n" +
+      "   - `WITH_NATPING`: parses port-c and port-s from the request's Security-Client and Security-Verify and adds the UE to `natping` / `natpingfrom` for the transport used (UDP and TCP; TLS only with `WITH_PING_TLS`); a de-registration (Expires 0) removes it instead;\n" +
+      "   - updates the `register_success` and `register_time` statistics;\n" +
+      "   - `WITH_IPSEC`: for an IPsec client, `ipsec_forward(\"pcscf_location\", IPSEC_FORWARD_FLAGS)` sends the 200 OK through the UE's SA; a de-registration also clears the UE from `ipsec_clients`;\n" +
+      "   - `WITH_N5` + `WITH_N5_REG`: `route(N5_REG_SIGNALLING)`.\n" +
+      "3. **401**:\n" +
+      "   - `WITH_IPSEC`: when the REGISTER had a Security-Client, `ipsec_create(\"pcscf_location\", IPSEC_DELETE_UNUSED_TUNNELS)` sets up the SAs from the UE's Security-Client and the CK/IK in WWW-Authenticate, " +
+      "and adds the Security-Server header to the 401; failure answers 503 Service Unavailable (Create ipsec failed);\n" +
+      "   - removes the `ck` and `ik` parameters from WWW-Authenticate before the 401 goes to the UE. The UE derives the keys itself; they are never logged.",
+    ims:
+      "TS 33.203 §7.1–7.2 (SA parameters and set-up) and §7.4 (re-registration hand-over); TS 24.229 §5.2.2.1: the P-CSCF removes CK and IK from the 401 and stores the registration on the 200 OK.",
+    related: ["REGISTER_CONTINUE", "N5_REG_SIGNALLING", "NATPING", "core:worker-one-init"],
+  },
+  {
+    component: "pcscf",
+    kind: "failure_route",
+    name: "REGISTER_failure",
+    title: "REGISTER failed upstream",
+    purpose:
+      "Runs when the REGISTER transaction ends with a negative final reply or a timeout. A local 408 (the I-CSCF did not answer) is turned into 504 Server Time-Out for the UE and counted in `register_failed`. " +
+      "Other failures pass to the UE as received. The `WITH_IPBLOCK` part (ban an IP after repeated failures) is compiled out in EasyIMS.",
+    related: ["REGISTER_CONTINUE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_REG_SIGNALLING",
+    title: "N5 application session for the UE's IMS signalling",
+    purpose:
+      "`WITH_N5` + `WITH_N5_REG` (N5 enabled and the N5 registration session setting on). Runs on the 200 OK of a REGISTER. " +
+      "It keeps one Npcf_PolicyAuthorization application session per UE address (that is, per IMS PDU session) that subscribes to the signalling path status; it carries no media and installs no PCC rule. " +
+      "Failures are logged and never fail the registration.\n\n" +
+      "The session id and the REGISTER's Call-ID are stored in htable `n5_reg` keyed by the UE address, with the registration's expiry plus 60 s. " +
+      "The table is saved to the database table `n5_reg` at shutdown and reloaded at start, so a restarted P-CSCF still deletes its sessions and recognises the PCF's notifications for them.",
+    steps:
+      "1. Reads the stored session for the UE (`n5_reg`).\n" +
+      "2. De-registration (Expires 0 in the request or Contact): removes the entry and, if a session exists, deletes it with `N5_DELETE` (reason `de-registration`).\n" +
+      "3. With `WITH_RX` too: only a UE on NR (`UE_ACCESS_FROM_TREQ`) gets an N5 session; LTE signalling is covered by `Rx_AAR_Register`.\n" +
+      "4. Expiry: the 200 OK's granted expiry, else the request's, else `UE_REGISTRATION_EXPIRES`; plus 60 s.\n" +
+      "5. A session already exists: only its expiry in `n5_reg` moves (re-registration).\n" +
+      "6. Otherwise POSTs to the SCP at `/npcf-policyauthorization/v1/app-sessions` with afAppId `IMS Services`, dnn `ims`, the UE IPv4 or IPv6 address, " +
+      "media component 0 of type CONTROL with one AF_SIGNALLING sub-component (flow 0), events FAILED_RESOURCES_ALLOCATION and ACCESS_TYPE_CHANGE, notifUri on the P-CSCF's N5 listener and suppFeat `10` (IMS_SBI). " +
+      "Headers come from `N5_SBI_HEADERS`; the exchange is traced with `N5_TRACE_REQ` / `N5_TRACE_RSP`.\n" +
+      "7. A 201 with a Location header: the session id (last path segment) is stored in `n5_reg`. Any other answer is logged as a warning.\n\n" +
+      "Later life of the session: the PCF's notifications arrive in `event_route[nghttp2:request]`; a network de-registration (`N5_REG_NOTIFY`) and an expired registration (`htable:expired:n5_reg`) queue its delete for `N5_REAPER`.",
+    ims:
+      "TS 29.514 §4.2.6.7 (subscription to notification of signalling path status), §4.2.2 (Npcf_PolicyAuthorization_Create) and Annex B.4. " +
+      "Open5GS 2.8 needs the CONTROL media type: it maps it to 5QI 5 and finds the ims DNN's default flow, so no N7 update or PDU session modification follows.",
+    related: ["REGISTER_reply", "N5_DELETE", "N5_SBI_HEADERS", "N5_REAPER", "N5_REG_NOTIFY", "nghttp2:request", "N5_TRACE_REQ", "N5_TRACE_RSP", "UE_ACCESS_FROM_TREQ"],
+  },
+  {
+    component: "pcscf",
+    kind: "event_route",
+    name: "htable:expired:n5_reg",
+    title: "A registration's N5 session expired",
+    purpose:
+      "Runs from the htable timer when an `n5_reg` entry expires, that is when a UE's registration ran out without a de-registration. " +
+      "The timer holds the htable slot lock, so the route must not wait for the PCF: it only queues the session in htable `n5_gone` " +
+      "(key = session id, value `registration;<Call-ID>;<UE>;registration expired`), and `N5_REAPER` sends the delete.",
+    related: ["N5_REAPER", "N5_REG_SIGNALLING"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_REG_NOTIFY",
+    title: "Network de-registration ends the N5 registration session",
+    purpose:
+      "`WITH_N5` + `WITH_N5_REG`. Called from `NOTIFY` after the P-CSCF's registrar accepted a reg-event NOTIFY. " +
+      "It finds the UEs whose contacts the S-CSCF terminated (network de-registration) and, unless another of their contacts in the same NOTIFY is still active, " +
+      "removes them from `n5_reg` and queues their session in `n5_gone` with the reason `network de-registration`.",
+    steps:
+      "1. Only a body of type `application/reginfo+xml`; whitespace is collapsed.\n" +
+      "2. `N5_REG_NOTIFY_HOSTS` collects the hosts of contacts in state `active`, then those in state `terminated`.\n" +
+      "3. For each terminated host (at most 20) not in the active list (`in_list()`): if it has an `n5_reg` entry, removes it and queues the session for `N5_REAPER`.",
+    ims: "TS 24.229 §5.2.5.2 (network-initiated de-registration at the P-CSCF); reginfo body per RFC 3680.",
+    related: ["NOTIFY", "N5_REG_NOTIFY_HOSTS", "N5_REAPER"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "N5_REG_NOTIFY_HOSTS",
+    title: "Contact hosts of one state in a reginfo body",
+    purpose:
+      "Helper of `N5_REG_NOTIFY`. Scans the collapsed reginfo XML `$var(n5x_all)` with regular-expression substitutions (`{re.subst}`) for `<contact ... state=\"<state>\"> <uri>...</uri>` " +
+      "and returns in `$var(n5x_hosts)` the URI hosts (IPv6 without brackets), each followed by a comma, at most 20.",
+    related: ["N5_REG_NOTIFY"],
+  },
+
+  // ------------------------------------------------------------------
+  // route/mo.cfg: originating (from the UE)
+  // ------------------------------------------------------------------
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MO",
+    title: "Requests from the phone (originating)",
+    purpose:
+      "Every initial request a registered UE sends, other than REGISTER: INVITE, MESSAGE (SMS over IMS), SUBSCRIBE, OPTIONS, PUBLISH and so on. " +
+      "It checks the UE is registered, replaces the identity headers with one the P-CSCF asserts, enforces the Service-Route and removes the sec-agree headers before the request goes to the S-CSCF. " +
+      "The main route then adds media handling for INVITE and relays.",
+    steps:
+      "1. Strips `;transport=` from the R-URI; adds a Contact with the P-CSCF's own address when the request has none (needed by ims_ipsec_pcscf for the replies).\n" +
+      "2. `loose_route()`.\n" +
+      "3. `pcscf_is_registered(\"pcscf_location\")` fails: 403 Forbidden - You must register first with a S-CSCF.\n" +
+      "4. Removes P-Asserted-Identity and P-Preferred-Identity sent by the UE.\n" +
+      "5. Non-INVITE requests get a P-Charging-Vector here; an INVITE gets it at the end of the main route.\n" +
+      "6. Inserts P-Asserted-Identity: the preferred identity if `pcscf_assert_identity()` accepts it, else the From URI if registered (a `tel:` From is rewritten to `sip:<number>@<domain>` for some Samsung devices), " +
+      "else the default identity from the registration (`$pcscf_asserted_identity`).\n" +
+      "7. `pcscf_follows_service_routes()` fails: `pcscf_force_service_routes()` replaces the Route set with the Service-Route learned at registration (the request is not rejected).\n" +
+      "8. Removes `sec-agree` from Require and Proxy-Require, and removes Security-Verify: sec-agree ends at the P-CSCF.\n" +
+      "9. `TRF_FUNCTION` (not defined in EasyIMS): Feature-Caps for a transit routing function.\n" +
+      "10. Adds or extends P-Visited-Network-ID.\n" +
+      "11. `set_dlg_profile(\"orig\")` and arms `onreply_route[MO_reply]`.",
+    ims:
+      "TS 24.229 §5.2.6.3 (requests initiated by the UE): identity assertion, Service-Route enforcement, removal of sec-agree option tags; §5.2.7.2 for the originating INVITE. P-Charging-Vector per TS 24.229 §5.2.6.3 and RFC 7315.",
+    related: ["", "MO_reply", "NATMANAGE", "DEC_RTP"],
+  },
+  {
+    component: "pcscf",
+    kind: "onreply_route",
+    name: "MO_reply",
+    title: "Replies to the phone's initial requests",
+    purpose:
+      "Runs for every reply coming back from the core for an initial request the UE sent. It fixes the Contact so ims_ipsec_pcscf can route the reply, sends the reply into the UE's IPsec SA, " +
+      "rewrites SDP through rtpengine, and requests QoS for the call (Rx to the PCRF, or N5 to the PCF).",
+    steps:
+      "1. A reply carrying C-Params gets its Contact rebuilt from it (an SBC feature, unused). Otherwise every reply except one to INVITE, UPDATE, SUBSCRIBE or REFER gets `Contact: <sip:$Ri:$Rp>`: " +
+      "ims_ipsec_pcscf fails to forward replies without a usable Contact, but the Contact of a dialog-creating reply is the far end's remote target and is kept.\n" +
+      "2. `WITH_N5`: a 4xx, 5xx or 6xx deletes the call's N5 session (`MO_N5_CALL_PCF_POLICY_AUTH_DELETE`).\n" +
+      "3. `WITH_IPSEC`: when the next hop (`$nh(d)`, the UE) is in `ipsec_clients`, `ipsec_forward()` sends the reply through the UE's SA.\n" +
+      "4. 1xx/2xx: `NATMANAGE` (rtpengine answer handling), then `msg_apply_changes()` so the SDP read below is the rewritten one.\n" +
+      "5. 180, 183 or 200 with SDP: a retransmission of a reply still suspended by an async Rx request is dropped. The call's tags and Call-ID are kept in AVPs. Then QoS:\n" +
+      "   - `WITH_RX` + `WITH_N5`: a UE on NR (`UE_ACCESS_FROM_TREQ`) goes straight to `MO_N5_CALL_PCF_POLICY_AUTH`;\n" +
+      "   - `WITH_RX` (LTE): once per dialog (guarded by `$dlg_var(mo_aar_dispatched)` under an htable lock) `Rx_AAR(\"MO_aar_reply\", \"orig\", \"\", -1)` sends the AA-Request and suspends the reply until `MO_aar_reply`; when it cannot be sent, N5 is tried (with `WITH_N5`) and the route exits;\n" +
+      "   - `WITH_N5` only: `MO_N5_CALL_PCF_POLICY_AUTH`.",
+    ims:
+      "TS 24.229 §5.2.7.2 (UE-originating INVITE at the P-CSCF) and TS 29.214 §4.4.1 (initial provisioning of session information, Rx) or TS 29.514 §4.2.2 (Npcf_PolicyAuthorization_Create, N5).",
+    related: ["MO", "MO_aar_reply", "MO_N5_CALL_PCF_POLICY_AUTH", "MO_N5_CALL_PCF_POLICY_AUTH_DELETE", "NATMANAGE", "UE_ACCESS_FROM_TREQ"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MO_aar_reply",
+    title: "Rx answer for an originating call",
+    purpose:
+      "`WITH_RX`. The async route named in `Rx_AAR()` from `MO_reply`: runs when the PCRF's AA-Answer arrives, with `$avp(s:aar_return_code)` 1 on success; afterwards the suspended reply continues to the UE. " +
+      "On failure it logs the call's tags and then, with `WITH_N5`, falls back to N5 (`MO_N5_CALL_PCF_POLICY_AUTH`). " +
+      "Without `WITH_N5` it ends the call: `dlg_get()` finds the dialog and `dlg_terminate(\"all\", \"Sorry no QoS available\")` sends BYE to both sides.",
+    ims: "TS 29.214 §4.4.1. An NR UE has no Gx session, so the PCRF answers with an error (for example Experimental-Result-Code 5065, IP-CAN session not available); that is why N5 is the fallback.",
+    related: ["MO_reply", "MO_N5_CALL_PCF_POLICY_AUTH"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MO_indialog",
+    title: "In-dialog requests from the phone",
+    purpose:
+      "Called from `WITHINDLG` for requests in a dialog the UE started (Record-Route user `mo`) or requests the UE sends in its dialogs. " +
+      "`WITH_N5`: a BYE or CANCEL deletes the call's N5 session. Sets `FLT_MOBILE_ORIG`, arms `MO_indialog_reply`, adds rport for a request that came straight from the UE (one Via), " +
+      "and with `WITH_IPSEC` calls `ipsec_forward()` when the next hop is an IPsec client (a request towards another UE served by this P-CSCF).",
+    related: ["WITHINDLG", "MO_indialog_reply", "MO_N5_CALL_PCF_POLICY_AUTH_DELETE"],
+  },
+  {
+    component: "pcscf",
+    kind: "onreply_route",
+    name: "MO_indialog_reply",
+    title: "Replies to the phone's in-dialog requests",
+    purpose:
+      "Replies to re-INVITE, UPDATE, PRACK, BYE and other in-dialog requests from the UE. It forwards them into the UE's SA, updates rtpengine and refreshes QoS when the media change (hold, resume, codec change).",
+    steps:
+      "1. `WITH_N5`: only replies that end the dialog (404, 408, 410, 416, 481, 482, 483, 484, 485, 502, 604 per RFC 5057) delete the N5 session; other errors (491 glare, 488) leave the call up.\n" +
+      "2. `WITH_IPSEC`: `ipsec_forward()` when the next hop is an IPsec client.\n" +
+      "3. 1xx/2xx: a retransmitted SDP reply still suspended by Rx is dropped (`t_is_retr_async_reply()`), then `NATMANAGE` and `msg_apply_changes()`.\n" +
+      "4. 180/183/200 with SDP (not PRACK), or any UPDATE reply: QoS as in `MO_reply`, with `Rx_AAR(\"MO_indialog_aar_reply\", ...)` for LTE and `MO_N5_CALL_PCF_POLICY_AUTH` for NR or N5 only (it PATCHes the existing app session).",
+    ims: "TS 29.214 §4.4.2 (modification of session information) or TS 29.514 §4.2.3 (Npcf_PolicyAuthorization_Update).",
+    related: ["MO_indialog", "MO_indialog_aar_reply", "MO_N5_CALL_PCF_POLICY_AUTH", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MO_indialog_aar_reply",
+    title: "Rx answer for an originating in-dialog update",
+    purpose:
+      "`WITH_RX`. Async route of the in-dialog `Rx_AAR()`. Success: nothing to do. Failure: with `WITH_N5` falls back to `MO_N5_CALL_PCF_POLICY_AUTH` (an NR UE's Rx request always fails); " +
+      "without it, terminates the dialog with `dlg_terminate(\"all\", \"Sorry no QoS available\")`.",
+    related: ["MO_indialog_reply", "MO_N5_CALL_PCF_POLICY_AUTH"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MO_N5_CALL_PCF_POLICY_AUTH",
+    title: "N5 QoS for an originating call (PCF)",
+    purpose:
+      "`WITH_N5`. Asks the PCF, through the SCP, for a voice (and video) QoS flow for the calling UE, from the SDP offer and answer of a reply. " +
+      "Called from `MO_reply`, `MO_indialog_reply` and the Rx fallback routes. Requests go with `http_client_request_v2pk()` (HTTP/2 without TLS) and are blocking. " +
+      "A failed authorization is counted (`n5_auth_failed`) and logged; the call goes on without a dedicated flow.",
+    steps:
+      "1. Only on replies. At most once per Call-ID and CSeq (htable `n5_auth_dedup`, key `mo::<Call-ID>`): a reply that crosses the P-CSCF twice (both UEs on this P-CSCF) must not PATCH over a correct rule; a new CSeq (re-INVITE, UPDATE) still gets its own update.\n" +
+      "2. UE IP = host of the Contact of the transaction's request; an existing app session id is looked up in `mo_call_id_to_call_app_session_and_ue_ip_map`.\n" +
+      "3. Parses the request SDP (`$T_req($sdp(body))`) and the reply SDP: audio and video RTP ports, RTCP ports (`a=rtcp` or RTP + 1), `b=AS` bandwidth, connection addresses.\n" +
+      "4. Builds media component 1 (AUDIO; sub-components for RTP and RTCP with `permit out/in 17` flow descriptions between the UE and the far media address, bandwidth from `b=AS`, `qosReference` from the N5 QoS reference setting), " +
+      "and component 2 (VIDEO) when both sides have video. The dialog profiles decide the direction of the flow descriptions.\n" +
+      "5. Builds ascReqData: afAppId = MMTel ICSI, dnn `ims`, notifUri on the P-CSCF, sponStatus SPONSOR_DISABLED, gpsi `msisdn-<From user>`, suppFeat `12`, ueIpv4; normalised with `jansson_append()`.\n" +
+      "6. With an existing session: PATCH `.../app-sessions/{id}` (merge-patch); otherwise POST `.../app-sessions`. A failed PATCH clears the mapping and retries as a POST.\n" +
+      "7. 200/201: on a POST the id from the Location header is stored with the UE IP and the dialog's From and To tags (`<id>;<UE IP>;<From tag>;<To tag>`), so a PCF notification can find and end the call; a missing Location is logged (the session then ends only with the PDU session). Other codes: `n5_auth_failed` + error log.",
+    ims:
+      "TS 29.514 §4.2.2 (Create) and §4.2.3 (Update) of Npcf_PolicyAuthorization; the PCF turns the media components into a 5QI 1 (voice) PCC rule towards the SMF.",
+    related: ["MO_reply", "MO_indialog_reply", "MO_aar_reply", "MO_indialog_aar_reply", "MO_N5_CALL_PCF_POLICY_AUTH_DELETE", "N5_TRACE_REQ", "N5_TRACE_RSP"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MO_N5_CALL_PCF_POLICY_AUTH_DELETE",
+    title: "End an originating call's N5 session",
+    purpose:
+      "`WITH_N5`. Called on BYE or CANCEL (`MO_indialog`), on an error reply to the initial INVITE (`MO_reply`) and on dialog-ending in-dialog errors (`MO_indialog_reply`). " +
+      "Looks up the app session id for the Call-ID, removes the mapping and sends `POST .../app-sessions/{id}/delete` through the SCP. " +
+      "200/204 = terminated, 404 = already gone, 405 = the request was sent as an HTTP DELETE by mistake (logged as a regression); other codes are logged.",
+    ims: "TS 29.514 §4.2.4.2: AF application session context termination; the PCF removes the voice PCC rule.",
+    related: ["MO_reply", "MO_indialog", "MO_indialog_reply", "MO_N5_CALL_PCF_POLICY_AUTH"],
+  },
+
+  // ------------------------------------------------------------------
+  // route/mt.cfg: terminating (towards the UE)
+  // ------------------------------------------------------------------
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MT",
+    title: "Requests to the phone (terminating)",
+    purpose:
+      "Initial requests from the S-CSCF towards a UE registered here (the main route found `term` in the Route header): incoming calls, MESSAGE, NOTIFY and others. " +
+      "The main route has already restored the UE's address and run `NATMANAGE`; this route adjusts the INVITE for the UE and sends it into the UE's IPsec SA.",
+    steps:
+      "1. `set_dlg_profile(\"term\")`.\n" +
+      "2. INVITE with SDP: removes the QoS precondition attributes `a=curr:qos`, `a=des:qos` and `a=conf:qos` with `sdp_remove_line_by_prefix()`.\n" +
+      "3. INVITE: removes the `precondition` option tag from Require and Supported, so the UE does not wait for resource reservation signalling before alerting.\n" +
+      "4. `WITH_IPSEC`: when the next hop is an IPsec client, `ipsec_forward()` with `IPSEC_FORWARD_FLAGS | IPSEC_FORWARD_ADD_SECVERIFY`. " +
+      "Bit 10 (Security-Verify on the INVITE) comes from an NMS-patched module; the modules EasyIMS builds ignore it (pcscf.cfg.tmpl).\n" +
+      "5. Arms `onreply_route[MT_reply]`.",
+    ims: "TS 24.229 §5.2.6.4 (requests terminated by the UE) and §5.2.7.3 (UE-terminating INVITE).",
+    related: ["", "MT_reply", "NATMANAGE", "ENC_RTP"],
+  },
+  {
+    component: "pcscf",
+    kind: "onreply_route",
+    name: "MT_reply",
+    title: "Replies from the phone to terminating requests",
+    purpose:
+      "Replies the called UE sends back for an initial request. It records the UE's media ports, updates rtpengine and requests QoS for the called UE.",
+    steps:
+      "1. Adds C-Params with the Contact's parameters (used only with an SBC).\n" +
+      "2. `WITH_N5`: a 4xx, 5xx or 6xx deletes the call's N5 session (`MT_N5_CALL_PCF_POLICY_AUTH_DELETE`).\n" +
+      "3. 1xx/2xx with SDP: saves the UE's own audio and video ports in `$dlg_var(mt_callee_*_rtp_port)` before rtpengine rewrites the SDP (the N5 flow descriptions need them), then `NATMANAGE`.\n" +
+      "4. 180/183/200 with SDP: drops a retransmission still suspended by Rx, keeps tags and Call-ID in AVPs, then QoS:\n" +
+      "   - `WITH_RX` + `WITH_N5`: a UE on NR (`UE_ACCESS_FROM_MSG`) goes to `MT_N5_CALL_PCF_POLICY_AUTH`;\n" +
+      "   - `WITH_RX` (LTE): once per dialog (`$dlg_var(mt_aar_dispatched)`), `Rx_AAR(\"MT_aar_reply\", \"term\", \"\", -1)`; skipped for the IMS test-number bot (Contact port 15100–15149), which has no Gx session; when the AAR cannot be sent, N5 is tried;\n" +
+      "   - `WITH_N5` only: `MT_N5_CALL_PCF_POLICY_AUTH`.",
+    ims: "TS 24.229 §5.2.7.3; TS 29.214 §4.4.1 (Rx) or TS 29.514 §4.2.2 (N5).",
+    related: ["MT", "MT_aar_reply", "MT_N5_CALL_PCF_POLICY_AUTH", "MT_N5_CALL_PCF_POLICY_AUTH_DELETE", "NATMANAGE", "UE_ACCESS_FROM_MSG"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MT_aar_reply",
+    title: "Rx answer for a terminating call",
+    purpose:
+      "`WITH_RX`. Async route of the `Rx_AAR()` in `MT_reply`. Success: nothing more. Failure with `WITH_N5`: sets `$avp(n5_async_entry)` (so the N5 route skips a `msg_apply_changes()` that corrupts memory on the restored async message) " +
+      "and falls back to `MT_N5_CALL_PCF_POLICY_AUTH`. Failure without N5: `dlg_terminate(\"all\", \"Sorry no QoS available\")` ends the call.",
+    related: ["MT_reply", "MT_N5_CALL_PCF_POLICY_AUTH"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MT_indialog",
+    title: "In-dialog requests to the phone",
+    purpose:
+      "Called from `WITHINDLG` when the Route user is `mt`: requests from the far end towards the UE in a dialog it receives. " +
+      "`WITH_N5`: BYE or CANCEL deletes the call's N5 session. Arms `MT_indialog_reply`, adds rport for a request that came straight from a UE, and with `WITH_IPSEC` sends the request into the UE's SA with `ipsec_forward()` " +
+      "(without the Security-Verify bit: that is only for initial requests).",
+    related: ["WITHINDLG", "MT_indialog_reply", "MT_N5_CALL_PCF_POLICY_AUTH_DELETE"],
+  },
+  {
+    component: "pcscf",
+    kind: "onreply_route",
+    name: "MT_indialog_reply",
+    title: "Replies from the phone to in-dialog requests",
+    purpose:
+      "Replies the UE sends to in-dialog requests (re-INVITE, UPDATE, PRACK, BYE). Mirrors `MO_indialog_reply` for the terminating side.",
+    steps:
+      "1. `WITH_N5`: dialog-ending errors (RFC 5057 list) delete the N5 session.\n" +
+      "2. `WITH_IPSEC`: `ipsec_forward()` when the next hop is an IPsec client.\n" +
+      "3. 1xx/2xx: drops a retransmission still suspended by Rx, saves the UE's media ports in dialog variables, `NATMANAGE`.\n" +
+      "4. 180/183/200 with SDP (not PRACK) or an UPDATE reply: QoS update, Rx `MT_indialog_aar_reply` for LTE (not for the test-number bot), N5 for NR or N5 only.",
+    related: ["MT_indialog", "MT_indialog_aar_reply", "MT_N5_CALL_PCF_POLICY_AUTH", "NATMANAGE", "UE_ACCESS_FROM_MSG"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MT_indialog_aar_reply",
+    title: "Rx answer for a terminating in-dialog update",
+    purpose:
+      "`WITH_RX`. Async route of the in-dialog `Rx_AAR()` on the terminating side. Failure: N5 fallback with `WITH_N5`, otherwise `dlg_terminate(\"all\", \"Sorry no QoS available\")`.",
+    related: ["MT_indialog_reply", "MT_N5_CALL_PCF_POLICY_AUTH"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MT_N5_CALL_PCF_POLICY_AUTH",
+    title: "N5 QoS for a terminating call (PCF)",
+    purpose:
+      "`WITH_N5`. The terminating counterpart of `MO_N5_CALL_PCF_POLICY_AUTH`: requests a voice (and video) QoS flow for the called UE from the PCF through the SCP, with the same dedup (`n5_auth_dedup`, key `mt::<Call-ID>`), " +
+      "the same POST/PATCH life cycle and the map `mt_call_id_to_call_app_session_and_ue_ip_map`.",
+    steps:
+      "1. Only on replies; once per Call-ID and CSeq.\n" +
+      "2. Unless entered from the async Rx callback (`$avp(n5_async_entry)`), `msg_apply_changes()` so the SDP read is rtpengine's rewritten one.\n" +
+      "3. UE IP = host of the reply's Contact (the UE sent the reply).\n" +
+      "4. Parses request and reply SDP; the UE's own ports come from `$dlg_var(mt_callee_audio_rtp_port)` / `mt_callee_video_rtp_port`, saved before rtpengine rewrote the reply.\n" +
+      "5. Builds the AUDIO (and VIDEO) media components and ascReqData as on the MO side, then POST or PATCH, retrying a failed PATCH as POST.\n" +
+      "6. Stores the new session id from Location with the UE IP and the dialog tags; failures are counted in `n5_auth_failed` and the call continues without a dedicated flow.",
+    ims: "TS 29.514 §4.2.2 / §4.2.3.",
+    related: ["MT_reply", "MT_indialog_reply", "MT_aar_reply", "MT_indialog_aar_reply", "MT_N5_CALL_PCF_POLICY_AUTH_DELETE", "N5_TRACE_REQ", "N5_TRACE_RSP"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "MT_N5_CALL_PCF_POLICY_AUTH_DELETE",
+    title: "End a terminating call's N5 session",
+    purpose:
+      "`WITH_N5`. Called on BYE or CANCEL (`MT_indialog`), on error replies (`MT_reply`) and dialog-ending in-dialog errors (`MT_indialog_reply`). " +
+      "Looks up and removes the mapping for the Call-ID and sends `POST .../app-sessions/{id}/delete`; 200/204 terminated, 404 already gone, 405 logged as a regression.",
+    ims: "TS 29.514 §4.2.4.2.",
+    related: ["MT_reply", "MT_indialog", "MT_indialog_reply", "MT_N5_CALL_PCF_POLICY_AUTH"],
+  },
+
+  // ------------------------------------------------------------------
+  // route/rtp.cfg: media (rtpengine as IMS-AGW)
+  // ------------------------------------------------------------------
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "ENC_SRTP",
+    title: "Media flags: towards a TLS UE (SRTP)",
+    purpose:
+      "Chosen by the main route for an MT request whose destination protocol is TLS. Adds `;rm=1` to the P-CSCF's Record-Route (the dialog is media-relayed) and sets the rtpengine flags: " +
+      "offer to the UE as SRTP with ICE forced, answer back to the core as plain RTP without ICE. EasyIMS has no TLS listener (`WITH_TLS` is not defined), so this is not reached.",
+    related: ["", "DEC_SRTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "DEC_SRTP",
+    title: "Media flags: from a TLS UE (SRTP)",
+    purpose:
+      "The originating counterpart of `ENC_SRTP` (`;rm=2`): the offer from the UE becomes plain RTP towards the core, the answer to the UE becomes SRTP with ICE. Not reached in EasyIMS (no TLS listener).",
+    related: ["", "ENC_SRTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "ENC_WS_RTP",
+    title: "Media flags: towards a WebSocket UE",
+    purpose:
+      "For an MT request towards a WebSocket client (`;rm=3`): RTP/AVPF with ICE towards the client, plain RTP towards the core. EasyIMS defines no WebSocket listener (`WITH_WEBSOCKET`), so this is not reached.",
+    related: ["", "DEC_WS_RTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "DEC_WS_RTP",
+    title: "Media flags: from a WebSocket UE",
+    purpose: "Originating counterpart of `ENC_WS_RTP` (`;rm=4`). Not reached in EasyIMS (no WebSocket listener).",
+    related: ["", "ENC_WS_RTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "ENC_WSS_RTP",
+    title: "Media flags: towards a secure WebSocket UE (WebRTC)",
+    purpose:
+      "For an MT request towards a WSS client (`;rm=5`): SRTP/AVPF with DTLS (passive) and ICE towards the client, plain RTP towards the core. Not reached in EasyIMS (no WebSocket listener).",
+    related: ["", "DEC_WSS_RTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "DEC_WSS_RTP",
+    title: "Media flags: from a secure WebSocket UE (WebRTC)",
+    purpose: "Originating counterpart of `ENC_WSS_RTP` (`;rm=6`). Not reached in EasyIMS (no WebSocket listener).",
+    related: ["", "ENC_WSS_RTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "ENC_RTP",
+    title: "Media flags: towards a UE over UDP/TCP",
+    purpose:
+      "The case EasyIMS uses for every terminating INVITE. Adds `;rm=7` to the Record-Route and stores the rtpengine flags in AVPs: " +
+      "the offer to the UE with `replace-origin replace-session-connection ICE=force RTP/AVP`, the answer towards the core with `ICE=remove`. " +
+      "`NATMANAGE` passes these flags to `rtpengine_manage()` and changes `ICE=force` to `ICE=remove` for a call from a real UE.",
+    related: ["", "DEC_RTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "DEC_RTP",
+    title: "Media flags: from a UE over UDP/TCP",
+    purpose:
+      "The case EasyIMS uses for every originating INVITE. Adds `;rm=8` to the Record-Route; offer flags towards the core remove ICE, answer flags towards the UE force ICE, both RTP/AVP with origin and connection addresses replaced by rtpengine's.",
+    related: ["", "ENC_RTP", "NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "failure_route",
+    name: "NATMANAGE",
+    title: "Release media on a failed call",
+    purpose:
+      "Armed by `route[NATMANAGE]` when no other failure route is set. When the INVITE transaction fails, it calls `route(NATMANAGE)`, which sees `t_is_failure_route()` and calls `rtpengine_manage()` to delete the call's rtpengine session. " +
+      "Without it, failed calls left their media relays allocated.",
+    related: ["NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "NATMANAGE",
+    title: "Media relay through rtpengine (IMS-AGW)",
+    purpose:
+      "Called for initial INVITEs (MO and MT), in-dialog requests and 1xx/2xx replies. It decides whether this message is an offer or an answer for rtpengine and on which leg, calls `rtpengine_manage()` with the flags set by the `ENC_*` / `DEC_*` routes, " +
+      "adds the Contact alias for NAT where needed and arms the reply and failure routes. rtpengine is the P-CSCF's IMS-AGW (ADR 0006): every call's media is anchored there (`FORCE_RTPRELAY`).",
+    steps:
+      "1. Logs the message, direction and flags.\n" +
+      "2. In-dialog messages (request with To tag, or reply whose request had one): stop unless the Record-Route carries `rm=` or `FLT_RTP` is set; add the Contact alias once (`ADD_CONTACT_ALIAS_ONCE`) on the leg that faces the UE, decided by the `caller`/`callee` dialog profiles and `FLT_MOBILE_ORIG`.\n" +
+      "3. Initial MT replies: add the Contact alias once.\n" +
+      "4. rtpengine set 1, with `extra_id` `mo` or `mt`.\n" +
+      "5. Arms `onreply_route[NAT_REPLY]` and `failure_route[NATMANAGE]` when no other routes are armed.\n" +
+      "6. BYE or a failure route: `rtpengine_manage()` deletes the session; return.\n" +
+      "7. Sets `FLT_RTP`; no SDP: return. `REMOVE_BITALIGNED` only with `REMOVE_BITALIGNED_AMR` (not defined).\n" +
+      "8. Initial offer with `a=inactive`: changes it to `a=sendrecv` with the SDP iterator.\n" +
+      "9. In-dialog: `rtpengine_manage()` on the leg that matches the dialog profiles and direction.\n" +
+      "10. Initial dialog, MO INVITE: `set_dlg_profile(\"caller\", $fU)`; for a real UE (not the test-number bot on Contact ports 15100–15149) removes `a=des:qos`/`a=curr:qos` and switches the offer to `ICE=remove`; " +
+      "then one offer per dialog (`$dlg_var(offer_registered)` under the `rtp_manage_lock` htable lock) with `rtpengine_manage(offer flags)`.\n" +
+      "11. Initial dialog, MT reply: `set_dlg_profile(\"callee\", $tU)`; for a real UE caller removes the QoS preconditions and the `timer` option tag; one answer per dialog (`answer_registered`) with `rtpengine_manage(answer flags)`.\n" +
+      "12. Answers from a non-UE far end (the Asterisk PSTN gateway or an AS, no `g.3gpp` in Contact): on the MO side every new CSeq/status reply with SDP is passed to rtpengine as an answer (`ast_mo_answer_done`); an MT request from such an end is passed as an offer.",
+    ims: "The IMS-AGW under P-CSCF control (TS 23.334); EasyIMS drives rtpengine directly instead of over Iq/H.248.",
+    related: ["", "MO_reply", "MT_reply", "WITHINDLG", "NAT_REPLY", "ADD_CONTACT_ALIAS_ONCE", "REMOVE_BITALIGNED", "ENC_RTP", "DEC_RTP"],
+  },
+  {
+    component: "pcscf",
+    kind: "onreply_route",
+    name: "NAT_REPLY",
+    title: "Media handling for replies",
+    purpose:
+      "Armed by `NATMANAGE` when no other reply route is set (for example on requests whose routes did not arm one). For 1xx and 2xx replies it runs `NATMANAGE` so the SDP answer goes through rtpengine.",
+    related: ["NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "REMOVE_BITALIGNED",
+    title: "Remove AMR payload types with mode-change-capability (inactive)",
+    purpose:
+      "Walks the payload types of the SDP `m=` line and collects those whose `a=fmtp` line starts with `mode-change-capability`, then removes them with `sdp_remove_codecs_by_id(..., \"audio\")` and applies the change. " +
+      "Called from `NATMANAGE` only with `REMOVE_BITALIGNED_AMR`, which EasyIMS does not define.",
+    related: ["NATMANAGE"],
+  },
+  {
+    component: "pcscf",
+    kind: "route",
+    name: "ADD_CONTACT_ALIAS_ONCE",
+    title: "Add the NAT alias to Contact, at most once",
+    purpose:
+      "Wraps nathelper's `add_contact_alias()`, which appends `;alias=ip~port~proto` (the address the message really came from) to the Contact every time it is called. " +
+      "With both UEs of a call on this P-CSCF, a reply crosses `NATMANAGE` more than once, and a second alias (pointing at the I-CSCF) made later in-dialog requests go to the I-CSCF and fail with 477. " +
+      "This route does nothing when there is no Contact or it already carries `alias=`; the first alias, written on the UE-facing leg, is the correct one.",
+    related: ["NATMANAGE", "WITHINDLG_STALE_ROUTE"],
+  },
+];

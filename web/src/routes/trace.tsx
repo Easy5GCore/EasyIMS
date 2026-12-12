@@ -35,6 +35,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { HistoryButton } from "@/components/history/SettingsHistory";
 
 export type TraceDialog = Schemas["TraceDialog"];
 type TraceStatus = Schemas["TraceStatus"];
@@ -174,6 +175,7 @@ export function TracePage() {
                 <Settings2 className="size-3.5" /> Retention
               </Button>
             )}
+            <HistoryButton kind="tracing" label="Retention history" />
             {can("services.control") &&
               (sess?.active ? (
                 <Button

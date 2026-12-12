@@ -14,6 +14,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/settingsver"
 	"github.com/paulmataruso/easyims/internal/tracing"
 )
 
@@ -226,9 +227,14 @@ func (s *Server) registerTrace() {
 			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
 				return nil, err
 			}
+			before, err := svc.Settings(ctx)
+			if err != nil {
+				return nil, s.traceErr(err)
+			}
 			if err := svc.SaveSettings(ctx, in.Body); err != nil {
 				return nil, s.traceErr(err)
 			}
+			s.recordSetting(ctx, histTracing, before, in.Body, settingsver.SourceSave, actorOf(ctx), "")
 			s.auditWrite(ctx, audit.Entry{Action: "trace.settings", TargetType: "trace", Result: audit.ResultSuccess,
 				Details: map[string]any{"max_messages": in.Body.MaxMessages, "max_age_hours": in.Body.MaxAgeHours}})
 			return &settingsOut{Body: in.Body}, nil

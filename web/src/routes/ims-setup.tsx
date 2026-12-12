@@ -40,6 +40,7 @@ import {
   Th,
   Segmented,
 } from "@/components/ui";
+import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 
 type ApiSite = Schemas["Site"];
@@ -193,6 +194,7 @@ export function IMSSetupPage() {
             ) : (
               <Badge>not deployed</Badge>
             )}
+            <HistoryButton kind="site" />
             {writable && (
               <Button
                 variant="outline"

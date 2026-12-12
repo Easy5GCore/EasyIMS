@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/cfgformat"
 )
@@ -55,7 +56,61 @@ func (e *Engine) scanOnce(ctx context.Context) {
 			e.rawSHA[f.Path] = f.SHA256
 			e.mu.Unlock()
 		}
+		if err := e.recordRemovals(ctx, c, files); err != nil {
+			e.log.Warn("config watch: removals", "component", c.Name, "err", err)
+		}
 	}
+}
+
+// recordRemovals records the files whose last recorded state exists but
+// that are gone, removed outside EasyIMS.
+func (e *Engine) recordRemovals(ctx context.Context, c Component, live []agentapi.FileInfo) error {
+	present := map[string]bool{}
+	for _, f := range live {
+		present[f.Path] = true
+	}
+	rows, err := e.db.QueryContext(ctx, `SELECT r.path FROM config_revisions r
+		JOIN (SELECT MAX(id) AS id FROM config_revisions WHERE component = ? AND `+liveState+` GROUP BY path) m ON m.id = r.id
+		WHERE NOT r.deleted`, c.Name)
+	if err != nil {
+		return err
+	}
+	var gone []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			rows.Close()
+			return err
+		}
+		if ok, _ := e.managed(ctx, c, p); ok && !present[p] {
+			gone = append(gone, p)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(gone) == 0 {
+		return err
+	}
+	st, err := e.agent.StatFiles(ctx, gone)
+	if err != nil {
+		return err
+	}
+	for _, f := range st {
+		if f.Exists || e.IsBusy(c.Name) {
+			continue
+		}
+		id, err := insertRevision(ctx, e.db, revisionInsert{component: c.Name, path: f.Path, deleted: true, source: SourceExternal, reason: "removed outside EasyIMS"})
+		if err != nil {
+			return err
+		}
+		e.mu.Lock()
+		e.rawSHA[f.Path] = ""
+		e.mu.Unlock()
+		e.publish(c.Name, "external_change", map[string]any{"path": f.Path, "revision": id})
+		_ = e.audit.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "config.external_change", TargetType: "file", TargetID: f.Path,
+			Result: audit.ResultSuccess, Details: map[string]any{"component": c.Name, "revision": id, "removed": true}})
+		e.log.Info("config: external removal recorded", "component", c.Name, "path", f.Path, "revision", id)
+	}
+	return nil
 }
 
 func (e *Engine) recordIfChanged(ctx context.Context, c Component, path, rawSHA string) error {

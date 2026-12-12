@@ -21,6 +21,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 )
 
@@ -50,6 +51,28 @@ type Provisioner struct {
 	firewall func(ctx context.Context, actor audit.Actor) (bool, error)
 	// hist is the Overview's own record of calls and IPsec SAs.
 	hist overviewHistory
+	// net is the host network service: firewall snapshots and restores,
+	// and the network change waiting for confirmation.
+	net Network
+	// addr runs service-address changes (confirm or roll back).
+	addr *AddressTxs
+}
+
+// Network is what provisioning needs from the host network service.
+type Network interface {
+	RefreshFirewall(ctx context.Context, actor audit.Actor) (bool, error)
+	FirewallSnapshot(ctx context.Context) (network.FirewallState, error)
+	RestoreFirewall(ctx context.Context, fs network.FirewallState, actor audit.Actor) error
+	PendingChange(ctx context.Context) (string, error)
+	PlanServices(ctx context.Context, before, after []network.Binding, admin network.Admin) (*network.FirewallPlan, error)
+}
+
+// SetNetwork connects the host network service: the firewall follows the
+// deployed services, and service-address changes and network changes
+// wait for confirmation one at a time.
+func (p *Provisioner) SetNetwork(n Network) {
+	p.net = n
+	p.firewall = n.RefreshFirewall
 }
 
 // SetFirewallRefresh sets the hook that refreshes the host firewall after
@@ -60,7 +83,9 @@ func (p *Provisioner) SetFirewallRefresh(fn func(ctx context.Context, actor audi
 
 // NewProvisioner returns a provisioner.
 func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs.Runner, al *audit.Logger, eng *configengine.Engine, log *slog.Logger) *Provisioner {
-	return &Provisioner{db: db, agent: agent, secrets: st, jobs: runner, audit: al, engine: eng, log: log}
+	p := &Provisioner{db: db, agent: agent, secrets: st, jobs: runner, audit: al, engine: eng, log: log}
+	p.addr = newAddressTxs(&addrBackend{p: p}, time.Now, afterFunc)
+	return p
 }
 
 const siteSetting = "ims.site"
@@ -93,9 +118,25 @@ var StartOrder = []string{
 
 // State is the saved site plus whether it was deployed.
 type State struct {
+	// Site is the draft: what the next deployment writes.
 	Site       Site       `json:"site"`
 	Deployed   bool       `json:"deployed"`
 	DeployedAt *time.Time `json:"deployed_at,omitempty"`
+	// Applied is the site in force: the last one deployed (or put back by
+	// a rollback). Absent on sites deployed before it was recorded.
+	Applied *Site `json:"applied,omitempty" required:"false"`
+}
+
+// Live is the site in force: Applied when known, else the saved site.
+// (A pointer receiver: State is embedded in API types, whose schema
+// generation can't embed a type with value methods.)
+func (st *State) Live() Site {
+	if st.Applied == nil {
+		return st.Site
+	}
+	s := *st.Applied
+	s.Metrics.normalize()
+	return s
 }
 
 // Load returns the saved state, or defaults when nothing was saved.
@@ -157,6 +198,12 @@ func (p *Provisioner) SaveDraft(ctx context.Context, s Site) error {
 	}
 	if err := p.storeCarrierSecrets(ctx, &s, st.Site); err != nil {
 		return err
+	}
+	if st.Deployed && st.Applied == nil {
+		// Deployed before the site in force was recorded: until now the
+		// saved site was it (unless an undeployed draft was saved before).
+		prev := st.Site
+		st.Applied = &prev
 	}
 	st.Site = s
 	return p.save(ctx, st)
@@ -565,6 +612,21 @@ type DeployRequest struct {
 	ActorID   uint64
 	ActorName string
 	ActorIP   string
+	// Source is recorded with the deployed version (VersionIMSDeploy when
+	// empty); Title and Trigger name the job.
+	Source, Title, Trigger string
+	// Before are steps run first (a service-address change records what
+	// is in force there).
+	Before []jobs.Step
+	// reserved is set when the caller already reserved the components;
+	// releasing them is then the caller's job.
+	reserved bool
+	// inTx marks the deployment of a service-address change, which runs
+	// while that change is the pending one.
+	inTx bool
+	// strictFirewall fails the deployment (and rolls it back) when the
+	// firewall can't be brought in line with the new services.
+	strictFirewall bool
 }
 
 type snapshot struct {
@@ -592,9 +654,53 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	if err := s.Validate(); err != nil {
 		return 0, err
 	}
-	release, err := p.engine.Reserve(Components...)
+	if !req.inTx {
+		if err := p.addr.Busy(ctx); err != nil {
+			return 0, err
+		}
+	}
+	release := func() {}
+	if !req.reserved {
+		r, err := p.engine.Reserve(Components...)
+		if err != nil {
+			return 0, err
+		}
+		release = r
+	}
+	jobID, err := p.jobs.Start(ctx, p.deploySpec(req, s))
 	if err != nil {
+		release()
 		return 0, err
+	}
+	actor := audit.Actor{Type: "user", ID: req.ActorID, Name: req.ActorName, IP: req.ActorIP}
+	go func() {
+		defer release()
+		bg := context.WithoutCancel(ctx)
+		for {
+			time.Sleep(time.Second)
+			j, err := p.jobs.Get(bg, jobID)
+			if err != nil || j.FinishedAt == nil {
+				if err != nil {
+					return
+				}
+				continue
+			}
+			result := audit.ResultSuccess
+			if j.Status != jobs.StatusSucceeded {
+				result = audit.ResultFailure
+			}
+			_ = p.audit.Write(bg, audit.Entry{Actor: actor, Action: "ims.deploy", TargetType: "ims", TargetID: s.Domain, Result: result, Error: j.Error,
+				Details: map[string]any{"job_id": jobID, "status": j.Status, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled, "source": req.Source}})
+			return
+		}
+	}()
+	return jobID, nil
+}
+
+// deploySpec is the deployment job for the normalized, validated site s.
+func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
+	if req.Source == "" {
+		req.Source = VersionIMSDeploy
 	}
 	var (
 		files   []File
@@ -602,6 +708,14 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 		snaps   []snapshot
 		written []agentapi.FileInfo
 		changed = map[string]bool{}
+	)
+	var (
+		prevState State
+		fwBefore  *network.FirewallState
+		fileSHA   = map[string]string{}
+		// started is set once services may have been (re)started with the
+		// new files.
+		started bool
 	)
 	actor := audit.Actor{Type: "user", ID: req.ActorID, Name: req.ActorName, IP: req.ActorIP}
 	step := func(name string, do func(*jobs.StepContext) error, undo func(*jobs.StepContext) error) jobs.Step {
@@ -735,6 +849,9 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			cur := map[string]agentapi.FileInfo{}
 			for _, x := range st {
 				cur[x.Path] = x
+				if x.Exists {
+					fileSHA[x.Path] = x.SHA256
+				}
 			}
 			var items []agentapi.FileWrite
 			var changedFiles []File
@@ -802,11 +919,16 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			byPath := map[string]string{}
 			for _, w := range written {
 				byPath[w.Path] = w.SHA256
+				fileSHA[w.Path] = w.SHA256
 			}
 			revisions := 0
 			defer func() { sc.Log.Infof("Saved %d revisions to the configuration history", revisions) }()
 			for _, f := range changedFiles {
 				if f.Delete {
+					if err := p.engine.RecordDelete(sc, f.Component, f.Path, configengine.SourceEasyIMS, req.ActorName, req.ActorID, "IMS setup (removed)"); err != nil {
+						return err
+					}
+					revisions++
 					continue
 				}
 				if f.rendered != "" {
@@ -869,6 +991,19 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 					return err
 				}
 			}
+			if started {
+				// Compensation runs in reverse step order, so the services
+				// are restarted here, once their files are back.
+				sc.Log.Info("Restarting the services with the restored configuration (failures are recorded and ignored)")
+				tc := jobs.Tolerant(sc)
+				if changed[ResolvedDropIn] {
+					_, _ = p.agent.UnitAction(tc, "systemd-resolved.service", "restart")
+				}
+				order := startOrder(s)
+				for i := len(order) - 1; i >= 0; i-- {
+					_, _ = p.agent.UnitAction(tc, order[i], "restart")
+				}
+			}
 			return nil
 		}),
 		step("Reload systemd unit definitions", func(sc *jobs.StepContext) error {
@@ -876,6 +1011,7 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			return err
 		}, nil),
 		step("Start the IMS services", func(sc *jobs.StepContext) error {
+			started = true
 			if changed[ResolvedDropIn] {
 				sc.Detail("restarting systemd-resolved")
 				if _, err := p.agent.UnitAction(sc, "systemd-resolved.service", "restart"); err != nil {
@@ -946,37 +1082,47 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 				}
 			}
 			return nil
-		}, func(sc *jobs.StepContext) error {
-			// Restart whatever existed before with the restored files.
-			sc.Log.Info("Restarting the services with the restored configuration (failures are recorded and ignored)")
-			tc := jobs.Tolerant(sc)
-			if changed[ResolvedDropIn] {
-				_, _ = p.agent.UnitAction(tc, "systemd-resolved.service", "restart")
-			}
-			order := startOrder(s)
-			for i := len(order) - 1; i >= 0; i-- {
-				_, _ = p.agent.UnitAction(tc, order[i], "restart")
-			}
-			return nil
-		}),
+		}, nil),
 		step("Verify the services stay up", func(sc *jobs.StepContext) error {
 			return p.verify(sc, startOrder(s), 15*time.Second)
 		}, nil),
 		step("Save the site settings", func(sc *jobs.StepContext) error {
+			var err error
+			if prevState, err = p.Load(sc); err != nil {
+				return err
+			}
 			now := time.Now().UTC()
-			if err := p.save(sc, State{Site: s, Deployed: true, DeployedAt: &now}); err != nil {
+			applied := s
+			if err := p.save(sc, State{Site: s, Deployed: true, DeployedAt: &now, Applied: &applied}); err != nil {
 				return err
 			}
 			sc.Log.Info("Saved the site settings and marked the IMS core deployed")
 			return nil
-		}, nil),
+		}, func(sc *jobs.StepContext) error {
+			// The previous site is in force again; the draft keeps the
+			// settings that were tried.
+			st := prevState
+			st.Site = s
+			return p.save(sc, st)
+		}),
 		step("Refresh the firewall", func(sc *jobs.StepContext) error {
 			if p.firewall == nil {
 				sc.Detail("the firewall isn't managed here")
 				return nil
 			}
+			if p.net != nil {
+				fs, err := p.net.FirewallSnapshot(sc)
+				if err != nil && req.strictFirewall {
+					return fmt.Errorf("read the firewall in force: %w", err)
+				}
+				if err == nil {
+					fwBefore = &fs
+				}
+			}
 			changed, err := p.firewall(sc, actor)
 			switch {
+			case err != nil && req.strictFirewall:
+				return fmt.Errorf("the firewall could not be updated for the new service addresses: %w", err)
 			case err != nil:
 				// The IMS is deployed; say so rather than undo it.
 				sc.Detail("not refreshed: " + err.Error() + " (apply it from Network → Firewall)")
@@ -986,47 +1132,82 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 				sc.Detail("no change needed")
 			}
 			return nil
+		}, func(sc *jobs.StepContext) error {
+			if fwBefore == nil || p.net == nil {
+				return nil
+			}
+			sc.Detail("putting the previous firewall rules back")
+			return p.net.RestoreFirewall(sc, *fwBefore, actor)
+		}),
+		step("Record the deployed version", func(sc *jobs.StepContext) error {
+			v := &SiteVersion{SiteVersionMeta: SiteVersionMeta{Source: req.Source, JobID: sc.JobID, ActorID: req.ActorID, ActorName: req.ActorName,
+				Summary: versionSummary(req.Source, s)}, Site: s}
+			for _, f := range files {
+				vf := VersionFile{Path: f.Path, Component: f.Component, Exists: !f.Delete, Mode: f.Mode, Owner: f.Owner, Group: f.Group}
+				if !f.Delete {
+					vf.Content, vf.SHA256 = f.Content, fileSHA[f.Path]
+				}
+				var err error
+				if vf.Base, vf.HasBase, err = p.engine.LastBase(sc, f.Component, f.Path); err != nil {
+					sc.Log.Warn("Not recorded in the deployment history: " + err.Error())
+					return nil
+				}
+				v.Files = append(v.Files, vf)
+			}
+			if u, err := p.captureUnits(sc, managedUnits(s)); err == nil {
+				v.Units = u
+			}
+			if fw, err := p.captureFirewall(sc); err == nil {
+				v.Firewall = fw
+			}
+			id, err := p.recordVersion(sc, v, nil)
+			if err != nil {
+				// The IMS is deployed; a missing history entry doesn't undo it.
+				sc.Log.Warn("Not recorded in the deployment history: " + err.Error())
+				return nil
+			}
+			sc.Values["version"] = id
+			sc.Detail(fmt.Sprintf("version %d", id))
+			return nil
 		}, nil),
 	}
+	steps = append(append([]jobs.Step{}, req.Before...), steps...)
 	pre := jobs.NewPrelude()
 	if len(req.Overwrite) > 0 {
 		ow := append([]string(nil), req.Overwrite...)
 		sort.Strings(ow)
 		pre.Warn("Requested: replace your own edits with the new configuration in " + strings.Join(ow, ", "))
 	}
-	jobID, err := p.jobs.Start(ctx, jobs.Spec{
-		Kind: "ims.deploy", Title: "Deploy the IMS core", CreatedBy: req.ActorID,
-		Trigger: "Deploy in IMS setup",
-		Input:   map[string]any{"domain": s.Domain, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled},
+	title, trigger := req.Title, req.Trigger
+	if title == "" {
+		title = "Deploy the IMS core"
+	}
+	if trigger == "" {
+		trigger = "Deploy in IMS setup"
+	}
+	return jobs.Spec{
+		Kind: "ims.deploy", Title: title, CreatedBy: req.ActorID,
+		Trigger: trigger,
+		Input:   map[string]any{"domain": s.Domain, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled, "source": req.Source},
 		Prelude: pre,
 		Steps:   steps,
-	})
-	if err != nil {
-		release()
-		return 0, err
 	}
-	go func() {
-		defer release()
-		bg := context.WithoutCancel(ctx)
-		for {
-			time.Sleep(time.Second)
-			j, err := p.jobs.Get(bg, jobID)
-			if err != nil || j.FinishedAt == nil {
-				if err != nil {
-					return
-				}
-				continue
-			}
-			result := audit.ResultSuccess
-			if j.Status != jobs.StatusSucceeded {
-				result = audit.ResultFailure
-			}
-			_ = p.audit.Write(bg, audit.Entry{Actor: actor, Action: "ims.deploy", TargetType: "ims", TargetID: s.Domain, Result: result, Error: j.Error,
-				Details: map[string]any{"job_id": jobID, "status": j.Status, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled}})
-			return
+}
+
+// versionSummary describes a deployed site in one line.
+func versionSummary(source string, s Site) string {
+	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionAddresses: "Service-address change",
+		VersionSnapshot: "Configuration in force before a change", VersionRollback: "Rollback", VersionAutoRollback: "Automatic rollback"}[source]
+	if what == "" {
+		what = source
+	}
+	carriers := 0
+	for _, c := range s.PSTN.Carriers {
+		if c.Enabled {
+			carriers++
 		}
-	}()
-	return jobID, nil
+	}
+	return fmt.Sprintf("%s: P-CSCF %s:%d, media %s, %d carrier(s)", what, s.PCSCF.IP, s.PCSCF.Port, s.Media.IP, carriers)
 }
 
 func (p *Provisioner) verify(ctx context.Context, units []string, settle time.Duration) error {

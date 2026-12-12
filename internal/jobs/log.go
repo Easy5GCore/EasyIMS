@@ -324,6 +324,18 @@ func WithLog(ctx context.Context, l *Log) context.Context {
 	return context.WithValue(ctx, ctxKey{}, l)
 }
 
+// JobID returns the ID of the job whose step ctx belongs to (0 outside a
+// running job, including in a prelude).
+func JobID(ctx context.Context) uint64 {
+	if sc, ok := ctx.(*StepContext); ok {
+		return sc.JobID
+	}
+	if l := From(ctx); l != nil {
+		return l.jobID
+	}
+	return 0
+}
+
 // From returns the job log carried by ctx, or nil (a no-op log) outside jobs.
 func From(ctx context.Context) *Log {
 	if ctx == nil {

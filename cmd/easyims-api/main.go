@@ -125,72 +125,21 @@ func run(cfgPath string) error {
 		if err != nil || !st.Deployed {
 			return out
 		}
-		site := st.Site
-		site.Normalize()
-		ports := func(base, n int) string {
-			if n <= 1 {
-				return fmt.Sprint(base)
-			}
-			return fmt.Sprintf("%d-%d", base, base+n-1)
-		}
-		pc := site.PCSCF
-		add := func(b network.Binding) {
-			if b.Address != "" {
-				out.Bindings = append(out.Bindings, b)
-			}
-		}
-		add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF", Proto: "tcp+udp", Ports: fmt.Sprint(pc.Port), From: network.FromUE})
-		if pc.IPsec {
-			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (IPsec ports)", Proto: "tcp+udp",
-				Ports: ports(pc.IPsecClientPort, pc.IPsecMaxConn) + "," + ports(pc.IPsecServerPort, pc.IPsecMaxConn), From: network.FromUE})
-			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (IPsec ESP)", Proto: "esp", From: network.FromUE})
-		}
-		if site.Rx.Enabled {
-			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (Rx Diameter)", Proto: "tcp+sctp", Ports: fmt.Sprint(pc.DiameterPort), From: network.FromCore})
-			if site.Rx.PeerIP != "" {
-				out.CorePeers = append(out.CorePeers, site.Rx.PeerIP)
-			}
-		}
-		if site.N5.Enabled {
-			add(network.Binding{Address: pc.IP, UsedBy: "The P-CSCF (N5 notifications)", Proto: "tcp", Ports: fmt.Sprint(site.N5.BindPort), From: network.FromCore})
-			if site.N5.SCPIP != "" {
-				out.CorePeers = append(out.CorePeers, site.N5.SCPIP)
-			}
-		}
-		add(network.Binding{Address: site.Media.IP, UsedBy: "rtpengine (media)", Proto: "udp", Ports: fmt.Sprintf("%d-%d", site.Media.PortMin, site.Media.PortMax), From: network.FromUE})
-		for _, b := range []network.Binding{
-			{Address: site.ICSCF.IP, UsedBy: "The I-CSCF", Proto: "tcp+udp", Ports: fmt.Sprint(site.ICSCF.Port), From: network.FromLocal},
-			{Address: site.SCSCF.IP, UsedBy: "The S-CSCF", Proto: "tcp+udp", Ports: fmt.Sprint(site.SCSCF.Port), From: network.FromLocal},
-			{Address: site.HSS.IP, UsedBy: "The HSS", Proto: "tcp+sctp", Ports: fmt.Sprint(site.HSS.DiameterPort), From: network.FromLocal},
-		} {
-			add(b)
-		}
-		if site.DNS.Mode == "bind" {
-			for _, ip := range site.DNS.ServeIPs {
-				add(network.Binding{Address: ip, UsedBy: "The DNS server", Proto: "tcp+udp", Ports: "53", From: network.FromAny})
-			}
-		}
-		if site.PSTN.Enabled {
-			// SIP trunks: signalling only from the carriers; media from
-			// anywhere (carriers' media servers aren't listed), guarded by
-			// Asterisk's strict RTP.
-			for _, c := range site.PSTN.Carriers {
-				if !c.Enabled {
-					continue
-				}
-				proto := "udp"
-				if c.Transport != "udp" {
-					proto = "tcp"
-				}
-				add(network.Binding{Address: c.BindIP, UsedBy: "PSTN trunk to " + c.Name, Proto: proto, Ports: fmt.Sprint(c.BindPort), From: network.FromCarriers})
-				add(network.Binding{Address: c.BindIP, UsedBy: "PSTN gateway media (trunks)", Proto: "udp", Ports: fmt.Sprintf("%d-%d", site.PSTN.RTPMin, site.PSTN.RTPMax), From: network.FromAny})
-				out.CarrierPeers = append(out.CarrierPeers, ims.CarrierSources(ctx, c)...)
-			}
-			add(network.Binding{Address: site.PSTN.IP, UsedBy: "The PSTN gateway (IMS side)", Proto: "tcp+udp", Ports: fmt.Sprint(site.PSTN.Port), From: network.FromLocal})
-		}
+		// The site in force, not the draft: the firewall follows what runs.
+		site := st.Live()
+		out.Bindings = append(out.Bindings, ims.FirewallBindings(site)...)
+		out.CorePeers, out.CarrierPeers = ims.FirewallPeers(ctx, site)
 		return out
 	})
-	provisioner.SetFirewallRefresh(netSvc.RefreshFirewall)
+	provisioner.SetNetwork(netSvc)
+	// One change waits for confirmation at a time: a network change is
+	// refused while a service-address change is pending.
+	netSvc.SetGuard(provisioner.Addresses().Busy)
+	// A service-address change left pending or half-done by a previous
+	// run is rolled back now if its deadline passed (or re-armed).
+	if err := provisioner.Addresses().Recover(ctx); err != nil {
+		log.Warn("recover the service-address change", "err", err)
+	}
 
 	known := map[string]bool{"easyims-api.service": true, "easyims-agent.service": true}
 	for _, c := range engine.Components() {

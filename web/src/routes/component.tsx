@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -9,26 +9,26 @@ import {
   FileText,
   FolderOpen,
   History,
-  RotateCcw,
   Save,
   SlidersHorizontal,
   Trash2,
   Undo2,
+  Workflow,
 } from 'lucide-react'
 import { api, errorMessage, unwrap, type ManagedFile } from '@/lib/api'
 import { useCan } from '@/lib/auth'
 import { socket } from '@/lib/ws'
-import { cn, fmtRelative } from '@/lib/utils'
-import { Badge, Button, Confirm, Dialog, Dot, Empty, ErrorBox, Segmented, Spinner, Tip } from '@/components/ui'
-import { CodeEditor, DiffViewer } from '@/components/monaco/editors'
+import { cn } from '@/lib/utils'
+import { Badge, Button, Confirm, Dot, Empty, ErrorBox, Segmented, Spinner, Tip } from '@/components/ui'
+import { CodeEditor } from '@/components/monaco/editors'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
 import { ReviewDialog } from '@/components/config/ReviewDialog'
+import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
+import { FlowView, flowCapable, hasRoutes, isCscf, preferFlow } from '@/components/flow/lazy'
 import { serviceLabel, serviceTone, useServices } from './services'
 
-type Mode = 'settings' | 'advanced'
+type Mode = 'settings' | 'advanced' | 'flow'
 
-const sourceTone: Record<string, 'accent' | 'warn' | 'neutral' | 'info'> = { easyims: 'accent', external: 'warn', initial: 'neutral', restore: 'info', upgrade: 'info', base: 'neutral' }
-const sourceLabel: Record<string, string> = { easyims: 'EasyIMS', external: 'outside EasyIMS', initial: 'first seen', restore: 'restored', upgrade: 'upgrade', base: 'package default' }
 
 function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selected?: string; onSelect: (p: string) => void }) {
   const groups = useMemo(() => {
@@ -84,76 +84,6 @@ function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selecte
   )
 }
 
-function RevisionsDialog({ component, path, open, onOpenChange, live, language }: { component: string; path: string; open: boolean; onOpenChange: (v: boolean) => void; live: string; language: string }) {
-  const qc = useQueryClient()
-  const [sel, setSel] = useState<number>()
-  const list = useQuery({
-    queryKey: ['revisions', component, path],
-    queryFn: () => unwrap(api.GET('/config/components/{component}/revisions', { params: { path: { component }, query: { path, limit: 200 } } })),
-    enabled: open,
-  })
-  const rev = useQuery({
-    queryKey: ['revision', sel],
-    queryFn: () => unwrap(api.GET('/config/revisions/{id}', { params: { path: { id: sel! } } })),
-    enabled: !!sel,
-  })
-  useEffect(() => {
-    if (open && list.data?.length && !sel) setSel(list.data[0].id)
-  }, [open, list.data, sel])
-  const restore = useMutation({
-    mutationFn: (id: number) => unwrap(api.POST('/config/revisions/{id}/restore', { params: { path: { id } } })),
-    onSuccess: () => {
-      toast.success('Revision loaded into the draft. Review and apply it to make it live.')
-      qc.invalidateQueries({ queryKey: ['file', component] })
-      qc.invalidateQueries({ queryKey: ['components'] })
-      onOpenChange(false)
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  })
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      full
-      title="Revision history"
-      description={<span className="mono">{path}</span>}
-      footer={
-        <Button variant="primary" disabled={!sel} loading={restore.isPending} onClick={() => sel && restore.mutate(sel)}>
-          <RotateCcw className="size-3.5" /> Load this revision into the draft
-        </Button>
-      }
-    >
-      <div className="flex h-full min-h-0 overflow-hidden rounded-md border border-line">
-        <div className="w-72 shrink-0 overflow-y-auto border-r border-line">
-          {list.isLoading && <Spinner className="m-4" />}
-          {list.data?.map((r) => (
-            <button key={r.id} onClick={() => setSel(r.id)} className={cn('block w-full border-b border-line/60 px-3 py-2 text-left', sel === r.id ? 'bg-surface-3' : 'hover:bg-surface-2')}>
-              <div className="flex items-center gap-2">
-                <span className="mono text-[12px] text-fg">#{r.id}</span>
-                <Badge tone={sourceTone[r.source] ?? 'neutral'}>{sourceLabel[r.source] ?? r.source}</Badge>
-                <span className="ml-auto text-[11.5px] text-fg-subtle">{fmtRelative(r.created_at)}</span>
-              </div>
-              <p className="mt-0.5 truncate text-[12px] text-fg-muted">{[r.author_name, r.reason].filter(Boolean).join(' · ') || '—'}</p>
-            </button>
-          ))}
-        </div>
-        <div className="min-w-0 flex-1">
-          {rev.data ? (
-            <div className="flex h-full flex-col">
-              <p className="border-b border-line px-3 py-1.5 text-[12px] text-fg-muted">revision #{rev.data.id} ← → live</p>
-              <div className="min-h-0 flex-1">
-                <DiffViewer original={rev.data.content} modified={live} language={language} path={`/rev${rev.data.id}${path}`} />
-              </div>
-            </div>
-          ) : (
-            <div className="grid h-full place-items-center">{sel ? <Spinner /> : <History className="size-5 text-fg-subtle" />}</div>
-          )}
-        </div>
-      </div>
-    </Dialog>
-  )
-}
-
 export function ComponentPage() {
   const { component } = useParams({ strict: false }) as { component: string }
   const can = useCan()
@@ -168,10 +98,17 @@ export function ComponentPage() {
   const services = useServices()
   const [selected, setSelected] = useState<string>()
   const [mode, setMode] = useState<Mode>('settings')
+  // The whole component's routing flowchart (CSCFs), instead of one file.
+  const [flowAll, setFlowAll] = useState(false)
   const [buffer, setBuffer] = useState<string>()
   const [jumpLine, setJumpLine] = useState<number>()
   const [reviewOpen, setReviewOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyTab, setHistoryTab] = useState<HistoryTab>('versions')
+  const openHistory = (tab: HistoryTab) => {
+    setHistoryTab(tab)
+    setHistoryOpen(true)
+  }
   const [discardOpen, setDiscardOpen] = useState(false)
 
   const files = comp.data?.files ?? []
@@ -209,9 +146,21 @@ export function ComponentPage() {
     setBuffer(undefined)
   }, [selected, file.data?.draft, file.data?.live_sha])
 
+  // Routing-only scripts open in Flow; Flow is offered for CSCF scripts only.
+  const flowFor = useRef<string | undefined>(undefined)
+  const flowOk = flowCapable(component, file.data)
   useEffect(() => {
-    if (file.data && !file.data.format) setMode('advanced')
-  }, [file.data])
+    const d = file.data
+    if (!d) return
+    const fresh = flowFor.current !== d.path
+    flowFor.current = d.path
+    const canFlow = flowCapable(component, d)
+    if (fresh && preferFlow(component, d)) setMode('flow')
+    else
+      setMode((m) =>
+        m === 'flow' && (!canFlow || (fresh && !hasRoutes(d.draft ?? d.live))) ? (d.format ? 'settings' : 'advanced') : m !== 'flow' && !d.format ? 'advanced' : m,
+      )
+  }, [file.data, component])
 
   useEffect(() => {
     return socket.subscribe(`config:${component}`, (e) => {
@@ -291,6 +240,8 @@ export function ComponentPage() {
     const abs = p.startsWith('/') ? p : root ? `${root}/${p}` : p
     const match = files.find((f) => f.path === abs || f.path.endsWith('/' + p))
     if (match) {
+      flowFor.current = match.path // a jump opens the editor, not the file's default view
+      setFlowAll(false)
       setReviewOpen(false)
       setSelected(match.path)
       jumpTo(line)
@@ -332,6 +283,9 @@ export function ComponentPage() {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => openHistory('versions')} title="Versions of this component, with one-click rollback">
+            <History className="size-3.5" /> History
+          </Button>
           {draftFiles > 0 && canWrite && (
             <Button variant="ghost" size="sm" onClick={() => setDiscardOpen(true)}>
               <Trash2 className="size-3.5" /> Discard draft
@@ -352,8 +306,33 @@ export function ComponentPage() {
       ) : (
         <div className="flex min-h-0 flex-1">
           <aside className="w-64 shrink-0 overflow-y-auto border-r border-line bg-surface/40">
-            <FileTree files={files} selected={selected} onSelect={setSelected} />
+            {isCscf(component) && (
+              <button
+                onClick={() => setFlowAll(true)}
+                className={cn('flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-[12.5px]', flowAll ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg')}
+                title={`Flowchart of every ${c.title} routing script, with explanations`}
+              >
+                <Workflow className={cn('size-3.5 shrink-0', flowAll ? 'text-accent' : 'text-fg-subtle')} />
+                <span className="flex-1 font-medium">Routing flow</span>
+                <span className="text-[11px] text-fg-subtle">all scripts</span>
+              </button>
+            )}
+            <FileTree
+              files={files}
+              selected={flowAll ? undefined : selected}
+              onSelect={(p) => {
+                setFlowAll(false)
+                setSelected(p)
+              }}
+            />
           </aside>
+          {flowAll ? (
+            <section className="flex min-w-0 flex-1 flex-col">
+              <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>
+                <FlowView component={component} title={c.title} files={files} entry={c.entry} onOpenInEditor={jumpToFile} />
+              </Suspense>
+            </section>
+          ) : (
           <section className="flex min-w-0 flex-1 flex-col">
             {/* File toolbar */}
             <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2">
@@ -363,6 +342,9 @@ export function ComponentPage() {
                 options={[
                   { value: 'settings', label: <><SlidersHorizontal className="size-3.5" /> Settings</>, disabled: !file.data?.format, title: file.data?.format ? undefined : 'No settings view for this file type' },
                   { value: 'advanced', label: <><Code2 className="size-3.5" /> Advanced</> },
+                  ...(isCscf(component)
+                    ? [{ value: 'flow' as const, label: <><Workflow className="size-3.5" /> Flow</>, disabled: !flowOk, title: flowOk ? 'Flowchart of this script, with explanations (read-only)' : 'Only for Kamailio scripts' }]
+                    : []),
                 ]}
               />
               <span className="mono truncate text-[12px] text-fg-muted">{selected}</span>
@@ -386,8 +368,8 @@ export function ComponentPage() {
                     <Trash2 className="size-3.5" />
                   </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(true)}>
-                  <History className="size-3.5" /> History
+                <Button variant="ghost" size="sm" onClick={() => openHistory('file')} title="Revisions of this file, with one-click rollback">
+                  <History className="size-3.5" /> File history
                 </Button>
               </div>
             </div>
@@ -404,7 +386,11 @@ export function ComponentPage() {
               ) : file.error ? (
                 <ErrorBox error={file.error} className="m-4" />
               ) : file.data ? (
-                mode === 'settings' && file.data.format ? (
+                mode === 'flow' && flowOk ? (
+                  <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>
+                    <FlowView component={component} title={c.title} files={files} entry={c.entry} focus={selected} onOpenInEditor={jumpToFile} />
+                  </Suspense>
+                ) : mode === 'settings' && file.data.format ? (
                   <SettingsView
                     key={selected}
                     settings={file.data.settings ?? []}
@@ -438,11 +424,28 @@ export function ComponentPage() {
               ) : null}
             </div>
           </section>
+          )}
         </div>
       )}
 
       {reviewOpen && <ReviewDialog component={c} open={reviewOpen} onOpenChange={setReviewOpen} onJump={jumpToFile} />}
-      {historyOpen && selected && <RevisionsDialog component={component} path={selected} open={historyOpen} onOpenChange={setHistoryOpen} live={file.data?.live ?? ''} language={file.data?.language ?? 'plaintext'} />}
+      {historyOpen && (
+        <HistoryDialog
+          component={component}
+          title={c.title}
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          tab={historyTab}
+          onTabChange={setHistoryTab}
+          file={
+            selected && file.data
+              ? { path: selected, rel: file.data.rel, live: file.data.live, language: file.data.language, drift: file.data.drift }
+              : undefined
+          }
+          canWrite={canWrite}
+          drift={files.some((f) => f.drift)}
+        />
+      )}
       <Confirm open={discardOpen} onOpenChange={setDiscardOpen} title="Discard the whole draft?" danger confirmLabel="Discard" loading={discard.isPending} onConfirm={() => discard.mutate(undefined)}>
         Unapplied changes to {draftFiles} file{draftFiles === 1 ? '' : 's'} of {c.title} will be lost. The live configuration isn't affected.
       </Confirm>

@@ -24,6 +24,13 @@ func (s *Server) configErr(err error) error {
 		return huma.Error409Conflict(err.Error() + "; review the live file and apply with force, or discard the draft")
 	case errors.Is(err, configengine.ErrValidation), errors.Is(err, cfgformat.ErrUnknownSetting), errors.Is(err, configengine.ErrReservedSecret):
 		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, configengine.ErrBadTarget):
+		return huma.Error404NotFound(err.Error())
+	case errors.Is(err, configengine.ErrStalePreview), errors.Is(err, configengine.ErrExternalChanges),
+		errors.Is(err, configengine.ErrDraftChoice), errors.Is(err, configengine.ErrBusy):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, configengine.ErrMissingSecrets), errors.Is(err, configengine.ErrNotRestorable), errors.Is(err, configengine.ErrTargetRequired):
+		return huma.Error422UnprocessableEntity(err.Error())
 	}
 	return s.agentErr(err)
 }
@@ -322,6 +329,81 @@ func (s *Server) registerConfig() {
 				return nil, s.configErr(err)
 			}
 			return &struct{ Body *configengine.RevisionMeta }{Body: &r.RevisionMeta}, nil
+		})
+
+	type versionsInput struct {
+		Component string `path:"component"`
+		Limit     int    `query:"limit" default:"100" maximum:"500"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "listVersions", Method: http.MethodGet, Path: "/config/components/{component}/versions",
+		Summary: "Component versions: the configuration after each apply, deployment, rollback or external change", Tags: tags},
+		func(ctx context.Context, in *versionsInput) (*struct {
+			Body []configengine.ComponentVersion
+		}, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			vs, err := eng.Versions(ctx, in.Component, in.Limit)
+			if err != nil {
+				if errors.Is(err, configengine.ErrUnknownComponent) {
+					return nil, s.configErr(err)
+				}
+				return nil, s.internal(err)
+			}
+			return &struct {
+				Body []configengine.ComponentVersion
+			}{Body: vs}, nil
+		})
+
+	type previewInput struct {
+		Component string `path:"component"`
+		Body      configengine.RollbackTarget
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "previewRollback", Method: http.MethodPost, Path: "/config/components/{component}/rollback/preview",
+		Summary: "Diff the live files against a revision or version, validate it and list what needs confirming; changes nothing", Tags: tags},
+		func(ctx context.Context, in *previewInput) (*struct{ Body *configengine.RollbackPreview }, error) {
+			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+				return nil, err
+			}
+			pv, err := eng.PreviewRollback(ctx, in.Component, in.Body)
+			if err != nil {
+				return nil, s.configErr(err)
+			}
+			return &struct{ Body *configengine.RollbackPreview }{Body: pv}, nil
+		})
+
+	type rollbackInput struct {
+		Component string `path:"component"`
+		Body      struct {
+			configengine.RollbackTarget
+			Reason string `json:"reason,omitempty" maxLength:"512"`
+			// Expect is required: a file the preview didn't show is never
+			// overwritten.
+			Expect            map[string]string `json:"expect" doc:"Live sha256 of each file the preview showed (its live_sha), by path"`
+			OverwriteExternal bool              `json:"overwrite_external,omitempty" doc:"Confirm overwriting changes made outside EasyIMS (they stay in the history)"`
+			Draft             string            `json:"draft,omitempty" enum:"keep,discard" doc:"What happens to unapplied draft edits of the files the rollback changes"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "rollback", Method: http.MethodPost, Path: "/config/components/{component}/rollback",
+		Summary: "Roll a file or the whole component back: validate, write, restart/reload, verify; restores automatically on failure",
+		Tags:    tags, DefaultStatus: http.StatusAccepted},
+		func(ctx context.Context, in *rollbackInput) (*applyOutput, error) {
+			p, err := require(ctx, auth.PermConfigWrite)
+			if err != nil {
+				return nil, err
+			}
+			b := in.Body
+			id, err := eng.Rollback(ctx, configengine.RollbackRequest{Component: in.Component, Target: b.RollbackTarget, Reason: b.Reason,
+				ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx),
+				Expect: b.Expect, OverwriteExternal: b.OverwriteExternal, Draft: b.Draft})
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "config.rollback", TargetType: "component", TargetID: in.Component, Result: audit.ResultFailure,
+					Error: err.Error(), Details: map[string]any{"revision": b.Revision, "version": b.Version, "reason": b.Reason}})
+				return nil, s.configErr(err)
+			}
+			out := &applyOutput{}
+			out.Body.JobID = id
+			return out, nil
 		})
 
 	type changesInput struct {

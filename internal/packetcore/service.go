@@ -93,14 +93,8 @@ func (s *Service) Profile(ctx context.Context) (Profile, error) {
 
 // SaveProfile stores the profile.
 func (s *Service) SaveProfile(ctx context.Context, p Profile) error {
-	if p.Core != "open5gs" && p.Core != "generic" {
-		return fmt.Errorf("unknown core type %q", p.Core)
-	}
-	if p.Core == "open5gs" && p.Version != "2.7" && p.Version != "2.8" {
-		return fmt.Errorf("unsupported Open5GS version %q", p.Version)
-	}
-	if !p.VoLTE && !p.VoNR {
-		return errors.New("choose VoLTE, VoNR or both")
+	if err := p.Validate(); err != nil {
+		return err
 	}
 	valid := map[string]bool{}
 	for _, m := range ManualItems {
@@ -468,4 +462,18 @@ func discoverPCF(ctx context.Context, base string) (int, error) {
 		return 0, fmt.Errorf("unreadable discovery answer: %v", err)
 	}
 	return len(res.NFInstances), nil
+}
+
+// Validate checks the core type, version and access types.
+func (p Profile) Validate() error {
+	if p.Core != "open5gs" && p.Core != "generic" {
+		return fmt.Errorf("unknown core type %q", p.Core)
+	}
+	if p.Core == "open5gs" && p.Version != "2.7" && p.Version != "2.8" {
+		return fmt.Errorf("unsupported Open5GS version %q", p.Version)
+	}
+	if !p.VoLTE && !p.VoNR {
+		return errors.New("choose VoLTE, VoNR or both")
+	}
+	return nil
 }

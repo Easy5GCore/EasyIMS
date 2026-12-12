@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BookOpen,
   FileCog,
   Gauge,
   KeyRound,
@@ -208,6 +209,25 @@ function SocketStatus() {
         <Dot tone={up ? "ok" : "neutral"} />
         live
       </span>
+    </Tip>
+  );
+}
+
+/** Opens the built-in documentation (/docs), next to the live indicator. */
+function DocsButton({ active }: { active: boolean }) {
+  return (
+    <Tip content="Documentation" side="bottom">
+      <Link
+        to="/docs"
+        aria-label="Documentation"
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "inline-flex size-8 items-center justify-center rounded-md hover:bg-surface-3 hover:text-fg",
+          active ? "bg-surface-3 text-accent" : "text-fg-muted",
+        )}
+      >
+        <BookOpen className="size-4" aria-hidden />
+      </Link>
     </Tip>
   );
 }
@@ -435,6 +455,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="flex-1" />
           <SocketStatus />
+          <DocsButton active={path === "/docs" || path.startsWith("/docs/")} />
           <ThemeToggle />
         </header>
         <main id="main" className="min-h-0 flex-1 overflow-y-auto">

@@ -43,11 +43,16 @@ export class ApiError extends Error {
   }
 }
 
+/** appHeaders adds what the app sends with a session request: the CSRF token on writes. */
+export function appHeaders(method: string, headers: Headers) {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) && csrfToken) {
+    headers.set('X-CSRF-Token', csrfToken)
+  }
+}
+
 const csrf: Middleware = {
   onRequest({ request }) {
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && csrfToken) {
-      request.headers.set('X-CSRF-Token', csrfToken)
-    }
+    appHeaders(request.method, request.headers)
     return request
   },
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/packetcore"
+	"github.com/paulmataruso/easyims/internal/settingsver"
 )
 
 func (s *Server) registerPacketCore() {
@@ -59,6 +60,9 @@ func (s *Server) registerPacketCore() {
 			}
 			if err := svc.SaveProfile(ctx, p); err != nil {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			if saved, err := svc.Profile(ctx); err == nil {
+				s.recordSetting(ctx, histPacketCore, old, saved, settingsver.SourceSave, actorOf(ctx), "")
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "packetcore.profile", TargetType: "packet-core", Result: audit.ResultSuccess,
 				Details: map[string]any{"core": p.Core, "version": p.Version, "volte": p.VoLTE, "vonr": p.VoNR, "acks": in.Body.Acks}})

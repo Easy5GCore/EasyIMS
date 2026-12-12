@@ -2,6 +2,7 @@ package configengine
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -28,6 +29,8 @@ type FileChange struct {
 	New      bool   `json:"new,omitempty"`
 	Delete   bool   `json:"delete,omitempty"`
 	Conflict bool   `json:"conflict,omitempty"` // live file changed since the draft started
+
+	liveSHA string // sha256 of the live file the review read ("" if absent)
 }
 
 // Review is what an admin sees before applying.
@@ -68,22 +71,41 @@ func (e *Engine) Review(ctx context.Context, name string) (*Review, error) {
 	if d == nil || len(d.Files) == 0 {
 		return nil, ErrNoChanges
 	}
-	r := &Review{Component: name, Units: c.Units, Action: c.Apply, Disruptive: c.Disruptive}
-	paths := make([]string, 0, len(d.Files))
-	for p := range d.Files {
+	return e.reviewFiles(ctx, c, d.Files)
+}
+
+// reviewFiles diffs the given file contents against the live files and runs
+// the component's native validator on them: the review of a draft, or of a
+// rollback.
+func (e *Engine) reviewFiles(ctx context.Context, c Component, content map[string]DraftFile) (*Review, error) {
+	r, err := e.diffFiles(ctx, c, content)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.validateReview(ctx, c, r, content); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// diffFiles diffs the given file contents against the live files (without
+// validation). A file whose live sha256 differs from its BaseRawSHA is
+// marked as a conflict.
+func (e *Engine) diffFiles(ctx context.Context, c Component, content map[string]DraftFile) (*Review, error) {
+	r := &Review{Component: c.Name, Units: c.Units, Action: c.Apply, Disruptive: c.Disruptive}
+	paths := make([]string, 0, len(content))
+	for p := range content {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	overlay := map[string]string{}
-	var secretNames []string
 	for _, p := range paths {
-		df := d.Files[p]
+		df := content[p]
 		live, fi, err := e.readMasked(ctx, c, p)
 		if err != nil {
 			return nil, err
 		}
 		fc := FileChange{Path: p, Rel: e.rel(c, p), Language: languageFor(p), Original: live, Modified: df.Content,
-			New: !fi.Exists, Delete: df.Delete}
+			New: !fi.Exists, Delete: df.Delete, liveSHA: fi.SHA256}
 		if df.Delete {
 			fc.Modified = ""
 		}
@@ -97,31 +119,85 @@ func (e *Engine) Review(ctx context.Context, name string) (*Review, error) {
 			continue
 		}
 		r.Files = append(r.Files, fc)
-		if c.Root != "" && strings.HasPrefix(p, c.Root+"/") && !df.Delete {
-			overlay[e.rel(c, p)] = df.Content
-		}
 		if err := checkPlaceholders(df.Content); err != nil {
 			return nil, err
 		}
-		secretNames = append(secretNames, Placeholders(df.Content)...)
 	}
 	if len(r.Files) == 0 {
 		return nil, ErrNoChanges
 	}
-	if c.Validator != "" {
-		vals, err := e.secrets.GetMany(ctx, secretNames)
-		if err != nil {
-			return nil, err
-		}
-		vr, err := e.agent.Validate(ctx, agentapi.ValidateRequest{
-			Validator: c.Validator, Root: c.Root, Entry: c.Entry, Overlay: overlay, Args: c.ValidatorArgs, Secrets: vals,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("validator: %w", err)
-		}
-		r.Validation = vr
-	}
 	return r, nil
+}
+
+// validateReview runs the component's native validator on the reviewed
+// files, staged over the live configuration directory.
+func (e *Engine) validateReview(ctx context.Context, c Component, r *Review, content map[string]DraftFile) error {
+	files := map[string]DraftFile{}
+	for _, f := range r.Files {
+		files[f.Path] = content[f.Path]
+	}
+	vr, err := e.validateFiles(ctx, c, files, nil)
+	if err != nil {
+		return err
+	}
+	r.Validation = vr
+	return nil
+}
+
+// ValidateFiles runs a component's native validator on its live
+// configuration with files (content with secret placeholders, or removed)
+// in place. Placeholders take the stored secret values, then extra. It
+// returns nil when the component has no validator.
+func (e *Engine) ValidateFiles(ctx context.Context, name string, files map[string]DraftFile, extra map[string]string) (*agentapi.ValidateResponse, error) {
+	c, err := e.Component(name)
+	if err != nil {
+		return nil, err
+	}
+	return e.validateFiles(ctx, c, files, extra)
+}
+
+func (e *Engine) validateFiles(ctx context.Context, c Component, files map[string]DraftFile, extra map[string]string) (*agentapi.ValidateResponse, error) {
+	if c.Validator == "" {
+		return nil, nil
+	}
+	root := c.Root
+	if c.ValidateRoot != "" {
+		root = c.ValidateRoot
+	}
+	overlay := map[string]string{}
+	var remove []string
+	var secretNames []string
+	for path, df := range files {
+		if root != "" && strings.HasPrefix(path, root+"/") {
+			rel := strings.TrimPrefix(path, root+"/")
+			if df.Delete {
+				remove = append(remove, rel)
+			} else {
+				overlay[rel] = df.Content
+			}
+		}
+		secretNames = append(secretNames, Placeholders(df.Content)...)
+	}
+	sort.Strings(remove)
+	vals, err := e.secrets.GetMany(ctx, secretNames)
+	if err != nil {
+		return nil, err
+	}
+	if vals == nil {
+		vals = map[string]string{}
+	}
+	for n, v := range extra {
+		if _, ok := vals[n]; !ok {
+			vals[n] = v
+		}
+	}
+	vr, err := e.agent.Validate(ctx, agentapi.ValidateRequest{
+		Validator: c.Validator, Root: root, Entry: c.Entry, Overlay: overlay, Remove: remove, Args: c.ValidatorArgs, Secrets: vals,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("validator: %w", err)
+	}
+	return vr, nil
 }
 
 func languageFor(p string) string {
@@ -153,17 +229,9 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	e.mu.Lock()
-	if e.applying[c.Name] {
-		e.mu.Unlock()
-		return 0, errors.New("an apply is already running for this component")
-	}
-	e.applying[c.Name] = true
-	e.mu.Unlock()
-	release := func() {
-		e.mu.Lock()
-		delete(e.applying, c.Name)
-		e.mu.Unlock()
+	release, err := e.lock(c.Name)
+	if err != nil {
+		return 0, err
 	}
 
 	// The review (live files read, native validation) runs before the job
@@ -188,14 +256,86 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		release()
 		return 0, err
 	}
+	if d == nil {
+		release()
+		return 0, ErrNoChanges
+	}
+	trigger := "Review & apply of the " + c.Title + " draft"
+	if req.Reason != "" {
+		trigger += ": " + req.Reason
+	}
+	return e.runPlan(ctx, &applyPlan{
+		c: c, files: rev.Files, content: d.Files, force: req.Force,
+		since: "the draft was started", basis: "the draft started from",
+		source: SourceEasyIMS, reason: req.Reason,
+		actorID: req.ActorID, actorName: req.ActorName, actorIP: req.ActorIP,
+		kind: "config.apply", title: "Apply " + c.Title + " configuration", trigger: trigger,
+		input:       map[string]any{"reason": req.Reason},
+		auditAction: "config.apply", auditDetails: map[string]any{"reason": req.Reason},
+		recorded: "and cleared the " + c.Title + " draft",
+		afterRecord: func(sc *jobs.StepContext, tx *sql.Tx, _ uint64) error {
+			_, err := tx.ExecContext(sc, `DELETE FROM config_drafts WHERE component = ?`, c.Name)
+			return err
+		},
+	}, pre, release)
+}
 
+// lock marks a component busy for one change; call the returned function
+// when the change is over.
+func (e *Engine) lock(name string) (func(), error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.applying[name] {
+		return nil, errors.New("an apply is already running for this component")
+	}
+	e.applying[name] = true
+	return func() {
+		e.mu.Lock()
+		delete(e.applying, name)
+		e.mu.Unlock()
+	}, nil
+}
+
+// applyPlan is a reviewed set of file contents to make live, and how to
+// record it: a draft apply or a rollback.
+type applyPlan struct {
+	c       Component
+	files   []FileChange         // the files that differ from the live ones (from the review)
+	content map[string]DraftFile // content to write, and the live sha256 it was reviewed against
+	force   bool                 // write even if a live file changed since then
+	since   string               // "the draft was started": when the live files were last seen
+	basis   string               // "the draft started from": what the live files are checked against
+
+	source    string // revision source of the new revisions
+	reason    string // stored with the change set and its revisions
+	actorID   uint64
+	actorName string
+	actorIP   string
+
+	kind, title, trigger string
+	input                map[string]any // job input besides the component and files
+	auditAction          string
+	auditDetails         map[string]any // audit details besides files, job and status
+	recorded             string         // appended to "Recorded change #N in the configuration history"
+	// extra revisions are recorded under the change before its files
+	// (e.g. the IMS-setup base of a rolled-back file).
+	extra []revisionInsert
+	// afterRecord runs in the recording transaction (e.g. draft cleanup).
+	afterRecord func(sc *jobs.StepContext, tx *sql.Tx, changeID uint64) error
+}
+
+// runPlan runs the change pipeline for a plan as a job: check the live files,
+// snapshot them (recording changes made outside EasyIMS first), write,
+// restart or reload, verify, record. Any failure restores the snapshot.
+// release is called when the job ends (or if it can't start).
+func (e *Engine) runPlan(ctx context.Context, p *applyPlan, pre *jobs.Log, release func()) (uint64, error) {
+	c, files, content, req := p.c, p.files, p.content, p
 	var (
 		snapshot []snapshotFile
 		written  []agentapi.FileInfo
 		before   = map[string]agentapi.UnitStatus{}
 	)
-	actor := audit.Actor{Type: "user", ID: req.ActorID, Name: req.ActorName, IP: req.ActorIP}
-	files := rev.Files
+	actor := audit.Actor{Type: "user", ID: req.actorID, Name: req.actorName, IP: req.actorIP}
 
 	writeBatch := func(ctx context.Context, items []agentapi.FileWrite) ([]agentapi.FileInfo, error) {
 		var names []string
@@ -257,14 +397,14 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 					return err
 				}
 				for _, f := range st {
-					if base := d.Files[f.Path].BaseRawSHA; f.SHA256 != base {
-						if !req.Force {
-							return fmt.Errorf("%s changed on disk since the draft was started", f.Path)
+					if base := content[f.Path].BaseRawSHA; f.SHA256 != base {
+						if !req.force {
+							return fmt.Errorf("%s changed on disk since %s", f.Path, req.since)
 						}
-						sc.Log.Warn(f.Path + " changed on disk since the draft was started; replacing it anyway (forced)")
+						sc.Log.Warn(f.Path + " changed on disk since " + req.since + "; replacing it anyway (forced)")
 					}
 				}
-				sc.Log.Infof("Checked %d live files against the versions the draft started from", len(st))
+				sc.Log.Infof("Checked %d live files against the versions %s", len(st), req.basis)
 				return nil
 			},
 		},
@@ -281,6 +421,14 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 					last, err := e.latestRevision(sc, c.Name, f.Path)
 					if err != nil {
 						return err
+					}
+					if !fi.Exists && last != nil && !last.Deleted {
+						// Removed outside EasyIMS: keep that in the history too.
+						if _, err := insertRevision(sc, e.db, revisionInsert{component: c.Name, path: f.Path, deleted: true,
+							source: SourceExternal, reason: "removal recorded before change"}); err != nil {
+							return err
+						}
+						sc.Log.Infof("Recorded in the configuration history that %s was removed outside EasyIMS", f.Path)
 					}
 					if fi.Exists && (last == nil || last.RawSHA != fi.SHA256) {
 						src := SourceExternal
@@ -312,8 +460,8 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 				var items []agentapi.FileWrite
 				for _, f := range files {
 					items = append(items, agentapi.FileWrite{
-						Path: f.Path, Content: d.Files[f.Path].Content, Delete: f.Delete,
-						ExpectSHA256: snapshotSHA(snapshot, f.Path), ExpectAbsent: f.New && !req.Force,
+						Path: f.Path, Content: content[f.Path].Content, Delete: f.Delete,
+						ExpectSHA256: snapshotSHA(snapshot, f.Path), ExpectAbsent: f.New && !req.force,
 					})
 				}
 				out, err := writeBatch(sc, items)
@@ -328,7 +476,7 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 							before = s
 						}
 					}
-					after := d.Files[f.Path].Content
+					after := content[f.Path].Content
 					if f.Delete {
 						after = ""
 					}
@@ -395,7 +543,7 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 			}
 			defer func() { _ = tx.Rollback() }()
 			res, err := tx.ExecContext(sc, `INSERT INTO config_changes (component, status, author_id, author_name, reason, job_id) VALUES (?,?,?,?,?,?)`,
-				c.Name, "applied", nullID(req.ActorID), req.ActorName, req.Reason, sc.JobID)
+				c.Name, "applied", nullID(req.actorID), req.actorName, req.reason, sc.JobID)
 			if err != nil {
 				return err
 			}
@@ -405,18 +553,31 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 			for _, w := range written {
 				shaByPath[w.Path] = w.SHA256
 			}
-			for _, f := range files {
-				if f.Delete {
-					continue
-				}
-				if _, err := insertRevision(sc, tx, revisionInsert{component: c.Name, path: f.Path, content: d.Files[f.Path].Content,
-					rawSHA: shaByPath[f.Path], source: SourceEasyIMS, author: req.ActorName, authorID: req.ActorID,
-					reason: req.Reason, changeID: &changeID}); err != nil {
+			for _, x := range req.extra {
+				x.changeID = &changeID
+				if _, err := insertRevision(sc, tx, x); err != nil {
 					return err
 				}
 			}
-			if _, err := tx.ExecContext(sc, `DELETE FROM config_drafts WHERE component = ?`, c.Name); err != nil {
-				return err
+			for _, f := range files {
+				if f.Delete {
+					// The removal is a state of the file too.
+					if _, err := insertRevision(sc, tx, revisionInsert{component: c.Name, path: f.Path, deleted: true, source: req.source,
+						author: req.actorName, authorID: req.actorID, reason: req.reason, changeID: &changeID}); err != nil {
+						return err
+					}
+					continue
+				}
+				if _, err := insertRevision(sc, tx, revisionInsert{component: c.Name, path: f.Path, content: content[f.Path].Content,
+					rawSHA: shaByPath[f.Path], source: req.source, author: req.actorName, authorID: req.actorID,
+					reason: req.reason, changeID: &changeID}); err != nil {
+					return err
+				}
+			}
+			if req.afterRecord != nil {
+				if err := req.afterRecord(sc, tx, changeID); err != nil {
+					return err
+				}
 			}
 			if err := tx.Commit(); err != nil {
 				return err
@@ -426,7 +587,11 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 				e.rawSHA[p] = s
 			}
 			e.mu.Unlock()
-			sc.Log.Infof("Recorded change #%d in the configuration history and cleared the %s draft", changeID, c.Title)
+			msg := fmt.Sprintf("Recorded change #%d in the configuration history", changeID)
+			if req.recorded != "" {
+				msg += " " + req.recorded
+			}
+			sc.Log.Info(msg)
 			return nil
 		},
 	})
@@ -437,14 +602,14 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		paths[i] = f.Path
 		stats[i] = map[string]any{"path": f.Path, "added": f.Added, "removed": f.Removed}
 	}
-	trigger := "Review & apply of the " + c.Title + " draft"
-	if req.Reason != "" {
-		trigger += ": " + req.Reason
+	input := map[string]any{"component": c.Name, "files": paths}
+	for k, v := range req.input {
+		input[k] = v
 	}
 	jobID, err := e.jobs.Start(ctx, jobs.Spec{
-		Kind: "config.apply", Title: "Apply " + c.Title + " configuration", CreatedBy: req.ActorID,
-		Input:   map[string]any{"component": c.Name, "files": paths, "reason": req.Reason},
-		Trigger: trigger,
+		Kind: req.kind, Title: req.title, CreatedBy: req.actorID,
+		Input:   input,
+		Trigger: req.trigger,
 		Prelude: pre,
 		Steps:   steps,
 		Result: func(*jobs.StepContext) any {
@@ -472,10 +637,14 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 			if j.Status != jobs.StatusSucceeded {
 				result = audit.ResultFailure
 				_, _ = e.db.ExecContext(ctx, `INSERT INTO config_changes (component, status, author_id, author_name, reason, job_id) VALUES (?,?,?,?,?,?)`,
-					c.Name, j.Status, nullID(req.ActorID), req.ActorName, req.Reason, jobID)
+					c.Name, j.Status, nullID(req.actorID), req.actorName, req.reason, jobID)
 			}
-			_ = e.audit.Write(ctx, audit.Entry{Actor: actor, Action: "config.apply", TargetType: "component", TargetID: c.Name,
-				Result: result, Error: j.Error, Details: map[string]any{"files": stats, "reason": req.Reason, "job_id": jobID, "status": j.Status}})
+			details := map[string]any{"files": stats, "job_id": jobID, "status": j.Status}
+			for k, v := range req.auditDetails {
+				details[k] = v
+			}
+			_ = e.audit.Write(ctx, audit.Entry{Actor: actor, Action: req.auditAction, TargetType: "component", TargetID: c.Name,
+				Result: result, Error: j.Error, Details: details})
 			e.publish(c.Name, "applied", map[string]any{"job_id": jobID, "status": j.Status})
 			return
 		}

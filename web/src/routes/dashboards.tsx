@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLink, LineChart, RefreshCw } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
-import { fmtRelative } from "@/lib/utils";
+import { cn, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import {
   Badge,
@@ -46,14 +46,16 @@ function StatusItem({
   tone,
   value,
   detail,
+  className,
 }: {
   label: string;
   tone: "ok" | "warn" | "err" | "neutral";
   value: string;
   detail?: string;
+  className?: string;
 }) {
   return (
-    <div className="min-w-0 px-4 py-3">
+    <div className={cn("min-w-0 border-line px-4 py-3", className)}>
       <div className="text-[11.5px] text-fg-muted">{label}</div>
       <div className="mt-0.5 flex items-center gap-2">
         <Dot tone={tone} />
@@ -125,8 +127,10 @@ export function DashboardsPage() {
       )}
       {d && st && (
         <div className="space-y-4">
-          <Card className="grid grid-cols-2 divide-x divide-line lg:grid-cols-4">
+          {/* Borders per cell: divide-x leaves a stray edge and no row line in two columns. */}
+          <Card className="grid grid-cols-2 lg:grid-cols-4">
             <StatusItem
+              className="border-r"
               label="Prometheus"
               tone={st.prometheus.up ? "ok" : "err"}
               value={st.prometheus.up ? "Running" : "Not answering"}
@@ -137,6 +141,7 @@ export function DashboardsPage() {
               }
             />
             <StatusItem
+              className="lg:border-r"
               label="Scrape targets"
               tone={
                 targets.length === 0
@@ -149,6 +154,7 @@ export function DashboardsPage() {
               detail={`kept ${d.retention}`}
             />
             <StatusItem
+              className="border-t border-r lg:border-t-0"
               label="Grafana"
               tone={grafanaUp ? "ok" : "err"}
               value={grafanaUp ? "Running" : "Not answering"}
@@ -157,6 +163,7 @@ export function DashboardsPage() {
               }
             />
             <StatusItem
+              className="border-t lg:border-t-0"
               label="Your Grafana role"
               tone="neutral"
               value={d.grafana_role}

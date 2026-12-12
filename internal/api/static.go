@@ -38,7 +38,7 @@ func (s *Server) staticHandler() http.Handler {
 			if _, err := fs.Stat(root, "index.html"); err != nil {
 				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = w.Write([]byte("The EasyIMS web UI was not included in this build. The API is at /api/v1/docs.\n"))
+				_, _ = w.Write([]byte("The EasyIMS web UI was not included in this build. The API is described at /api/v1/openapi.json.\n"))
 				return
 			}
 			r = r.Clone(r.Context())

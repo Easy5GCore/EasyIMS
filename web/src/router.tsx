@@ -48,6 +48,20 @@ const TraceDetailPage = lazy(() =>
   })),
 );
 
+// The built-in documentation carries its pages and diagrams; load on demand.
+const DocsPage = lazy(() =>
+  import("@/routes/docs").then((m) => ({ default: m.DocsPage })),
+);
+
+// The API reference reads the live OpenAPI document and bundles the
+// try-it console's JSON editor; load on demand.
+const ApiDocsPage = lazy(() =>
+  import("@/routes/api-docs").then((m) => ({ default: m.ApiDocsPage })),
+);
+const ApiOperationPage = lazy(() =>
+  import("@/routes/api-docs").then((m) => ({ default: m.ApiOperationPage })),
+);
+
 export function makeRouter(qc: QueryClient) {
   const root = createRootRoute({ component: () => <Outlet /> });
 
@@ -175,6 +189,11 @@ export function makeRouter(qc: QueryClient) {
       route("/users", UsersPage),
       route("/profile", ProfilePage),
       route("/secrets", SecretsPage),
+      route("/docs", () => <DocsPage />),
+      route("/docs/$section/$slug", () => <DocsPage />),
+      // Static "api" segment: ranks above /docs/$section/$slug.
+      route("/docs/api", () => <ApiDocsPage />),
+      route("/docs/api/$operationId", () => <ApiOperationPage />),
     ]),
   ]);
 

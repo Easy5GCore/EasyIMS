@@ -41,7 +41,20 @@ type Service struct {
 	agent    Agent
 	audit    *audit.Logger
 	services func(ctx context.Context) Services
+	// guard refuses a change while another kind of change waits for
+	// confirmation (see SetGuard).
+	guard func(ctx context.Context) error
+	// history records each confirmed model (see SetHistory).
+	history HistoryFunc
 }
+
+// HistoryFunc records a confirmed model in the settings history. before is
+// the model confirmed until now (nil if none was); rollbackOf is the
+// version the change rolled back to (0 for an ordinary change).
+type HistoryFunc func(ctx context.Context, before *Model, after Model, rollbackOf uint64, actor audit.Actor, summary string)
+
+// SetHistory sets the recorder of confirmed models.
+func (s *Service) SetHistory(f HistoryFunc) { s.history = f }
 
 // NewService returns the network service. services reports what EasyIMS
 // listens on, so a change can't silently remove an address, and so the
@@ -90,6 +103,8 @@ type Tx struct {
 
 type txMeta struct {
 	Model Model `json:"model"`
+	// RollbackOf is the history version the change rolls back to.
+	RollbackOf uint64 `json:"rollback_of,omitempty"`
 }
 
 func toTx(t *agentapi.NetTx) *Tx {
@@ -120,6 +135,20 @@ func (s *Service) saved(ctx context.Context) (*Model, error) {
 	}
 	m.Normalize()
 	return &m, nil
+}
+
+// Saved returns the confirmed model (nil until a change was confirmed).
+func (s *Service) Saved(ctx context.Context) (*Model, error) { return s.saved(ctx) }
+
+// Current returns the model in force: the confirmed one, or the one read
+// from netplan or the running interfaces before EasyIMS managed the network.
+func (s *Service) Current(ctx context.Context) (Model, error) {
+	st, err := s.agent.NetState(ctx)
+	if err != nil {
+		return Model{}, err
+	}
+	m, _, _, err := s.current(ctx, st)
+	return m, err
 }
 
 func (s *Service) save(ctx context.Context, m Model) error {
@@ -428,6 +457,9 @@ type ApplyRequest struct {
 	TimeoutSec  int
 	Admin       Admin
 	Actor       audit.Actor
+	// RollbackOf is the history version Model comes from, when the change
+	// is a rollback.
+	RollbackOf uint64
 }
 
 // ErrProblems means the model is invalid; ErrWarnings means risks weren't acknowledged.
@@ -440,6 +472,11 @@ var (
 // Apply starts a network transaction. It is reverted automatically unless
 // Confirm is called before its deadline.
 func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, error) {
+	if s.guard != nil {
+		if err := s.guard(ctx); err != nil {
+			return nil, nil, err
+		}
+	}
 	st, err := s.agent.NetState(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -462,8 +499,11 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	for _, f := range Render(req.Model) {
 		files = append(files, agentapi.NetFile{Name: f.Name, Content: f.Content})
 	}
-	meta, _ := json.Marshal(txMeta{Model: req.Model})
+	meta, _ := json.Marshal(txMeta{Model: req.Model, RollbackOf: req.RollbackOf})
 	summary := summarize(p)
+	if req.RollbackOf != 0 {
+		summary = fmt.Sprintf("roll back to version %d: %s", req.RollbackOf, summary)
+	}
 	t, err := s.agent.NetApply(ctx, agentapi.NetApplyRequest{Files: files, Delete: p.Plan.Delete, Reconfigure: p.Plan.Reconfigure,
 		Takeover: p.Takeover, TimeoutSec: req.TimeoutSec, Meta: string(meta), Summary: summary, Firewall: s.firewallRuleset(ctx, req.Model)})
 	result := audit.ResultSuccess
@@ -475,8 +515,12 @@ func (s *Service) Apply(ctx context.Context, req ApplyRequest) (*Tx, *Preview, e
 	if t != nil {
 		id = t.ID
 	}
+	details := map[string]any{"summary": summary, "takeover": p.Takeover, "warnings": p.Warnings}
+	if req.RollbackOf != 0 {
+		details["rollback_of"] = req.RollbackOf
+	}
 	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: req.Actor, Action: "network.apply", TargetType: "network", TargetID: id,
-		Result: result, Error: errText, Details: map[string]any{"summary": summary, "takeover": p.Takeover, "warnings": p.Warnings}})
+		Result: result, Error: errText, Details: details})
 	if err != nil {
 		return nil, p, err
 	}
@@ -544,10 +588,17 @@ func (s *Service) Confirm(ctx context.Context, id string, actor audit.Actor) (*T
 	if err := json.Unmarshal([]byte(st.Pending.Meta), &meta); err != nil {
 		return nil, fmt.Errorf("network change %s: %w", id, err)
 	}
+	before, err := s.saved(ctx)
+	if err != nil {
+		return nil, err
+	}
 	t, err := s.agent.NetCommit(ctx, id)
 	result, errText := audit.ResultSuccess, ""
 	if err == nil {
 		err = s.save(ctx, meta.Model)
+	}
+	if err == nil && s.history != nil {
+		s.history(context.WithoutCancel(ctx), before, meta.Model, meta.RollbackOf, actor, st.Pending.Summary)
 	}
 	if err != nil {
 		result, errText = audit.ResultFailure, err.Error()

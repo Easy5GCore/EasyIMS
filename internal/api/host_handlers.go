@@ -11,6 +11,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/hostcfg"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 )
@@ -63,6 +64,14 @@ func (s *Server) registerHost() {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			}
 			src, conf := t.Render()
+			// The chrony files are a component of the configuration editor:
+			// hold it while they change and record the change as a version.
+			release, err := s.d.Config2.Reserve(chronyComponent)
+			if err != nil {
+				return nil, huma.Error409Conflict(err.Error())
+			}
+			defer release()
+			s.recordChrony(ctx, configengine.SourceExternal, audit.Actor{}, "before time settings change")
 			st, err := s.d.Agent.TimeApply(ctx, agentapi.TimeApplyRequest{Sources: src, Conf: conf, UbuntuPools: t.UbuntuPools})
 			hosts := []string{}
 			for _, x := range t.Servers {
@@ -76,6 +85,7 @@ func (s *Server) registerHost() {
 				}
 				return nil, err
 			}
+			s.recordChrony(ctx, configengine.SourceEasyIMS, actorOf(ctx), "Time settings")
 			s.auditWrite(ctx, audit.Entry{Action: "host.time", TargetType: "host", Result: audit.ResultSuccess, Details: details})
 			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st}}, nil
 		})
@@ -271,4 +281,47 @@ func validDNSName(n string) bool {
 		}
 	}
 	return true
+}
+
+// chronyComponent is the configuration component of the time settings.
+const chronyComponent = "chrony"
+
+// recordChrony records EasyIMS's chrony files in the configuration history:
+// before a change, what is live (if the history lacks it); after it, the
+// change as one version of the component. A failure is logged, not
+// returned: the time settings were applied either way.
+func (s *Server) recordChrony(ctx context.Context, source string, actor audit.Actor, reason string) {
+	c, err := s.d.Config2.Component(chronyComponent)
+	if err != nil {
+		return
+	}
+	st, err := s.d.Agent.StatFiles(ctx, c.Files)
+	if err != nil {
+		s.d.Log.Warn("time settings: history", "err", err)
+		return
+	}
+	var files []configengine.RecordedFile
+	for _, f := range st {
+		if !f.Exists {
+			continue
+		}
+		live, err := s.d.Agent.ReadFile(ctx, f.Path)
+		if err != nil {
+			s.d.Log.Warn("time settings: history", "path", f.Path, "err", err)
+			return
+		}
+		masked, _ := configengine.Mask(chronyComponent, f.Path, live.Content)
+		files = append(files, configengine.RecordedFile{Path: f.Path, Content: masked, RawSHA: live.SHA256})
+	}
+	if source == configengine.SourceExternal {
+		for _, f := range files {
+			if err := s.d.Config2.RecordWrite(ctx, chronyComponent, f.Path, f.Content, f.RawSHA, source, "", 0, reason); err != nil {
+				s.d.Log.Warn("time settings: history", "path", f.Path, "err", err)
+			}
+		}
+		return
+	}
+	if err := s.d.Config2.RecordChange(ctx, chronyComponent, files, actor.Name, actor.ID, reason); err != nil {
+		s.d.Log.Warn("time settings: history", "err", err)
+	}
 }

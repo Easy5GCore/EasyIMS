@@ -187,7 +187,7 @@ func (e *Engine) Files(ctx context.Context, name string) ([]ManagedFile, error) 
 		}
 		if rev, err := e.latestRevision(ctx, name, f.Path); err == nil && rev != nil {
 			mf.LastRevision = rev.ID
-			mf.Drift = rev.RawSHA != "" && rev.RawSHA != f.SHA256
+			mf.Drift = rev.RawSHA != f.SHA256
 		}
 		if draft != nil {
 			_, mf.InDraft = draft.Files[f.Path]
@@ -315,7 +315,12 @@ func (e *Engine) FileWith(ctx context.Context, name, path string, opts FileOptio
 		out.Revisions = revs
 		if len(revs) > 0 {
 			out.LastRevision = revs[0].ID
-			out.Drift = revs[0].RawSHA != "" && revs[0].RawSHA != fi.SHA256
+		}
+		for _, r := range revs {
+			if r.Restorable { // the newest recorded state of the live file
+				out.Drift = r.RawSHA != fi.SHA256
+				break
+			}
 		}
 	}
 	return out, nil
@@ -539,16 +544,137 @@ func (e *Engine) Reserve(names ...string) (func(), error) {
 // RecordWrite stores a revision for a file another workflow wrote. Content
 // must already carry secret placeholders (not values).
 func (e *Engine) RecordWrite(ctx context.Context, component, path, content, rawSHA, source, author string, authorID uint64, reason string) error {
-	if _, err := e.Component(component); err != nil {
+	return e.record(ctx, revisionInsert{component: component, path: path, content: content, rawSHA: rawSHA,
+		source: source, author: author, authorID: authorID, reason: reason})
+}
+
+// RecordDelete stores the removal of a file another workflow deleted.
+func (e *Engine) RecordDelete(ctx context.Context, component, path, source, author string, authorID uint64, reason string) error {
+	return e.record(ctx, revisionInsert{component: component, path: path, deleted: true,
+		source: source, author: author, authorID: authorID, reason: reason})
+}
+
+func (e *Engine) record(ctx context.Context, ins revisionInsert) error {
+	if _, err := e.Component(ins.component); err != nil {
 		return err
 	}
-	if _, err := insertRevision(ctx, e.db, revisionInsert{component: component, path: path, content: content, rawSHA: rawSHA,
-		source: source, author: author, authorID: authorID, reason: reason}); err != nil {
+	if ins.deleted || ((ins.source == SourceExternal || ins.source == SourceInitial) && ins.rawSHA != "") {
+		// Saving what was live before a change, or a removal: nothing to
+		// save if the history already has that state.
+		last, err := e.latestRevision(ctx, ins.component, ins.path)
+		if err != nil {
+			return err
+		}
+		if (ins.deleted && (last == nil || last.Deleted)) || (!ins.deleted && last != nil && last.RawSHA == ins.rawSHA) {
+			e.mu.Lock()
+			e.rawSHA[ins.path] = ins.rawSHA
+			e.mu.Unlock()
+			return nil
+		}
+	}
+	// Files a job writes form one change set per component, so the
+	// component's history shows the deployment as one version. What was
+	// live before (external, initial) stays a version of its own.
+	if job := jobs.JobID(ctx); job != 0 && ins.source != SourceExternal && ins.source != SourceInitial {
+		id, err := e.jobChange(ctx, ins.component, job, ins.author, ins.authorID, ins.reason)
+		if err != nil {
+			return err
+		}
+		ins.changeID = &id
+	}
+	if _, err := insertRevision(ctx, e.db, ins); err != nil {
 		return err
 	}
 	e.mu.Lock()
-	e.rawSHA[path] = rawSHA
+	e.rawSHA[ins.path] = ins.rawSHA
 	e.mu.Unlock()
-	e.publish(component, "provisioned", map[string]any{"path": path})
+	e.publish(ins.component, "provisioned", map[string]any{"path": ins.path})
 	return nil
+}
+
+// RecordedFile is a file another workflow wrote: its content with secret
+// placeholders and the raw file's sha256.
+type RecordedFile struct {
+	Path    string
+	Content string
+	RawSHA  string
+}
+
+// RecordChange records files another page of EasyIMS wrote (such as the
+// host time settings) as one change set, like a GUI apply: one version of
+// the component. Files already recorded as they are are skipped.
+func (e *Engine) RecordChange(ctx context.Context, component string, files []RecordedFile, author string, authorID uint64, reason string) error {
+	if _, err := e.Component(component); err != nil {
+		return err
+	}
+	var todo []RecordedFile
+	for _, f := range files {
+		last, err := e.latestRevision(ctx, component, f.Path)
+		if err != nil {
+			return err
+		}
+		if last == nil || last.RawSHA != f.RawSHA {
+			todo = append(todo, f)
+		}
+	}
+	if len(todo) == 0 {
+		return nil
+	}
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var job any
+	if j := jobs.JobID(ctx); j != 0 {
+		job = j
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO config_changes (component, status, author_id, author_name, reason, job_id) VALUES (?,?,?,?,?,?)`,
+		component, "applied", nullID(authorID), author, reason, job)
+	if err != nil {
+		return err
+	}
+	n, _ := res.LastInsertId()
+	changeID := uint64(n)
+	for _, f := range todo {
+		if _, err := insertRevision(ctx, tx, revisionInsert{component: component, path: f.Path, content: f.Content, rawSHA: f.RawSHA,
+			source: SourceEasyIMS, author: author, authorID: authorID, reason: reason, changeID: &changeID}); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	for _, f := range todo {
+		e.rawSHA[f.Path] = f.RawSHA
+	}
+	e.mu.Unlock()
+	e.publish(component, "provisioned", map[string]any{"files": len(todo)})
+	return nil
+}
+
+// StatusDeployed is the status of a change set another workflow (an IMS
+// deployment) wrote.
+const StatusDeployed = "deployed"
+
+// jobChange returns the change set grouping the files a job writes to a
+// component, creating it on first use.
+func (e *Engine) jobChange(ctx context.Context, component string, jobID uint64, author string, authorID uint64, reason string) (uint64, error) {
+	var id uint64
+	err := e.db.QueryRowContext(ctx, `SELECT id FROM config_changes WHERE component = ? AND job_id = ? AND status = ? ORDER BY id LIMIT 1`,
+		component, jobID, StatusDeployed).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	res, err := e.db.ExecContext(ctx, `INSERT INTO config_changes (component, status, author_id, author_name, reason, job_id) VALUES (?,?,?,?,?,?)`,
+		component, StatusDeployed, nullID(authorID), author, reason, jobID)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.LastInsertId()
+	return uint64(n), nil
 }

@@ -1,6 +1,7 @@
 [rtpengine]
-# Media address advertised in SDP and used for RTP (the UE-facing network).
-interface = [[.Media.IP]]
+# Media address used for RTP (the UE-facing network), and the address
+# advertised in SDP when it differs (NAT): local!advertised.
+interface = [[.Media.IP]][[if .Media.AdvertisedIP]]![[.Media.AdvertisedIP]][[end]]
 # Control socket used by the P-CSCF (fixed in its routing script).
 listen-ng = 127.0.0.1:2223
 tos = [[.Media.TOS]]

@@ -22,6 +22,8 @@ import type {
   UnsetItem,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useRouter } from "@tanstack/react-router";
+import { docsForSettingKey } from "@/lib/docs/meta";
 import {
   Badge,
   Button,
@@ -257,6 +259,27 @@ function FileComment({ text }: { text: string }) {
   );
 }
 
+/** "Learn more": the built-in guide page that explains this setting, if any. */
+function LearnMore({ settingKey }: { settingKey?: string }) {
+  const router = useRouter();
+  const page = settingKey ? docsForSettingKey(settingKey)[0] : undefined;
+  if (!page) return null;
+  return (
+    <a
+      href={page.path}
+      onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        router.navigate({ href: page.path });
+      }}
+      className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline"
+    >
+      <BookOpen className="size-3.5" aria-hidden />
+      Learn more: {page.title}
+    </a>
+  );
+}
+
 function HelpPanel({
   doc,
   projectTitle,
@@ -269,9 +292,15 @@ function HelpPanel({
   // The file's own comment on the setting (Asterisk's ";" notes, a
   // Kamailio "#" line): shown here, in full, rather than on the row.
   const note = setting?.comment ? <FileComment text={setting.comment} /> : null;
+  const learn = <LearnMore settingKey={doc?.key ?? setting?.key} />;
   if (!doc) {
     if (note && setting?.kind !== "modparam") {
-      return <div className="text-[12.5px] leading-relaxed text-fg-muted">{note}</div>;
+      return (
+        <div className="text-[12.5px] leading-relaxed text-fg-muted">
+          {note}
+          {learn}
+        </div>
+      );
     }
     return (
       <div className="grid gap-3 text-[12.5px] text-fg-muted">
@@ -287,6 +316,7 @@ function HelpPanel({
           <>No documentation for this setting in {projectTitle ?? "the settings catalog"}.</>
         )}
         {note}
+        {learn}
       </div>
     );
   }
@@ -310,6 +340,7 @@ function HelpPanel({
           </div>
         )}
         {note && <div className="mt-3">{note}</div>}
+        {learn}
       </div>
       <dl className="grid h-fit grid-cols-[88px_1fr] gap-x-2 gap-y-1 text-[12px]">
         <dt className="text-fg-subtle">Type</dt>

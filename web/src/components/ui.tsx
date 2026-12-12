@@ -5,8 +5,17 @@ import {
   Tooltip as RTooltip,
   DropdownMenu as RMenu,
 } from "radix-ui";
-import { AlertTriangle, Info, Loader2, OctagonAlert, X } from "lucide-react";
+import { useRouter } from "@tanstack/react-router";
+import {
+  AlertTriangle,
+  BookOpen,
+  Info,
+  Loader2,
+  OctagonAlert,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useDocsForRoute } from "@/lib/docs/meta";
 
 // Shared primitives, styled after EasyRMM's component vocabulary: flat bordered
 // surfaces with hairline shadows, 6px controls, 8px cards, 12px dialogs, soft
@@ -297,7 +306,10 @@ export function PageHeader({
           </div>
         )}
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold text-fg">{title}</h1>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="truncate text-xl font-semibold text-fg">{title}</h1>
+            <PageDocs />
+          </div>
           {description && (
             <div className="mt-0.5 text-sm text-fg-muted">{description}</div>
           )}
@@ -307,6 +319,57 @@ export function PageHeader({
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
       )}
     </div>
+  );
+}
+
+/**
+ * The documentation for the current page, beside its title: a link to the
+ * page whose front matter lists this route, or a menu when several do.
+ */
+function PageDocs() {
+  const docs = useDocsForRoute();
+  const router = useRouter();
+  if (docs.length === 0) return null;
+  const open = (href: string) => router.navigate({ href });
+  const cls =
+    "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-accent";
+  if (docs.length === 1) {
+    return (
+      <Tip content={`Documentation: ${docs[0].title}`}>
+        <a
+          href={docs[0].path}
+          className={cls}
+          aria-label={`Documentation: ${docs[0].title}`}
+          onClick={(e) => {
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            e.preventDefault();
+            open(docs[0].path);
+          }}
+        >
+          <BookOpen className="size-4" aria-hidden />
+        </a>
+      </Tip>
+    );
+  }
+  return (
+    <Menu
+      align="start"
+      trigger={
+        <button type="button" className={cls} aria-label="Documentation for this page" title="Documentation">
+          <BookOpen className="size-4" aria-hidden />
+        </button>
+      }
+    >
+      <div className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide text-fg-subtle uppercase">
+        Documentation
+      </div>
+      {docs.slice(0, 8).map((d) => (
+        <MenuItem key={d.path} onSelect={() => open(d.path)}>
+          <BookOpen className="size-3.5 text-fg-subtle" aria-hidden />
+          {d.title}
+        </MenuItem>
+      ))}
+    </Menu>
   );
 }
 

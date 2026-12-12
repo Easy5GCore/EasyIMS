@@ -90,6 +90,14 @@ func (s *Server) validate(ctx context.Context, req agentapi.ValidateRequest) (*a
 			return nil, fmt.Errorf("overlay path %q must be relative: %w", rel, errInvalid)
 		}
 	}
+	for _, rel := range req.Remove {
+		if rel == "" || strings.Contains(rel, "..") || filepath.IsAbs(rel) {
+			return nil, fmt.Errorf("removed path %q must be relative: %w", rel, errInvalid)
+		}
+	}
+	if req.Validator == "chrony" {
+		return validateChronyRequest(ctx, root, req)
+	}
 
 	if req.Validator == "yaml" {
 		content, ok := req.Overlay[req.Entry]
@@ -135,6 +143,11 @@ func (s *Server) validate(ctx context.Context, req agentapi.ValidateRequest) (*a
 	}
 	if err != nil {
 		return nil, fmt.Errorf("stage copy: %w", err)
+	}
+	for _, rel := range req.Remove {
+		if err := os.Remove(filepath.Join(stage, rel)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
 	for rel, content := range req.Overlay {
 		c, err := substituteSecrets(content, req.Secrets)

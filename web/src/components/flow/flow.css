@@ -1,0 +1,268 @@
+/* Routing-flow canvas. Colours come only from the theme variables. */
+
+.fx-canvas {
+  --xy-background-color: var(--color-bg);
+  --xy-minimap-background-color: var(--color-surface);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--color-bg) 70%, transparent);
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-surface-3);
+  --xy-controls-button-color: var(--color-fg-muted);
+  --xy-controls-button-color-hover: var(--color-fg);
+  --xy-controls-button-border-color: var(--color-line);
+  --xy-edge-label-background-color: var(--color-surface);
+}
+
+.fx-canvas .react-flow__controls {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: none;
+}
+.fx-canvas .react-flow__controls-button svg {
+  fill: currentColor;
+}
+.fx-canvas .react-flow__minimap {
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.fx-canvas .react-flow__attribution {
+  display: none;
+}
+.fx-canvas .react-flow__node {
+  cursor: pointer;
+}
+
+/* ---- nodes ---- */
+
+.fx-node {
+  border-color: color-mix(in oklab, var(--fx-tone) 38%, var(--color-line));
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--color-fg) 6%, transparent);
+}
+.fx-node:hover {
+  border-color: color-mix(in oklab, var(--fx-tone) 70%, var(--color-line));
+  box-shadow: 0 4px 14px -4px color-mix(in oklab, var(--fx-tone) 35%, transparent);
+}
+.fx-bar {
+  background: var(--fx-tone);
+}
+.fx-icon {
+  background: var(--fx-soft);
+  color: var(--fx-tone);
+}
+.fx-kicker {
+  color: color-mix(in oklab, var(--fx-tone) 75%, var(--color-fg-muted));
+}
+.fx-decision {
+  background-image: linear-gradient(135deg, color-mix(in oklab, var(--color-fg) 3%, transparent) 0%, transparent 60%);
+}
+.fx-decision .fx-bar {
+  background: repeating-linear-gradient(180deg, var(--color-fg-subtle) 0 4px, transparent 4px 7px);
+}
+.fx-decided {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.fx-inactive {
+  border-style: dashed;
+  background: var(--color-surface-2);
+  opacity: 0.62;
+  filter: grayscale(0.9);
+}
+.fx-external {
+  border-style: dashed;
+  opacity: 0.8;
+}
+.fx-selected {
+  box-shadow:
+    0 0 0 2px var(--color-bg),
+    0 0 0 4px var(--fx-tone);
+}
+.fx-hot {
+  border-color: var(--fx-tone);
+}
+.fx-match {
+  box-shadow:
+    0 0 0 2px var(--color-bg),
+    0 0 0 4px var(--color-warn);
+}
+.fx-dim {
+  opacity: 0.28;
+}
+.fx-follow-path {
+  border-color: var(--color-accent);
+  box-shadow:
+    0 0 0 1px var(--color-accent),
+    0 6px 20px -6px color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+.fx-follow-maybe {
+  border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-line));
+  border-style: dashed;
+}
+.fx-follow-off {
+  opacity: 0.3;
+}
+.fx-follow-path.fx-selected,
+.fx-follow-maybe.fx-selected {
+  box-shadow:
+    0 0 0 2px var(--color-bg),
+    0 0 0 4px var(--color-accent);
+}
+.fx-badge {
+  background: var(--color-surface-2);
+  color: var(--color-fg-muted);
+}
+.fx-badge[data-tone="warn"] {
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}
+.fx-badge[data-tone="pink"] {
+  background: var(--color-pink-soft);
+  color: var(--color-pink);
+}
+.fx-badge[data-tone="accent"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.fx-badge[data-tone="violet"] {
+  background: var(--color-violet-soft);
+  color: var(--color-violet);
+}
+.fx-badge[data-tone="err"] {
+  background: var(--color-err-soft);
+  color: var(--color-err);
+}
+.fx-handle {
+  opacity: 0;
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  pointer-events: none;
+}
+
+/* ---- edges ---- */
+.fx-edge {
+  stroke: color-mix(in oklab, var(--fx-tone) 55%, var(--color-line-strong));
+  stroke-width: 1.5;
+  fill: none;
+  transition:
+    stroke 0.2s,
+    opacity 0.2s,
+    stroke-width 0.2s;
+}
+.fx-dash {
+  stroke-dasharray: 6 5;
+}
+.fx-dot {
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+.fx-edge-inactive {
+  stroke: var(--color-line);
+  stroke-dasharray: 3 4;
+}
+.fx-edge-hot {
+  stroke: var(--color-accent);
+  stroke-width: 2.25;
+  stroke-dasharray: 7 6;
+  animation: fx-flow 0.7s linear infinite;
+}
+.fx-edge-path {
+  stroke: var(--color-accent);
+  stroke-width: 2.75;
+}
+.fx-edge-path.fx-edge-hot {
+  stroke-dasharray: 7 6;
+}
+.fx-edge-maybe {
+  stroke: color-mix(in oklab, var(--color-accent) 60%, var(--color-line));
+  stroke-width: 1.75;
+  stroke-dasharray: 5 5;
+}
+.fx-edge-off {
+  opacity: 0.18;
+}
+@keyframes fx-flow {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-edge-hot {
+    animation: none;
+  }
+}
+
+.fx-edge-label {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-fg-muted);
+}
+.fx-edge-label[data-tone="ok"] {
+  background: var(--color-ok-soft);
+  border-color: transparent;
+  color: var(--color-ok);
+}
+.fx-edge-label[data-tone="warn"] {
+  background: var(--color-warn-soft);
+  border-color: transparent;
+  color: var(--color-warn);
+}
+.fx-edge-label[data-tone="pink"] {
+  background: var(--color-pink-soft);
+  border-color: transparent;
+  color: var(--color-pink);
+}
+.fx-edge-label[data-tone="info"] {
+  background: var(--color-info-soft);
+  border-color: transparent;
+  color: var(--color-info);
+}
+.fx-edge-label[data-tone="violet"] {
+  background: var(--color-violet-soft);
+  border-color: transparent;
+  color: var(--color-violet);
+}
+
+/* ---- explanation markdown ---- */
+.fx-md {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--color-fg-muted);
+}
+.fx-md p + p,
+.fx-md ul,
+.fx-md ol {
+  margin-top: 0.5em;
+}
+.fx-md ul {
+  list-style: disc;
+  padding-left: 1.1em;
+}
+.fx-md ol {
+  list-style: decimal;
+  padding-left: 1.2em;
+}
+.fx-md li + li {
+  margin-top: 0.2em;
+}
+.fx-md code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  padding: 0 3px;
+  color: var(--color-fg);
+}
+.fx-md strong {
+  color: var(--color-fg);
+  font-weight: 600;
+}
+.fx-md a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

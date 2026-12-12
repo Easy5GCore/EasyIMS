@@ -21,6 +21,9 @@ type Component struct {
 	Validator     string   `json:"validator,omitempty"`
 	Entry         string   `json:"entry,omitempty"`
 	ValidatorArgs []string `json:"-"`
+	// ValidateRoot is the directory the validator stages, for a component
+	// that lists single files rather than a Root of its own.
+	ValidateRoot string `json:"-"`
 }
 
 // DefaultComponents follows the layout of the reference server (VM 103,
@@ -79,6 +82,15 @@ func DefaultComponents() []Component {
 			Name: "hosts", Title: "Hosts file", Group: "host",
 			Files: []string{"/etc/hosts"},
 			Apply: "none",
+		},
+		// Host time: EasyIMS's own chrony files, written by the time
+		// settings page; Ubuntu's chrony.conf and pool file are not edited.
+		{
+			Name: "chrony", Title: "Host time (chrony)", Group: "host",
+			Files: []string{"/etc/chrony/sources.d/easyims.sources", "/etc/chrony/conf.d/easyims.conf"},
+			Units: []string{"chrony.service"}, Apply: "restart",
+			Disruptive: "chrony restarts and re-synchronises the clock; calls and registrations are not affected.",
+			Validator:  "chrony", Entry: "chrony.conf", ValidateRoot: "/etc/chrony",
 		},
 		// Monitoring (ADR-0019): Prometheus, its exporters' options and the
 		// pyHSS metric service.

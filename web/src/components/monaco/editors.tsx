@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
+import Editor, { DiffEditor, type DiffOnMount, type OnMount } from "@monaco-editor/react";
 import "./setup";
 import { decorateSecrets, monaco } from "./setup";
 import { Spinner } from "@/components/ui";
@@ -88,18 +88,54 @@ export function DiffViewer({
   original: string;
   modified: string;
   language: string;
+  /** The file shown; a different one starts at the top again. */
   path?: string;
   /** false shows one unified (inline) column. */
   sideBySide?: boolean;
 }) {
   const [theme] = useTheme();
+  const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
+
+  // Each viewer owns its two models. @monaco-editor/react creates them on
+  // mount (without model paths, so no other viewer shares or reuses them)
+  // and sets their text in place when the content changes. Its own cleanup
+  // disposes them while the editor still shows them, which Monaco reports
+  // as "TextModel got disposed before DiffEditorWidget model got reset", so
+  // it keeps them (keepCurrent*Model) and this releases them: reset, then
+  // dispose. React runs a parent's cleanup before its children's when it
+  // removes them, so this comes before the library disposes the editor.
+  useEffect(
+    () => () => {
+      const editor = editorRef.current;
+      editorRef.current = null;
+      const models = editor?.getModel();
+      try {
+        editor?.setModel(null);
+      } catch {
+        // Already disposed: it no longer watches the models.
+      }
+      models?.original.dispose();
+      models?.modified.dispose();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    editorRef.current?.getModifiedEditor().setScrollTop(0);
+  }, [path]);
+
+  const onMount: DiffOnMount = (editor) => {
+    editorRef.current = editor;
+  };
+
   return (
     <DiffEditor
       original={original}
       modified={modified}
       language={language}
-      originalModelPath={path ? `inmemory://live${path}` : undefined}
-      modifiedModelPath={path ? `inmemory://draft${path}` : undefined}
+      keepCurrentOriginalModel
+      keepCurrentModifiedModel
+      onMount={onMount}
       theme={theme === "dark" ? "easyims-dark" : "easyims-light"}
       loading={<Spinner />}
       options={{

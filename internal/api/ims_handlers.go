@@ -13,6 +13,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/ims"
+	"github.com/paulmataruso/easyims/internal/network"
 )
 
 // AddressOption is a host address the wizard offers for UE-facing roles.
@@ -68,7 +69,7 @@ func (s *Server) imsErr(err error) error {
 	if errors.As(err, &ae) {
 		return s.agentErr(err)
 	}
-	if strings.Contains(err.Error(), "already running") {
+	if strings.Contains(err.Error(), "already running") || errors.Is(err, network.ErrOtherChangePending) {
 		return huma.Error409Conflict(err.Error())
 	}
 	return huma.Error422UnprocessableEntity(err.Error())

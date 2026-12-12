@@ -81,7 +81,7 @@ type FileWriteBatchResponse struct {
 // ValidateRequest runs an allow-listed native validator against a staged
 // copy of a component's files with draft overlays applied.
 type ValidateRequest struct {
-	// Validator is one of: kamailio, named-checkconf, named-checkzone, nft, promtool, systemd-analyze, yaml.
+	// Validator is one of: kamailio, named-checkconf, named-checkzone, nft, promtool, systemd-analyze, yaml, chrony.
 	Validator string `json:"validator"`
 	// Root is the component's config directory (copied into the stage).
 	Root string `json:"root"`
@@ -89,6 +89,9 @@ type ValidateRequest struct {
 	Entry string `json:"entry"`
 	// Overlay maps paths relative to Root to draft content.
 	Overlay map[string]string `json:"overlay,omitempty"`
+	// Remove lists paths relative to Root the change deletes: they are left
+	// out of the staged copy.
+	Remove []string `json:"remove,omitempty"`
 	// Args are validator-specific extra arguments (validated per validator).
 	Args []string `json:"args,omitempty"`
 	// Secrets are substituted into the staged copy, like FileWriteBatchRequest.

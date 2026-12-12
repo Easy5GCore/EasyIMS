@@ -12,6 +12,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtBytes, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { ServiceAddresses } from "@/components/network/ServiceAddresses";
 import {
   Badge,
   Button,
@@ -36,6 +37,7 @@ import {
   Th,
   Textarea,
 } from "@/components/ui";
+import { HistoryButton } from "@/components/history/SettingsHistory";
 
 const DiffViewer = lazy(() =>
   import("@/components/monaco/editors").then((m) => ({
@@ -118,6 +120,7 @@ const rate = (b?: number) => (b === undefined ? "—" : `${fmtBytes(b)}/s`);
 export function NetworkPage() {
   const can = useCan();
   const writable = can("network.write");
+  const configWritable = can("config.write");
   const {
     data: st,
     error,
@@ -176,36 +179,40 @@ export function NetworkPage() {
         icon={<Network className="size-5" />}
         description="Interfaces, addresses, routes and DNS for this host. Every change is checked, applied, and reverted automatically unless you confirm it still works."
         actions={
-          writable &&
-          tab === "interfaces" && (
-            <Menu
-              trigger={
-                <Button variant="primary">
-                  <Plus className="size-4" /> Add interface
-                </Button>
-              }
-            >
-              {(["dummy", "vlan", "bridge", "bond"] as Kind[]).map((k) => (
-                <MenuItem
-                  key={k}
-                  onSelect={() => setEditing({ iface: blank(k), isNew: true })}
-                >
-                  {kindLabel[k]}
-                  <span className="ml-2 text-xs text-fg-subtle">
-                    {
-                      {
-                        dummy: "addresses for services to bind to",
-                        vlan: "tagged sub-interface",
-                        bridge: "layer-2 switch",
-                        bond: "link aggregation",
-                        ethernet: "",
-                      }[k]
+          <div className="flex items-center gap-2">
+            <HistoryButton kind="network" />
+            {writable && tab === "interfaces" && (
+              <Menu
+                trigger={
+                  <Button variant="primary">
+                    <Plus className="size-4" /> Add interface
+                  </Button>
+                }
+              >
+                {(["dummy", "vlan", "bridge", "bond"] as Kind[]).map((k) => (
+                  <MenuItem
+                    key={k}
+                    onSelect={() =>
+                      setEditing({ iface: blank(k), isNew: true })
                     }
-                  </span>
-                </MenuItem>
-              ))}
-            </Menu>
-          )
+                  >
+                    {kindLabel[k]}
+                    <span className="ml-2 text-xs text-fg-subtle">
+                      {
+                        {
+                          dummy: "addresses for services to bind to",
+                          vlan: "tagged sub-interface",
+                          bridge: "layer-2 switch",
+                          bond: "link aggregation",
+                          ethernet: "",
+                        }[k]
+                      }
+                    </span>
+                  </MenuItem>
+                ))}
+              </Menu>
+            )}
+          </div>
         }
       />
 
@@ -269,6 +276,8 @@ export function NetworkPage() {
           </Button>
         </div>
       )}
+
+      <ServiceAddresses writable={configWritable} />
 
       <div className="mb-4">
         <Segmented
@@ -1677,7 +1686,7 @@ function ReviewDialog({
 }) {
   const qc = useQueryClient();
   const [ack, setAck] = useState(false);
-  const [timeout, setTimeout_] = useState(120);
+  const [timeout, setTimeout_] = useState(180);
   const [diff, setDiff] = useState<Preview["files"][number] | null>(null);
   const {
     data: p,
@@ -1720,7 +1729,7 @@ function ReviewDialog({
               value={timeout}
               onChange={(e) => setTimeout_(parseInt(e.target.value, 10))}
             >
-              {[60, 120, 300, 600].map((s) => (
+              {[60, 120, 180, 300, 600].map((s) => (
                 <option key={s} value={s}>
                   {s / 60} min
                 </option>

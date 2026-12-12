@@ -35,6 +35,7 @@ var componentFunctions = map[string]struct{ id, title string }{
 	"redis":     {"cache", "Cache"},
 	"dns":       {"dns", "DNS"},
 	"asterisk":  {"pstn", "PSTN gateway"},
+	"chrony":    {"time", "Time"},
 }
 
 // hostFunctions are log sources that are not configuration components.

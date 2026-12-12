@@ -39,6 +39,7 @@ import {
   Spinner,
   Switch,
 } from "@/components/ui";
+import { HistoryButton } from "@/components/history/SettingsHistory";
 import { PRIORITIES, useLogFunctions } from "./common";
 
 type Destination = Schemas["LogDestination"];
@@ -827,11 +828,14 @@ export function ShippingPanel() {
           complete, and EasyIMS remembers its place in the journal, so nothing
           is sent twice or skipped across restarts.
         </p>
-        {can("system.write") && (
-          <Button variant="primary" onClick={() => setAdding(true)}>
-            <Plus className="size-3.5" /> Add destination
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          <HistoryButton kind="logship" />
+          {can("system.write") && (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Plus className="size-3.5" /> Add destination
+            </Button>
+          )}
+        </div>
       </div>
       <ErrorBox error={dests.error} />
       {dests.isLoading ? (

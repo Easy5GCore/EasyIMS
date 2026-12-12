@@ -2,13 +2,14 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { docsMeta } from './docs-meta-plugin'
 
 // In development, API calls are proxied to an EasyIMS instance:
 //   EASYIMS_API=https://<host>:8443 npm run dev
 const target = process.env.EASYIMS_API ?? 'https://127.0.0.1:8443'
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), docsMeta()],
   resolve: {
     alias: [
       { find: '@', replacement: '/src' },

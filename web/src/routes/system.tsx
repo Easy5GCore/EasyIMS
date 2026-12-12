@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
+import { ComponentHistoryButton } from "@/components/config/HistoryDialog";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import {
@@ -194,6 +195,7 @@ function TimeTab({ write }: { write: boolean }) {
         <CardHeader
           title="Time sources"
           description="Written to chrony's sources.d and conf.d. chrony checks the configuration first and the previous one comes back if it doesn't start."
+          actions={<ComponentHistoryButton component="chrony" title="Host time (chrony)" />}
         />
         <div className="space-y-4 px-4 py-4">
           <label className="flex items-center gap-2 text-[13px]">

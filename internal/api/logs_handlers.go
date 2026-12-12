@@ -196,10 +196,12 @@ func (s *Server) registerLogs() {
 			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
 				return nil, err
 			}
+			before, _ := s.logShipValue(ctx)
 			d, err := s.d.Logs.CreateDestination(ctx, in.Body)
 			if err != nil {
 				return nil, s.logsErr(err)
 			}
+			s.recordLogShip(ctx, before, fmt.Sprintf("added %q", d.Name))
 			det := destDetails(d)
 			det["public_key_fingerprint"] = d.PublicKeyFingerprint
 			s.auditWrite(ctx, audit.Entry{Action: "logship.create", TargetType: "log_destination", TargetID: fmt.Sprint(d.ID), Details: det})
@@ -220,10 +222,12 @@ func (s *Server) registerLogs() {
 			if err != nil {
 				return nil, s.logsErr(err)
 			}
+			snap, _ := s.logShipValue(ctx)
 			d, cleared, err := s.d.Logs.UpdateDestination(ctx, in.ID, in.Body)
 			if err != nil {
 				return nil, s.logsErr(err)
 			}
+			s.recordLogShip(ctx, snap, "")
 			s.auditWrite(ctx, audit.Entry{Action: "logship.update", TargetType: "log_destination", TargetID: fmt.Sprint(d.ID),
 				Details: map[string]any{"before": destDetails(before), "after": destDetails(d), "host_key_cleared": cleared}})
 			return &destBody{Body: d}, nil
@@ -239,9 +243,11 @@ func (s *Server) registerLogs() {
 			if err != nil {
 				return nil, s.logsErr(err)
 			}
+			before, _ := s.logShipValue(ctx)
 			if err := s.d.Logs.DeleteDestination(ctx, in.ID); err != nil {
 				return nil, s.logsErr(err)
 			}
+			s.recordLogShip(ctx, before, fmt.Sprintf("removed %q", d.Name))
 			s.auditWrite(ctx, audit.Entry{Action: "logship.delete", TargetType: "log_destination", TargetID: fmt.Sprint(in.ID), Details: destDetails(d)})
 			return nil, nil
 		})

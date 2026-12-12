@@ -51,7 +51,7 @@ Rule: no source file over about 600 lines, and no package that reaches into anot
 
 ## 3. API and realtime
 
-- **REST:** `/api/v1/...` defined code-first with huma, which generates the OpenAPI 3.1 document served at `/api/v1/openapi.json` and rendered at `/api/docs`.
+- **REST:** `/api/v1/...` defined code-first with huma, which generates the OpenAPI 3.1 document served at `/api/v1/openapi.json` and rendered by the web UI's API reference at `/docs/api` (with a try-it console; `/api/v1/docs` redirects there, as huma's own page needs a CDN). Each operation carries `x-permission`, read from the handlers' `require` calls into `internal/api/permissions_gen.go`.
   - The UI uses **only** this API. The TypeScript client is generated with orval, because openapi-typescript and openapi-fetch went into maintenance mode on 2026-11-29.
 - **Auth:**
   - Browser sessions: an `HttpOnly`, `Secure`, `SameSite=Strict` cookie plus a CSRF token for unsafe methods.

@@ -115,7 +115,8 @@ func (s *Server) registerPSTN() {
 			if err != nil {
 				return nil, err
 			}
-			id, err := s.d.IMS.Deploy(ctx, ims.DeployRequest{Site: st.Site, Overwrite: in.Overwrite, ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx)})
+			id, err := s.d.IMS.Deploy(ctx, ims.DeployRequest{Site: st.Site, Overwrite: in.Overwrite, ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx),
+				Source: ims.VersionPSTNDeploy, Trigger: "Deploy on the PSTN page"})
 			if err != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "pstn.deploy", TargetType: "pstn", Result: audit.ResultFailure, Error: err.Error()})
 				return nil, s.imsErr(err)

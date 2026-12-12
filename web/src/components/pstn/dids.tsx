@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Popover as RPopover } from "radix-ui";
@@ -119,10 +119,23 @@ export function SubscriberPicker({
   const canRead = can("subscribers.read");
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  // Search once typing pauses; a request for an older search is cancelled
+  // (its query loses its observer and the signal aborts it), and the last
+  // results stay up meanwhile.
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(q), 250);
+    return () => clearTimeout(t);
+  }, [q]);
   const res = useQuery({
-    queryKey: ["subscribers", "pick", q],
-    queryFn: () =>
-      unwrap(api.GET("/subscribers", { params: { query: { q, limit: 25 } } })),
+    queryKey: ["subscribers", "pick", search],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/subscribers", {
+          params: { query: { q: search, limit: 25 } },
+          signal,
+        }),
+      ),
     enabled: open && canRead,
     placeholderData: keepPreviousData,
   });
@@ -191,7 +204,9 @@ export function SubscriberPicker({
               </div>
             ) : choices.length === 0 ? (
               <p className="px-2 py-3 text-[12.5px] text-fg-muted">
-                {q ? "No subscriber matches." : "No subscribers in the HSS."}
+                {search
+                  ? "No subscriber matches."
+                  : "No subscribers in the HSS."}
               </p>
             ) : (
               choices.map((c) => (

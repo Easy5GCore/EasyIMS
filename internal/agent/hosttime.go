@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -179,6 +180,48 @@ func validateChrony(ctx context.Context, sources, conf string) error {
 		return badReq{fmt.Errorf("chrony rejects the configuration: %s", msg)}
 	}
 	return nil
+}
+
+// validateChronyRequest is the "chrony" validator of the configuration
+// editor: EasyIMS's two chrony files, as the draft (or a rollback) has them,
+// checked like the time settings page checks them.
+func validateChronyRequest(ctx context.Context, root string, req agentapi.ValidateRequest) (*agentapi.ValidateResponse, error) {
+	if root != chronyDir {
+		return nil, fmt.Errorf("the chrony validator checks %s: %w", chronyDir, errInvalid)
+	}
+	files := map[string]string{}
+	for _, p := range []string{chronySources, chronyConf} {
+		rel := strings.TrimPrefix(p, chronyDir+"/")
+		if c, ok := req.Overlay[rel]; ok {
+			files[rel] = c
+			continue
+		}
+		if slices.Contains(req.Remove, rel) {
+			files[rel] = ""
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		files[rel] = string(b)
+	}
+	src, conf := files["sources.d/easyims.sources"], files["conf.d/easyims.conf"]
+	start := time.Now()
+	resp := &agentapi.ValidateResponse{Command: "chronyd -p (with the EasyIMS chrony files)", OK: true}
+	fail := func(file string, err error) {
+		resp.OK, resp.ExitCode, resp.Output = false, 1, err.Error()
+		resp.Issues = []agentapi.Issue{{File: file, Severity: "error", Message: err.Error()}}
+	}
+	if err := checkLines(src, sourceLineRe, "source"); err != nil {
+		fail("sources.d/easyims.sources", err)
+	} else if err := checkLines(conf, confLineRe, "chrony"); err != nil {
+		fail("conf.d/easyims.conf", err)
+	} else if err := validateChrony(ctx, src, conf); err != nil {
+		fail("conf.d/easyims.conf", err)
+	}
+	resp.Duration = time.Since(start)
+	return resp, nil
 }
 
 func (s *Server) timeApply(ctx context.Context, req agentapi.TimeApplyRequest) (*agentapi.TimeState, error) {

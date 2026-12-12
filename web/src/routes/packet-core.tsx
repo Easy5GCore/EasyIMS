@@ -31,6 +31,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { HistoryButton } from "@/components/history/SettingsHistory";
 
 type State = Schemas["CoreState"];
 type Profile = Schemas["CoreProfile"];
@@ -131,6 +132,7 @@ export function PacketCorePage() {
       <PageHeader
         title="Packet core"
         description="Connect EasyIMS to the packet core. EasyIMS never changes the core: it tells you what to set there, and checks what it can from here."
+        actions={<HistoryButton kind="packetcore" />}
       />
       <ErrorBox error={st.error ?? save.error ?? checks.error} />
       {st.isPending && <Spinner />}

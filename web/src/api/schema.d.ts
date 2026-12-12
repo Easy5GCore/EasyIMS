@@ -553,6 +553,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/components/{component}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Roll a file or the whole component back: validate, write, restart/reload, verify; restores automatically on failure */
+        post: operations["rollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/components/{component}/rollback/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Diff the live files against a revision or version, validate it and list what needs confirming; changes nothing */
+        post: operations["previewRollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/components/{component}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Component versions: the configuration after each apply, deployment, rollback or external change */
+        get: operations["listVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/revisions/{id}": {
         parameters: {
             query?: never;
@@ -581,6 +632,200 @@ export interface paths {
         put?: never;
         /** Load a revision into the draft for review and apply */
         post: operations["restoreRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/history/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Version history of a group of settings, newest first
+         * @description site: the deployed IMS configuration (every IMS or PSTN deployment, service-address change and rollback); network: each confirmed network model; tracing, logship, auth, packetcore: each saved value. Reading needs the permission of the page showing the settings.
+         */
+        get: operations["listHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/history/{kind}/versions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A version's settings (secrets redacted), the version before it and the settings in force */
+        get: operations["getHistoryVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/history/{kind}/versions/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What rolling back to a version would do, checked as saving it would be; nothing is changed */
+        post: operations["previewHistoryRollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/history/{kind}/versions/{id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll back to a version
+         * @description Checked again exactly as previewed (pass the preview's expect). The IMS configuration and the network roll back as a change that is reverted unless confirmed before its deadline (confirm it like any service-address or network change); the other settings are saved at once and recorded as a new version.
+         */
+        post: operations["rollbackHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Service addresses: the host address each IMS component listens on, the host's addresses and the last change */
+        get: operations["getBindings"];
+        /** Save service-address changes to the site draft (never deploys); refused when an address is invalid, not on this host or clashes */
+        put: operations["saveBindings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/bindings/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy the saved service addresses with their firewall rules; rolled back unless confirmed before the deadline */
+        post: operations["applyBindings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/bindings/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check service-address changes against the saved site without saving them */
+        post: operations["checkBindings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/bindings/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What applying the saved service addresses changes: addresses, firewall rules opened and closed, and risks (no side effects) */
+        post: operations["reviewBindings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/bindings/tx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last service-address change and its confirmation state */
+        get: operations["getBindingsTx"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/bindings/tx/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep a pending service-address change */
+        post: operations["confirmBindingsTx"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/bindings/tx/{id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Roll a pending service-address change back now */
+        post: operations["revertBindingsTx"];
         delete?: never;
         options?: never;
         head?: never;
@@ -684,6 +929,23 @@ export interface paths {
         put?: never;
         /** Render the configuration and compare it with the live files */
         post: operations["previewIMSSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deployed-configuration history: every IMS or PSTN deployment, service-address change and rollback, newest first */
+        get: operations["listSiteVersions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2047,6 +2309,53 @@ export interface components {
             prefix: number;
             up: boolean;
         };
+        AddressReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AddressReview.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["BindingDiff"][];
+            firewall: components["schemas"]["NetworkFirewallPlan"];
+            problems: string[];
+            site: components["schemas"]["Site"];
+            warnings: string[];
+        };
+        AddressTx: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AddressTx.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            actor_id?: number;
+            actor_name: string;
+            /** Format: int64 */
+            apply_job?: number;
+            auto_reverted: boolean;
+            changes: components["schemas"]["BindingDiff"][];
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            deadline?: string;
+            /** Format: date-time */
+            finished?: string;
+            id: string;
+            reason?: string;
+            /** Format: int64 */
+            restores?: number;
+            /** Format: int64 */
+            rollback_job?: number;
+            /** Format: int64 */
+            rollback_to?: number;
+            /** @enum {string} */
+            status: "applying" | "pending" | "committed" | "rolling_back" | "rolled_back" | "failed" | "rollback_failed";
+            summary: string;
+            /** Format: int64 */
+            timeout_sec: number;
+        };
         ApplyBodyBody: {
             /**
              * Format: uri
@@ -2060,7 +2369,25 @@ export interface components {
             /**
              * Format: int64
              * @description Seconds to confirm before the change is reverted
-             * @default 120
+             * @default 180
+             */
+            timeout_sec: number;
+        };
+        ApplyInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ApplyInBody.json
+             */
+            readonly $schema?: string;
+            /** @description The review's warnings were shown and accepted */
+            acknowledge?: boolean;
+            /** @description Files where the new configuration replaces your conflicting edits */
+            overwrite?: string[];
+            /**
+             * Format: int64
+             * @description Seconds to confirm before the change is rolled back
+             * @default 180
              */
             timeout_sec: number;
         };
@@ -2094,6 +2421,104 @@ export interface components {
             readonly $schema?: string;
             /** @description Your password, to confirm it's you */
             password: string;
+        };
+        BindingChange: {
+            /** @description New address; blank makes an inheriting slot follow its parent again */
+            address?: string;
+            /** @description New address list for multi-address slots (DNS); [] for none */
+            addresses?: string[];
+            id: string;
+            /** Format: int64 */
+            port?: number;
+            /** @description Public (NAT) address; blank for none */
+            public?: string;
+        };
+        BindingDiff: {
+            face: string;
+            from: string;
+            purpose: string;
+            slot: string;
+            to: string;
+        };
+        BindingHost: {
+            address: string;
+            /** @enum {string} */
+            family: "ipv4" | "ipv6";
+            interface: string;
+            /** @description The interface carries the web UI's address or the address this browser connected to */
+            management: boolean;
+            /** Format: int64 */
+            prefix: number;
+            up: boolean;
+        };
+        BindingIssue: {
+            message: string;
+            /** @enum {string} */
+            severity: "error" | "warning";
+            slot: string;
+        };
+        BindingSlot: {
+            active: boolean;
+            address: string;
+            addresses?: string[];
+            component: string;
+            /** @description The address can be changed here */
+            editable: boolean;
+            /** @enum {string} */
+            face: "ue" | "core" | "carrier" | "oam" | "internal";
+            follows?: string;
+            id: string;
+            inherit?: string;
+            inherited: boolean;
+            /** @description The component answers on several addresses */
+            multi: boolean;
+            note?: string;
+            /** Format: int64 */
+            port?: number;
+            port_editable: boolean;
+            /** @description Ports for display and checks, such as 5060, 20000-30000 or 5100-5109,6100-6109 */
+            ports: string;
+            /** @description udp, tcp, tls, sctp, esp joined with + */
+            proto: string;
+            public?: string;
+            public_label?: string;
+            public_supported: boolean;
+            purpose: string;
+        };
+        BindingsBodyBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BindingsBodyBody.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["BindingChange"][];
+        };
+        BindingsState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BindingsState.json
+             */
+            readonly $schema?: string;
+            /** @description The host address this browser connected to */
+            browser_address: string;
+            deployed: boolean;
+            hosts: components["schemas"]["BindingHost"][];
+            issues: components["schemas"]["BindingIssue"][];
+            site_problems: string[];
+            slots: components["schemas"]["BindingSlot"][];
+            tx?: components["schemas"]["AddressTx"];
+            unapplied: components["schemas"]["BindingDiff"][];
+        };
+        BindingsTx: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BindingsTx.json
+             */
+            readonly $schema?: string;
+            tx?: components["schemas"]["AddressTx"];
         };
         Candidate: {
             ims: boolean;
@@ -2203,7 +2628,8 @@ export interface components {
             name: string;
             reachable?: string;
             registration?: string;
-            rtt_ms?: string;
+            /** Format: double */
+            rtt_ms?: number;
             /**
              * @description Summary for the GUI
              * @enum {string}
@@ -2349,6 +2775,23 @@ export interface components {
             title: string;
             units: string[];
             validator?: string;
+        };
+        ComponentVersion: {
+            author_name: string;
+            /** Format: int64 */
+            change_id?: number;
+            /** Format: date-time */
+            created_at: string;
+            current: boolean;
+            files: components["schemas"]["VersionFile"][];
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            job_id?: number;
+            job_status?: string;
+            reason: string;
+            /** @enum {string} */
+            source: "gui" | "ims_deploy" | "pstn_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
         };
         CoreAck: {
             at: string;
@@ -2803,6 +3246,129 @@ export interface components {
             functions: components["schemas"]["NFHealth"][];
             peers: components["schemas"]["DiameterPeer"][];
         };
+        HistoryCheck: {
+            command: string;
+            ok: boolean;
+            output: string;
+            title: string;
+        };
+        HistoryDetail: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryDetail.json
+             */
+            readonly $schema?: string;
+            current: string;
+            /** @description The version before it (empty for the first) */
+            previous: string;
+            value: string;
+            version: components["schemas"]["HistoryVersion"];
+        };
+        HistoryFile: {
+            after: string;
+            before: string;
+            external: boolean;
+            language: string;
+            path: string;
+            /** @enum {string} */
+            status: "changed" | "added" | "removed";
+        };
+        HistoryList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryList.json
+             */
+            readonly $schema?: string;
+            can_rollback: boolean;
+            confirm: boolean;
+            kind: string;
+            title: string;
+            versions: components["schemas"]["HistoryVersion"][];
+        };
+        HistoryPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryPreview.json
+             */
+            readonly $schema?: string;
+            blockers: string[];
+            changes: string[];
+            checks: components["schemas"]["HistoryCheck"][];
+            confirm: boolean;
+            /** @description The settings in force (formatted JSON) */
+            current: string;
+            draft_differs: boolean;
+            effects: string[];
+            /** @description Pass to the rollback: it is refused if anything changed since this preview */
+            expect: string;
+            files: components["schemas"]["HistoryFile"][];
+            kind: string;
+            missing_secrets: string[];
+            problems: string[];
+            secrets: string[];
+            /** @description The version's settings (formatted JSON) */
+            target: string;
+            /** Format: int64 */
+            timeout_sec: number;
+            unchanged: boolean;
+            version: components["schemas"]["HistoryVersion"];
+            warnings: string[];
+        };
+        HistoryRollbackRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryRollbackRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The preview's warnings were shown and accepted */
+            acknowledge?: boolean;
+            /**
+             * @description IMS configuration: keep the undeployed draft, or replace it with the version's settings
+             * @enum {string}
+             */
+            draft?: "keep" | "replace";
+            /** @description The preview's expect */
+            expect: string;
+            reason?: string;
+            /**
+             * Format: int64
+             * @description Seconds to confirm before the rollback is reverted (IMS configuration and network)
+             */
+            timeout_sec?: number;
+        };
+        HistoryRollbackResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryRollbackResult.json
+             */
+            readonly $schema?: string;
+            kind: string;
+            network_tx?: components["schemas"]["NetworkTx"];
+            notes: string[];
+            site_tx?: components["schemas"]["AddressTx"];
+            /** @enum {string} */
+            status: "done" | "pending";
+            /** Format: int64 */
+            version_id?: number;
+        };
+        HistoryVersion: {
+            actor_name: string;
+            /** Format: date-time */
+            created: string;
+            current: boolean;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            job_id?: number;
+            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
+            source: string;
+            summary: string;
+        };
         HostInBody: {
             /**
              * Format: uri
@@ -2904,6 +3470,7 @@ export interface components {
              */
             readonly $schema?: string;
             addresses: components["schemas"]["AddressOption"][];
+            applied?: components["schemas"]["Site"];
             deployed: boolean;
             /** Format: date-time */
             deployed_at?: string;
@@ -3306,6 +3873,8 @@ export interface components {
             via: string;
         };
         Media: {
+            /** @description Public address advertised in SDP when the media address is behind NAT; blank advertises the media address */
+            advertised_ip?: string;
             /** @description Media address used towards UEs */
             ip: string;
             /** Format: int64 */
@@ -3580,6 +4149,13 @@ export interface components {
             /** @description UE address pools that may reach the P-CSCF and media; empty means anywhere */
             ue_pools: string[];
         };
+        NetworkFirewallPlan: {
+            changes: components["schemas"]["NetworkRuleChange"][];
+            /** @description EasyIMS generates the firewall; otherwise nothing changes in it */
+            managed: boolean;
+            mode: string;
+            warnings: string[];
+        };
         NetworkInterface: {
             /** @description Accept IPv6 router advertisements (SLAAC) */
             accept_ra: boolean;
@@ -3677,6 +4253,16 @@ export interface components {
             protocol: "tcp" | "udp" | "tcp+udp" | "sctp" | "icmp" | "any";
             /** @description CIDRs or set names (@mgmt, @ue, @core); empty means anywhere */
             sources?: string[];
+        };
+        NetworkRuleChange: {
+            address: string;
+            /** @enum {string} */
+            change: "open" | "close";
+            /** @description Source set: mgmt, ue, core, carriers or any */
+            from: string;
+            ports: string;
+            proto: string;
+            service: string;
         };
         NetworkServiceRule: {
             address?: string;
@@ -4152,10 +4738,12 @@ export interface components {
             content: string;
             /** Format: date-time */
             created_at: string;
+            deleted?: boolean;
             /** Format: int64 */
             id: number;
             path: string;
             reason: string;
+            restorable: boolean;
             sha256: string;
             source: string;
         };
@@ -4172,10 +4760,12 @@ export interface components {
             component: string;
             /** Format: date-time */
             created_at: string;
+            deleted?: boolean;
             /** Format: int64 */
             id: number;
             path: string;
             reason: string;
+            restorable: boolean;
             sha256: string;
             source: string;
         };
@@ -4221,6 +4811,100 @@ export interface components {
             component: string;
             error?: string;
             result?: components["schemas"]["ValidateResponse"];
+        };
+        RollbackFile: {
+            /** Format: int64 */
+            added: number;
+            conflict?: boolean;
+            delete?: boolean;
+            diff: string;
+            external?: boolean;
+            in_draft?: boolean;
+            language: string;
+            live_sha: string;
+            modified: string;
+            new?: boolean;
+            original: string;
+            path: string;
+            rel: string;
+            /** Format: int64 */
+            removed: number;
+            /** Format: int64 */
+            revision_id: number;
+            unrecorded?: boolean;
+        };
+        RollbackInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RollbackInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description What happens to unapplied draft edits of the files the rollback changes
+             * @enum {string}
+             */
+            draft?: "keep" | "discard";
+            /** @description Live sha256 of each file the preview showed (its live_sha), by path */
+            expect: {
+                [key: string]: string;
+            };
+            /** @description Confirm overwriting changes made outside EasyIMS (they stay in the history) */
+            overwrite_external?: boolean;
+            reason?: string;
+            /**
+             * Format: int64
+             * @description Roll one file back to this revision
+             */
+            revision?: number;
+            /**
+             * Format: int64
+             * @description Roll the whole component back to this version (its id)
+             */
+            version?: number;
+        };
+        RollbackPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RollbackPreview.json
+             */
+            readonly $schema?: string;
+            action: string;
+            blockers?: string[];
+            component: string;
+            disruptive?: string;
+            draft_files?: string[];
+            external: boolean;
+            files: components["schemas"]["RollbackFile"][];
+            missing_secrets?: string[];
+            other_draft_files?: string[];
+            secrets?: string[];
+            target: components["schemas"]["RollbackTarget"];
+            /** Format: date-time */
+            target_at: string;
+            unchanged: string[];
+            units: string[];
+            untracked?: string[];
+            validation?: components["schemas"]["ValidateResponse"];
+        };
+        RollbackTarget: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RollbackTarget.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Roll one file back to this revision
+             */
+            revision?: number;
+            /**
+             * Format: int64
+             * @description Roll the whole component back to this version (its id)
+             */
+            version?: number;
         };
         RouteFor: {
             /**
@@ -4516,6 +5200,20 @@ export interface components {
             rx: components["schemas"]["Rx"];
             scscf: components["schemas"]["SCSCF"];
             smsc: components["schemas"]["SMSC"];
+        };
+        SiteVersionMeta: {
+            /** Format: int64 */
+            actor_id?: number;
+            actor_name: string;
+            /** Format: date-time */
+            created: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            job_id?: number;
+            /** @enum {string} */
+            source: "ims_deploy" | "pstn_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
+            summary: string;
         };
         StaticIP: {
             apn: string | null;
@@ -5361,6 +6059,17 @@ export interface components {
             checked: number;
             ok: boolean;
             reason?: string;
+        };
+        VersionFile: {
+            deleted?: boolean;
+            language: string;
+            path: string;
+            /** Format: int64 */
+            prev_revision_id?: number;
+            rel: string;
+            /** Format: int64 */
+            revision_id: number;
+            source: string;
         };
     };
     responses: never;
@@ -6464,6 +7173,109 @@ export interface operations {
             };
         };
     };
+    rollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                component: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewRollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                component: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackTarget"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RollbackPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listVersions: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                component: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentVersion"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getRevision: {
         parameters: {
             query?: never;
@@ -6513,6 +7325,385 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevisionMeta"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHistoryVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewHistoryRollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rollbackHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryRollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryRollbackResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingsState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingsBodyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingsState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    applyBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyInBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressTx"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    checkBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingsBodyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingsState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    reviewBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBindingsTx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingsTx"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    confirmBindingsTx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressTx"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revertBindingsTx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressTx"];
                 };
             };
             /** @description Error */
@@ -6740,6 +7931,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSiteVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteVersionMeta"][];
                 };
             };
             /** @description Error */

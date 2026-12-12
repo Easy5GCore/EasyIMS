@@ -3,6 +3,7 @@ package ims
 import (
 	"context"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,10 +38,12 @@ type CarrierStatus struct {
 	// Reachable is the OPTIONS keepalive result: Avail, Unavail, Unknown
 	// or NonQual (keepalives off).
 	Reachable string `json:"reachable" required:"false"`
-	RTT       string `json:"rtt_ms" required:"false"`
-	Channels  int    `json:"channels"`
-	State     string `json:"state" enum:"ok,warn,down,off" doc:"Summary for the GUI"`
-	Detail    string `json:"detail"`
+	// RTT is the last keepalive round trip in milliseconds, absent when
+	// keepalives are off or nothing was measured yet.
+	RTT      *float64 `json:"rtt_ms,omitempty" required:"false"`
+	Channels int      `json:"channels"`
+	State    string   `json:"state" enum:"ok,warn,down,off" doc:"Summary for the GUI"`
+	Detail   string   `json:"detail"`
 }
 
 var (
@@ -118,11 +121,23 @@ func PSTNState(ctx context.Context, ag AsteriskAgent, p PSTN) PSTNStatus {
 	for i := range st.Carriers {
 		c := &st.Carriers[i]
 		c.Registration = reg[c.ID]
-		c.Reachable, c.RTT = cont[c.ID][0], cont[c.ID][1]
+		c.Reachable, c.RTT = cont[c.ID][0], parseRTT(cont[c.ID][1])
 		c.Channels = chans[c.ID]
 		c.State, c.Detail = carrierState(*c, p)
 	}
 	return st
+}
+
+// parseRTT reads the RTT column of "pjsip show contacts". Asterisk prints
+// "nan" (or "-nan") when it has no measurement, for instance with
+// keepalives off; that, and anything else that is not a finite
+// non-negative number, gives no value.
+func parseRTT(s string) *float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return nil
+	}
+	return &v
 }
 
 func carrierState(c CarrierStatus, p PSTN) (string, string) {
@@ -147,7 +162,10 @@ func carrierState(c CarrierStatus, p PSTN) (string, string) {
 	if qualify > 0 {
 		switch c.Reachable {
 		case "Avail":
-			return "ok", fmt.Sprintf("reachable (%s ms)", c.RTT)
+			if c.RTT == nil {
+				return "ok", "reachable"
+			}
+			return "ok", fmt.Sprintf("reachable (%s ms)", strconv.FormatFloat(*c.RTT, 'f', -1, 64))
 		case "Unavail":
 			return "down", "not answering keepalives (OPTIONS)"
 		case "":

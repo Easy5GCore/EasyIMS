@@ -13,6 +13,8 @@ import { JobFiles, JobTimeline, fmtMs, jobDuration, plural, useJobEvents, useJob
 const kindLabel: Record<string, string> = {
   'ims.deploy': 'IMS deployment',
   'config.apply': 'Configuration apply',
+  'config.rollback': 'Configuration rollback',
+  'ims.rollback': 'IMS configuration rollback',
 }
 
 function useNow(active: boolean) {

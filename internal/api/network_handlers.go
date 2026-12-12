@@ -78,7 +78,7 @@ func (s *Server) registerNetwork() {
 		Body struct {
 			Model       network.Model `json:"model"`
 			Acknowledge bool          `json:"acknowledge" required:"false" doc:"The preview's warnings were shown and accepted"`
-			TimeoutSec  int           `json:"timeout_sec" required:"false" minimum:"30" maximum:"900" default:"120" doc:"Seconds to confirm before the change is reverted"`
+			TimeoutSec  int           `json:"timeout_sec" required:"false" minimum:"30" maximum:"900" default:"180" doc:"Seconds to confirm before the change is reverted"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "applyNetwork", Method: http.MethodPost, Path: "/network/apply",
@@ -96,6 +96,8 @@ func (s *Server) registerNetwork() {
 				return nil, huma.Error409Conflict(err.Error() + ": " + strings.Join(p.Warnings, "; "))
 			case errors.Is(err, network.ErrNoChange):
 				return nil, huma.Error422UnprocessableEntity(err.Error())
+			case errors.Is(err, network.ErrOtherChangePending):
+				return nil, huma.Error409Conflict(err.Error())
 			case err != nil:
 				return nil, netErr(err)
 			}
