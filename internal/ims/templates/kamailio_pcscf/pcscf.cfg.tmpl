@@ -63,7 +63,7 @@ alias=pcscf.[[.Domain]]
 // N5 at registration: an application session for each UE's IMS signalling
 // (no media), kept while the UE stays registered.
 [[if and .N5.Enabled .N5.RegistrationSession]]#!define WITH_N5_REG[[else]]##!define WITH_N5_REG[[end]]
-// Wi-Fi calling (ADR-0028; IMS setup → Policy → Wi-Fi calling). With
+// Wi-Fi calling (ADR-0028; IMS setup → Packet core → Wi-Fi calling). With
 // WITH_WIFI_QOS a UE on Wi-Fi gets per-call Rx/N5 like a cellular UE;
 // without it none, and its calls use the default bearer.
 [[if .WiFiQoS]]#!define WITH_WIFI_QOS[[else]]##!define WITH_WIFI_QOS[[end]]

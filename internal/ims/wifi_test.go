@@ -296,3 +296,20 @@ func keGroup(req []byte) int {
 	}
 	return 0
 }
+
+func TestForIdentitiesTakesFullIdentities(t *testing.T) {
+	st := &AccessState{Available: true, UEs: []UEAccess{
+		{UEIP: "10.62.0.5", Access: AccessWiFi, IMPU: "sip:001010000009903@ims.mnc001.mcc001.3gppnetwork.org"},
+		{UEIP: "10.62.0.6", Access: AccessLTE, IMPU: "tel:+15550009901"},
+	}}
+	for _, id := range []string{"sip:001010000009903@ims.mnc001.mcc001.3gppnetwork.org", "001010000009903@ims.mnc001.mcc001.3gppnetwork.org", "001010000009903"} {
+		if sub := st.ForIdentities([]string{id}); len(sub.UEs) != 1 || sub.WiFi != 1 {
+			t.Errorf("%s: %+v", id, sub)
+		}
+	}
+	for _, id := range []string{"tel:+15550009901", "sip:+15550009901@ims.mnc001.mcc001.3gppnetwork.org;user=phone", "15550009901"} {
+		if sub := st.ForIdentities([]string{id}); len(sub.UEs) != 1 || sub.LTE != 1 {
+			t.Errorf("%s: %+v", id, sub)
+		}
+	}
+}

@@ -330,7 +330,7 @@ func ReadAccess(ctx context.Context, ag KamRPC, s Site, pools []string, now time
 func (st *AccessState) ForIdentities(ids []string) *AccessState {
 	want := map[string]bool{}
 	for _, id := range ids {
-		id = strings.TrimPrefix(strings.TrimSpace(id), "+")
+		id = impuUser(id)
 		if id != "" {
 			want[id] = true
 		}

@@ -80,7 +80,7 @@ func wifiRequirements(p Profile, in Inputs, add func(Requirement)) {
 	r.Notes = append(r.Notes,
 		"The ims session of requirement 1 serves Wi-Fi too: the same QCI 5 / ARP 1 default bearer and PCC rules. Keep the ims DNN IPv4-only: over Wi-Fi a phone prefers IPv6 when the APN offers it (GSMA IR.51 5.1), and the EasyIMS P-CSCF listens on "+pcscf+" only.",
 		"No NAT between the ims pool and EasyIMS (requirement 3): it holds for traffic that comes in through the ePDG as well.",
-		fmt.Sprintf("QoS for UEs on Wi-Fi is %s (IMS setup → Policy → Wi-Fi calling). Off: EasyIMS sends no per-call Rx/N5 for them and their calls use the default bearer, the safe choice with open ePDGs. Same as cellular: the PCRF installs the QCI 1 rule and the SMF sends a Create Bearer Request over S2b, which the ePDG must accept.", wifiQoSWord(s.WiFi.QoS)))
+		fmt.Sprintf("QoS for UEs on Wi-Fi is %s (IMS setup → Packet core → Wi-Fi calling). Off: EasyIMS sends no per-call Rx/N5 for them and their calls use the default bearer, the safe choice with open ePDGs. Same as cellular: the PCRF installs the QCI 1 rule and the SMF sends a Create Bearer Request over S2b, which the ePDG must accept.", wifiQoSWord(s.WiFi.QoS)))
 	if o5 {
 		r.Notes = append(r.Notes, "The SMF opens Gx to the PCRF for an S2b session (RAT-Type WLAN, IP-CAN-Type NON_3GPP_EPS, AN-Trusted UNTRUSTED). The P-CSCF's Rx binds to it by the phone's address, as on LTE; there is no N7/N5 for it.")
 	}
@@ -147,7 +147,7 @@ peers: the ePDG (SWm), the SMF/PGW-C (S6b) and the core's HSS (SWx)`, aaa, realm
 			Snippet{Title: "dnsmasq on the Wi-Fi router", Language: "text", Text: "address=/" + epdgName + "/<ePDG address>"},
 			Snippet{Title: "Unbound", Language: "text", Text: "local-data: \"" + epdgName + ". 300 IN A <ePDG address>\""})
 		r.Notes = append(r.Notes, "The emergency form is sos."+epdgName+"; EasyIMS doesn't support emergency calls (ADR-0020), so leave it unanswered.",
-			"Health → Wi-Fi calling can resolve the name through a chosen DNS server and send the ePDG one IKE_SA_INIT (IMS setup → Policy → Wi-Fi calling → ePDG check).")
+			"Health → Wi-Fi calling can resolve the name through a chosen DNS server and send the ePDG one IKE_SA_INIT (IMS setup → Packet core → Wi-Fi calling → ePDG check).")
 	}
 	add(r)
 
@@ -214,7 +214,7 @@ func (s *Service) wifiChecks(ctx context.Context, p Profile, in Inputs) []Check 
 	}
 	if !live.WiFi.Probe.Enabled {
 		out = append(out, Check{ID: "wifi_epdg", Title: "The ePDG answers phones", Result: "skip",
-			Detail: "The ePDG check is off.", Fix: "Turn it on in IMS setup → Policy → Wi-Fi calling to resolve the ePDG name and send it one IKE_SA_INIT."})
+			Detail: "The ePDG check is off.", Fix: "Turn it on in IMS setup → Packet core → Wi-Fi calling to resolve the ePDG name and send it one IKE_SA_INIT."})
 	} else if r := s.ims.EPDGCheck(ctx, live); r != nil {
 		res := map[string]string{"ok": "pass", "warn": "warn", "fail": "fail"}[r.Status]
 		out = append(out, Check{ID: "wifi_epdg", Title: "The ePDG answers phones", Result: res, Detail: r.Target + ": " + r.Summary})

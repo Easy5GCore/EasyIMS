@@ -532,7 +532,7 @@ entries:
       group: "Script switches"
       type: "flag"
       default_text: "not defined (off)"
-      shipped: "wizard (IMS setup → Policy → Wi-Fi calling → QoS for UEs on Wi-Fi: same as cellular)"
+      shipped: "wizard (IMS setup → Packet core → Wi-Fi calling → QoS for UEs on Wi-Fi: same as cellular)"
       roles: ["pcscf"]
       description: "Wi-Fi calling QoS (ADR-0028). Defined: a UE on Wi-Fi (P-Access-Network-Info IEEE-802.11*, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC; ue_access 2) gets per-call Rx and N5 like a cellular UE (Rx first, then N5). Not defined (the default): route WIFI_CALL_QOS sets $var(wifi_noqos) and the MO/MT reply routes skip Rx_AAR and the N5 authorization for that leg, so its media stays on the default bearer of the ePDG's tunnel: open ePDGs carry no dedicated bearer, and a failed one can end the call. Registration-time Rx (the signalling-path subscription) is sent either way; Open5GS 2.7.7 and later accept it on Wi-Fi."
       impact: "restart"
