@@ -81,6 +81,28 @@ installs those runtime libraries (`libnghttp2-14`, `libevent-2.1-7t64`,
 `libevent-openssl-2.1-7t64`) as wanted packages, so the clean-up of the
 build dependencies keeps them. Only a P-CSCF with N5 on loads the module.
 
+## Also: the whole `ipsec_forward()` flags value
+
+`patches/0009` (EasyIMS's own; upstream master has the same code): the
+wrappers of `ipsec_create()` and `ipsec_forward()` read their flags
+parameter, an unsigned int, through a char pointer, so the module got the
+first byte sign-extended. The P-CSCF's `IPSEC_FORWARD_FLAGS` 897 arrived as
+0xffffff81 (seen on VM 110): the flags the module knows were right only
+because 0x81 has its top bit set. With the patch the module gets 0x381, the
+same flags as before.
+
+## Also: the S-CSCF's reg-event Contact
+
+`patches/0010` (EasyIMS's own) builds Ubuntu's `ims_registrar_scscf` so its
+200 OK to a reg-event SUBSCRIBE carries the S-CSCF's own URI (`scscf_name`)
+as Contact instead of the subscribed IMPU. TS 24.229 5.4.2.1.1 step 3 allows
+it, and the module already used that URI for its NOTIFYs. With the IMPU as
+remote target, the UE's and the P-CSCF's in-dialog SUBSCRIBEs (refresh,
+un-SUBSCRIBE) were routed through the home domain to the I-CSCF, which has
+no dialog state; once the IMPU was de-registered it relayed them to itself
+until Max-Forwards ran out. It is built against Ubuntu's own
+`ims_usrloc_scscf` sources, so it matches the installed `ims_usrloc_scscf`.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -95,10 +117,10 @@ nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
 3. replaces the four P-CSCF modules' `.c` and `.h` files with the vendored
    upstream ones in `upstream/` and applies `patches/` (master code 6.0.5's
    core does not offer yet: the Min-Requested-Bandwidth AVP codes and
-   `get_body_str()`, copied from upstream; then `ims_auth`, `auth`, `cdp`
-   and `nghttp2`);
+   `get_body_str()`, copied from upstream; then `ims_auth`, `auth`, `cdp`,
+   `nghttp2` and `ims_registrar_scscf`);
 4. configures the tree the way Ubuntu's `debian/rules` does and builds the
-   eight modules, so they get the core's exact version string and compile
+   nine modules, so they get the core's exact version string and compile
    flags, which Kamailio checks at load time; the build stops if either
    differs from the installed core's;
 5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and
