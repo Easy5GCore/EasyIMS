@@ -873,7 +873,7 @@ export const n5Entries: Entry[] = [
     kind: "n5",
     match: "key notifUri",
     title: "notifUri: where the PCF sends notifications",
-    text: "Required on create. Ours points at the P-CSCF's own address and N5 notification port (http://, HTTP/2 without TLS), where its nghttp2 listener takes the PCF's notifications: POST …/terminate when the session ends and POST …/notify for subscribed events. The PCF posts them directly, not through the SCP, so the firewall lets the SCP's and the PCF's addresses in.",
+    text: "Required on create. Ours points at the P-CSCF's own address and N5 notification port (http://, HTTP/2 without TLS), with a path of its own per session (/n5/reg/ and the UE address, or /n5/mo/ or /n5/mt/ and the Call-ID, hex-encoded), where its nghttp2 listener takes the PCF's notifications: POST …/terminate when the session ends and POST …/notify for subscribed events. The PCF posts them directly, not through the SCP, so the firewall lets the SCP's and the PCF's addresses in.",
     severity: "warn",
     source:
       "TS 29.514 §5.6.2.3; EasyIMS kamailio_pcscf/route/mt.cfg, kamailio_pcscf.cfg",

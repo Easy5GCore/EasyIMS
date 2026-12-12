@@ -589,13 +589,13 @@ export const pcscfScriptEntries: Entry[] = [
     kind: "log",
     scope: S,
     match:
-      /^N5: PCF (?<kind>\S+) from (?<from>\S+) for session (?<id>\S+), which the P-CSCF does not know \(204\)$/,
-    title: "N5: {kind} for an unknown session {id}",
-    text: "The PCF sent a notification for an application session the P-CSCF has no call or registration for: it already ended it, or it was lost (a crash: sessions are only saved at a clean stop). The P-CSCF answers 204 and does nothing else.",
+      /^N5: PCF (?<kind>\S+) from (?<from>\S+) for (?<what>.+), which the P-CSCF does not know \(204\)$/,
+    title: "N5: {kind} for an unknown session",
+    text: "The PCF sent a notification for an application session the P-CSCF has no call or registration for: it already ended it, or it was lost (a crash: sessions are only saved at a clean stop), or it was created before the P-CSCF gave each session its own notifUri and the PCF sent no body to name it (Open5GS 2.8). The P-CSCF answers 204 and does nothing else.",
     severity: "info",
     where: "P-CSCF event_route[nghttp2:request] in kamailio_pcscf.cfg",
     source: `${MAIN}; TS 29.514 §5.5.1`,
-    fields: { from: "PCF address", id: "App session" },
+    fields: { from: "PCF address", what: "Session or path" },
   },
   {
     id: "log.pcscf.n5.pcf-terminated",

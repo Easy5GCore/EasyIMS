@@ -100,7 +100,11 @@ test("N5: the P-CSCF's registration session log lines are known", () => {
     ],
     [
       "N5: PCF terminate from 192.0.2.41 for session 99, which the P-CSCF does not know (204)",
-      "N5: terminate for an unknown session 99",
+      "N5: terminate for an unknown session",
+    ],
+    [
+      "N5: PCF terminate from 192.0.2.41 for /n5/reg/3130/terminate, which the P-CSCF does not know (204)",
+      "N5: terminate for an unknown session",
     ],
     [
       "N5: the PCF ended registration session 3 of UE 10.45.0.2 (PDU_SESSION_TERMINATION)",

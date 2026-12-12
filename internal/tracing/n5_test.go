@@ -287,11 +287,11 @@ func TestN5TemplatesFeedCollector(t *testing.T) {
 // A PCF notification (and the P-CSCF's 204) as event_route[nghttp2:request]
 // reports it: drawn from the PCF's column to the P-CSCF and back.
 func TestN5Notification(t *testing.T) {
-	const term = "POST http://203.0.113.20:7777/terminate HTTP/2\r\ncontent-type: application/json\r\n" +
+	const term = "POST http://203.0.113.20:7777/n5/reg/31302e34352e302e32/terminate HTTP/2\r\ncontent-type: application/json\r\n" +
 		"x-easyims-n5: registration\r\nx-easyims-from: 192.0.2.41\r\n\r\n" +
 		`{"resUri":"http://pcf:7777/npcf-policyauthorization/v1/app-sessions/3","termCause":"PDU_SESSION_TERMINATION"}`
 	const ans = "HTTP/2 204\r\nx-easyims-n5: registration\r\nx-easyims-from: 192.0.2.41\r\n" +
-		"x-easyims-request: POST http://203.0.113.20:7777/terminate\r\n\r\n"
+		"x-easyims-request: POST http://203.0.113.20:7777/n5/reg/31302e34352e302e32/terminate\r\n\r\n"
 	s := n5Service(t, Session{Active: true, Scope: "all", Roles: allRoles})
 	pcscf, scp := netip.MustParseAddrPort("203.0.113.20:5060"), netip.MustParseAddrPort("192.0.2.40:7777")
 	req := collectOne(t, s, hlogPacket(101, "reg-7", term))

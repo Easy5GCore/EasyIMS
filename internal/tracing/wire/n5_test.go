@@ -99,7 +99,9 @@ func TestParseN5Notification(t *testing.T) {
 	if !m.Request || m.From != "192.0.2.41" || m.Path != "/terminate" || N5Operation(m.Method, m.Path) != "Terminate" {
 		t.Errorf("notification %+v", m)
 	}
-	if N5Operation("POST", "/notify") != "Notify" || N5ShortPath("/terminate") != "terminate" {
+	if N5Operation("POST", "/notify") != "Notify" || N5ShortPath("/terminate") != "terminate" ||
+		N5ShortPath("/n5/reg/31302e36322e302e323434/terminate") != "terminate" ||
+		N5Operation("POST", "/n5/mo/6162/notify") != "Notify" {
 		t.Error("notify operation or path")
 	}
 	own, _ := ParseN5([]byte(n5Req))

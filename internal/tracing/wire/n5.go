@@ -172,10 +172,17 @@ func N5Operation(method, path string) string {
 	return method
 }
 
-// N5ShortPath is the path after the API root ("app-sessions/3/delete").
+// N5ShortPath is the path after the API root ("app-sessions/3/delete"),
+// or for a notification its kind ("terminate", "notify"): the rest of a
+// notifUri only names the session.
 func N5ShortPath(path string) string {
 	if i := strings.Index(path, "/npcf-policyauthorization/v1/"); i >= 0 {
 		return path[i+len("/npcf-policyauthorization/v1/"):]
+	}
+	for _, n := range []string{"terminate", "notify"} {
+		if strings.HasSuffix(path, "/"+n) {
+			return n
+		}
 	}
 	return strings.TrimPrefix(path, "/")
 }

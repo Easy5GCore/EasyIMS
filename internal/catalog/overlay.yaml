@@ -276,7 +276,7 @@ entries:
       type: "string"
       shipped: "{PCSCF.IP}"
       roles: ["pcscf"]
-      description: "Address the P-CSCF's nghttp2 listener binds (modparam nghttp2 listen_addr, cleartext HTTP/2) and the host part of the notifUri \"http://N5_BIND_IP:N5_BIND_PORT\" that every application session create sends (calls subscribe to FAILED_RESOURCES_ALLOCATION, registration sessions also to ACCESS_TYPE_CHANGE). The PCF posts {notifUri}/terminate and /notify here directly, not through the SCP; event_route[nghttp2:request] handles them. EasyIMS sets it to the P-CSCF's address. Only used with WITH_N5."
+      description: "Address the P-CSCF's nghttp2 listener binds (modparam nghttp2 listen_addr, cleartext HTTP/2) and the host part of the notifUri \"http://N5_BIND_IP:N5_BIND_PORT/n5/<use>/<key>\" that every application session create sends (its own per session: reg and the UE address, mo or mt and the Call-ID, hex-encoded, so that a bodyless termination from Open5GS 2.8 still names it) (calls subscribe to FAILED_RESOURCES_ALLOCATION, registration sessions also to ACCESS_TYPE_CHANGE). The PCF posts {notifUri}/terminate and /notify here directly, not through the SCP; event_route[nghttp2:request] handles them. EasyIMS sets it to the P-CSCF's address. Only used with WITH_N5."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "substdef:N5_BIND_PORT"
@@ -287,7 +287,7 @@ entries:
       type: "int"
       shipped: "{N5.BindPort}"
       roles: ["pcscf"]
-      description: "TCP port of the P-CSCF's nghttp2 listener (modparam nghttp2 listen_port) and the port part of the N5 notifUri \"http://N5_BIND_IP:N5_BIND_PORT\" sent to the PCF in each application session create. The firewall opens it to the SCP and PCF addresses only. Only used with WITH_N5."
+      description: "TCP port of the P-CSCF's nghttp2 listener (modparam nghttp2 listen_port) and the port part of the N5 notifUri \"http://N5_BIND_IP:N5_BIND_PORT/n5/<use>/<key>\" sent to the PCF in each application session create. The firewall opens it to the SCP and PCF addresses only. Only used with WITH_N5."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "substdef:SCP_BIND_IP"
