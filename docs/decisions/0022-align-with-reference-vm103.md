@@ -4,7 +4,7 @@
 - **Date:** 2026-12-10
 - **Research:** research note 12, "Reference VM 103" (local only)
 - **Amends:** ADR-0002 (Kamailio version source), ADR-0006 (rtpengine version), ADR-0009 (N5 in v1), ADR-0013 (database engine), ADR-0017 (DNS default)
-- **Amended by:** [ADR-0024](0024-pcscf-modules-from-upstream-master.md) (P-CSCF modules built from upstream master) and [ADR-0025](0025-pstn-asterisk-gateway.md) (the PSTN row: the hand-off goes to an Asterisk gateway, not `kamailio@sbc`). The DNS row did not hold either: the code defaults to BIND, with the `/etc/hosts` block as the alternative ([ADR-0017](0017-host-services-dns-ntp.md) status)
+- **Amended by:** [ADR-0024](0024-pcscf-modules-from-upstream-master.md) (P-CSCF modules built from upstream master) and [ADR-0025](0025-pstn-asterisk-gateway.md) (the PSTN row: the hand-off goes to an Asterisk gateway, not `kamailio@sbc`), and [ADR-0027](0027-smsc-vectorcore.md) (the SMS row: EasyIMS includes an SMSC, VectorCore; the external SMSC stays as a mode). The DNS row did not hold either: the code defaults to BIND, with the `/etc/hosts` block as the alternative ([ADR-0017](0017-host-services-dns-ntp.md) status)
 
 ## Context
 

@@ -8,7 +8,7 @@
 
 1. [Architecture overview](architecture/01-system-overview.md): what EasyIMS is, the components, the planes, the unit inventory, and a map of every Phase 0 deliverable.
 2. [Risks and open questions](implementation/risks-and-open-questions.md): **the decisions needed from the owner (Q1–Q9)**.
-3. [Roadmap](implementation/roadmap.md): phases 1–8 with exit criteria and rough sizing.
+3. [Roadmap](implementation/roadmap.md): phases 1–8 with exit criteria and rough sizing. Phase 6b (SMSC): [ADR-0027](decisions/0027-smsc-vectorcore.md) and its [plan](implementation/phase-6b-smsc.md).
 
 ## Sections
 

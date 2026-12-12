@@ -1,0 +1,66 @@
+# Phase 6b plan: SMSC and SMS over IMS
+
+- **Status:** In progress (2026-12-12). Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
+- **Rule:** build first, verify in Phase 8. Every item here is "built, unverified" until its test below passes.
+
+## Milestones
+
+| # | Milestone | Contents |
+|---|---|---|
+| M1 | Component | Vendored VectorCore `55bb8b1` plus patches 0001–0010; `make smsc`; installer user, binary and directories; agent allow-lists; prerequisite check |
+| M2 | Configuration | Site `smsc` section and validation; `/etc/vectorcore-smsc/smsc.yaml` and the unit rendered; config-engine component `smsc` (history, Advanced mode); deploy start, restart and stop; service-address slots; DNS; Prometheus scrape |
+| M3 | IMS routing | S-CSCF relay by source address; iFC third-party REGISTER; `SMSC_ADDR` define; catalog entries |
+| M4 | API | `/api/v1/sms` status, settings, messages (text masked; reveal with audit), queue (retry, cancel), delivery reports, registrations, test SMS over SMPP; permissions `sms.read`, `sms.manage`, `sms.content` |
+| M5 | GUI | SMS page (overview, log, queue, test, settings); health card; history button; nav entry |
+| M6 | Observability and trace | Grafana "SMS" dashboard (`gen-dashboards.py`); RP/TP decoder in the trace API; explanation entries; in-app docs page |
+| M7 | Tests | Go unit tests (codec, renderer, validation, masking, SMPP client); web tests; standalone run on VM 110; live MO/MT once the coordinator allows a redeploy |
+| Later | Owner decisions 4–6 | osmo-msc SGs module; off-net carrier connectors with DID rewriting and 10DLC guidance; external SMPP access |
+
+## Settings (all in the GUI; Advanced mode edits the YAML)
+
+| Setting | Default | Notes |
+|---|---|---|
+| Mode | built-in (on) | `off`, `built-in` or `external` (an SMSC elsewhere at IP:port) |
+| SIP address and port | 127.0.1.5:5060 | `smsc.<domain>`; must be loopback when built-in |
+| SIP transport | udp | `udp` or `tcp` (VectorCore listens on one) |
+| SC address | `+<CC>5550000000` | E.164; RP-OA of MT messages and status reports |
+| Maximum queue lifetime | 168h | Waiting messages expire after this |
+| Retention | 720h | Finished messages, text included, are deleted after this; 0 keeps them |
+| Accept-Contact | `*;+g.3gpp.smsip` | Sent on MT and submit-report MESSAGEs |
+| MT Request-Disposition | `no-fork` | |
+| Submit-report Request-Disposition | `no-fork` | |
+| API port | 8092 | Loopback only; EasyIMS proxies it |
+| SMPP port | 2775 | Loopback; EasyIMS's test ESME binds here |
+| SMPP enquire-link interval and response timeout | 30s / 10s | |
+| SMPP max connections | 50 | |
+| Diameter port | 3868 | Always listens on the SIP address; no peers |
+| Log level | info | `debug`, `info`, `warn`, `error` |
+| Country code and national length | from the PSTN numbering plan | One plan for calls and SMS |
+
+## Test plan
+
+**Tools:**
+- `carstenbock/sipp_ipsec` in the lab UEs' namespaces (`EasyIMS-lab/sipp.py`). Its message builder accepts `\xNN` escapes and `[file name=…]`, so binary RP-DATA bodies can be written into scenarios.
+- The EasyIMS "send test SMS" tool.
+- A real handset with SMS over IP enabled.
+
+**Lab limits:**
+- UERANSIM 3.3 is 5G-only and has no SMS over NAS, so the SMS tests run over IMS only.
+- Open5GS 2.8 has no SMSF, so SMS over NAS can't be tested anywhere.
+- SGs can't be tested: there is no LTE RAN.
+- With N5 on, UERANSIM drops flows after a PDU Session Resource Modify. SMS is signalling only and runs on the default QoS flow, but keep N5 off while testing SMS.
+
+| # | Test | Pass when |
+|---|---|---|
+| T1 | Standalone SMSC on VM 110 (own unit, config and database; nothing else touched) | Binds 127.0.1.5:5060 (UDP), 127.0.0.1:8092, 127.0.0.1:2775 and 127.0.1.5:3868; `/health` is ok; a crafted third-party REGISTER, MO MESSAGE and RP-ACK give the right SIP and RP answers |
+| T2 | MO SMS from UE1 (sipp_ipsec, IPsec) to UE2's MSISDN | UE1 gets 200, then an RP-ACK MESSAGE with `In-Reply-To`; the message is DELIVERED in the log |
+| T3 | MT to UE2 | UE2 receives MESSAGE with `Accept-Contact` and PAI `sip:smsc@smsc.<domain>`; its RP-ACK (with `In-Reply-To`) marks the message delivered |
+| T4 | Store and forward | UE2 deregistered, UE1 sends: WAIT_TIMER. UE2 registers: delivered within seconds (patch 0008), not at the next timer |
+| T5 | Status report | UE1 sets TP-SRR: after T3, UE1 receives an SMS-STATUS-REPORT with TP-ST 0 |
+| T6 | Encodings | UCS-2 (emoji) and a 3-part concatenated message arrive intact on a handset |
+| T7 | Test SMS from the GUI | UE2 receives it; the audit log has the send; the text stays hidden in the log until revealed (with an audit entry) |
+| T8 | Unknown number | The message waits, then expires (lifetime shortened for the test); the reason shows |
+| T9 | Spoofing | A UE MESSAGE with `From: sip:smsc@…` still goes to the SMSC, never straight to UE2 |
+| T10 | Trace | The MO and MT ladders show the SMSC column, with RP/TP decoded and explained |
+| T11 | Metrics | `smsc_messages_in_total` and `smsc_messages_out_total` rise; the SMS dashboard shows them |
+| T12 | Restart | Restart the SMSC with messages queued: they survive and are delivered |

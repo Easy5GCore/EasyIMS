@@ -117,7 +117,7 @@ Design: research note 14, approved by the owner on 2026-12-11. It replaces the e
 
 ## Phase 6b: Full SMSC and SMS over IMS (owner request, 2026-12-12)
 
-The SMSC setting today only points the iFCs at an external SMSC. This phase makes EasyIMS a complete SMS service. Research comes first (a note, then an ADR choosing the SMSC software).
+The SMSC setting today only points the iFCs at an external SMSC. This phase makes EasyIMS a complete SMS service. Research note 16 and [ADR-0027](../decisions/0027-smsc-vectorcore.md) chose VectorCore SMSC, pinned and patched; the plan and tests are in [phase-6b-smsc.md](phase-6b-smsc.md).
 
 - **SMS over IP** (TS 24.341): an IP-SM-GW/SMSC application server reached through the iFCs, handling SIP MESSAGE with `application/vnd.3gpp.sms` (RP/TP encoding).
 - **MO and MT SMS**, store-and-forward with retries, and delivery on re-registration (third-party REGISTER). Delivery reports and status reports.
