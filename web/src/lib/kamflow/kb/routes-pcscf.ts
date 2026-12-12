@@ -566,7 +566,7 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "`WITH_N5` + `WITH_N5_REG`. Called from `NOTIFY` after the P-CSCF's registrar accepted a reg-event NOTIFY. " +
       "It finds the UEs whose contacts the S-CSCF terminated (network de-registration) and, unless another of their contacts in the same NOTIFY is still active, " +
-      "removes them from `n5_reg` and queues their session in `n5_gone` with the reason `network de-registration`.",
+      "removes them from `n5_reg` and queues their session in `n5_gone` with the reason `de-registered (reg event)`.",
     steps:
       "1. Only a body of type `application/reginfo+xml`; whitespace is collapsed.\n" +
       "2. `N5_REG_NOTIFY_HOSTS` collects the hosts of contacts in state `active`, then those in state `terminated`.\n" +

@@ -75,8 +75,8 @@ test("N5: the P-CSCF's registration session log lines are known", () => {
       "N5: registration session 3 kept",
     ],
     [
-      "N5: UE 10.45.0.2 de-registered by the network: its registration session 3 is deleted",
-      "N5: 10.45.0.2 de-registered by the network",
+      "N5: UE 10.45.0.2 de-registered (reg event from the S-CSCF): its registration session 3 is deleted",
+      "N5: 10.45.0.2 de-registered (reg event)",
     ],
     [
       "N5: deleting registration session 3 of UE 10.45.0.2 (de-registration)",
