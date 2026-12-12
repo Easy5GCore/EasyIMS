@@ -13,7 +13,7 @@
 | Folder | Contents |
 |---|---|
 | [`architecture/`](architecture/01-system-overview.md) | The proposed design: NF inventory, IMS core (Kamailio), HSS and Diameter, TAS/MMTel, media, PSTN, packet core integration (Open5GS first-class), network management, service bindings, subscriber provisioning, management plane, security, installation and upgrades |
-| [`decisions/`](decisions/README.md) | Architecture Decision Records (ADR-0001 … ADR-0022) |
+| [`decisions/`](decisions/README.md) | Architecture Decision Records (ADR-0001 … ADR-0025) |
 | [`research/`](research/README.md) | Phase 0 research notes with cited sources (the evidence for the ADRs) |
 | [`implementation/`](implementation/roadmap.md) | Roadmap, test strategy, risk register, open questions, dependencies |
 

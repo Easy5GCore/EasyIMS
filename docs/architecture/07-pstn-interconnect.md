@@ -1,6 +1,8 @@
 # PSTN breakout and interconnect architecture
 
-- **Status:** Proposed (Phase 0)
+> **Superseded by [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md)** (2026-12-12). This is the Phase 0 Kamailio SBC design, which was not built. PSTN breakout is the S-CSCF as BGCF plus one Asterisk 22 gateway (research note 14, roadmap Phase 6). Kept for the record.
+
+- **Status:** Superseded by ADR-0025 (was Proposed, Phase 0)
 - **Date:** 2026-12-10
 - **Evidence:** [research/06-pstn-interconnect.md](../research/06-pstn-interconnect.md), [research/05-rtpengine.md](../research/05-rtpengine.md)
 - **Decision:** [ADR-0007](../decisions/0007-pstn-kamailio-sbc.md)

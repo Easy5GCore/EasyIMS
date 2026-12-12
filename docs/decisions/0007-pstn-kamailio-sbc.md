@@ -1,6 +1,8 @@
 # ADR-0007: PSTN breakout through a dedicated Kamailio SBC/BGCF instance
 
-- **Status:** Proposed
+> **Superseded by [ADR-0025](0025-pstn-asterisk-gateway.md)** (2026-12-12). PSTN breakout uses the S-CSCF as BGCF and one Asterisk 22 gateway; `kamailio@sbc` and `rtpengine@interconnect` are not built. Option B's "Ubuntu Asterisk has no AMR" was wrong (research note 14). Kept for the record.
+
+- **Status:** Superseded by ADR-0025 (was Proposed)
 - **Date:** 2026-12-10
 - **Research:** [06-pstn-interconnect.md](../research/06-pstn-interconnect.md)
 - **Architecture:** [07-pstn-interconnect.md](../architecture/07-pstn-interconnect.md)
