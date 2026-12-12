@@ -1,6 +1,6 @@
 // Run: npm --prefix web test   (node --test; Node strips the TS types)
 // Coverage guarantee for the routing-flow explanations: every token of every
-// statement in the three CSCF scripts (internal/ims/templates/kamailio_*),
+// statement in the three CSCF scripts and the MMTel TAS (internal/ims/templates/kamailio_*),
 // in every #!ifdef branch and both sides of every Go-template [[if]], must
 // have an explanation: functions and each argument by position, flags,
 // defines, variables and their names, transformations, headers, methods,
@@ -19,7 +19,7 @@ import type { RouteBlock, Stmt } from "./ast.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TPL = join(here, "../../../../internal/ims/templates");
-const ROLES = ["pcscf", "icscf", "scscf"] as const;
+const ROLES = ["pcscf", "icscf", "scscf", "tas"] as const;
 
 type Pick = "first" | "last";
 

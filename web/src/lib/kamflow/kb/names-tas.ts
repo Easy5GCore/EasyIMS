@@ -1,0 +1,613 @@
+// Named things of the MMTel TAS script (kamailio_tas.cfg, ADR-0029): its
+// variables and AVPs, the fields of easyims-mmtel's decision (JSON), the
+// headers and regexes it uses.
+import type { NameDoc, VarDoc } from "./types.ts";
+
+const T = "tas" as const;
+const DECIDE = "easyims-mmtel's decision (GET /v1/decide)";
+
+export const tasNames: NameDoc[] = [
+  /* ---------------------------------------------------------------- */
+  /* Flags                                                             */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "flag",
+    name: "FLT_CAPTURE",
+    component: T,
+    summary:
+      "Message flag 1, siptrace's `trace_flag`: marks the transaction for mirroring to the EasyIMS SIP-trace collector (HEP).",
+    phrase: [
+      "the transaction is marked for SIP-trace capture",
+      "the transaction is not marked for SIP-trace capture",
+    ],
+    details:
+      "Only set inside `#!ifdef CAPTURE_SCRIPT_MODE`, which EasyIMS never defines; siptrace `trace_mode` 1 mirrors every message instead (capture ID 105, the TAS row of the SIP trace).",
+  },
+
+  /* ---------------------------------------------------------------- */
+  /* $var: the request, as sent to easyims-mmtel                       */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "var",
+    name: "psu",
+    component: T,
+    summary:
+      "The P-Served-User header as received from the S-CSCF: the served user's URI with `sescase` and `regstate`.",
+  },
+  {
+    type: "var",
+    name: "served",
+    component: T,
+    summary:
+      "The served user's URI, taken from P-Served-User: whose supplementary services apply.",
+  },
+  {
+    type: "var",
+    name: "case",
+    component: T,
+    summary:
+      "Which leg the TAS serves: `orig` (the served user is calling) or `term` (the served user is called), from P-Served-User's `sescase`.",
+    values: {
+      orig: "the caller's services",
+      term: "the called party's services",
+    },
+  },
+  {
+    type: "var",
+    name: "reg",
+    component: T,
+    summary:
+      "Whether the served user is registered: `reg` or `unreg`, from P-Served-User's `regstate`. A called party that is not registered gets forwarding on not registered (CFNL).",
+    values: { reg: "registered", unreg: "not registered" },
+  },
+  {
+    type: "var",
+    name: "video",
+    component: T,
+    summary:
+      "`1` when the INVITE's SDP offers video, else `0`: forwarding and barring rules may apply to video calls only.",
+    values: { "0": "no video", "1": "a video call" },
+  },
+  {
+    type: "var",
+    name: "hi",
+    component: T,
+    summary:
+      "History-Info of the call: in route MMTEL every History-Info value of the request (how it was already forwarded); in failure_route MMTEL_FAILURE the complete History-Info for the forwarding, prepared by easyims-mmtel.",
+  },
+  {
+    type: "var",
+    name: "pai",
+    component: T,
+    summary:
+      "The request's P-Asserted-Identity values: the caller's network-asserted identity, used for barring and anonymous call rejection.",
+  },
+  {
+    type: "var",
+    name: "priv",
+    component: T,
+    summary:
+      "The request's Privacy values (`id`, `none`...): whether the caller asked to hide (or show) the number for this call.",
+  },
+  {
+    type: "var",
+    name: "q",
+    component: T,
+    summary:
+      "The path and query of the HTTP request to easyims-mmtel (`/v1/decide?...` or `/v1/register?...`), every value URL-encoded.",
+  },
+  {
+    type: "var",
+    name: "rc",
+    component: T,
+    summary:
+      "The result of `http_connect`: the HTTP status from easyims-mmtel (200 on success), or a curl error number below 100 (28 timeout, 7 no connection).",
+    values: { "200": "easyims-mmtel answered" },
+  },
+  {
+    type: "var",
+    name: "res",
+    component: T,
+    summary:
+      "The body of easyims-mmtel's answer: the decision as JSON, read field by field with `jansson_get`.",
+  },
+  {
+    type: "var",
+    name: "exp",
+    component: T,
+    summary:
+      "The third-party REGISTER's Expires value (how long the phone's registration lasts; 0 removes it), passed on to easyims-mmtel.",
+  },
+
+  /* ---------------------------------------------------------------- */
+  /* $var: the decision                                                */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "var",
+    name: "action",
+    component: T,
+    summary: `What to do with the call, from ${DECIDE}; \`continue\` when the field is missing.`,
+    values: {
+      continue:
+        "let the call go on (with any identity changes and armed forwarding)",
+      reject:
+        "refuse the call (barring, anonymous call rejection, Do Not Disturb)",
+      divert: "forward the call now (unconditional or not registered)",
+      conference: "the call is to the conference factory",
+    },
+  },
+  {
+    type: "var",
+    name: "svc",
+    component: T,
+    summary:
+      "The service behind the decision (OCB, ICB, ACR, DND, CFU, CFNL, CFB, CFNRy, CFNRc, OIR, CONF), for the logs and the Reason header.",
+  },
+  {
+    type: "var",
+    name: "code",
+    component: T,
+    summary:
+      "The SIP response code of a rejection: 603 by default, 433 for anonymous call rejection, the network's Do Not Disturb response.",
+    valuesAs: "code",
+  },
+  {
+    type: "var",
+    name: "reason",
+    component: T,
+    summary:
+      "The reason phrase of a rejection, e.g. `Decline`, `Anonymity Disallowed`, `Busy Here`.",
+  },
+  {
+    type: "var",
+    name: "privacy",
+    component: T,
+    summary:
+      "The Privacy value to put on the request (`id` when the caller's number is restricted, OIR); empty: leave Privacy as it is.",
+  },
+  {
+    type: "var",
+    name: "anon",
+    component: T,
+    summary:
+      "`1`: replace the caller's From with `Anonymous <sip:anonymous@anonymous.invalid>` (OIR on the caller's leg, or the caller is hidden on the called party's leg).",
+    values: { "0": "keep From", "1": "make From anonymous" },
+  },
+  {
+    type: "var",
+    name: "hide",
+    component: T,
+    summary:
+      "`1`: the called party does not see callers' numbers (OIP off): P-Asserted-Identity is removed and From made anonymous.",
+    values: { "0": "show the caller", "1": "hide the caller" },
+  },
+  {
+    type: "var",
+    name: "tir",
+    component: T,
+    summary:
+      "`1`: the called party hides its number when it answers (TIR): the replies lose P-Asserted-Identity.",
+    values: { "0": "no", "1": "hide the answering party" },
+  },
+  {
+    type: "var",
+    name: "colp",
+    component: T,
+    summary:
+      "`1`: the caller does not see who answered (TIP off): the replies lose P-Asserted-Identity.",
+    values: { "0": "no", "1": "hide the answering party" },
+  },
+  {
+    type: "var",
+    name: "target",
+    component: T,
+    summary:
+      "Where an immediate forward goes: the new Request-URI (a SIP or tel URI).",
+  },
+  {
+    type: "var",
+    name: "newhi",
+    component: T,
+    summary:
+      "The complete History-Info for an immediate forward: the old entries, the forwarding user's entry with a Reason, and the target with its `cause` (RFC 7044, RFC 4458).",
+  },
+  {
+    type: "var",
+    name: "div",
+    component: T,
+    summary:
+      "A Diversion header value (RFC 5806) to add, when MMTel → Services → Add a Diversion header is on; empty otherwise.",
+  },
+  {
+    type: "var",
+    name: "notify",
+    component: T,
+    summary:
+      "`1`: send `181 Call Is Being Forwarded` to the caller before forwarding.",
+    values: { "0": "no 181", "1": "send 181" },
+  },
+  {
+    type: "var",
+    name: "t",
+    component: T,
+    summary:
+      "A forwarding target: in route MMTEL the busy, no-answer or not-reachable target being armed; in failure_route MMTEL_FAILURE the one that applies to how the branch failed.",
+  },
+  {
+    type: "var",
+    name: "x",
+    component: T,
+    summary:
+      "Scratch value: the Diversion header of an armed forwarding rule, copied into its AVP.",
+  },
+  {
+    type: "var",
+    name: "timer",
+    component: T,
+    summary:
+      "The subscriber's no-reply time in seconds (5 to 180, default 20): how long the phone rings before forwarding on no answer.",
+  },
+  {
+    type: "var",
+    name: "ms",
+    component: T,
+    summary: "The no-reply time in milliseconds, for `t_set_fr`.",
+  },
+  {
+    type: "var",
+    name: "focus",
+    component: T,
+    summary:
+      "The conference URI easyims-mmtel made for a conference factory call (`sip:conf-<id>@conf.<IMS domain>`).",
+  },
+
+  /* ---------------------------------------------------------------- */
+  /* AVPs (kept with the transaction for the failure and reply routes) */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "avp",
+    name: "isc_du",
+    component: T,
+    summary:
+      "The S-CSCF's address taken from the ISC Route (`$du` after `loose_route`): forwarded branches go back there, so the S-CSCF routes them.",
+  },
+  {
+    type: "avp",
+    name: "cfb",
+    component: T,
+    summary:
+      "The armed busy-forwarding target (CFB); `$null` when there is none.",
+  },
+  {
+    type: "avp",
+    name: "cfb_hi",
+    component: T,
+    summary: "History-Info for a busy forward (cause 486).",
+  },
+  {
+    type: "avp",
+    name: "cfb_div",
+    component: T,
+    summary:
+      "Diversion header for a busy forward (empty unless the Diversion header is on).",
+  },
+  {
+    type: "avp",
+    name: "cfnr",
+    component: T,
+    summary: "The armed no-answer target (CFNRy); `$null` when there is none.",
+  },
+  {
+    type: "avp",
+    name: "cfnr_hi",
+    component: T,
+    summary: "History-Info for a no-answer forward (cause 408).",
+  },
+  {
+    type: "avp",
+    name: "cfnr_div",
+    component: T,
+    summary: "Diversion header for a no-answer forward.",
+  },
+  {
+    type: "avp",
+    name: "cfnrc",
+    component: T,
+    summary:
+      "The armed not-reachable target (CFNRc); `$null` when there is none.",
+  },
+  {
+    type: "avp",
+    name: "cfnrc_hi",
+    component: T,
+    summary: "History-Info for a not-reachable forward (cause 503).",
+  },
+  {
+    type: "avp",
+    name: "cfnrc_div",
+    component: T,
+    summary: "Diversion header for a not-reachable forward.",
+  },
+  {
+    type: "avp",
+    name: "hide_answer",
+    component: T,
+    summary:
+      "`1`: onreply_route MMTEL_REPLY removes the answering party's identity from 18x and 2xx replies (TIR, or TIP off).",
+    values: { "0": "no", "1": "hide the answering party" },
+  },
+  {
+    type: "avp",
+    name: "conf_uri",
+    component: T,
+    summary:
+      "The conference URI, put with `;isfocus` in the Contact of the focus's replies.",
+  },
+
+  /* ---------------------------------------------------------------- */
+  /* The decision's JSON fields                                        */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "json",
+    name: "action",
+    component: T,
+    summary: `${DECIDE}: continue, reject, divert or conference.`,
+  },
+  {
+    type: "json",
+    name: "service",
+    component: T,
+    summary: `${DECIDE}: the service behind the action (OCB, ICB, ACR, DND, CFU, CFNL, OIR, CDIV...).`,
+  },
+  {
+    type: "json",
+    name: "code",
+    component: T,
+    summary: `${DECIDE}: the response code of a rejection.`,
+  },
+  {
+    type: "json",
+    name: "reason",
+    component: T,
+    summary: `${DECIDE}: the reason phrase of a rejection.`,
+  },
+  {
+    type: "json",
+    name: "privacy",
+    component: T,
+    summary: `${DECIDE}: the Privacy value to add (\`id\` for OIR).`,
+  },
+  {
+    type: "json",
+    name: "anon",
+    component: T,
+    summary: `${DECIDE}: 1 to make From anonymous.`,
+  },
+  {
+    type: "json",
+    name: "hide_caller",
+    component: T,
+    summary: `${DECIDE}: 1 when the called party does not see callers (OIP off).`,
+  },
+  {
+    type: "json",
+    name: "tir",
+    component: T,
+    summary: `${DECIDE}: 1 when the called party hides its number when answering (TIR).`,
+  },
+  {
+    type: "json",
+    name: "strip_colp",
+    component: T,
+    summary: `${DECIDE}: 1 when the caller does not see who answered (TIP off).`,
+  },
+  {
+    type: "json",
+    name: "target",
+    component: T,
+    summary: `${DECIDE}: the target of an immediate forward.`,
+  },
+  {
+    type: "json",
+    name: "hi",
+    component: T,
+    summary: `${DECIDE}: History-Info for an immediate forward.`,
+  },
+  {
+    type: "json",
+    name: "div",
+    component: T,
+    summary: `${DECIDE}: Diversion header for an immediate forward.`,
+  },
+  {
+    type: "json",
+    name: "notify",
+    component: T,
+    summary: `${DECIDE}: 1 to send 181 to the caller.`,
+  },
+  {
+    type: "json",
+    name: "busy",
+    component: T,
+    summary: `${DECIDE}: the busy-forwarding target (CFB), if any.`,
+  },
+  {
+    type: "json",
+    name: "busy_hi",
+    component: T,
+    summary: `${DECIDE}: History-Info for a busy forward.`,
+  },
+  {
+    type: "json",
+    name: "busy_div",
+    component: T,
+    summary: `${DECIDE}: Diversion header for a busy forward.`,
+  },
+  {
+    type: "json",
+    name: "noans",
+    component: T,
+    summary: `${DECIDE}: the no-answer target (CFNRy), if any.`,
+  },
+  {
+    type: "json",
+    name: "noans_hi",
+    component: T,
+    summary: `${DECIDE}: History-Info for a no-answer forward.`,
+  },
+  {
+    type: "json",
+    name: "noans_div",
+    component: T,
+    summary: `${DECIDE}: Diversion header for a no-answer forward.`,
+  },
+  {
+    type: "json",
+    name: "timer",
+    component: T,
+    summary: `${DECIDE}: the no-reply time in seconds.`,
+  },
+  {
+    type: "json",
+    name: "unreach",
+    component: T,
+    summary: `${DECIDE}: the not-reachable target (CFNRc), if any.`,
+  },
+  {
+    type: "json",
+    name: "unreach_hi",
+    component: T,
+    summary: `${DECIDE}: History-Info for a not-reachable forward.`,
+  },
+  {
+    type: "json",
+    name: "unreach_div",
+    component: T,
+    summary: `${DECIDE}: Diversion header for a not-reachable forward.`,
+  },
+  {
+    type: "json",
+    name: "focus",
+    component: T,
+    summary: `${DECIDE}: the conference URI for a conference factory call.`,
+  },
+
+  /* ---------------------------------------------------------------- */
+  /* Headers, codes, types and regexes                                 */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "header",
+    name: "P-Served-User",
+    component: T,
+    summary:
+      "Added by the S-CSCF on ISC: the user whose services apply, with `sescase` (orig or term) and `regstate` (reg or unreg).",
+    ref: "RFC 5502; TS 24.229 5.4.3.2",
+  },
+  {
+    type: "header",
+    name: "History-Info",
+    component: T,
+    summary:
+      "How the call was retargeted: one entry per Request-URI, a forwarded target with a `cause` URI parameter (302 always, 486 busy, 408 no answer, 503 not reachable, 404 not registered). The TAS replaces it when it forwards.",
+    ref: "RFC 7044; RFC 4458; TS 24.604 4.5.2.6.2",
+  },
+  {
+    type: "header",
+    name: "Diversion",
+    component: T,
+    summary:
+      "Pre-IMS record of a forward (who forwarded, why, how often), added only when the network setting asks for it.",
+    ref: "RFC 5806",
+  },
+  {
+    type: "header",
+    name: "Reason",
+    component: T,
+    summary:
+      'Why the call was refused: `SIP;cause=<code>;text="<service>"`, e.g. `text="OCB"`.',
+    ref: "RFC 3326",
+  },
+  {
+    type: "header",
+    name: "Refer-Sub",
+    component: T,
+    summary:
+      "Whether a REFER creates a subscription; removed on the way to the conference focus, which mishandles `Refer-Sub: false`.",
+    ref: "RFC 4488",
+  },
+  {
+    type: "code",
+    name: "300",
+    component: T,
+    phrase: "Multiple Choices",
+    summary:
+      "Here only the bound of `$rs < 300`: provisional (1xx) and success (2xx) replies, not final failures.",
+    ref: "RFC 3261 21.3.1",
+  },
+  {
+    type: "mime",
+    name: "message/sip",
+    component: T,
+    summary:
+      "A whole SIP message as a body: in a third-party REGISTER, the phone's own REGISTER (iFC `IncludeRegisterRequest`).",
+    ref: "RFC 3261 27.5; TS 29.228 B.2.2",
+  },
+  {
+    type: "regex",
+    name: ";[ ]*sescase=orig",
+    component: T,
+    summary:
+      "P-Served-User says the originating case: the served user is the caller.",
+  },
+  {
+    type: "regex",
+    name: ";[ ]*regstate=unreg",
+    component: T,
+    summary: "P-Served-User says the served user is not registered.",
+  },
+  {
+    type: "regex",
+    name: "(^|[ ;,])id([ ;,]|$)",
+    component: T,
+    summary:
+      "The Privacy header asks for `id`: hide the caller's network-asserted identity.",
+  },
+  {
+    type: "regex",
+    name: "none",
+    component: T,
+    summary:
+      "The Privacy header has `none`: the caller asked to show the number for this call (overrides OIR).",
+  },
+  {
+    type: "regex",
+    name: "anonymous@anonymous.invalid",
+    component: T,
+    summary:
+      "From is already the anonymous URI (RFC 3323), so it is not replaced again.",
+  },
+  {
+    type: "regex",
+    name: "100rel",
+    component: T,
+    summary:
+      "Require lists `100rel` (reliable provisional replies): the only extension kept on the way to the conference focus.",
+  },
+];
+
+export const tasVars: VarDoc[] = [
+  {
+    name: "$T_reply_code",
+    summary:
+      "In a failure route: the code of the reply that ended the branch (408 when it timed out).",
+    details:
+      "tmx module. The TAS logs it with the forwarding it applies (CFB after 486, CFNRy or CFNRc after 408).",
+  },
+  {
+    name: "{s.urlencode.param}",
+    summary:
+      "`{s.urlencode.param}`: URL-encodes a value for use as a query parameter (`:`, `;`, `@`, `<`... become `%xx`).",
+    details:
+      "The TAS encodes every value it puts in the query of its HTTP requests to easyims-mmtel (URIs, History-Info, Call-ID).",
+  },
+];

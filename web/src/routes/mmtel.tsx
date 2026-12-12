@@ -1191,8 +1191,7 @@ function ReviewSection({
         onDeploy={onDeploy}
         error={error}
         confirmTitle="Deploy the MMTel settings?"
-        confirmLead="Writes the files above."
-        confirmNote="An MMTel-only change restarts the TAS and easyims-mmtel; changes to other IMS settings restart the IMS services and drop calls in progress."
+        confirmLead="Writes the files above, then restarts only the services listed."
       />
     </div>
   );
