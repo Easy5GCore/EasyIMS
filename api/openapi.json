@@ -6202,6 +6202,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "frr": {
+            "description": "Dynamic routing (prometheus-frr-exporter); scraped while dynamic routing is on",
+            "format": "int64",
+            "type": "integer"
+          },
           "hss": {
             "description": "pyHSS metric service",
             "format": "int64",
@@ -6655,6 +6660,289 @@
         ],
         "type": "object"
       },
+      "NetworkAdvertised": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "description": "Custom only: add a discard route so the prefix exists to announce (traffic to its uncovered parts is dropped)",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "interface": {
+            "description": "For service-address and interface-subnet",
+            "type": "string"
+          },
+          "kind": {
+            "description": "service-address: an address on an interface (usually a /32 on a dummy); interface-subnet: a connected subnet; custom: anything else, such as an aggregate",
+            "enum": [
+              "service-address",
+              "interface-subnet",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "prefix": {
+            "description": "CIDR",
+            "type": "string"
+          },
+          "via": {
+            "description": "Protocols that announce it: ospf, bgp",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "prefix",
+          "kind",
+          "via",
+          "anchor"
+        ],
+        "type": "object"
+      },
+      "NetworkBFDPeer": {
+        "additionalProperties": false,
+        "properties": {
+          "diagnostic": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "local": {
+            "type": "string"
+          },
+          "multihop": {
+            "type": "boolean"
+          },
+          "multiplier": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "rx_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "up, down, init, shutdown",
+            "type": "string"
+          },
+          "tx_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uptime_s": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "peer",
+          "local",
+          "interface",
+          "status",
+          "diagnostic",
+          "multihop",
+          "uptime_s",
+          "rx_ms",
+          "tx_ms",
+          "multiplier"
+        ],
+        "type": "object"
+      },
+      "NetworkBFDProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "multiplier": {
+            "description": "Missed packets before the peer is down; 0 is 3",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rx_ms": {
+            "description": "Receive interval in ms; 0 is 300",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tx_ms": {
+            "description": "Transmit interval in ms; 0 is 300",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "multiplier",
+          "rx_ms",
+          "tx_ms"
+        ],
+        "type": "object"
+      },
+      "NetworkBGP": {
+        "additionalProperties": false,
+        "properties": {
+          "asn": {
+            "description": "Local AS number, 1-4294967295 except 23456",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "graceful_restart": {
+            "description": "helper (FRR's default): help restarting peers; restart: also announce our own restart capability; disable: neither",
+            "enum": [
+              "helper",
+              "restart",
+              "disable"
+            ],
+            "type": "string"
+          },
+          "neighbors": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkNeighbor"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asn",
+          "graceful_restart",
+          "neighbors"
+        ],
+        "type": "object"
+      },
+      "NetworkBGPNeighbor": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "description": "Routes accepted by the import policy",
+            "format": "int64",
+            "type": "integer"
+          },
+          "address": {
+            "type": "string"
+          },
+          "bfd": {
+            "description": "BFD session state; empty when BFD is off",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dropped": {
+            "description": "Times the session went down",
+            "format": "int64",
+            "type": "integer"
+          },
+          "established": {
+            "description": "Times the session came up",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_reset": {
+            "type": "string"
+          },
+          "max_prefix": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why the session is held down (prefix limit reached, shut down)",
+            "type": "string"
+          },
+          "received": {
+            "description": "Routes received, before the import policy",
+            "format": "int64",
+            "type": "integer"
+          },
+          "remote_as": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "up_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "description",
+          "remote_as",
+          "state",
+          "up_ms",
+          "received",
+          "accepted",
+          "sent",
+          "max_prefix",
+          "established",
+          "dropped"
+        ],
+        "type": "object"
+      },
+      "NetworkBGPRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "as_path": {
+            "type": "string"
+          },
+          "filter_reason": {
+            "type": "string"
+          },
+          "filtered": {
+            "type": "boolean"
+          },
+          "next_hop": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "next_hop",
+          "as_path",
+          "origin",
+          "filtered"
+        ],
+        "type": "object"
+      },
+      "NetworkBGPStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "asn": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "neighbors": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkBGPNeighbor"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asn",
+          "neighbors"
+        ],
+        "type": "object"
+      },
       "NetworkBinding": {
         "additionalProperties": false,
         "properties": {
@@ -6737,6 +7025,44 @@
         },
         "required": [
           "stp"
+        ],
+        "type": "object"
+      },
+      "NetworkDriftCapture": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetworkDriftCapture.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "captured": {
+            "description": "Lines appended",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/NetworkModel",
+            "description": "The saved model with the captured lines appended to the Advanced snippet"
+          },
+          "skipped": {
+            "description": "Lines that can't be captured (removals, and lines EasyIMS renders itself)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "captured",
+          "skipped"
         ],
         "type": "object"
       },
@@ -6920,6 +7246,40 @@
         ],
         "type": "object"
       },
+      "NetworkImportPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "accept": {
+            "description": "custom: CIDR, optionally followed by 'le N' and/or 'ge N'",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "prefer_learned_default": {
+            "description": "Make the static default gateway a floating route (distance 250) so a learned default wins while it exists",
+            "type": "boolean"
+          },
+          "preset": {
+            "description": "all (the default): everything the guard and max-prefix allow",
+            "enum": [
+              "all",
+              "default-and-ue-pools",
+              "default-only",
+              "ue-pools",
+              "none",
+              "custom"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset",
+          "accept",
+          "prefer_learned_default"
+        ],
+        "type": "object"
+      },
       "NetworkInterface": {
         "additionalProperties": false,
         "properties": {
@@ -7046,11 +7406,382 @@
               "$ref": "#/components/schemas/NetworkRoute"
             },
             "type": "array"
+          },
+          "routing": {
+            "$ref": "#/components/schemas/NetworkRouting",
+            "description": "Dynamic routing (OSPF, BGP); absent means EasyIMS runs no routing daemon"
           }
         },
         "required": [
           "interfaces",
           "routes"
+        ],
+        "type": "object"
+      },
+      "NetworkNeighbor": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The peer's address; its family picks the address family exchanged (IPv4 or IPv6 unicast)",
+            "type": "string"
+          },
+          "auth": {
+            "description": "md5: a TCP-MD5 password (RFC 2385), kept in the secret store",
+            "enum": [
+              "none",
+              "md5"
+            ],
+            "type": "string"
+          },
+          "bfd": {
+            "type": "boolean"
+          },
+          "bfd_strict": {
+            "description": "Keep the session down until BFD is up",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hold": {
+            "description": "Seconds; 0 keeps FRR's default (180)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "keepalive": {
+            "description": "Seconds; 0 keeps FRR's default (60)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_prefix": {
+            "description": "Most routes accepted from this neighbor, counting filtered ones; 0 is 1000",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_prefix_mode": {
+            "description": "restart: drop the session and retry later; warning-only: only log",
+            "enum": [
+              "restart",
+              "warning-only"
+            ],
+            "type": "string"
+          },
+          "max_prefix_retry": {
+            "description": "Minutes before retrying after the limit tripped; 0 is 15",
+            "format": "int64",
+            "type": "integer"
+          },
+          "multihop": {
+            "description": "0: the neighbor is on a transit link; 2-255: it is that many hops away (needs an update source)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "password": {
+            "description": "Write-only: a new password; never returned",
+            "type": "string"
+          },
+          "password_set": {
+            "description": "Read-only: a password is in the secret store",
+            "type": "boolean"
+          },
+          "remote_asn": {
+            "description": "The peer's AS; the local AS makes it iBGP",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shutdown": {
+            "description": "Keep the configuration but bring the session down",
+            "type": "boolean"
+          },
+          "update_source": {
+            "description": "Local address the session comes from; required with multihop",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "remote_asn",
+          "auth",
+          "password_set",
+          "keepalive",
+          "hold",
+          "bfd",
+          "bfd_strict",
+          "multihop",
+          "max_prefix",
+          "max_prefix_mode",
+          "max_prefix_retry",
+          "shutdown"
+        ],
+        "type": "object"
+      },
+      "NetworkOSPF": {
+        "additionalProperties": false,
+        "properties": {
+          "graceful_restart": {
+            "description": "Restarting-side graceful restart (helper mode is always on)",
+            "type": "boolean"
+          },
+          "ipv6": {
+            "description": "Also run OSPFv3 (IPv6) on the transit links with the same area, timers and key chain",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "graceful_restart",
+          "ipv6"
+        ],
+        "type": "object"
+      },
+      "NetworkOSPFInterface": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "adjacent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "area": {
+            "type": "string"
+          },
+          "auth": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dead_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hello_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "neighbors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "network": {
+            "type": "string"
+          },
+          "passive": {
+            "type": "boolean"
+          },
+          "state": {
+            "description": "DR, Backup, DROther, Point-To-Point, Waiting, Down",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address",
+          "area",
+          "network",
+          "state",
+          "cost",
+          "hello_s",
+          "dead_s",
+          "neighbors",
+          "adjacent",
+          "auth",
+          "passive"
+        ],
+        "type": "object"
+      },
+      "NetworkOSPFLink": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "description": "Area ID: dotted quad (0.0.0.51) or a number; kept as entered",
+            "type": "string"
+          },
+          "auth": {
+            "enum": [
+              "none",
+              "md5",
+              "hmac-sha-1",
+              "hmac-sha-256",
+              "hmac-sha-384",
+              "hmac-sha-512"
+            ],
+            "type": "string"
+          },
+          "bfd": {
+            "description": "Detect a dead neighbor in under a second with BFD",
+            "type": "boolean"
+          },
+          "cost": {
+            "description": "0 keeps FRR's default (from the link speed)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dead": {
+            "description": "Dead interval in seconds; 0 is 40",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hello": {
+            "description": "Hello interval in seconds; 0 is 10",
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "Write-only: a new key; never returned",
+            "type": "string"
+          },
+          "key_id": {
+            "description": "1-255; both ends use the same ID",
+            "format": "int64",
+            "type": "integer"
+          },
+          "key_set": {
+            "description": "Read-only: a key is in the secret store",
+            "type": "boolean"
+          },
+          "mtu_ignore": {
+            "description": "Form adjacencies even when the MTUs differ (advanced)",
+            "type": "boolean"
+          },
+          "network": {
+            "description": "point-to-point: one router on the link; broadcast: a shared segment (DR election)",
+            "enum": [
+              "point-to-point",
+              "broadcast"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "area",
+          "network",
+          "cost",
+          "hello",
+          "dead",
+          "auth",
+          "key_id",
+          "key_set",
+          "bfd",
+          "mtu_ignore"
+        ],
+        "type": "object"
+      },
+      "NetworkOSPFNeighbor": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "dead_ms": {
+            "description": "Milliseconds until the neighbor is declared dead without a hello",
+            "format": "int64",
+            "type": "integer"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "ipv6": {
+            "description": "An OSPFv3 neighbor",
+            "type": "boolean"
+          },
+          "role": {
+            "description": "The neighbor's role on the link: DR, Backup or DROther",
+            "type": "string"
+          },
+          "router_id": {
+            "type": "string"
+          },
+          "state": {
+            "description": "Full, 2-Way, ExStart, Exchange, Loading, Init, Down",
+            "type": "string"
+          },
+          "up_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "router_id",
+          "interface",
+          "address",
+          "state",
+          "role",
+          "up_ms",
+          "dead_ms",
+          "ipv6"
+        ],
+        "type": "object"
+      },
+      "NetworkOSPFRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "next_hops": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "intra-area",
+              "inter-area",
+              "external-1",
+              "external-2"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "type",
+          "cost",
+          "next_hops",
+          "installed"
+        ],
+        "type": "object"
+      },
+      "NetworkOSPFStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkOSPFInterface"
+            },
+            "type": "array"
+          },
+          "neighbors": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkOSPFNeighbor"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "neighbors",
+          "interfaces"
         ],
         "type": "object"
       },
@@ -7107,6 +7838,9 @@
             },
             "type": "array"
           },
+          "routing": {
+            "$ref": "#/components/schemas/NetworkRoutingPreview"
+          },
           "takeover": {
             "type": "boolean"
           },
@@ -7125,6 +7859,73 @@
           "plan",
           "takeover",
           "changed"
+        ],
+        "type": "object"
+      },
+      "NetworkRIBRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "distance": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "metric": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "next_hops": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "prefix",
+          "protocol",
+          "distance",
+          "metric",
+          "selected",
+          "installed",
+          "next_hops",
+          "explanation"
+        ],
+        "type": "object"
+      },
+      "NetworkReloadDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "delete": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "add",
+          "delete"
         ],
         "type": "object"
       },
@@ -7160,6 +7961,16 @@
             ],
             "type": "string"
           },
+          "source": {
+            "description": "UE pools: static (default), learned (from OSPF/BGP) or learned-with-fallback (this route as a floating static)",
+            "enum": [
+              "static",
+              "learned",
+              "learned-with-fallback",
+              ""
+            ],
+            "type": "string"
+          },
           "table": {
             "description": "0 means the main table",
             "format": "int64",
@@ -7169,6 +7980,453 @@
         "required": [
           "destination",
           "interface"
+        ],
+        "type": "object"
+      },
+      "NetworkRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "advanced": {
+            "description": "Extra FRR lines appended last; changing them needs config.advanced. Validated like the rest",
+            "type": "string"
+          },
+          "advertise": {
+            "description": "What this host announces",
+            "items": {
+              "$ref": "#/components/schemas/NetworkAdvertised"
+            },
+            "type": "array"
+          },
+          "bfd": {
+            "$ref": "#/components/schemas/NetworkBFDProfile",
+            "description": "Timers of the BFD profile every neighbor and link with BFD on uses"
+          },
+          "bgp": {
+            "$ref": "#/components/schemas/NetworkBGP",
+            "description": "Absent: BGP off"
+          },
+          "import": {
+            "$ref": "#/components/schemas/NetworkImportPolicy",
+            "description": "What this host accepts"
+          },
+          "ospf": {
+            "$ref": "#/components/schemas/NetworkOSPF",
+            "description": "Absent: OSPF off"
+          },
+          "router_id": {
+            "description": "IPv4 router ID (dotted quad); empty picks one when the change is reviewed (first advertised /32, else the first transit address) and pins it",
+            "type": "string"
+          },
+          "transits": {
+            "description": "Links that speak a routing protocol",
+            "items": {
+              "$ref": "#/components/schemas/NetworkTransit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "router_id",
+          "transits",
+          "bfd",
+          "advertise",
+          "import",
+          "advanced"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetworkRoutingConfig.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "committed": {
+            "description": "frr.conf as EasyIMS last applied and kept it",
+            "type": "string"
+          },
+          "daemons": {
+            "description": "/etc/frr/daemons on the host",
+            "type": "string"
+          },
+          "drift": {
+            "$ref": "#/components/schemas/NetworkRoutingDrift"
+          },
+          "exporter": {
+            "description": "prometheus-frr-exporter's settings on the host",
+            "type": "string"
+          },
+          "live": {
+            "description": "/etc/frr/frr.conf on the host",
+            "type": "string"
+          },
+          "running_delta": {
+            "$ref": "#/components/schemas/NetworkReloadDelta",
+            "description": "What FRR runs beyond (add) or without (delete) frr.conf: changes made in vtysh and not saved"
+          },
+          "service": {
+            "$ref": "#/components/schemas/NetworkRoutingService"
+          }
+        },
+        "required": [
+          "committed",
+          "live",
+          "daemons",
+          "exporter",
+          "drift",
+          "running_delta",
+          "service"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingDrift": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "When running_differs was last checked",
+            "type": "string"
+          },
+          "file_changed": {
+            "description": "frr.conf was edited (or written from vtysh) since EasyIMS applied it",
+            "type": "boolean"
+          },
+          "running_differs": {
+            "description": "FRR's running configuration differs from frr.conf (changed in vtysh without saving); from the last status check",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file_changed",
+          "running_differs"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "neighbor": {
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "bgp",
+              "ospf",
+              "ospf6",
+              "bfd"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "protocol",
+          "neighbor",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "class": {
+            "description": "hitless: applied without touching sessions (lab-verified); bgp-reset: resets the BGP session (lab-verified); bgp-reset-expected: resets it (standard FRR behaviour); ospf-adjacency: drops the OSPF adjacency until both ends match; ospf-clear: takes effect after the OSPF process restarts; process: starts, stops or reloads FRR daemons",
+            "enum": [
+              "hitless",
+              "bgp-reset",
+              "bgp-reset-expected",
+              "ospf-adjacency",
+              "ospf-clear",
+              "process"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "target": {
+            "description": "The neighbor, link or object affected",
+            "type": "string"
+          },
+          "text": {
+            "description": "What happens, in plain words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "target",
+          "text",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "FRR checked the rendered file (vtysh -C)",
+            "type": "boolean"
+          },
+          "delta": {
+            "$ref": "#/components/schemas/NetworkReloadDelta"
+          },
+          "delta_computed": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Dynamic routing is on after the change",
+            "type": "boolean"
+          },
+          "guard": {
+            "description": "Prefixes the import guard protects, with why",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "impact": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkRoutingImpact"
+            },
+            "type": "array"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingIssue"
+            },
+            "type": "array"
+          },
+          "restart": {
+            "description": "FRR restarts to start or stop a daemon",
+            "type": "boolean"
+          },
+          "router_id": {
+            "type": "string"
+          },
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkRoutingSecretState"
+            },
+            "type": "array"
+          },
+          "syntax_ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "router_id",
+          "checked",
+          "syntax_ok",
+          "issues",
+          "delta_computed",
+          "delta",
+          "impact",
+          "restart",
+          "guard",
+          "secrets"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingSecretState": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Secret-store name",
+            "type": "string"
+          },
+          "state": {
+            "description": "stored: kept from before; new: entered in this change; missing: needed but not entered",
+            "enum": [
+              "stored",
+              "new",
+              "missing"
+            ],
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "what",
+          "state"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingService": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "frr.service is running",
+            "type": "boolean"
+          },
+          "daemons": {
+            "description": "FRR daemons running",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "frr.service starts at boot",
+            "type": "boolean"
+          },
+          "exporter_active": {
+            "description": "prometheus-frr-exporter is running",
+            "type": "boolean"
+          },
+          "installed": {
+            "description": "FRR is installed",
+            "type": "boolean"
+          },
+          "managed": {
+            "description": "EasyIMS manages FRR's configuration",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "installed",
+          "enabled",
+          "active",
+          "managed",
+          "daemons",
+          "exporter_active"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetworkRoutingStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bfd": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkBFDPeer"
+            },
+            "type": "array"
+          },
+          "bgp": {
+            "$ref": "#/components/schemas/NetworkBGPStatus"
+          },
+          "drift": {
+            "$ref": "#/components/schemas/NetworkRoutingDrift"
+          },
+          "errors": {
+            "description": "FRR queries that failed",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ospf": {
+            "$ref": "#/components/schemas/NetworkOSPFStatus"
+          },
+          "router_id": {
+            "type": "string"
+          },
+          "service": {
+            "$ref": "#/components/schemas/NetworkRoutingService"
+          },
+          "time": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "router_id",
+          "bfd",
+          "drift",
+          "errors",
+          "time"
+        ],
+        "type": "object"
+      },
+      "NetworkRoutingSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetworkRoutingSuggestion.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "The interface's IPv4 address",
+            "type": "string"
+          },
+          "candidates": {
+            "description": "Interfaces that can be transits (ethernet, bond or VLAN with a static IPv4 address)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "carries_management": {
+            "description": "Why the interface carries management traffic, when it does",
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "mtu": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "neighbor": {
+            "description": "The other address of a /30 or /31: the likely neighbor",
+            "type": "string"
+          },
+          "network": {
+            "description": "OSPF link type to propose",
+            "enum": [
+              "point-to-point",
+              "broadcast"
+            ],
+            "type": "string"
+          },
+          "router_id": {
+            "description": "Router ID candidate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "interface",
+          "network",
+          "candidates"
         ],
         "type": "object"
       },
@@ -7353,6 +8611,12 @@
             },
             "type": "array"
           },
+          "routing_drift": {
+            "$ref": "#/components/schemas/NetworkRoutingDrift"
+          },
+          "routing_service": {
+            "$ref": "#/components/schemas/NetworkRoutingService"
+          },
           "ruleset": {
             "description": "The nftables ruleset in force",
             "type": "string"
@@ -7395,7 +8659,26 @@
           "auto_core_peers",
           "exposure",
           "ruleset",
-          "other_firewalls"
+          "other_firewalls",
+          "routing_service",
+          "routing_drift"
+        ],
+        "type": "object"
+      },
+      "NetworkTransit": {
+        "additionalProperties": false,
+        "properties": {
+          "interface": {
+            "description": "A model interface: ethernet, bond or VLAN",
+            "type": "string"
+          },
+          "ospf": {
+            "$ref": "#/components/schemas/NetworkOSPFLink",
+            "description": "Absent: no OSPF on this link (a BGP-only transit)"
+          }
+        },
+        "required": [
+          "interface"
         ],
         "type": "object"
       },
@@ -7432,6 +8715,11 @@
           "id": {
             "type": "string"
           },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "links": {
             "items": {
               "$ref": "#/components/schemas/NetLink"
@@ -7440,6 +8728,15 @@
           },
           "reason": {
             "type": "string"
+          },
+          "routing": {
+            "type": "string"
+          },
+          "routing_residual": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -8579,6 +9876,32 @@
         ],
         "type": "object"
       },
+      "RefreshInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RefreshInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "direction": {
+            "description": "in: ask the neighbor to send its routes again; out: send ours again",
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "type": "object"
+      },
       "RenamePasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9326,6 +10649,23 @@
           "result",
           "carriers",
           "detail"
+        ],
+        "type": "object"
+      },
+      "RoutingIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "text"
         ],
         "type": "object"
       },
@@ -16089,7 +17429,7 @@
           "history"
         ],
         "x-permission": "",
-        "x-permission-conditional": "config.write network.write system.write users.manage"
+        "x-permission-conditional": "config.advanced config.write network.write system.write users.manage"
       }
     },
     "/ims/bindings": {
@@ -18223,7 +19563,8 @@
         "tags": [
           "network"
         ],
-        "x-permission": "network.write"
+        "x-permission": "network.write",
+        "x-permission-conditional": "config.advanced"
       }
     },
     "/network/preview": {
@@ -18262,6 +19603,391 @@
           }
         },
         "summary": "Validate a network model and show the file changes (no side effects)",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/bgp/neighbors/{address}/refresh": {
+      "post": {
+        "operationId": "refreshBGPNeighbor",
+        "parameters": [
+          {
+            "description": "The neighbor's IP address",
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The neighbor's IP address",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Soft-refresh a BGP session (the session stays up)",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.write"
+      }
+    },
+    "/network/routing/bgp/neighbors/{address}/routes": {
+      "get": {
+        "operationId": "getBGPNeighborRoutes",
+        "parameters": [
+          {
+            "description": "The neighbor's IP address",
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The neighbor's IP address",
+              "type": "string"
+            }
+          },
+          {
+            "description": "advertised: what this host sends; received: everything the neighbor sent, filtered routes marked with why; accepted: what the import policy let in",
+            "explode": false,
+            "in": "query",
+            "name": "view",
+            "schema": {
+              "default": "received",
+              "description": "advertised: what this host sends; received: everything the neighbor sent, filtered routes marked with why; accepted: what the import policy let in",
+              "enum": [
+                "advertised",
+                "received",
+                "accepted"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetworkBGPRoute"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A BGP neighbor's routes",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/config": {
+      "get": {
+        "operationId": "getRoutingConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkRoutingConfig"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "FRR's files: EasyIMS's last applied render, the live files (secrets masked), and the drift",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/drift/capture": {
+      "post": {
+        "operationId": "captureRoutingDrift",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkDriftCapture"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A draft network model with FRR's out-of-band changes appended to the Advanced snippet (no side effects)",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/events": {
+      "get": {
+        "operationId": "getRoutingEvents",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetworkRoutingEvent"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Recent routing neighbor state changes, newest first",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/ospf/routes": {
+      "get": {
+        "operationId": "getOSPFRoutes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetworkOSPFRoute"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Routes OSPF computed, and whether each is in use",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/rib": {
+      "get": {
+        "operationId": "getRoutingRIB",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "protocol",
+            "schema": {
+              "default": "all",
+              "enum": [
+                "bgp",
+                "ospf",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetworkRIBRoute"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "FRR's routing table, with why each route is or isn't used",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/status": {
+      "get": {
+        "operationId": "getRoutingStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkRoutingStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Dynamic routing: FRR service, OSPF and BGP neighbors, BFD sessions and drift",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.read"
+      }
+    },
+    "/network/routing/suggest": {
+      "get": {
+        "operationId": "suggestRouting",
+        "parameters": [
+          {
+            "description": "The transit interface",
+            "explode": false,
+            "in": "query",
+            "name": "interface",
+            "schema": {
+              "description": "The transit interface",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkRoutingSuggestion"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wizard defaults for a transit interface",
         "tags": [
           "network"
         ],

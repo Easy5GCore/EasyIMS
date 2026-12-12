@@ -7,7 +7,7 @@ import { networkSearch, networkTab, networkTabs, validateNetworkSearch } from ".
 test("tab order: Service bindings comes after Interfaces", () => {
   assert.deepEqual(
     networkTabs.map((t) => t.label),
-    ["Interfaces", "Service bindings", "Routes", "DNS", "Firewall", "History"],
+    ["Interfaces", "Service bindings", "Routes", "Dynamic routing", "DNS", "Firewall", "History"],
   );
 });
 
@@ -23,6 +23,21 @@ test("?tab= opens a known tab and falls back to Interfaces", () => {
   assert.deepEqual(validateNetworkSearch({}), {});
   assert.deepEqual(networkSearch("interfaces"), {});
   assert.deepEqual(networkSearch("firewall"), { tab: "firewall" });
+});
+
+test("?tab=routing&rotate= keeps only a routing secret's name", () => {
+  assert.equal(networkTab("routing"), "routing");
+  assert.deepEqual(validateNetworkSearch({ tab: "routing", rotate: "network.routing.ospf.vlan100" }), {
+    tab: "routing",
+    rotate: "network.routing.ospf.vlan100",
+  });
+  assert.deepEqual(validateNetworkSearch({ tab: "routing", rotate: "network.routing.bgp.10.0.100.1" }), {
+    tab: "routing",
+    rotate: "network.routing.bgp.10.0.100.1",
+  });
+  assert.deepEqual(validateNetworkSearch({ tab: "routing", rotate: "logship.key" }), { tab: "routing" });
+  assert.deepEqual(validateNetworkSearch({ tab: "routing", rotate: "network.routing.pending.ospf.x" }), { tab: "routing" });
+  assert.deepEqual(validateNetworkSearch({ tab: "dns", rotate: "network.routing.ospf.vlan100" }), { tab: "dns" });
 });
 
 const srcDir = new URL("../", import.meta.url);

@@ -17,10 +17,6 @@ import (
 	"github.com/paulmataruso/easyims/internal/network"
 )
 
-type neighborPath struct {
-	Address string `path:"address" doc:"The neighbor's IP address"`
-}
-
 func validNeighbor(a string) error {
 	if _, err := netip.ParseAddr(a); err != nil {
 		return huma.Error422UnprocessableEntity("not an IP address: " + a)
@@ -50,8 +46,8 @@ func (s *Server) registerRouting() {
 		})
 
 	type routesIn struct {
-		neighborPath
-		View string `query:"view" enum:"advertised,received,accepted" default:"received" doc:"advertised: what this host sends; received: everything the neighbor sent, filtered routes marked with why; accepted: what the import policy let in"`
+		Address string `path:"address" doc:"The neighbor's IP address"`
+		View    string `query:"view" enum:"advertised,received,accepted" default:"received" doc:"advertised: what this host sends; received: everything the neighbor sent, filtered routes marked with why; accepted: what the import policy let in"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getBGPNeighborRoutes", Method: http.MethodGet, Path: "/network/routing/bgp/neighbors/{address}/routes",
 		Summary: "A BGP neighbor's routes", Tags: tags},
@@ -70,8 +66,8 @@ func (s *Server) registerRouting() {
 		})
 
 	type refreshIn struct {
-		neighborPath
-		Body struct {
+		Address string `path:"address" doc:"The neighbor's IP address"`
+		Body    struct {
 			Direction string `json:"direction" enum:"in,out" doc:"in: ask the neighbor to send its routes again; out: send ours again"`
 		}
 	}

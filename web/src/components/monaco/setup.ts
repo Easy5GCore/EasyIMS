@@ -171,6 +171,28 @@ monaco.languages.setMonarchTokensProvider("nftables", {
   },
 });
 
+// FRR's configuration (frr.conf, the Dynamic routing Advanced snippet).
+monaco.languages.register({ id: "frr" });
+monaco.languages.setMonarchTokensProvider("frr", {
+  tokenizer: {
+    root: [
+      [/^\s*!.*$/, "comment"],
+      [/«secret:[^»]*»/, "variable.pv"],
+      [
+        /^\s*(router|interface|address-family|exit-address-family|exit|key chain|key|route-map|bfd|profile|peer|line|frr)\b/,
+        "keyword.section",
+      ],
+      [
+        /\b(neighbor|network|redistribute|ip|ipv6|prefix-list|ospf|bgp|area|remote-as|description|password|permit|deny|match|set|seq|le|ge|maximum-prefix|timers|update-source|ebgp-multihop|graceful-restart|log|hostname|no|passive-interface|authentication|message-digest-key|key-string|cryptographic-algorithm|cost|hello-interval|dead-interval|mtu-ignore|max-metric|router-id|activate|soft-reconfiguration|inbound|shutdown)\b/,
+        "keyword",
+      ],
+      [/\b\d+(\.\d+){3}(\/\d+)?\b/, "number"],
+      [/\b[0-9a-fA-F:]+::[0-9a-fA-F:]*(\/\d+)?\b/, "number"],
+      [/\b\d+\b/, "number"],
+    ],
+  },
+});
+
 // Editor themes in EasyRMM's palette: the dark editor sits on the canvas like
 // the other code wells, the light one on the white surface.
 monaco.editor.defineTheme("easyims-dark", {

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link as RouterLink, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
@@ -54,6 +54,9 @@ import {
   HistoryButton,
   useNetworkTxFollowed,
 } from "@/components/history/SettingsHistory";
+import { RoutingTab } from "@/routes/network/routing/RoutingTab";
+import { useRoutingStatus } from "@/routes/network/routing/status";
+import { fmtUptime, stateTone as routingTone, summary as routingSummary, transitBadge } from "@/lib/routing";
 
 const DiffViewer = lazy(() =>
   import("@/components/monaco/editors").then((m) => ({
@@ -149,11 +152,15 @@ export function NetworkPage() {
   const [draft, setDraft] = useState<Model | null>(null);
   // The open tab is in the address (/network?tab=bindings), so other pages
   // and the docs can link to it.
-  const search = useSearch({ strict: false }) as { tab?: string };
+  const search = useSearch({ strict: false }) as { tab?: string; rotate?: string };
   const tab = networkTab(search.tab);
   const navigate = useNavigate();
   const setTab = (t: NetworkTab) =>
     void navigate({ to: "/network", search: networkSearch(t), replace: true });
+  const clearRotate = useCallback(
+    () => void navigate({ to: "/network", search: networkSearch("routing"), replace: true }),
+    [navigate],
+  );
   // Service bindings are IMS configuration (config.write), saved and
   // applied on their own: the host network draft's actions don't apply.
   const bindings = tab === "bindings";
@@ -166,7 +173,9 @@ export function NetworkPage() {
     index: number;
     pool?: boolean;
   } | null>(null);
-  const [reviewing, setReviewing] = useState(false);
+  // The model under review: the draft, or (re-applying after FRR drifted)
+  // the saved one.
+  const [reviewing, setReviewing] = useState<Model | null>(null);
   const rates = useRates(st?.links);
   // A rollback started from the History dialog is confirmed there.
   const followed = useNetworkTxFollowed(st?.pending?.id);
@@ -311,7 +320,7 @@ export function NetworkPage() {
           <Button
             variant="primary"
             size="sm"
-            onClick={() => setReviewing(true)}
+            onClick={() => setReviewing(draft ?? st.model)}
             disabled={!writable}
           >
             Review and apply
@@ -402,6 +411,19 @@ export function NetworkPage() {
           onChange={(fn) => change((m) => fn(m))}
         />
       )}
+      {tab === "routing" && (
+        <RoutingTab
+          model={model}
+          st={st}
+          writable={writable}
+          canAdvanced={can("config.advanced")}
+          rotate={search.rotate}
+          onRotateDone={clearRotate}
+          onChange={(fn) => change(fn)}
+          onDraft={(m) => setDraft(m)}
+          onReview={(m) => setReviewing(m ?? draft ?? st.model)}
+        />
+      )}
       {tab === "history" && <HistoryTab />}
 
       {editing && (
@@ -467,10 +489,10 @@ export function NetworkPage() {
       )}
       {reviewing && (
         <ReviewDialog
-          model={model}
-          onClose={() => setReviewing(false)}
+          model={reviewing}
+          onClose={() => setReviewing(null)}
           onApplied={() => {
-            setReviewing(false);
+            setReviewing(null);
           }}
         />
       )}
@@ -558,6 +580,11 @@ function InterfacesTab({
                   </Td>
                   <Td>
                     <Badge>{kindLabel[f.kind]}</Badge>
+                    {transitBadge(model, f.name) && (
+                      <Badge tone="info" className="ml-1.5">
+                        {transitBadge(model, f.name)}
+                      </Badge>
+                    )}
                     {f.kind === "vlan" && (
                       <span className="ml-1.5 text-xs text-fg-muted">
                         {f.vlan_id} on <span className="mono">{f.parent}</span>
@@ -1191,30 +1218,54 @@ function RoutesTab({
               <Th>UE pool</Th>
               <Th>Packet core host</Th>
               <Th>Interface</Th>
+              <Th>Source</Th>
               <Th>Description</Th>
-              <Th>Live</Th>
+              <Th>Live next hop</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
             {pools.map(({ r, i }) => {
-              const live = st.routes.some(
-                (x) =>
-                  x.destination === r.destination &&
-                  x.gateway === r.gateway &&
-                  (x.table === 254 || !x.table),
-              );
+              // The kernel's best route for the pool: the static one, or
+              // one FRR installed (proto bgp/ospf) when the pool is learned.
+              const main = st.routes
+                .filter(
+                  (x) =>
+                    x.destination === r.destination &&
+                    (x.table === 254 || !x.table),
+                )
+                .sort((a, b) => (a.metric ?? 0) - (b.metric ?? 0));
+              const best = main[0];
+              const learnedNow =
+                !!best && (best.protocol === "bgp" || best.protocol === "ospf");
               return (
                 <tr key={i}>
                   <Td className="mono">{r.destination}</Td>
                   <Td className="mono">{r.gateway || "—"}</Td>
                   <Td className="mono">{r.interface}</Td>
+                  <Td className="text-[12.5px]">
+                    {r.source === "learned"
+                      ? "learned"
+                      : r.source === "learned-with-fallback"
+                        ? "learned, static fallback"
+                        : "static"}
+                  </Td>
                   <Td className="text-fg-muted">{r.description}</Td>
                   <Td>
-                    {live ? (
-                      <Badge tone="ok">in use</Badge>
+                    {best ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Badge tone={learnedNow || r.source !== "learned" ? "ok" : "warn"}>
+                          {learnedNow ? best.protocol.toUpperCase() : "static"}
+                        </Badge>
+                        <span className="mono text-[12.5px]">{best.gateway || best.interface}</span>
+                        {r.source === "learned-with-fallback" && !learnedNow && (
+                          <span className="text-[12px] text-fg-muted">(fallback: nothing learned)</span>
+                        )}
+                      </span>
                     ) : (
-                      <Badge tone="warn">not applied</Badge>
+                      <Badge tone="warn">
+                        {r.source === "learned" ? "not learned" : "not applied"}
+                      </Badge>
                     )}
                   </Td>
                   <Td className="w-20 text-right whitespace-nowrap">
@@ -1243,7 +1294,7 @@ function RoutesTab({
             })}
             {pools.length === 0 && (
               <tr>
-                <Td colSpan={6} className="text-fg-muted">
+                <Td colSpan={7} className="text-fg-muted">
                   No UE pools. Without a route, replies to phones follow the
                   default gateway.
                 </Td>
@@ -1433,6 +1484,9 @@ function UEPoolDialog({
   const [pool, setPool] = useState(initial.destination);
   const [via, setVia] = useState(initial.gateway ?? "");
   const [desc, setDesc] = useState(initial.description ?? "Open5GS");
+  const [source, setSource] = useState<NonNullable<NRoute["source"]>>(
+    initial.source || "static",
+  );
   const auto = ifaceFor(model, st, via);
   const [pick, setPick] = useState(initial.interface);
   const iface = auto || pick;
@@ -1460,6 +1514,7 @@ function UEPoolDialog({
                 on_link: auto ? undefined : true,
                 description: desc,
                 purpose: "ue_pool",
+                source: source === "static" ? undefined : source,
               });
               onClose();
             }}
@@ -1509,6 +1564,31 @@ function UEPoolDialog({
             </Select>
           </Field>
         )}
+        <Field
+          label="Route source"
+          hint={
+            !model.routing
+              ? "Learned sources need dynamic routing (Network, Dynamic routing)."
+              : source === "learned"
+                ? "Only a route learned over OSPF or BGP; no static route. The import policy must accept the pool."
+                : source === "learned-with-fallback"
+                  ? "A learned route wins; this static route (distance 250) is used while none is learned."
+                  : "This static route to the packet core host."
+          }
+        >
+          <Select
+            value={source}
+            onChange={(e) => setSource(e.target.value as typeof source)}
+          >
+            <option value="static">Static</option>
+            <option value="learned" disabled={!model.routing}>
+              Learned (OSPF/BGP)
+            </option>
+            <option value="learned-with-fallback" disabled={!model.routing}>
+              Learned, static fallback
+            </option>
+          </Select>
+        </Field>
         <Field label="Description">
           <Input value={desc} onChange={(e) => setDesc(e.target.value)} />
         </Field>
@@ -1858,6 +1938,7 @@ function ReviewDialog({
           {!p.changed && p.problems.length === 0 && (
             <Callout tone="info">Nothing would change.</Callout>
           )}
+          {p.routing && <RoutingReview r={p.routing} model={model} />}
           {p.files.length > 0 && (
             <div className="overflow-hidden rounded-md border border-line">
               <Table>
@@ -1921,7 +2002,7 @@ function ReviewDialog({
               <DiffViewer
                 original={diff.before}
                 modified={diff.after}
-                language="ini"
+                language={diff.name === "frr.conf" ? "frr" : "ini"}
                 path={diff.name}
               />
             </Suspense>
@@ -2096,10 +2177,187 @@ function PendingTx({
               ))}
           </div>
         )}
+        {tx.routing && <PendingRouting tx={tx} />}
         {keep.error && <ErrorBox error={keep.error} />}
         {revert.error && <ErrorBox error={revert.error} />}
       </div>
     </Dialog>
+  );
+}
+
+const impactTone: Record<
+  Schemas["NetworkRoutingImpact"]["class"],
+  "ok" | "info" | "warn" | "err"
+> = {
+  hitless: "ok",
+  "bgp-reset-expected": "info",
+  "bgp-reset": "warn",
+  "ospf-adjacency": "warn",
+  "ospf-clear": "warn",
+  process: "err",
+};
+
+/** RoutingReview is the review's dynamic routing part (plan §9.3 step 5):
+ * the summary, FRR's verdict, what each change disturbs, the secrets and
+ * the guard. */
+function RoutingReview({
+  r,
+  model,
+}: {
+  r: Schemas["NetworkRoutingPreview"];
+  model: Model;
+}) {
+  const [delta, setDelta] = useState(false);
+  const lines = r.delta.add.length + r.delta.delete.length;
+  return (
+    <div className="space-y-3 rounded-md border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-medium">Dynamic routing</p>
+        {r.enabled ? (
+          <>
+            <Badge tone={!r.checked ? "neutral" : r.syntax_ok ? "ok" : "err"}>
+              {!r.checked ? "not checked" : r.syntax_ok ? "FRR accepts the configuration" : "FRR rejects it"}
+            </Badge>
+            {r.restart && <Badge tone="err">FRR restarts</Badge>}
+            {r.router_id && (
+              <span className="text-[12.5px] text-fg-muted">
+                router ID <span className="mono">{r.router_id}</span>
+              </span>
+            )}
+          </>
+        ) : (
+          <Badge tone="warn">turns FRR off</Badge>
+        )}
+      </div>
+      <p className="text-[13px] text-fg-muted">{routingSummary(model.routing)}</p>
+      {r.impact.length > 0 && (
+        <ul className="space-y-1.5">
+          {r.impact.map((x, i) => (
+            <li key={i} className="flex items-start gap-2 text-[13px]">
+              <Badge tone={impactTone[x.class]}>{x.class}</Badge>
+              <span>
+                <span className="mono">{x.target}</span>: {x.text}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.delta_computed && lines > 0 && (
+        <div>
+          <button
+            type="button"
+            className="text-[12.5px] text-accent hover:underline"
+            onClick={() => setDelta(!delta)}
+          >
+            {delta ? "Hide" : "Show"} FRR's change ({lines} line{lines === 1 ? "" : "s"}, secrets masked)
+          </button>
+          {delta && (
+            <pre className="mono mt-1.5 max-h-56 overflow-auto rounded-md border border-line bg-surface-2 p-2 text-[12px]">
+              {r.delta.delete.map((l) => `- ${l}`).join("\n")}
+              {r.delta.delete.length > 0 && r.delta.add.length > 0 ? "\n" : ""}
+              {r.delta.add.map((l) => `+ ${l}`).join("\n")}
+            </pre>
+          )}
+        </div>
+      )}
+      {r.enabled && !r.delta_computed && r.checked && (
+        <p className="text-[12.5px] text-fg-muted">FRR is not running: it starts with this configuration.</p>
+      )}
+      {r.secrets.length > 0 && (
+        <ul className="flex flex-wrap gap-2 text-[12.5px]">
+          {r.secrets.map((x) => (
+            <li key={x.name}>
+              <Badge tone={x.state === "missing" ? "err" : x.state === "new" ? "warn" : "ok"}>
+                {x.what}: {x.state === "new" ? "new value" : x.state}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.guard.length > 0 && (
+        <details className="text-[12.5px]">
+          <summary className="cursor-pointer text-fg-muted">
+            Never accepted from neighbors (the guard, {r.guard.length})
+          </summary>
+          <ul className="mt-1 list-disc pl-5 text-fg-muted">
+            {r.guard.map((g) => (
+              <li key={g}>{g}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** PendingRouting follows the neighbors while a routing change waits for
+ * confirmation: keep it once they are up. */
+function PendingRouting({ tx }: { tx: Tx }) {
+  const q = useRoutingStatus(tx.routing !== "stopped", true);
+  const s = q.data;
+  const ns = [
+    ...(s?.ospf?.neighbors ?? []).map((n) => ({
+      key: "ospf" + n.address,
+      label: `OSPF ${n.address}`,
+      state: n.state,
+      up: n.up_ms,
+    })),
+    ...(s?.bgp?.neighbors ?? []).map((n) => ({
+      key: "bgp" + n.address,
+      label: `BGP ${n.address}${n.description ? ` (${n.description})` : ""}`,
+      state: n.state,
+      up: n.up_ms,
+    })),
+  ];
+  return (
+    <div className="space-y-2 rounded-md border border-line p-3">
+      <p className="flex items-center gap-2 text-[13px] font-medium">
+        Dynamic routing: FRR {tx.routing}
+        {tx.job_id ? (
+          <RouterLink
+            to="/jobs/$id"
+            params={{ id: String(tx.job_id) }}
+            className="ml-auto text-[12.5px] font-normal text-accent hover:underline"
+          >
+            Job log
+          </RouterLink>
+        ) : null}
+      </p>
+      {tx.routing === "stopped" ? (
+        <p className="text-[12.5px] text-fg-muted">FRR is stopped; its routes are withdrawn.</p>
+      ) : (
+        <>
+          {q.isLoading && <Spinner />}
+          {s && ns.length === 0 && (
+            <p className="text-[12.5px] text-fg-muted">No neighbors yet. They usually come up within seconds to a minute.</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {ns.map((n) => (
+              <span
+                key={n.key}
+                className="inline-flex items-center gap-1.5 rounded border border-line px-2 py-0.5 text-[12.5px]"
+              >
+                <Dot tone={routingTone(n.state) === "ok" ? "ok" : routingTone(n.state) === "err" ? "err" : "warn"} />
+                <span className="mono">{n.label}</span>
+                <span className="text-fg-muted">
+                  {n.state}
+                  {n.up ? ` · ${fmtUptime(n.up)}` : ""}
+                </span>
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      {(tx.routing_residual ?? []).length > 0 && (
+        <Callout tone="warn" title="FRR didn't take some Advanced lines as written">
+          <ul className="mono list-disc pl-5 text-[12px]">
+            {tx.routing_residual!.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </Callout>
+      )}
+    </div>
   );
 }
 

@@ -1382,6 +1382,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network/routing/bgp/neighbors/{address}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Soft-refresh a BGP session (the session stays up) */
+        post: operations["refreshBGPNeighbor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/bgp/neighbors/{address}/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A BGP neighbor's routes */
+        get: operations["getBGPNeighborRoutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** FRR's files: EasyIMS's last applied render, the live files (secrets masked), and the drift */
+        get: operations["getRoutingConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/drift/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A draft network model with FRR's out-of-band changes appended to the Advanced snippet (no side effects) */
+        post: operations["captureRoutingDrift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent routing neighbor state changes, newest first */
+        get: operations["getRoutingEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/ospf/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Routes OSPF computed, and whether each is in use */
+        get: operations["getOSPFRoutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/rib": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** FRR's routing table, with why each route is or isn't used */
+        get: operations["getRoutingRIB"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dynamic routing: FRR service, OSPF and BGP neighbors, BFD sessions and drift */
+        get: operations["getRoutingStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routing/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Wizard defaults for a transit interface */
+        get: operations["suggestRouting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network/transactions": {
         parameters: {
             query?: never;
@@ -4780,6 +4933,11 @@ export interface components {
             asterisk?: number;
             /**
              * Format: int64
+             * @description Dynamic routing (prometheus-frr-exporter); scraped while dynamic routing is on
+             */
+            frr?: number;
+            /**
+             * Format: int64
              * @description pyHSS metric service
              */
             hss: number;
@@ -4944,6 +5102,121 @@ export interface components {
             /** Format: int64 */
             tx_packets: number;
         };
+        NetworkAdvertised: {
+            /** @description Custom only: add a discard route so the prefix exists to announce (traffic to its uncovered parts is dropped) */
+            anchor: boolean;
+            description?: string;
+            /** @description For service-address and interface-subnet */
+            interface?: string;
+            /**
+             * @description service-address: an address on an interface (usually a /32 on a dummy); interface-subnet: a connected subnet; custom: anything else, such as an aggregate
+             * @enum {string}
+             */
+            kind: "service-address" | "interface-subnet" | "custom";
+            /** @description CIDR */
+            prefix: string;
+            /** @description Protocols that announce it: ospf, bgp */
+            via: string[];
+        };
+        NetworkBFDPeer: {
+            diagnostic: string;
+            interface: string;
+            local: string;
+            multihop: boolean;
+            /** Format: int64 */
+            multiplier: number;
+            peer: string;
+            /** Format: int64 */
+            rx_ms: number;
+            /** @description up, down, init, shutdown */
+            status: string;
+            /** Format: int64 */
+            tx_ms: number;
+            /** Format: int64 */
+            uptime_s: number;
+        };
+        NetworkBFDProfile: {
+            /**
+             * Format: int64
+             * @description Missed packets before the peer is down; 0 is 3
+             */
+            multiplier: number;
+            /**
+             * Format: int64
+             * @description Receive interval in ms; 0 is 300
+             */
+            rx_ms: number;
+            /**
+             * Format: int64
+             * @description Transmit interval in ms; 0 is 300
+             */
+            tx_ms: number;
+        };
+        NetworkBGP: {
+            /**
+             * Format: int32
+             * @description Local AS number, 1-4294967295 except 23456
+             */
+            asn: number;
+            /**
+             * @description helper (FRR's default): help restarting peers; restart: also announce our own restart capability; disable: neither
+             * @enum {string}
+             */
+            graceful_restart: "helper" | "restart" | "disable";
+            neighbors: components["schemas"]["NetworkNeighbor"][];
+        };
+        NetworkBGPNeighbor: {
+            /**
+             * Format: int64
+             * @description Routes accepted by the import policy
+             */
+            accepted: number;
+            address: string;
+            /** @description BFD session state; empty when BFD is off */
+            bfd?: string;
+            description: string;
+            /**
+             * Format: int64
+             * @description Times the session went down
+             */
+            dropped: number;
+            /**
+             * Format: int64
+             * @description Times the session came up
+             */
+            established: number;
+            last_reset?: string;
+            /** Format: int64 */
+            max_prefix: number;
+            /** @description Why the session is held down (prefix limit reached, shut down) */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description Routes received, before the import policy
+             */
+            received: number;
+            /** Format: int32 */
+            remote_as: number;
+            /** Format: int64 */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /** Format: int64 */
+            up_ms: number;
+        };
+        NetworkBGPRoute: {
+            as_path: string;
+            filter_reason?: string;
+            filtered: boolean;
+            next_hop: string;
+            origin: string;
+            prefix: string;
+        };
+        NetworkBGPStatus: {
+            /** Format: int32 */
+            asn: number;
+            neighbors: components["schemas"]["NetworkBGPNeighbor"][];
+        };
         NetworkBinding: {
             address: string;
             /** @enum {string} */
@@ -4965,6 +5238,20 @@ export interface components {
         };
         NetworkBridgeOpts: {
             stp: boolean;
+        };
+        NetworkDriftCapture: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkDriftCapture.json
+             */
+            readonly $schema?: string;
+            /** @description Lines appended */
+            captured: string[];
+            /** @description The saved model with the captured lines appended to the Advanced snippet */
+            model: components["schemas"]["NetworkModel"];
+            /** @description Lines that can't be captured (removals, and lines EasyIMS renders itself) */
+            skipped: string[];
         };
         NetworkExposure: {
             address: string;
@@ -5024,6 +5311,17 @@ export interface components {
             mode: string;
             warnings: string[];
         };
+        NetworkImportPolicy: {
+            /** @description custom: CIDR, optionally followed by 'le N' and/or 'ge N' */
+            accept: string[];
+            /** @description Make the static default gateway a floating route (distance 250) so a learned default wins while it exists */
+            prefer_learned_default: boolean;
+            /**
+             * @description all (the default): everything the guard and max-prefix allow
+             * @enum {string}
+             */
+            preset: "all" | "default-and-ue-pools" | "default-only" | "ue-pools" | "none" | "custom";
+        };
         NetworkInterface: {
             /** @description Accept IPv6 router advertisements (SLAAC) */
             accept_ra: boolean;
@@ -5067,6 +5365,162 @@ export interface components {
             firewall?: components["schemas"]["NetworkFirewall"];
             interfaces: components["schemas"]["NetworkInterface"][];
             routes: components["schemas"]["NetworkRoute"][];
+            /** @description Dynamic routing (OSPF, BGP); absent means EasyIMS runs no routing daemon */
+            routing?: components["schemas"]["NetworkRouting"];
+        };
+        NetworkNeighbor: {
+            /** @description The peer's address; its family picks the address family exchanged (IPv4 or IPv6 unicast) */
+            address: string;
+            /**
+             * @description md5: a TCP-MD5 password (RFC 2385), kept in the secret store
+             * @enum {string}
+             */
+            auth: "none" | "md5";
+            bfd: boolean;
+            /** @description Keep the session down until BFD is up */
+            bfd_strict: boolean;
+            description?: string;
+            /**
+             * Format: int64
+             * @description Seconds; 0 keeps FRR's default (180)
+             */
+            hold: number;
+            /**
+             * Format: int64
+             * @description Seconds; 0 keeps FRR's default (60)
+             */
+            keepalive: number;
+            /**
+             * Format: int64
+             * @description Most routes accepted from this neighbor, counting filtered ones; 0 is 1000
+             */
+            max_prefix: number;
+            /**
+             * @description restart: drop the session and retry later; warning-only: only log
+             * @enum {string}
+             */
+            max_prefix_mode: "restart" | "warning-only";
+            /**
+             * Format: int64
+             * @description Minutes before retrying after the limit tripped; 0 is 15
+             */
+            max_prefix_retry: number;
+            /**
+             * Format: int64
+             * @description 0: the neighbor is on a transit link; 2-255: it is that many hops away (needs an update source)
+             */
+            multihop: number;
+            /** @description Write-only: a new password; never returned */
+            password?: string;
+            /** @description Read-only: a password is in the secret store */
+            password_set: boolean;
+            /**
+             * Format: int32
+             * @description The peer's AS; the local AS makes it iBGP
+             */
+            remote_asn: number;
+            /** @description Keep the configuration but bring the session down */
+            shutdown: boolean;
+            /** @description Local address the session comes from; required with multihop */
+            update_source?: string;
+        };
+        NetworkOSPF: {
+            /** @description Restarting-side graceful restart (helper mode is always on) */
+            graceful_restart: boolean;
+            /** @description Also run OSPFv3 (IPv6) on the transit links with the same area, timers and key chain */
+            ipv6: boolean;
+        };
+        NetworkOSPFInterface: {
+            address: string;
+            /** Format: int64 */
+            adjacent: number;
+            area: string;
+            auth: string;
+            /** Format: int64 */
+            cost: number;
+            /** Format: int64 */
+            dead_s: number;
+            /** Format: int64 */
+            hello_s: number;
+            name: string;
+            /** Format: int64 */
+            neighbors: number;
+            network: string;
+            passive: boolean;
+            /** @description DR, Backup, DROther, Point-To-Point, Waiting, Down */
+            state: string;
+        };
+        NetworkOSPFLink: {
+            /** @description Area ID: dotted quad (0.0.0.51) or a number; kept as entered */
+            area: string;
+            /** @enum {string} */
+            auth: "none" | "md5" | "hmac-sha-1" | "hmac-sha-256" | "hmac-sha-384" | "hmac-sha-512";
+            /** @description Detect a dead neighbor in under a second with BFD */
+            bfd: boolean;
+            /**
+             * Format: int64
+             * @description 0 keeps FRR's default (from the link speed)
+             */
+            cost: number;
+            /**
+             * Format: int64
+             * @description Dead interval in seconds; 0 is 40
+             */
+            dead: number;
+            /**
+             * Format: int64
+             * @description Hello interval in seconds; 0 is 10
+             */
+            hello: number;
+            /** @description Write-only: a new key; never returned */
+            key?: string;
+            /**
+             * Format: int64
+             * @description 1-255; both ends use the same ID
+             */
+            key_id: number;
+            /** @description Read-only: a key is in the secret store */
+            key_set: boolean;
+            /** @description Form adjacencies even when the MTUs differ (advanced) */
+            mtu_ignore: boolean;
+            /**
+             * @description point-to-point: one router on the link; broadcast: a shared segment (DR election)
+             * @enum {string}
+             */
+            network: "point-to-point" | "broadcast";
+        };
+        NetworkOSPFNeighbor: {
+            address: string;
+            /**
+             * Format: int64
+             * @description Milliseconds until the neighbor is declared dead without a hello
+             */
+            dead_ms: number;
+            interface: string;
+            /** @description An OSPFv3 neighbor */
+            ipv6: boolean;
+            /** @description The neighbor's role on the link: DR, Backup or DROther */
+            role: string;
+            router_id: string;
+            /** @description Full, 2-Way, ExStart, Exchange, Loading, Init, Down */
+            state: string;
+            /** Format: int64 */
+            up_ms: number;
+        };
+        NetworkOSPFRoute: {
+            area?: string;
+            /** Format: int64 */
+            cost: number;
+            installed: boolean;
+            next_hops: string[];
+            note?: string;
+            prefix: string;
+            /** @enum {string} */
+            type: "intra-area" | "inter-area" | "external-1" | "external-2";
+        };
+        NetworkOSPFStatus: {
+            interfaces: components["schemas"]["NetworkOSPFInterface"][];
+            neighbors: components["schemas"]["NetworkOSPFNeighbor"][];
         };
         NetworkPlan: {
             delete: string[];
@@ -5084,9 +5538,26 @@ export interface components {
             plan: components["schemas"]["NetworkPlan"];
             /** @description Errors that block the change */
             problems: string[];
+            routing?: components["schemas"]["NetworkRoutingPreview"];
             takeover: boolean;
             /** @description Risks that need acknowledging */
             warnings: string[];
+        };
+        NetworkRIBRoute: {
+            /** Format: int64 */
+            distance: number;
+            explanation: string;
+            installed: boolean;
+            /** Format: int64 */
+            metric: number;
+            next_hops: string[];
+            prefix: string;
+            protocol: string;
+            selected: boolean;
+        };
+        NetworkReloadDelta: {
+            add: string[];
+            delete: string[];
         };
         NetworkRoute: {
             description?: string;
@@ -5104,10 +5575,166 @@ export interface components {
              */
             purpose?: "ue_pool" | "";
             /**
+             * @description UE pools: static (default), learned (from OSPF/BGP) or learned-with-fallback (this route as a floating static)
+             * @enum {string}
+             */
+            source?: "static" | "learned" | "learned-with-fallback" | "";
+            /**
              * Format: int64
              * @description 0 means the main table
              */
             table?: number;
+        };
+        NetworkRouting: {
+            /** @description Extra FRR lines appended last; changing them needs config.advanced. Validated like the rest */
+            advanced: string;
+            /** @description What this host announces */
+            advertise: components["schemas"]["NetworkAdvertised"][];
+            /** @description Timers of the BFD profile every neighbor and link with BFD on uses */
+            bfd: components["schemas"]["NetworkBFDProfile"];
+            /** @description Absent: BGP off */
+            bgp?: components["schemas"]["NetworkBGP"];
+            /** @description What this host accepts */
+            import: components["schemas"]["NetworkImportPolicy"];
+            /** @description Absent: OSPF off */
+            ospf?: components["schemas"]["NetworkOSPF"];
+            /** @description IPv4 router ID (dotted quad); empty picks one when the change is reviewed (first advertised /32, else the first transit address) and pins it */
+            router_id: string;
+            /** @description Links that speak a routing protocol */
+            transits: components["schemas"]["NetworkTransit"][];
+        };
+        NetworkRoutingConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkRoutingConfig.json
+             */
+            readonly $schema?: string;
+            /** @description frr.conf as EasyIMS last applied and kept it */
+            committed: string;
+            /** @description /etc/frr/daemons on the host */
+            daemons: string;
+            drift: components["schemas"]["NetworkRoutingDrift"];
+            /** @description prometheus-frr-exporter's settings on the host */
+            exporter: string;
+            /** @description /etc/frr/frr.conf on the host */
+            live: string;
+            /** @description What FRR runs beyond (add) or without (delete) frr.conf: changes made in vtysh and not saved */
+            running_delta: components["schemas"]["NetworkReloadDelta"];
+            service: components["schemas"]["NetworkRoutingService"];
+        };
+        NetworkRoutingDrift: {
+            /** @description When running_differs was last checked */
+            checked?: string;
+            /** @description frr.conf was edited (or written from vtysh) since EasyIMS applied it */
+            file_changed: boolean;
+            /** @description FRR's running configuration differs from frr.conf (changed in vtysh without saving); from the last status check */
+            running_differs: boolean;
+        };
+        NetworkRoutingEvent: {
+            from: string;
+            neighbor: string;
+            /** @enum {string} */
+            protocol: "bgp" | "ospf" | "ospf6" | "bfd";
+            reason?: string;
+            time: string;
+            to: string;
+        };
+        NetworkRoutingImpact: {
+            /**
+             * @description hitless: applied without touching sessions (lab-verified); bgp-reset: resets the BGP session (lab-verified); bgp-reset-expected: resets it (standard FRR behaviour); ospf-adjacency: drops the OSPF adjacency until both ends match; ospf-clear: takes effect after the OSPF process restarts; process: starts, stops or reloads FRR daemons
+             * @enum {string}
+             */
+            class: "hitless" | "bgp-reset" | "bgp-reset-expected" | "ospf-adjacency" | "ospf-clear" | "process";
+            lines: string[];
+            /** @description The neighbor, link or object affected */
+            target: string;
+            /** @description What happens, in plain words */
+            text: string;
+        };
+        NetworkRoutingPreview: {
+            /** @description FRR checked the rendered file (vtysh -C) */
+            checked: boolean;
+            delta: components["schemas"]["NetworkReloadDelta"];
+            delta_computed: boolean;
+            /** @description Dynamic routing is on after the change */
+            enabled: boolean;
+            /** @description Prefixes the import guard protects, with why */
+            guard: string[];
+            impact: components["schemas"]["NetworkRoutingImpact"][];
+            issues: components["schemas"]["RoutingIssue"][];
+            /** @description FRR restarts to start or stop a daemon */
+            restart: boolean;
+            router_id: string;
+            secrets: components["schemas"]["NetworkRoutingSecretState"][];
+            syntax_ok: boolean;
+        };
+        NetworkRoutingSecretState: {
+            /** @description Secret-store name */
+            name: string;
+            /**
+             * @description stored: kept from before; new: entered in this change; missing: needed but not entered
+             * @enum {string}
+             */
+            state: "stored" | "new" | "missing";
+            what: string;
+        };
+        NetworkRoutingService: {
+            /** @description frr.service is running */
+            active: boolean;
+            /** @description FRR daemons running */
+            daemons: string[];
+            /** @description frr.service starts at boot */
+            enabled: boolean;
+            /** @description prometheus-frr-exporter is running */
+            exporter_active: boolean;
+            /** @description FRR is installed */
+            installed: boolean;
+            /** @description EasyIMS manages FRR's configuration */
+            managed: boolean;
+        };
+        NetworkRoutingStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkRoutingStatus.json
+             */
+            readonly $schema?: string;
+            bfd: components["schemas"]["NetworkBFDPeer"][];
+            bgp?: components["schemas"]["NetworkBGPStatus"];
+            drift: components["schemas"]["NetworkRoutingDrift"];
+            /** @description FRR queries that failed */
+            errors: string[];
+            ospf?: components["schemas"]["NetworkOSPFStatus"];
+            router_id: string;
+            service: components["schemas"]["NetworkRoutingService"];
+            time: string;
+        };
+        NetworkRoutingSuggestion: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkRoutingSuggestion.json
+             */
+            readonly $schema?: string;
+            /** @description The interface's IPv4 address */
+            address?: string;
+            /** @description Interfaces that can be transits (ethernet, bond or VLAN with a static IPv4 address) */
+            candidates: string[];
+            /** @description Why the interface carries management traffic, when it does */
+            carries_management?: string;
+            interface: string;
+            /** Format: int64 */
+            mtu?: number;
+            /** @description The other address of a /30 or /31: the likely neighbor */
+            neighbor?: string;
+            /**
+             * @description OSPF link type to propose
+             * @enum {string}
+             */
+            network: "point-to-point" | "broadcast";
+            /** @description Router ID candidate */
+            router_id?: string;
         };
         NetworkRule: {
             /** @enum {string} */
@@ -5162,6 +5789,8 @@ export interface components {
             owned: boolean;
             pending?: components["schemas"]["NetworkTx"];
             routes: components["schemas"]["NetRoute"][];
+            routing_drift: components["schemas"]["NetworkRoutingDrift"];
+            routing_service: components["schemas"]["NetworkRoutingService"];
             /** @description The nftables ruleset in force */
             ruleset: string;
             /** @description Rules generated from the services */
@@ -5173,6 +5802,12 @@ export interface components {
             source: "easyims" | "netplan" | "live";
             /** @description Settings found in netplan that EasyIMS does not carry over */
             warnings: string[];
+        };
+        NetworkTransit: {
+            /** @description A model interface: ethernet, bond or VLAN */
+            interface: string;
+            /** @description Absent: no OSPF on this link (a BGP-only transit) */
+            ospf?: components["schemas"]["NetworkOSPFLink"];
         };
         NetworkTx: {
             /**
@@ -5187,8 +5822,12 @@ export interface components {
             errors?: string[];
             finished?: string;
             id: string;
+            /** Format: int64 */
+            job_id?: number;
             links?: components["schemas"]["NetLink"][];
             reason?: string;
+            routing?: string;
+            routing_residual?: string[];
             /** @enum {string} */
             status: "pending" | "committed" | "rolled_back" | "failed";
             summary: string;
@@ -5591,6 +6230,19 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        RefreshInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RefreshInBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description in: ask the neighbor to send its routes again; out: send ours again
+             * @enum {string}
+             */
+            direction: "in" | "out";
+        };
         RenamePasskeyInputBody: {
             /**
              * Format: uri
@@ -5831,6 +6483,11 @@ export interface components {
             result: "short_code" | "emergency" | "route" | "unrouted";
             route?: string;
             short_code?: string;
+        };
+        RoutingIssue: {
+            /** Format: int64 */
+            line: number;
+            text: string;
         };
         Rx: {
             enabled: boolean;
@@ -10362,6 +11019,285 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetworkPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    refreshBGPNeighbor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The neighbor's IP address */
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshInBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBGPNeighborRoutes: {
+        parameters: {
+            query?: {
+                /** @description advertised: what this host sends; received: everything the neighbor sent, filtered routes marked with why; accepted: what the import policy let in */
+                view?: "advertised" | "received" | "accepted";
+            };
+            header?: never;
+            path: {
+                /** @description The neighbor's IP address */
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkBGPRoute"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRoutingConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRoutingConfig"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    captureRoutingDrift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkDriftCapture"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRoutingEvents: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRoutingEvent"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getOSPFRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkOSPFRoute"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRoutingRIB: {
+        parameters: {
+            query?: {
+                protocol?: "bgp" | "ospf" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRIBRoute"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRoutingStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRoutingStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    suggestRouting: {
+        parameters: {
+            query?: {
+                /** @description The transit interface */
+                interface?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRoutingSuggestion"];
                 };
             };
             /** @description Error */
