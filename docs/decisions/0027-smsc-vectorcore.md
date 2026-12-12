@@ -60,6 +60,7 @@ Evidence (commits, files, a local build and run of VectorCore `55bb8b1`) is in n
    - 0010 is new: a retention sweep deletes finished messages, text included, after `retention`.
    - 0011 is new: `-check` validates the config without starting, for the config engine's validator.
    - 0012 is new: every SMS MESSAGE is answered with 202 (Accepted), as TS 24.341 5.3.3.4.1 requires of an IP-SM-GW.
+   - 0013 is new: `smsc_delivery_reports_total` counts the delivery reports; upstream registered it but never counted.
 3. **Runtime.**
    - Unit `vectorcore-smsc.service`, rendered with hardening and `StateDirectory=vectorcore-smsc` (SQLite at `/var/lib/vectorcore-smsc/smsc.db`). Config `/etc/vectorcore-smsc/smsc.yaml`, rendered from the IMS site's `smsc` section. Config-engine component `smsc` (validator `yaml`, apply `restart`), with version history and Advanced mode like the other components.
    - **Addresses:**

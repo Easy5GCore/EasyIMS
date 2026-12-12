@@ -1,0 +1,58 @@
+metrics: count delivery reports
+
+smsc_delivery_reports_total was registered but never incremented. The
+correlator now counts every delivery report it records, by egress interface and status.
+
+--- a/internal/dr/correlator.go	2026-12-12 11:12:06.544559970 +0000
++++ b/internal/dr/correlator.go	2026-12-12 11:12:06.778915494 +0000
+@@ -17,6 +17,7 @@
+ 	"github.com/svinson1121/vectorcore-smsc/internal/codec/tpdu"
+ 	dcodec "github.com/svinson1121/vectorcore-smsc/internal/diameter/codec"
+ 	s6cdiam "github.com/svinson1121/vectorcore-smsc/internal/diameter/s6c"
++	"github.com/svinson1121/vectorcore-smsc/internal/metrics"
+ 	"github.com/svinson1121/vectorcore-smsc/internal/numbering"
+ 	"github.com/svinson1121/vectorcore-smsc/internal/smpp"
+ 	smppClient "github.com/svinson1121/vectorcore-smsc/internal/smpp/client"
+@@ -48,6 +49,7 @@
+ 	s6c        S6cReporter
+ 	dispatcher Dispatcher
+ 	scAddr     string
++	m          *metrics.M
+ }
+ 
+ // New creates a Correlator.
+@@ -62,6 +64,10 @@
+ // a setter because the forwarder is constructed after the correlator.
+ func (c *Correlator) SetDispatcher(d Dispatcher) { c.dispatcher = d }
+ 
++// SetMetrics makes Report count each delivery report in
++// smsc_delivery_reports_total.
++func (c *Correlator) SetMetrics(m *metrics.M) { c.m = m }
++
+ // DrStatus values passed to Report.
+ const (
+ 	StatusDelivered = "DELIVRD"
+@@ -95,6 +101,13 @@
+ 	if err := c.st.SaveDeliveryReport(ctx, dr); err != nil {
+ 		slog.Error("correlator: save delivery report", "id", m.ID, "err", err)
+ 	}
++	if c.m != nil {
++		iface := m.EgressIface
++		if iface == "" {
++			iface = "none" // never delivered (expired, or no route)
++		}
++		c.m.DeliveryReports.WithLabelValues(iface, status).Inc()
++	}
+ 	c.reportS6c(ctx, m, status)
+ 
+ 	if store.NormalizeMessageKind(m.Kind) == store.MessageKindStatusReport {
+--- a/cmd/smsc/main.go	2026-12-12 11:12:06.657662419 +0000
++++ b/cmd/smsc/main.go	2026-12-12 11:12:06.780608155 +0000
+@@ -298,6 +298,7 @@
+ 
+ 	// ── DR Correlator ─────────────────────────────────────────────────────────
+ 	correlator := dr.New(st, clientMgr, smppReg, scAddr)
++	correlator.SetMetrics(m)
+ 
+ 	// ── Forwarder ────────────────────────────────────────────────────────────
+ 	fwd := forwarder.New(forwarder.Config{

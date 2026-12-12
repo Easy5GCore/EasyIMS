@@ -635,7 +635,11 @@ function MessageTable({ rows, onOpen, queue }: { rows: Message[]; onOpen: (m: Me
               </Td>
             )}
             <Td className="hidden text-fg-muted lg:table-cell">
-              {queue ? m.reason || "—" : `${m.length} ${m.encoding === "binary" ? "bytes" : "chars"}${m.segment ? ` · part ${m.segment}` : ""}`}
+              {queue
+                ? m.reason || "—"
+                : m.kind === "status_report"
+                  ? "—"
+                  : `${m.length} ${m.encoding === "binary" ? "bytes" : "chars"}${m.segment ? ` · part ${m.segment}` : ""}`}
             </Td>
           </tr>
         ))}
