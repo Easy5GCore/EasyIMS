@@ -130,3 +130,23 @@ func cfgRoutes(files []File) string {
 	}
 	return b.String()
 }
+
+// The reg-event NOTIFY body is read tag by tag: a regex replacement that
+// returned the body before a contact overflowed Kamailio 6.0.5's
+// replacement buffer once the body held three public identities.
+func TestRegNotifyScanAvoidsLargeReplacements(t *testing.T) {
+	b, err := templates.ReadFile("templates/kamailio_pcscf/route/register.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	i := strings.Index(s, "route[N5_REG_NOTIFY_HOSTS] {")
+	if i < 0 {
+		t.Fatal("no route N5_REG_NOTIFY_HOSTS")
+	}
+	r := s[i:]
+	r = r[:strings.Index(r, "\n}\n")]
+	if !strings.Contains(r, "{s.select,$var(n5x_j),<}") || strings.Contains(r, `\1#`) {
+		t.Errorf("N5_REG_NOTIFY_HOSTS must split the body at < and not capture its prefix")
+	}
+}
