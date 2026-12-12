@@ -21,6 +21,7 @@ import { socket } from '@/lib/ws'
 import { cn } from '@/lib/utils'
 import { Badge, Button, Confirm, Dot, Empty, ErrorBox, Segmented, Spinner, Tip } from '@/components/ui'
 import { CodeEditor } from '@/components/monaco/editors'
+import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
 import { ReviewDialog } from '@/components/config/ReviewDialog'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
@@ -46,8 +47,8 @@ function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selecte
         <div key={dir || '.'} className="mb-1">
           {dir && (
             <p className="mono flex items-center gap-1.5 px-3 pb-0.5 pt-2 text-[11px] text-fg-subtle">
-              <FolderOpen className="size-3" />
-              {dir}
+              <FolderOpen className="size-3 shrink-0" />
+              <SideNavLabel name={dir} />
             </p>
           )}
           {list.map((f) => {
@@ -56,6 +57,7 @@ function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selecte
               <button
                 key={f.path}
                 onClick={() => onSelect(f.path)}
+                aria-current={selected === f.path ? 'true' : undefined}
                 className={cn(
                   'flex w-full items-center gap-2 px-3 py-1 text-left text-[12.5px]',
                   dir && 'pl-6',
@@ -64,15 +66,15 @@ function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selecte
                 title={f.path}
               >
                 {f.format ? <FileCode2 className={cn('size-3.5 shrink-0', selected === f.path ? 'text-accent' : 'text-fg-subtle')} /> : <FileText className="size-3.5 shrink-0 text-fg-subtle" />}
-                <span className="mono min-w-0 flex-1 truncate">{name}</span>
+                <SideNavLabel name={name} title={f.path} className="mono" />
                 {f.drift && (
                   <Tip content="Changed outside EasyIMS; not yet recorded">
-                    <AlertTriangle className="size-3 text-warn" />
+                    <AlertTriangle className="size-3 shrink-0 text-warn" />
                   </Tip>
                 )}
                 {f.in_draft && (
                   <Tip content="Has unapplied changes">
-                    <span className="size-1.5 rounded-full bg-warn" />
+                    <span className="size-1.5 shrink-0 rounded-full bg-warn" />
                   </Tip>
                 )}
               </button>
@@ -305,16 +307,17 @@ export function ComponentPage() {
         </Empty>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <aside className="w-64 shrink-0 overflow-y-auto border-r border-line bg-surface/40">
+          <SideNav id={`config.${component}`} count={files.length} className="border-r border-line bg-surface/40">
             {isCscf(component) && (
               <button
                 onClick={() => setFlowAll(true)}
+                aria-current={flowAll ? 'true' : undefined}
                 className={cn('flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-[12.5px]', flowAll ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg')}
                 title={`Flowchart of every ${c.title} routing script, with explanations`}
               >
                 <Workflow className={cn('size-3.5 shrink-0', flowAll ? 'text-accent' : 'text-fg-subtle')} />
-                <span className="flex-1 font-medium">Routing flow</span>
-                <span className="text-[11px] text-fg-subtle">all scripts</span>
+                <SideNavLabel name="Routing flow" title={`Flowchart of every ${c.title} routing script, with explanations`} className="font-medium" />
+                <span className="shrink-0 text-[11px] text-fg-subtle">all scripts</span>
               </button>
             )}
             <FileTree
@@ -325,7 +328,7 @@ export function ComponentPage() {
                 setSelected(p)
               }}
             />
-          </aside>
+          </SideNav>
           {flowAll ? (
             <section className="flex min-w-0 flex-1 flex-col">
               <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>

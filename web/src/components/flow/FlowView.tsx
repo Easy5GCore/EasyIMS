@@ -23,6 +23,7 @@ import { runLayout } from "./run-layout";
 import { Inspector } from "./Inspector";
 import { DefinesPanel } from "./DefinesPanel";
 import { Legend } from "./Legend";
+import { SidePanel } from "@/components/layout/SidePanel";
 
 const nodeTypes = { flow: FlowNode };
 const DIR_KEY = "easyims.flow.dir";
@@ -628,7 +629,16 @@ function Flow({
           )}
         </div>
         {panel !== "none" && (
-          <aside className="shrink-0 border-l border-line bg-surface/60">
+          <SidePanel
+            side="right"
+            label={panel === "defines" ? "defines panel" : "details panel"}
+            storageKey="easyims.flow.panel"
+            defaultWidth={400}
+            min={280}
+            maxFraction={0.7}
+            rail={{ text: "Details" }}
+            className="border-l border-line bg-surface/60"
+          >
             {panel === "defines" ? (
               <DefinesPanel defines={model.defines} onOpen={openEditor} onClose={() => setPanel("inspector")} />
             ) : (
@@ -645,7 +655,7 @@ function Flow({
                 onClose={() => (selected ? setSelected(undefined) : setPanel("none"))}
               />
             )}
-          </aside>
+          </SidePanel>
         )}
         {panel === "none" && (
           <button onClick={() => setPanel("inspector")} className="absolute right-3 top-[124px] z-10 rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-fg-muted shadow-xs hover:text-fg">

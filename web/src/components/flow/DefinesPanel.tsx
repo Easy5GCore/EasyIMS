@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { DefineInfo } from "@/lib/kamflow/preproc";
 import { defineDoc } from "@/lib/kamflow/kb";
 import { Md, Missing } from "./Explain";
-import { CollapseButton, ResizablePanel } from "./ResizablePanel";
+import { PanelCollapseButton } from "@/components/layout/SidePanel";
 
 type Filter = "all" | "on" | "off";
 
@@ -20,12 +20,9 @@ export function maskValue(name: string, v?: string) {
 
 type DefinesPanelProps = { defines: DefineInfo[]; onOpen: (file: string, line: number) => void; onClose: () => void };
 
+/** DefinesPanel: the flow view's defines list; FlowView frames it in a SidePanel. */
 export function DefinesPanel(p: DefinesPanelProps) {
-  return (
-    <ResizablePanel label="defines panel">
-      <DefinesList {...p} />
-    </ResizablePanel>
-  );
+  return <DefinesList {...p} />;
 }
 
 function DefinesList({ defines, onOpen, onClose }: DefinesPanelProps) {
@@ -54,7 +51,7 @@ function DefinesList({ defines, onOpen, onClose }: DefinesPanelProps) {
             #!define switches decide which #!ifdef branches Kamailio reads. {on} on, {defines.filter((d) => d.kind !== "subst").length - on} off.
           </p>
         </div>
-        <CollapseButton />
+        <PanelCollapseButton />
         <button onClick={onClose} className="rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="Close">
           <X className="size-4" />
         </button>

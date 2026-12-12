@@ -12,7 +12,7 @@ import { explainStmt, type Explained } from "@/lib/kamflow/explain";
 import type { ComponentModel } from "@/lib/kamflow/model";
 import { routeLinks, type OvNode } from "@/lib/kamflow/overview";
 import { DefineLine, Md, RouteCard, Section, SourceSnippet } from "./Explain";
-import { CollapseButton, ResizablePanel } from "./ResizablePanel";
+import { PanelCollapseButton } from "@/components/layout/SidePanel";
 import { TokenExplain } from "./TokenExplain";
 import { ICONS } from "./nodes";
 import { kindLabel } from "./visual";
@@ -57,7 +57,7 @@ function Header({ icon, kicker, title, where, onClose, onOpen }: { icon: string;
           </button>
         )}
       </div>
-      <CollapseButton />
+      <PanelCollapseButton />
       <button onClick={onClose} className="rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="Close">
         <X className="size-4" />
       </button>
@@ -110,12 +110,9 @@ function ScriptComment({ text }: { text?: string }) {
   );
 }
 
+/** Inspector: the flow view's details panel; FlowView frames it in a SidePanel. */
 export function Inspector(p: InspectorProps) {
-  return (
-    <ResizablePanel>
-      <InspectorView {...p} />
-    </ResizablePanel>
-  );
+  return <InspectorView {...p} />;
 }
 
 function InspectorView(p: InspectorProps) {
