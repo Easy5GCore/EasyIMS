@@ -937,6 +937,20 @@ export function AddressTxDialog({ writable }: { writable: boolean }) {
         </Button>
       </Callout>
     );
+  // How another session's change ended is news, not a question: a banner.
+  if (finished && !mine)
+    return (
+      <Callout
+        tone={tx.status === "rolled_back" ? "warn" : "err"}
+        title={title}
+      >
+        {origin}
+        {tx.reason && <p className="mt-1">{capitalize(tx.reason)}.</p>}
+        <Button className="mt-2" size="sm" variant="outline" onClick={dismiss}>
+          Dismiss
+        </Button>
+      </Callout>
+    );
   return (
     <Dialog
       open
