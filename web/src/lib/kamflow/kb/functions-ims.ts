@@ -219,7 +219,7 @@ export const imsFunctions: FnDoc[] = [
       { name: "domain", doc: "`location`.", as: "usrloc" },
       { name: "direction", doc: "`\"term\"`: the identity is taken from the R-URI.", values: {"term":"take the user identity from the Request-URI (the called user), as for a terminating request."} },
     ],
-    returns: "0 when the SAR was sent (the script stops). -1 bad route or direction, -2 error. In the reply route `$avp(s:saa_return_code)`: 1 success, -1 failure, -2 error; the script must reply on failure.",
+    returns: "0 when the SAR was sent (the script stops). -1 bad route or direction, -2 error. In the reply route `$avp(s:saa_return_code)`: 1 success, -1 failure, -2 error; the script must reply on failure (EasyIMS: 480 for a request, 403 for a SUBSCRIBE).",
     ims: "Server assignment for an unregistered user, TS 29.228 6.1.2; TS 24.229 5.4.3.3.",
     docUrl: DOC + "ims_registrar_scscf.html",
   },
@@ -260,7 +260,7 @@ export const imsFunctions: FnDoc[] = [
     module: "ims_registrar_scscf",
     summary: "S-CSCF: applies a reg-event PUBLISH (reginfo+xml) to its usrloc and answers 200 OK.",
     details:
-      "Parses the reginfo body and updates the contacts it names (for example, a contact the P-CSCF reports as expired or deregistered). On success the module answers 200 OK; EasyIMS's `route[PUBLISH]` replies 500 on -1.",
+      "Parses the reginfo body and updates the contacts it names (for example, a contact the P-CSCF reports as expired or deregistered). On success the module answers 200 OK; on anything else it sends nothing and EasyIMS's `route[PUBLISH]` replies 500 (reading the result from `$rc`).",
     params: [{ name: "domain", doc: "`location`.", as: "usrloc" }],
     returns: "1 processed (200 sent); -1 failure.",
     docUrl: DOC + "ims_registrar_scscf.html",

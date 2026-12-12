@@ -11,9 +11,6 @@ const S_NUMBERS = `${EMERG} → Emergency numbers (site \`pstn.emergency.numbers
 const S_CODE = `${EMERG} → SIP response (site \`pstn.emergency.response_code\`, default 380)`;
 const S_REASON = `${EMERG} → Reason phrase (site \`pstn.emergency.response_reason\`, default "Emergency calls are not supported")`;
 
-const RETURN_MODE =
-  "With Kamailio's default `return_mode` (0; these scripts don't change it), a function call used as a value gives 1 when the function returned a positive number and 0 otherwise, so in practice this variable is only 1 or 0.";
-
 export const scscfIcscfNames: NameDoc[] = [
   /* ---------------------------------------------------------------- */
   /* Flags                                                             */
@@ -104,7 +101,8 @@ export const scscfIcscfNames: NameDoc[] = [
       "-1": "failure: the script sends 500",
       "-2": "subscribe_to_reg sent 200 OK but could not queue the NOTIFY; only logged",
     },
-    details: `${RETURN_MODE} The \`-1\` and \`-2\` cases therefore can't match: a failure lands in \`default\`, which only logs (\"Unknown return code … [0]\"). Per message.`,
+    details:
+      "Copied from `$rc` right after the call, so it is the function's own return code. Used as a value (`$var(ret) = subscribe_to_reg(...)`) the call would give only 1 or 0 under Kamailio's default `return_mode`, and the `-1`/`-2` cases could never match: a failure then got no reply at all. Per message.",
   },
   {
     type: "var",
@@ -113,7 +111,8 @@ export const scscfIcscfNames: NameDoc[] = [
     summary:
       "The result of `Ro_CCR()`, the Ro credit request for a new call (route orig, and route term with WITH_RO_TERM). Only with WITH_RO, which EasyIMS never defines: inactive.",
     phrase: "the result of sending the Ro CCR",
-    details: `The script treats a negative value as \"CCR not sent\" and answers 402. ${RETURN_MODE} When the CCR goes out, \`Ro_CCR()\` returns 0, which also ends the script at this line; processing resumes in the CHARGING_CCR_*_REPLY route when the CCA arrives. When it fails (for example, no dialog), the value is 0 and \`< 0\` doesn't match.`,
+    details:
+      "Copied from `$rc` right after `Ro_CCR()`, so a failure (for example, no dialog) is negative and the script answers 402. When the CCR goes out, `Ro_CCR()` returns 0, which ends the script at the call; processing resumes in the CHARGING_CCR_*_REPLY route when the CCA arrives. (Assigned directly from the call, as it was, it would be only 1 or 0 under Kamailio's default `return_mode`, so `< 0` never matched.)",
   },
   {
     type: "var",

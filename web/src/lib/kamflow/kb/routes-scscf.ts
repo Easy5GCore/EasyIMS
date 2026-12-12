@@ -40,7 +40,7 @@ export const scscfRoutes: RouteDoc[] = [
       "Resumed by ims_registrar_scscf when the HSS answers the Server-Assignment-Request that `assign_server_unreg()` sent for a callee with no record on this S-CSCF. A successful SAA downloads the callee's service profile (iFCs) and creates an unregistered IMPU record, so terminating services can run.",
     steps:
       "1. `$avp(s:saa_return_code)` **1**: `route(term)`. The callee has no contacts, so `route[FINAL_TERM]` answers 480 unless an iFC sends the call to an AS first.\n" +
-      "2. **-1 / -2**: the module has already sent the error reply; logged only.\n" +
+      "2. **-1** (no user data), **-2** (the HSS refused the assignment or did not answer) or anything else: 480 \"Temporarily Unavailable\". The module sends no reply for an unregistered-user assignment (it does only for `save()`), so the script must; it used to only log, leaving the caller without an answer.\n" +
       "3. The block always ends with `exit`.",
     ims: "Server-Assignment-Type UNREGISTERED_USER: TS 29.228 §6.1.2, TS 24.229 §5.4.3.3.",
     related: ["", "term", "FINAL_TERM"],
@@ -73,7 +73,7 @@ export const scscfRoutes: RouteDoc[] = [
     steps:
       "1. `t_newtran()`; failure: stateless 500.\n" +
       "2. `can_publish_reg(\"location\")` decides whether the sender may publish for this identity. No: 403 \"Forbidden to PUBLISH\".\n" +
-      "3. `publish_reg(\"location\")`: **1** success (the module answers), **-1** gives 500 \"Server Error publishing subscription\".",
+      "3. `publish_reg(\"location\")`, its result read from `$rc`: **1** success (the module answers); **-1** or anything else gives 500 \"Server Error publishing subscription\".",
     ims: "reg event package: RFC 3680; its use in IMS: TS 24.229 §5.4.2.",
     related: ["", "SUBSCRIBE"],
   },
@@ -89,7 +89,7 @@ export const scscfRoutes: RouteDoc[] = [
       "2. Initial SUBSCRIBE (no To tag): an identity with no record here gets `assign_server_unreg(\"SUBSCRIBE_UNREG_SAR_REPLY\", …)` first. `can_subscribe_to_reg()` refuses a subscriber that may not watch this identity with 403 \"Forbidden to SUBSCRIBE\".\n" +
       "3. Refresh (To tag present): no checks.\n" +
       "4. Initial SUBSCRIBE with no Record-Route: the 200 OK gets `Record-Route: <URI;lr>` (`append_to_reply()`), the fallback for Ubuntu's stock module (below).\n" +
-      "5. `subscribe_to_reg(\"location\")`: **1** success; **-1** gives 500 \"Server Error saving subscription\"; **-2** means the 200 OK went out but the NOTIFY failed (logged only).\n\n" +
+      "5. `subscribe_to_reg(\"location\")`, its result read from `$rc`: **1** success; **-1** gives 500 \"Server Error saving subscription\"; **-2** means the 200 OK went out but the NOTIFY failed (logged only).\n\n" +
       "The 200 OK's Contact: Ubuntu's ims_registrar_scscf puts the subscribed IMPU there, so the subscriber's in-dialog SUBSCRIBEs (refresh, un-SUBSCRIBE) went to the home domain, the I-CSCF, which relayed them to itself once the IMPU was de-registered (483 after 70 hops). " +
       "EasyIMS builds the module with patch 0010, which puts this S-CSCF's own URI (`scscf_name`) there, the address its NOTIFYs already came from; refreshes then come straight back here. " +
       "The appended Record-Route only helps a subscriber with no proxy in between (the P-CSCF's own subscription) on the stock module: a UAS-appended entry goes after a proxy's, the wrong place for a UE's dialog. " +
