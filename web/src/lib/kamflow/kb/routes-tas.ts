@@ -71,16 +71,18 @@ export const tasRoutes: RouteDoc[] = [
     name: "MMTEL",
     title: "The subscriber's services for this call",
     purpose:
-      "Asks easyims-mmtel what to do with an initial INVITE and applies the answer. `P-Served-User` says whose services apply and on which leg: `sescase=orig` (the caller's: outgoing barring, caller ID restriction, conference factory) or term (the called party's: forwarding, incoming barring, Do Not Disturb, caller ID presentation), and `regstate` (registered or not).",
+      "Asks easyims-mmtel what to do with an initial INVITE and applies the answer. `P-Served-User` says whose services apply and on which leg: `sescase=orig` (the caller's: outgoing barring, caller ID restriction, conference factory, dialled feature codes) or term (the called party's: forwarding, incoming barring, Do Not Disturb, caller ID presentation), and `regstate` (registered or not).",
     steps:
       "1. No P-Served-User, or a **Replaces** header (the call takes over one already set up: a transfer, or the conference focus taking a call into a conference): nothing applies, the call continues.\n" +
       "2. Collect the served user, leg, registration state, video in the SDP (`sdp_with_media`), History-Info, P-Asserted-Identity and Privacy, then GET `/v1/decide` (`http_connect`). No answer within DECISION_TIMEOUT_MS: the call continues without services.\n" +
       "3. **reject** (barring, anonymous call rejection, Do Not Disturb, too many forwards): the given code and reason (603, 486…) with a Reason header naming the service.\n" +
-      "4. **conference**: route(CONF_FACTORY) when conferences are on, else 403.\n" +
-      "5. Identity: a Privacy header (OIR), an anonymous From (`uac_replace_from`) and no P-Asserted-Identity when the caller is restricted or the called party does not see callers; TIR or no TIP arms onreply_route(MMTEL_REPLY).\n" +
-      "6. **divert** (unconditional or not-logged-in forwarding): the new History-Info entry (cause 302 or 404), an optional Diversion header, an optional 181, and the target as the new Request-URI. Back at the S-CSCF the changed Request-URI is a retarget: it routes the call to the target as an originating call of the forwarding subscriber.\n" +
-      "7. **continue** with forwarding armed: the busy, no-reply and not-reachable targets go into AVPs, the no-reply time shortens `fr_inv_timer` (`t_set_fr`), and failure_route(MMTEL_FAILURE) is armed.",
-    ims: "CDIV TS 24.604, OIP/OIR TS 24.607, TIP/TIR TS 24.608, ICB/OCB/ACR TS 24.611; P-Served-User RFC 5502.",
+      "4. **feature** (the caller dialled a change code such as *72 and a number, or *78): easyims-mmtel has already changed the caller's services (or refused); the call ends with the code and reason it gives, which say what changed. There is no announcement.\n" +
+      "5. **conference**: route(CONF_FACTORY) when conferences are on, else 403.\n" +
+      "6. A per-call code (*67 hide my number, *82 show it, before the number): the Request-URI without the code (`ruri`) replaces `$ru`, so the S-CSCF routes the number actually called.\n" +
+      "7. Identity: a Privacy header (OIR, or `id`/`none` for a per-call code), an anonymous From (`uac_replace_from`) and no P-Asserted-Identity when the caller is restricted or the called party does not see callers; TIR or no TIP arms onreply_route(MMTEL_REPLY).\n" +
+      "8. **divert** (unconditional or not-logged-in forwarding): the new History-Info entry (cause 302 or 404), an optional Diversion header, an optional 181, and the target as the new Request-URI. Back at the S-CSCF the changed Request-URI is a retarget: it routes the call to the target as an originating call of the forwarding subscriber.\n" +
+      "9. **continue** with forwarding armed: the busy, no-reply and not-reachable targets go into AVPs, the no-reply time shortens `fr_inv_timer` (`t_set_fr`), and failure_route(MMTEL_FAILURE) is armed.",
+    ims: "CDIV TS 24.604, OIP/OIR TS 24.607, TIP/TIR TS 24.608, ICB/OCB/ACR TS 24.611; P-Served-User RFC 5502. Feature codes are operator-defined (North American vertical service codes by default); the S-CSCF matches iFCs before it routes star codes to the PSTN gateway.",
     related: ["MMTEL_FAILURE", "MMTEL_REPLY", "CONF_FACTORY"],
   },
   {

@@ -134,6 +134,8 @@ export const tasNames: NameDoc[] = [
         "refuse the call (barring, anonymous call rejection, Do Not Disturb)",
       divert: "forward the call now (unconditional or not registered)",
       conference: "the call is to the conference factory",
+      feature:
+        "the caller dialled a change code (*72 and a number, *78…): easyims-mmtel has made the change, or refused it, and the call ends with the code and reason it gives",
     },
   },
   {
@@ -142,6 +144,13 @@ export const tasNames: NameDoc[] = [
     component: T,
     summary:
       "The service behind the decision (OCB, ICB, ACR, DND, CFU, CFNL, CFB, CFNRy, CFNRc, OIR, CONF), for the logs and the Reason header.",
+  },
+  {
+    type: "var",
+    name: "nru",
+    component: T,
+    summary:
+      "The Request-URI without a per-call code (*67 or *82 and a number): the number actually called, which the S-CSCF then routes. Empty when the caller dialled no such code.",
   },
   {
     type: "var",
@@ -163,7 +172,7 @@ export const tasNames: NameDoc[] = [
     name: "privacy",
     component: T,
     summary:
-      "The Privacy value to put on the request (`id` when the caller's number is restricted, OIR); empty: leave Privacy as it is.",
+      "The Privacy value to put on the request (`id` when the caller's number is restricted, OIR, or the caller dialled the hide-my-number code; `none` for the show-my-number code); empty: leave Privacy as it is.",
   },
   {
     type: "var",
@@ -351,7 +360,7 @@ export const tasNames: NameDoc[] = [
     type: "json",
     name: "action",
     component: T,
-    summary: `${DECIDE}: continue, reject, divert or conference.`,
+    summary: `${DECIDE}: continue, reject, divert, conference or feature (a dialled change code).`,
   },
   {
     type: "json",
@@ -363,13 +372,13 @@ export const tasNames: NameDoc[] = [
     type: "json",
     name: "code",
     component: T,
-    summary: `${DECIDE}: the response code of a rejection.`,
+    summary: `${DECIDE}: the response code of a rejection, or the answer that ends a dialled change code's call.`,
   },
   {
     type: "json",
     name: "reason",
     component: T,
-    summary: `${DECIDE}: the reason phrase of a rejection.`,
+    summary: `${DECIDE}: the reason phrase of a rejection, or what a dialled change code did ("Call forwarding on") or why it was refused.`,
   },
   {
     type: "json",
@@ -490,6 +499,12 @@ export const tasNames: NameDoc[] = [
     name: "focus",
     component: T,
     summary: `${DECIDE}: the conference URI for a conference factory call.`,
+  },
+  {
+    type: "json",
+    name: "ruri",
+    component: T,
+    summary: `${DECIDE}: the Request-URI without the per-call code the caller dialled before the number (*67 hide my number, *82 show it).`,
   },
 
   /* ---------------------------------------------------------------- */

@@ -273,6 +273,28 @@ const logs: Entry[] = [
     where: "TAS route[CONF_OUT_OF_DIALOG]",
   },
   {
+    id: "log.tas.feature-code",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: feature code (?<svc>\S+) for (?<who>\S+): (?<code>\d{3}) (?<reason>.*)$/,
+    title: "TAS: a dialled feature code",
+    text: '{who} dialled a {svc} change code (such as *72 and a number, or *78). easyims-mmtel made the change, recorded in the subscriber\'s history as a dialled code, or refused it; the call ends with {code} "{reason}". A 484 means the number after the code was missing or malformed, a 403 that the service is not provided or the target is not allowed.',
+    source: "ADR-0029 Q5; " + CFG + " route[MMTEL]",
+    where: "TAS route[MMTEL]",
+  },
+  {
+    id: "log.tas.per-call-code",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: per-call code \((?<svc>[^)]*)\) for (?<who>\S+): calling (?<ruri>\S+)/,
+    title: "TAS: hide or show the number on one call",
+    text: "{who} dialled a per-call code (*67 hides the number, *82 shows it) before the number. The TAS takes the code off and the call goes on to {ruri} with the Privacy header set accordingly.",
+    source: "TS 24.607 §4.5.2.4; ADR-0029 Q5; " + CFG + " route[MMTEL]",
+    where: "TAS route[MMTEL]",
+  },
+  {
     id: "log.tas.replaces",
     kind: "log",
     scope: script,
