@@ -2,7 +2,7 @@
 // The UI owns this file and index.ts; every other file in kb/ is content
 // (plain data typed with these interfaces).
 
-export type Component = "pcscf" | "icscf" | "scscf";
+export type Component = "pcscf" | "icscf" | "scscf" | "tas";
 
 /** One module function or core keyword the scripts call. */
 export interface FnDoc {
@@ -25,7 +25,7 @@ export interface FnDoc {
   /** The upstream module doc anchor. Shown as a link only; never fetched. */
   docUrl?: string;
   /** A per-component meaning when the same name means different things. */
-  overloads?: Record<string, string>; // keyed by "pcscf" | "icscf" | "scscf"
+  overloads?: Record<string, string>; // keyed by "pcscf" | "icscf" | "scscf" | "tas"
   /**
    * Clauses for plain-English readings of a condition that calls it:
    * [true, false], with {0}, {1}... standing for the arguments in words.

@@ -1,0 +1,1197 @@
+// MMTel settings (ADR-0029): the TAS, the supplementary services it
+// offers, what new subscribers start with, Ut for phones, and conferences.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useBlocker } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  FileDiff,
+  Gauge,
+  ListChecks,
+  PhoneForwarded,
+  Play,
+  Save,
+  Smartphone,
+  SlidersHorizontal,
+  Undo2,
+  Users,
+  UsersRound,
+} from "lucide-react";
+import { api, unwrap, type Schemas } from "@/lib/api";
+import { useCan } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { Page } from "@/components/layout/AppShell";
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CardHeader,
+  Confirm,
+  Dot,
+  ErrorBox,
+  Field,
+  Input,
+  PageHeader,
+  Select,
+  Spinner,
+  Switch,
+  Textarea,
+} from "@/components/ui";
+import { HistoryButton } from "@/components/history/SettingsHistory";
+import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
+import { useJob } from "@/components/config/JobProgress";
+
+type MMTel = Schemas["MMTel"];
+type MMTelState = Schemas["MMTelState"];
+type Site = Schemas["Site"];
+
+const sections = [
+  { key: "overview", title: "Overview", icon: Gauge },
+  { key: "services", title: "Services", icon: ListChecks },
+  { key: "defaults", title: "New subscribers", icon: Users },
+  { key: "ut", title: "Ut (phone settings)", icon: Smartphone },
+  { key: "conference", title: "Conferences", icon: UsersRound },
+  { key: "advanced", title: "Advanced", icon: SlidersHorizontal },
+  { key: "review", title: "Review", icon: FileDiff },
+  { key: "deploy", title: "Deploy", icon: Play },
+] as const;
+type SectionKey = (typeof sections)[number]["key"];
+
+const strip = (m: MMTel): MMTel => {
+  const { $schema: _s, ...rest } = m as MMTel & { $schema?: string };
+  return rest;
+};
+const lines = (v: string[]) => v.join("\n");
+const unlines = (v: string) =>
+  v
+    .split(/[\n,]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+export function MMTelPage() {
+  const can = useCan();
+  const writable = can("config.write");
+  const qc = useQueryClient();
+  const st = useQuery({
+    queryKey: ["mmtel"],
+    queryFn: () => unwrap(api.GET("/mmtel")),
+  });
+  const [work, setWork] = useState<MMTel>();
+  const [base, setBase] = useState<string>();
+  const [section, setSection] = useState<SectionKey>("overview");
+  const [jobId, setJobId] = useState<number>();
+  const [toReview, setToReview] = useState(false);
+
+  const load = (m: MMTel) => {
+    const w = strip(m);
+    setWork(w);
+    setBase(JSON.stringify(w));
+  };
+  useEffect(() => {
+    if (st.data && !work) load(st.data.mmtel);
+  }, [st.data, work]);
+  const dirty = useMemo(
+    () => !!work && base !== undefined && JSON.stringify(work) !== base,
+    [work, base],
+  );
+
+  const save = useMutation({
+    mutationFn: (m: MMTel) => unwrap(api.PUT("/mmtel", { body: m })),
+    onSuccess: (d) => {
+      qc.setQueryData(["mmtel"], d);
+      load(d.mmtel);
+      void qc.invalidateQueries({ queryKey: ["ims-site"] });
+    },
+  });
+  const deploy = useMutation({
+    mutationFn: (overwrite: string[]) =>
+      unwrap(
+        api.POST("/mmtel/deploy", {
+          params: { query: overwrite.length ? { overwrite } : {} },
+        }),
+      ),
+    onSuccess: (r) => {
+      setJobId(r.job_id);
+      setSection("deploy");
+    },
+  });
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty,
+    enableBeforeUnload: () => dirty,
+    disabled: !dirty,
+    withResolver: true,
+  });
+
+  if (!work || !st.data) {
+    return (
+      <Page>
+        <ErrorBox error={st.error} />
+        {!st.error && <Spinner />}
+      </Page>
+    );
+  }
+  const state: MMTelState = st.data;
+  const set = (fn: (m: MMTel) => void) =>
+    setWork((cur) => {
+      const n = structuredClone(cur!);
+      fn(n);
+      return n;
+    });
+  const saveNow = async () => {
+    if (!dirty || !writable) return true;
+    try {
+      await save.mutateAsync(work);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const review = async () => {
+    setToReview(true);
+    const ok = await saveNow();
+    setToReview(false);
+    if (ok) setSection("review");
+  };
+  const editing =
+    section !== "review" && section !== "deploy" && section !== "overview";
+
+  return (
+    <Page>
+      <PageHeader
+        icon={<PhoneForwarded className="size-4.5" />}
+        title="MMTel services"
+        description="Supplementary services for VoLTE and VoNR calls: call forwarding, barring, caller ID, Do Not Disturb, and the Ut interface phones use to change them. The TAS (kamailio-tas) applies them to calls; easyims-mmtel keeps each subscriber's settings. Saved to the IMS site draft; nothing is live until it is deployed."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {state.deployed ? (
+              <Badge tone="ok">deployed</Badge>
+            ) : (
+              <Badge>not deployed</Badge>
+            )}
+            {work.enabled ? (
+              <Badge tone="accent">on</Badge>
+            ) : (
+              <Badge>off</Badge>
+            )}
+            {!writable && <Badge>read-only</Badge>}
+            <HistoryButton kind="site" />
+            {dirty && (
+              <Badge tone="warn">
+                <Dot tone="warn" /> unsaved changes
+              </Badge>
+            )}
+            {writable && dirty && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => load(state.mmtel)}
+                disabled={save.isPending}
+              >
+                <Undo2 className="size-3.5" /> Discard
+              </Button>
+            )}
+            {writable && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!dirty}
+                loading={save.isPending && !toReview}
+                onClick={() =>
+                  save.mutate(work, {
+                    onSuccess: () =>
+                      toast.success("Saved. Deploy to make the changes live."),
+                  })
+                }
+              >
+                <Save className="size-3.5" /> Save
+              </Button>
+            )}
+            {writable && (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={deploy.isPending || section === "review"}
+                loading={toReview}
+                onClick={() => void review()}
+              >
+                <Play className="size-3.5" /> Deploy
+              </Button>
+            )}
+          </div>
+        }
+      />
+      <ErrorBox error={save.error} className="mb-4" />
+      {state.problems.length > 0 && (
+        <Callout
+          tone="warn"
+          title="The saved settings have problems"
+          className="mb-4"
+        >
+          <ul className="list-disc space-y-0.5 pl-5">
+            {state.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-fg-muted">
+            Deployment refuses settings with problems.
+            {dirty &&
+              " These are the saved settings: save to check your changes."}
+          </p>
+        </Callout>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
+        <nav className="space-y-0.5" aria-label="MMTel sections">
+          {sections.map((s) => {
+            const Icon = s.icon;
+            const disabled =
+              (s.key === "deploy" && !jobId) ||
+              deploy.isPending ||
+              (s.key === "review" && save.isPending);
+            return (
+              <button
+                key={s.key}
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  s.key === "review" ? void review() : setSection(s.key)
+                }
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors disabled:opacity-40",
+                  s.key === "review" && "mt-3",
+                  section === s.key
+                    ? "bg-surface-3 font-medium text-fg"
+                    : "text-fg-muted hover:bg-surface-2 hover:text-fg",
+                )}
+              >
+                <Icon className="size-3.5" />
+                <span className="flex-1">{s.title}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="min-w-0">
+          {section === "overview" && (
+            <Overview
+              state={state}
+              m={work}
+              set={set}
+              writable={writable}
+              goto={setSection}
+            />
+          )}
+          {editing && (
+            <fieldset disabled={!writable} className="min-w-0 space-y-4">
+              {section === "services" && (
+                <ServicesSection m={work} set={set} state={state} />
+              )}
+              {section === "defaults" && <DefaultsSection m={work} set={set} />}
+              {section === "ut" && (
+                <UtSection m={work} set={set} state={state} />
+              )}
+              {section === "conference" && (
+                <ConferenceSection m={work} set={set} state={state} />
+              )}
+              {section === "advanced" && <AdvancedSection m={work} set={set} />}
+            </fieldset>
+          )}
+          {section === "review" && (
+            <ReviewSection
+              writable={writable}
+              problems={state.problems}
+              deploying={deploy.isPending}
+              onDeploy={(o) => deploy.mutate(o)}
+              error={deploy.error}
+            />
+          )}
+          {section === "deploy" && (
+            <DeploySection jobId={jobId} onBack={() => void review()} />
+          )}
+        </div>
+      </div>
+
+      <Confirm
+        open={blocker.status === "blocked"}
+        onOpenChange={(v) => !v && blocker.reset?.()}
+        title="Leave without saving?"
+        confirmLabel="Discard changes"
+        danger
+        onConfirm={() => blocker.proceed?.()}
+      >
+        Your MMTel changes are not saved and will be lost.
+      </Confirm>
+    </Page>
+  );
+}
+
+type SectionProps = { m: MMTel; set: (fn: (m: MMTel) => void) => void };
+
+function Row({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-6 border-b border-line px-4 py-2.5 last:border-b-0">
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium">{label}</div>
+        {hint && <div className="mt-0.5 text-[12px] text-fg-muted">{hint}</div>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Num({
+  value,
+  onChange,
+  min,
+  max,
+  className,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  min?: number;
+  max?: number;
+  className?: string;
+}) {
+  return (
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className={cn("w-28", className)}
+    />
+  );
+}
+
+/* ---------- Overview ---------- */
+
+function Overview({
+  state,
+  m,
+  set,
+  writable,
+  goto,
+}: SectionProps & {
+  state: MMTelState;
+  writable: boolean;
+  goto: (s: SectionKey) => void;
+}) {
+  const status = useQuery({
+    queryKey: ["mmtel-status"],
+    queryFn: () => unwrap(api.GET("/mmtel/status")),
+    enabled: state.mmtel.enabled && state.deployed,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const qc = useQueryClient();
+  const provision = useMutation({
+    mutationFn: () => unwrap(api.POST("/mmtel/provision")),
+    onSuccess: (r) => {
+      toast.success(
+        `${r.created} of ${r.total} subscribers got the default services.`,
+      );
+      void qc.invalidateQueries({ queryKey: ["mmtel-status"] });
+    },
+  });
+  const s = status.data;
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader
+          title="MMTel application server"
+          description="Turning it on adds the TAS to every subscriber's iFCs (registrations, outgoing and incoming calls), so the HSS and the S-CSCF send calls through it. If it stops answering, calls continue without services."
+          actions={
+            <Switch
+              checked={m.enabled}
+              disabled={!writable}
+              onCheckedChange={(v) => set((x) => void (x.enabled = v))}
+              label="MMTel"
+            />
+          }
+        />
+        <div className="space-y-2 px-4 py-3 text-[13px]">
+          {state.external_as && (
+            <Callout tone="warn" title="An external application server is set">
+              IMS setup sends calls to{" "}
+              <span className="mono">{state.external_as}</span>. Clear it there
+              before turning the built-in TAS on.
+            </Callout>
+          )}
+          <div className="grid gap-x-8 gap-y-1 md:grid-cols-2">
+            <span>
+              TAS: <span className="mono">sip:tas.{state.domain}</span> on{" "}
+              <span className="mono">
+                {m.ip}:{m.port}
+              </span>
+            </span>
+            <span>
+              Ut:{" "}
+              {m.ut.enabled ? (
+                <span className="mono">
+                  http://{state.xcap_names[0] ?? "xcap." + state.domain}
+                  {m.ut.port !== 80 && ":" + m.ut.port}/
+                </span>
+              ) : (
+                <span className="text-fg-muted">off</span>
+              )}
+            </span>
+          </div>
+        </div>
+      </Card>
+
+      {state.mmtel.enabled && state.deployed && (
+        <Card>
+          <CardHeader
+            title="Live"
+            actions={
+              writable && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={provision.isPending}
+                  onClick={() => provision.mutate()}
+                >
+                  Give every subscriber the default services
+                </Button>
+              )
+            }
+          />
+          <ErrorBox error={status.error ?? provision.error} className="m-3" />
+          {s && (
+            <div className="grid grid-cols-2 gap-px bg-line md:grid-cols-4">
+              <Stat label="Subscribers with services" value={s.documents} />
+              <Stat label="Phones registered for Ut" value={s.ut_bindings} />
+              <Stat label="Call decisions" value={s.decisions} />
+              <Stat
+                label="Decision errors"
+                value={s.decide_errors}
+                tone={s.decide_errors > 0 ? "warn" : undefined}
+              />
+              <Stat label="Ut requests" value={s.ut_requests} />
+              <Stat label="Ut refused" value={s.ut_denied} />
+              <Stat label="Forwarding always on" value={s.active.cfu ?? 0} />
+              <Stat label="Do Not Disturb" value={s.active.dnd ?? 0} />
+            </div>
+          )}
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader title="What phones need" />
+        <ul className="list-disc space-y-1.5 py-3 pr-4 pl-8 text-[13px]">
+          <li>
+            Calls: nothing. Forwarding, barring and caller ID work for every
+            VoLTE phone once MMTel is deployed; set them per subscriber on the
+            subscriber's <em>Supplementary services</em> tab.
+          </li>
+          <li>
+            Changing settings from the phone (Ut/XCAP): the phone must have Ut
+            enabled (many do not for test PLMNs such as 001/01) and reach{" "}
+            <span className="mono">
+              {state.xcap_names.join(", ") || "xcap." + state.domain}
+            </span>{" "}
+            through its IMS, internet or xcap APN. The packet core must route
+            that APN's addresses to this host.
+          </li>
+          <li>
+            A phone that answers 403 for Ut stops trying until it restarts: see{" "}
+            <button
+              type="button"
+              className="text-accent hover:underline"
+              onClick={() => goto("ut")}
+            >
+              Ut
+            </button>{" "}
+            for how phones prove who they are.
+          </li>
+          <li>
+            <Link
+              to="/docs/$section/$slug"
+              params={{ section: "ims", slug: "mmtel" }}
+              className="text-accent hover:underline"
+            >
+              MMTel documentation
+            </Link>
+          </li>
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone?: "warn";
+}) {
+  return (
+    <div className="bg-surface px-4 py-3">
+      <div className="text-[11.5px] text-fg-muted">{label}</div>
+      <div
+        className={cn(
+          "mt-0.5 text-[15px] font-semibold tabular-nums",
+          tone === "warn" && "text-warn",
+        )}
+      >
+        {Math.round(value)}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Services ---------- */
+
+function ServicesSection({
+  m,
+  set,
+  state,
+}: SectionProps & { state: MMTelState }) {
+  const sv = m.services;
+  const sw = (
+    k: "cdiv" | "icb" | "ocb" | "oir" | "oip" | "tir",
+    label: string,
+    hint: string,
+  ) => (
+    <Row label={label} hint={hint}>
+      <Switch
+        checked={sv[k]}
+        onCheckedChange={(v) => set((x) => void (x.services[k] = v))}
+        label={label}
+      />
+    </Row>
+  );
+  return (
+    <>
+      <Card>
+        <CardHeader
+          title="Services the network applies"
+          description="A service switched off here is ignored for every subscriber, whatever their settings say."
+        />
+        {sw(
+          "cdiv",
+          "Call forwarding (CDIV)",
+          "Unconditional, busy, no reply, not reachable, not registered",
+        )}
+        {sw(
+          "icb",
+          "Incoming call barring (ICB)",
+          "All incoming, anonymous call rejection",
+        )}
+        {sw(
+          "ocb",
+          "Outgoing call barring (OCB)",
+          "All outgoing, international, international except home country",
+        )}
+        {sw(
+          "oir",
+          "Caller ID restriction (OIR/CLIR)",
+          "Subscribers may hide their number",
+        )}
+        {sw(
+          "oip",
+          "Caller ID presentation (OIP)",
+          "Subscribers may choose not to see callers' numbers",
+        )}
+        {sw(
+          "tir",
+          "Connected number (TIP/TIR)",
+          "Subscribers may hide their number when answering",
+        )}
+      </Card>
+      <Card>
+        <CardHeader title="Forwarding rules" />
+        <Row
+          label="Most forwards per call"
+          hint="Stops forwarding loops (TS 24.604); 1–10"
+        >
+          <Num
+            value={sv.max_diversions}
+            min={1}
+            max={10}
+            onChange={(v) => set((x) => void (x.services.max_diversions = v))}
+          />
+        </Row>
+        <Row
+          label="Not registered counts as not reachable"
+          hint="A not-reachable rule also forwards calls to a phone that is off, when there is no not-registered rule"
+        >
+          <Switch
+            checked={sv.unregistered_is_unreachable}
+            onCheckedChange={(v) =>
+              set((x) => void (x.services.unregistered_is_unreachable = v))
+            }
+          />
+        </Row>
+        <Row
+          label="Tell the caller (181)"
+          hint="Send 181 Call Is Being Forwarded when the rule asks the caller to be told"
+        >
+          <Switch
+            checked={sv.notify_181}
+            onCheckedChange={(v) =>
+              set((x) => void (x.services.notify_181 = v))
+            }
+          />
+        </Row>
+        <Row
+          label="Add a Diversion header"
+          hint="RFC 5806, besides History-Info: for carriers and voicemail systems that need it"
+        >
+          <Switch
+            checked={sv.diversion_header}
+            onCheckedChange={(v) =>
+              set((x) => void (x.services.diversion_header = v))
+            }
+          />
+        </Row>
+        <Row
+          label="Numbers only"
+          hint="Forwarding targets must be telephone numbers, not SIP addresses"
+        >
+          <Switch
+            checked={sv.numbers_only}
+            onCheckedChange={(v) =>
+              set((x) => void (x.services.numbers_only = v))
+            }
+          />
+        </Row>
+        <div className="px-4 py-3">
+          <Field
+            label="Numbers calls may never be forwarded to"
+            hint={`One per line. The emergency numbers (${state.emergency_numbers.join(", ") || "none set"}) are always refused.`}
+          >
+            <Textarea
+              rows={3}
+              className="mono"
+              value={lines(sv.forbidden_targets)}
+              onChange={(e) =>
+                set(
+                  (x) =>
+                    void (x.services.forbidden_targets = unlines(
+                      e.target.value,
+                    )),
+                )
+              }
+            />
+          </Field>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Do Not Disturb" />
+        <Row
+          label="Response to callers"
+          hint="What a caller of a subscriber in Do Not Disturb gets"
+        >
+          <Select
+            value={String(sv.dnd_code)}
+            onChange={(e) =>
+              set(
+                (x) =>
+                  void (x.services.dnd_code = Number(e.target.value) as
+                    480 | 486 | 603),
+              )
+            }
+          >
+            <option value="486">486 Busy Here (busy forwarding applies)</option>
+            <option value="480">480 Temporarily Unavailable</option>
+            <option value="603">603 Decline</option>
+          </Select>
+        </Row>
+      </Card>
+    </>
+  );
+}
+
+/* ---------- Defaults ---------- */
+
+function DefaultsSection({ m, set }: SectionProps) {
+  const d = m.defaults;
+  return (
+    <Card>
+      <CardHeader
+        title="What a new subscriber starts with"
+        description="Applies when a subscriber's services are first created (adding the subscriber, a phone's first Ut request, or provisioning). Existing subscribers keep theirs."
+      />
+      <Row
+        label="No-reply time (seconds)"
+        hint="Ringing before forwarding on no reply; 5–180"
+      >
+        <Num
+          value={d.no_reply_timer}
+          min={5}
+          max={180}
+          onChange={(v) => set((x) => void (x.defaults.no_reply_timer = v))}
+        />
+      </Row>
+      <Row
+        label="Own number on outgoing calls"
+        hint="Caller ID restriction's default"
+      >
+        <Select
+          value={d.oir}
+          onChange={(e) =>
+            set(
+              (x) =>
+                void (x.defaults.oir = e.target.value as
+                  "restricted" | "not-restricted"),
+            )
+          }
+        >
+          <option value="not-restricted">Shown</option>
+          <option value="restricted">Hidden</option>
+        </Select>
+      </Row>
+      <Row label="Show callers' numbers (OIP)">
+        <Switch
+          checked={d.oip}
+          onCheckedChange={(v) => set((x) => void (x.defaults.oip = v))}
+        />
+      </Row>
+      <Row label="Show the answering party's number (TIP)">
+        <Switch
+          checked={d.tip}
+          onCheckedChange={(v) => set((x) => void (x.defaults.tip = v))}
+        />
+      </Row>
+      <Row label="Call waiting">
+        <Switch
+          checked={d.cw}
+          onCheckedChange={(v) => set((x) => void (x.defaults.cw = v))}
+        />
+      </Row>
+    </Card>
+  );
+}
+
+/* ---------- Ut ---------- */
+
+const authMethods: {
+  key: "ims" | "digest" | "subnet";
+  label: string;
+  hint: string;
+}[] = [
+  {
+    key: "ims",
+    label: "Registered address",
+    hint: "A request from the address the phone registered to IMS from is the phone (like IMS signalling, no password). Works when the phone uses Ut over the IMS APN.",
+  },
+  {
+    key: "digest",
+    label: "Ut password",
+    hint: "HTTP Digest with a password set per subscriber. For phones using Ut over the internet APN; the password must be entered on the phone.",
+  },
+  {
+    key: "subnet",
+    label: "Trusted UE pools (labs only)",
+    hint: "Any request from the listed pools may act for the subscriber it names. Anyone on those pools can change anyone's forwarding.",
+  },
+];
+
+function UtSection({ m, set, state }: SectionProps & { state: MMTelState }) {
+  const u = m.ut;
+  const toggleAuth = (k: "ims" | "digest" | "subnet", on: boolean) =>
+    set((x) => {
+      const cur = x.ut.auth.filter((a) => a !== k);
+      x.ut.auth = on
+        ? (["ims", "digest", "subnet"] as const).filter(
+            (a) => a === k || cur.includes(a),
+          )
+        : cur;
+    });
+  return (
+    <>
+      <Card>
+        <CardHeader
+          title="Ut (XCAP) for phones"
+          description="Phones read and change their supplementary services over HTTP (TS 24.623). Off, the services still work and are managed here only."
+          actions={
+            <Switch
+              checked={u.enabled}
+              onCheckedChange={(v) => set((x) => void (x.ut.enabled = v))}
+              label="Ut"
+            />
+          }
+        />
+        <div className="grid gap-4 px-4 py-3 md:grid-cols-3">
+          <Field
+            label="Address"
+            hint={`Blank uses the P-CSCF's (${state.pcscf_ip}); also on the Network page`}
+          >
+            <Select
+              value={u.ip ?? ""}
+              onChange={(e) => set((x) => void (x.ut.ip = e.target.value))}
+            >
+              <option value="">P-CSCF address ({state.pcscf_ip})</option>
+              {state.addresses
+                .filter((a) => a.address !== state.pcscf_ip)
+                .map((a) => (
+                  <option key={a.address} value={a.address}>
+                    {a.address} ({a.interface})
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          <Field
+            label="HTTP port"
+            hint="Phones use 80 unless configured otherwise"
+          >
+            <Num
+              value={u.port}
+              min={1}
+              max={65535}
+              onChange={(v) => set((x) => void (x.ut.port = v))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="Requests a minute per phone" hint="10–10000">
+            <Num
+              value={u.rate_limit}
+              min={10}
+              max={10000}
+              onChange={(v) => set((x) => void (x.ut.rate_limit = v))}
+              className="w-full"
+            />
+          </Field>
+        </div>
+        <Row
+          label="Also serve HTTPS"
+          hint="With a self-signed certificate created on first start; phones rarely check it"
+        >
+          <div className="flex items-center gap-2">
+            {u.tls && (
+              <Num
+                value={u.tls_port}
+                min={1}
+                max={65535}
+                onChange={(v) => set((x) => void (x.ut.tls_port = v))}
+              />
+            )}
+            <Switch
+              checked={u.tls}
+              onCheckedChange={(v) => set((x) => void (x.ut.tls = v))}
+            />
+          </div>
+        </Row>
+        <div className="px-4 py-3 text-[12.5px] text-fg-muted">
+          Names:{" "}
+          <span className="mono">
+            {state.xcap_names.join(", ") || "set MCC and MNC in IMS setup"}
+          </span>
+          . The first is the 3GPP default XCAP root; DNS (BIND) answers both
+          while Ut is on.
+        </div>
+      </Card>
+      <Card>
+        <CardHeader
+          title="How phones prove who they are"
+          description="Tried in this order. A phone that cannot prove it gets 403 (or a password challenge, if it has one)."
+        />
+        {authMethods.map((a) => (
+          <Row key={a.key} label={a.label} hint={a.hint}>
+            <Switch
+              checked={u.auth.includes(a.key)}
+              onCheckedChange={(v) => toggleAuth(a.key, v)}
+              label={a.label}
+            />
+          </Row>
+        ))}
+        {u.auth.includes("subnet") && (
+          <div className="px-4 py-3">
+            <Field
+              label="Trusted UE pools"
+              hint="One prefix per line, e.g. 10.45.0.0/16"
+            >
+              <Textarea
+                rows={3}
+                className="mono"
+                value={lines(u.trusted_subnets)}
+                onChange={(e) =>
+                  set(
+                    (x) =>
+                      void (x.ut.trusted_subnets = unlines(e.target.value)),
+                  )
+                }
+              />
+            </Field>
+          </div>
+        )}
+      </Card>
+      <Card>
+        <CardHeader title="Compatibility" />
+        <Row
+          label="Accept phones' non-standard requests"
+          hint="Missing namespace prefixes, a missing simservs step, an XCAP.3gpp.org path prefix"
+        >
+          <Switch
+            checked={u.lenient}
+            onCheckedChange={(v) => set((x) => void (x.ut.lenient = v))}
+          />
+        </Row>
+        <Row
+          label="Create settings on first request"
+          hint="A subscriber the HSS knows gets the default services when its phone first asks, instead of 404 (which some phones treat as 'not supported')"
+        >
+          <Switch
+            checked={u.auto_create}
+            onCheckedChange={(v) => set((x) => void (x.ut.auto_create = v))}
+          />
+        </Row>
+      </Card>
+    </>
+  );
+}
+
+/* ---------- Conference ---------- */
+
+function ConferenceSection({
+  m,
+  set,
+  state,
+}: SectionProps & { state: MMTelState }) {
+  const c = m.conference;
+  return (
+    <>
+      {!state.conference_available && (
+        <Callout tone="info" title="Not available yet">
+          The conference focus (a second Asterisk driven by easyims-mmtel) is
+          the next part of ADR-0029. Until it ships, leave conferences off:
+          phones that merge calls themselves still can.
+        </Callout>
+      )}
+      <Card>
+        <CardHeader
+          title="Three-way calling and conferences"
+          description="The phone sends an INVITE to a conference factory URI; the TAS hands it to the focus, which mixes the calls (TS 24.147)."
+          actions={
+            <Switch
+              checked={c.enabled}
+              disabled={!state.conference_available && !c.enabled}
+              onCheckedChange={(v) =>
+                set((x) => void (x.conference.enabled = v))
+              }
+              label="Conferences"
+            />
+          }
+        />
+        <div className="grid gap-4 px-4 py-3 md:grid-cols-3">
+          <Field label="Most participants" hint="3–32">
+            <Num
+              value={c.max_participants}
+              min={3}
+              max={32}
+              onChange={(v) =>
+                set((x) => void (x.conference.max_participants = v))
+              }
+              className="w-full"
+            />
+          </Field>
+          <Field label="Media ports from">
+            <Num
+              value={c.rtp_port_min}
+              onChange={(v) => set((x) => void (x.conference.rtp_port_min = v))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="to">
+            <Num
+              value={c.rtp_port_max}
+              onChange={(v) => set((x) => void (x.conference.rtp_port_max = v))}
+              className="w-full"
+            />
+          </Field>
+        </div>
+        <div className="px-4 pb-3">
+          <Field
+            label="Extra factory URIs"
+            hint={`One per line. Always recognised: ${state.factory_uris.join(", ")}`}
+          >
+            <Textarea
+              rows={2}
+              className="mono"
+              value={lines(c.factory_uris)}
+              onChange={(e) =>
+                set(
+                  (x) =>
+                    void (x.conference.factory_uris = unlines(e.target.value)),
+                )
+              }
+            />
+          </Field>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+/* ---------- Advanced ---------- */
+
+function AdvancedSection({ m, set }: SectionProps) {
+  return (
+    <Card>
+      <CardHeader
+        title="Loopback addresses and timing"
+        description="The TAS and easyims-mmtel talk only on this host. Change these only if something else uses the addresses."
+      />
+      <div className="grid gap-4 px-4 py-3 md:grid-cols-2">
+        <Field
+          label="TAS SIP address"
+          hint="Loopback (tas.<domain> resolves to it)"
+        >
+          <Input
+            value={m.ip}
+            onChange={(e) => set((x) => void (x.ip = e.target.value))}
+            className="mono"
+          />
+        </Field>
+        <Field label="TAS SIP port">
+          <Num
+            value={m.port}
+            min={1}
+            max={65535}
+            onChange={(v) => set((x) => void (x.port = v))}
+            className="w-full"
+          />
+        </Field>
+        <Field
+          label="easyims-mmtel control port"
+          hint="127.0.0.1; TAS decisions and Prometheus metrics"
+        >
+          <Num
+            value={m.control_port}
+            min={1024}
+            max={65535}
+            onChange={(v) => set((x) => void (x.control_port = v))}
+            className="w-full"
+          />
+        </Field>
+        <Field
+          label="Decision timeout (ms)"
+          hint="After this the call continues without services; 100–5000"
+        >
+          <Num
+            value={m.services.decision_timeout_ms}
+            min={100}
+            max={5000}
+            onChange={(v) =>
+              set((x) => void (x.services.decision_timeout_ms = v))
+            }
+            className="w-full"
+          />
+        </Field>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------- Review and deploy ---------- */
+
+function ReviewSection({
+  writable,
+  problems,
+  deploying,
+  onDeploy,
+  error,
+}: {
+  writable: boolean;
+  problems: string[];
+  deploying: boolean;
+  onDeploy: (overwrite: string[]) => void;
+  error?: unknown;
+}) {
+  const q = useQuery({
+    queryKey: ["ims-site"],
+    queryFn: () => unwrap(api.GET("/ims/site")),
+    refetchOnMount: "always",
+  });
+  const site = useMemo<Site | undefined>(() => {
+    if (!q.data) return undefined;
+    const { $schema: _schema, ...rest } = q.data.site as Site & {
+      $schema?: string;
+    };
+    return rest;
+  }, [q.data]);
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!q.data || !site || !q.isFetchedAfterMount) {
+    return (
+      <Card className="flex items-center gap-3 px-4 py-6 text-[13px] text-fg-muted">
+        <Spinner /> Loading the saved site…
+      </Card>
+    );
+  }
+  const missing = q.data.prerequisites.filter((p) => !p.installed);
+  return (
+    <div className="space-y-4">
+      <Callout tone="info" title="Deploys the saved IMS site">
+        A change to the MMTel settings alone restarts only the TAS and
+        easyims-mmtel; registrations and calls stay up. Turning MMTel on or off
+        also changes every subscriber's iFCs and DNS, which the HSS and the
+        S-CSCF pick up at the phones' next registration.
+      </Callout>
+      {problems.length > 0 && (
+        <Callout tone="err" title="Fix the problems listed above first">
+          Deployment refuses settings with problems.
+        </Callout>
+      )}
+      {missing.length > 0 && (
+        <Callout tone="warn" title="Software missing on this host">
+          <ul className="list-disc pl-5">
+            {missing.map((p) => (
+              <li key={p.name}>
+                {p.name}: {p.detail}
+              </li>
+            ))}
+          </ul>
+        </Callout>
+      )}
+      <ReviewStep
+        site={site}
+        canDeploy={writable && missing.length === 0}
+        deploying={deploying}
+        onDeploy={onDeploy}
+        error={error}
+        confirmTitle="Deploy the MMTel settings?"
+        confirmLead="Writes the files above."
+        confirmNote="An MMTel-only change restarts the TAS and easyims-mmtel; changes to other IMS settings restart the IMS services and drop calls in progress."
+      />
+    </div>
+  );
+}
+
+function DeploySection({
+  jobId,
+  onBack,
+}: {
+  jobId?: number;
+  onBack: () => void;
+}) {
+  const qc = useQueryClient();
+  const { data: job } = useJob(jobId);
+  const done = !!job?.finished_at;
+  useEffect(() => {
+    if (!done) return;
+    void qc.invalidateQueries({ queryKey: ["mmtel"] });
+    void qc.invalidateQueries({ queryKey: ["mmtel-status"] });
+    void qc.invalidateQueries({ queryKey: ["ims-site"] });
+  }, [done, qc]);
+  return (
+    <DeployStep
+      jobId={jobId}
+      onBack={onBack}
+      successText="Deployed: the TAS and easyims-mmtel run the new configuration."
+    />
+  );
+}

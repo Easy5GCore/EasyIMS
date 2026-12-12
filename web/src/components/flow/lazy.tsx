@@ -4,7 +4,7 @@ import { lazy } from "react";
 
 export const FlowView = lazy(() => import("./FlowView"));
 
-const CSCF = new Set(["pcscf", "icscf", "scscf"]);
+const CSCF = new Set(["pcscf", "icscf", "scscf", "tas"]);
 
 /** isCscf: components whose Kamailio scripts the flow view can draw. */
 export function isCscf(component: string) {

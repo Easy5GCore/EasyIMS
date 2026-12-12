@@ -1275,6 +1275,7 @@ const metricsPorts: {
   { key: "scscf", label: "S-CSCF", hint: "Kamailio statistics" },
   { key: "media", label: "Media", hint: "rtpengine /metrics" },
   { key: "hss", label: "HSS", hint: "pyHSS metric service" },
+  { key: "tas", label: "TAS", hint: "Kamailio statistics (MMTel)" },
   { key: "mariadb", label: "MariaDB", hint: "MariaDB exporter" },
   { key: "redis", label: "Redis", hint: "Redis exporter" },
 ];

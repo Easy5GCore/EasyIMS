@@ -18,6 +18,7 @@ import {
   UserCircle,
   Users,
   Phone,
+  PhoneForwarded,
   PhoneOutgoing,
   Database,
   Radio,
@@ -52,6 +53,7 @@ const groupIcon: Record<string, ReactNode> = {
   media: <Radio className="size-3.5" />,
   pstn: <PhoneOutgoing className="size-3.5" />,
   sms: <MessageSquareText className="size-3.5" />,
+  mmtel: <PhoneForwarded className="size-3.5" />,
   data: <Database className="size-3.5" />,
   host: <Network className="size-3.5" />,
   monitoring: <LineChart className="size-3.5" />,
@@ -308,6 +310,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "SMS",
       icon: <MessageSquareText className="size-4" />,
       perm: "sms.read",
+    },
+    {
+      to: "/mmtel",
+      label: "MMTel services",
+      icon: <PhoneForwarded className="size-4" />,
+      perm: "config.read",
     },
     {
       to: "/packet-core",

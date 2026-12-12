@@ -14,6 +14,7 @@ import {
   Network,
   Pencil,
   Phone,
+  PhoneForwarded,
   Power,
   Trash2,
   UserRound,
@@ -23,6 +24,7 @@ import { useCan } from "@/lib/auth";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { SubscriberDIDs } from "@/components/pstn/dids";
+import { ServicesTab } from "@/components/mmtel/services";
 import {
   emptyKeys,
   KeyFields,
@@ -72,6 +74,7 @@ const tabs = [
   { key: "sim", label: "SIM & authentication", icon: CreditCard },
   { key: "packet", label: "Packet core", icon: Network },
   { key: "ims", label: "IMS", icon: Phone },
+  { key: "services", label: "Supplementary services", icon: PhoneForwarded },
   { key: "advanced", label: "Advanced", icon: Braces },
 ] as const;
 type Tab = (typeof tabs)[number]["key"];
@@ -470,6 +473,7 @@ export function SubscriberDetailPage() {
       {tab === "ims" && (
         <IMSTab s={s} opts={opts} writable={writable} domain={domain} />
       )}
+      {tab === "services" && <ServicesTab imsi={s.imsi} writable={writable} />}
       {tab === "advanced" && <AdvancedTab s={s} />}
 
       {keys && (

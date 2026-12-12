@@ -26,6 +26,7 @@ import { SecretsPage } from "@/routes/secrets";
 import { IMSSetupPage } from "@/routes/ims-setup";
 import { PSTNPage, validatePSTNSearch } from "@/routes/pstn";
 import { SMSPage, validateSMSSearch } from "@/routes/sms";
+import { MMTelPage } from "@/routes/mmtel";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
 import { HealthPage } from "@/routes/health";
@@ -175,6 +176,7 @@ export function makeRouter(qc: QueryClient) {
         component: SMSPage,
         validateSearch: validateSMSSearch,
       }),
+      route("/mmtel", MMTelPage),
       route("/subscribers", SubscribersPage),
       route("/network", NetworkPage),
       route("/health", HealthPage),

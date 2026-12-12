@@ -17,7 +17,7 @@ import { buildKb, defineDoc, fnDoc, installKb, routeDoc } from "./kb/index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TPL = join(here, "../../../../internal/ims/templates");
-const ROLES = ["pcscf", "icscf", "scscf"] as const;
+const ROLES = ["pcscf", "icscf", "scscf", "tas"] as const;
 
 /** renderGo renders a [[ ]]-delimited Go template crudely: every if takes its first branch, values become placeholders. */
 function renderGo(src: string): string {
