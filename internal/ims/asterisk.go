@@ -460,12 +460,17 @@ exten => s,1,Set(LOCAL(r)=${ARG1})
 	w(`
 ; The caller's MSISDN (from the identity the IMS asserted) and the caller
 ; ID carriers see: the subscriber's DID marked for caller ID, else the
-; MSISDN itself.
+; MSISDN itself. The conference focus asserts the conference (%[1]s…) when
+; it dials a participant in; the subscriber who added them is in its
+; Referred-By, and carriers see that subscriber.
 [easyims-caller]
-exten => s,1,Gosub(easyims-norm,s,1(${CALLERID(num)}))
+exten => s,1,Set(LOCAL(c)=${CALLERID(num)})
+ same => n,Set(LOCAL(rb)=${PJSIP_HEADER(read,Referred-By)})
+ same => n,ExecIf($["${c:0:%[2]d}" = "%[1]s" & ${LEN(${rb})} > 0]?Set(LOCAL(c)=${CUT(CUT(rb,@,1),:,2)}))
+ same => n,Gosub(easyims-norm,s,1(${c}))
  same => n,Set(MSISDN=${GOSUB_RETVAL})
  same => n,Set(CLI=${IF($["${CLI_${MSISDN}}" != ""]?${CLI_${MSISDN}}:${MSISDN})})
- same => n,Return()`)
+ same => n,Return()`, conferenceRoomPrefix, len(conferenceRoomPrefix))
 
 	// Calls from the IMS.
 	w(`

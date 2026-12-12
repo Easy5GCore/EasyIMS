@@ -25,6 +25,9 @@ const (
 	conferenceARIUser = "easyims-mmtel"
 	// conferenceEndpoint is the focus's one PJSIP endpoint: the TAS.
 	conferenceEndpoint = "tas"
+	// conferenceRoomPrefix starts every conference's user part
+	// (easyims-mmtel's conf package names the rooms).
+	conferenceRoomPrefix = "conf-"
 )
 
 // ConferenceARISecret is the secret-store name of the focus's ARI password

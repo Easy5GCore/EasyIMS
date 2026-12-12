@@ -101,7 +101,9 @@ func TestAsteriskRender(t *testing.T) {
 	}
 	dp := got["/etc/asterisk/extensions.conf"]
 	for _, want := range []string{"DID_15125550100=15550001234", "CLI_15550001234=15125550100", "exten => *999,1", "exten => 999,1",
-		`REGEX("^1[0-9]{10,10}$" ${NUM})`, "Gosub(easyims-out-acme,s,1)", "[from-carrier-backup]", "exten => 911,1", "GROUP_COUNT(acme@pstn)} > 10"} {
+		`REGEX("^1[0-9]{10,10}$" ${NUM})`, "Gosub(easyims-out-acme,s,1)", "[from-carrier-backup]", "exten => 911,1", "GROUP_COUNT(acme@pstn)} > 10",
+		// A conference's dial-out shows the subscriber who added the participant.
+		`ExecIf($["${c:0:5}" = "conf-" & ${LEN(${rb})} > 0]?Set(LOCAL(c)=${CUT(CUT(rb,@,1),:,2)}))`} {
 		if !strings.Contains(dp, want) {
 			t.Errorf("extensions.conf lacks %q", want)
 		}
