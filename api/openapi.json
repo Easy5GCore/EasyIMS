@@ -3081,6 +3081,93 @@
         ],
         "type": "object"
       },
+      "FeatureCodes": {
+        "additionalProperties": false,
+        "properties": {
+          "acr_off": {
+            "description": "Accept calls from hidden numbers again",
+            "type": "string"
+          },
+          "acr_on": {
+            "description": "Reject calls from hidden numbers",
+            "type": "string"
+          },
+          "answer": {
+            "description": "SIP response that ends the call after a change code (there is no announcement)",
+            "enum": [
+              403,
+              404,
+              480,
+              486,
+              487,
+              603
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "cfb_off": {
+            "description": "Stop forwarding when busy",
+            "type": "string"
+          },
+          "cfb_on": {
+            "description": "Forward calls when busy: the code, then the number",
+            "type": "string"
+          },
+          "cfnr_off": {
+            "description": "Stop forwarding calls not answered",
+            "type": "string"
+          },
+          "cfnr_on": {
+            "description": "Forward calls not answered: the code, then the number",
+            "type": "string"
+          },
+          "cfu_off": {
+            "description": "Stop forwarding all calls",
+            "type": "string"
+          },
+          "cfu_on": {
+            "description": "Forward all calls: the code, then the number (the code alone forwards to the last number again)",
+            "type": "string"
+          },
+          "dnd_off": {
+            "description": "Do Not Disturb off",
+            "type": "string"
+          },
+          "dnd_on": {
+            "description": "Do Not Disturb on",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Let subscribers change forwarding, Do Not Disturb and anonymous call rejection, and hide or show their number on one call, by dialling codes",
+            "type": "boolean"
+          },
+          "hide_once": {
+            "description": "Hide my number on this call: the code, then the number to call",
+            "type": "string"
+          },
+          "show_once": {
+            "description": "Show my number on this call (when it is hidden by default): the code, then the number to call",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "cfu_on",
+          "cfu_off",
+          "cfb_on",
+          "cfb_off",
+          "cfnr_on",
+          "cfnr_off",
+          "dnd_on",
+          "dnd_off",
+          "acr_on",
+          "acr_off",
+          "hide_once",
+          "show_once",
+          "answer"
+        ],
+        "type": "object"
+      },
       "FileCatalog": {
         "additionalProperties": false,
         "properties": {
@@ -5255,6 +5342,9 @@
             "description": "Run the MMTel application server: call forwarding, barring, caller ID and the other supplementary services",
             "type": "boolean"
           },
+          "feature_codes": {
+            "$ref": "#/components/schemas/FeatureCodes"
+          },
           "ip": {
             "description": "TAS SIP address (loopback, beside the CSCFs)",
             "type": "string"
@@ -5278,7 +5368,8 @@
           "services",
           "defaults",
           "ut",
-          "conference"
+          "conference",
+          "feature_codes"
         ],
         "type": "object"
       },
@@ -9926,7 +10017,8 @@
               "ut",
               "gui",
               "provision",
-              "rollback"
+              "rollback",
+              "code"
             ],
             "type": "string"
           },

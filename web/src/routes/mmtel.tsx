@@ -1,10 +1,12 @@
 // MMTel settings (ADR-0029): the TAS, the supplementary services it
-// offers, what new subscribers start with, Ut for phones, and conferences.
+// offers, what new subscribers start with, Ut for phones, conferences and
+// the codes phones without Ut dial.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  Asterisk,
   ExternalLink,
   FileDiff,
   Gauge,
@@ -53,6 +55,7 @@ const sections = [
   { key: "defaults", title: "New subscribers", icon: Users },
   { key: "ut", title: "Ut (phone settings)", icon: Smartphone },
   { key: "conference", title: "Conferences", icon: UsersRound },
+  { key: "codes", title: "Dialled codes", icon: Asterisk },
   { key: "advanced", title: "Advanced", icon: SlidersHorizontal },
   { key: "review", title: "Review", icon: FileDiff },
   { key: "deploy", title: "Deploy", icon: Play },
@@ -295,6 +298,9 @@ export function MMTelPage() {
               )}
               {section === "conference" && (
                 <ConferenceSection m={work} set={set} state={state} />
+              )}
+              {section === "codes" && (
+                <FeatureCodesSection m={work} set={set} />
               )}
               {section === "advanced" && <AdvancedSection m={work} set={set} />}
             </fieldset>
@@ -1160,6 +1166,173 @@ function ConferenceSection({
 }
 
 /* ---------- Advanced ---------- */
+
+/* ---------- Dialled feature codes ---------- */
+
+type FeatureCodes = MMTel["feature_codes"];
+type CodeKey = Exclude<keyof FeatureCodes, "enabled" | "answer">;
+
+const changeCodes: {
+  label: string;
+  hint: string;
+  on: CodeKey;
+  off: CodeKey;
+}[] = [
+  {
+    label: "Forward all calls",
+    hint: "On: the code, then the number. The code alone forwards to the last number again.",
+    on: "cfu_on",
+    off: "cfu_off",
+  },
+  {
+    label: "Forward when busy",
+    hint: "On: the code, then the number",
+    on: "cfb_on",
+    off: "cfb_off",
+  },
+  {
+    label: "Forward calls not answered",
+    hint: "On: the code, then the number. The ringing time is the subscriber's no-reply time.",
+    on: "cfnr_on",
+    off: "cfnr_off",
+  },
+  {
+    label: "Do Not Disturb",
+    hint: "Callers get the Do Not Disturb response",
+    on: "dnd_on",
+    off: "dnd_off",
+  },
+  {
+    label: "Reject calls from hidden numbers",
+    hint: "Anonymous call rejection",
+    on: "acr_on",
+    off: "acr_off",
+  },
+];
+
+function CodeInput({
+  m,
+  set,
+  k,
+}: SectionProps & {
+  k: CodeKey;
+}) {
+  return (
+    <Input
+      value={m.feature_codes[k]}
+      placeholder="off"
+      aria-label={k}
+      onChange={(e) =>
+        set((x) => void (x.feature_codes[k] = e.target.value.trim()))
+      }
+      className="mono w-24"
+    />
+  );
+}
+
+function FeatureCodesSection({ m, set }: SectionProps) {
+  const fc = m.feature_codes;
+  return (
+    <>
+      <Card>
+        <CardHeader
+          title="Dialled feature codes"
+          description="For phones without Ut: subscribers dial a code to change their services, or put a code before a number to hide or show their number on that call. The TAS sees the call before the S-CSCF routes star codes to the PSTN gateway; easyims-mmtel makes the change and records it in the subscriber's history."
+          actions={
+            <Switch
+              checked={fc.enabled}
+              onCheckedChange={(v) =>
+                set((x) => void (x.feature_codes.enabled = v))
+              }
+              label="Feature codes"
+            />
+          }
+        />
+        <div className="space-y-1 px-4 pt-3 text-[13px] text-fg-muted">
+          <p>
+            A code is <span className="mono">*</span> or{" "}
+            <span className="mono">#</span> and 1–4 digits; blank turns that one
+            off. No code may start another, or one of the PSTN gateway's short
+            codes. The number may follow the code directly, after a{" "}
+            <span className="mono">*</span>, and may end in{" "}
+            <span className="mono">#</span>.
+          </p>
+        </div>
+        <div className="overflow-x-auto px-4 py-3">
+          <table className="w-full text-[13px]">
+            <thead className="text-left text-fg-muted">
+              <tr>
+                <th className="py-1 pr-3 font-medium">Service</th>
+                <th className="py-1 pr-3 font-medium">On</th>
+                <th className="py-1 pr-3 font-medium">Off</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changeCodes.map((c) => (
+                <tr key={c.on} className="border-t border-border align-top">
+                  <td className="py-2 pr-3">
+                    <div>{c.label}</div>
+                    <div className="text-[12px] text-fg-muted">{c.hint}</div>
+                  </td>
+                  <td className="py-2 pr-3">
+                    <CodeInput m={m} set={set} k={c.on} />
+                  </td>
+                  <td className="py-2 pr-3">
+                    <CodeInput m={m} set={set} k={c.off} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Caller ID on one call"
+          description="The code, then the number to call: the TAS takes the code off and the call goes on."
+        />
+        <Row
+          label="Hide my number"
+          hint="Whatever the subscriber's caller ID setting"
+        >
+          <CodeInput m={m} set={set} k="hide_once" />
+        </Row>
+        <Row
+          label="Show my number"
+          hint="For subscribers who hide it by default; also overrides the phone's own setting"
+        >
+          <CodeInput m={m} set={set} k="show_once" />
+        </Row>
+      </Card>
+      <Card>
+        <CardHeader title="After a change" />
+        <Row
+          label="Response that ends the call"
+          hint="There is no announcement: the phone shows the call as ended with this response, whose text says what changed. A refused code gets 403 or 484 with the reason."
+        >
+          <Select
+            value={String(fc.answer)}
+            onChange={(e) =>
+              set(
+                (x) =>
+                  void (x.feature_codes.answer = Number(
+                    e.target.value,
+                  ) as FeatureCodes["answer"]),
+              )
+            }
+          >
+            <option value="603">603 (never retried elsewhere)</option>
+            <option value="487">487 Request Terminated</option>
+            <option value="486">486 Busy Here</option>
+            <option value="480">480 Temporarily Unavailable</option>
+            <option value="404">404 Not Found</option>
+            <option value="403">403 Forbidden</option>
+          </Select>
+        </Row>
+      </Card>
+    </>
+  );
+}
 
 function AdvancedSection({ m, set }: SectionProps) {
   return (

@@ -3594,6 +3594,40 @@ export interface components {
             last: number;
             more: boolean;
         };
+        FeatureCodes: {
+            /** @description Accept calls from hidden numbers again */
+            acr_off: string;
+            /** @description Reject calls from hidden numbers */
+            acr_on: string;
+            /**
+             * Format: int64
+             * @description SIP response that ends the call after a change code (there is no announcement)
+             * @enum {integer}
+             */
+            answer: 403 | 404 | 480 | 486 | 487 | 603;
+            /** @description Stop forwarding when busy */
+            cfb_off: string;
+            /** @description Forward calls when busy: the code, then the number */
+            cfb_on: string;
+            /** @description Stop forwarding calls not answered */
+            cfnr_off: string;
+            /** @description Forward calls not answered: the code, then the number */
+            cfnr_on: string;
+            /** @description Stop forwarding all calls */
+            cfu_off: string;
+            /** @description Forward all calls: the code, then the number (the code alone forwards to the last number again) */
+            cfu_on: string;
+            /** @description Do Not Disturb off */
+            dnd_off: string;
+            /** @description Do Not Disturb on */
+            dnd_on: string;
+            /** @description Let subscribers change forwarding, Do Not Disturb and anonymous call rejection, and hide or show their number on one call, by dialling codes */
+            enabled: boolean;
+            /** @description Hide my number on this call: the code, then the number to call */
+            hide_once: string;
+            /** @description Show my number on this call (when it is hidden by default): the code, then the number to call */
+            show_once: string;
+        };
         FileCatalog: {
             home: boolean;
             modules?: components["schemas"]["ModuleState"][];
@@ -4336,6 +4370,7 @@ export interface components {
             defaults: components["schemas"]["MMTelDefaults"];
             /** @description Run the MMTel application server: call forwarding, barring, caller ID and the other supplementary services */
             enabled: boolean;
+            feature_codes: components["schemas"]["FeatureCodes"];
             /** @description TAS SIP address (loopback, beside the CSCFs) */
             ip: string;
             /** Format: int64 */
@@ -5991,7 +6026,7 @@ export interface components {
             created_at: string;
             dnd: boolean;
             /** @enum {string} */
-            source: "ut" | "gui" | "provision" | "rollback";
+            source: "ut" | "gui" | "provision" | "rollback" | "code";
             summary: string;
             /** Format: int64 */
             version: number;

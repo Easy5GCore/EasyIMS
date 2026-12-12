@@ -142,6 +142,7 @@ const sourceLabel: Record<
   gui: { label: "EasyIMS", tone: "accent" },
   provision: { label: "Provisioned", tone: "neutral" },
   rollback: { label: "Rollback", tone: "info" },
+  code: { label: "Dialled code", tone: "ok" },
 };
 
 const keyOf = (f: Form) => JSON.stringify(f);
@@ -939,8 +940,8 @@ function HistoryView({
     return (
       <Card>
         <Empty icon={<History className="size-6" />} title="No changes yet">
-          Changes from the phone (Ut), from EasyIMS and from provisioning are
-          listed here, the last 50 kept.
+          Changes from the phone (Ut or a dialled code), from EasyIMS and from
+          provisioning are listed here, the last 50 kept.
         </Empty>
       </Card>
     );
