@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Editor, { DiffEditor, type DiffOnMount, type OnMount } from "@monaco-editor/react";
 import "./setup";
 import { decorateSecrets, monaco } from "./setup";
 import { Spinner } from "@/components/ui";
 import { useTheme } from "@/lib/theme";
+import { diffModelPaths, releaseDiffModels } from "@/lib/diffmodels";
 
 const common: monaco.editor.IStandaloneEditorConstructionOptions = {
   fontFamily:
@@ -78,6 +79,8 @@ export function CodeEditor({
   );
 }
 
+let diffViewers = 0;
+
 export function DiffViewer({
   original,
   modified,
@@ -96,28 +99,24 @@ export function DiffViewer({
   const [theme] = useTheme();
   const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
 
-  // Each viewer owns its two models. @monaco-editor/react creates them on
-  // mount (without model paths, so no other viewer shares or reuses them)
-  // and sets their text in place when the content changes. Its own cleanup
-  // disposes them while the editor still shows them, which Monaco reports
-  // as "TextModel got disposed before DiffEditorWidget model got reset", so
-  // it keeps them (keepCurrent*Model) and this releases them: reset, then
-  // dispose. React runs a parent's cleanup before its children's when it
-  // removes them, so this comes before the library disposes the editor.
+  // Each viewer owns its two models, under URIs no other viewer uses.
+  // @monaco-editor/react creates them on mount and sets their text in place
+  // when the content changes. Its own cleanup would dispose them while the
+  // editor still shows them, which Monaco reports as "TextModel got disposed
+  // before DiffEditorWidget model got reset", so it keeps them
+  // (keepCurrent*Model) and this releases them: detached from the editor
+  // first, disposed once the editor is gone (see lib/diffmodels.ts). Found by
+  // URI, they are released even if the viewer goes before onMount ran.
+  const [paths] = useState(() => diffModelPaths(++diffViewers));
   useEffect(
     () => () => {
       const editor = editorRef.current;
       editorRef.current = null;
-      const models = editor?.getModel();
-      try {
-        editor?.setModel(null);
-      } catch {
-        // Already disposed: it no longer watches the models.
-      }
-      models?.original.dispose();
-      models?.modified.dispose();
+      const model = (path: string) =>
+        monaco.editor.getModel(monaco.Uri.parse(path));
+      releaseDiffModels(editor, [model(paths.original), model(paths.modified)]);
     },
-    [],
+    [paths],
   );
 
   useEffect(() => {
@@ -133,6 +132,8 @@ export function DiffViewer({
       original={original}
       modified={modified}
       language={language}
+      originalModelPath={paths.original}
+      modifiedModelPath={paths.modified}
       keepCurrentOriginalModel
       keepCurrentModifiedModel
       onMount={onMount}
