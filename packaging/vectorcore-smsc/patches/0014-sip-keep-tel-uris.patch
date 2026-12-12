@@ -1,0 +1,175 @@
+From: EasyIMS
+Subject: sip: keep tel URIs (RFC 3966) instead of writing sip:tel:<number>
+
+sipgo v0.21.0 parses only SIP and SIPS URIs: a tel URI such as
+tel:+15550009902 became host "tel", port 15550009902, and was written
+back as sip:tel:15550009902, without its +. The SMSC copies the request's
+To header into every response, so a MESSAGE addressed to a tel URI got a
+To header that differs from the request's (RFC 3261 8.2.6.2: the To of a
+response equals the request's, plus the tag), and a submit report to a tel
+P-Asserted-Identity went to Request-URI sip:tel:<number>. The MSISDN taken
+from a tel Request-URI kept a "tel:" prefix.
+
+The SMSC build vendors its modules (build.sh), and this patch teaches the
+vendored sipgo tel URIs: a Uri marks one with Tel, keeps the number in User
+and its parameters in UriParams, and writes it back unchanged. A tel URI
+has no host, so the submit report's From no longer tries sip:smsc@<empty>.
+---
+--- a/vendor/github.com/emiago/sipgo/sip/uri.go
++++ b/vendor/github.com/emiago/sipgo/sip/uri.go
+@@ -39,6 +39,13 @@
+ 	// Any headers to be included on requests constructed from this URI.
+ 	// These appear as a '&'-separated list at the end of the URI, introduced by '?'.
+ 	Headers HeaderParams
++
++	// EasyIMS: Tel marks a tel URI (RFC 3966, e.g. tel:+15550001234;
++	// phone-context=...): User holds the number, UriParams its parameters,
++	// and it is written back as a tel URI. Without it a tel URI parsed as
++	// host "tel" and port <number> and was written as sip:tel:<number>
++	// (the + lost), in a response's To header among others.
++	Tel bool
+ }
+ 
+ // Generates the string representation of a SipUri struct.
+@@ -51,6 +58,15 @@
+ 
+ // StringWrite writes uri string to buffer
+ func (uri *Uri) StringWrite(buffer io.StringWriter) {
++	if uri.Tel {
++		buffer.WriteString("tel:")
++		buffer.WriteString(uri.User)
++		if (uri.UriParams != nil) && uri.UriParams.Length() > 0 {
++			buffer.WriteString(";")
++			buffer.WriteString(uri.UriParams.ToString(';'))
++		}
++		return
++	}
+ 	// Compulsory protocol identifier.
+ 	if uri.IsEncrypted() {
+ 		buffer.WriteString("sips")
+@@ -118,6 +134,9 @@
+ 
+ // Addr is uri part without headers and params. sip[s]:user@host[:port]
+ func (uri *Uri) Addr() string {
++	if uri.Tel {
++		return "tel:" + uri.User
++	}
+ 	addr := uri.User + "@" + uri.Host
+ 	if uri.Port > 0 {
+ 		addr += ":" + strconv.Itoa(uri.Port)
+--- a/vendor/github.com/emiago/sipgo/sip/parse_uri.go
++++ b/vendor/github.com/emiago/sipgo/sip/parse_uri.go
+@@ -37,6 +37,11 @@
+ 		return uriStateScheme, s[5:], nil
+ 	}
+ 
++	if len(s) >= 4 && strings.EqualFold(s[:4], "tel:") {
++		uri.Tel = true
++		return uriStateTel, s[4:], nil
++	}
++
+ 	if s == "*" {
+ 		// Normally this goes under url path, but we set on host
+ 		uri.Host = "*"
+@@ -48,6 +53,23 @@
+ 	return uriStateUser, s, nil
+ }
+ 
++// uriStateTel reads a tel URI after "tel:" (RFC 3966): the number, then
++// its parameters. EasyIMS.
++func uriStateTel(uri *Uri, s string) (uriFSM, string, error) {
++	if i := strings.IndexByte(s, ';'); i >= 0 {
++		uri.User = s[:i]
++		if uri.User == "" {
++			return nil, s, errors.New("tel URI without a number")
++		}
++		return uriStateUriParams, s[i+1:], nil
++	}
++	if s == "" {
++		return nil, s, errors.New("tel URI without a number")
++	}
++	uri.User = s
++	return uriStateUriParams, "", nil
++}
++
+ func uriStateScheme(_ *Uri, s string) (uriFSM, string, error) {
+ 	// Check does uri contain slashes
+ 	// They are valid in uri but normally we cut them
+--- a/internal/sip/isc/sender.go
++++ b/internal/sip/isc/sender.go
+@@ -147,12 +147,14 @@
+ }
+ 
+ func buildFromURI(explicit, targetHost, scscf string) (sip.Uri, string, error) {
+-	candidates := []string{
+-		explicit,
+-		fmt.Sprintf("sip:smsc@%s", targetHost),
+-		fmt.Sprintf("sip:smsc@%s", scscf),
+-		"sip:smsc@localhost",
++	candidates := []string{explicit}
++	// EasyIMS: a tel target has no host.
++	for _, host := range []string{targetHost, scscf} {
++		if host = strings.TrimSpace(host); host != "" {
++			candidates = append(candidates, fmt.Sprintf("sip:smsc@%s", host))
++		}
+ 	}
++	candidates = append(candidates, "sip:smsc@localhost")
+ 	for _, candidate := range candidates {
+ 		candidate = strings.TrimSpace(candidate)
+ 		if candidate == "" {
+--- /dev/null
++++ b/internal/sip/isc/tel_uri_test.go
+@@ -0,0 +1,53 @@
++package isc
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/emiago/sipgo/sip"
++)
++
++// EasyIMS: a tel URI stays a tel URI (RFC 3966) in what the SMSC writes:
++// a response's To header, a request's Request-URI and To.
++func TestTelURIKeptInResponsesAndRequests(t *testing.T) {
++	raw := "MESSAGE tel:+15550009902;phone-context=ims.example.org SIP/2.0\r\n" +
++		"Via: SIP/2.0/UDP 10.0.0.1:5060;branch=z9hG4bK1\r\n" +
++		"From: <sip:15550009901@ims.example.org>;tag=a\r\n" +
++		"To: <tel:+15550009902;phone-context=ims.example.org>\r\n" +
++		"Call-ID: c1\r\nCSeq: 1 MESSAGE\r\n" +
++		"P-Asserted-Identity: <tel:+15550009901>\r\nContent-Length: 0\r\n\r\n"
++	m, err := sip.ParseMessage([]byte(raw))
++	if err != nil {
++		t.Fatal(err)
++	}
++	req := m.(*sip.Request)
++	if got := req.Recipient.String(); got != "tel:+15550009902;phone-context=ims.example.org" {
++		t.Fatalf("Request-URI %q", got)
++	}
++	if got := msisdnFromURI(req.Recipient.String()); got != "15550009902" {
++		t.Fatalf("MSISDN %q", got)
++	}
++	res := sip.NewResponseFromRequest(req, 202, "Accepted", nil).String()
++	if !strings.Contains(res, "\r\nTo: <tel:+15550009902;phone-context=ims.example.org>;tag=") || strings.Contains(res, "sip:tel") {
++		t.Fatalf("response:\n%s", res)
++	}
++
++	target, err := replyTargetURI(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	rep, err := buildSubmitReportRequest(target, "10.0.0.1:5060", "", "c1", 7, Settings{})
++	if err != nil {
++		t.Fatal(err)
++	}
++	s := rep.String()
++	if !strings.HasPrefix(s, "MESSAGE tel:+15550009901 SIP/2.0\r\n") || !strings.Contains(s, "\r\nTo: <tel:+15550009901>\r\n") ||
++		strings.Contains(s, "sip:tel") || strings.Contains(s, "smsc@\r") {
++		t.Fatalf("submit report:\n%s", s)
++	}
++
++	var u sip.Uri
++	if err := sip.ParseUri("tel:", &u); err == nil {
++		t.Fatal("a tel URI without a number parsed")
++	}
++}

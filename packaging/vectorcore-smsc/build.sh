@@ -6,7 +6,10 @@
 #   --test  also runs upstream's Go tests in the patched tree
 #
 # Run by `make smsc` (and so by `make dist`). Go modules are fetched by the
-# Go toolchain and checked against upstream's go.sum.
+# Go toolchain and checked against upstream's go.sum, and vendored into the
+# work tree before the patches apply: patches may fix a dependency too
+# (vendor/..., e.g. sipgo's tel URIs). A patch that changes go.mod must
+# vendor again itself.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?usage: build.sh <output binary> [--test]}
@@ -14,6 +17,7 @@ case $out in /*) ;; *) out=$PWD/$out ;; esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cp -r "$here/upstream/." "$work/"
+(cd "$work" && go mod vendor) || { echo "SMSC: vendoring the Go modules failed" >&2; exit 1; }
 for p in "$here"/patches/*.patch; do
 	patch -s -p1 -d "$work" --no-backup-if-mismatch <"$p" || { echo "SMSC: $(basename "$p") does not apply" >&2; exit 1; }
 done
