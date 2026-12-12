@@ -1,0 +1,47 @@
+isc: answer SMS MESSAGEs with 202 Accepted
+
+TS 24.341 5.3.3.4.1: the IP-SM-GW responds to every MESSAGE carrying
+vnd.3gpp.sms (short message, report or RP-SMMA) with 202 (Accepted).
+
+--- a/internal/sip/isc/handler.go	2026-12-12 10:31:14.392351662 +0000
++++ b/internal/sip/isc/handler.go	2026-12-12 10:31:26.559544431 +0000
+@@ -84,7 +84,9 @@
+ 				}
+ 			}(body[1])
+ 		}
+-		respond(tx, req, sip.StatusOK, "OK")
++		// TS 24.341 5.3.3.4.1: an IP-SM-GW answers every SMS MESSAGE with
++		// 202 (Accepted).
++		respond(tx, req, sip.StatusAccepted, "Accepted")
+ 		return
+ 	}
+ 
+@@ -110,7 +112,7 @@
+ 		"peer", msg.IngressPeer,
+ 	)
+ 
+-	respond(tx, req, sip.StatusOK, "OK")
++	respond(tx, req, sip.StatusAccepted, "Accepted") // TS 24.341 5.3.3.4.1
+ 
+ 	// For store-and-forward MO handling we acknowledge the SIP transaction
+ 	// immediately, then continue routing and RP-ACK generation asynchronously.
+--- a/internal/sip/isc/handler_test.go	2026-12-12 10:31:14.301721705 +0000
++++ b/internal/sip/isc/handler_test.go	2026-12-12 10:31:26.568670945 +0000
+@@ -96,7 +96,7 @@
+ 	if len(gotBody) != 2 || gotBody[0] != 0x03 || gotBody[1] != 0x01 {
+ 		t.Fatalf("OnResult body = %v, want [3 1]", gotBody)
+ 	}
+-	if tx.last == nil || tx.last.StatusCode != sip.StatusOK {
++	if tx.last == nil || tx.last.StatusCode != sip.StatusAccepted {
+ 		t.Fatalf("unexpected response: %#v", tx.last)
+ 	}
+ }
+@@ -142,7 +142,7 @@
+ 
+ 	msgHandler.Handle(req, tx)
+ 
+-	if tx.last == nil || tx.last.StatusCode != sip.StatusOK {
++	if tx.last == nil || tx.last.StatusCode != sip.StatusAccepted {
+ 		t.Fatalf("unexpected response: %#v", tx.last)
+ 	}
+ 

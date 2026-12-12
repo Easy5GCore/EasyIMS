@@ -2,7 +2,7 @@
 
 - **Status:** In progress (2026-12-12). Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
 - **Rule:** build first, verify in Phase 8. Every item here is "built, unverified" until its test below passes.
-- **Progress:** M1–M6 built (11 patches, 0001–0011). M7: Go and web tests pass; T1 passed on VM 110 (it found the unit's missing `AF_NETLINK`); T2–T12 wait for the integrated deploy.
+- **Progress:** M1–M6 built (12 patches, 0001–0012). M7: Go and web tests pass; T1 passed on VM 110 (it found the unit's missing `AF_NETLINK`); T2–T12 wait for the integrated deploy.
 
 ## Milestones
 

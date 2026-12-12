@@ -107,8 +107,8 @@ func TestLiveSMSC(t *testing.T) {
 		t.Errorf("after 200 OK: %+v", m)
 	}
 
-	// 3. MO from the UE: 200 OK, then a submit report (RP-ACK) in its own
-	// MESSAGE with In-Reply-To.
+	// 3. MO from the UE: 202 Accepted (TS 24.341 5.3.3.4.1, patch 0012),
+	// then a submit report (RP-ACK) in its own MESSAGE with In-Reply-To.
 	mo := sipReq("MESSAGE", "sip:smsc@smsc."+domain, cfg["scscf"], "mo-1",
 		"From: <sip:"+msisdn+"@"+domain+">;tag=u1", "To: <sip:smsc@smsc."+domain+">", "P-Asserted-Identity: <sip:"+msisdn+"@"+domain+">",
 		"Content-Type: application/vnd.3gpp.sms")
@@ -118,7 +118,7 @@ func TestLiveSMSC(t *testing.T) {
 	for i := 0; i < 4 && !(gotOK && gotReport); i++ {
 		r, _ := recvSIP(t, sock, 5*time.Second)
 		switch {
-		case strings.HasPrefix(r, "SIP/2.0 200") && strings.Contains(r, "mo-1"):
+		case strings.HasPrefix(r, "SIP/2.0 202") && strings.Contains(r, "mo-1"):
 			gotOK = true
 		case strings.HasPrefix(r, "MESSAGE "):
 			if !regexp.MustCompile(`(?i)In-Reply-To: *mo-1`).MatchString(r) {
@@ -132,7 +132,7 @@ func TestLiveSMSC(t *testing.T) {
 		}
 	}
 	if !gotOK || !gotReport {
-		t.Fatalf("MO: 200 %v, submit report %v", gotOK, gotReport)
+		t.Fatalf("MO: 202 %v, submit report %v", gotOK, gotReport)
 	}
 
 	// 4. RP-SMMA: answered with RP-ACK (patch 0008).
