@@ -72,6 +72,7 @@ var allowedUnitPatterns = []string{
 	"systemd-resolved.service",
 	"prometheus.service",
 	"prometheus-*-exporter.service",
+	"frr.service",
 	"grafana-server.service",
 	"asterisk.service",
 	"vectorcore-smsc.service",

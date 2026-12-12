@@ -1,0 +1,68 @@
+2026-12-12 21:15:15,270  INFO: Called via "Namespace(input=None, reload=False, test=True, debug=False, log_level='info', stdout=True, pathspace=None, filename='/tmp/d1.conf', overwrite=False, bindir='/usr/bin', confdir='/etc/frr', rundir='/var/run/frr', vty_socket=None, daemon='', test_reset=False, logfmt=False, logfile='/var/log/frr/frr-reload.log')"
+2026-12-12 21:15:15,271  INFO: Loading Config object from file /tmp/d1.conf
+2026-12-12 21:15:15,335  INFO: Loading Config object from vtysh show running
+2026-12-12 21:15:15,448  INFO: "frr version 10.5.1_git" cannot be removed
+
+Lines To Delete
+===============
+no hostname 4fd7b23a64dd
+key chain EASYIMS-OSPF-vlan100
+ key 1
+  no key-string OldSecret1
+ exit
+exit
+interface vlan100
+ no ip ospf cost 100
+exit
+router bgp 65010
+ no bgp router-id 10.250.0.1
+exit
+router bgp 65010
+ no neighbor 10.0.100.1 bfd
+exit
+router bgp 65010
+ no neighbor 10.0.100.1 bfd profile easyims
+exit
+router bgp 65010
+ no neighbor 10.0.100.1 password OldSecret1
+exit
+router bgp 65010
+ address-family ipv4 unicast
+  no network 10.20.30.0/24 
+ exit
+exit
+router bgp 65010
+ address-family ipv4 unicast
+  no neighbor 10.0.100.1 maximum-prefix 1000 restart 15 force
+ exit
+exit
+
+Lines To Add
+============
+key chain EASYIMS-OSPF-vlan100
+ key 1
+  key-string NewKey2
+ exit
+exit
+interface vlan100
+ ip ospf cost 50
+exit
+interface vlan100
+ ip ospf hello-interval 5
+exit
+router bgp 65010
+ bgp router-id 10.250.0.2
+exit
+router bgp 65010
+ neighbor 10.0.100.1 password NewPw1
+exit
+router bgp 65010
+ address-family ipv4 unicast
+  network 10.20.31.0/24 
+ exit
+exit
+router bgp 65010
+ address-family ipv4 unicast
+  neighbor 10.0.100.1 maximum-prefix 2000 restart 15 force
+ exit
+exit

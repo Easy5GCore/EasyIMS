@@ -351,6 +351,8 @@ type NetState struct {
 	FirewallActive bool          `json:"firewall_active"`
 	OtherFirewalls []string      `json:"other_firewalls"`
 	Listeners      []NetListener `json:"listeners"`
+	// Routing is FRR's state (ADR-0023).
+	Routing NetRoutingState `json:"routing"`
 }
 
 // NetListener is a listening socket.
@@ -378,6 +380,8 @@ type NetApplyRequest struct {
 	Summary     string    `json:"summary"`
 	// Firewall is the new nftables ruleset: nil leaves it alone, "" removes it.
 	Firewall *string `json:"firewall,omitempty"`
+	// Routing is the new FRR configuration: nil leaves FRR alone.
+	Routing *NetRouting `json:"routing,omitempty"`
 }
 
 // NetTx is a network transaction.
@@ -394,6 +398,12 @@ type NetTx struct {
 	// Links are link states right after apply; Errors are networkd journal errors since apply.
 	Links  []NetLink `json:"links,omitempty"`
 	Errors []string  `json:"errors,omitempty"`
+	// Routing is what happened to FRR: "started", "reloaded", "restarted
+	// daemons", "stopped" or "" (untouched).
+	Routing string `json:"routing,omitempty"`
+	// RoutingResidual are lines frr-reload.py still wanted to change after
+	// the apply (from the Advanced snippet only; anything else rolls back).
+	RoutingResidual []string `json:"routing_residual,omitempty"`
 }
 
 // KamailioRPCRequest calls a read-only RPC method of one Kamailio role.

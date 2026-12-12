@@ -37,7 +37,7 @@ const (
 	netplanDir    = "/etc/netplan"
 	cloudNetCfg   = "/etc/cloud/cloud.cfg.d/99-easyims-disable-network.cfg"
 	fwPath        = "/etc/easyims/firewall.nft"
-	netConfWanted = "# Managed by EasyIMS. Edits here are overwritten: use the web UI.\n[Network]\nManageForeignRoutes=no\nManageForeignRoutingPolicyRules=no\n"
+	netConfWanted = "# Managed by EasyIMS. Edits here are overwritten: use the web UI.\n[Network]\nManageForeignRoutes=no\nManageForeignRoutingPolicyRules=no\nManageForeignNextHops=no\n"
 	keepTx        = 30
 )
 
@@ -90,6 +90,9 @@ type txSnapshot struct {
 	FwExisted bool   `json:"fw_existed"`
 	FwContent string `json:"fw_content"`
 	FwTouched bool   `json:"fw_touched"`
+	// FRR: whether this change touches it, and its state before.
+	FRRTouched bool        `json:"frr_touched"`
+	FRR        frrSnapshot `json:"frr"`
 }
 
 func readTx(id string) (*agentapi.NetTx, error) {
@@ -332,6 +335,7 @@ func (s *Server) handleNetState(w http.ResponseWriter, r *http.Request) {
 	st.FirewallActive = err == nil
 	st.OtherFirewalls = otherFirewalls(ctx)
 	st.Listeners = listeners(ctx)
+	st.Routing = frrState(ctx)
 	writeJSON(w, st)
 }
 
@@ -405,6 +409,11 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 			return nil, badReq{err}
 		}
 	}
+	if r := req.Routing; r != nil {
+		if err := checkRouting(ctx, r); err != nil {
+			return nil, err
+		}
+	}
 	unlock, err := netLock()
 	if err != nil {
 		return nil, err
@@ -440,6 +449,12 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 		snap.FwExisted, snap.FwContent = true, string(b)
 	}
 	snap.FwTouched = req.Firewall != nil
+	if req.Routing != nil {
+		snap.FRRTouched = true
+		if snap.FRR, err = snapshotFRR(ctx, id); err != nil {
+			return nil, err
+		}
+	}
 	sb, _ := json.MarshalIndent(snap, "", "  ")
 	if err := atomicWrite(filepath.Join(dir, "snapshot.json"), sb, 0o600); err != nil {
 		return nil, err
@@ -467,15 +482,23 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 	}
 	s.log.Info("network change applying", "tx", id, "files", len(req.Files), "delete", req.Delete, "deadline", t.Deadline)
 
-	if err := applyFiles(ctx, req, snap); err != nil {
+	err = applyFiles(ctx, req, snap)
+	if err == nil && req.Routing != nil {
+		t.Routing, t.RoutingResidual, err = applyRouting(ctx, req.Routing)
+	}
+	if err != nil {
 		s.log.Error("network apply failed; reverting", "tx", id, "err", err)
-		if rerr := rollback(ctx, id, "apply failed: "+err.Error()); rerr != nil {
+		if rerr := rollbackLocked(ctx, id, "apply failed: "+err.Error()); rerr != nil {
 			s.log.Error("network rollback failed", "tx", id, "err", rerr)
 		}
 		return nil, err
 	}
 	t.Links = liveLinks(ctx)
 	t.Errors = networkdErrors(ctx, now)
+	if req.Routing != nil {
+		t.Errors = append(t.Errors, frrErrors(ctx, now)...)
+		s.log.Info("routing applied", "tx", id, "frr", t.Routing, "advanced_residual", len(t.RoutingResidual))
+	}
 	_ = writeTx(t)
 	return t, nil
 }
@@ -756,6 +779,8 @@ func commit(ctx context.Context, id string) (*agentapi.NetTx, error) {
 		}
 	}
 	_ = os.Remove(pendingPath())
+	// The snapshot's frr.conf carries secrets: gone once the change is kept.
+	_ = os.RemoveAll(frrBeforeDir(id))
 	t.Status, t.Finished = "committed", time.Now()
 	t.Links = nil
 	if err := writeTx(t); err != nil {
@@ -842,6 +867,12 @@ func rollbackLocked(ctx context.Context, id, reason string) error {
 		if err := loadFirewall(ctx, fw); err != nil && rerr == nil {
 			rerr = err
 		}
+	}
+	if snap.FRRTouched {
+		if err := rollbackFRR(ctx, id, snap.FRR); err != nil && rerr == nil {
+			rerr = err
+		}
+		_ = os.RemoveAll(frrBeforeDir(id))
 	}
 	_, _ = run(ctx, "systemctl", "stop", timerUnit(id)+".timer")
 	_ = os.Remove(pendingPath())
@@ -933,8 +964,27 @@ func NetGuardCommand() error {
 	if id == "" {
 		return nil
 	}
-	if _, err := restoreFiles(id); err != nil {
+	snap, err := restoreFiles(id)
+	if err != nil {
 		return err
+	}
+	if snap.FRRTouched {
+		// Files only: frr.service starts after this guard.
+		if err := restoreFRRFiles(id, snap.FRR); err != nil {
+			return err
+		}
+		// If FRR was off before the change, keep it off (its start job,
+		// ordered after this guard, is replaced; --no-block so the guard
+		// never waits on it).
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if !snap.FRR.Enabled {
+			_, _ = run(ctx, "systemctl", "disable", "--no-block", "--now", frrUnit)
+		}
+		if !snap.FRR.ExporterEnabled {
+			_, _ = run(ctx, "systemctl", "disable", "--no-block", "--now", frrExpUnit)
+		}
+		cancel()
+		_ = os.RemoveAll(frrBeforeDir(id))
 	}
 	_ = os.Remove(pendingPath())
 	if t, err := readTx(id); err == nil {

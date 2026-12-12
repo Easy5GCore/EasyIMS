@@ -1,0 +1,217 @@
+package network
+
+import (
+	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// EASYIMS_UPDATE_GOLDEN=1 rewrites testdata/frr/*.conf from the renderer.
+func TestRenderFRRGolden(t *testing.T) {
+	for name, m := range routingFixtures() {
+		t.Run(name, func(t *testing.T) {
+			if p := m.Validate(); len(p) > 0 {
+				t.Fatalf("fixture is invalid: %v", p)
+			}
+			got := RenderFRR(m, fixtureInput()).Conf
+			path := filepath.Join("testdata", "frr", name+".conf")
+			if os.Getenv("EASYIMS_UPDATE_GOLDEN") != "" {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			want, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("%v (run with EASYIMS_UPDATE_GOLDEN=1 to create it)", err)
+			}
+			if string(want) != got {
+				t.Errorf("render differs from %s:\n%s", path, lineDiff(string(want), got))
+			}
+		})
+	}
+}
+
+func lineDiff(a, b string) string {
+	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
+	var out []string
+	for i := 0; i < len(al) || i < len(bl); i++ {
+		var x, y string
+		if i < len(al) {
+			x = al[i]
+		}
+		if i < len(bl) {
+			y = bl[i]
+		}
+		if x != y {
+			out = append(out, "- "+x, "+ "+y)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestRenderFRRSafetyRails(t *testing.T) {
+	fx := routingFixtures()
+	for name, m := range fx {
+		conf := RenderFRR(m, fixtureInput()).Conf
+		for _, never := range []string{`redistribute connected`, `redistribute kernel`, `(?m)^ ipv?6? address `, `hostname`, `forwarding`, `(?m)^write`} {
+			if regexp.MustCompile(never).MatchString(conf) {
+				t.Errorf("%s: renders %q", name, never)
+			}
+		}
+		if m.Routing.OSPF != nil && !strings.Contains(conf, " max-metric router-lsa administrative\n") {
+			t.Errorf("%s: OSPF without max-metric", name)
+		}
+		if m.Routing.OSPF != nil && !strings.Contains(conf, "ip protocol ospf route-map EASYIMS-IN\n") {
+			t.Errorf("%s: OSPF routes not filtered at zebra", name)
+		}
+		if m.Routing.BGP != nil {
+			for _, n := range m.Routing.BGP.Neighbors {
+				for _, want := range []string{" route-map EASYIMS-IN", " soft-reconfiguration inbound", " maximum-prefix "} {
+					if !strings.Contains(conf, "neighbor "+n.Address+want) {
+						t.Errorf("%s: neighbor %s lacks %q", name, n.Address, want)
+					}
+				}
+			}
+		}
+		if strings.Contains(conf, "route-map EASYIMS-IN ") && !strings.Contains(conf, "route-map EASYIMS-IN deny 5\n match ip address prefix-list EASYIMS-GUARD-V4") {
+			t.Errorf("%s: the guard is not the first entry of EASYIMS-IN", name)
+		}
+		// No secret is ever in the rendered file.
+		if strings.Contains(conf, "password ") && !strings.Contains(conf, "password «secret:") {
+			t.Errorf("%s: a password without placeholder", name)
+		}
+	}
+}
+
+func TestGuardEntries(t *testing.T) {
+	g := guardEntries([]netip.Prefix{netip.MustParsePrefix("172.16.0.0/24"), netip.MustParsePrefix("172.16.0.45/32"), netip.MustParsePrefix("10.250.0.1/32")})
+	var s []string
+	for _, e := range g {
+		s = append(s, e.String())
+	}
+	for _, want := range []string{"172.16.0.0/24 le 32", "172.16.0.0/23", "128.0.0.0/1", "10.250.0.1/32 le 32", "10.250.0.0/31", "10.0.0.0/8", "0.0.0.0/1"} {
+		if !slices.Contains(s, want) {
+			t.Errorf("guard lacks %q: %v", want, s)
+		}
+	}
+	for _, never := range []string{"172.16.0.45/32 le 32", "172.16.0.0/25", "0.0.0.0/0"} {
+		if slices.Contains(s, never) {
+			t.Errorf("guard has redundant or forbidden %q", never)
+		}
+	}
+	// Sorted, no duplicates.
+	for i := 1; i < len(g); i++ {
+		if comparePrefix(g[i-1].p, g[i].p) >= 0 {
+			t.Fatalf("not sorted at %d: %v", i, s)
+		}
+	}
+}
+
+func TestGuardCoversManagementAndConnected(t *testing.T) {
+	m := routingFixtures()["ospf-and-bgp"]
+	in := fixtureInput()
+	gp := GuardPrefixes(m, in.Guard)
+	entries := guardEntries(gp)
+	matches := func(p netip.Prefix) bool {
+		for _, e := range entries {
+			if e.p.Addr().Is4() != p.Addr().Is4() {
+				continue
+			}
+			if e.inside && e.p.Contains(p.Addr()) && p.Bits() >= e.p.Bits() {
+				return true
+			}
+			if !e.inside && e.p == p {
+				return true
+			}
+		}
+		return false
+	}
+	for _, hijack := range []string{"172.16.0.0/25", "172.16.0.0/16", "192.0.2.77/32", "192.0.2.0/24", "10.0.100.0/30", "10.250.0.0/16", "127.0.0.1/32", "224.0.0.0/8", "10.20.30.128/25"} {
+		if !matches(netip.MustParsePrefix(hijack)) {
+			t.Errorf("the guard lets %s through", hijack)
+		}
+	}
+	for _, ok := range []string{"0.0.0.0/0", "10.45.0.0/16", "198.51.100.0/24", "10.199.45.0/24"} {
+		if matches(netip.MustParsePrefix(ok)) {
+			t.Errorf("the guard blocks %s", ok)
+		}
+	}
+}
+
+func TestImportPresetsRender(t *testing.T) {
+	fx := routingFixtures()
+	cases := map[string][]string{
+		"import-default-only": {"ip prefix-list EASYIMS-IMPORT-V4 seq 5 permit 0.0.0.0/0\n"},
+		"import-ue-pools":     {"ip prefix-list EASYIMS-IMPORT-V4 seq 5 permit 10.45.0.0/16 le 32\n"},
+		"bgp-only":            {"seq 5 permit 0.0.0.0/0\n", "seq 10 permit 10.45.0.0/16 le 32\n"},
+		"ospf-and-bgp":        {"ip prefix-list EASYIMS-IMPORT-V4 seq 5 permit 0.0.0.0/0 le 32\n"},
+		"bgp-multihop-ibgp":   {"permit 10.45.0.0/16 le 24\n", "permit 198.18.0.0/15 ge 24 le 28\n"},
+	}
+	for name, wants := range cases {
+		conf := RenderFRR(fx[name], fixtureInput()).Conf
+		for _, w := range wants {
+			if !strings.Contains(conf, w) {
+				t.Errorf("%s lacks %q", name, w)
+			}
+		}
+	}
+	conf := RenderFRR(fx["ospf-md5-mgmt-transit"], fixtureInput()).Conf
+	if strings.Contains(conf, "EASYIMS-IMPORT-V4") || strings.Contains(conf, "route-map EASYIMS-IN permit") {
+		t.Error("preset none must accept nothing")
+	}
+}
+
+func TestDaemonsAndExporter(t *testing.T) {
+	f := RenderFRR(routingFixtures()["ospf-and-bgp"], fixtureInput())
+	for _, want := range []string{"bgpd=yes\n", "ospfd=yes\n", "bfdd=yes\n", "ospf6d=no\n", "vtysh_enable=yes\n", `bgpd_options="   -A 127.0.0.1"`} {
+		if !strings.Contains(f.Daemons, want) {
+			t.Errorf("daemons lacks %q", want)
+		}
+	}
+	if !strings.Contains(f.Exporter, `--web.listen-address=127.0.0.1:9342`) {
+		t.Errorf("exporter not on loopback: %s", f.Exporter)
+	}
+	if !strings.Contains(f.PromTargets, `"127.0.0.1:9342"`) || PromTargets(9342, false) != "[]\n" {
+		t.Errorf("prometheus targets: %s", f.PromTargets)
+	}
+	f = RenderFRR(routingFixtures()["bgp-only"], fixtureInput())
+	if !strings.Contains(f.Daemons, "ospfd=no\n") || !strings.Contains(f.Daemons, "bfdd=no\n") {
+		t.Error("unused daemons must stay off")
+	}
+}
+
+func TestSubstituteSecrets(t *testing.T) {
+	conf := RenderFRR(routingFixtures()["ospf-and-bgp"], fixtureInput()).Conf
+	names := SecretPlaceholders(conf)
+	if len(names) != 2 || !slices.Contains(names, "network.routing.bgp.10.0.100.1") || !slices.Contains(names, "network.routing.ospf.vlan100") {
+		t.Fatalf("placeholders: %v", names)
+	}
+	out, missing := SubstituteSecrets(conf, map[string]string{"network.routing.bgp.10.0.100.1": "pw1"})
+	if len(missing) != 1 || missing[0] != "network.routing.ospf.vlan100" {
+		t.Errorf("missing: %v", missing)
+	}
+	if !strings.Contains(out, "neighbor 10.0.100.1 password pw1\n") {
+		t.Error("not substituted")
+	}
+}
+
+func TestTakeSecrets(t *testing.T) {
+	m := routingFixtures()["ospf-and-bgp"]
+	m.Routing.Transits[0].OSPF.Key = "k1"
+	m.Routing.BGP.Neighbors[0].Password = "p1"
+	s := m.TakeSecrets()
+	if s["network.routing.ospf.vlan100"] != "k1" || s["network.routing.bgp.10.0.100.1"] != "p1" {
+		t.Errorf("secrets: %v", s)
+	}
+	if m.Routing.Transits[0].OSPF.Key != "" || m.Routing.BGP.Neighbors[0].Password != "" {
+		t.Error("the model still holds a secret")
+	}
+}

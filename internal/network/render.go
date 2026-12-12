@@ -17,10 +17,11 @@ const (
 const header = "# Managed by EasyIMS. Edits here are overwritten: use the web UI.\n"
 
 // NetworkdConfContent keeps networkd from removing routes and rules other
-// software installs (ADR-0010).
+// software installs (ADR-0010), FRR's zebra among them (ADR-0023).
 const NetworkdConfContent = header + `[Network]
 ManageForeignRoutes=no
 ManageForeignRoutingPolicyRules=no
+ManageForeignNextHops=no
 `
 
 // Rendered is one networkd file, by base name inside NetworkDir.

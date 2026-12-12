@@ -32,6 +32,8 @@ type Model struct {
 	Interfaces []Interface `json:"interfaces"`
 	Routes     []Route     `json:"routes"`
 	Firewall   *Firewall   `json:"firewall,omitempty" required:"false" doc:"Absent means EasyIMS doesn't manage the firewall"`
+	// Routing is OSPF and BGP with FRR (ADR-0023).
+	Routing *Routing `json:"routing,omitempty" required:"false" doc:"Dynamic routing (OSPF, BGP); absent means EasyIMS runs no routing daemon"`
 }
 
 // Interface is one managed link.
@@ -89,6 +91,11 @@ type Route struct {
 	// address pool (phones' addresses, which live on the core's UPF/PGW)
 	// to the core host that owns it, so the IMS can reach the phones.
 	Purpose string `json:"purpose,omitempty" required:"false" enum:"ue_pool," doc:"ue_pool: a packet core UE address pool routed to the core host"`
+	// Source says where a UE pool's route comes from (ADR-0023): static
+	// (this route), learned (OSPF or BGP; no static route) or
+	// learned-with-fallback (this route as a floating static, distance 250,
+	// used only while no learned route exists).
+	Source string `json:"source,omitempty" required:"false" enum:"static,learned,learned-with-fallback," doc:"UE pools: static (default), learned (from OSPF/BGP) or learned-with-fallback (this route as a floating static)"`
 }
 
 // PurposeUEPool marks a UE address pool route.
@@ -158,6 +165,10 @@ func (m *Model) Normalize() {
 		r.Interface = strings.TrimSpace(r.Interface)
 		r.Purpose = strings.TrimSpace(strings.ToLower(r.Purpose))
 		r.Description = strings.TrimSpace(r.Description)
+		r.Source = strings.TrimSpace(strings.ToLower(r.Source))
+		if r.Purpose != PurposeUEPool || r.Source == SourceStatic {
+			r.Source = ""
+		}
 		if r.Destination == "default" {
 			r.Destination = "0.0.0.0/0"
 			if g, err := netip.ParseAddr(r.Gateway); err == nil && g.Is6() {
@@ -170,6 +181,9 @@ func (m *Model) Normalize() {
 	}
 	if m.Firewall != nil {
 		m.Firewall.normalize()
+	}
+	if m.Routing != nil {
+		m.Routing.normalize()
 	}
 	if m.Interfaces == nil {
 		m.Interfaces = []Interface{}
@@ -423,6 +437,15 @@ func (m Model) Validate() []string {
 		default:
 			bad("%s: unknown purpose %q", where, r.Purpose)
 		}
+		switch r.Source {
+		case "":
+		case SourceLearned, SourceLearnedFallback:
+			if m.Routing == nil {
+				bad("%s: a learned route needs dynamic routing (Network, Dynamic routing)", where)
+			}
+		default:
+			bad("%s: unknown source %q", where, r.Source)
+		}
 		if r.Gateway != "" {
 			ga, err := netip.ParseAddr(r.Gateway)
 			if err != nil || ga.Is4() != v4 {
@@ -446,6 +469,7 @@ func (m Model) Validate() []string {
 	if m.Firewall != nil {
 		p = append(p, m.Firewall.validate(m)...)
 	}
+	m.validateRouting(bad)
 	return p
 }
 
