@@ -757,11 +757,11 @@ With routing on, the IMS regression passed: a two-way VoLTE call between two IPs
 **Fixed because of the live runs:**
 - The transit check refused router advertisements and DHCPv6 on any link; it now refuses only DHCPv4, and RA/DHCPv6 only when the link carries IPv6 routing (L1).
 - `frr-reload.py` tries `no interface X` to drop a whole interface stanza, which FRR refuses for an existing interface; the agent now reloads in two stages, first with an empty stanza (L3).
+- The first stage ran `frr-reload.py` on a file other than `/etc/frr/frr.conf`, after which it runs `write`: FRR's running configuration overwrote the rendered `frr.conf` and a `frr.conf.sav` copy (secrets included) was left behind. The stage file is now `frr.conf` in a private directory passed as `--confdir` (found by checking the host after L15).
 - An empty router ID followed the host's addresses, so adding a service address changed it and reset every session; it is now chosen on the first apply and kept (L3).
 - An apply that didn't change `frr.conf` skipped the reload, so a removed out-of-band line stayed; every apply now reloads (L14).
 - Capture took the wrong side of the delta; it now takes the running-only lines (L14).
 - FRR 10.5's bgpd ignores BFD Down for a neighbor without its own timers (it starts the 180 s strict hold timer; fixed upstream in 10.7). The timers are now always written for a BFD neighbor (L9).
-- That two-stage reload ran `frr-reload.py` on a file other than `/etc/frr/frr.conf`, after which it runs `write`: FRR's running configuration overwrote the rendered `frr.conf` and a `frr.conf.sav` copy (secrets included) was left behind. The stage file is now `frr.conf` in a private directory passed as `--confdir` (found by checking the host after L15).
 - The Advanced snippet could have bypassed the guard (an `EASYIMS-IN` entry or a neighbor route-map); such lines are now refused, and announcing the management network warns (L12).
 
 **Not verified live:** L10 (not-a-transit), L11 (an unconfigured third router: the owner's rule allows two lab addresses), L13 and a real reboot inside the confirm window (I3 simulates it), L16, L18 (IPv6 and OSPFv3: their status parsing is written from FRR's documentation), and L12 as the plan wrote it (a black-holed learned default cutting the admin's path; the lab's admin is on the LAN, which the guard protects).
