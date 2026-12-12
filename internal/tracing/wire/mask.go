@@ -3,6 +3,8 @@ package wire
 import (
 	"bytes"
 	"regexp"
+
+	"github.com/paulmataruso/easyims/internal/sms"
 )
 
 // Range is a byte range of a message.
@@ -17,14 +19,24 @@ const SIPMaskFill = '*'
 // Group 2 is a quoted value's content, group 3 an unquoted value.
 var sipSecretRe = regexp.MustCompile(`(?i)(?:^|[\s,;:])(ck|ik|response|rspauth|auts)\s*=\s*(?:"([^"\r\n]*)|([^\s,;"\r\n]+))`)
 
+// smsBodyRe finds a Content-Type of SMS over IP (TS 24.341): the body is
+// RP and TP, and its user data is the message text.
+var smsBodyRe = regexp.MustCompile(`(?im)^(?:content-type|c)[ \t]*:[ \t]*application/vnd\.3gpp\.sms\b`)
+
 // SIPMaskRanges returns the ranges of secret values in a SIP message's
-// header section (the body is not searched).
+// header section, and the text of an SMS body (the body is otherwise not
+// searched).
 func SIPMaskRanges(b []byte) []Range {
 	end := bytes.Index(b, []byte("\r\n\r\n"))
 	if end < 0 {
 		end = len(b)
 	}
 	var out []Range
+	if body := end + 4; body < len(b) && smsBodyRe.Match(b[:end]) {
+		if from, to, ok := sms.UserData(b[body:]); ok {
+			out = append(out, Range{Off: body + from, Len: to - from})
+		}
+	}
 	for _, m := range sipSecretRe.FindAllSubmatchIndex(b[:end], -1) {
 		switch {
 		case m[4] >= 0:

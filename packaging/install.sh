@@ -138,7 +138,7 @@ note "web UI: $url"
 
 if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	echo
-	echo "This installs Kamailio, rtpengine, pyHSS, MariaDB, Redis, BIND, chrony and nftables"
+	echo "This installs Kamailio, rtpengine, pyHSS, the SMSC, MariaDB, Redis, BIND, chrony and nftables"
 	[ "$OBSERVABILITY" -eq 1 ] && echo "plus Prometheus and Grafana,"
 	echo "and EasyIMS, which then manages this host's network, firewall and services."
 	read -r -p "Continue? [y/N] " ok
@@ -207,6 +207,11 @@ run bash "$HERE/kamailio/build-pcscf-modules.sh"
 
 step "Installing pyHSS"
 run bash "$HERE/packaging/pyhss/install-pyhss.sh"
+
+# The SMSC, built with EasyIMS (VectorCore SMSC with EasyIMS's patches,
+# ADR-0027); EasyIMS configures and starts it when SMS is deployed.
+step "Installing the SMSC"
+run bash "$HERE/packaging/vectorcore-smsc/install-smsc.sh" "$HERE/bin/vectorcore-smsc"
 
 # ------------------------------------------------------------------- EasyIMS
 

@@ -4,11 +4,11 @@ LDFLAGS := -s -w -X github.com/paulmataruso/easyims/internal/version.Version=$(V
 GOFLAGS := -trimpath
 BINS    := easyims-api easyims-agent easyimsctl
 
-.PHONY: all build web go vet lint clean dist
+.PHONY: all build web go smsc smsc-test vet lint clean dist
 
 all: build
 
-build: web go
+build: web go smsc
 
 go:
 	@mkdir -p bin
@@ -16,6 +16,13 @@ go:
 
 web:
 	@if [ -f web/package.json ]; then cd web && npm ci && npm run build; fi
+
+# The built-in SMSC: VectorCore SMSC with EasyIMS's patches (ADR-0027).
+smsc:
+	@packaging/vectorcore-smsc/build.sh bin/vectorcore-smsc
+
+smsc-test:
+	@packaging/vectorcore-smsc/build.sh bin/vectorcore-smsc --test
 
 vet:
 	go vet ./...
@@ -29,11 +36,13 @@ DIST := dist/easyims-$(VERSION)-linux-amd64
 dist: build
 	rm -rf $(DIST) $(DIST).tar.gz
 	mkdir -p $(DIST)/bin $(DIST)/packaging
-	cp bin/easyims-api bin/easyims-agent bin/easyimsctl $(DIST)/bin/
+	cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc $(DIST)/bin/
 	cp -r packaging/systemd packaging/etc packaging/sql packaging/pyhss $(DIST)/packaging/
 	[ ! -d packaging/observability ] || cp -r packaging/observability $(DIST)/packaging/
 	mkdir -p $(DIST)/kamailio
 	cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/upstream packaging/kamailio/patches $(DIST)/kamailio/
+	mkdir -p $(DIST)/packaging/vectorcore-smsc
+	cp packaging/vectorcore-smsc/install-smsc.sh $(DIST)/packaging/vectorcore-smsc/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
 	tar -C dist -czf $(DIST).tar.gz $(notdir $(DIST))

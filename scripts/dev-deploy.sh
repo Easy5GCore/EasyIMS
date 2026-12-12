@@ -8,10 +8,10 @@ key=${2:-}
 ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 [ -n "$key" ] && ssh_opts+=(-i "$key")
 cd "$(dirname "$0")/.."
-make go >/dev/null
+make go smsc >/dev/null
 stage=$(mktemp -d); out=$(mktemp -d)
 trap 'rm -rf "$stage" "$out"' EXIT
-cp bin/easyims-api bin/easyims-agent bin/easyimsctl "$stage/"
+cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc packaging/vectorcore-smsc/install-smsc.sh "$stage/"
 cp packaging/systemd/*.service packaging/etc/easyims.yaml packaging/sql/bootstrap.sql "$stage/"
 mkdir -p "$stage/kamailio"
 cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/upstream packaging/kamailio/patches "$stage/kamailio/"
@@ -33,6 +33,7 @@ fi
 sudo chmod 600 /etc/easyims/credentials/easyims-kek.cred
 sudo mariadb < "$d"/bootstrap.sql
 sudo bash "$d"/kamailio/build-pcscf-modules.sh
+sudo bash "$d"/install-smsc.sh "$d"/vectorcore-smsc
 rm -rf "$d"
 sudo systemctl daemon-reload
 sudo systemctl enable easyims-net-guard.service easyims-firewall.service

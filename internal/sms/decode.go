@@ -60,6 +60,14 @@ var RPCauses = map[int]string{
 	111: "Protocol error, unspecified", 127: "Interworking, unspecified",
 }
 
+// UserData returns the bytes of an application/vnd.3gpp.sms body that
+// hold the message text (TP-UD after any user data header). The trace
+// masks them before it stores a message, so traces never hold SMS text.
+func UserData(body []byte) (from, to int, ok bool) {
+	d := Decode(body, false)
+	return d.udStart, d.udEnd, d.udEnd > d.udStart
+}
+
 // Decode takes an application/vnd.3gpp.sms body apart. With showText
 // false the user data is not decoded into text and is masked in Hex.
 // A malformed body gives what could be decoded and Error.

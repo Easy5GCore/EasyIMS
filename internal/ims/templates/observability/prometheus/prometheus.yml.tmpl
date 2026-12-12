@@ -48,6 +48,12 @@ scrape_configs:
     static_configs:
       - targets: ["127.0.0.1:[[.Metrics.Ports.Asterisk]]"]
 [[- end]]
+[[- if .SMSC.Builtin]]
+  # The built-in SMSC (VectorCore SMSC): metrics on its API port.
+  - job_name: smsc
+    static_configs:
+      - targets: ["127.0.0.1:[[.SMSC.APIPort]]"]
+[[- end]]
 
   # Data stores.
   - job_name: mariadb

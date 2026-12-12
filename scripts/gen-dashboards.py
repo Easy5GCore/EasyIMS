@@ -574,6 +574,46 @@ b.ts("IMS side", "Channels between the gateway and the IMS (calls to and from su
 ], w=12)
 b.save("ims-pstn.json")
 
+# ---------------------------------------------------------------- SMS
+IFACES = {"matcher": {"id": "byName", "options": "sip3gpp"}}
+b = Board("easyims-sms", "IMS: SMS",
+          "SMS over IMS through the built-in SMSC (VectorCore SMSC): messages in and out per interface, the "
+          "store-and-forward queue and retries, delivery reports. sip3gpp is SMS over IMS (ISC from the S-CSCF), "
+          "smpp is applications and EasyIMS's test messages, internal is status reports the SMSC generates.",
+          ["sms", "smsc"])
+b.row("SMSC")
+up(b, "SMSC metrics", 'job="smsc"', "Prometheus can read the SMSC's metrics (its API port).")
+b.stat("SMSC service", "Whether vectorcore-smsc.service is active (node exporter systemd collector).",
+       'max(node_systemd_unit_state{name="vectorcore-smsc.service",state="active"})', mappings=ACTIVEMAP, steps=UPSTEPS,
+       color="background")
+b.stat("Waiting now", "Messages in the store-and-forward queue: the recipient is not registered or did not answer.",
+       "sum(smsc_store_forward_queued)", steps=[{"color": "green", "value": None}, {"color": "orange", "value": 1},
+                                                {"color": "red", "value": 100}])
+b.stat("Received in range", "Messages the SMSC accepted in the dashboard's time range, all interfaces.",
+       "sum(increase(smsc_messages_in_total[$__range]))", decimals=0)
+b.stat("Delivered in range", "Messages the SMSC handed on in the dashboard's time range (an MT MESSAGE the UE accepted, "
+       "or a hand-off over SMPP).", "sum(increase(smsc_messages_out_total[$__range]))", decimals=0)
+b.stat("Expired", "Messages that waited longer than the queue lifetime and were dropped (since the SMSC started).",
+       "sum(smsc_store_forward_expired)", steps=[{"color": "green", "value": None}, {"color": "orange", "value": 1}])
+b.ts("Messages in", "Messages accepted per second, by the interface they came in on.", [
+    (f"sum by (interface) (rate(smsc_messages_in_total[{RI}]))", "{{interface}}"),
+], unit="cps", w=12)
+b.ts("Messages out", "Messages delivered per second, by the interface they left on.", [
+    (f"sum by (interface) (rate(smsc_messages_out_total[{RI}]))", "{{interface}}"),
+], unit="cps", w=12)
+b.ts("Queue", "Messages waiting, and retry attempts in each interval. A queue that only grows means recipients "
+     "never register, or MT delivery fails: see the SMS page's queue for the reason.", [
+    ("sum(smsc_store_forward_queued)", "waiting"),
+    (f"sum(increase(smsc_store_forward_retried_total[{RI}]))", "retries"),
+], w=12)
+b.ts("Delivery reports", "Delivery reports per second by interface and result (DELIVRD, FAILED, EXPIRED, UNDELIV).", [
+    (f"sum by (interface, status) (rate(smsc_delivery_reports_total[{RI}]))", "{{interface}} {{status}}"),
+], unit="cps", w=12)
+b.ts("SMPP sessions", "SMPP sessions bound to the SMSC (EasyIMS's test messages bind only while sending).", [
+    ("sum(smsc_smpp_sessions_connected)", "sessions"),
+], w=12, h=6)
+b.save("ims-sms.json")
+
 # ---------------------------------------------------------------- host
 NETX = 'device!~"lo|veth.*|docker.*|br-.*"'
 FSX = 'fstype!~"tmpfs|ramfs|squashfs|overlay"'

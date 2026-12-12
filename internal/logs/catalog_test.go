@@ -21,7 +21,7 @@ func TestCatalog(t *testing.T) {
 	for _, f := range c.Functions {
 		ids = append(ids, f.ID)
 	}
-	want := []string{"pcscf", "icscf", "scscf", "hss", "media", "database", "cache", "dns", "time", "monitoring", "pstn", "grafana", "tas", "network", "firewall", "easyims"}
+	want := []string{"pcscf", "icscf", "scscf", "hss", "media", "database", "cache", "dns", "time", "monitoring", "pstn", "smsc", "grafana", "tas", "network", "firewall", "easyims"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("functions %v, want %v", ids, want)
 	}

@@ -60,6 +60,34 @@ func TestMaskSIPKeys(t *testing.T) {
 	}
 }
 
+// TestMaskSIPSMSText checks that the text of an SMS over IMS body is
+// masked and its RP and TP headers are kept.
+func TestMaskSIPSMSText(t *testing.T) {
+	// RP-DATA (MO) with an SMS-SUBMIT "Hello" to +15551234567.
+	body := []byte{0x00, 0x05, 0x00, 0x07, 0x91, 0x51, 0x55, 0x00, 0x00, 0x00, 0xf0, 0x12, 0x21, 0x0a, 0x0b, 0x91,
+		0x51, 0x55, 0x21, 0x43, 0x65, 0xf7, 0x00, 0x00, 0x05, 0xc8, 0x32, 0x9b, 0xfd, 0x06}
+	for _, ct := range []string{"Content-Type: application/vnd.3gpp.sms", "c: application/vnd.3gpp.sms"} {
+		hdr := "MESSAGE sip:smsc@ims.example.org SIP/2.0\r\n" + ct + "\r\nContent-Length: 30\r\n\r\n"
+		msg := append([]byte(hdr), body...)
+		out := MaskSIP(msg)
+		if len(out) != len(msg) {
+			t.Fatal("masking changed the length")
+		}
+		got := out[len(hdr):]
+		if !bytes.Equal(got[:25], body[:25]) {
+			t.Errorf("%s: RP/TP headers changed: % x", ct, got[:25])
+		}
+		if !bytes.Equal(got[25:], []byte("*****")) {
+			t.Errorf("%s: user data not masked: % x", ct, got[25:])
+		}
+	}
+	// Other bodies are not searched.
+	other := "MESSAGE sip:a@b SIP/2.0\r\nContent-Type: text/plain\r\n\r\nHello"
+	if string(MaskSIP([]byte(other))) != other {
+		t.Error("a text/plain body was masked")
+	}
+}
+
 func TestMaskDiameterVectors(t *testing.T) {
 	maa := theMAA(t)
 	rs := DiameterMaskRanges(maa)

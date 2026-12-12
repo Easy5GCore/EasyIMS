@@ -2373,3 +2373,16 @@ asterisk_endpoints_channels_count
 asterisk_endpoints_count
 asterisk_endpoints_state
 asterisk_pjsip_outbound_registration_status
+
+## VectorCore SMSC 55bb8b1 with EasyIMS's patches (the built-in SMSC, ADR-0027).
+# From its /metrics (API port) after an SMPP and an ISC message, on a local run
+# of bin/vectorcore-smsc; names from internal/metrics/metrics.go (namespace smsc).
+smsc_delivery_reports_total
+smsc_diameter_peers_connected
+smsc_messages_in_total
+smsc_messages_out_total
+smsc_sip_peers_connected
+smsc_smpp_sessions_connected
+smsc_store_forward_expired
+smsc_store_forward_queued
+smsc_store_forward_retried_total

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/sms"
 	"github.com/paulmataruso/easyims/internal/tracing/wire"
 )
 
@@ -613,6 +614,15 @@ type MessageDetail struct {
 	Fields    []Field   `json:"fields"`
 	AVPs      []AVPRow  `json:"avps"`
 	Masked    bool      `json:"masked" doc:"Some authentication material was hidden"`
+	// SMS is the decoded body of an SMS over IMS MESSAGE (RP and TP).
+	// Traces never hold the message text: it is masked before storage.
+	SMS *sms.SMSDecoded `json:"sms,omitempty" required:"false"`
+}
+
+// isSMSBody says whether a Content-Type is SMS over IP (TS 24.341).
+func isSMSBody(ct string) bool {
+	ct = strings.ToLower(strings.TrimSpace(ct))
+	return ct == "application/vnd.3gpp.sms" || strings.HasPrefix(ct, "application/vnd.3gpp.sms;")
 }
 
 // Message returns one message decoded.
@@ -671,6 +681,18 @@ func (s *Service) Message(ctx context.Context, id uint64) (*MessageDetail, error
 		}
 		for i, v := range sm.HeaderValues("Via") {
 			add(fmt.Sprintf("Via %d", i+1), v)
+		}
+		for _, h := range []string{"Content-Type", "In-Reply-To", "Accept-Contact", "Request-Disposition"} {
+			for _, v := range sm.HeaderValues(h) {
+				add(h, v)
+			}
+		}
+		if isSMSBody(sm.Header("Content-Type")) && len(sm.Body) > 0 {
+			md.SMS = sms.Decode(sm.Body, false)
+			// The body is binary: the raw view shows a note instead.
+			if i := strings.Index(md.Raw, "\r\n\r\n"); i >= 0 {
+				md.Raw = md.Raw[:i+4] + fmt.Sprintf("(binary SMS body, %d bytes: RP and TP decoded below; the message text is not stored in traces)\r\n", len(sm.Body))
+			}
 		}
 		if sdp := wire.ParseSDP(sm.Body); sdp != nil {
 			add("SDP connection", sdp.ConnIP)
