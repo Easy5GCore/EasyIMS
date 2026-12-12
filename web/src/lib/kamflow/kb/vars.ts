@@ -530,6 +530,11 @@ export const vars: VarDoc[] = [
     details: "NAT-ping bookkeeping (host of the outbound URI), the TRF host, a contact's host.",
   },
   {
+    name: "{uri.user}",
+    summary: "The user part of a URI.",
+    details: "The TAS takes the conference ID from a conference URI (`$(ru{uri.user})`) to remember which conference a joining call belongs to.",
+  },
+  {
     name: "{uri.port}",
     summary: "The port of a URI.",
     details: "NAT-ping: the UE port passed to `pcscf_unregister()` / `ipsec_destroy_by_contact()` after failed pings.",

@@ -20,9 +20,11 @@ export const tasRoutes: RouteDoc[] = [
       "3. **CANCEL** and **ACK**: relayed when `t_check_trans()` finds the transaction.\n" +
       "4. **OPTIONS** to the TAS itself: 200 (keepalive).\n" +
       "5. **REGISTER**: route(THIRD_PARTY_REGISTER).\n" +
-      "6. `loose_route()` must find the S-CSCF's ISC Route; a request without one did not come from the S-CSCF and gets 404 (a conference URI goes to route(CONF_OUT_OF_DIALOG) instead). The next hop it sets (the S-CSCF) is kept in `$avp(isc_du)` for forwarding later.\n" +
-      "7. **INVITE**: `record_route()` (so the identity changes can be undone in-dialog), then route(MMTEL).\n" +
-      "8. route(RELAY): back to the S-CSCF, which continues with the next iFC or routes the call.",
+      "6. With conferences on, an **INVITE from the conference focus** (`$si == CONF_IP`) is the focus calling a participant: route(CONF_DIAL_OUT).\n" +
+      "7. `loose_route()` must find the S-CSCF's ISC Route; a request without one did not come from the S-CSCF and gets 404 (a conference URI goes to route(CONF_OUT_OF_DIALOG) instead). The next hop it sets (the S-CSCF) is kept in `$avp(isc_du)` for forwarding later.\n" +
+      "8. A request to a **conference URI** (`$rd == CONF_DOMAIN`: joining, subscribing, REFER): route(CONF_OUT_OF_DIALOG); it never goes back to the S-CSCF.\n" +
+      "9. **INVITE**: `record_route()` (so the identity changes can be undone in-dialog), then route(MMTEL).\n" +
+      "10. route(RELAY): back to the S-CSCF, which continues with the next iFC or routes the call.",
     ims: "Proxy-mode AS, TS 24.229 §5.7.4; third-party registration §5.4.1.7.",
     related: [
       "WITHINDLG",
@@ -30,6 +32,7 @@ export const tasRoutes: RouteDoc[] = [
       "MMTEL",
       "RELAY",
       "CONF_OUT_OF_DIALOG",
+      "CONF_DIAL_OUT",
     ],
   },
   {
@@ -46,8 +49,8 @@ export const tasRoutes: RouteDoc[] = [
     name: "WITHINDLG",
     title: "In-dialog requests",
     purpose:
-      "BYE, re-INVITE, UPDATE, PRACK and ACK of calls the TAS Record-Routed. `loose_route()` follows the Route set; with conferences on, requests to a conference URI are cleaned (route CONF_CLEAN) and sent to the focus. Anything that does not match a dialog gets 404.",
-    related: ["RELAY", "CONF_CLEAN"],
+      "BYE, re-INVITE, UPDATE, PRACK and ACK of calls the TAS Record-Routed. `loose_route()` follows the Route set; with conferences on, route(CONF_WITHINDLG) sends requests to a conference URI to the focus (or a subscription's to easyims-mmtel) and puts the conference URI in the Contact of what the focus sends. Anything that does not match a dialog gets 404; an ACK without a transaction is dropped.",
+    related: ["RELAY", "CONF_WITHINDLG"],
   },
   {
     component: "tas",
@@ -70,7 +73,7 @@ export const tasRoutes: RouteDoc[] = [
     purpose:
       "Asks easyims-mmtel what to do with an initial INVITE and applies the answer. `P-Served-User` says whose services apply and on which leg: `sescase=orig` (the caller's: outgoing barring, caller ID restriction, conference factory) or term (the called party's: forwarding, incoming barring, Do Not Disturb, caller ID presentation), and `regstate` (registered or not).",
     steps:
-      "1. No P-Served-User: nothing applies, the call continues.\n" +
+      "1. No P-Served-User, or a **Replaces** header (the call takes over one already set up: a transfer, or the conference focus taking a call into a conference): nothing applies, the call continues.\n" +
       "2. Collect the served user, leg, registration state, video in the SDP (`sdp_with_media`), History-Info, P-Asserted-Identity and Privacy, then GET `/v1/decide` (`http_connect`). No answer within DECISION_TIMEOUT_MS: the call continues without services.\n" +
       "3. **reject** (barring, anonymous call rejection, Do Not Disturb, too many forwards): the given code and reason (603, 486…) with a Reason header naming the service.\n" +
       "4. **conference**: route(CONF_FACTORY) when conferences are on, else 403.\n" +
@@ -111,7 +114,7 @@ export const tasRoutes: RouteDoc[] = [
     name: "CONF_FACTORY",
     title: "Create a conference (compiled in with WITH_CONFERENCE)",
     purpose:
-      "An INVITE to a conference factory URI: easyims-mmtel returns a fresh conference URI; the INVITE goes to the conference focus (`$du` = CONF_FOCUS) with that URI, cleaned by route(CONF_CLEAN), and onreply_route(CONF_REPLY) puts the URI with `;isfocus` in the Contact of the replies.",
+      "An INVITE to a conference factory URI: easyims-mmtel returns a fresh conference URI; the INVITE goes to the conference focus (`$du` = CONF_FOCUS) with that URI as the Request-URI, cleaned by route(CONF_CLEAN), with `X-EasyIMS-Conf: create` (only this route creates conferences; the focus refuses an INVITE to a conference that does not exist). The call's Call-ID is remembered in htable `conf` and onreply_route(CONF_REPLY) puts the URI with `;isfocus` in the Contact of the replies.",
     ims: "TS 24.147 §5.3.1.3.3 (ad-hoc conference creation).",
     related: ["CONF_CLEAN", "CONF_REPLY"],
   },
@@ -121,7 +124,7 @@ export const tasRoutes: RouteDoc[] = [
     name: "CONF_CLEAN",
     title: "Remove IMS headers the focus does not know",
     purpose:
-      "Security-Client/Verify, Proxy-Require and Refer-Sub are removed, and Require keeps only `100rel`: the focus is a plain SIP user agent and would answer 420 Bad Extension (and Asterisk mishandles `Refer-Sub: false`).",
+      "Security-Client/Verify, Proxy-Require and Refer-Sub are removed, and Require keeps only `100rel`: the focus is a plain SIP user agent and would answer 420 Bad Extension (and Asterisk mishandles `Refer-Sub: false`). A phone's own `X-EasyIMS-Conf` is removed too, so only route(CONF_FACTORY) can create a conference.",
   },
   {
     component: "tas",
@@ -138,7 +141,43 @@ export const tasRoutes: RouteDoc[] = [
     name: "CONF_OUT_OF_DIALOG",
     title: "Requests to a conference URI outside a dialog",
     purpose:
-      "REFER and SUBSCRIBE (conference event package) sent straight to a conference URI. Until the focus handles them they get 480, never 403: a 403 makes some phones give up on the conference.",
+      "Requests sent straight to a conference URI, outside any call (they reach the TAS over ISC, iFC priority 45, or by DNS: conf.<domain> resolves to the TAS).",
+    steps:
+      "1. **SUBSCRIBE** (the conference event package: who is in the call) and **REFER** (invite someone, or remove them with `method=BYE`): `record_route()`, then to easyims-mmtel's conference listener (`$du` = CONF_EVENTS), which answers and sends the NOTIFYs back through the TAS.\n" +
+      "2. **INVITE**: someone joins by dialling the conference URI. The Call-ID is remembered in htable `conf`, the request cleaned (route CONF_CLEAN) and sent to the focus; the focus answers 404 for a conference that has ended and 486 for a full one.\n" +
+      "3. **OPTIONS**: 200.\n" +
+      "4. Anything else: 405 with an Allow header.",
+    ims: "TS 24.147 §5.3.1.2 (subscription to the conference event package), §5.3.1.5.3 (REFER to the focus), §5.3.1.4 (joining).",
+    related: ["CONF_CLEAN", "CONF_REPLY", "RELAY"],
+  },
+  {
+    component: "tas",
+    kind: "route",
+    name: "CONF_DIAL_OUT",
+    title: "The focus calls a participant",
+    purpose:
+      "An INVITE from the conference focus: a phone in the conference asked (REFER) for someone to be added. The request leaves as the conference's own originating call, through the S-CSCF, so it reaches a phone on this IMS or goes out to the PSTN gateway like any call.",
+    steps:
+      "1. `loose_route()` takes this TAS's Route (the focus's outbound proxy) off; any other Route is removed.\n" +
+      "2. The conference URI (`$var(conf)`, from the From user the focus set) is remembered for the Call-ID in htable `conf`.\n" +
+      "3. P-Asserted-Identity becomes the conference URI and the Contact `<conference URI>;isfocus` (TS 24.147 §5.3.2.5.4).\n" +
+      "4. `Route: <SCSCF_ORIG>` is put first (`insert_hf`): the `orig` user tells the S-CSCF this is an originating request from an application server. `record_route()`, `$du` = SCSCF_URI, route(RELAY).\n" +
+      "A Replaces header from the focus (the phone's REFER named the call to take over) stays: the participant's phone, or the PSTN gateway for a PSTN call, swaps its call with the inviting phone for the one with the focus.",
+    ims: "TS 24.147 §5.3.2.5.4; TS 24.605 §4.5.2.1.2; an AS originating requests, TS 24.229 §5.7.3.",
+    related: ["RELAY", "CONF_WITHINDLG"],
+  },
+  {
+    component: "tas",
+    kind: "route",
+    name: "CONF_WITHINDLG",
+    title: "In-dialog requests of conference calls",
+    purpose:
+      "Called by route(WITHINDLG) after `loose_route()` for every in-dialog request.",
+    steps:
+      "1. **From the focus** (`$si == CONF_IP`): when the Call-ID is in htable `conf`, the Contact becomes `<conference URI>;isfocus`; a BYE forgets the entry.\n" +
+      "2. **To a conference URI** (`$rd == CONF_DOMAIN`): SUBSCRIBE and NOTIFY of a subscription go to easyims-mmtel (`$du` = CONF_EVENTS); everything else (REFER, re-INVITE, BYE, ACK…) is cleaned (route CONF_CLEAN) and goes to the focus (`$du` = CONF_FOCUS), with onreply_route(CONF_REPLY) armed so replies keep the conference Contact. A BYE forgets the htable entry.\n" +
+      "3. Other requests: unchanged.",
+    related: ["WITHINDLG", "CONF_CLEAN", "CONF_REPLY"],
   },
   {
     component: "tas",

@@ -330,6 +330,17 @@ export const coreFunctions: FnDoc[] = [
     docUrl: MOD + "textops.html#textops.f.append_hf",
   },
   {
+    name: "insert_hf",
+    module: "textops",
+    summary: "Adds a header line before the first header of the message being forwarded.",
+    details:
+      "The text must end with `\\r\\n`; pseudo-variables are expanded. The TAS (route CONF_DIAL_OUT) puts `Route: <sip:orig@<S-CSCF>;lr>` first, so the S-CSCF sees the Route it must process before any other header.",
+    params: [{ name: "txt", doc: "Full header line(s) ending in CRLF.", as: "hfline" }],
+    returns: "1 on success, -1 on error.",
+    pitfalls: "Like append_hf(), a pending edit: readers see it only after msg_apply_changes().",
+    docUrl: MOD + "textops.html#textops.f.insert_hf",
+  },
+  {
     name: "remove_hf",
     module: "textops",
     summary: "Removes every header with the given name from the message being forwarded.",

@@ -32,6 +32,14 @@ const headers: Entry[] = [
     source: "RFC 4488",
   },
   {
+    id: "sip.hdr.x-easyims-conf",
+    kind: "sip-header",
+    match: "X-EasyIMS-Conf",
+    title: "X-EasyIMS-Conf: create a conference",
+    text: "EasyIMS-internal, between the TAS and the conference focus: create on the INVITE the TAS turned from a conference factory call into a new conference. The TAS removes it from every other request to the focus, so phones cannot create conferences by dialling a made-up conference URI.",
+    source: CFG + " route[CONF_FACTORY], route[CONF_CLEAN]",
+  },
+  {
     id: "sip.hdr.x-3gpp-intended-identity",
     kind: "sip-header",
     match: "X-3GPP-Intended-Identity",
@@ -240,6 +248,39 @@ const logs: Entry[] = [
     text: "{served} called the conference factory; the call goes to the conference focus as {focus}.",
     source: CFG + " route[CONF_FACTORY]",
     where: "TAS route[CONF_FACTORY]",
+  },
+  {
+    id: "log.tas.conference-dial-out",
+    kind: "log",
+    scope: script,
+    match: /^MMTel: conference (?<conf>\S+) calls (?<target>\S+)/,
+    title: "TAS: the conference calls a participant",
+    text: "A phone in {conf} asked (REFER) for {target} to be added. The focus's call leaves through the S-CSCF as the conference's own call: to a phone on this IMS, or out through the PSTN gateway. With a Replaces header it takes over the call between the inviting phone and {target}.",
+    source:
+      "TS 24.147 §5.3.2.5.4; TS 24.605 §4.5.2.1.2; " +
+      CFG +
+      " route[CONF_DIAL_OUT]",
+    where: "TAS route[CONF_DIAL_OUT]",
+  },
+  {
+    id: "log.tas.conference-join",
+    kind: "log",
+    scope: script,
+    match: /^MMTel: (?<conf>sip:\S+) joined by (?<who>\S+)/,
+    title: "TAS: someone dials into a conference",
+    text: "{who} called the conference URI {conf} directly; the call goes to the conference focus, which refuses it (404) when the conference has ended and (486) when it is full.",
+    source: "TS 24.147 §5.3.1.4; " + CFG + " route[CONF_OUT_OF_DIALOG]",
+    where: "TAS route[CONF_OUT_OF_DIALOG]",
+  },
+  {
+    id: "log.tas.replaces",
+    kind: "log",
+    scope: script,
+    match: /^MMTel: INVITE replaces call (?<replaces>.+?); no services applied/,
+    title: "TAS: a call takes over another",
+    text: "The INVITE carries Replaces ({replaces}): it takes over a call that is already set up, after a transfer or when the conference focus adds someone. The called party's forwarding, barring and Do Not Disturb do not apply to it.",
+    source: "RFC 3891; TS 24.605 §4.5.2.1.2; " + CFG + " route[MMTEL]",
+    where: "TAS route[MMTEL]",
   },
 ];
 

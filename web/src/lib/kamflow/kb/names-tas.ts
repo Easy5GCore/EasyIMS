@@ -529,6 +529,47 @@ export const tasNames: NameDoc[] = [
   },
   {
     type: "header",
+    name: "Replaces",
+    component: T,
+    summary:
+      "Names a call (Call-ID, to-tag, from-tag) that this INVITE takes over: a transfer, or the conference focus taking a phone's call with the person it adds. The TAS applies no services to such an INVITE.",
+    ref: "RFC 3891; TS 24.605 4.5.2.1.2",
+  },
+  {
+    type: "header",
+    name: "X-EasyIMS-Conf",
+    component: T,
+    summary:
+      "`create`: added by route CONF_FACTORY so the conference focus makes a new conference for this INVITE. Removed from anything else on the way to the focus (route CONF_CLEAN): without it, an INVITE to a conference that does not exist is refused.",
+  },
+  {
+    type: "htable",
+    name: "conf",
+    component: T,
+    summary:
+      "The calls of the conference focus: Call-ID => conference URI. Lets the TAS put `<conference URI>;isfocus` in the Contact of everything the focus sends in that call.",
+    details:
+      "Written by routes CONF_FACTORY (a new conference), CONF_OUT_OF_DIALOG (someone joining by dialling the conference URI) and CONF_DIAL_OUT (the focus calling a participant); read by route CONF_WITHINDLG; an entry goes with the call's BYE, or after 4 hours (`autoexpire=14400`). In memory only.",
+    setting: "MMTel services → Conferences switch",
+  },
+  {
+    type: "var",
+    name: "conf",
+    component: T,
+    route: "CONF_DIAL_OUT",
+    summary:
+      "The conference URI of a call the focus places: `sip:<From user>@conf.<domain>` (the focus puts the conference ID in the From user).",
+  },
+  {
+    type: "var",
+    name: "route",
+    component: T,
+    route: "CONF_DIAL_OUT",
+    summary:
+      "The Route header line `Route: <SCSCF_ORIG>` put first in the focus's call (built in a variable because defines are not expanded inside quoted strings).",
+  },
+  {
+    type: "header",
     name: "Refer-Sub",
     component: T,
     summary:

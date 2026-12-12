@@ -89,7 +89,7 @@ export const mmtelDefines: DefineDoc[] = [
   {
     name: "WITH_CONFERENCE",
     summary:
-      "TAS: conference calls (TS 24.147). An INVITE to a conference factory URI goes to the conference focus with a fresh conference URI (route CONF_FACTORY), the replies carry `Contact: <conference URI>;isfocus` (onreply_route CONF_REPLY), and IMS headers the focus would refuse are removed (route CONF_CLEAN). Without it a factory INVITE gets 403.",
+      "TAS: conference calls (TS 24.147). An INVITE to a conference factory URI goes to the conference focus with a fresh conference URI (route CONF_FACTORY), the replies carry `Contact: <conference URI>;isfocus` (onreply_route CONF_REPLY), and IMS headers the focus would refuse are removed (route CONF_CLEAN). Requests to a conference URI go to the focus or to easyims-mmtel's conference listener (routes CONF_OUT_OF_DIALOG, CONF_WITHINDLG), and the focus's calls to participants go out through the S-CSCF (route CONF_DIAL_OUT). Without it a factory INVITE gets 403.",
     setting:
       MMTEL + " → Conferences switch (site `mmtel.conference.enabled`, off)",
   },
@@ -114,5 +114,28 @@ export const mmtelDefines: DefineDoc[] = [
     name: "CONF_FOCUS",
     summary:
       "TAS: the conference focus's SIP address, used as the next hop (`$du`) for conference requests.",
+    setting: MMTEL + " → Conferences → Focus addresses",
+  },
+  {
+    name: "CONF_IP",
+    summary:
+      "TAS: the conference focus's address. An INVITE from it is the focus calling a participant (route CONF_DIAL_OUT); its in-dialog requests get the conference URI as Contact.",
+    setting: MMTEL + " → Conferences → Focus SIP address",
+  },
+  {
+    name: "CONF_EVENTS",
+    summary:
+      "TAS: easyims-mmtel's conference listener (focus address, events port): the conference event package's SUBSCRIBEs and REFERs sent to a conference URI outside the call go here.",
+    setting: MMTEL + " → Conferences → Events port",
+  },
+  {
+    name: "SCSCF_URI",
+    summary:
+      "TAS: the S-CSCF's SIP address, the next hop (`$du`) of the focus's calls to participants.",
+  },
+  {
+    name: "SCSCF_ORIG",
+    summary:
+      "TAS: the Route put on the focus's calls to participants, `sip:orig@<S-CSCF>;lr`. The `orig` user makes the S-CSCF treat them as originating requests from an application server (TS 24.229 §5.7.3): on-net, or to the PSTN gateway, like any call.",
   },
 ];
