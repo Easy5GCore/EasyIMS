@@ -508,6 +508,35 @@ function Overview({
               <Stat label="Ut refused" value={s.ut_denied} />
               <Stat label="Forwarding always on" value={s.active.cfu ?? 0} />
               <Stat label="Do Not Disturb" value={s.active.dnd ?? 0} />
+              {s.conference && (
+                <>
+                  <Stat
+                    label="Conferences now"
+                    value={s.conference.conferences}
+                  />
+                  <Stat
+                    label="People in conferences"
+                    value={s.conference.participants}
+                  />
+                  <Stat
+                    label="Conference subscriptions"
+                    value={s.conference.subscriptions}
+                  />
+                  <div className="bg-surface px-4 py-3">
+                    <div className="text-[11.5px] text-fg-muted">
+                      Conference focus
+                    </div>
+                    <div
+                      className={cn(
+                        "mt-0.5 text-[15px] font-semibold",
+                        !s.conference.connected && "text-warn",
+                      )}
+                    >
+                      {s.conference.connected ? "Connected" : "Not reachable"}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </Card>
@@ -992,21 +1021,13 @@ function ConferenceSection({
   const c = m.conference;
   return (
     <>
-      {!state.conference_available && (
-        <Callout tone="info" title="Not available yet">
-          The conference focus (a second Asterisk driven by easyims-mmtel) is
-          the next part of ADR-0029. Until it ships, leave conferences off:
-          phones that merge calls themselves still can.
-        </Callout>
-      )}
       <Card>
         <CardHeader
           title="Three-way calling and conferences"
-          description="The phone sends an INVITE to a conference factory URI; the TAS hands it to the focus, which mixes the calls (TS 24.147)."
+          description="The phone sends an INVITE to a conference factory URI; the TAS hands it to the focus (a second Asterisk that easyims-mmtel drives), which mixes the calls. Phones then add people with REFER (TS 24.147, TS 24.605)."
           actions={
             <Switch
               checked={c.enabled}
-              disabled={!state.conference_available && !c.enabled}
               onCheckedChange={(v) =>
                 set((x) => void (x.conference.enabled = v))
               }
@@ -1014,6 +1035,14 @@ function ConferenceSection({
             />
           }
         />
+        <div className="space-y-1 px-4 pt-3 text-[13px] text-fg-muted">
+          <p>
+            Voice is mixed in AMR-WB, AMR, G.722 or G.711, whichever each phone
+            offers first. Calls to people outside the IMS go out through the
+            PSTN gateway like any call; a PSTN call already in progress is taken
+            over without dialling again.
+          </p>
+        </div>
         <div className="grid gap-4 px-4 py-3 md:grid-cols-3">
           <Field label="Most participants" hint="3–32">
             <Num
@@ -1056,6 +1085,72 @@ function ConferenceSection({
                     void (x.conference.factory_uris = unlines(e.target.value)),
                 )
               }
+            />
+          </Field>
+        </div>
+        <div className="flex flex-wrap gap-x-8 gap-y-2 px-4 pb-4">
+          <Switch
+            checked={c.keep_without_creator}
+            onCheckedChange={(v) =>
+              set((x) => void (x.conference.keep_without_creator = v))
+            }
+            label="Keep going after the person who started it hangs up (while two others remain)"
+          />
+          <Switch
+            checked={c.join_tones}
+            onCheckedChange={(v) =>
+              set((x) => void (x.conference.join_tones = v))
+            }
+            label="Tone when someone joins or leaves"
+          />
+        </div>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Focus addresses"
+          description="The focus and easyims-mmtel's conference listener talk only to the TAS, on this host. Conference URIs are sip:conf-…@conf.<domain>, which resolves to the TAS."
+        />
+        <div className="grid gap-4 px-4 py-3 md:grid-cols-4">
+          <Field label="Focus SIP address" hint="Loopback">
+            <Input
+              value={c.ip}
+              onChange={(e) =>
+                set((x) => void (x.conference.ip = e.target.value))
+              }
+              className="mono"
+            />
+          </Field>
+          <Field label="Focus SIP port">
+            <Num
+              value={c.port}
+              min={1}
+              max={65535}
+              onChange={(v) => set((x) => void (x.conference.port = v))}
+              className="w-full"
+            />
+          </Field>
+          <Field
+            label="Events port"
+            hint="Subscriptions and REFERs outside the call (easyims-mmtel)"
+          >
+            <Num
+              value={c.events_port}
+              min={1}
+              max={65535}
+              onChange={(v) => set((x) => void (x.conference.events_port = v))}
+              className="w-full"
+            />
+          </Field>
+          <Field
+            label="ARI port"
+            hint="127.0.0.1; easyims-mmtel drives the focus"
+          >
+            <Num
+              value={c.ari_port}
+              min={1024}
+              max={65535}
+              onChange={(v) => set((x) => void (x.conference.ari_port = v))}
+              className="w-full"
             />
           </Field>
         </div>

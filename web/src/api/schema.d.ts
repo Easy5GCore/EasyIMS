@@ -3178,10 +3178,19 @@ export interface components {
             ari_port: number;
             /** @description Three-way calling and conferences through the conference focus */
             enabled: boolean;
+            /**
+             * Format: int64
+             * @description SIP port on the focus address where easyims-mmtel answers conference subscriptions and REFERs sent outside the call
+             */
+            events_port: number;
             /** @description Extra conference factory URIs; sip:mmtel@conf-factory.<domain> always works */
             factory_uris: string[];
             /** @description Conference focus SIP address (loopback) */
             ip: string;
+            /** @description Play a short tone when someone joins or leaves */
+            join_tones: boolean;
+            /** @description Keep the conference going after the person who started it hangs up, while two others remain */
+            keep_without_creator: boolean;
             /**
              * Format: int64
              * @description Most participants in one conference
@@ -3196,6 +3205,15 @@ export interface components {
              * @description Conference RTP ports; must not overlap other media ports
              */
             rtp_port_min: number;
+        };
+        ConferenceStatus: {
+            /** Format: int64 */
+            conferences: number;
+            connected: boolean;
+            /** Format: int64 */
+            participants: number;
+            /** Format: int64 */
+            subscriptions: number;
         };
         CoreAck: {
             at: string;
@@ -4391,7 +4409,6 @@ export interface components {
              */
             readonly $schema?: string;
             addresses: components["schemas"]["AddressOption"][];
-            conference_available: boolean;
             deployed: boolean;
             domain: string;
             emergency_numbers: string[];
@@ -4412,6 +4429,7 @@ export interface components {
             active: {
                 [key: string]: number;
             };
+            conference?: components["schemas"]["ConferenceStatus"];
             database: string;
             /** Format: double */
             decide_errors: number;

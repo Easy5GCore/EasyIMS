@@ -1858,6 +1858,11 @@
             "description": "Three-way calling and conferences through the conference focus",
             "type": "boolean"
           },
+          "events_port": {
+            "description": "SIP port on the focus address where easyims-mmtel answers conference subscriptions and REFERs sent outside the call",
+            "format": "int64",
+            "type": "integer"
+          },
           "factory_uris": {
             "description": "Extra conference factory URIs; sip:mmtel@conf-factory.\u003cdomain\u003e always works",
             "items": {
@@ -1868,6 +1873,14 @@
           "ip": {
             "description": "Conference focus SIP address (loopback)",
             "type": "string"
+          },
+          "join_tones": {
+            "description": "Play a short tone when someone joins or leaves",
+            "type": "boolean"
+          },
+          "keep_without_creator": {
+            "description": "Keep the conference going after the person who started it hangs up, while two others remain",
+            "type": "boolean"
           },
           "max_participants": {
             "description": "Most participants in one conference",
@@ -1896,7 +1909,37 @@
           "rtp_port_min",
           "rtp_port_max",
           "factory_uris",
-          "max_participants"
+          "max_participants",
+          "events_port",
+          "keep_without_creator",
+          "join_tones"
+        ],
+        "type": "object"
+      },
+      "ConferenceStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "conferences": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "participants": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subscriptions": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connected",
+          "conferences",
+          "participants",
+          "subscriptions"
         ],
         "type": "object"
       },
@@ -5384,9 +5427,6 @@
             },
             "type": "array"
           },
-          "conference_available": {
-            "type": "boolean"
-          },
           "deployed": {
             "type": "boolean"
           },
@@ -5436,7 +5476,6 @@
           "pcscf_ip",
           "xcap_names",
           "factory_uris",
-          "conference_available",
           "emergency_numbers",
           "external_as"
         ],
@@ -5460,6 +5499,9 @@
               "type": "integer"
             },
             "type": "object"
+          },
+          "conference": {
+            "$ref": "#/components/schemas/ConferenceStatus"
           },
           "database": {
             "type": "string"
