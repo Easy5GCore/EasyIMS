@@ -56,6 +56,10 @@ type IMSOverview struct {
 	Media      OverviewCard `json:"media"`
 	SIPErrors  OverviewCard `json:"sip_errors"`
 	IPsec      OverviewCard `json:"ipsec"`
+	// Charging is the calls being charged now, with the uncharged and
+	// refused ones since the S-CSCF started; absent while online charging
+	// is off (ADR-0031).
+	Charging *OverviewCard `json:"charging,omitempty" required:"false"`
 	// Access splits the registered UEs by access, as the P-CSCF saw their
 	// last REGISTER (ADR-0028).
 	Access AccessSplit `json:"access"`
@@ -137,6 +141,10 @@ func (p *Provisioner) Overview(ctx context.Context, ag OverviewAgent) (*IMSOverv
 func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent, prom PromQuerier, now time.Time) *IMSOverview {
 	o := &IMSOverview{CheckedAt: now.UTC(), WindowSeconds: int(OverviewWindow.Seconds()), Monitoring: prom != nil}
 	cards := []*OverviewCard{&o.Registered, &o.Calls, &o.Media, &o.SIPErrors, &o.IPsec}
+	if s.Charging.Enabled {
+		o.Charging = &OverviewCard{}
+		cards = append(cards, o.Charging)
+	}
 	for _, c := range cards {
 		c.Figures, c.Trend, c.TrendKind = []OverviewFigure{}, []OverviewPoint{}, "level"
 	}
@@ -221,6 +229,32 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 		})
 	}
 
+	// Charging: the S-CSCF's Ro sessions and its script's decisions.
+	if o.Charging != nil {
+		if r := down["scscf"]; r != "" {
+			o.Charging.Reason = r
+		} else {
+			run(liveBudget, func(ctx context.Context) {
+				mod, err := kamStats(ctx, ag, "scscf", "ims_charging:")
+				if err != nil {
+					o.Charging.Reason = "S-CSCF isn't answering"
+					return
+				}
+				script, _ := kamStats(ctx, ag, "scscf", "script:")
+				var refused int64
+				for k, v := range script {
+					if strings.HasPrefix(k, "script.charging_refused_") {
+						refused += v
+					}
+				}
+				o.Charging.Available, o.Charging.Value = true, mod["ims_charging.active_ro_sessions"]
+				o.Charging.Figures = append(o.Charging.Figures,
+					OverviewFigure{Label: "uncharged", Value: script["script.charging_uncharged"]},
+					OverviewFigure{Label: "refused", Value: refused})
+			})
+		}
+	}
+
 	// IPsec: the P-CSCF's security associations with UEs.
 	if r := ipsecUnavailable(s, down); r != "" {
 		o.IPsec.Reason = r
@@ -247,6 +281,9 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 	if promNote != "" {
 		o.SIPErrors.Reason = promNote
 		o.Registered.TrendNote, o.Media.TrendNote = promNote, promNote
+		if o.Charging != nil {
+			o.Charging.TrendNote = promNote
+		}
 		wg.Wait()
 		return o
 	}
@@ -271,6 +308,9 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 	}
 	trend(&o.Registered, `sum(kamailio_ims_usrloc_scscf_active_contacts)`, gaugeStep)
 	trend(&o.Media, `sum(rtpengine_sessions)`, gaugeStep)
+	if o.Charging != nil {
+		trend(o.Charging, `sum(kamailio_ims_charging_active_ro_sessions)`, gaugeStep)
+	}
 	trend(&o.SIPErrors, ErrorsExpr(s, errorStep), errorStep)
 	parts := ErrorParts(s, OverviewWindow)
 	vals := make([]int64, len(parts))

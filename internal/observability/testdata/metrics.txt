@@ -2387,6 +2387,71 @@ smsc_store_forward_expired
 smsc_store_forward_queued
 smsc_store_forward_retried_total
 
+## Kamailio 6.0.5 ims_charging, EasyIMS build (packaging/kamailio patches 0017+), S-CSCF.
+# Names from ims_charging_stats.c (counter group ims_charging, including the
+# EasyIMS counter ccfh_midcall_continued) mapped as xhttp_prom 6.0.5 prom.c
+# does; not yet read from a running S-CSCF with charging on.
+kamailio_ims_charging_active_ro_sessions
+kamailio_ims_charging_billed_secs
+kamailio_ims_charging_ccfh_midcall_continued
+kamailio_ims_charging_ccr_avg_response_time
+kamailio_ims_charging_ccr_replies_received
+kamailio_ims_charging_ccr_response_time
+kamailio_ims_charging_ccr_timeouts
+kamailio_ims_charging_failed_final_ccrs
+kamailio_ims_charging_failed_initial_ccrs
+kamailio_ims_charging_failed_interim_ccrs
+kamailio_ims_charging_final_ccrs
+kamailio_ims_charging_initial_ccrs
+kamailio_ims_charging_interim_ccrs
+kamailio_ims_charging_killed_calls
+kamailio_ims_charging_successful_final_ccrs
+kamailio_ims_charging_successful_initial_ccrs
+kamailio_ims_charging_successful_interim_ccrs
+# The S-CSCF script's charging statistics (modparam statistics variable in
+# kamailio_scscf.cfg, group script).
+kamailio_script_charging_announced
+kamailio_script_charging_exempt
+kamailio_script_charging_late_offer
+kamailio_script_charging_not_applicable
+kamailio_script_charging_refused_4010
+kamailio_script_charging_refused_4012
+kamailio_script_charging_refused_5030
+kamailio_script_charging_refused_5031
+kamailio_script_charging_refused_other
+kamailio_script_charging_rejected
+kamailio_script_charging_unattributed
+kamailio_script_charging_uncharged
+kamailio_script_charging_unreachable
+kamailio_script_charging_warned
+
+## VectorCore SMSC Ro client (patch 0016, internal/metrics in the patch, namespace smsc;
+# checked by the patch's tests, not yet on a running SMSC with charging on).
+smsc_ro_cca_seconds_bucket
+smsc_ro_cca_seconds_count
+smsc_ro_cca_seconds_sum
+smsc_ro_iec_total
+smsc_ro_peer_up
+smsc_ro_refused_total
+smsc_ro_uncharged_total
+
+## easyims-chfgw (internal/chfgw/metrics.go and status.go registerGauges).
+easyims_chfgw_build_info
+easyims_chfgw_ccr_total
+easyims_chfgw_chf_up
+easyims_chfgw_diameter_listener_up
+easyims_chfgw_diameter_peers_connected
+easyims_chfgw_failovers_total
+easyims_chfgw_nchf_request_duration_seconds_count
+easyims_chfgw_nchf_request_duration_seconds_sum
+easyims_chfgw_nchf_requests_total
+easyims_chfgw_notifications_total
+easyims_chfgw_nrf_discoveries_total
+easyims_chfgw_oauth_token_fetches_total
+easyims_chfgw_sessions_active
+easyims_chfgw_sessions_expired_total
+easyims_chfgw_unreachable_total
+
 ## easyims-mmtel (internal/mmtel/daemon/server.go, registered in Server.metrics).
 # Counters are created on first use; the gauges are always present (the
 # conference gauges while conferences are on).

@@ -1,0 +1,1586 @@
+{
+  "uid": "ims-charging",
+  "title": "IMS: Charging",
+  "description": "Online charging (ADR-0031): the S-CSCF's Ro sessions and decisions, the SMSC's immediate event charging, and in CHF mode the Ro to Nchf gateway. Counters marked 'since start' reset when the service restarts.",
+  "tags": [
+    "easyims",
+    "charging",
+    "ro"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "fiscalYearStartMonth": 0,
+  "liveNow": false,
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "EasyIMS dashboards",
+      "type": "dashboards",
+      "tags": [
+        "easyims"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Calls (S-CSCF, ims_charging)",
+      "collapsed": false,
+      "id": 1,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Charged calls now",
+      "description": "Ro sessions the S-CSCF holds: calls being charged.",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(kamailio_ims_charging_active_ro_sessions{role=\"scscf\"})",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Uncharged calls (since start)",
+      "description": "Calls the S-CSCF let through uncharged because the charging system couldn't be reached or asked (failure policy: continue). Each is ended after the cap.",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(kamailio_script_charging_uncharged{role=\"scscf\"})",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Refused for credit (since start)",
+      "description": "Calls refused because the subscriber is out of credit (4012, or no time granted).",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(kamailio_script_charging_refused_4012{role=\"scscf\"})",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "CCR timeouts (since start)",
+      "description": "Credit-control requests the charging system didn't answer in time (cdp's transaction timeout, Tx).",
+      "id": 5,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(kamailio_ims_charging_ccr_timeouts{role=\"scscf\"})",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Average CCA time",
+      "description": "Average time the charging system took to answer a CCR.",
+      "id": 6,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 500
+              },
+              {
+                "color": "red",
+                "value": 2000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "max(kamailio_ims_charging_ccr_avg_response_time{role=\"scscf\"})",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Seconds charged (since start)",
+      "description": "Call time reported to the charging system as used.",
+      "id": 7,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(kamailio_ims_charging_billed_secs{role=\"scscf\"})",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Credit-control requests",
+      "description": "CCRs the S-CSCF sends per second: initial at call setup, update during the call, termination at its end; and the failed ones.",
+      "id": 8,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(rate(kamailio_ims_charging_initial_ccrs{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "initial"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(rate(kamailio_ims_charging_interim_ccrs{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "update"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(rate(kamailio_ims_charging_final_ccrs{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "termination"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(rate(kamailio_ims_charging_failed_initial_ccrs{role=\"scscf\"}[$__rate_interval])) + sum(rate(kamailio_ims_charging_failed_interim_ccrs{role=\"scscf\"}[$__rate_interval])) + sum(rate(kamailio_ims_charging_failed_final_ccrs{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "failed"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Charging decisions at call setup",
+      "description": "What the S-CSCF's script decided per call: exempt (emergency, short codes), refusals by result code, let through uncharged, refused by the failure policy, and announcements played.",
+      "id": 9,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_script_charging_exempt{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "exempt"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_script_charging_refused_4012{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "4012 out of credit"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_script_charging_refused_4010{role=\"scscf\"}[$__rate_interval])) + sum(increase(kamailio_script_charging_refused_5030{role=\"scscf\"}[$__rate_interval])) + sum(increase(kamailio_script_charging_refused_5031{role=\"scscf\"}[$__rate_interval])) + sum(increase(kamailio_script_charging_refused_other{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "other refusals"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_script_charging_uncharged{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "uncharged"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_script_charging_rejected{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "rejected by policy"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_script_charging_announced{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "announcement"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Calls ended or continued by charging",
+      "description": "Calls the module ended for lack of credit, calls that lost charging mid-call and went on uncharged (mid-call policy: continue), and warning tones played.",
+      "id": 10,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_ims_charging_killed_calls{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "ended for credit"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_ims_charging_ccfh_midcall_continued{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "continued uncharged"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(kamailio_script_charging_warned{role=\"scscf\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "warning tone"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Charged calls",
+      "description": "Ro sessions over time.",
+      "id": 11,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(kamailio_ims_charging_active_ro_sessions{role=\"scscf\"})",
+          "range": true,
+          "instant": false,
+          "legendFormat": "charged calls"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "SMS (SMSC, immediate event charging)",
+      "collapsed": false,
+      "id": 12,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "SMSC charging peers up",
+      "description": "Charging peers the SMSC's Ro client is connected to.",
+      "id": 13,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 22
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(smsc_ro_peer_up)",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "SMS uncharged (since start)",
+      "description": "SMS accepted uncharged because the charging system couldn't be reached (failure policy: continue).",
+      "id": 14,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 22
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(smsc_ro_uncharged_total)",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "SMS charging",
+      "description": "Immediate event charging requests per outcome: success (charged), refused by the charging system, failed (no answer).",
+      "id": 15,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum by (result) (increase(smsc_ro_iec_total[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{result}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "SMS refusals by result code",
+      "description": "Why the charging system refused SMS (4012 out of credit, 5030 unknown subscriber, ...).",
+      "id": 16,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum by (code) (increase(smsc_ro_refused_total[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{code}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "CHF gateway (easyims-chfgw, CHF mode)",
+      "collapsed": false,
+      "id": 17,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "CHFs answering",
+      "description": "CHFs that answered their last request or probe.",
+      "id": 18,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(easyims_chfgw_chf_up)",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Diameter clients",
+      "description": "EasyIMS's own Diameter clients (S-CSCF, SMSC) connected to the gateway.",
+      "id": 19,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(easyims_chfgw_diameter_peers_connected)",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Gateway sessions",
+      "description": "Charging sessions the gateway holds (one per charged call).",
+      "id": 20,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(easyims_chfgw_sessions_active)",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Diameter listener",
+      "description": "Whether the gateway accepts Diameter connections.",
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "max(easyims_chfgw_diameter_listener_up)",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Ro requests by result",
+      "description": "CCRs the gateway answered, by request type and Diameter result code.",
+      "id": 22,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 39
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum by (request_type, result_code) (rate(easyims_chfgw_ccr_total[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{request_type}} {{result_code}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Nchf requests by outcome",
+      "description": "Requests to the CHF by operation and HTTP status (or timeout, transport_error, token_error).",
+      "id": 23,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 39
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum by (operation, outcome) (rate(easyims_chfgw_nchf_requests_total[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{operation}} {{outcome}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Nchf latency",
+      "description": "Average time the CHF took to answer, per operation.",
+      "id": 24,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 47
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum by (operation) (rate(easyims_chfgw_nchf_request_duration_seconds_sum[$__rate_interval])) / sum by (operation) (rate(easyims_chfgw_nchf_request_duration_seconds_count[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{operation}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Failovers and unreachable answers",
+      "description": "Requests retried on the other CHF, and Ro answers 3002/3004 because no CHF answered (the S-CSCF then applies the failure policy).",
+      "id": 25,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "easyims-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 47
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(easyims_chfgw_failovers_total[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "failover"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "easyims-prometheus"
+          },
+          "expr": "sum(increase(easyims_chfgw_unreachable_total[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "unreachable"
+        }
+      ]
+    }
+  ]
+}

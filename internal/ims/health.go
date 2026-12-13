@@ -131,6 +131,13 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if conferenceOn(s) {
 		units = append(units, ConferenceUnit)
 	}
+	// Charging is read as deployed: its card follows the live site.
+	live := st.Live()
+	live.Normalize()
+	charging := st.Deployed && live.Charging.Enabled
+	if charging && live.CHFGateway() {
+		units = append(units, CHFGWUnit)
+	}
 	us, err := ag.Units(ctx, units)
 	if err != nil {
 		return nil, err
@@ -166,6 +173,16 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		mmtelFn = &NFHealth{Key: "mmtel", Name: "MMTel services (TAS, Ut)", Component: TASComponent, FQDN: "tas." + s.Domain}
 		fns = append(fns, mmtelFn)
 	}
+	var chargingFn *NFHealth
+	chargingUnits := []string{"kamailio-scscf.service"}
+	if charging {
+		chargingFn = &NFHealth{Key: "charging", Name: "Online charging (Ro to the OCS)", Component: "scscf"}
+		if live.CHFGateway() {
+			chargingFn.Name, chargingFn.Component, chargingFn.FQDN = "Online charging (Ro to the CHF, easyims-chfgw)", chfgwComponent, live.ChargingGatewayHost()
+			chargingUnits = append(chargingUnits, CHFGWUnit)
+		}
+		fns = append(fns, chargingFn)
+	}
 	mmtelUnits := MMTelUnits
 	if conferenceOn(s) {
 		mmtelUnits = append(append([]string{}, MMTelUnits...), ConferenceUnit)
@@ -178,6 +195,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		"monitoring": MonitoringUnits,
 		"pstn":       {AsteriskUnit},
 		"smsc":       {SMSCUnit},
+		"charging":   chargingUnits,
 	}
 	for _, f := range fns {
 		f.Metrics, f.Problems, f.Units = []Metric{}, []string{}, []UnitBrief{}
@@ -231,10 +249,11 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if mmtelFn != nil && running(mmtelFn) {
 		run(func() { mmtelHealth(cctx, s.MMTel, mmtelFn) })
 	}
+	if chargingFn != nil && running(chargingFn) {
+		run(func() { chargingHealth(cctx, ag, live, chargingFn) })
+	}
 	// Wi-Fi calling: the P-CSCF's access records, and the ePDG check of
 	// the deployed site when it is on.
-	live := st.Live()
-	live.Normalize()
 	var pools []string
 	if p.uePools != nil {
 		if pl, err := p.uePools(cctx); err == nil {
@@ -318,6 +337,58 @@ func addCrashes(fns []*NFHealth, unitsOf map[string][]string, crashes []agentapi
 			f.Problems = append(f.Problems, fmt.Sprintf("%s crashed %s in the last 24 hours (latest %s UTC%s); systemd restarted it. coredumpctl list on the host lists the core files",
 				last.Unit, times, last.At.UTC().Format("2006-01-02 15:04"), sig))
 		}
+	}
+}
+
+// chargingHealth reports the charging peers, the uncharged calls and the
+// gateway (ADR-0031: Health shows the peers, CCR timeouts and uncharged
+// calls).
+func chargingHealth(ctx context.Context, ag HealthAgent, s Site, f *NFHealth) {
+	st := ReadChargingStatus(ctx, ag, s)
+	f.Problems = append(f.Problems, st.Problems...)
+	peers := func(label string, c ChargingClientState) {
+		if !c.Available {
+			return
+		}
+		up := 0
+		for _, p := range c.Peers {
+			if p.Up {
+				up++
+			}
+		}
+		tone := ""
+		if up < len(c.Peers) {
+			tone = "warn"
+		}
+		if up == 0 {
+			tone = "err"
+		}
+		f.Metrics = append(f.Metrics, Metric{Label: label, Value: fmt.Sprintf("%d of %d", up, len(c.Peers)), Tone: tone})
+	}
+	peers("S-CSCF charging peers up", st.Calls)
+	for _, c := range st.Calls.Counters {
+		switch c.Key {
+		case "ims_charging.active_ro_sessions", "script.charging_uncharged", "ims_charging.ccr_timeouts", "ims_charging.ccr_avg_response_time":
+			f.Metrics = append(f.Metrics, Metric{Label: c.Label, Value: strconv.FormatInt(c.Value, 10), Tone: c.Tone})
+		}
+	}
+	if st.SMS != nil {
+		peers("SMSC charging peers up", *st.SMS)
+	}
+	if g := st.Gateway; g != nil && g.Available {
+		f.Version = "easyims-chfgw " + g.Version
+		up := 0
+		for _, r := range g.CHFs {
+			if r.Up {
+				up++
+			}
+		}
+		tone := ""
+		if up == 0 {
+			tone = "err"
+		}
+		f.Metrics = append(f.Metrics, Metric{Label: "CHFs answering", Value: fmt.Sprintf("%d of %d", up, len(g.CHFs)), Tone: tone},
+			Metric{Label: "Gateway sessions", Value: strconv.Itoa(g.Sessions)})
 	}
 }
 

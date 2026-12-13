@@ -482,3 +482,39 @@ func (c *Client) EnsureAccount(ctx context.Context, systemID, password string) e
 	}
 	return c.do(ctx, http.MethodPost, "/api/v1/smpp/server/accounts", want, nil)
 }
+
+// RoPeer is one charging peer of the SMSC's Ro client.
+type RoPeer struct {
+	Host    string `json:"host"`
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+	// State is open, connecting or closed.
+	State          string     `json:"state"`
+	ConnectedSince *time.Time `json:"connected_since"`
+	LastError      string     `json:"last_error"`
+	LastErrorAt    *time.Time `json:"last_error_at"`
+	RemoteHost     string     `json:"remote_host,omitempty"`
+	RemoteRealm    string     `json:"remote_realm,omitempty"`
+}
+
+// RoStatus is the SMSC's Ro (IEC) client: GET /api/v1/ro/status of
+// EasyIMS's VectorCore SMSC build (patch 0016).
+type RoStatus struct {
+	Enabled  bool     `json:"enabled"`
+	Peers    []RoPeer `json:"peers"`
+	Counters struct {
+		Success   uint64 `json:"success"`
+		Refused   uint64 `json:"refused"`
+		Failed    uint64 `json:"failed"`
+		Uncharged uint64 `json:"uncharged"`
+	} `json:"counters"`
+}
+
+// RoStatus reads the SMSC's Ro client state.
+func (c *Client) RoStatus(ctx context.Context) (*RoStatus, error) {
+	var st RoStatus
+	if err := c.do(ctx, http.MethodGet, "/api/v1/ro/status", nil, &st); err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
