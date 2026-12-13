@@ -843,7 +843,8 @@ function CoreSection({
             , handed to them by the core through the ePDG.
           </li>
           <li>
-            IPv6: keep the IMS APN IPv4-only. The P-CSCF listens on IPv4, and a
+            IPv6: keep the IMS APN IPv4-only. The P-CSCF and the other CSCFs
+            listen on IPv4 only (an IPv6 P-CSCF isn&apos;t supported yet), and a
             phone on Wi-Fi prefers IPv6 when the APN offers it.
           </li>
         </ul>

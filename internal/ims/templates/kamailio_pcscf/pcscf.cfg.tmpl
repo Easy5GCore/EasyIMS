@@ -5,9 +5,9 @@ listen=tcp:[[.PCSCF.IP]]:[[.PCSCF.Port]]
 // A TCP connection the P-CSCF opens without a forced socket (to a UE
 // without IPsec, route UE_SEND_SOCKET) leaves from this address on an
 // ephemeral port. Without it Kamailio binds such a connection to its first
-// TCP listener, port 5060 included (tcp_reuse_port lets it). IPv4 only:
-// the listen lines above take an IPv4 P-CSCF address.
-[[if not (isIPv6 .PCSCF.IP)]]tcp_source_ipv4=[[.PCSCF.IP]][[end]]
+// TCP listener, port 5060 included (tcp_reuse_port lets it). The P-CSCF
+// address is IPv4: the site's validation refuses an IPv6 one.
+tcp_source_ipv4=[[.PCSCF.IP]]
 
 // Prometheus metrics (xhttp_prom): every Kamailio statistic on a loopback-only
 // HTTP listener, scraped by the local Prometheus. Declared after the SIP

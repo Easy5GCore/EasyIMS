@@ -208,9 +208,9 @@ Wi-Fi network's resolver.
 ### Keep the IMS APN IPv4-only
 
 Over Wi-Fi a phone prefers IPv6 when the APN offers it, and would then look for an IPv6 P-CSCF.
-Keep the `ims` APN/DNN IPv4-only in the core while the P-CSCF has only an IPv4 address. EasyIMS
-can't see the APN's PDN type, but the Packet core checks warn when an IPv6 UE pool is declared and
-the P-CSCF is IPv4-only.
+Keep the `ims` APN/DNN IPv4-only in the core: EasyIMS doesn't support an IPv6 P-CSCF yet (see
+[Registration and security](/docs/ims/registration-and-security)). EasyIMS can't see the APN's PDN
+type, but the Packet core checks warn when an IPv6 UE pool is declared.
 
 ### The Wi-Fi Calling page
 

@@ -51,6 +51,20 @@ func TestValidate(t *testing.T) {
 	if err := s.Validate(); err == nil {
 		t.Fatal("missing P-CSCF address accepted")
 	}
+	// IPv6 CSCF addresses are refused, not rendered half-working.
+	for _, set := range []func(*Site){
+		func(s *Site) { s.PCSCF.IP = "2001:db8::10" },
+		func(s *Site) { s.PCSCF.CoreIP = "2001:db8::11" },
+		func(s *Site) { s.SCSCF.IP = "::1" },
+	} {
+		s = testSite()
+		set(&s)
+		s.Normalize()
+		err := s.Validate()
+		if err == nil || !strings.Contains(err.Error(), "IPv6, which EasyIMS doesn't support yet") {
+			t.Fatalf("IPv6 CSCF address: %v", err)
+		}
+	}
 }
 
 func TestSpliceHosts(t *testing.T) {

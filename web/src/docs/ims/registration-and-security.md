@@ -83,7 +83,13 @@ S-CSCF, and digest gives no keys for IPsec.
 - forwards every later request and reply for that phone through its tunnel;
 - removes `Security-Verify` and the `sec-agree` option tags before requests go deeper into the core.
 
-CK and IK are removed from the 401 whether IPsec is on or off. IPsec is IPv4 only.
+CK and IK are removed from the 401 whether IPsec is on or off.
+
+> [!NOTE]
+> **IPv4 only.** EasyIMS doesn't support an IPv6 P-CSCF yet: the CSCFs listen on IPv4, and so do
+> the IPsec listener and the P-CSCF's TCP source address. IMS setup and Service addresses refuse
+> an IPv6 address for the P-CSCF, its core-facing address, the I-CSCF and the S-CSCF. Keep the IMS
+> APN/DNN IPv4-only in the packet core.
 
 **Plain SIP still works.** A REGISTER without `Security-Client` is handled as plain SIP even when
 IPsec is on, which keeps test clients usable. There is no switch that *requires* IPsec.

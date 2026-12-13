@@ -125,7 +125,7 @@ smf:
 | Rx | The P-CSCF's Diameter peer is connected, or a capabilities exchange with the PCRF is accepted. |
 | N5 | The SCP answers an NRF discovery for a PCF with at least one instance. |
 | Confirmed by you | The core advertises IMS voice; the RAN has a QCI 1 profile; SIM keys match; phones have VoLTE or VoNR on. |
-| Wi-Fi calling (with VoWiFi on) | The IMS APN is IPv4-only (a warning when an IPv6 UE pool is declared and the P-CSCF has no IPv6 address); no Wi-Fi registration was refused for a wrong APN in the last day; the ePDG answers phones (the ePDG check, skipped while it is off). Two more items are confirmed by you: the Wi-Fi networks' DNS resolves the ePDG name, and the handsets have Wi-Fi calling enabled. |
+| Wi-Fi calling (with VoWiFi on) | The IMS APN is IPv4-only (a warning when an IPv6 UE pool is declared: the P-CSCF is IPv4-only); no Wi-Fi registration was refused for a wrong APN in the last day; the ePDG answers phones (the ePDG check, skipped while it is off). Two more items are confirmed by you: the Wi-Fi networks' DNS resolves the ePDG name, and the handsets have Wi-Fi calling enabled. |
 
 The result is **Ready**, **Ready, QoS degraded** (Rx or N5 off or failing) or **Not ready**. Items
 you confirm are recorded with your name and the time. The last result is kept until the API

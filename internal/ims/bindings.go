@@ -102,7 +102,7 @@ func Bindings(s Site) []BindingSlot {
 	pc := s.PCSCF
 	out = append(out, BindingSlot{ID: "pcscf", Component: "P-CSCF", Purpose: "SIP from phones (Gm)", Face: FaceUE,
 		Address: pc.IP, Port: pc.Port, Ports: strconv.Itoa(pc.Port), Proto: "udp+tcp", Editable: true, PortEditable: true, Active: true,
-		Note: "Phones learn this address from your packet core (the SMF or PGW P-CSCF address list, sent in PCO): change it there too. The packet core's UPF must route the UE pool to it without NAT."})
+		Note: "Phones learn this address from your packet core (the SMF or PGW P-CSCF address list, sent in PCO): change it there too. The packet core's UPF must route the UE pool to it without NAT. IPv4 only: an IPv6 P-CSCF address isn't supported yet."})
 	if pc.IPsec {
 		ports := portRange(pc.IPsecClientPort, pc.IPsecClientPort+pc.IPsecMaxConn-1) + "," + portRange(pc.IPsecServerPort, pc.IPsecServerPort+pc.IPsecMaxConn-1)
 		out = append(out, BindingSlot{ID: "pcscf.ipsec", Component: "P-CSCF", Purpose: "IPsec-protected SIP from phones", Face: FaceUE,
@@ -111,7 +111,7 @@ func Bindings(s Site) []BindingSlot {
 	// Rx and N5 share one core-facing address (PCSCF.CoreIP): the P-CSCF
 	// address unless set. With both on, N5 moves with Rx.
 	core, inherited := pc.CoreAddr(), pc.CoreIP == ""
-	coreNote := " Rx and N5 share this address; by default it is the P-CSCF's own."
+	coreNote := " Rx and N5 share this address; by default it is the P-CSCF's own. IPv4 only."
 	if s.Rx.Enabled {
 		out = append(out, BindingSlot{ID: "pcscf.rx", Component: "P-CSCF", Purpose: "Diameter Rx towards the PCRF", Face: FaceCore,
 			Address: core, Port: pc.DiameterPort, Ports: strconv.Itoa(pc.DiameterPort), Proto: "tcp+sctp", Editable: true,

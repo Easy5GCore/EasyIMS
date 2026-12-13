@@ -193,12 +193,12 @@ func (s *Service) wifiChecks(ctx context.Context, p Profile, in Inputs) []Check 
 			v6 = append(v6, pl)
 		}
 	}
-	pc, _ := netip.ParseAddr(site.PCSCF.IP)
+	// The P-CSCF is IPv4: the site's validation refuses an IPv6 one.
 	switch {
-	case len(v6) > 0 && !pc.Is6():
+	case len(v6) > 0:
 		out = append(out, Check{ID: "wifi_ipv6", Title: "The ims APN is IPv4-only (Wi-Fi calling)", Result: "warn",
-			Detail: "An IPv6 UE pool is declared (" + joinComma(v6) + ") but the P-CSCF has no IPv6 address. Over Wi-Fi a phone prefers IPv6 when the APN offers it (GSMA IR.51 5.1), and would look for an IPv6 P-CSCF.",
-			Fix:    "Make the ims APN/DNN IPv4-only in the core, or give the P-CSCF an IPv6 address."})
+			Detail: "An IPv6 UE pool is declared (" + joinComma(v6) + ") but the P-CSCF is IPv4-only (an IPv6 P-CSCF isn't supported yet). Over Wi-Fi a phone prefers IPv6 when the APN offers it (GSMA IR.51 5.1), and would look for an IPv6 P-CSCF.",
+			Fix:    "Make the ims APN/DNN IPv4-only in the core."})
 	case len(in.UEPools) > 0:
 		out = append(out, Check{ID: "wifi_ipv6", Title: "The ims APN is IPv4-only (Wi-Fi calling)", Result: "pass",
 			Detail: "The declared UE pools are IPv4. EasyIMS can't see the APN's PDN type in the core: keep it IPv4 there too."})

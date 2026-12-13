@@ -592,7 +592,7 @@ function AddressStep({
             label="P-CSCF address"
             hint={
               addresses.length
-                ? "Addresses configured on this host"
+                ? "IPv4 addresses configured on this host. An IPv6 P-CSCF isn't supported yet."
                 : "No addresses found on this host"
             }
           >
@@ -610,9 +610,14 @@ function AddressStep({
             >
               <option value="">Choose an address…</option>
               {addresses.map((a) => (
-                <option key={a.interface + a.address} value={a.address}>
+                <option
+                  key={a.interface + a.address}
+                  value={a.address}
+                  disabled={a.family === "ipv6"}
+                >
                   {a.address}/{a.prefix} on {a.interface}
                   {a.up ? "" : " (down)"}
+                  {a.family === "ipv6" ? " (IPv6: not supported yet)" : ""}
                 </option>
               ))}
               <option value="__other">Other…</option>
