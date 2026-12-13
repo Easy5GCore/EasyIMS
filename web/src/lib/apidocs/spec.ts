@@ -42,6 +42,7 @@ export const TAGS: Record<string, { label: string; description: string }> = {
   config: { label: "Configuration", description: "Component settings, drafts, review, apply and revisions." },
   ims: { label: "IMS core", description: "The IMS site: P-, I- and S-CSCF, HSS, media and deployment." },
   pstn: { label: "PSTN breakout", description: "Carriers, DIDs and the Asterisk gateway." },
+  wifi: { label: "Wi-Fi calling", description: "How the IMS treats phones on Wi-Fi calling, and the ePDG check." },
   subscribers: { label: "Subscribers", description: "IMS subscribers in the HSS." },
   open5gs: { label: "Open5GS", description: "Read-only view of the Open5GS packet core." },
   "packet-core": { label: "Packet core", description: "Packet-core integration settings." },

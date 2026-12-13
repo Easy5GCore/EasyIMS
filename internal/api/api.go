@@ -239,6 +239,7 @@ func (s *Server) handler() http.Handler {
 		s.registerPSTN()
 		s.registerSMS()
 		s.registerMMTel()
+		s.registerWiFi()
 		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()

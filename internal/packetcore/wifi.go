@@ -26,7 +26,7 @@ const (
 // WiFiManualItems are the Wi-Fi requirements only the administrator can
 // confirm (listed when Wi-Fi calling is on).
 var WiFiManualItems = []ManualItem{
-	{ID: "wifi_dns", Title: "The Wi-Fi networks' DNS resolves the ePDG name", Detail: "Phones on Wi-Fi look the ePDG up through the Wi-Fi network's resolver (Android ignores the SIM's ePDG files). The ePDG check under Health can ask that resolver."},
+	{ID: "wifi_dns", Title: "The Wi-Fi networks' DNS resolves the ePDG name", Detail: "Phones on Wi-Fi look the ePDG up through the Wi-Fi network's resolver (Android ignores the SIM's ePDG files). The ePDG check on the Wi-Fi Calling page can ask that resolver."},
 	{ID: "wifi_handsets", Title: "Handsets have Wi-Fi calling enabled on this PLMN", Detail: "iPhone on 001-01 (not 999-xx or 315-010), Pixel through CoIMS with an ARA-M rule on the SIM, Samsung only on PLMNs it recognises."},
 }
 
@@ -50,7 +50,7 @@ func wifiRequirements(p Profile, in Inputs, add func(Requirement)) {
 	pcscf := s.PCSCF.IP
 
 	// The core's half.
-	r := Requirement{Title: "Wi-Fi calling (ePDG): a core with S2b, S6b and SWx", NeededFor: need,
+	r := Requirement{Key: "wifi_core", Title: "Wi-Fi calling (ePDG): a core with S2b, S6b and SWx", NeededFor: need,
 		Why: "The phone reaches the core through an ePDG (IKEv2/IPsec, EAP-AKA), which opens an S2b session to the PGW/SMF for the IMS APN. The AAA authenticates it with vectors from the core's HSS (SWx) and authorizes the PGW's session (S6b). EasyIMS takes no part in any of this."}
 	if o5 {
 		r.Notes = append(r.Notes,
@@ -75,12 +75,12 @@ func wifiRequirements(p Profile, in Inputs, add func(Requirement)) {
 	add(r)
 
 	// The IMS APN, its pool and policy.
-	r = Requirement{Title: "Wi-Fi calling (ePDG): the ePDG's sessions use the ims APN and its pool", NeededFor: need,
+	r = Requirement{Key: "wifi_apn", Title: "Wi-Fi calling (ePDG): the ePDG's sessions use the ims APN and its pool", NeededFor: need,
 		Why: "The phone's tunnel names the IMS APN (IKEv2 IDr \"ims\"), so the phone gets an address from the same IMS pool as on LTE and keeps it on handover. There is no Wi-Fi APN and no Wi-Fi pool. EasyIMS refuses a REGISTER that says Wi-Fi from outside the declared UE pools and explains it under Health: the sign of an ePDG that uses another APN."}
 	r.Notes = append(r.Notes,
 		"The ims session of requirement 1 serves Wi-Fi too: the same QCI 5 / ARP 1 default bearer and PCC rules. Keep the ims DNN IPv4-only: over Wi-Fi a phone prefers IPv6 when the APN offers it (GSMA IR.51 5.1), and the EasyIMS P-CSCF listens on "+pcscf+" only.",
 		"No NAT between the ims pool and EasyIMS (requirement 3): it holds for traffic that comes in through the ePDG as well.",
-		fmt.Sprintf("QoS for UEs on Wi-Fi is %s (IMS setup → Packet core → Wi-Fi calling). Off: EasyIMS sends no per-call Rx/N5 for them and their calls use the default bearer, the safe choice when the ePDG has no dedicated bearers (osmo-epdg). Same as cellular: the PCRF installs the QCI 1 rule and the SMF sends a Create Bearer Request over S2b, which the ePDG must accept.", wifiQoSWord(s.WiFi.QoS)))
+		fmt.Sprintf("QoS for UEs on Wi-Fi is %s (Wi-Fi Calling page → Call QoS). Off: EasyIMS sends no per-call Rx/N5 for them and their calls use the default bearer, the safe choice when the ePDG has no dedicated bearers (osmo-epdg). Same as cellular: the PCRF installs the QCI 1 rule and the SMF sends a Create Bearer Request over S2b, which the ePDG must accept.", wifiQoSWord(s.WiFi.QoS)))
 	if o5 {
 		r.Notes = append(r.Notes, "The SMF opens Gx to the PCRF for an S2b session (RAT-Type WLAN, IP-CAN-Type NON_3GPP_EPS, AN-Trusted UNTRUSTED). The P-CSCF's Rx binds to it by the phone's address, as on LTE; there is no N7/N5 for it.",
 			"Open5GS's PCRF answers Rx with RAT-Type EUTRAN and IP-CAN-Type 3GPP-EPS even for a Wi-Fi session (fixed values in its Rx code): read the access from Gx or from the phone's P-Access-Network-Info, not from the Rx answer.")
@@ -88,7 +88,7 @@ func wifiRequirements(p Profile, in Inputs, add func(Requirement)) {
 	add(r)
 
 	// The ePDG itself.
-	r = Requirement{Title: "Wi-Fi calling (ePDG): the ePDG's APN, P-CSCF, PGW and AAA settings", NeededFor: need,
+	r = Requirement{Key: "wifi_epdg", Title: "Wi-Fi calling (ePDG): the ePDG's APN, P-CSCF, PGW and AAA settings", NeededFor: need,
 		Why: "These are the ePDG settings the IMS depends on: which APN the S2b session asks for, how the phone learns the P-CSCF (IKEv2 configuration payload, filled from the PGW's APCO), where the PGW is, and how EAP-AKA reaches the HSS."}
 	switch p.EPDG {
 	case EPDGOsmo:
@@ -151,7 +151,7 @@ peers: the ePDG (SWm), the SMF/PGW-C (S6b) and the core's HSS (SWx)`, aaa, realm
 	add(r)
 
 	// The ePDG name on the Wi-Fi networks.
-	r = Requirement{Title: "Wi-Fi calling (ePDG): the Wi-Fi network's DNS resolves the ePDG name", NeededFor: need,
+	r = Requirement{Key: "wifi_dns", Title: "Wi-Fi calling (ePDG): the Wi-Fi network's DNS resolves the ePDG name", NeededFor: need,
 		Why: "With no ePDG configured, a phone builds the ePDG name from its home PLMN (TS 23.003 19.4.2.9) and asks the Wi-Fi network's resolver; Android ignores the SIM's ePDG files. EasyIMS's DNS serves only the IMS zones (ADR-0017), so the record goes on the Wi-Fi network's resolver."}
 	if epdgName != "" {
 		r.Snippets = append(r.Snippets,
@@ -160,12 +160,12 @@ peers: the ePDG (SWm), the SMF/PGW-C (S6b) and the core's HSS (SWx)`, aaa, realm
 			Snippet{Title: "Unbound", Language: "text", Text: "local-data: \"" + epdgName + ". 300 IN A <ePDG address>\""})
 		r.Notes = append(r.Notes, "Public DNS answers 127.0.0.1 (a sinkhole) for the ePDG names of test PLMNs such as 001-01: the Wi-Fi network's resolver must override the name.",
 			"The emergency form is sos."+epdgName+"; EasyIMS doesn't support emergency calls (ADR-0020), so leave it unanswered.",
-			"Health → Wi-Fi calling can resolve the name through a chosen DNS server and send the ePDG one IKE_SA_INIT (IMS setup → Packet core → Wi-Fi calling → ePDG check).")
+			"The ePDG check (Wi-Fi Calling page → ePDG check) can resolve the name through a chosen DNS server and send the ePDG one IKE_SA_INIT; its result shows on the Wi-Fi Calling and Health pages.")
 	}
 	add(r)
 
 	// Handsets.
-	add(Requirement{Title: "Wi-Fi calling (ePDG): handsets", NeededFor: need,
+	add(Requirement{Key: "wifi_handsets", Title: "Wi-Fi calling (ePDG): handsets", NeededFor: need,
 		Why: "Whether a phone offers Wi-Fi calling is decided by its maker's carrier settings for the PLMN, not by the network.",
 		Notes: []string{
 			"iPhone: works on the 001-01 test PLMN. On 999-xx and 315-010 (US CBRS) Apple treats the network as data-only: no IMS voice at all, over Wi-Fi or LTE.",
@@ -227,7 +227,7 @@ func (s *Service) wifiChecks(ctx context.Context, p Profile, in Inputs) []Check 
 	}
 	if !live.WiFi.Probe.Enabled {
 		out = append(out, Check{ID: "wifi_epdg", Title: "The ePDG answers phones", Result: "skip",
-			Detail: "The ePDG check is off.", Fix: "Turn it on in IMS setup → Packet core → Wi-Fi calling to resolve the ePDG name and send it one IKE_SA_INIT."})
+			Detail: "The ePDG check is off.", Fix: "Turn it on on the Wi-Fi Calling page (ePDG check) to resolve the ePDG name and send it one IKE_SA_INIT."})
 	} else if r := s.ims.EPDGCheck(ctx, live); r != nil {
 		res := map[string]string{"ok": "pass", "warn": "warn", "fail": "fail"}[r.Status]
 		out = append(out, Check{ID: "wifi_epdg", Title: "The ePDG answers phones", Result: res, Detail: r.Target + ": " + r.Summary})

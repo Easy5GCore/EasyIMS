@@ -24,6 +24,19 @@ func TestWiFiSheet(t *testing.T) {
 		if len(reqs) != base+5 {
 			t.Fatalf("%s: %d requirements, want %d", epdg, len(reqs), base+5)
 		}
+		// The Wi-Fi Calling page's checklist finds its rows by key.
+		var keys []string
+		for _, r := range reqs {
+			if r.Key != "" {
+				keys = append(keys, r.Key)
+				if r.NeededFor != "VoWiFi" {
+					t.Errorf("%s: row %q has a key but is for %s", epdg, r.Title, r.NeededFor)
+				}
+			}
+		}
+		if want := "wifi_core wifi_apn wifi_epdg wifi_dns wifi_handsets"; strings.Join(keys, " ") != want {
+			t.Errorf("%s: row keys %v, want %s", epdg, keys, want)
+		}
 		md := Markdown(p, in, reqs)
 		for _, want := range []string{"Wi-Fi calling (ePDG)", site.EPDGName(), "ADR-0020", "001-01"} {
 			if !strings.Contains(md, want) {

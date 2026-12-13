@@ -2812,6 +2812,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wifi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Wi-Fi calling settings: QoS for phones on Wi-Fi and the ePDG check */
+        get: operations["getWiFi"];
+        /** Save the Wi-Fi calling settings without deploying */
+        put: operations["saveWiFi"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wifi/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy the saved settings. A change to Wi-Fi QoS alone restarts only the P-CSCF; the ePDG check's settings restart nothing */
+        post: operations["deployWiFi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3455,7 +3490,7 @@ export interface components {
             job_status?: string;
             reason: string;
             /** @enum {string} */
-            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
+            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
         };
         Conference: {
             /**
@@ -3583,6 +3618,8 @@ export interface components {
         CoreRequirement: {
             /** Format: int64 */
             id: number;
+            /** @description A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_epdg, wifi_dns or wifi_handsets */
+            key?: string;
             needed_for: string;
             notes: string[];
             snippets: components["schemas"]["CoreSnippet"][];
@@ -3758,7 +3795,7 @@ export interface components {
         EPDGProbe: {
             /** @description ePDG address or host name; blank uses epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org */
             address?: string;
-            /** @description Run the ePDG check on the Health page (off by default) */
+            /** @description Run the read-only ePDG check shown on the Wi-Fi Calling and Health pages (off by default) */
             enabled: boolean;
             /** @description DNS server (IP address) to resolve the ePDG name with, such as the Wi-Fi network's; blank uses this host's resolver */
             resolver?: string;
@@ -4243,7 +4280,7 @@ export interface components {
             id: number;
             /** Format: int64 */
             job_id?: number;
-            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
+            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
             source: string;
             summary: string;
         };
@@ -7157,7 +7194,7 @@ export interface components {
             /** Format: int64 */
             job_id?: number;
             /** @enum {string} */
-            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
+            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
             summary: string;
         };
         StaticIP: {
@@ -8128,6 +8165,12 @@ export interface components {
             source: string;
         };
         WiFi: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/WiFi.json
+             */
+            readonly $schema?: string;
             epdg_probe: components["schemas"]["EPDGProbe"];
             /**
              * @description Per-call QoS for UEs on Wi-Fi: off (default bearer, no per-call Rx/N5) or cellular (Rx, then N5, as on LTE)
@@ -8138,6 +8181,29 @@ export interface components {
         WiFiHealth: {
             access: components["schemas"]["AccessState"];
             epdg?: components["schemas"]["EPDGProbeResult"];
+        };
+        WiFiState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/WiFiState.json
+             */
+            readonly $schema?: string;
+            /** @description The deployed Wi-Fi calling settings are the saved ones */
+            applied: boolean;
+            deployed: boolean;
+            domain: string;
+            /** @description The ePDG name phones build from the MCC and MNC (TS 23.003 19.4.2.9); empty until both are set */
+            epdg_name: string;
+            /** @description The deployed Wi-Fi calling settings; absent until the IMS is deployed */
+            live?: components["schemas"]["WiFi"];
+            /** @description N5 to the PCF is on (IMS setup → Packet core) */
+            n5_enabled: boolean;
+            pcscf_ip: string;
+            problems: string[];
+            /** @description Rx to the PCRF is on (IMS setup → Packet core) */
+            rx_enabled: boolean;
+            wifi: components["schemas"]["WiFi"];
         };
         WrongAPN: {
             /** Format: int64 */
@@ -14113,6 +14179,100 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getWiFi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WiFiState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveWiFi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WiFi"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WiFiState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deployWiFi: {
+        parameters: {
+            query?: {
+                /** @description Files where the new configuration replaces your conflicting edits */
+                overwrite?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PstnDeployOutputBody"];
+                };
             };
             /** @description Error */
             default: {

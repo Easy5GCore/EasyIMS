@@ -123,6 +123,12 @@ func TestWiFiValidate(t *testing.T) {
 		if err := s.Validate(); (err == nil) != c.ok {
 			t.Errorf("%+v: %v", c.w, err)
 		}
+		// The Wi-Fi Calling page shows only its own section's problems.
+		for _, p := range s.Problems() {
+			if !strings.HasPrefix(p, WiFiProblem) {
+				t.Errorf("%+v: problem %q lacks the %q prefix", c.w, p, WiFiProblem)
+			}
+		}
 	}
 	s := testSite()
 	s.MNC = "1"

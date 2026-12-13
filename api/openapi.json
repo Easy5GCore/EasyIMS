@@ -1957,6 +1957,7 @@
               "pstn_deploy",
               "sms_deploy",
               "mmtel_deploy",
+              "wifi_deploy",
               "addresses",
               "rollback",
               "external",
@@ -2352,6 +2353,10 @@
           "id": {
             "format": "int64",
             "type": "integer"
+          },
+          "key": {
+            "description": "A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_epdg, wifi_dns or wifi_handsets",
+            "type": "string"
           },
           "needed_for": {
             "type": "string"
@@ -2909,7 +2914,7 @@
             "type": "string"
           },
           "enabled": {
-            "description": "Run the ePDG check on the Health page (off by default)",
+            "description": "Run the read-only ePDG check shown on the Wi-Fi Calling and Health pages (off by default)",
             "type": "boolean"
           },
           "resolver": {
@@ -4262,7 +4267,7 @@
             "type": "integer"
           },
           "source": {
-            "description": "How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, addresses_apply, live_snapshot, rollback, auto_rollback",
+            "description": "How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, addresses_apply, live_snapshot, rollback, auto_rollback",
             "type": "string"
           },
           "summary": {
@@ -12495,6 +12500,7 @@
               "pstn_deploy",
               "sms_deploy",
               "mmtel_deploy",
+              "wifi_deploy",
               "addresses_apply",
               "live_snapshot",
               "rollback",
@@ -15304,6 +15310,15 @@
       "WiFi": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/WiFi.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
           "epdg_probe": {
             "$ref": "#/components/schemas/EPDGProbe"
           },
@@ -15334,6 +15349,70 @@
         },
         "required": [
           "access"
+        ],
+        "type": "object"
+      },
+      "WiFiState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/WiFiState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "applied": {
+            "description": "The deployed Wi-Fi calling settings are the saved ones",
+            "type": "boolean"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "epdg_name": {
+            "description": "The ePDG name phones build from the MCC and MNC (TS 23.003 19.4.2.9); empty until both are set",
+            "type": "string"
+          },
+          "live": {
+            "$ref": "#/components/schemas/WiFi",
+            "description": "The deployed Wi-Fi calling settings; absent until the IMS is deployed"
+          },
+          "n5_enabled": {
+            "description": "N5 to the PCF is on (IMS setup → Packet core)",
+            "type": "boolean"
+          },
+          "pcscf_ip": {
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rx_enabled": {
+            "description": "Rx to the PCRF is on (IMS setup → Packet core)",
+            "type": "boolean"
+          },
+          "wifi": {
+            "$ref": "#/components/schemas/WiFi"
+          }
+        },
+        "required": [
+          "wifi",
+          "deployed",
+          "applied",
+          "problems",
+          "epdg_name",
+          "rx_enabled",
+          "n5_enabled",
+          "domain",
+          "pcscf_ip"
         ],
         "type": "object"
       },
@@ -23734,6 +23813,125 @@
           "users"
         ],
         "x-permission": "users.manage"
+      }
+    },
+    "/wifi": {
+      "get": {
+        "operationId": "getWiFi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WiFiState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wi-Fi calling settings: QoS for phones on Wi-Fi and the ePDG check",
+        "tags": [
+          "wifi"
+        ],
+        "x-permission": "config.read"
+      },
+      "put": {
+        "operationId": "saveWiFi",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WiFi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WiFiState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the Wi-Fi calling settings without deploying",
+        "tags": [
+          "wifi"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/wifi/deploy": {
+      "post": {
+        "operationId": "deployWiFi",
+        "parameters": [
+          {
+            "description": "Files where the new configuration replaces your conflicting edits",
+            "explode": false,
+            "in": "query",
+            "name": "overwrite",
+            "schema": {
+              "description": "Files where the new configuration replaces your conflicting edits",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PstnDeployOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Deploy the saved settings. A change to Wi-Fi QoS alone restarts only the P-CSCF; the ePDG check's settings restart nothing",
+        "tags": [
+          "wifi"
+        ],
+        "x-permission": "config.write"
       }
     }
   },

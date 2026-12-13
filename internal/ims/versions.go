@@ -33,6 +33,7 @@ const (
 	VersionPSTNDeploy   = "pstn_deploy"
 	VersionSMSDeploy    = "sms_deploy"
 	VersionMMTelDeploy  = "mmtel_deploy"
+	VersionWiFiDeploy   = "wifi_deploy"
 	VersionAddresses    = "addresses_apply"
 	VersionSnapshot     = "live_snapshot"
 	VersionRollback     = "rollback"
@@ -74,7 +75,7 @@ type VersionUnit struct {
 type SiteVersionMeta struct {
 	ID        uint64    `json:"id"`
 	Created   time.Time `json:"created"`
-	Source    string    `json:"source" enum:"ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,addresses_apply,live_snapshot,rollback,auto_rollback"`
+	Source    string    `json:"source" enum:"ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,wifi_deploy,addresses_apply,live_snapshot,rollback,auto_rollback"`
 	JobID     uint64    `json:"job_id,omitempty" required:"false"`
 	ActorID   uint64    `json:"actor_id,omitempty" required:"false"`
 	ActorName string    `json:"actor_name"`

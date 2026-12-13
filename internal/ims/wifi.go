@@ -19,7 +19,8 @@ type WiFi struct {
 	// call; vectorcore-ePDG accepts them). "cellular": the same as LTE, Rx then N5. Registration-time Rx
 	// is kept either way: Open5GS 2.7.7 and later accept it on Wi-Fi.
 	QoS string `json:"qos" enum:"off,cellular" doc:"Per-call QoS for UEs on Wi-Fi: off (default bearer, no per-call Rx/N5) or cellular (Rx, then N5, as on LTE)"`
-	// Probe is the optional read-only ePDG check on the Health page.
+	// Probe is the optional read-only ePDG check on the Wi-Fi Calling and
+	// Health pages.
 	Probe EPDGProbe `json:"epdg_probe"`
 }
 
@@ -27,7 +28,7 @@ type WiFi struct {
 // and reach the ePDG: the ePDG name resolves, and the ePDG answers an
 // IKEv2 IKE_SA_INIT (which is then abandoned: no tunnel is set up).
 type EPDGProbe struct {
-	Enabled bool `json:"enabled" doc:"Run the ePDG check on the Health page (off by default)"`
+	Enabled bool `json:"enabled" doc:"Run the read-only ePDG check shown on the Wi-Fi Calling and Health pages (off by default)"`
 	// Address is the ePDG to check, an IP address or a host name. Blank
 	// checks the name phones build from the PLMN (TS 23.003 19.4.2.9):
 	// epdg.epc.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org.
@@ -57,26 +58,31 @@ func (w *WiFi) normalize() {
 	w.Probe.Resolver = strings.TrimSpace(w.Probe.Resolver)
 }
 
+// WiFiProblem prefixes the Wi-Fi calling section's validation problems, so
+// the Wi-Fi Calling page can pick them out of Site.Problems.
+const WiFiProblem = "Wi-Fi calling: "
+
 func (w WiFi) validate() []error {
 	var errs []error
+	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf(WiFiProblem+f, a...)) }
 	switch w.QoS {
 	case WiFiQoSOff, WiFiQoSCellular:
 	default:
-		errs = append(errs, fmt.Errorf("Wi-Fi calling QoS %q is not supported: use off or cellular", w.QoS))
+		bad("QoS %q is not supported: use off or cellular", w.QoS)
 	}
 	if a := w.Probe.Address; a != "" {
 		if ip, err := netip.ParseAddr(a); err == nil {
 			if ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() {
-				errs = append(errs, fmt.Errorf("the ePDG address %q must be a real unicast address", a))
+				bad("the ePDG address %q must be a real unicast address", a)
 			}
 		} else if !fqdnRe.MatchString(a) {
-			errs = append(errs, fmt.Errorf("the ePDG address %q is neither an IP address nor a host name", a))
+			bad("the ePDG address %q is neither an IP address nor a host name", a)
 		}
 	}
 	if r := w.Probe.Resolver; r != "" {
 		ip, err := netip.ParseAddr(r)
 		if err != nil || ip.IsUnspecified() || ip.IsMulticast() {
-			errs = append(errs, fmt.Errorf("the ePDG check's DNS server %q must be an IP address", r))
+			bad("the ePDG check's DNS server %q must be an IP address", r)
 		}
 	}
 	return errs

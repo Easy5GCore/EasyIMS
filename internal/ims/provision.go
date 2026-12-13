@@ -1405,7 +1405,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 
 // versionSummary describes a deployed site in one line.
 func versionSummary(source string, s Site) string {
-	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionMMTelDeploy: "MMTel deployment", VersionAddresses: "Service-address change",
+	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionMMTelDeploy: "MMTel deployment", VersionWiFiDeploy: "Wi-Fi calling deployment", VersionAddresses: "Service-address change",
 		VersionSnapshot: "Configuration in force before a change", VersionRollback: "Rollback", VersionAutoRollback: "Automatic rollback"}[source]
 	if what == "" {
 		what = source

@@ -44,7 +44,7 @@ type Health struct {
 // WiFiHealth is the Wi-Fi calling part of Health.
 type WiFiHealth struct {
 	Access *AccessState `json:"access"`
-	// EPDG is the ePDG check; absent when it is off (IMS setup → Packet core → Wi-Fi calling).
+	// EPDG is the ePDG check; absent when it is off (Wi-Fi Calling page → ePDG check).
 	EPDG *EPDGProbeResult `json:"epdg,omitempty" required:"false"`
 }
 

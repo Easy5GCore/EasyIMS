@@ -18,12 +18,12 @@ import (
 	"time"
 )
 
-// The optional ePDG check (ADR-0028; Health page, off by default). It is
-// read-only: it resolves the ePDG name the way a phone does and sends one
-// IKEv2 IKE_SA_INIT (RFC 7296 1.2) to each address, then stops. No
-// IKE_AUTH follows, so no tunnel or session is set up; the ePDG drops its
-// half-open state after its own timeout. Results are kept for a minute,
-// so reloading the page does not send more.
+// The optional ePDG check (ADR-0028; Wi-Fi Calling and Health pages, off
+// by default). It is read-only: it resolves the ePDG name the way a phone
+// does and sends one IKEv2 IKE_SA_INIT (RFC 7296 1.2) to each address,
+// then stops. No IKE_AUTH follows, so no tunnel or session is set up; the
+// ePDG drops its half-open state after its own timeout. Results are kept
+// for a minute, so reloading the page does not send more.
 
 // EPDGProbeResult is the last ePDG check.
 type EPDGProbeResult struct {
