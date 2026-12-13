@@ -161,6 +161,14 @@ let phones reach the P-CSCF, the IPsec ports and the media ports. See
 - **Import subscribers instead of typing them**, so keys and the `ims` APN are checked for you.
 - **Keep the core's own DNS for the phones.** The SMF hands phones its DNS servers; they don't need
   EasyIMS's zones.
+- **On Open5GS, turn off freeDiameter's message-dump extension.** Open5GS's packaged `hss.conf`,
+  `mme.conf`, `pcrf.conf` and `smf.conf` load `dbg_msg_dumps.fdx`. It holds a lock while it writes each
+  Diameter message to the log, and nothing releases that lock if freeDiameter cancels the thread, which
+  it does when a peer drops. An EasyIMS restart (Rx) or an ePDG AAA restart (SWx, S6b) can then freeze the
+  PCRF or HSS: the process keeps running but answers no Diameter until it's restarted. Comment out the
+  `LoadExtension = "…dbg_msg_dumps.fdx" : "0x8888";` line in those four files and restart them.
+  freeDiameter's built-in logging takes over and still logs connections, failures and a one-line summary
+  of each message.
 
 ## Common mistakes
 
@@ -171,6 +179,7 @@ let phones reach the P-CSCF, the IPsec ports and the media ports. See
 | REGISTER arrives, replies never reach the phone | No route for the pool on EasyIMS; replies follow the default gateway. |
 | Route check warns "default route" | The pool is only reachable through the default route; add a specific route. |
 | AAR refused with "No PCC Rule in DB" | The `ims` APN has no QCI 1 PCC rule. |
+| Rx (or Wi-Fi authentication) stops after an EasyIMS or AAA restart and never recovers; the Open5GS PCRF/HSS still runs | freeDiameter's `dbg_msg_dumps` extension deadlocked it. Restart the function and turn the extension off (Best practices). |
 
 ## See also
 

@@ -214,6 +214,20 @@ Slice 1: SST 1, default S-NSSAI
 		add(r)
 	}
 
+	// Open5GS's packaged freeDiameter configs load dbg_msg_dumps.fdx, which
+	// can deadlock a Diameter function when a peer (the P-CSCF's Rx, an ePDG's
+	// AAA) drops: seen on the PCRF and the HSS in the lab.
+	if o5 && (p.VoLTE || p.VoWiFi) {
+		r = Requirement{Title: "Open5GS: turn off freeDiameter's message-dump extension (dbg_msg_dumps)", NeededFor: "Reliability (recommended)",
+			Why: "The extension holds a lock while it writes each Diameter message to the log, with no cleanup if the thread is cancelled. freeDiameter cancels a connection's threads when a peer drops, so an EasyIMS restart (Rx) or an ePDG AAA restart (SWx, S6b) can leave the lock held: the PCRF or HSS then stops answering all Diameter until it's restarted."}
+		r.Snippets = append(r.Snippets, Snippet{Title: "Comment out this line in hss.conf, mme.conf, pcrf.conf and smf.conf, then restart those functions", File: "/etc/freeDiameter/*.conf", Language: "text",
+			Text: `# LoadExtension = "dbg_msg_dumps.fdx" : "0x8888";`})
+		r.Notes = append(r.Notes,
+			"Open5GS's packages load it by default (the path is the full library path on your system). freeDiameter's built-in logging, which has no such problem, takes over: connections, failures and a one-line summary of each message are still logged.",
+			"Symptom: the PCRF or HSS process runs, but new Diameter connections hang (its listening socket's accept queue is full) and existing peers never reach the open state.")
+		add(r)
+	}
+
 	if p.VoNR {
 		r = Requirement{Title: "A PCF with N5 (Npcf_PolicyAuthorization) reachable from EasyIMS", NeededFor: "VoNR QoS (recommended)",
 			Why: "The same reason as Rx, for a 5QI 1 flow."}
