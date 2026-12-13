@@ -266,7 +266,7 @@ func readSCSCFCharging(ctx context.Context, ag ChargingStatusAgent, s Site, c *C
 		problem(fmt.Sprintf("%s went through uncharged since the S-CSCF started (failure policy: continue, at most %s each)", count(n, "call"), count(int64(s.Charging.Failure.CapMinutes), "minute")))
 	}
 	if n := stats["ims_charging.ccfh_midcall_continued"]; n > 0 {
-		problem(fmt.Sprintf("%s lost their charging mid-call and went on uncharged", count(n, "call")))
+		problem(fmt.Sprintf("%s lost charging mid-call and went on uncharged", count(n, "call")))
 	}
 }
 
