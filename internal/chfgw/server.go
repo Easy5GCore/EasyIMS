@@ -1,0 +1,485 @@
+package chfgw
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"strings"
+	"sync"
+	"time"
+
+	dia "github.com/paulmataruso/easyims/internal/diameter"
+)
+
+// server is the Diameter Ro side: peers (the S-CSCF, the SMSC) and the
+// credit-control requests they send.
+type server struct {
+	cfg   *Config
+	log   *slog.Logger
+	m     *metrics
+	chf   *chfClient
+	store *sessionStore
+	id    dia.Identity
+
+	mu    sync.Mutex
+	peers map[string]*dia.Peer // by lower-cased Origin-Host
+
+	omu         sync.Mutex // outcome totals for /v1/status
+	granted     uint64
+	unreachable uint64
+	refused     map[string]uint64
+}
+
+func newServer(cfg *Config, log *slog.Logger, m *metrics, chf *chfClient) *server {
+	return &server{
+		cfg: cfg, log: log, m: m, chf: chf,
+		store:   newSessionStore(cfg.Sessions.Max, cfg.Sessions.MaxIdle.D()),
+		peers:   map[string]*dia.Peer{},
+		refused: map[string]uint64{},
+		id: dia.Identity{
+			OriginHost:       cfg.Diameter.OriginHost,
+			OriginRealm:      cfg.Diameter.OriginRealm,
+			ProductName:      cfg.Diameter.ProductName,
+			OriginStateID:    uint32(time.Now().Unix()),
+			SupportedVendors: []uint32{dia.Vendor3GPP},
+			// cdp routes Ro by (application 4, vendor 10415) from the
+			// Vendor-Specific-Application-Id and by plain application 4;
+			// announcing both serves either lookup.
+			AuthAppIDs: []uint32{dia.AppCreditControl},
+			VendorApps: []dia.VendorApp{{VendorID: dia.Vendor3GPP, AuthAppID: dia.AppCreditControl}},
+		},
+	}
+}
+
+// accept is the CER check: the Origin-Host must be allowed and the peer
+// must offer Diameter Credit-Control.
+func (s *server) accept(remote dia.PeerInfo, _ *dia.Message) (uint32, string) {
+	allowed := false
+	for _, p := range s.cfg.Diameter.AllowedPeers {
+		allowed = allowed || dia.EqualIdentity(p, remote.OriginHost)
+	}
+	if !allowed {
+		return dia.ResultUnknownPeer, "peer not in the gateway's allowed list"
+	}
+	if !remote.Supports(dia.AppCreditControl) {
+		return dia.ResultNoCommonApplication, "the gateway serves only Diameter Credit-Control (application 4)"
+	}
+	return dia.ResultSuccess, ""
+}
+
+// serveConn runs one inbound connection: CER/CEA, then the peer until it
+// goes away.
+func (s *server) serveConn(ctx context.Context, conn net.Conn) {
+	opts := dia.PeerOptions{
+		Watchdog:       s.cfg.Diameter.Watchdog.D(),
+		MaxMessageSize: s.cfg.Diameter.MaxMessageSize,
+		Handler:        s,
+		Logger:         s.log,
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	p, err := dia.Accept(cctx, conn, s.id, opts, s.accept)
+	cancel()
+	if err != nil {
+		var ce *dia.CapabilitiesError
+		if errors.As(err, &ce) {
+			s.log.Warn("Diameter peer refused", "addr", conn.RemoteAddr().String(), "origin_host", ce.Peer.OriginHost,
+				"result", ce.ResultCode, "reason", ce.ErrorMessage)
+		} else {
+			s.log.Warn("Diameter capabilities exchange failed", "addr", conn.RemoteAddr().String(), "err", err)
+		}
+		return
+	}
+	key := strings.ToLower(p.Remote().OriginHost)
+	s.mu.Lock()
+	old := s.peers[key]
+	s.peers[key] = p
+	s.mu.Unlock()
+	if old != nil {
+		s.log.Info("Diameter peer reconnected; closing its previous connection", "origin_host", p.Remote().OriginHost)
+		_ = old.Close()
+	}
+	s.log.Info("Diameter peer connected", "origin_host", p.Remote().OriginHost, "addr", conn.RemoteAddr().String(),
+		"product", p.Remote().ProductName)
+	err = p.Run(ctx)
+	s.mu.Lock()
+	if s.peers[key] == p {
+		delete(s.peers, key)
+	}
+	s.mu.Unlock()
+	s.log.Info("Diameter peer disconnected", "origin_host", p.Remote().OriginHost, "err", err)
+}
+
+// peer returns the open connection to an Origin-Host.
+func (s *server) peer(originHost string) *dia.Peer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.peers[strings.ToLower(originHost)]
+}
+
+// allPeers lists the open connections.
+func (s *server) allPeers() []*dia.Peer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]*dia.Peer, 0, len(s.peers))
+	for _, p := range s.peers {
+		out = append(out, p)
+	}
+	return out
+}
+
+// ServeDiameter answers application requests (base requests are handled by
+// the peer).
+func (s *server) ServeDiameter(ctx context.Context, p *dia.Peer, req *dia.Message) *dia.Message {
+	if req.AppID != dia.AppCreditControl {
+		return p.Answer(req, dia.ResultApplicationUnsupported)
+	}
+	if req.Code != dia.CmdCreditControl {
+		return p.Answer(req, dia.ResultCommandUnsupported, dia.Unsigned32(dia.CodeAuthApplicationID, dia.AppCreditControl))
+	}
+	return s.creditControl(ctx, p, req)
+}
+
+// exchange is what the per-request log line and counters need.
+type exchange struct {
+	cr    *creditRequest
+	sub   subscriber
+	res   *chfResult
+	ans   answer
+	start time.Time
+	local bool // answered without asking a CHF
+}
+
+func (s *server) creditControl(ctx context.Context, p *dia.Peer, req *dia.Message) *dia.Message {
+	x := exchange{start: time.Now()}
+	cr, err := parseCCR(req)
+	x.cr = cr
+	if err != nil {
+		var ce *ccrError
+		if !errors.As(err, &ce) {
+			ce = &ccrError{Code: dia.ResultUnableToComply, Reason: err.Error()}
+		}
+		x.ans = answer{ResultCode: ce.Code, Reason: ce.Reason}
+		x.local = true
+		s.record(x)
+		a := s.cca(p, req, cr, x.ans)
+		a.AVPs = append(a.AVPs, dia.Group(dia.CodeFailedAVP, ce.AVP), dia.UTF8String(dia.CodeErrorMessage, ce.Reason))
+		return a
+	}
+	if cr.OriginHost == "" {
+		cr.OriginHost = p.Remote().OriginHost
+	}
+
+	key := replayKey(cr.SessionID, cr.RequestNumber)
+	budget, cancel := context.WithTimeout(ctx, s.cfg.CHF.TotalBudget.D())
+	defer cancel()
+	if prev, dup := s.store.beginReplay(key, budget.Done()); dup {
+		if prev == nil {
+			prev = &answer{ResultCode: dia.ResultUnableToDeliver, Reason: "duplicate of a request still in progress"}
+		}
+		s.log.Info("ccr retransmission answered from cache", "session", cr.SessionID,
+			"type", requestTypeName(cr.RequestType), "number", cr.RequestNumber, "result", prev.ResultCode)
+		return s.cca(p, req, cr, *prev)
+	}
+
+	switch cr.RequestType {
+	case dia.CCEvent:
+		x = s.event(budget, x)
+	case dia.CCInitial:
+		x = s.initial(budget, x)
+	default:
+		x = s.update(budget, x)
+	}
+	// Answers that depend on reaching a CHF are not replayed: a
+	// retransmission gets another try.
+	if x.ans.ResultCode == dia.ResultUnableToDeliver || x.ans.ResultCode == dia.ResultTooBusy {
+		s.store.finishReplay(key, nil, time.Now())
+	} else {
+		a := x.ans
+		s.store.finishReplay(key, &a, time.Now())
+	}
+	s.record(x)
+	return s.cca(p, req, cr, x.ans)
+}
+
+// cca builds the Credit-Control-Answer (RFC 4006 §3.2).
+func (s *server) cca(p *dia.Peer, req *dia.Message, cr *creditRequest, a answer) *dia.Message {
+	m := p.Answer(req, a.ResultCode, dia.Unsigned32(dia.CodeAuthApplicationID, dia.AppCreditControl))
+	if cr != nil && cr.RequestType != 0 {
+		m.AVPs = append(m.AVPs,
+			dia.Enumerated(dia.CodeCCRequestType, int32(cr.RequestType)),
+			dia.Unsigned32(dia.CodeCCRequestNumber, cr.RequestNumber))
+	}
+	m.AVPs = append(m.AVPs, a.MSCC...)
+	if a.CCFH != nil {
+		if cr != nil && cr.RequestType == dia.CCEvent {
+			// Direct-Debiting-Failure-Handling: TERMINATE_OR_BUFFER (0) or
+			// CONTINUE (1).
+			v := uint32(0)
+			if *a.CCFH == 1 {
+				v = 1
+			}
+			m.AVPs = append(m.AVPs, dia.Enumerated(dia.CodeDirectDebitingFailureHandling, int32(v)))
+		} else {
+			m.AVPs = append(m.AVPs, dia.Enumerated(dia.CodeCreditControlFailureHandling, int32(*a.CCFH)))
+		}
+	}
+	if a.ResultCode >= 3000 && a.ResultCode < 4000 && a.Reason != "" {
+		m.AVPs = append(m.AVPs, dia.UTF8String(dia.CodeErrorMessage, a.Reason))
+	}
+	return m
+}
+
+// event charges an Immediate Event Charging request (an SMS): one Create
+// with oneTimeEvent (TS 32.290 §5.2.2.3, TS 32.274 §6.5.3).
+func (s *server) event(ctx context.Context, x exchange) exchange {
+	cr := x.cr
+	if cr.RequestedAction != nil && *cr.RequestedAction != dia.ActionDirectDebiting {
+		x.ans = answer{ResultCode: dia.ResultUnableToComply, Reason: "only DIRECT_DEBITING events are supported"}
+		x.local = true
+		return x
+	}
+	sub, ok := pickSubscriber(cr.Subscriptions)
+	x.sub = sub
+	if !ok {
+		x.ans = answer{ResultCode: dia.ResultUserUnknown, Reason: "no MSISDN or IMSI in Subscription-Id"}
+		x.local = true
+		return x
+	}
+	one := uint32(0)
+	body := buildChargingRequest(s.cfg, cr, sub, requestOptions{Seq: 1, LocalSeq: &one, Now: time.Now()})
+	res := s.chf.create(ctx, mustJSON(body))
+	x.res = &res
+	// An event leaves no resource to close (TS 32.290 §5.2.2.3); a
+	// Location in the answer, if any, is ignored.
+	x.ans = mapResult(cr, res)
+	return x
+}
+
+// initial opens a session with Create (TS 32.290 §5.2.2.2.1).
+func (s *server) initial(ctx context.Context, x exchange) exchange {
+	cr := x.cr
+	sub, ok := pickSubscriber(cr.Subscriptions)
+	x.sub = sub
+	if !ok {
+		x.ans = answer{ResultCode: dia.ResultUserUnknown, Reason: "no MSISDN or IMSI in Subscription-Id"}
+		x.local = true
+		return x
+	}
+	sess, err := s.store.create(cr.SessionID, cr.OriginHost, time.Now())
+	if err != nil {
+		code := dia.ResultUnableToComply
+		if err == errTooMany {
+			code = dia.ResultTooBusy
+		}
+		x.ans = answer{ResultCode: code, Reason: err.Error()}
+		x.local = true
+		return x
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	sess.sub = sub
+	sess.seq = 1
+	notify := ""
+	if s.cfg.Notify.URI != "" {
+		notify = strings.TrimRight(s.cfg.Notify.URI, "/") + "/nchf-notify/" + sess.token
+	}
+	body := buildChargingRequest(s.cfg, cr, sub, requestOptions{Seq: 1, LocalSeq: &sess.localSeq, NotifyURI: notify, Now: time.Now()})
+	res := s.chf.create(ctx, mustJSON(body))
+	x.res = &res
+	x.ans = mapResult(cr, res)
+	if x.ans.ResultCode == dia.ResultSuccess && res.Location == "" {
+		x.ans = answer{ResultCode: dia.ResultUnableToComply, Reason: fmt.Sprintf("CHF answered %d without a Location", res.Status)}
+	}
+	if x.ans.ResultCode != dia.ResultSuccess {
+		s.store.remove(sess)
+		if res.Location != "" {
+			// The CHF opened a resource but the call is refused: the S-CSCF
+			// will not send a CCR-Termination, so release it here.
+			go s.releaseOrphan(res, cr)
+		}
+		return x
+	}
+	sess.apiRoot, sess.rootSource = res.APIRoot, rootSource(s.chf, res.APIRoot)
+	sess.resourceURI, sess.failover = res.Location, x.ans.Failover
+	sess.window = windowOf(x.ans.MSCC)
+	sess.touch(time.Now())
+	return x
+}
+
+// update reports usage and asks for more (Update), or closes the session
+// (Release) (TS 32.290 §5.2.2.2.2, §5.2.2.2.3).
+func (s *server) update(ctx context.Context, x exchange) exchange {
+	cr := x.cr
+	sess := s.store.get(cr.SessionID)
+	if sess == nil {
+		x.ans = answer{ResultCode: dia.ResultUnknownSessionID, Reason: "no open charging session"}
+		x.local = true
+		return x
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	x.sub = sess.sub
+	if sess.closed {
+		x.ans = answer{ResultCode: dia.ResultUnknownSessionID, Reason: "charging session already closed"}
+		x.local = true
+		return x
+	}
+	op := "update"
+	if cr.RequestType == dia.CCTermination {
+		op = "release"
+	}
+	sess.seq++
+	reauth := sess.reauth.Swap(false)
+	body := buildChargingRequest(s.cfg, cr, sess.sub, requestOptions{Seq: sess.seq, LocalSeq: &sess.localSeq,
+		Reauth: reauth, Now: time.Now()})
+	res := s.chf.session(ctx, op, sess, mustJSON(body))
+	x.res = &res
+	x.ans = mapResult(cr, res)
+	sess.touch(time.Now())
+	switch {
+	case op == "release":
+		if x.ans.ResultCode == dia.ResultUnableToDeliver || x.ans.ResultCode == dia.ResultTooBusy {
+			s.log.Warn("CHF unreachable for Release; dropping the session (the CHF's own supervision ends it)",
+				"session", sess.id, "chf", sess.apiRoot)
+		}
+		s.store.remove(sess)
+	case x.ans.ResultCode == dia.ResultUnknownSessionID:
+		s.store.remove(sess)
+	case x.ans.ResultCode == dia.ResultSuccess:
+		sess.window = windowOf(x.ans.MSCC)
+	default:
+		if reauth && (x.ans.ResultCode == dia.ResultUnableToDeliver || x.ans.ResultCode == dia.ResultTooBusy) {
+			sess.reauth.Store(true) // still owed
+		}
+	}
+	return x
+}
+
+// releaseOrphan releases a resource no Diameter session will close.
+func (s *server) releaseOrphan(res chfResult, cr *creditRequest) {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.CHF.TotalBudget.D())
+	defer cancel()
+	body := &ChargingDataRequest{
+		NFConsumerIdentification: consumerIdentification(s.cfg, cr.ServiceContextID),
+		InvocationTimeStamp:      dateTime(time.Now()),
+		InvocationSequenceNumber: 2,
+		ServiceSpecificationInfo: cr.ServiceContextID,
+		Triggers:                 []Trigger{{TriggerType: "FINAL", TriggerCategory: "IMMEDIATE_REPORT"}},
+	}
+	tmp := &session{apiRoot: res.APIRoot, rootSource: rootSource(s.chf, res.APIRoot), resourceURI: res.Location}
+	r := s.chf.session(ctx, "release", tmp, mustJSON(body))
+	s.log.Info("released unused charging resource", "session", cr.SessionID, "chf", res.APIRoot, "http", r.Status)
+}
+
+func rootSource(c *chfClient, uri string) string {
+	for _, r := range c.apiRoots() {
+		if r.URI == uri {
+			return r.Source
+		}
+	}
+	return "static"
+}
+
+// record writes the exchange's log line and counters.
+func (s *server) record(x exchange) {
+	typ := "unknown"
+	sessionID := ""
+	if x.cr != nil {
+		typ = requestTypeName(x.cr.RequestType)
+		sessionID = x.cr.SessionID
+	}
+	code := x.ans.ResultCode
+	unreachable := x.res != nil && (code == dia.ResultUnableToDeliver || code == dia.ResultTooBusy)
+	s.m.inc("easyims_chfgw_ccr_total", "request_type", typ, "result_code", fmt.Sprint(code))
+	s.omu.Lock()
+	switch {
+	case code == dia.ResultSuccess:
+		s.granted++
+	case unreachable:
+		s.unreachable++
+	default:
+		s.refused[fmt.Sprint(code)]++
+	}
+	s.omu.Unlock()
+	attrs := []any{"session", sessionID, "type", typ}
+	if x.sub.ID != "" {
+		attrs = append(attrs, "subscriber", x.sub.masked())
+	}
+	if x.res != nil {
+		attrs = append(attrs, "chf", x.res.APIRoot, "http", x.res.Status)
+		if x.res.Failovers > 0 {
+			attrs = append(attrs, "failovers", x.res.Failovers)
+		}
+		if unreachable {
+			s.m.inc("easyims_chfgw_unreachable_total", "request_type", typ)
+		}
+	}
+	attrs = append(attrs, "result", code, "latency_ms", time.Since(x.start).Milliseconds())
+	if x.ans.Reason != "" && code != dia.ResultSuccess {
+		attrs = append(attrs, "reason", x.ans.Reason)
+	}
+	level := slog.LevelInfo
+	if x.res != nil && (code == dia.ResultUnableToDeliver || code == dia.ResultTooBusy) {
+		level = slog.LevelWarn
+	}
+	s.log.Log(context.Background(), level, "ccr", attrs...)
+}
+
+// outcomes are the answer totals for /v1/status.
+func (s *server) outcomes() (granted, unreachable uint64, refused map[string]uint64) {
+	s.omu.Lock()
+	defer s.omu.Unlock()
+	refused = make(map[string]uint64, len(s.refused))
+	for k, v := range s.refused {
+		refused[k] = v
+	}
+	return s.granted, s.unreachable, refused
+}
+
+// sendToPeer sends a RAR or ASR for a session to the S-CSCF that opened it
+// and returns the answer's Result-Code.
+func (s *server) sendToPeer(ctx context.Context, sess *session, code uint32, extra ...dia.AVP) (uint32, error) {
+	p := s.peer(sess.peer)
+	if p == nil {
+		return 0, fmt.Errorf("Diameter peer %s is not connected", sess.peer)
+	}
+	avps := []dia.AVP{
+		dia.UTF8String(dia.CodeDestinationRealm, p.Remote().OriginRealm),
+		dia.UTF8String(dia.CodeDestinationHost, p.Remote().OriginHost),
+		dia.Unsigned32(dia.CodeAuthApplicationID, dia.AppCreditControl),
+	}
+	req := p.NewRequest(code, dia.AppCreditControl, true, sess.id, append(avps, extra...)...)
+	ans, err := p.Request(ctx, req)
+	if err != nil {
+		return 0, err
+	}
+	rc, ok := ans.ResultCode()
+	if !ok {
+		return 0, errors.New("answer without Result-Code")
+	}
+	return rc, nil
+}
+
+func mustJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err) // the request types always marshal
+	}
+	return b
+}
+
+// shutdown says goodbye to every peer (DPR, cause REBOOTING).
+func (s *server) shutdown(ctx context.Context) {
+	var wg sync.WaitGroup
+	for _, p := range s.allPeers() {
+		wg.Add(1)
+		go func(p *dia.Peer) {
+			defer wg.Done()
+			_ = p.Disconnect(ctx, dia.DisconnectRebooting)
+		}(p)
+	}
+	wg.Wait()
+}
