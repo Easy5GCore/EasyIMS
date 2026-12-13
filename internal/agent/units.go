@@ -308,14 +308,19 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 		case "reload":
 			_, err = c.ReloadUnitContext(ctx, req.Unit, "replace", ch)
 		case "enable":
-			_, _, err = c.EnableUnitFilesContext(ctx, []string{req.Unit}, false, true)
-			if err == nil {
+			// The manager reloads only when a symlink changed: every
+			// deployment enables each unit, and a reload per unit made a
+			// deployment that changes nothing reload systemd ~20 times.
+			var changes []sd.EnableUnitFileChange
+			_, changes, err = c.EnableUnitFilesContext(ctx, []string{req.Unit}, false, true)
+			if err == nil && len(changes) > 0 {
 				err = c.ReloadContext(ctx)
 			}
 			ch <- "done"
 		case "disable":
-			_, err = c.DisableUnitFilesContext(ctx, []string{req.Unit}, false)
-			if err == nil {
+			var changes []sd.DisableUnitFileChange
+			changes, err = c.DisableUnitFilesContext(ctx, []string{req.Unit}, false)
+			if err == nil && len(changes) > 0 {
 				err = c.ReloadContext(ctx)
 			}
 			ch <- "done"
