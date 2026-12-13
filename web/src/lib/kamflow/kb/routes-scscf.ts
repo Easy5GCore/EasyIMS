@@ -477,11 +477,11 @@ export const scscfRoutes: RouteDoc[] = [
     name: "charging:outofcredit",
     title: "Online charging: warning tone before the cut-off",
     purpose:
-      "Run by EasyIMS's build of ims_charging `RO_WARNING_SECS` before it ends a call whose credit is final, or one that went on uncharged after a failed CCR-Update and reaches the cap (`RO_WARNING_TONE`, Charging → Out of credit → Play a warning tone). rtpengine, the P-CSCF's media relay, plays the tone into the call for the subscriber who pays.",
+      "Run by EasyIMS's build of ims_charging `RO_WARNING_SECS` before it ends a call whose credit is final, one whose CCR-Update failed under the mid-call policy terminate, or one that went on uncharged after a failed CCR-Update and reaches the cap (`RO_WARNING_TONE`, Charging → Out of credit → Play a warning tone). rtpengine, the P-CSCF's media relay, plays the tone into the call for the subscriber who pays.",
     steps:
       "1. Counted in `charging_warned`.\n" +
       "2. The module sets `$avp(s:ro_callid)`, `$avp(s:ro_from_tag)`, `$avp(s:ro_to_tag)`, `$avp(s:ro_remaining)` and `$avp(s:ro_direction)`. The tone goes to the caller's side (From tag), or to the called subscriber's side (To tag) when they pay (terminating charging).\n" +
-      "3. Logs `Charging: call <Call-ID> ends in <n> s (credit used up, or its uncharged time is over): warning tone`.\n" +
+      "3. Logs `Charging: call <Call-ID> ends in <n> s (its granted or uncharged time is up): warning tone`.\n" +
       "4. `play_media(\"call-id=… from-tag=… file=RO_TONE_FILE\")`; a failure is only logged (rtpengine answers `Unknown call-ID` once it has dropped a call that carried no media for its timeout). When the time is up the module ends the call with a BYE both ways (`Reason: outofcredit`).",
     ims: "The end of a call whose Final-Unit-Indication says TERMINATE (RFC 4006 §5.6.1); the warning is EasyIMS's.",
     related: ["RO_ORIG", "RO_TERM"],
