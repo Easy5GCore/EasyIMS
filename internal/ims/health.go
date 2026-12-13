@@ -249,7 +249,16 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if st.Deployed && live.WiFi.Probe.Enabled {
 		run(func() { h.WiFi.EPDG = p.EPDGCheck(ctx, live) })
 	}
+	var crashes []agentapi.Crash
+	if ca, ok := ag.(CrashAgent); ok {
+		run(func() {
+			if c, err := ca.Crashes(cctx, crashDays); err == nil {
+				crashes = c
+			}
+		})
+	}
 	wg.Wait()
+	addCrashes(fns, unitsOf, crashes, time.Now())
 
 	for _, f := range fns {
 		if f.Key == "dns" && s.DNS.Mode != "bind" {
@@ -260,6 +269,56 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	}
 	sort.SliceStable(h.Peers, func(i, j int) bool { return h.Peers[i].From < h.Peers[j].From })
 	return h, nil
+}
+
+// CrashAgent lists crashes (systemd-coredump's journal entries); the
+// agent client has it.
+type CrashAgent interface {
+	Crashes(ctx context.Context, days int) ([]agentapi.Crash, error)
+}
+
+// crashDays is the window of the "Crashes" figure; a crash in the last
+// crashRecent also makes the function's status a warning.
+const (
+	crashDays   = 7
+	crashRecent = 24 * time.Hour
+)
+
+// addCrashes shows each function's crashes: a count over crashDays, and a
+// problem (status warn) when one is recent.
+func addCrashes(fns []*NFHealth, unitsOf map[string][]string, crashes []agentapi.Crash, now time.Time) {
+	for _, f := range fns {
+		var n, recent int
+		var last agentapi.Crash
+		for _, c := range crashes {
+			if !slices.Contains(unitsOf[f.Key], c.Unit) {
+				continue
+			}
+			n++
+			if now.Sub(c.At) < crashRecent {
+				recent++
+			}
+			if c.At.After(last.At) {
+				last = c
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		f.Metrics = append(f.Metrics, Metric{Label: fmt.Sprintf("Crashes (%d days)", crashDays), Value: strconv.Itoa(n), Tone: "warn"})
+		if recent > 0 {
+			sig := ""
+			if last.Signal != "" {
+				sig = ", " + last.Signal
+			}
+			times := "once"
+			if recent > 1 {
+				times = strconv.Itoa(recent) + " times"
+			}
+			f.Problems = append(f.Problems, fmt.Sprintf("%s crashed %s in the last 24 hours (latest %s UTC%s); systemd restarted it. coredumpctl list on the host lists the core files",
+				last.Unit, times, last.At.UTC().Format("2006-01-02 15:04"), sig))
+		}
+	}
 }
 
 func running(f *NFHealth) bool {

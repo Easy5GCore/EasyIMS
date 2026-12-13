@@ -22,6 +22,12 @@ func TestLevelFromText(t *testing.T) {
 	if !ok || e.Message != " 5(4) ERROR: x" || e.Priority != 3 {
 		t.Errorf("toEntry: %+v", e)
 	}
+	// systemd-coredump's crash record belongs to the unit that crashed.
+	j = &logJSON{Message: []byte(`"Process 4242 (kamailio) of user 104 dumped core."`), Transport: "journal", Priority: "2",
+		Unit: "systemd-coredump@0-2519-651960_649211-0.service", CoredumpUnit: "kamailio-icscf.service"}
+	if e, ok := toEntry(j); !ok || e.Unit != "kamailio-icscf.service" {
+		t.Errorf("crash record: %+v", e)
+	}
 }
 
 func TestRedactKeepsPrefixCallID(t *testing.T) {

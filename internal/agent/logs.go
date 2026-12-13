@@ -36,17 +36,19 @@ const (
 var cursorRe = regexp.MustCompile(`^[a-z]=[0-9a-f]+(;[a-z]=[0-9a-f]+)*$`)
 
 type logJSON struct {
-	Realtime  string          `json:"__REALTIME_TIMESTAMP"`
-	Cursor    string          `json:"__CURSOR"`
-	Priority  string          `json:"PRIORITY"`
-	Facility  string          `json:"SYSLOG_FACILITY"`
-	Ident     string          `json:"SYSLOG_IDENTIFIER"`
-	Comm      string          `json:"_COMM"`
-	PID       string          `json:"_PID"`
-	Unit      string          `json:"_SYSTEMD_UNIT"`
-	UnitField string          `json:"UNIT"`
-	Transport string          `json:"_TRANSPORT"`
-	Message   json.RawMessage `json:"MESSAGE"`
+	Realtime  string `json:"__REALTIME_TIMESTAMP"`
+	Cursor    string `json:"__CURSOR"`
+	Priority  string `json:"PRIORITY"`
+	Facility  string `json:"SYSLOG_FACILITY"`
+	Ident     string `json:"SYSLOG_IDENTIFIER"`
+	Comm      string `json:"_COMM"`
+	PID       string `json:"_PID"`
+	Unit      string `json:"_SYSTEMD_UNIT"`
+	UnitField string `json:"UNIT"`
+	// CoredumpUnit is the crashed unit of systemd-coredump's crash record.
+	CoredumpUnit string          `json:"COREDUMP_UNIT"`
+	Transport    string          `json:"_TRANSPORT"`
+	Message      json.RawMessage `json:"MESSAGE"`
 }
 
 // logRequest is a validated LogQuery.
@@ -134,12 +136,14 @@ func parseLogRequest(r *http.Request) (*logRequest, error) {
 }
 
 // journalArgs builds the journalctl command line. Matches select
-// (_SYSTEMD_UNIT=a OR …) OR (_PID=1 AND UNIT=a OR …) OR _TRANSPORT=kernel;
+// (_SYSTEMD_UNIT=a OR …) OR (_PID=1 AND UNIT=a OR …) OR (COREDUMP_UNIT=a
+// OR …: systemd-coredump's record of a crash, with its backtrace) OR
+// _TRANSPORT=kernel;
 // The priority is filtered after parsing, not with -p: Kamailio and pyHSS
 // log to stdout, which journald records as info whatever the line's level.
 func (q *logRequest) journalArgs() []string {
 	args := []string{"-o", "json", "--no-pager", "-q",
-		"--output-fields=MESSAGE,PRIORITY,SYSLOG_FACILITY,SYSLOG_IDENTIFIER,_COMM,_PID,_SYSTEMD_UNIT,UNIT,_TRANSPORT"}
+		"--output-fields=MESSAGE,PRIORITY,SYSLOG_FACILITY,SYSLOG_IDENTIFIER,_COMM,_PID,_SYSTEMD_UNIT,UNIT,COREDUMP_UNIT,_TRANSPORT"}
 	ts := func(t time.Time) string {
 		us := t.UnixMicro()
 		return fmt.Sprintf("@%d.%06d", us/1_000_000, us%1_000_000)
@@ -169,12 +173,13 @@ func (q *logRequest) journalArgs() []string {
 	}
 	var groups [][]string
 	if len(q.Units) > 0 {
-		var g1, g2 []string
+		var g1, g2, g3 []string
 		for _, u := range q.Units {
 			g1 = append(g1, "_SYSTEMD_UNIT="+u)
 			g2 = append(g2, "UNIT="+u)
+			g3 = append(g3, "COREDUMP_UNIT="+u)
 		}
-		groups = append(groups, g1, append([]string{"_PID=1"}, g2...))
+		groups = append(groups, g1, append([]string{"_PID=1"}, g2...), g3)
 	}
 	if q.Firewall {
 		groups = append(groups, []string{"_TRANSPORT=kernel"})
@@ -223,6 +228,11 @@ func toEntry(j *logJSON) (agentapi.LogEntry, bool) {
 		e.Unit = j.Unit
 		if j.UnitField != "" && (e.Unit == "" || e.Unit == "init.scope") {
 			e.Unit = j.UnitField
+		}
+		// A crash record is logged by systemd-coredump@…: it belongs to
+		// the unit that crashed.
+		if j.CoredumpUnit != "" {
+			e.Unit = j.CoredumpUnit
 		}
 	}
 	if e.Ident == "" {

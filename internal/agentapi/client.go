@@ -182,6 +182,15 @@ func (c *Client) Prerequisites(ctx context.Context) ([]Prerequisite, error) {
 	return out.Items, err
 }
 
+// Crashes lists the crashes of EasyIMS's services in the last days.
+func (c *Client) Crashes(ctx context.Context, days int) ([]Crash, error) {
+	var out struct {
+		Items []Crash `json:"items"`
+	}
+	err := c.do(ctx, "GET", "/v1/crashes?days="+strconv.Itoa(days), nil, &out)
+	return out.Items, err
+}
+
 // NetState returns the live network state.
 func (c *Client) NetState(ctx context.Context) (*NetState, error) {
 	var out NetState

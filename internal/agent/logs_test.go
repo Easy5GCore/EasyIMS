@@ -28,7 +28,7 @@ func TestJournalArgs(t *testing.T) {
 	}
 	for _, want := range []string{
 		"--since=@100.000005", "-r --after-cursor=s=1;i=2",
-		"_SYSTEMD_UNIT=kamailio-pcscf.service _SYSTEMD_UNIT=pyhss-hss.service + _PID=1 UNIT=kamailio-pcscf.service UNIT=pyhss-hss.service + _TRANSPORT=kernel",
+		"_SYSTEMD_UNIT=kamailio-pcscf.service _SYSTEMD_UNIT=pyhss-hss.service + _PID=1 UNIT=kamailio-pcscf.service UNIT=pyhss-hss.service + COREDUMP_UNIT=kamailio-pcscf.service COREDUMP_UNIT=pyhss-hss.service + _TRANSPORT=kernel",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("args %q lack %q", got, want)

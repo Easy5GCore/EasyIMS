@@ -67,6 +67,10 @@ On the PSTN dashboard, trunks appear as the gateway's `carrier-<id>` endpoints a
 
 [/health](/health) reads each daemon directly every 10 seconds, independent of Prometheus. It has a card per service: P-CSCF, I-CSCF, S-CSCF, HSS, Media (rtpengine), DNS (BIND) (or **Names (/etc/hosts)**), Monitoring (with targets up) and PSTN gateway (with calls, channels and carriers up), each **Healthy**, **Needs attention**, **Down** or **Not running**. Below them, a **Diameter peers** table and a **DNS names** table show whether each Diameter connection is open and each IMS name resolves.
 
+The P-CSCF card counts lost signalling paths since the P-CSCF started: **Rx signalling lost** (the PCRF reported the bearer of a phone's SIP signalling lost or released, or aborted its session) and **N5 signalling lost** (the PCF reported it). Each one cost that phone its registration: it has to register again. Both also count in the Overview's error total.
+
+**Crashes.** EasyIMS installs systemd-coredump as the host's crash handler. A card shows **Crashes (7 days)** when one of its services crashed in the last week, and **Needs attention** when one crashed in the last 24 hours, with the service, the time and the signal. systemd restarts a crashed service by itself. The crash record, with its backtrace, is also in that function's logs (and shipped with them). The cores are kept compressed in `/var/lib/systemd/coredump`, at most 1 GB in all and never below 4 GB free; `coredumpctl list` on the host lists them, and `coredumpctl info <pid>` shows one with its backtrace.
+
 ## Monitoring settings
 
 In **IMS setup**, card **Monitoring**:

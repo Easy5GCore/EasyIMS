@@ -258,6 +258,18 @@ type Prerequisite struct {
 	Group string `json:"group,omitempty" required:"false"`
 }
 
+// Crash is a crash of one of the services EasyIMS runs, from
+// systemd-coredump's journal entry.
+type Crash struct {
+	Unit   string    `json:"unit"`
+	At     time.Time `json:"at"`
+	Signal string    `json:"signal,omitempty" required:"false"`
+	Exe    string    `json:"exe,omitempty" required:"false"`
+	PID    int       `json:"pid,omitempty" required:"false"`
+	// Stored is true when the core file was kept (within the size caps).
+	Stored bool `json:"stored"`
+}
+
 // PrereqMonitoring marks the monitoring stack's prerequisites.
 const PrereqMonitoring = "monitoring"
 

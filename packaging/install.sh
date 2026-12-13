@@ -76,7 +76,7 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh packaging/coredump/setup-coredump.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
 
@@ -170,6 +170,11 @@ step "Installing host services (MariaDB, Redis, chrony, nftables)"
 run apt-get -q -o DPkg::Lock::Timeout=900 update
 run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service redis-server.service chrony.service
+
+# Crashes: systemd-coredump records each one in the journal (the Health page
+# counts them) and keeps the cores compressed, within size caps.
+step "Setting up crash recording (systemd-coredump, size caps)"
+run bash "$HERE/packaging/coredump/setup-coredump.sh"
 
 step "Installing the IMS software (Kamailio 6.0, rtpengine, BIND, Asterisk)"
 # The packages' own services must not start with their stock configuration:

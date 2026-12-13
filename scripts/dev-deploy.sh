@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 make go smsc >/dev/null
 stage=$(mktemp -d); out=$(mktemp -d)
 trap 'rm -rf "$stage" "$out"' EXIT
-cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/easyims-mmtel packaging/vectorcore-smsc/install-smsc.sh packaging/frr/install-frr.sh "$stage/"
+cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/easyims-mmtel packaging/vectorcore-smsc/install-smsc.sh packaging/frr/install-frr.sh packaging/coredump/setup-coredump.sh "$stage/"
 cp packaging/systemd/*.service packaging/etc/easyims.yaml packaging/sql/bootstrap.sql "$stage/"
 mkdir -p "$stage/kamailio"
 cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/scscf-profile-reset packaging/kamailio/upstream packaging/kamailio/patches "$stage/kamailio/"
@@ -34,6 +34,7 @@ if ! sudo test -f /etc/easyims/credentials/easyims-kek.cred; then
 fi
 sudo chmod 600 /etc/easyims/credentials/easyims-kek.cred
 sudo mariadb < "$d"/bootstrap.sql
+sudo bash "$d"/setup-coredump.sh
 sudo bash "$d"/kamailio/build-pcscf-modules.sh
 sudo bash "$d"/pyhss/install-pyhss.sh
 sudo bash "$d"/install-smsc.sh "$d"/vectorcore-smsc
