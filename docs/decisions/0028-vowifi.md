@@ -103,6 +103,8 @@ The owner asked four things:
    - the Overview's Registered card split by access;
    - SIP-trace explain entries for `Cellular-Network-Info`, the Wi-Fi access values, `RAT-Type WLAN` / `IP-CAN-Type NON_3GPP_EPS`, and re-registration on access change;
    - an optional read-only ePDG probe on Health, off by default and set in the GUI: DNS resolution of the ePDG FQDN (or a configured address) through a chosen resolver, plus one classified `IKE_SA_INIT` per address (answer and chosen proposal, `NO_PROPOSAL_CHOSEN`, `INVALID_KE_PAYLOAD`, no answer, unreachable), cached for a minute. It never authenticates.
+
+   (Amended 2026-12-13 at the owner's request: everything above, with the Wi-Fi QoS setting, the probe's settings, Wi-Fi calling on/off with the ePDG choice and a setup checklist of the core, ePDG, Wi-Fi DNS and handset steps, is gathered on a **Wi-Fi Calling** page in the main navigation, beside SMS and MMTel. Its settings save and deploy like theirs (`GET`/`PUT /wifi`, `POST /wifi/deploy`); IMS setup only points to it. Health, the Overview and the subscriber page keep their views and link to it.)
 9. **Emergency is unchanged** (ADR-0020). The Wi-Fi calling card states that emergency calls can't complete over Wi-Fi. For US operators with PSTN breakout, it also states the Registered Location duty for non-fixed VoIP (47 CFR 9.11).
 10. **Not done:**
     - no N3IWF;

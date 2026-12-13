@@ -387,9 +387,9 @@ The VoWiFi IMS side (ADR-0028) is not merged at 888540f; if the release still la
 
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|
-| WIFI-01 | R | GUI set-up | **Packet core**: Wi-Fi calling switch and ePDG choice (vectorcore / osmo / another ePDG); the "Wi-Fi calling (ePDG)" requirements; **IMS setup → Packet core → Wi-Fi calling** card | S |
+| WIFI-01 | R | GUI set-up | **Wi-Fi Calling** page: Wi-Fi calling switch and ePDG choice (vectorcore / osmo / another ePDG) under **Core and ePDG**, **Call QoS**, **ePDG check**, the **Setup checklist** with live checks; the "Wi-Fi calling (ePDG)" requirements on **Packet core**; IMS setup shows only a pointer | S |
 | WIFI-02 | R | Packet core checks for Wi-Fi | IMS APN IPv4-only; Wi-Fi phones register from the IMS pool; "The ePDG answers phones"; manual confirms recorded | S |
-| WIFI-03 | R | ePDG check on Health, good path | Turn on **ePDG check** with the Wi-Fi resolver `<WIFI_DNS_IP>`: **Reachable**, round trip and NAT-T shown, "checked <ago>", cached ≈ 1 min | S |
+| WIFI-03 | R | ePDG check, good path | Turn on **Wi-Fi Calling → ePDG check** with the Wi-Fi resolver `<WIFI_DNS_IP>` and deploy; on the Wi-Fi Calling page and on Health: **Reachable**, round trip and NAT-T shown, "checked <ago>", cached ≈ 1 min | S |
 | WIFI-04 | - | ePDG check, bad paths | Public resolver → sinkhole `127.0.0.1` reported, not probed; ePDG stopped → no answer / **Not reachable**; one of two addresses down → **Partly reachable**; a bad proposal → "no proposal accepted" | S |
 | WIFI-05 | R | iPhone Wi-Fi Calling (airplane mode + Wi-Fi) | Tunnel up; REGISTER from an `<UE_POOL_IMS>` address with `P-Access-Network-Info: IEEE-802.11…`; subscriber **Access** card shows **Wi-Fi**, AP MAC and last cell | T, S, H |
 | WIFI-06 | R | Pixel (CoIMS) Wi-Fi Calling | As WIFI-05; Overview **Registered** card split LTE / 5G NR / Wi-Fi correct | T, S, H |
