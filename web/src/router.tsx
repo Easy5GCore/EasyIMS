@@ -29,6 +29,7 @@ import { SMSPage, validateSMSSearch } from "@/routes/sms";
 import { MMTelPage } from "@/routes/mmtel";
 import { WiFiPage } from "@/routes/wifi";
 import { validateWiFiSearch } from "@/lib/wifipage";
+import { ChargingPage, validateChargingSearch } from "@/routes/charging";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
 import { validateNetworkSearch } from "@/lib/networktabs";
@@ -182,6 +183,12 @@ export function makeRouter(qc: QueryClient) {
         path: "/wifi",
         component: WiFiPage,
         validateSearch: validateWiFiSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/charging",
+        component: ChargingPage,
+        validateSearch: validateChargingSearch,
       }),
       route("/subscribers", SubscribersPage),
       createRoute({

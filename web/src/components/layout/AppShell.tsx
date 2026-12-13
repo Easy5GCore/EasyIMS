@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   BookOpen,
+  CircleDollarSign,
   FileCog,
   Gauge,
   KeyRound,
@@ -55,6 +56,7 @@ const groupIcon: Record<string, ReactNode> = {
   pstn: <PhoneOutgoing className="size-3.5" />,
   sms: <MessageSquareText className="size-3.5" />,
   mmtel: <PhoneForwarded className="size-3.5" />,
+  charging: <CircleDollarSign className="size-3.5" />,
   data: <Database className="size-3.5" />,
   host: <Network className="size-3.5" />,
   monitoring: <LineChart className="size-3.5" />,
@@ -322,6 +324,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/wifi",
       label: "Wi-Fi Calling",
       icon: <Wifi className="size-4" />,
+      perm: "config.read",
+    },
+    {
+      to: "/charging",
+      label: "Charging",
+      icon: <CircleDollarSign className="size-4" />,
       perm: "config.read",
     },
     {

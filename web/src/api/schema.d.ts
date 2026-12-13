@@ -365,6 +365,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/charging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Online charging settings: the charging system, scope, failure policy, timers and out-of-credit handling (secrets are never returned) */
+        get: operations["getCharging"];
+        /** Save the online charging settings without deploying; an OAuth2 client secret or SigScale password given here is stored encrypted and replaces the stored one */
+        put: operations["saveCharging"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charging/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the charging system and the packet core need for the saved settings; with SigScale's API set, the client entry, the subscribers by MSISDN and their credit are checked (read-only) */
+        get: operations["getChargingChecklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charging/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy the saved settings. A charging change restarts the S-CSCF (and the SMSC when SMS is charged); the CHF gateway starts, restarts or stops with CHF mode */
+        post: operations["deployCharging"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charging/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test the saved OCS peers: connect from the charging source address, send a CER and report the CEA (an unknown-peer refusal names the address to add to the OCS's client table). Changes nothing */
+        post: operations["probeCharging"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charging/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live online-charging state: the S-CSCF's and the SMSC's charging peers and counters, and the CHF gateway in CHF mode */
+        get: operations["getChargingStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/catalog/{project}": {
         parameters: {
             query?: never;
@@ -3488,6 +3574,353 @@ export interface components {
             /** Format: date-time */
             ts: string;
         };
+        Charging: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Charging.json
+             */
+            readonly $schema?: string;
+            chf: components["schemas"]["ChargingCHF"];
+            /** @description Online charging: the operator's charging system authorises and charges calls (and SMS) as they happen */
+            enabled: boolean;
+            failure: components["schemas"]["ChargingFailure"];
+            /**
+             * @description Identity sent as Subscription-Id: msisdn sends the MSISDN as E.164 digits (what the packet core's Gy sends, so one account serves data, voice and SMS); sip sends the SIP URI the call carries
+             * @enum {string}
+             */
+            identity: "msisdn" | "sip";
+            /**
+             * @description ocs: an OCS speaking Diameter Ro (SigScale OCS, CGRateS, commercial OCSs); chf: a 5G CHF speaking only Nchf_ConvergedCharging, reached through EasyIMS's Ro→Nchf gateway
+             * @enum {string}
+             */
+            mode: "ocs" | "chf";
+            ocs: components["schemas"]["ChargingOCS"];
+            out_of_credit: components["schemas"]["OutOfCredit"];
+            scope: components["schemas"]["ChargingScope"];
+            service: components["schemas"]["ChargingService"];
+            sigscale: components["schemas"]["SigScaleAPI"];
+            timers: components["schemas"]["ChargingTimers"];
+        };
+        ChargingCHF: {
+            /** @description The CHF's apiRoot, such as https://chf.5gc.mnc001.mcc001.3gppnetwork.org, and optionally a backup's */
+            api_roots: string[];
+            /** @description PEM certificate(s) of the CA that signed the CHF's and NRF's TLS certificates; when set, only this CA is trusted. Blank trusts the host's CA store */
+            ca_cert?: string;
+            /**
+             * @description standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used)
+             * @enum {string}
+             */
+            dialect: "standard" | "sigscale";
+            /** @description Loopback address of the gateway's Diameter listener (the S-CSCF and the SMSC connect to it) */
+            gateway_ip: string;
+            /**
+             * Format: int64
+             * @description Port of the gateway's Diameter listener
+             */
+            gateway_port: number;
+            /** @enum {string} */
+            log_level: "debug" | "info" | "warn" | "error";
+            /** @description The gateway's NF instance id (a UUID generated once) */
+            nf_instance_id: string;
+            nrf: components["schemas"]["ChargingNRF"];
+            oauth2: components["schemas"]["ChargingOAuth2"];
+            /**
+             * @description HTTP version towards the CHF: auto (HTTP/2; over TLS for https, prior knowledge for http), h2, h2c or http1 (HTTP/1.1, for CHFs without HTTP/2)
+             * @enum {string}
+             */
+            protocol: "auto" | "h2" | "h2c" | "http1";
+            /** @description Name checked in the CHF's TLS certificate when it isn't the apiRoot's host */
+            server_name?: string;
+            /**
+             * Format: int64
+             * @description Port of the gateway's status and metrics on 127.0.0.1
+             */
+            status_port: number;
+            /**
+             * Format: int64
+             * @description Milliseconds one Nchf request may take before the backup CHF is tried
+             */
+            timeout_ms: number;
+        };
+        ChargingCHFRoot: {
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+            /** Format: date-time */
+            last_ok?: string;
+            /** Format: double */
+            latency_ms: number;
+            source: string;
+            up: boolean;
+            uri: string;
+        };
+        ChargingCheck: {
+            detail: string;
+            key: string;
+            /** @enum {string} */
+            state: "ok" | "todo" | "warn" | "manual" | "skipped";
+            steps: string[];
+            title: string;
+        };
+        ChargingChecklist: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChargingChecklist.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            checked_at: string;
+            items: components["schemas"]["ChargingCheck"][];
+            sigscale: boolean;
+        };
+        ChargingClientState: {
+            available: boolean;
+            counters: components["schemas"]["ChargingCounter"][];
+            peers: components["schemas"]["ChargingPeerState"][];
+            reason?: string;
+        };
+        ChargingCounter: {
+            key: string;
+            label: string;
+            tone?: string;
+            /** Format: int64 */
+            value: number;
+        };
+        ChargingFailure: {
+            /**
+             * Format: int64
+             * @description Longest an uncharged call may last, in minutes; then it is ended
+             */
+            cap_minutes: number;
+            /**
+             * @description During a call (a CCR-Update gets no answer): continue uncharged up to the cap, or end the call when its reservation runs out
+             * @enum {string}
+             */
+            mid_call: "continue" | "terminate";
+            /**
+             * Format: int64
+             * @description SIP response when a call is rejected because the charging system can't be reached
+             * @enum {integer}
+             */
+            reject_code: 403 | 480 | 500 | 503;
+            /**
+             * @description At call setup: continue the call uncharged (capped and counted), or reject it
+             * @enum {string}
+             */
+            setup: "continue" | "reject";
+        };
+        ChargingGatewayPeer: {
+            address: string;
+            /** Format: date-time */
+            connected_since?: string;
+            /** Format: date-time */
+            last_watchdog?: string;
+            origin_host: string;
+        };
+        ChargingGatewayState: {
+            available: boolean;
+            chfs: components["schemas"]["ChargingCHFRoot"][];
+            counters: components["schemas"]["ChargingCounter"][];
+            listen: string;
+            nrf_enabled: boolean;
+            nrf_error?: string;
+            /** Format: date-time */
+            nrf_last_search?: string;
+            oauth2_enabled: boolean;
+            oauth2_error?: string;
+            peers: components["schemas"]["ChargingGatewayPeer"][];
+            reason?: string;
+            /** Format: int64 */
+            sessions: number;
+            /** Format: date-time */
+            started?: string;
+            /** Format: date-time */
+            token_valid_until?: string;
+            version: string;
+        };
+        ChargingNRF: {
+            /** @description Find the CHF through an NRF (Nnrf_NFDiscovery); the apiRoots above are the fallback */
+            enabled: boolean;
+            /** @description The NRF's apiRoot, such as https://nrf.5gc.mnc001.mcc001.3gppnetwork.org */
+            uri?: string;
+        };
+        ChargingOAuth2: {
+            client_id?: string;
+            /** @description Write-only; stored encrypted */
+            client_secret?: string;
+            /** @description Get an OAuth2 access token (client credentials) before calling the CHF */
+            enabled: boolean;
+            has_client_secret?: boolean;
+            /** @description Scope requested; default nchf-convergedcharging */
+            scope?: string;
+            /** @description Token endpoint, such as https://nrf.5gc.mnc001.mcc001.3gppnetwork.org/oauth2/token */
+            token_url?: string;
+        };
+        ChargingOCS: {
+            /** @description The OCS, and optionally a backup; the first is preferred */
+            peers: components["schemas"]["OCSPeer"][];
+            /** @description The OCS's Diameter realm (Destination-Realm of every CCR); default: the EPC realm */
+            realm: string;
+            /** @description Address the S-CSCF and the SMSC connect to the OCS from, and announce in their CER; the OCS must list it as a Diameter client. Blank: the address the host's routing picks */
+            source_ip?: string;
+        };
+        ChargingPeerState: {
+            address: string;
+            apps: string[];
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+            peer: string;
+            /** Format: int64 */
+            port: number;
+            /** Format: date-time */
+            since?: string;
+            state: string;
+            up: boolean;
+        };
+        ChargingProbeOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChargingProbeOutputBody.json
+             */
+            readonly $schema?: string;
+            results: components["schemas"]["ChargingProbeResult"][];
+        };
+        ChargingProbeResult: {
+            address: string;
+            connected: boolean;
+            /** Format: int64 */
+            latency_ms: number;
+            message: string;
+            ok: boolean;
+            origin_host: string;
+            origin_realm: string;
+            peer: string;
+            /** Format: int64 */
+            port: number;
+            product: string;
+            /** Format: int32 */
+            result_code: number;
+            result_name: string;
+            ro: boolean;
+            source: string;
+        };
+        ChargingScope: {
+            /** @description Charge the conference focus's dial-outs to the conference's creator; off leaves them uncharged */
+            conference: boolean;
+            /** @description More numbers that are never charged, as dialled (digits, optionally with + or a leading * or #) */
+            exempt: string[];
+            /** @description Never charge calls to * and # codes and to the PSTN gateway's short codes */
+            exempt_short_codes: boolean;
+            /** @description Charge a forwarded call's onward leg to the subscriber who forwarded it; off leaves forwarded legs uncharged */
+            forwarding: boolean;
+            /** @description Charge the caller for calls they make (CCR orig) */
+            originating: boolean;
+            /** @description Charge SMS the subscribers send (the built-in SMSC sends an IEC for each accepted message) */
+            sms: boolean;
+            /** @description Also charge the called subscriber for calls they receive (CCR term) */
+            terminating: boolean;
+        };
+        ChargingService: {
+            /** @description First part of the voice Service-Context-Id (<ext>.<MNC>.<MCC>.<release>.32260@3gpp.org) */
+            context_ext: string;
+            /** @description 3GPP release part of the voice Service-Context-Id */
+            context_release: string;
+            /** @description Service-Context-Id of SMS (TS 32.274) */
+            sms_context_id: string;
+            /**
+             * Format: int64
+             * @description Rating-Group of video calls
+             */
+            video_rating_group: number;
+            /**
+             * Format: int64
+             * @description Service-Identifier of video calls
+             */
+            video_service_id: number;
+            /**
+             * Format: int64
+             * @description Rating-Group of voice calls
+             */
+            voice_rating_group: number;
+            /**
+             * Format: int64
+             * @description Service-Identifier of voice calls
+             */
+            voice_service_id: number;
+        };
+        ChargingState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChargingState.json
+             */
+            readonly $schema?: string;
+            addresses: components["schemas"]["AddressOption"][];
+            announce_available: boolean;
+            charging: components["schemas"]["Charging"];
+            conference_available: boolean;
+            deployed: boolean;
+            domain: string;
+            epc_realm: string;
+            fixed_exempt: string[];
+            forwarding_available: boolean;
+            gateway_host: string;
+            gateway_realm: string;
+            live: boolean;
+            nf_instance_id: string;
+            problems: string[];
+            scscf_host: string;
+            short_codes: string[];
+            sms_available: boolean;
+            smsc_host: string;
+        };
+        ChargingStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChargingStatus.json
+             */
+            readonly $schema?: string;
+            calls: components["schemas"]["ChargingClientState"];
+            /** Format: date-time */
+            checked_at: string;
+            deployed: boolean;
+            gateway?: components["schemas"]["ChargingGatewayState"];
+            mode: string;
+            problems: string[];
+            sms?: components["schemas"]["ChargingClientState"];
+        };
+        ChargingTimers: {
+            /**
+             * Format: int64
+             * @description Send each CCR-Update this many seconds before the granted time ends
+             */
+            early_secs: number;
+            /**
+             * Format: int64
+             * @description Seconds requested at call setup (CCR-Initial); the charging system may grant more (SigScale grants at least 60)
+             */
+            reservation_secs: number;
+            /**
+             * Format: int64
+             * @description Seconds the S-CSCF waits for a CCA (Tx). Shared with the S-CSCF's Cx requests to the HSS
+             */
+            tx_secs: number;
+            /**
+             * Format: int64
+             * @description Seconds requested in each CCR-Update
+             */
+            update_secs: number;
+            /**
+             * Format: int64
+             * @description Lifetime of an Ro session in the S-CSCF's Diameter stack (seconds); a call longer than this is still charged, the session is renewed by its updates
+             */
+            validity_secs: number;
+        };
         ComponentInfo: {
             /**
              * Format: uri
@@ -3524,7 +3957,7 @@ export interface components {
             job_status?: string;
             reason: string;
             /** @enum {string} */
-            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
+            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "charging_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
         };
         Conference: {
             /**
@@ -4355,7 +4788,7 @@ export interface components {
             id: number;
             /** Format: int64 */
             job_id?: number;
-            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
+            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, charging_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
             source: string;
             summary: string;
         };
@@ -4430,6 +4863,7 @@ export interface components {
             readonly $schema?: string;
             access: components["schemas"]["AccessSplit"];
             calls: components["schemas"]["OverviewCard"];
+            charging?: components["schemas"]["OverviewCard"];
             /** Format: date-time */
             checked_at: string;
             ipsec: components["schemas"]["OverviewCard"];
@@ -5961,6 +6395,27 @@ export interface components {
         OCS: {
             ip: string;
         };
+        OCSPeer: {
+            /** @description The OCS's Diameter identity (its Origin-Host), a host name; resolved to the address below */
+            host: string;
+            /** @description The OCS's address */
+            ip: string;
+            /**
+             * Format: int64
+             * @description Preference: the connected OCS with the lowest metric gets new sessions; equal metrics share them
+             */
+            metric: number;
+            /**
+             * Format: int64
+             * @description The OCS's Diameter port (3868 by default)
+             */
+            port: number;
+            /**
+             * @description tcp, or sctp (the S-CSCF only; the SMSC always uses TCP)
+             * @enum {string}
+             */
+            transport: "tcp" | "sctp";
+        };
         ObservabilityState: {
             /**
              * Format: uri
@@ -5985,6 +6440,27 @@ export interface components {
             readonly $schema?: string;
             saved: boolean;
             uri?: string;
+        };
+        OutOfCredit: {
+            /** @description Play an announcement before refusing a call for lack of credit (needs the PSTN gateway, which plays it) */
+            announce: boolean;
+            /** @description Asterisk sound file(s) to play, without extension, joined with &. Replace the audio: see the Charging (Ro) documentation */
+            prompt: string;
+            /**
+             * Format: int64
+             * @description SIP response for a call refused for lack of credit
+             * @enum {integer}
+             */
+            response_code: 402 | 403 | 480 | 486 | 503;
+            /** @description Sound file the media relay plays (WAV); replaceable, see the Charging (Ro) documentation */
+            tone_file: string;
+            /** @description Play a warning tone to the caller before a call is ended for lack of credit (the media relay plays it) */
+            warning: boolean;
+            /**
+             * Format: int64
+             * @description Seconds before the cut-off the tone plays
+             */
+            warning_secs: number;
         };
         OverviewCard: {
             available: boolean;
@@ -7252,6 +7728,14 @@ export interface components {
             name: string;
             param?: string;
         };
+        SigScaleAPI: {
+            has_password?: boolean;
+            /** @description Write-only; stored encrypted */
+            password?: string;
+            /** @description SigScale's REST and web address, such as http://192.0.2.10:8080; blank skips the automatic checks */
+            url?: string;
+            username?: string;
+        };
         SignInOptionsBody: {
             /**
              * Format: uri
@@ -7270,6 +7754,7 @@ export interface components {
              * @example /api/v1/schemas/Site.json
              */
             readonly $schema?: string;
+            charging?: components["schemas"]["Charging"];
             database?: components["schemas"]["Database"];
             dns?: components["schemas"]["DNS"];
             domain?: string;
@@ -7304,7 +7789,7 @@ export interface components {
             /** Format: int64 */
             job_id?: number;
             /** @enum {string} */
-            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
+            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "charging_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
             summary: string;
         };
         StaticIP: {
@@ -9031,6 +9516,187 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getCharging: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveCharging: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Charging"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getChargingChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingChecklist"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deployCharging: {
+        parameters: {
+            query?: {
+                /** @description Files where the new configuration replaces your conflicting edits */
+                overwrite?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PstnDeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    probeCharging: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingProbeOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getChargingStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingStatus"];
+                };
             };
             /** @description Error */
             default: {

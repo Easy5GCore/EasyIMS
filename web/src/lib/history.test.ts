@@ -5,6 +5,8 @@ import { actionSuffix, countdown, currentRevisionId, expectFrom, fileSummary, re
 
 test('version and revision sources', () => {
   assert.equal(versionSource('pstn_deploy').label, 'PSTN deploy')
+  assert.equal(versionSource('charging_deploy').label, 'Charging deploy')
+  assert.equal(settingsSource('charging_deploy').label, 'Charging deploy')
   assert.equal(versionSource('external').tone, 'warn')
   assert.equal(versionSource('addresses').label, 'Service addresses')
   assert.equal(versionSource('something-new').label, 'something-new')

@@ -142,6 +142,15 @@ function FunctionCard({ f }: { f: NF }) {
         >
           Configuration
         </Link>
+        {f.key === "charging" && (
+          <Link
+            to="/charging"
+            search={{ tab: "status" }}
+            className="ml-3 inline-block pt-1 text-accent hover:underline"
+          >
+            Charging status
+          </Link>
+        )}
       </div>
     </Card>
   );

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   AudioLines,
+  CircleDollarSign,
   PhoneCall,
   ShieldCheck,
   TriangleAlert,
@@ -129,7 +130,7 @@ function Sparkline({
 }
 
 type Spec = {
-  key: "registered" | "calls" | "media" | "sip_errors" | "ipsec";
+  key: "registered" | "calls" | "media" | "sip_errors" | "ipsec" | "charging";
   label: string;
   icon: React.ReactNode;
   hint: string;
@@ -372,17 +373,36 @@ export function ImsTraffic() {
       ) : undefined,
     },
   ];
+  // Online charging: only while it is on in the deployed configuration.
+  if (o?.charging) {
+    specs.push({
+      key: "charging",
+      label: "Charging",
+      icon: <CircleDollarSign className="size-4" />,
+      hint: "Calls charged online right now",
+      detail:
+        "Calls the S-CSCF holds a Diameter Ro session for with the charging system (OCS, or CHF through easyims-chfgw). Uncharged: calls let through without charging because the charging system couldn't be reached. Refused: calls the charging system refused (out of credit, unknown subscriber, rating failed). Both count since the S-CSCF started.",
+      link: can("config.read") ? (
+        <Link className={drill} to="/charging">
+          Charging
+        </Link>
+      ) : undefined,
+    });
+  }
   return (
     // Three across, the error count spanning two so its buckets have room.
     // The page is capped at 1440px, so wider screens keep this layout.
     <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {specs.map((s) => {
-        const span = s.key === "sip_errors" ? "lg:col-span-2" : undefined;
-        return o ? (
+        // With the charging card, six cards fill two rows of three.
+        const span =
+          s.key === "sip_errors" && !o?.charging ? "lg:col-span-2" : undefined;
+        const card = o?.[s.key];
+        return o && card ? (
           <TrafficCard
             key={s.key}
             spec={s}
-            card={o[s.key]}
+            card={card}
             o={o}
             className={span}
           />
