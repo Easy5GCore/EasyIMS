@@ -21,7 +21,8 @@
 #   NOTIFYs say "deactivated", so the P-CSCF removes the registration and the
 #   UE registers again at once (TS 24.229 5.1.1.7) instead of staying
 #   unreachable until its next re-registration. The S-CSCF is put in
-#   shutdown mode first (system.shutdownmode: new requests get 503): a UE
+#   shutdown mode first (system.shutdownmode: new requests get 503 with
+#   Retry-After 5, which the I- and P-CSCF pass on to the UE): a UE
 #   that registered again with this process would have its registration
 #   dropped at the start below, and stay unreachable for calls while it
 #   believes it is registered. It registers with the new process when it

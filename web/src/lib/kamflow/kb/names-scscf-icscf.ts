@@ -81,6 +81,17 @@ export const scscfIcscfNames: NameDoc[] = [
   /* ---------------------------------------------------------------- */
   {
     type: "var",
+    name: "retry_after",
+    component: ["icscf", "pcscf"],
+    summary:
+      "Seconds for the Retry-After of the 503 the CSCF answers a REGISTER with when the next hop refused it for now (failure_route register_failure on the I-CSCF, REGISTER_failure on the P-CSCF): the refusing hop's own Retry-After (its leading number, `{s.int}`), or 5 when it gave none.",
+    phrase: "the Retry-After seconds",
+    details:
+      "The S-CSCF refuses new requests with 503 and Retry-After 5 while it shuts down for the restart of a default iFC change (scscf-profile-reset). Relayed, the 503 became a 500 (RFC 3261 16.7) without Retry-After and the UE waited its own back-off; answered with 503 and Retry-After it registers again as soon as the new process is up.",
+    ref: "TS 24.229 5.1.1.2.1, RFC 3261 20.33",
+  },
+  {
+    type: "var",
     name: "used",
     component: ["scscf", "icscf"],
     summary:

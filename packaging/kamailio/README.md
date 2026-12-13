@@ -122,11 +122,14 @@ started before this patch) the start still empties them, and the UEs stay
 unreachable until their next re-registration.
 
 Before deactivating, it puts the stopping S-CSCF in shutdown mode
-(`system.shutdownmode`: new requests get 503). A UE that registered again
-with that process in the second before it exits had its registration
-dropped by the start: it believed it was registered while the S-CSCF did
-not know it, and calls to it failed until its next re-registration. It now
-registers with the new process when it retries. The I- and S-CSCF retry a
+(`system.shutdownmode`: new requests get 503 with `Retry-After: 5`). A UE
+that registered again with that process in the second before it exits had
+its registration dropped by the start: it believed it was registered while
+the S-CSCF did not know it, and calls to it failed until its next
+re-registration. It now registers with the new process when it retries. The
+I-CSCF and the P-CSCF pass that refusal on as 503 with the Retry-After
+(relayed, a 503 becomes a 500, RFC 3261 16.7, and the UE then waited its own
+back-off, 30 s or more). The I- and S-CSCF retry a
 closed Diameter connection every 5 s (`Tc`, 30 before): pyHSS restarts with
 the default iFC, and with 30 s the UEs' new registrations got 480 for up to
 half a minute.
