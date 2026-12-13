@@ -240,6 +240,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSMS()
 		s.registerMMTel()
 		s.registerWiFi()
+		s.registerCharging()
 		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()
