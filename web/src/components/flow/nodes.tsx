@@ -87,7 +87,7 @@ export type VData = {
 export type EData = {
   kind: string;
   label?: string;
-  /** The routed corners (layout.ts) and the label's centre. */
+  /** The corners ELK routed the edge through (lib/flowlayout/elk.ts) and its label's centre. */
   points?: [number, number][];
   labelAt?: [number, number];
   tone?: Tone;

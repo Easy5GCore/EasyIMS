@@ -18,7 +18,7 @@ import { follow as runFollow, SCENARIOS } from "@/lib/kamflow/follow";
 import type { RouteBlock, Stmt } from "@/lib/kamflow/ast";
 import { FlowEdge, FlowNode, Markers, type VNode } from "./nodes";
 import { buildOverview, buildRoute, decorate, initialNodes, type Built } from "./visual";
-import type { Dir, LayoutResult } from "./geometry";
+import type { Dir, LayoutResult } from "@/lib/flowlayout/geometry";
 import { runLayout } from "./run-layout";
 import { Inspector } from "./Inspector";
 import { DefinesPanel } from "./DefinesPanel";
@@ -226,8 +226,10 @@ function Flow({
   const sizesRef = useRef(sizes);
   sizesRef.current = sizes;
   const [lay, setLay] = useState<{ built: Built; res: LayoutResult; initial: string[] }>();
+  const [layErr, setLayErr] = useState<{ built: Built; error: unknown }>();
   const [shown, setShown] = useState<object>();
   const laid = lay && lay.built === built ? lay : undefined;
+  const layoutError = layErr && layErr.built === built ? layErr.error : undefined;
   // Once a view is framed (a new layout, drilling in or out, full screen),
   // fold the legend away if it would cover a node. The legend stays laid out,
   // invisible, while folded, so its place can be measured.
@@ -248,9 +250,14 @@ function Flow({
     if (!built || !sizeKey || !m) return;
     let live = true;
     const boxes = built.nodes.map((n) => ({ id: n.id, width: m[n.id].width, height: m[n.id].height }));
-    void runLayout({ boxes, links: built.links, dir: built.dir }).then((res) => {
-      if (live) setLay({ built, res, initial: initialNodes(built, res) });
-    });
+    runLayout({ boxes, links: built.links, dir: built.dir }).then(
+      (res) => {
+        if (live) setLay({ built, res, initial: initialNodes(built, res) });
+      },
+      (error: unknown) => {
+        if (live) setLayErr({ built, error });
+      },
+    );
     return () => {
       live = false;
     };
@@ -626,6 +633,20 @@ function Flow({
             <Empty icon={<GitFork className="size-6" />} title="Nothing to draw">
               No route blocks were found in these scripts.
             </Empty>
+          )}
+          {view && built && !(noRoutes && !current) && layoutError ? (
+            <div className="absolute inset-0 grid place-items-center p-4">
+              <ErrorBox error={layoutError} />
+            </div>
+          ) : (
+            view &&
+            built &&
+            !(noRoutes && !current) &&
+            (!laid || shown !== laid.built) && (
+              <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-label="Laying out the flow">
+                <Spinner />
+              </div>
+            )
           )}
         </div>
         {panel !== "none" && (

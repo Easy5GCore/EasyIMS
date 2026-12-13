@@ -1,43 +1,70 @@
-// runLayout lays a flow graph out in a web worker, or inline where workers
-// aren't available (or one fails); either way dagre loads only when needed.
-import type { LayoutInput, LayoutResult } from "./geometry";
+// runLayout lays a flow graph out with ELK (lib/flowlayout/elk.ts). ELK runs
+// in the web worker elkjs ships, so the page never blocks; where workers
+// aren't available, or the worker fails, it runs inline instead. Either way
+// ELK loads only when the flow view first lays something out.
+import type { LayoutInput, LayoutResult } from "@/lib/flowlayout/geometry";
+import { layoutWithElk, type ElkLike } from "@/lib/flowlayout/elk";
+import type { ElkNode } from "elkjs/lib/elk-api";
 
-const inline = (input: LayoutInput) => import("./layout").then((m) => m.layoutGraph(input));
+/** WorkerElk: elk-api's ELK on its worker, failing its layouts if the worker dies (elk-api would wait forever). */
+class WorkerElk implements ElkLike {
+  broken?: Error;
+  private waiting = new Set<(e: Error) => void>();
+  private elk: ElkLike;
 
-type Reply = { id: number; result?: LayoutResult; error?: string };
-
-let worker: Worker | null | undefined;
-let seq = 0;
-const waiting = new Map<number, { ok: (r: LayoutResult) => void; fail: (e: Error) => void }>();
-
-function getWorker(): Worker | null {
-  if (worker !== undefined) return worker;
-  try {
-    worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<Reply>) => {
-      const w = waiting.get(e.data.id);
-      if (!w) return;
-      waiting.delete(e.data.id);
-      if (e.data.result) w.ok(e.data.result);
-      else w.fail(new Error(e.data.error ?? "layout failed"));
-    };
-    worker.onerror = () => {
-      worker = null;
-      for (const w of waiting.values()) w.fail(new Error("layout worker failed"));
-      waiting.clear();
-    };
-  } catch {
-    worker = null;
+  constructor(ELK: new (o: { workerFactory: () => Worker }) => ElkLike, url: string) {
+    this.elk = new ELK({
+      workerFactory: () => {
+        const w = new Worker(url, { name: "flow-layout" });
+        w.addEventListener("error", (ev) => {
+          ev.preventDefault();
+          this.broken = new Error(ev.message || "layout worker failed");
+          for (const fail of this.waiting) fail(this.broken);
+          this.waiting.clear();
+        });
+        return w;
+      },
+    });
   }
-  return worker;
+
+  layout(graph: ElkNode): Promise<ElkNode> {
+    if (this.broken) return Promise.reject(this.broken);
+    return new Promise<ElkNode>((ok, fail) => {
+      this.waiting.add(fail);
+      this.elk.layout(graph).then(
+        (r) => {
+          this.waiting.delete(fail);
+          ok(r);
+        },
+        (e) => {
+          this.waiting.delete(fail);
+          fail(e);
+        },
+      );
+    });
+  }
 }
 
-export function runLayout(input: LayoutInput): Promise<LayoutResult> {
-  const w = getWorker();
-  if (!w) return inline(input);
-  return new Promise<LayoutResult>((ok, fail) => {
-    const id = ++seq;
-    waiting.set(id, { ok, fail });
-    w.postMessage({ id, input });
-  }).catch(() => inline(input));
+let onWorker: Promise<WorkerElk> | undefined;
+let inline: Promise<ElkLike> | undefined;
+
+const workerElk = (): Promise<WorkerElk> =>
+  (onWorker ??= Promise.all([import("elkjs/lib/elk-api.js"), import("elkjs/lib/elk-worker.min.js?url")]).then(
+    ([api, worker]) => new WorkerElk(api.default as unknown as ConstructorParameters<typeof WorkerElk>[0], worker.default),
+  ));
+
+const inlineElk = () => (inline ??= import("elkjs/lib/elk.bundled.js").then((m) => new m.default() as unknown as ElkLike));
+
+export async function runLayout(input: LayoutInput): Promise<LayoutResult> {
+  if (typeof Worker !== "undefined") {
+    const elk = await workerElk().catch(() => undefined);
+    if (elk && !elk.broken) {
+      try {
+        return await layoutWithElk(elk, input);
+      } catch (e) {
+        if (!elk.broken) throw e; // ELK's own error: inline would fail the same way
+      }
+    }
+  }
+  return layoutWithElk(await inlineElk(), input);
 }

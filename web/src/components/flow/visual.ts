@@ -5,7 +5,8 @@ import { routeTitle } from "@/lib/kamflow/cfg";
 import type { FollowResult, Mark } from "@/lib/kamflow/follow";
 import type { Overview, OvNode } from "@/lib/kamflow/overview";
 import { routeDoc } from "@/lib/kamflow/kb";
-import { portSpan, type Dir, type Link, type LayoutResult } from "./geometry";
+import { portSpan, type Dir, type Link, type LayoutResult } from "@/lib/flowlayout/geometry";
+import { backEdges } from "@/lib/flowlayout/elk";
 import { ioIcon, type EData, type FollowMark, type VData, type VEdge, type VNode } from "./nodes";
 
 export interface Built {
@@ -212,13 +213,16 @@ function cfgData(n: CfgNode, g: CfgGraph, component: string, dir: Dir): Omit<VDa
 function place(data: Map<string, VData>, edges: VEdge[], dir: Dir, idx: Omit<Built, "nodes" | "edges" | "dir" | "links">, back = new Set<string>()): Built {
   const links: Link[] = edges.map((e) => ({ id: e.id, source: e.source, target: e.target, back: back.has(e.id), label: e.data?.label }));
   // Every edge end gets its own port: a node is long enough on its sides
-  // for the busier one (back edges arrive on the far side).
+  // for the busier one (back edges leave from the near side and arrive on
+  // the far one, as the layout hands them to ELK; self-loops sit across).
   const near = new Map<string, number>();
   const far = new Map<string, number>();
   const add = (m: Map<string, number>, id: string) => m.set(id, (m.get(id) ?? 0) + 1);
+  const rev = backEdges([...data.keys()], links);
   for (const l of links) {
-    add(l.back ? near : far, l.source);
-    add(l.back ? far : near, l.target);
+    if (l.source === l.target) continue;
+    add(rev.has(l.id) ? near : far, l.source);
+    add(rev.has(l.id) ? far : near, l.target);
   }
   const nodes: VNode[] = [...data.entries()].map(([id, d]) => ({
     id,

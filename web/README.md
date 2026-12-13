@@ -6,6 +6,7 @@ React 19, TypeScript, Vite and Tailwind 4. The build is embedded in the Go binar
 npm ci
 EASYIMS_API=https://<host>:8443 npm run dev   # API calls are proxied to an EasyIMS instance
 npm test                                      # node --test over src/lib (pure logic)
+npm run flow:metrics                          # routing-flow layout figures (crossings, overlaps) for the CSCF templates
 npx tsc --noEmit && npm run build
 ```
 

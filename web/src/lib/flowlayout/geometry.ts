@@ -1,6 +1,6 @@
-// Shapes and sizes shared by the flow layout (layout.ts, which runs in a
-// worker and pulls in dagre) and the page (visual.ts), kept apart so the
-// page doesn't load dagre.
+// Shapes and sizes shared by the flow layout (elk.ts, which hands the graph
+// to ELK in a worker), the page (components/flow) and the layout figures
+// (metrics.ts), kept apart so the page doesn't load ELK.
 
 export type Dir = "TB" | "LR";
 
@@ -44,3 +44,6 @@ export const portSpan = (n: number) => (n <= 1 ? 0 : 2 * PORT_PAD + (n - 1) * PO
 
 /** The width the canvas gives an edge label (FlowEdge renders it at 10.5px). */
 export const labelWidth = (label: string) => Math.min(160, label.length * 6.6 + 18);
+
+/** The height the canvas gives an edge label. */
+export const LABEL_H = 18;
