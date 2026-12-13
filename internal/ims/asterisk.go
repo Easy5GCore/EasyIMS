@@ -492,10 +492,10 @@ exten => _[*#0-9+].,1,NoOp(EasyIMS: call from ${CALLERID(num)} to ${EXTEN})
 ; it with its own response code. The prompt names come from the S-CSCF
 ; (X-EasyIMS-Prompt) and must be plain sound file names.
 exten => easyims-outofcredit,1,NoOp(EasyIMS: ${CALLERID(num)} is out of credit)
- same => n,Set(LOCAL(p)=${PJSIP_HEADER(read,X-EasyIMS-Prompt)})
- same => n,ExecIf($[${REGEX("^[A-Za-z0-9_/&-]+$" ${p})} = 0]?Set(LOCAL(p)=%[1]s))
+ same => n,Set(OOC_PROMPT=${PJSIP_HEADER(read,X-EasyIMS-Prompt)})
+ same => n,ExecIf($[${REGEX("^[A-Za-z0-9_/&-]+$" ${OOC_PROMPT})} = 0]?Set(OOC_PROMPT=%[1]s))
  same => n,Progress()
- same => n,Playback(${p},noanswer)
+ same => n,Playback(${OOC_PROMPT},noanswer)
  same => n,Hangup(21)
 
 ; Emergency numbers are never routed (ADR-0020); the S-CSCF refuses them

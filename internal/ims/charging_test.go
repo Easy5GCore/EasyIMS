@@ -242,6 +242,21 @@ func TestChargingRenderOCS(t *testing.T) {
 	if _, ok := fs[chfgwConfig]; ok {
 		t.Error("the CHF gateway is rendered in OCS mode")
 	}
+	// The announcement extension keeps the prompt in a channel variable:
+	// LOCAL() works only inside a Gosub (Asterisk refused it and played
+	// nothing, found on VM 110).
+	var ext string
+	for _, f := range fs {
+		if f.Component == asteriskComponent && strings.HasSuffix(f.Path, "/extensions.conf") {
+			ext = f.Content
+		}
+	}
+	mustContain(t, "extensions.conf", ext, "exten => easyims-outofcredit,1,", "Set(OOC_PROMPT=${PJSIP_HEADER(read,X-EasyIMS-Prompt)})", "Playback(${OOC_PROMPT},noanswer)")
+	if i := strings.Index(ext, "exten => easyims-outofcredit,1,"); i >= 0 {
+		if j := strings.Index(ext[i:], "\n\n"); j > 0 && strings.Contains(ext[i:i+j], "LOCAL(") {
+			t.Error("easyims-outofcredit uses LOCAL() outside a Gosub")
+		}
+	}
 	// The TAS and the PSTN gateway render the same with charging on or off.
 	off := s
 	off.Charging.Enabled = false
