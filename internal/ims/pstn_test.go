@@ -116,6 +116,15 @@ func TestAsteriskRender(t *testing.T) {
 	if !strings.Contains(got["/etc/asterisk/pjsip.conf"], "external_media_address=192.0.2.10") {
 		t.Error("the gateway would advertise loopback media")
 	}
+	// The IMS endpoint keeps the route set as the CSCFs recorded it: with
+	// rewrite_contact=yes a call from the PSTN's ACK and BYE skipped the
+	// S-CSCF's first dialog, which then stayed open.
+	pj := got["/etc/asterisk/pjsip.conf"]
+	ims := pj[strings.Index(pj, "[ims]\ntype=endpoint"):]
+	ims = ims[:strings.Index(ims, "\n[")]
+	if !strings.Contains(ims, "\nrewrite_contact=no\n") || strings.Count(ims, "\nrewrite_contact=") != 1 {
+		t.Error("the IMS endpoint rewrites the route set (rewrite_contact)")
+	}
 	if !strings.Contains(got["/etc/kamailio_scscf/dispatcher.list"], "1 sip:ibcf.") {
 		t.Error("dispatcher set 1 is not the gateway")
 	}

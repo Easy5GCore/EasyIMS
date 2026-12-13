@@ -237,7 +237,12 @@ asymmetric_rtp_codec=no
 direct_media=no
 rtp_symmetric=yes
 force_rport=yes
-rewrite_contact=yes
+; No NAT on the loopback IMS side. With rewrite_contact on, Asterisk replaced the S-CSCF's
+; Record-Route nearest to it with the address the 200 OK came from
+; (the I-CSCF, which does not record-route): the ACK and BYE of calls from
+; the PSTN then skipped the S-CSCF's first pass, whose dialog (and any Ro
+; session on it) stayed open until its 12 h timeout.
+rewrite_contact=no
 rtp_keepalive=5
 dtmf_mode=rfc4733
 100rel=peer_supported
