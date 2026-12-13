@@ -158,10 +158,20 @@ phone keeps its data connection. You choose what the phone does next:
 | **De-register; the phone registers again** (recommended) | `SERVER_CHANGE` | `deactivated` | Starts a new registration at once (TS 24.229 5.1.1.7), which loads the current service profile. Use it to clear a stuck registration or to make one phone pick up a changed iFC. |
 | **De-register and block** | `PERMANENT_TERMINATION` | `rejected` | Ends its IMS calls and doesn't register again on its own. EasyIMS disables the subscriber first, so any REGISTER it still sends is refused until you **Enable** it. |
 
-A call in progress may drop. After the request the card shows where the RTR went and follows the
-outcome every 2 s for a minute and a half: "registered again at …" or "de-registered". If the
-subscriber wasn't registered, nothing is sent. Each de-registration is in the audit log
-(`subscriber.deregister`, with the choice and the S-CSCF it went to). It needs the
+The HSS and the S-CSCF can disagree, for example after a database failure or restore. EasyIMS
+asks the S-CSCF first, and when either side has the subscriber registered it clears both:
+
+| HSS | S-CSCF | What happens |
+|---|---|---|
+| S-CSCF recorded | phone registered | The HSS sends the RTR, as above. |
+| S-CSCF recorded | nothing | The HSS sends the RTR and clears its out-of-date record; the card says so. |
+| nothing recorded, or its S-CSCF isn't connected | phone registered | No RTR can reach the S-CSCF, so EasyIMS ends the registration there directly (`regscscf.deactivate_impu`): the NOTIFY says `deactivated` and the phone registers again. With **block** that registration is refused, as the subscriber is disabled. |
+| nothing recorded | nothing | Nothing is sent. |
+
+A call in progress may drop. After the request the card shows where the RTR went, or what was ended
+at the S-CSCF, and follows the outcome every 2 s for a minute and a half: "registered again at …"
+or "de-registered". Each de-registration is in the audit log (`subscriber.deregister`, with the
+choice, the S-CSCF the RTR went to, and the identities ended at the S-CSCF directly). It needs the
 `subscribers.deregister` permission; blocking also needs `subscribers.write`.
 
 > [!WARNING]

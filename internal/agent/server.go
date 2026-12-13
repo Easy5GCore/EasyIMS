@@ -100,6 +100,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
 	mux.HandleFunc("POST /v1/ims/siptrace", s.handleSiptrace)
+	mux.HandleFunc("POST /v1/ims/scscf-deactivate", s.handleSCSCFDeactivate)
 	mux.HandleFunc("POST /v1/capture/start", s.handleCaptureStart)
 	mux.HandleFunc("POST /v1/capture/stop", s.handleCaptureStop)
 	mux.HandleFunc("POST /v1/capture/delete", s.handleCaptureDelete)

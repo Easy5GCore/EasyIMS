@@ -64,9 +64,37 @@ func TestReadRegistration(t *testing.T) {
 	}
 }
 
+// The S-CSCF's view a de-registration starts from: identities with phones
+// bound count, an unregistered one (no phone) does not, and an S-CSCF that
+// does not answer is reported as not checked.
+func TestRegisteredAt(t *testing.T) {
+	impus := IMPUs("001010000009901", "ims.mnc001.mcc001.3gppnetwork.org", []string{"15550009901"})
+	held, ok, why := registeredAt(context.Background(), fakeRPC{
+		impus[0]: showIMPU,
+		impus[2]: `{"impu":"tel:+15550009901","state":"unregistered","contacts":{}}`,
+	}, impus)
+	if !ok || why != "" || !reflect.DeepEqual(held, []string{impus[0]}) {
+		t.Fatalf("held %v ok %v why %q", held, ok, why)
+	}
+	held, ok, _ = registeredAt(context.Background(), fakeRPC{}, impus)
+	if !ok || len(held) != 0 {
+		t.Fatalf("none: held %v ok %v", held, ok)
+	}
+	held, ok, why = registeredAt(context.Background(), downRPC{}, impus)
+	if ok || len(held) != 0 || why == "" {
+		t.Fatalf("down: held %v ok %v why %q", held, ok, why)
+	}
+}
+
+type downRPC struct{}
+
+func (downRPC) KamailioRPC(context.Context, string, string, ...any) (json.RawMessage, error) {
+	return nil, errors.New("kamailio_scscf is not answering")
+}
+
 func TestDeregisterMode(t *testing.T) {
 	s := &Service{}
-	if _, err := s.Deregister(context.Background(), "001010000009901", DeregisterInput{Mode: "later"}); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Deregister(context.Background(), "001010000009901", DeregisterInput{Mode: "later"}, nil, nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad mode: %v", err)
 	}
 }

@@ -184,10 +184,24 @@ func (s *Server) registerSubscribers() {
 					return nil, err
 				}
 			}
-			res, err := svc.Deregister(ctx, in.IMSI, in.Body)
+			x, err := svc.Get(ctx, in.IMSI)
+			if err != nil {
+				return nil, subErr(err)
+			}
+			var impus []string
+			if st, err := s.d.IMS.Load(ctx); err == nil {
+				site := st.Live()
+				impus = subscribers.IMPUs(x.IMSI, site.Domain, append([]string{x.MSISDN}, x.ExtraMSISDNs...))
+			}
+			var sc subscribers.SCSCF
+			if s.d.Agent != nil {
+				sc = s.d.Agent
+			}
+			res, err := svc.Deregister(ctx, in.IMSI, in.Body, sc, impus)
 			details := map[string]any{"mode": in.Body.Mode}
 			if res != nil {
 				details["reason"], details["was_registered"], details["sent_to"], details["disabled_now"] = res.Reason, res.WasRegistered, res.SentTo, res.DisabledNow
+				details["scscf_registered"], details["scscf_ended"], details["scscf_contacts"] = res.SCSCFRegistered, res.SCSCFEnded, res.SCSCFContacts
 			}
 			if err != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "subscriber.deregister", TargetType: "subscriber", TargetID: in.IMSI, Result: audit.ResultFailure, Error: err.Error(), Details: details})

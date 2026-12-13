@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
 )
 
 // Network-initiated de-registration from the GUI: pyHSS sends the serving
@@ -28,6 +30,14 @@ import (
 //
 // Only the IMS registration ends: pyHSS sends nothing to the packet core
 // (scope=ims, pyHSS patch 0006).
+//
+// The HSS and the S-CSCF can disagree, e.g. after a database failure or
+// restore: the HSS has no S-CSCF recorded while the S-CSCF still holds the
+// phone, or the other way round. Both are cleared when either has the
+// subscriber registered: pyHSS clears its record (and sends the RTR when
+// it has an S-CSCF to send it to); when no RTR could go and the S-CSCF
+// holds a registration, EasyIMS ends it there directly
+// (regscscf.deactivate_impu, reg-event "deactivated").
 
 // Deregistration modes.
 const (
@@ -58,8 +68,26 @@ type DeregisterResult struct {
 	// Disabled is whether the subscriber is disabled now (block).
 	Disabled bool `json:"disabled" doc:"The subscriber is disabled in the HSS: its registrations are refused until it is enabled"`
 	// DisabledNow is whether this request disabled it.
-	DisabledNow bool      `json:"disabled_now" doc:"This request disabled the subscriber (it was enabled before)"`
-	At          time.Time `json:"at" doc:"When the HSS was asked"`
+	DisabledNow bool `json:"disabled_now" doc:"This request disabled the subscriber (it was enabled before)"`
+	// SCSCFRegistered is the S-CSCF's view before the request.
+	SCSCFRegistered bool `json:"scscf_registered" doc:"The S-CSCF had phones bound to one of the subscriber's public identities when asked, before the request"`
+	// SCSCFChecked is false when the S-CSCF could not be asked.
+	SCSCFChecked bool `json:"scscf_checked" doc:"The S-CSCF answered when asked for the subscriber's registration; false when its view is not known"`
+	// SCSCFEnded lists the identities ended at the S-CSCF directly.
+	SCSCFEnded []string `json:"scscf_ended" doc:"Public identities whose registration EasyIMS ended at the S-CSCF directly (reg-event deactivated), because no Registration-Termination-Request could reach it: the HSS had no S-CSCF recorded, or it was not connected"`
+	// SCSCFContacts is how many bindings those ended.
+	SCSCFContacts int `json:"scscf_contacts" doc:"Bindings (phones) ended at the S-CSCF directly"`
+	// SCSCFError says why the S-CSCF could not be asked or told.
+	SCSCFError string    `json:"scscf_error,omitempty" required:"false" doc:"Why the S-CSCF could not be asked or its registration ended"`
+	At         time.Time `json:"at" doc:"When the HSS was asked"`
+}
+
+// SCSCF is the S-CSCF as a de-registration uses it: its live view
+// (read-only RPC) and the direct end of a registration the HSS does not
+// know of (the agent's /v1/ims/scscf-deactivate).
+type SCSCF interface {
+	KamRPC
+	SCSCFDeactivate(ctx context.Context, impu string) (*agentapi.SCSCFDeactivateResponse, error)
 }
 
 // oamDeregister is the part of pyHSS's /oam/deregister answer EasyIMS
@@ -73,7 +101,9 @@ type oamDeregister struct {
 }
 
 // Deregister ends a subscriber's IMS registration from the network side.
-func (s *Service) Deregister(ctx context.Context, imsi string, in DeregisterInput) (*DeregisterResult, error) {
+// impus are the subscriber's public identities (IMPUs); sc may be nil (the
+// HSS side only).
+func (s *Service) Deregister(ctx context.Context, imsi string, in DeregisterInput, sc SCSCF, impus []string) (*DeregisterResult, error) {
 	reason := ""
 	switch in.Mode {
 	case DeregisterReregister:
@@ -91,7 +121,13 @@ func (s *Service) Deregister(ctx context.Context, imsi string, in DeregisterInpu
 	if err != nil {
 		return nil, err
 	}
-	res := &DeregisterResult{Mode: in.Mode, Reason: reason, WasRegistered: cur.Registered, Disabled: !cur.Enabled}
+	res := &DeregisterResult{Mode: in.Mode, Reason: reason, WasRegistered: cur.Registered, Disabled: !cur.Enabled, SCSCFEnded: []string{}}
+	// The S-CSCF's view first: after the HSS's RTR it would be gone.
+	var held []string
+	if sc != nil {
+		held, res.SCSCFChecked, res.SCSCFError = registeredAt(ctx, sc, impus)
+		res.SCSCFRegistered = len(held) > 0
+	}
 	// Disabled first: a REGISTER the phone sends meanwhile is refused.
 	if in.Mode == DeregisterBlock && cur.Enabled {
 		off := false
@@ -116,7 +152,36 @@ func (s *Service) Deregister(ctx context.Context, imsi string, in DeregisterInpu
 	if out.RTR.SentTo != nil {
 		res.SentTo = *out.RTR.SentTo
 	}
+	// No RTR reached the S-CSCF, but it holds the phone: end it there.
+	if res.SentTo == "" && len(held) > 0 {
+		for _, impu := range held {
+			r, err := sc.SCSCFDeactivate(ctx, impu)
+			if err != nil {
+				res.SCSCFError = "ending the registration at the S-CSCF: " + err.Error()
+				return res, fmt.Errorf("the HSS's record is cleared, but %s", res.SCSCFError)
+			}
+			if r.Registered {
+				res.SCSCFEnded = append(res.SCSCFEnded, impu)
+				res.SCSCFContacts += r.Contacts
+			}
+		}
+	}
 	return res, nil
+}
+
+// registeredAt lists the identities the S-CSCF has phones bound to. ok is
+// false (with why) when it could not be asked.
+func registeredAt(ctx context.Context, sc KamRPC, impus []string) (held []string, ok bool, why string) {
+	for _, impu := range impus {
+		raw, err := sc.KamailioRPC(ctx, "scscf", "ulscscf.showimpu", impu)
+		if err != nil {
+			return nil, false, "the S-CSCF isn't answering: " + err.Error()
+		}
+		if r, found := parseShowIMPU(raw); found && r.State == "registered" && len(r.Contacts) > 0 {
+			held = append(held, impu)
+		}
+	}
+	return held, true, ""
 }
 
 // KamRPC is the agent's read-only Kamailio RPC.

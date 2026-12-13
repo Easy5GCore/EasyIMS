@@ -11,8 +11,9 @@ import (
 )
 
 // handleSiptrace switches Kamailio's siptrace module on or off at runtime
-// (siptrace.status), or reports its state. These are the only state-changing
-// RPCs the agent sends to Kamailio; they affect mirroring to the local HEP
+// (siptrace.status), or reports its state. These and the S-CSCF's
+// regscscf.deactivate_impu (scscf.go) are the only state-changing RPCs the
+// agent sends to Kamailio; these affect mirroring to the local HEP
 // collector only (trace_mode 1), never call handling. On the P-CSCF the
 // script's copy of the state, $shv(trace_on), follows (see syncTraceFlag).
 func (s *Server) handleSiptrace(w http.ResponseWriter, r *http.Request) {

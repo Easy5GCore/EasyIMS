@@ -4270,6 +4270,19 @@ export interface components {
              * @enum {string}
              */
             reason: "server_change" | "permanent_termination";
+            /** @description The S-CSCF answered when asked for the subscriber's registration; false when its view is not known */
+            scscf_checked: boolean;
+            /**
+             * Format: int64
+             * @description Bindings (phones) ended at the S-CSCF directly
+             */
+            scscf_contacts: number;
+            /** @description Public identities whose registration EasyIMS ended at the S-CSCF directly (reg-event deactivated), because no Registration-Termination-Request could reach it: the HSS had no S-CSCF recorded, or it was not connected */
+            scscf_ended: string[];
+            /** @description Why the S-CSCF could not be asked or its registration ended */
+            scscf_error?: string;
+            /** @description The S-CSCF had phones bound to one of the subscriber's public identities when asked, before the request */
+            scscf_registered: boolean;
             /** @description The Diameter identity of the S-CSCF the HSS sent the Registration-Termination-Request to; empty when none was sent (no S-CSCF served the subscriber, or it was not connected) */
             sent_to: string;
             /** @description The HSS had an S-CSCF serving the subscriber when asked */

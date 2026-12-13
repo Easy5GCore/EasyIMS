@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
+import { deregisterSummary } from "@/lib/deregister";
 import {
   Badge,
   Button,
@@ -86,7 +87,7 @@ export function DeregisterDialog({
         onOpenChange(v);
       }}
       title={`De-register ${imsi}?`}
-      description="Ends the phone's IMS registration from the network side. Only the IMS registration ends: nothing is sent to the packet core, and the phone keeps its data connection."
+      description="Ends the phone's IMS registration from the network side. Only the IMS registration ends: nothing is sent to the packet core, and the phone keeps its data connection. When the HSS has no S-CSCF recorded but the S-CSCF still holds the phone (after a database failure or restore), EasyIMS ends the registration at the S-CSCF directly and clears both."
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -277,11 +278,12 @@ function LastDeregistration({
   const bound = reg?.available && (reg.contacts.length ?? 0) > 0;
   let tone: "ok" | "warn" | "info" = "info";
   let text: React.ReactNode;
-  if (!last.sent_to) {
-    tone = "warn";
-    text = last.was_registered
-      ? "The HSS had an S-CSCF recorded but it is not connected, so no Registration-Termination-Request was sent."
-      : "The subscriber was not registered: nothing was sent.";
+  // What the HSS and the S-CSCF each had, and what was ended (they can
+  // disagree after a database failure).
+  const sum = deregisterSummary(last);
+  if (!sum.acted) {
+    tone = sum.tone;
+    text = sum.text;
   } else if (last.mode === "reregister") {
     if (back) {
       tone = "ok";
@@ -325,6 +327,7 @@ function LastDeregistration({
               .{" "}
             </>
           ) : null}
+          {sum.acted && sum.text ? <>{sum.text} </> : null}
           {text}
           {last.disabled && (
             <>

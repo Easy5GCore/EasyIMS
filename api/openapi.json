@@ -3824,6 +3824,30 @@
             ],
             "type": "string"
           },
+          "scscf_checked": {
+            "description": "The S-CSCF answered when asked for the subscriber's registration; false when its view is not known",
+            "type": "boolean"
+          },
+          "scscf_contacts": {
+            "description": "Bindings (phones) ended at the S-CSCF directly",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scscf_ended": {
+            "description": "Public identities whose registration EasyIMS ended at the S-CSCF directly (reg-event deactivated), because no Registration-Termination-Request could reach it: the HSS had no S-CSCF recorded, or it was not connected",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scscf_error": {
+            "description": "Why the S-CSCF could not be asked or its registration ended",
+            "type": "string"
+          },
+          "scscf_registered": {
+            "description": "The S-CSCF had phones bound to one of the subscriber's public identities when asked, before the request",
+            "type": "boolean"
+          },
           "sent_to": {
             "description": "The Diameter identity of the S-CSCF the HSS sent the Registration-Termination-Request to; empty when none was sent (no S-CSCF served the subscriber, or it was not connected)",
             "type": "string"
@@ -3840,6 +3864,10 @@
           "sent_to",
           "disabled",
           "disabled_now",
+          "scscf_registered",
+          "scscf_checked",
+          "scscf_ended",
+          "scscf_contacts",
           "at"
         ],
         "type": "object"
