@@ -19,7 +19,8 @@ the rules below.
 - Sections, in order (directory = section id):
   - `getting-started`: overview, first-setup, lab
   - `ims`: architecture, registration-and-security, calls-and-media, qos-and-policy,
-    subscribers-and-hss, packet-core-integration, dns-and-naming, sms-over-ims, mmtel, wifi-calling
+    subscribers-and-hss, packet-core-integration, dns-and-naming, sms-over-ims, mmtel, wifi-calling,
+    charging
   - `pstn`: overview, carriers, numbering-and-routes, dids, short-codes, emergency
   - `network`: interfaces-and-addresses, service-addresses, firewall, changes-and-rollback, routing,
     dynamic-routing
