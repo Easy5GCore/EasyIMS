@@ -1127,6 +1127,18 @@ export const moduleEntries: Entry[] = [
       "kamailio master ims_qos/rx_asr.c (rx_process_asr); EasyIMS patch 0020",
   },
   {
+    id: "log.mod.ims_qos.shutdown-no-str",
+    kind: "log",
+    match: /^shutting down: no STR for Rx session \[(?<session>[^\]]*)\]/,
+    scope: { module: "ims_qos", fn: "rx_send_str" },
+    title: "P-CSCF stopping: Rx session left to the PCRF",
+    text: "The P-CSCF is stopping with this call's Rx session still open. ims_dialog ends the remaining dialogs as Kamailio stops, after the Diameter stack (cdp) is already gone, so no Session-Termination-Request can be sent; sending one used to crash the P-CSCF. The PCRF keeps the session until the bearer ends or its own timers remove it.",
+    severity: "info",
+    action:
+      "Nothing to do at a planned restart. Calls up at the time lose their dedicated bearer when the packet core releases it.",
+    source: "kamailio master ims_qos/rx_str.c (rx_send_str); EasyIMS patch 0019",
+  },
+  {
     id: "log.mod.ims_qos.aaa-failed",
     kind: "log",
     match: [
