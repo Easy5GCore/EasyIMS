@@ -1,0 +1,3387 @@
+From: EasyIMS
+Subject: ro: online charging of MO SMS (Diameter Ro IEC, TS 32.274)
+
+ADR-0031 decision 4: the SMSC, as the IP-SM-GW, charges SMS over IMS with
+Immediate Event Charging. MO only, debit on accept, one unit per segment
+(each segment of a concatenated message is its own SMS-SUBMIT). The OCS is
+external (SigScale is the reference); the S-CSCF does not charge MESSAGE.
+
+Where it sits. The ISC handler still answers the S-CSCF's MESSAGE with 202
+at once (patch 0012). For an SMS-SUBMIT from the UE (RP-DATA MS->network)
+it then asks the OCS, and only after the answer sends the RP-ACK (and
+stores and forwards the message) or an RP-ERROR (and drops it). The CCA
+wait is bounded by ro.timeout (at most 30 s, inside the UE's 35-45 s RP-ACK
+timer TR1M). MT messages, delivery reports, RP-SMMA, SMPP, SGd and SIP
+SIMPLE ingress and messages the SMSC generates never reach the charger.
+
+The CCR: CC-Request-Type EVENT_REQUEST, CC-Request-Number 0,
+Requested-Action DIRECT_DEBITING, Service-Context-Id (default
+32274@3gpp.org), Auth-Application-Id 4, Destination-Realm, Destination-Host
+(the peer's configured identity), Event-Timestamp, Subscription-Id
+END_USER_E164 = the sender's MSISDN as digits (from P-Asserted-Identity, as
+the SMSC already takes it; a national number becomes international by the
+numbering plan), Multiple-Services-Indicator and one MSCC with
+Requested-Service-Unit CC-Service-Specific-Units 1 (SigScale rates IEC from
+the MSCC), and Service-Information/SMS-Information: SMS-Node IP-SM-GW,
+SMSC-Address, Data-Coding-Scheme, SM-Message-Type SUBMISSION,
+Number-Of-Messages-Sent 1, one Recipient-Info (Recipient-Address with the
+destination, normalised like the forwarder does; Recipient-Received-Address
+when the UE sent it differently) and Originator-Received-Address. Only
+AVPs in SigScale's Ro dictionary grammar are sent.
+
+Answers. 2001 (and 2xxx), with no refusing MSCC Result-Code: accepted.
+4011 CREDIT_CONTROL_NOT_APPLICABLE: accepted (RFC 4006: no credit control
+needed). A refusal (4xxx, 5xxx at the top or in an MSCC) is answered with
+RP-ERROR; RP-Cause per TS 24.011 8.2.5.4 and Annex E-2, to be checked on
+handsets:
+  4012 CREDIT_LIMIT_REACHED          21 Short message transfer rejected
+  4010 END_USER_SERVICE_DENIED        8 Operator determined barring
+  5030 USER_UNKNOWN                  50 Requested facility not subscribed
+  5003 AUTHORIZATION_REJECTED        50 Requested facility not subscribed
+  5031 RATING_FAILED, other 4xxx/5xxx 21 Short message transfer rejected
+A failure is no connected peer, a send error, no CCA within ro.timeout, a
+3xxx protocol error or a sender with no MSISDN. 3002/3004/3005 and a
+connection lost while waiting move on to the next open peer within the
+same timeout (the re-sent CCR keeps its Session-Id and End-to-End id and
+sets the T bit); a timeout does not, so a slow OCS is not debited twice.
+Then ro.failure_policy: continue accepts the message uncharged and counts
+it; reject answers RP-ERROR 41 Temporary failure (42 Congestion for 3004).
+
+Peers. TCP, client-initiated with the SMSC's own Diameter peer code: CER
+with Origin-Host/Realm (default diameter.local_fqdn/local_realm),
+Host-IP-Address = the socket's local address (ro.source_address binds it;
+SigScale admits a peer by this address), Auth-Application-Id 4 and
+Vendor-Specific-Application-Id 10415/4; DWR every ro.watchdog; reconnect
+with backoff. diameter.Peer gains optional fields (plain Auth-Application-
+Ids, the DWR interval, a local address) and reports its last connect error;
+the zero values keep the existing Sh/S6c/SGd peers and the listener as they
+are. CCRs use their own End-to-End identifiers (RFC 6733: time in the top
+12 bits), as the shared generator repeats every 256 requests.
+
+Config: a ro block (off when absent): enabled, peers (host, address
+[default host], port [3868]), destination_realm, origin_host, origin_realm,
+source_address, service_context_id, timeout [5s], failure_policy
+[continue], watchdog [30s]. -check validates it when enabled.
+
+Visibility: smsc_ro_iec_total{result}, smsc_ro_refused_total{code},
+smsc_ro_uncharged_total, smsc_ro_peer_up{peer}, smsc_ro_cca_seconds
+(histogram); GET /api/v1/ro/status (peers with state open|connecting|closed,
+connected_since, last_error with the client-table hint for a CEA 3010, and
+the counters). One log line per IEC (INFO, or WARN on a failure with the
+policy outcome), the sender shown by its last four digits. EasyIMS.
+---
+--- a/cmd/smsc/main.go
++++ b/cmd/smsc/main.go
+@@ -28,6 +28,7 @@
+ 	"github.com/svinson1121/vectorcore-smsc/internal/forwarder"
+ 	"github.com/svinson1121/vectorcore-smsc/internal/metrics"
+ 	"github.com/svinson1121/vectorcore-smsc/internal/registry"
++	"github.com/svinson1121/vectorcore-smsc/internal/ro"
+ 	"github.com/svinson1121/vectorcore-smsc/internal/routing"
+ 	"github.com/svinson1121/vectorcore-smsc/internal/sgdmap"
+ 	sipserver "github.com/svinson1121/vectorcore-smsc/internal/sip"
+@@ -438,6 +439,28 @@
+ 		)
+ 	}
+ 
++	// ── Online charging (EasyIMS): Ro IEC for MO SMS from IMS UEs ───────────
++	var roClient *ro.Client
++	var roCharge func(context.Context, *codec.Message) (bool, byte)
++	if cfg.Ro.Enabled {
++		if err := cfg.Ro.Validate(); err != nil {
++			return fmt.Errorf("ro config: %w", err)
++		}
++		roClient = ro.New(roClientConfig(cfg), m)
++		m.RoInit()
++		roClient.Start(ctx)
++		roCharge = func(ctx context.Context, msg *codec.Message) (bool, byte) {
++			d := roClient.ChargeMO(ctx, msg)
++			return d.Accept, d.RPCause
++		}
++		slog.Info("Ro online charging on",
++			"peers", len(cfg.Ro.Peers),
++			"destination_realm", cfg.Ro.DestinationRealm,
++			"service_context_id", cfg.Ro.ServiceContextID,
++			"failure_policy", cfg.Ro.FailurePolicy,
++		)
++	}
++
+ 	// SIP ISC handler: SIP MESSAGE from S-CSCF
+ 	msgHandler := &isc.MessageHandler{
+ 		OnMessage: func(msg *codec.Message) {
+@@ -451,6 +474,7 @@
+ 		Client:   sipClient,
+ 		SIPLocal: sipLocalURI,
+ 		Settings: iscSettings,
++		Charge:   roCharge,
+ 	}
+ 	regHandler := &isc.RegisterHandler{Registry: reg}
+ 
+@@ -926,6 +950,13 @@
+ 		return out
+ 	})
+ 
++	apiSrv.SetRoStatusFunc(func() ro.Status {
++		if roClient == nil {
++			return ro.DisabledStatus()
++		}
++		return roClient.Status()
++	})
++
+ 	// ── Start listeners ───────────────────────────────────────────────────────
+ 	errCh := make(chan error, 5)
+ 
+@@ -959,6 +990,27 @@
+ 	}
+ }
+ 
++// roClientConfig maps the ro block (EasyIMS) to the client's settings.
++func roClientConfig(cfg *config.Config) ro.Config {
++	rc := ro.Config{
++		DestinationRealm:    cfg.Ro.DestinationRealm,
++		OriginHost:          cfg.Ro.OriginHost,
++		OriginRealm:         cfg.Ro.OriginRealm,
++		SourceAddress:       cfg.Ro.SourceAddress,
++		ServiceContextID:    cfg.Ro.ServiceContextID,
++		Timeout:             cfg.Ro.Timeout,
++		FailurePolicy:       cfg.Ro.FailurePolicy,
++		Watchdog:            cfg.Ro.Watchdog,
++		SMSCAddress:         cfg.SMSC.Address,
++		DefaultCountryCode:  cfg.Numbering.DefaultCountryCode,
++		LocalNationalLength: cfg.Numbering.LocalNationalLength,
++	}
++	for _, p := range cfg.Ro.Peers {
++		rc.Peers = append(rc.Peers, ro.PeerConfig{Host: p.Host, Address: p.Address, Port: p.Port})
++	}
++	return rc
++}
++
+ func openStore(ctx context.Context, cfg *config.Config) (store.Store, error) {
+ 	switch cfg.Database.Driver {
+ 	case "postgres":
+--- a/cmd/smsc/ro_check_test.go
++++ b/cmd/smsc/ro_check_test.go
+@@ -0,0 +1,99 @@
++package main
++
++import (
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++)
++
++// TestMain lets the test binary act as the smsc binary: with
++// SMSC_TEST_MAIN=1 it runs main() with the arguments after "--".
++func TestMain(m *testing.M) {
++	if os.Getenv("SMSC_TEST_MAIN") == "1" {
++		for i, a := range os.Args {
++			if a == "--" {
++				os.Args = append([]string{os.Args[0]}, os.Args[i+1:]...)
++				break
++			}
++		}
++		main()
++		os.Exit(0)
++	}
++	os.Exit(m.Run())
++}
++
++func runSMSC(t *testing.T, args ...string) (string, error) {
++	t.Helper()
++	cmd := exec.Command(os.Args[0], append([]string{"-test.run=^$", "--"}, args...)...)
++	cmd.Env = append(os.Environ(), "SMSC_TEST_MAIN=1")
++	done := make(chan struct{})
++	var out []byte
++	var err error
++	go func() { out, err = cmd.CombinedOutput(); close(done) }()
++	select {
++	case <-done:
++	case <-time.After(30 * time.Second):
++		_ = cmd.Process.Kill()
++		t.Fatal("smsc -check did not exit")
++	}
++	return string(out), err
++}
++
++const checkBase = `
++sip:
++  fqdn: "smsc.ims.example.net"
++diameter:
++  local_fqdn: "smsc.ims.example.net"
++  local_realm: "ims.example.net"
++database:
++  driver: sqlite
++  dsn: "/tmp/x.db"
++`
++
++func TestCheckFlagValidatesRo(t *testing.T) {
++	dir := t.TempDir()
++	good := filepath.Join(dir, "good.yaml")
++	bad := filepath.Join(dir, "bad.yaml")
++	if err := os.WriteFile(good, []byte(checkBase+`
++ro:
++  enabled: true
++  peers:
++    - host: "ocs.epc.example.net"
++      address: "192.0.2.10"
++      port: 3868
++  destination_realm: "epc.example.net"
++  origin_host: "smsc.ims.example.net"
++  origin_realm: "ims.example.net"
++  source_address: ""
++  service_context_id: "32274@3gpp.org"
++  timeout: 5s
++  failure_policy: continue
++  watchdog: 30s
++`), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(bad, []byte(checkBase+`
++ro:
++  enabled: true
++  peers: []
++  destination_realm: "epc.example.net"
++  failure_policy: sometimes
++`), 0o600); err != nil {
++		t.Fatal(err)
++	}
++
++	out, err := runSMSC(t, "-check", "-c", good)
++	if err != nil || !strings.Contains(out, "config OK") {
++		t.Fatalf("-check on a good config: err=%v out=%s", err, out)
++	}
++	out, err = runSMSC(t, "-check", "-c", bad)
++	if err == nil {
++		t.Fatalf("-check on a bad config exited 0: %s", out)
++	}
++	if !strings.Contains(out, "ro.peers") || !strings.Contains(out, "ro.failure_policy") {
++		t.Fatalf("-check output does not name the ro errors: %s", out)
++	}
++}
+--- a/config/smsc.yaml
++++ b/config/smsc.yaml
+@@ -90,3 +90,20 @@
+ log:
+   file: "/var/log/smsc.log"   # tee to file alongside stderr; omit/blank = stderr only
+   level: "info"                   # debug | info | warn | error  (overridden by -d flag)
++
++# Online charging of MO SMS from IMS UEs (EasyIMS): Diameter Ro IEC towards
++# an OCS (TS 32.274). Off when this block is absent.
++# ro:
++#   enabled: true
++#   peers:                          # in order: the first connected one is used, the next on failure
++#     - host: "ocs.epc.example.net" # the peer's Diameter identity (Destination-Host)
++#       address: "192.0.2.10"       # IP address or host name (default: host)
++#       port: 3868
++#   destination_realm: "epc.example.net"
++#   origin_host: ""                 # default: diameter.local_fqdn
++#   origin_realm: ""                # default: diameter.local_realm
++#   source_address: ""              # local IP to connect from (the CER's Host-IP-Address); blank: the kernel's choice
++#   service_context_id: "32274@3gpp.org"
++#   timeout: 5s                     # how long to wait for a CCA (at most 30s)
++#   failure_policy: continue        # continue (accept uncharged) | reject (RP-ERROR, temporary failure)
++#   watchdog: 30s                   # DWR interval (at least 6s)
+--- a/internal/api/ro_status_test.go
++++ b/internal/api/ro_status_test.go
+@@ -0,0 +1,60 @@
++package api
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++	"time"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/ro"
++)
++
++func getRoStatus(t *testing.T, s *Server) map[string]any {
++	t.Helper()
++	rec := httptest.NewRecorder()
++	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/ro/status", nil))
++	if rec.Code != http.StatusOK {
++		t.Fatalf("GET /api/v1/ro/status: %d %s", rec.Code, rec.Body.String())
++	}
++	var got map[string]any
++	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
++		t.Fatalf("%v: %s", err, rec.Body.String())
++	}
++	return got
++}
++
++func TestRoStatusDisabled(t *testing.T) {
++	got := getRoStatus(t, New(nil, "test"))
++	if got["enabled"] != false || len(got["peers"].([]any)) != 0 {
++		t.Fatalf("disabled status: %v", got)
++	}
++	if c := got["counters"].(map[string]any); c["success"] != float64(0) || c["uncharged"] != float64(0) {
++		t.Fatalf("counters: %v", got)
++	}
++}
++
++func TestRoStatusFromTheClient(t *testing.T) {
++	s := New(nil, "test")
++	since := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
++	s.SetRoStatusFunc(func() ro.Status {
++		return ro.Status{
++			Enabled: true,
++			Peers: []ro.PeerStatus{{
++				Host: "ocs.epc.example.net", Address: "192.0.2.10", Port: 3868,
++				State: "open", ConnectedSince: &since,
++			}},
++			Counters: ro.Counters{Success: 3, Refused: 1, Failed: 2, Uncharged: 2},
++		}
++	})
++	got := getRoStatus(t, s)
++	p := got["peers"].([]any)[0].(map[string]any)
++	if got["enabled"] != true || p["host"] != "ocs.epc.example.net" || p["state"] != "open" ||
++		p["port"] != float64(3868) || p["connected_since"] != "2026-12-13T09:00:00Z" || p["last_error_at"] != nil {
++		t.Fatalf("status: %v", got)
++	}
++	if c := got["counters"].(map[string]any); c["success"] != float64(3) || c["refused"] != float64(1) ||
++		c["failed"] != float64(2) || c["uncharged"] != float64(2) {
++		t.Fatalf("counters: %v", got)
++	}
++}
+--- a/internal/api/server.go
++++ b/internal/api/server.go
+@@ -14,6 +14,7 @@
+ 	"github.com/go-chi/chi/v5/middleware"
+ 	"github.com/prometheus/client_golang/prometheus/promhttp"
+ 
++	"github.com/svinson1121/vectorcore-smsc/internal/ro"
+ 	"github.com/svinson1121/vectorcore-smsc/internal/store"
+ )
+ 
+@@ -37,6 +38,7 @@
+ 	version        string
+ 	startAt        time.Time
+ 	peerStatusFunc func() []PeerInfo
++	roStatusFunc   func() ro.Status
+ }
+ 
+ // New creates an API server.
+@@ -53,6 +55,12 @@
+ 	s.peerStatusFunc = fn
+ }
+ 
++// SetRoStatusFunc registers the callback used by GET /api/v1/ro/status
++// (EasyIMS).
++func (s *Server) SetRoStatusFunc(fn func() ro.Status) {
++	s.roStatusFunc = fn
++}
++
+ // Handler builds and returns the HTTP handler with all routes registered.
+ func (s *Server) Handler() http.Handler {
+ 	mux := chi.NewRouter()
+@@ -136,6 +144,21 @@
+ 		return &struct{ Body []PeerInfo }{peers}, nil
+ 	})
+ 
++	// EasyIMS: online charging (Ro IEC) peers and counters.
++	huma.Register(api, huma.Operation{
++		OperationID: "get-ro-status",
++		Method:      http.MethodGet,
++		Path:        "/api/v1/ro/status",
++		Summary:     "Get online charging (Ro) status",
++		Tags:        []string{"OAM"},
++	}, func(ctx context.Context, _ *struct{}) (*struct{ Body ro.Status }, error) {
++		st := ro.DisabledStatus()
++		if s.roStatusFunc != nil {
++			st = s.roStatusFunc()
++		}
++		return &struct{ Body ro.Status }{Body: st}, nil
++	})
++
+ 	// Prometheus metrics
+ 	mux.Handle("/metrics", promhttp.Handler())
+ 
+--- a/internal/codec/sip3gpp/encode.go
++++ b/internal/codec/sip3gpp/encode.go
+@@ -75,6 +75,13 @@
+ 	return []byte{rpMTIACKMStoSC, rpMR}
+ }
+ 
++// EncodeRPError serialises an RP-ERROR body network→MS (TS 24.011 §7.3.4):
++// message type, reference and the RP-Cause IE (LV, §8.2.5.4) with the
++// extension bit clear. No RP-User-Data. EasyIMS.
++func EncodeRPError(rpMR, cause byte) []byte {
++	return []byte{rpMTIErrorSCtoMS, rpMR, 0x01, cause & 0x7F}
++}
++
+ // encodeRPAddress encodes an E.164 MSISDN string as an RP address IE.
+ // Returns a zero-length IE (0x00) for an empty address.
+ func encodeRPAddress(msisdn string) []byte {
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -20,6 +20,7 @@
+ 	Database  DatabaseConfig  `yaml:"database"`
+ 	API       APIConfig       `yaml:"api"`
+ 	Log       LogConfig       `yaml:"log"`
++	Ro        RoConfig        `yaml:"ro"` // EasyIMS: online charging of MO SMS
+ }
+ 
+ type LogConfig struct {
+@@ -181,6 +182,9 @@
+ 	if cfg.SMSC.Retention < 0 || cfg.SMSC.MaxQueueLifetime < 0 {
+ 		bad("smsc durations can't be negative")
+ 	}
++	if err := cfg.Ro.Validate(); err != nil {
++		bad("%v", err)
++	}
+ 	if len(errs) > 0 {
+ 		return fmt.Errorf("%s", strings.Join(errs, "; "))
+ 	}
+@@ -315,6 +319,7 @@
+ 	if c.API.Listen == "" {
+ 		c.API.Listen = "0.0.0.0:8080"
+ 	}
++	c.Ro.applyDefaults(c.Diameter.LocalFQDN, c.Diameter.LocalRealm)
+ }
+ 
+ func (c *Config) SMPPServerTLSListen() string {
+--- a/internal/config/ro.go
++++ b/internal/config/ro.go
+@@ -0,0 +1,144 @@
++package config
++
++import (
++	"fmt"
++	"net"
++	"strings"
++	"time"
++)
++
++// RoConfig is the online charging (Diameter Ro, IEC) of MO short messages
++// from IMS UEs (EasyIMS; TS 32.274). Off when the block is absent.
++type RoConfig struct {
++	Enabled bool `yaml:"enabled"`
++	// Peers are tried in order: the first connected one is used, the next
++	// one on failure.
++	Peers            []RoPeerConfig `yaml:"peers"`
++	DestinationRealm string         `yaml:"destination_realm"`
++	OriginHost       string         `yaml:"origin_host"`  // default: diameter.local_fqdn
++	OriginRealm      string         `yaml:"origin_realm"` // default: diameter.local_realm
++	// SourceAddress is the local IP the peer connections are made from, and
++	// so the CER's Host-IP-Address; blank: the kernel's choice.
++	SourceAddress    string        `yaml:"source_address"`
++	ServiceContextID string        `yaml:"service_context_id"` // default 32274@3gpp.org
++	Timeout          time.Duration `yaml:"timeout"`            // Tx: how long to wait for a CCA (default 5s)
++	FailurePolicy    string        `yaml:"failure_policy"`     // continue (default) | reject
++	Watchdog         time.Duration `yaml:"watchdog"`           // DWR interval (default 30s)
++}
++
++// RoPeerConfig is one OCS peer, reached over TCP.
++type RoPeerConfig struct {
++	Host    string `yaml:"host"`    // the peer's Diameter identity (Destination-Host)
++	Address string `yaml:"address"` // IP address or host name; default: host
++	Port    int    `yaml:"port"`    // default 3868
++}
++
++// Ro defaults and limits.
++const (
++	RoDefaultServiceContextID = "32274@3gpp.org"
++	RoDefaultTimeout          = 5 * time.Second
++	RoDefaultWatchdog         = 30 * time.Second
++	RoDefaultPort             = 3868
++	// RoMaxTimeout keeps the CCA wait inside the UE's RP-ACK timer (TR1M,
++	// 35 to 45 s, TS 24.011): the RP-ACK or RP-ERROR follows the CCA.
++	RoMaxTimeout = 30 * time.Second
++	// RoMinWatchdog is RFC 3539's floor for Tw.
++	RoMinWatchdog = 6 * time.Second
++)
++
++func (r *RoConfig) applyDefaults(localFQDN, localRealm string) {
++	r.FailurePolicy = strings.ToLower(strings.TrimSpace(r.FailurePolicy))
++	if r.FailurePolicy == "" {
++		r.FailurePolicy = "continue"
++	}
++	r.OriginHost = strings.TrimSpace(r.OriginHost)
++	if r.OriginHost == "" {
++		r.OriginHost = localFQDN
++	}
++	r.OriginRealm = strings.TrimSpace(r.OriginRealm)
++	if r.OriginRealm == "" {
++		r.OriginRealm = localRealm
++	}
++	r.SourceAddress = strings.TrimSpace(r.SourceAddress)
++	r.DestinationRealm = strings.TrimSpace(r.DestinationRealm)
++	r.ServiceContextID = strings.TrimSpace(r.ServiceContextID)
++	if r.ServiceContextID == "" {
++		r.ServiceContextID = RoDefaultServiceContextID
++	}
++	if r.Timeout == 0 {
++		r.Timeout = RoDefaultTimeout
++	}
++	if r.Watchdog == 0 {
++		r.Watchdog = RoDefaultWatchdog
++	}
++	for i := range r.Peers {
++		p := &r.Peers[i]
++		p.Host = strings.TrimSpace(p.Host)
++		p.Address = strings.TrimSpace(p.Address)
++		if p.Address == "" {
++			p.Address = p.Host
++		}
++		if p.Port == 0 {
++			p.Port = RoDefaultPort
++		}
++	}
++}
++
++// Validate checks an enabled ro block (after defaults); a disabled one is
++// not checked.
++func (r *RoConfig) Validate() error {
++	if !r.Enabled {
++		return nil
++	}
++	var errs []string
++	bad := func(f string, a ...any) { errs = append(errs, fmt.Sprintf(f, a...)) }
++	if len(r.Peers) == 0 {
++		bad("ro.peers: at least one peer is required")
++	}
++	seen := map[string]bool{}
++	for i, p := range r.Peers {
++		name := fmt.Sprintf("ro.peers[%d]", i)
++		if p.Host == "" {
++			bad("%s.host is required", name)
++		} else if strings.ContainsAny(p.Host, " \t/:@") {
++			bad("%s.host %q is not a Diameter identity", name, p.Host)
++		} else if seen[strings.ToLower(p.Host)] {
++			bad("%s.host %q is listed twice", name, p.Host)
++		}
++		seen[strings.ToLower(p.Host)] = true
++		if p.Address == "" || strings.ContainsAny(p.Address, " \t/@") {
++			bad("%s.address %q is not an IP address or host name", name, p.Address)
++		}
++		if p.Port < 1 || p.Port > 65535 {
++			bad("%s.port %d is out of range", name, p.Port)
++		}
++	}
++	if r.DestinationRealm == "" {
++		bad("ro.destination_realm is required")
++	}
++	if r.OriginHost == "" {
++		bad("ro.origin_host is required (or diameter.local_fqdn)")
++	}
++	if r.OriginRealm == "" {
++		bad("ro.origin_realm is required (or diameter.local_realm)")
++	}
++	if r.SourceAddress != "" && net.ParseIP(r.SourceAddress) == nil {
++		bad("ro.source_address %q is not an IP address", r.SourceAddress)
++	}
++	if r.ServiceContextID == "" {
++		bad("ro.service_context_id is required")
++	}
++	if r.Timeout <= 0 || r.Timeout > RoMaxTimeout {
++		bad("ro.timeout %s must be above 0 and at most %s", r.Timeout, RoMaxTimeout)
++	}
++	if r.Watchdog < RoMinWatchdog {
++		bad("ro.watchdog %s must be at least %s", r.Watchdog, RoMinWatchdog)
++	}
++	if r.FailurePolicy != "continue" && r.FailurePolicy != "reject" {
++		bad("ro.failure_policy %q must be one of continue, reject", r.FailurePolicy)
++	}
++	if len(errs) > 0 {
++		return fmt.Errorf("%s", strings.Join(errs, "; "))
++	}
++	return nil
++}
+--- a/internal/config/ro_test.go
++++ b/internal/config/ro_test.go
+@@ -0,0 +1,205 @@
++package config
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++)
++
++// roBase is a config that passes Check without a ro block.
++const roBase = `
++sip:
++  fqdn: "smsc.ims.example.net"
++diameter:
++  local_fqdn: "smsc.ims.example.net"
++  local_realm: "ims.example.net"
++database:
++  driver: sqlite
++  dsn: "/tmp/x.db"
++`
++
++func writeRoConfig(t *testing.T, body string) string {
++	t.Helper()
++	path := filepath.Join(t.TempDir(), "smsc.yaml")
++	if err := os.WriteFile(path, []byte(roBase+body), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	return path
++}
++
++func TestRoAbsentIsOff(t *testing.T) {
++	path := writeRoConfig(t, "")
++	cfg, err := Load(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if cfg.Ro.Enabled {
++		t.Fatal("ro must be off when the block is absent")
++	}
++	if err := Check(path); err != nil {
++		t.Fatalf("Check: %v", err)
++	}
++}
++
++func TestRoFullBlockParses(t *testing.T) {
++	path := writeRoConfig(t, `
++ro:
++  enabled: true
++  peers:
++    - host: "ocs.epc.example.net"
++      address: "192.0.2.10"
++      port: 3868
++    - host: "ocs2.epc.example.net"
++      address: "ocs2.epc.example.net"
++      port: 3869
++  destination_realm: "epc.example.net"
++  origin_host: "smsc.ims.example.net"
++  origin_realm: "ims.example.net"
++  source_address: "192.0.2.1"
++  service_context_id: "32274@3gpp.org"
++  timeout: 3s
++  failure_policy: reject
++  watchdog: 20s
++`)
++	if err := Check(path); err != nil {
++		t.Fatalf("Check: %v", err)
++	}
++	cfg, err := Load(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	r := cfg.Ro
++	if !r.Enabled || len(r.Peers) != 2 || r.Peers[1].Port != 3869 || r.Peers[0].Address != "192.0.2.10" {
++		t.Fatalf("peers: %+v", r)
++	}
++	if r.DestinationRealm != "epc.example.net" || r.SourceAddress != "192.0.2.1" ||
++		r.Timeout != 3*time.Second || r.FailurePolicy != "reject" || r.Watchdog != 20*time.Second {
++		t.Fatalf("values: %+v", r)
++	}
++}
++
++func TestRoDefaults(t *testing.T) {
++	path := writeRoConfig(t, `
++ro:
++  enabled: true
++  peers:
++    - host: "ocs.epc.example.net"
++  destination_realm: "epc.example.net"
++`)
++	if err := Check(path); err != nil {
++		t.Fatalf("Check: %v", err)
++	}
++	cfg, err := Load(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	r := cfg.Ro
++	if r.OriginHost != "smsc.ims.example.net" || r.OriginRealm != "ims.example.net" {
++		t.Fatalf("origin defaults: %q %q", r.OriginHost, r.OriginRealm)
++	}
++	if r.ServiceContextID != "32274@3gpp.org" || r.Timeout != 5*time.Second ||
++		r.FailurePolicy != "continue" || r.Watchdog != 30*time.Second || r.SourceAddress != "" {
++		t.Fatalf("defaults: %+v", r)
++	}
++	if p := r.Peers[0]; p.Address != "ocs.epc.example.net" || p.Port != 3868 {
++		t.Fatalf("peer defaults: %+v", p)
++	}
++}
++
++func TestRoCheckRejectsBadValues(t *testing.T) {
++	cases := map[string]struct{ block, want string }{
++		"no peers": {`
++ro:
++  enabled: true
++  destination_realm: "epc.example.net"
++`, "at least one peer"},
++		"no realm": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net"}]
++`, "destination_realm is required"},
++		"policy": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net"}]
++  destination_realm: "epc.example.net"
++  failure_policy: maybe
++`, "failure_policy"},
++		"timeout too long": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net"}]
++  destination_realm: "epc.example.net"
++  timeout: 40s
++`, "ro.timeout"},
++		"negative timeout": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net"}]
++  destination_realm: "epc.example.net"
++  timeout: -1s
++`, "ro.timeout"},
++		"watchdog too short": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net"}]
++  destination_realm: "epc.example.net"
++  watchdog: 2s
++`, "ro.watchdog"},
++		"source address": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net"}]
++  destination_realm: "epc.example.net"
++  source_address: "eth0"
++`, "source_address"},
++		"port": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net", port: 70000}]
++  destination_realm: "epc.example.net"
++`, "port 70000"},
++		"duplicate host": {`
++ro:
++  enabled: true
++  peers: [{host: "ocs.epc.example.net"}, {host: "OCS.epc.example.net", address: "192.0.2.2"}]
++  destination_realm: "epc.example.net"
++`, "listed twice"},
++		"missing host": {`
++ro:
++  enabled: true
++  peers: [{address: "192.0.2.10"}]
++  destination_realm: "epc.example.net"
++`, "host is required"},
++		"unknown key": {`
++ro:
++  enabled: true
++  peer: [{host: "ocs.epc.example.net"}]
++`, "field peer not found"},
++		"wrong type": {`
++ro:
++  enabled: "yes please"
++`, "cannot unmarshal"},
++	}
++	for name, tc := range cases {
++		t.Run(name, func(t *testing.T) {
++			err := Check(writeRoConfig(t, tc.block))
++			if err == nil || !strings.Contains(err.Error(), tc.want) {
++				t.Fatalf("Check = %v, want an error containing %q", err, tc.want)
++			}
++		})
++	}
++}
++
++func TestRoDisabledBlockIsNotValidated(t *testing.T) {
++	path := writeRoConfig(t, `
++ro:
++  enabled: false
++  failure_policy: maybe
++`)
++	if err := Check(path); err != nil {
++		t.Fatalf("a disabled ro block must not be validated: %v", err)
++	}
++}
+--- a/internal/diameter/codec/ro_avp.go
++++ b/internal/diameter/codec/ro_avp.go
+@@ -0,0 +1,87 @@
++package codec
++
++import "encoding/binary"
++
++// Ro (Diameter Credit-Control, RFC 4006 / 3GPP TS 32.299) codes used by the
++// SMSC's IEC client (EasyIMS; TS 32.274 SMS charging).
++
++// CmdCreditControl is CCR/CCA (RFC 4006 §3.1).
++const CmdCreditControl uint32 = 272
++
++// AppCreditControl is the Diameter Credit-Control application (Ro, Gy).
++const AppCreditControl uint32 = 4
++
++// Base (no vendor) AVPs, RFC 4006 and RFC 6733.
++const (
++	CodeEventTimestamp            uint32 = 55
++	CodeCCRequestNumber           uint32 = 415
++	CodeCCRequestType             uint32 = 416
++	CodeCCServiceSpecificUnits    uint32 = 417 // Unsigned64
++	CodeGrantedServiceUnit        uint32 = 431
++	CodeRequestedAction           uint32 = 436
++	CodeRequestedServiceUnit      uint32 = 437
++	CodeSubscriptionID            uint32 = 443
++	CodeSubscriptionIDData        uint32 = 444
++	CodeSubscriptionIDType        uint32 = 450
++	CodeMultipleServicesIndicator uint32 = 455
++	CodeMultipleServicesCC        uint32 = 456
++	CodeServiceContextID          uint32 = 461
++)
++
++// 3GPP AVPs (vendor 10415), TS 32.299.
++const (
++	CodeServiceInformation        uint32 = 873
++	CodeAddressData               uint32 = 897
++	CodeAddressType               uint32 = 899
++	CodeRecipientAddress          uint32 = 1201
++	CodeSMSInformation            uint32 = 2000
++	CodeDataCodingScheme          uint32 = 2001 // Integer32
++	CodeSMMessageType             uint32 = 2007
++	CodeSMSNode                   uint32 = 2016
++	CodeSMSCAddress               uint32 = 2017 // Address
++	CodeNumberOfMessagesSent      uint32 = 2019
++	CodeRecipientInfo             uint32 = 2026
++	CodeOriginatorReceivedAddress uint32 = 2027
++	CodeRecipientReceivedAddress  uint32 = 2028
++)
++
++// Enumerated values.
++const (
++	CCRequestTypeEvent             uint32 = 4 // EVENT_REQUEST
++	RequestedActionDirectDebiting  uint32 = 0 // DIRECT_DEBITING
++	SubscriptionIDTypeE164         uint32 = 0 // END_USER_E164
++	MultipleServicesSupported      uint32 = 1 // MULTIPLE_SERVICES_SUPPORTED
++	SMSNodeIPSMGW                  uint32 = 1 // IP-SM-GW
++	SMMessageTypeSubmission        uint32 = 0 // SUBMISSION
++	AddressTypeMSISDN              uint32 = 1
++	AddressTypeNumericShortcode    uint32 = 4
++	AddressTypeOther               uint32 = 6
++	AddressFamilyE164              uint16 = 8 // IANA address family for E.164
++	DiameterLimitedSuccess         uint32 = 2002
++	DiameterLoopDetected           uint32 = 3005
++	DiameterEndUserServiceDenied   uint32 = 4010
++	DiameterCreditControlNotApplic uint32 = 4011
++	DiameterCreditLimitReached     uint32 = 4012
++	DiameterAuthorizationRejected  uint32 = 5003
++	DiameterUserUnknown            uint32 = 5030
++	DiameterRatingFailed           uint32 = 5031
++)
++
++// NewUint64 creates an Unsigned64 AVP.
++func NewUint64(code, vendorID uint32, flags byte, val uint64) *AVP {
++	data := make([]byte, 8)
++	binary.BigEndian.PutUint64(data, val)
++	a := &AVP{Code: code, VendorID: vendorID, Flags: flags, Data: data}
++	if vendorID != 0 {
++		a.Flags |= FlagVendorSpecific
++	}
++	return a
++}
++
++// Uint64 returns the AVP value as uint64 (Unsigned64).
++func (a *AVP) Uint64() (uint64, bool) {
++	if len(a.Data) != 8 {
++		return 0, false
++	}
++	return binary.BigEndian.Uint64(a.Data), true
++}
+--- a/internal/diameter/peer.go
++++ b/internal/diameter/peer.go
+@@ -64,6 +64,16 @@
+ 	LocalRealm string
+ 	PeerFQDN   string // expected peer FQDN (informational)
+ 	PeerRealm  string // expected realm
++
++	// EasyIMS (Ro): optional; the zero values keep the behaviour above.
++	// AuthAppIDs are also advertised as plain Auth-Application-Id AVPs in
++	// the CER (base applications such as Credit-Control, 4).
++	AuthAppIDs []uint32
++	// WatchdogInterval is the DWR interval (default 30s).
++	WatchdogInterval time.Duration
++	// LocalAddr is the local IP an outbound TCP connection is made from,
++	// and so the CER's Host-IP-Address; blank: the kernel's choice.
++	LocalAddr string
+ }
+ 
+ // Peer manages a single Diameter peer connection.
+@@ -74,6 +84,9 @@
+ 	state       State
+ 	conn        net.Conn
+ 	connectedAt time.Time // set when state transitions to OPEN
++	dialing     bool      // EasyIMS: an outbound connect is in progress
++	lastErr     string    // EasyIMS: why the last connect or session failed
++	lastErrAt   time.Time
+ 
+ 	writeCh   chan *dcodec.Message
+ 	stopCh    chan struct{}
+@@ -294,6 +307,28 @@
+ 	return p.state
+ }
+ 
++// Dialing reports whether an outbound connect is in progress (EasyIMS).
++func (p *Peer) Dialing() bool {
++	p.mu.RLock()
++	defer p.mu.RUnlock()
++	return p.dialing
++}
++
++// LastError returns why the last outbound connect or session failed, and
++// when; "" if none has (EasyIMS).
++func (p *Peer) LastError() (string, time.Time) {
++	p.mu.RLock()
++	defer p.mu.RUnlock()
++	return p.lastErr, p.lastErrAt
++}
++
++func (p *Peer) recordError(err error) {
++	p.mu.Lock()
++	p.lastErr = err.Error()
++	p.lastErrAt = time.Now()
++	p.mu.Unlock()
++}
++
+ // ConnectedAt returns the time the peer last entered OPEN state, or nil if not yet connected.
+ func (p *Peer) ConnectedAt() *time.Time {
+ 	p.mu.RLock()
+@@ -336,8 +371,15 @@
+ 			"app_ids", p.advertisedAppIDs(),
+ 		)
+ 
+-		conn, err := DialConn(p.cfg.Transport, addr, dialTimeout)
++		p.mu.Lock()
++		p.dialing = true
++		p.mu.Unlock()
++		conn, err := DialConnFrom(p.cfg.Transport, p.cfg.LocalAddr, addr, dialTimeout)
++		p.mu.Lock()
++		p.dialing = false
++		p.mu.Unlock()
+ 		if err != nil {
++			p.recordError(err)
+ 			slog.Warn("diameter peer connect failed",
+ 				"peer", p.cfg.Name, "transport", p.cfg.Transport, "err", err, "retry_in", delay)
+ 			select {
+@@ -356,6 +398,7 @@
+ 		p.mu.Unlock()
+ 
+ 		if err := p.runSession(ctx, conn); err != nil && ctx.Err() == nil {
++			p.recordError(err)
+ 			slog.Warn("diameter peer session ended",
+ 				"peer", p.cfg.Name, "err", err, "retry_in", delay)
+ 		}
+@@ -509,7 +552,11 @@
+ }
+ 
+ func (p *Peer) watchdogLoop(ctx context.Context, conn net.Conn, done <-chan struct{}) {
+-	ticker := time.NewTicker(watchdogInterval)
++	every := watchdogInterval
++	if p.cfg.WatchdogInterval > 0 {
++		every = p.cfg.WatchdogInterval // EasyIMS
++	}
++	ticker := time.NewTicker(every)
+ 	defer ticker.Stop()
+ 	pending := false
+ 	timer := time.NewTimer(0)
+@@ -612,6 +659,9 @@
+ 	for _, ip := range diameterHostIPs(conn.LocalAddr()) {
+ 		b.Add(dcodec.NewAddress(dcodec.CodeHostIPAddress, 0, dcodec.FlagMandatory, ip))
+ 	}
++	for _, appID := range p.cfg.AuthAppIDs { // EasyIMS: e.g. Credit-Control (4)
++		b.Add(dcodec.NewUint32(dcodec.CodeAuthApplicationID, 0, dcodec.FlagMandatory, appID))
++	}
+ 	// 3GPP vendor-specific apps (SGd, Sh, S6c) must be advertised via
+ 	// one Vendor-Specific-Application-Id (AVP 260) per application, not bare
+ 	// Auth-Application-Id values.
+@@ -796,6 +846,8 @@
+ 		return "s6c"
+ 	case dcodec.App3GPP_SGd:
+ 		return "sgd"
++	case dcodec.AppCreditControl:
++		return "ro"
+ 	default:
+ 		return "unknown"
+ 	}
+@@ -821,6 +873,8 @@
+ 		return "ALSC"
+ 	case dcodec.CmdReportSMDeliveryStatus:
+ 		return "RSDS"
++	case dcodec.CmdCreditControl:
++		return "CCR/CCA"
+ 	default:
+ 		return "unknown"
+ 	}
+--- a/internal/diameter/transport.go
++++ b/internal/diameter/transport.go
+@@ -17,6 +17,23 @@
+ 	return t
+ }
+ 
++// DialConnFrom dials like DialConn, from localIP when it is set (EasyIMS;
++// TCP only).
++func DialConnFrom(transport, localIP, addr string, timeout time.Duration) (net.Conn, error) {
++	if localIP == "" {
++		return DialConn(transport, addr, timeout)
++	}
++	if normalizeTransport(transport) != "tcp" {
++		return nil, fmt.Errorf("a local address is supported over TCP only")
++	}
++	ip := net.ParseIP(localIP)
++	if ip == nil {
++		return nil, fmt.Errorf("local address %q is not an IP address", localIP)
++	}
++	d := net.Dialer{Timeout: timeout, LocalAddr: &net.TCPAddr{IP: ip}}
++	return d.Dial("tcp", addr)
++}
++
+ // DialConn dials a Diameter transport endpoint.
+ func DialConn(transport, addr string, timeout time.Duration) (net.Conn, error) {
+ 	switch normalizeTransport(transport) {
+--- a/internal/metrics/metrics.go
++++ b/internal/metrics/metrics.go
+@@ -21,6 +21,13 @@
+ 	SMPPSessions  prometheus.Gauge
+ 	SIPPeers      prometheus.Gauge
+ 	DiameterPeers prometheus.Gauge
++
++	// Online charging of MO SMS (EasyIMS, Ro IEC)
++	RoIECTotal     *prometheus.CounterVec
++	RoRefusedTotal *prometheus.CounterVec
++	RoUnchargedTot prometheus.Counter
++	RoPeerUpGauge  *prometheus.GaugeVec
++	RoCCASeconds   prometheus.Histogram
+ }
+ 
+ // New creates and registers all metrics with the default Prometheus registry.
+@@ -80,6 +87,7 @@
+ 			Help:      "Number of Diameter peers in OPEN state.",
+ 		}),
+ 	}
++	m.newRo()
+ 
+ 	prometheus.MustRegister(
+ 		m.MessagesIn,
+@@ -91,6 +99,11 @@
+ 		m.SMPPSessions,
+ 		m.SIPPeers,
+ 		m.DiameterPeers,
++		m.RoIECTotal,
++		m.RoRefusedTotal,
++		m.RoUnchargedTot,
++		m.RoPeerUpGauge,
++		m.RoCCASeconds,
+ 	)
+ 
+ 	return m
+--- a/internal/metrics/ro.go
++++ b/internal/metrics/ro.go
+@@ -0,0 +1,69 @@
++package metrics
++
++import (
++	"strconv"
++	"time"
++
++	"github.com/prometheus/client_golang/prometheus"
++)
++
++// newRo creates the online charging metrics (EasyIMS): the SMSC's Ro IEC
++// for MO SMS.
++func (m *M) newRo() {
++	m.RoIECTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
++		Namespace: "smsc",
++		Name:      "ro_iec_total",
++		Help:      "Ro IEC charging requests for MO SMS by result (success, refused, failed).",
++	}, []string{"result"})
++	m.RoRefusedTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
++		Namespace: "smsc",
++		Name:      "ro_refused_total",
++		Help:      "MO SMS refused by the OCS, by Diameter result code.",
++	}, []string{"code"})
++	m.RoUnchargedTot = prometheus.NewCounter(prometheus.CounterOpts{
++		Namespace: "smsc",
++		Name:      "ro_uncharged_total",
++		Help:      "MO SMS accepted without a debit because the OCS could not be asked (failure_policy continue).",
++	})
++	m.RoPeerUpGauge = prometheus.NewGaugeVec(prometheus.GaugeOpts{
++		Namespace: "smsc",
++		Name:      "ro_peer_up",
++		Help:      "1 if the Ro peer (OCS) connection is open, else 0.",
++	}, []string{"peer"})
++	m.RoCCASeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
++		Namespace: "smsc",
++		Name:      "ro_cca_seconds",
++		Help:      "Time from CCR to CCA for Ro IEC.",
++		Buckets:   []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30},
++	})
++}
++
++// RoIEC counts one IEC by result.
++func (m *M) RoIEC(result string) { m.RoIECTotal.WithLabelValues(result).Inc() }
++
++// RoRefused counts one refusal by result code.
++func (m *M) RoRefused(code uint32) {
++	m.RoRefusedTotal.WithLabelValues(strconv.FormatUint(uint64(code), 10)).Inc()
++}
++
++// RoUncharged counts one submission accepted uncharged.
++func (m *M) RoUncharged() { m.RoUnchargedTot.Inc() }
++
++// RoPeerUp sets a peer's connection state (1 open, 0 not).
++func (m *M) RoPeerUp(peer string, up bool) {
++	v := 0.0
++	if up {
++		v = 1
++	}
++	m.RoPeerUpGauge.WithLabelValues(peer).Set(v)
++}
++
++// RoCCA observes one CCR-to-CCA time.
++func (m *M) RoCCA(d time.Duration) { m.RoCCASeconds.Observe(d.Seconds()) }
++
++// RoInit shows the IEC results at zero once Ro is on.
++func (m *M) RoInit() {
++	for _, r := range []string{"success", "refused", "failed"} {
++		m.RoIECTotal.WithLabelValues(r).Add(0)
++	}
++}
+--- a/internal/metrics/ro_test.go
++++ b/internal/metrics/ro_test.go
+@@ -0,0 +1,68 @@
++package metrics
++
++import (
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/prometheus/client_golang/prometheus"
++)
++
++// gather returns name → "label=value,..." → value (counter, gauge or the
++// histogram's sample count).
++func gather(t *testing.T, reg *prometheus.Registry) map[string]map[string]float64 {
++	t.Helper()
++	mfs, err := reg.Gather()
++	if err != nil {
++		t.Fatal(err)
++	}
++	out := map[string]map[string]float64{}
++	for _, mf := range mfs {
++		series := map[string]float64{}
++		for _, mt := range mf.GetMetric() {
++			var labels []string
++			for _, l := range mt.GetLabel() {
++				labels = append(labels, l.GetName()+"="+l.GetValue())
++			}
++			v := mt.GetCounter().GetValue() + mt.GetGauge().GetValue() + float64(mt.GetHistogram().GetSampleCount())
++			series[strings.Join(labels, ",")] = v
++		}
++		out[mf.GetName()] = series
++	}
++	return out
++}
++
++func TestRoMetricNames(t *testing.T) {
++	m := &M{}
++	m.newRo()
++	reg := prometheus.NewRegistry()
++	reg.MustRegister(m.RoIECTotal, m.RoRefusedTotal, m.RoUnchargedTot, m.RoPeerUpGauge, m.RoCCASeconds)
++
++	m.RoInit()
++	m.RoIEC("success")
++	m.RoRefused(4012)
++	m.RoUncharged()
++	m.RoPeerUp("ocs.epc.example.net", true)
++	m.RoCCA(20 * time.Millisecond)
++
++	got := gather(t, reg)
++	check := func(name, labels string, want float64) {
++		t.Helper()
++		v, ok := got[name][labels]
++		if !ok || v != want {
++			t.Errorf("%s{%s} = %v (present %v), want %v; all: %v", name, labels, v, ok, want, got[name])
++		}
++	}
++	check("smsc_ro_iec_total", "result=success", 1)
++	check("smsc_ro_iec_total", "result=refused", 0)
++	check("smsc_ro_iec_total", "result=failed", 0)
++	check("smsc_ro_refused_total", "code=4012", 1)
++	check("smsc_ro_uncharged_total", "", 1)
++	check("smsc_ro_peer_up", "peer=ocs.epc.example.net", 1)
++	check("smsc_ro_cca_seconds", "", 1)
++
++	m.RoPeerUp("ocs.epc.example.net", false)
++	if v := gather(t, reg)["smsc_ro_peer_up"]["peer=ocs.epc.example.net"]; v != 0 {
++		t.Fatalf("peer down: %v", v)
++	}
++}
+--- a/internal/ro/ccr.go
++++ b/internal/ro/ccr.go
+@@ -0,0 +1,302 @@
++package ro
++
++import (
++	"encoding/binary"
++	"fmt"
++	"strings"
++	"time"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/codec"
++	dcodec "github.com/svinson1121/vectorcore-smsc/internal/diameter/codec"
++	"github.com/svinson1121/vectorcore-smsc/internal/numbering"
++)
++
++// RP-Cause values (TS 24.011 §8.2.5.4, Annex E-2) sent to the UE in the
++// RP-ERROR when a submission is not accepted.
++const (
++	RPCauseOperatorBarring  byte = 8  // "Operator determined barring"
++	RPCauseTransferRejected byte = 21 // "Short message transfer rejected"
++	RPCauseTemporaryFailure byte = 41 // "Temporary failure"
++	RPCauseCongestion       byte = 42 // "Congestion"
++	RPCauseNotSubscribed    byte = 50 // "Requested facility not subscribed"
++)
++
++// RefusalCause maps a refusing Diameter result code to the RP-Cause the UE
++// gets. Permanent causes only: the UE should not retry.
++func RefusalCause(code uint32) byte {
++	switch code {
++	case dcodec.DiameterEndUserServiceDenied: // 4010: the OCS bars the service for this user
++		return RPCauseOperatorBarring
++	case dcodec.DiameterUserUnknown, dcodec.DiameterAuthorizationRejected: // 5030, 5003: no account
++		return RPCauseNotSubscribed
++	default: // 4012 credit limit reached, 5031 rating failed, other 4xxx/5xxx
++		return RPCauseTransferRejected
++	}
++}
++
++// FailureCause is the RP-Cause when no answer can be had and the failure
++// policy is reject: temporary, so the UE may try again.
++func FailureCause(code uint32) byte {
++	if code == dcodec.DiameterTooBusy {
++		return RPCauseCongestion
++	}
++	return RPCauseTemporaryFailure
++}
++
++// Event is one MO short message to charge.
++type Event struct {
++	Sender            string // E.164 digits, no "+": Subscription-Id END_USER_E164
++	SenderReceived    string // as received (Originator-Received-Address)
++	Recipient         string // destination digits, normalised to international where the numbering plan says so
++	RecipientReceived string // TP-DA digits as received
++	DCS               byte
++	SMSCAddress       string
++	Time              time.Time
++}
++
++// eventFromMessage builds the Event for an MO submission. cc and natLen are
++// the numbering plan (numbering.default_country_code, local_national_length).
++func eventFromMessage(msg *codec.Message, cc string, natLen int, scAddr string, now time.Time) Event {
++	senderRaw := strings.TrimPrefix(strings.TrimSpace(msg.Source.MSISDN), "+")
++	sender := senderRaw
++	if allDigits(sender) {
++		sender = numbering.NormalizeRecipientMSISDN(sender, numbering.TONUnknown, cc, natLen)
++	}
++	dstRaw := strings.TrimPrefix(strings.TrimSpace(msg.Destination.MSISDN), "+")
++	dst := dstRaw
++	if allDigits(dst) {
++		dst = numbering.NormalizeRecipientMSISDN(dst, msg.Destination.TON, cc, natLen)
++	}
++	return Event{
++		Sender:            sender,
++		SenderReceived:    senderRaw,
++		Recipient:         dst,
++		RecipientReceived: dstRaw,
++		DCS:               msg.DCS,
++		SMSCAddress:       strings.TrimPrefix(strings.TrimSpace(scAddr), "+"),
++		Time:              now,
++	}
++}
++
++func allDigits(s string) bool {
++	if s == "" {
++		return false
++	}
++	for _, c := range s {
++		if c < '0' || c > '9' {
++			return false
++		}
++	}
++	return true
++}
++
++// ccrParams are the Diameter identities and settings a CCR carries.
++type ccrParams struct {
++	SessionID        string
++	OriginHost       string
++	OriginRealm      string
++	DestinationHost  string
++	DestinationRealm string
++	ServiceContextID string
++}
++
++const (
++	flagM  = dcodec.FlagMandatory
++	flagVM = dcodec.FlagMandatory | dcodec.FlagVendorSpecific
++	v3gpp  = dcodec.Vendor3GPP
++)
++
++// ntpOffset is the number of seconds from 1900 (Diameter Time) to 1970.
++const ntpOffset = 2208988800
++
++func timeAVP(code uint32, t time.Time) *dcodec.AVP {
++	data := make([]byte, 4)
++	binary.BigEndian.PutUint32(data, uint32(t.Unix()+ntpOffset))
++	return &dcodec.AVP{Code: code, Flags: flagM, Data: data}
++}
++
++func grouped(code, vendor uint32, flags byte, children ...*dcodec.AVP) *dcodec.AVP {
++	a, err := dcodec.NewGrouped(code, vendor, flags, children)
++	if err != nil { // Encode never fails for the AVPs built here
++		panic(fmt.Sprintf("ro: grouped AVP %d: %v", code, err))
++	}
++	return a
++}
++
++func addressType(digits string) uint32 {
++	switch {
++	case !allDigits(digits):
++		return dcodec.AddressTypeOther
++	case len(digits) <= 6:
++		return dcodec.AddressTypeNumericShortcode
++	default:
++		return dcodec.AddressTypeMSISDN
++	}
++}
++
++// buildCCR builds the IEC CCR (RFC 4006, TS 32.299 §6.4.2, TS 32.274
++// §6.4.2): EVENT_REQUEST, DIRECT_DEBITING, one CC-Service-Specific-Unit.
++func buildCCR(p ccrParams, ev Event) *dcodec.Message {
++	b := dcodec.NewRequest(dcodec.CmdCreditControl, dcodec.AppCreditControl)
++	b.Add(
++		dcodec.NewString(dcodec.CodeSessionID, 0, flagM, p.SessionID),
++		dcodec.NewString(dcodec.CodeOriginHost, 0, flagM, p.OriginHost),
++		dcodec.NewString(dcodec.CodeOriginRealm, 0, flagM, p.OriginRealm),
++		dcodec.NewString(dcodec.CodeDestinationRealm, 0, flagM, p.DestinationRealm),
++		dcodec.NewUint32(dcodec.CodeAuthApplicationID, 0, flagM, dcodec.AppCreditControl),
++		dcodec.NewString(dcodec.CodeServiceContextID, 0, flagM, p.ServiceContextID),
++		dcodec.NewUint32(dcodec.CodeCCRequestType, 0, flagM, dcodec.CCRequestTypeEvent),
++		dcodec.NewUint32(dcodec.CodeCCRequestNumber, 0, flagM, 0),
++	)
++	if p.DestinationHost != "" {
++		b.Add(dcodec.NewString(dcodec.CodeDestinationHost, 0, flagM, p.DestinationHost))
++	}
++	b.Add(
++		dcodec.NewUint32(dcodec.CodeOriginStateID, 0, flagM, dcodec.OriginStateID()),
++		timeAVP(dcodec.CodeEventTimestamp, ev.Time),
++		grouped(dcodec.CodeSubscriptionID, 0, flagM,
++			dcodec.NewUint32(dcodec.CodeSubscriptionIDType, 0, flagM, dcodec.SubscriptionIDTypeE164),
++			dcodec.NewString(dcodec.CodeSubscriptionIDData, 0, flagM, ev.Sender),
++		),
++		dcodec.NewUint32(dcodec.CodeRequestedAction, 0, flagM, dcodec.RequestedActionDirectDebiting),
++		dcodec.NewUint32(dcodec.CodeMultipleServicesIndicator, 0, flagM, dcodec.MultipleServicesSupported),
++		grouped(dcodec.CodeMultipleServicesCC, 0, flagM,
++			grouped(dcodec.CodeRequestedServiceUnit, 0, flagM,
++				dcodec.NewUint64(dcodec.CodeCCServiceSpecificUnits, 0, flagM, 1),
++			),
++		),
++		grouped(dcodec.CodeServiceInformation, v3gpp, flagVM, smsInformation(ev)),
++	)
++	return b.Build()
++}
++
++// smsInformation is SMS-Information (TS 32.299 §7.2.205), with what the
++// SMSC knows of an MO submission from an IMS UE.
++func smsInformation(ev Event) *dcodec.AVP {
++	children := []*dcodec.AVP{
++		dcodec.NewUint32(dcodec.CodeSMSNode, v3gpp, flagVM, dcodec.SMSNodeIPSMGW),
++	}
++	if allDigits(ev.SMSCAddress) {
++		data := make([]byte, 2, 2+len(ev.SMSCAddress))
++		binary.BigEndian.PutUint16(data, dcodec.AddressFamilyE164)
++		data = append(data, ev.SMSCAddress...)
++		children = append(children, dcodec.NewOctetString(dcodec.CodeSMSCAddress, v3gpp, flagVM, data))
++	}
++	children = append(children,
++		dcodec.NewUint32(dcodec.CodeDataCodingScheme, v3gpp, flagVM, uint32(ev.DCS)),
++		dcodec.NewUint32(dcodec.CodeSMMessageType, v3gpp, flagVM, dcodec.SMMessageTypeSubmission),
++		dcodec.NewUint32(dcodec.CodeNumberOfMessagesSent, v3gpp, flagVM, 1),
++	)
++	if ev.Recipient != "" {
++		ri := []*dcodec.AVP{grouped(dcodec.CodeRecipientAddress, v3gpp, flagVM,
++			dcodec.NewUint32(dcodec.CodeAddressType, v3gpp, flagVM, addressType(ev.Recipient)),
++			dcodec.NewString(dcodec.CodeAddressData, v3gpp, flagVM, ev.Recipient),
++		)}
++		if ev.RecipientReceived != "" && ev.RecipientReceived != ev.Recipient {
++			ri = append(ri, grouped(dcodec.CodeRecipientReceivedAddress, v3gpp, flagVM,
++				dcodec.NewUint32(dcodec.CodeAddressType, v3gpp, flagVM, addressType(ev.RecipientReceived)),
++				dcodec.NewString(dcodec.CodeAddressData, v3gpp, flagVM, ev.RecipientReceived),
++			))
++		}
++		children = append(children, grouped(dcodec.CodeRecipientInfo, v3gpp, flagVM, ri...))
++	}
++	if ev.SenderReceived != "" {
++		children = append(children, grouped(dcodec.CodeOriginatorReceivedAddress, v3gpp, flagVM,
++			dcodec.NewUint32(dcodec.CodeAddressType, v3gpp, flagVM, addressType(ev.SenderReceived)),
++			dcodec.NewString(dcodec.CodeAddressData, v3gpp, flagVM, ev.SenderReceived),
++		))
++	}
++	return grouped(dcodec.CodeSMSInformation, v3gpp, flagVM, children...)
++}
++
++// answer is what the SMSC reads from a CCA.
++type answer struct {
++	ResultCode uint32 // top-level Result-Code (or Experimental-Result-Code)
++	MSCCCode   uint32 // first non-success MSCC Result-Code, else the first MSCC Result-Code; 0 if none
++	ErrorBit   bool   // E bit: a protocol error answered by a Diameter node
++}
++
++func parseCCA(msg *dcodec.Message) (answer, error) {
++	var a answer
++	a.ErrorBit = msg.Header.Flags&dcodec.FlagError != 0
++	if avp := msg.FindAVP(dcodec.CodeResultCode, 0); avp != nil {
++		rc, err := avp.Uint32()
++		if err != nil {
++			return a, fmt.Errorf("CCA Result-Code: %w", err)
++		}
++		a.ResultCode = rc
++	} else if avp := msg.FindAVP(dcodec.CodeExperimentalResult, 0); avp != nil {
++		children, err := dcodec.DecodeGrouped(avp)
++		if err != nil {
++			return a, fmt.Errorf("CCA Experimental-Result: %w", err)
++		}
++		for _, c := range children {
++			if c.Code == dcodec.CodeExperimentalResultCode {
++				if rc, err := c.Uint32(); err == nil {
++					a.ResultCode = rc
++				}
++			}
++		}
++	}
++	if a.ResultCode == 0 {
++		return a, fmt.Errorf("CCA has no Result-Code")
++	}
++	for _, mscc := range msg.FindAVPs(dcodec.CodeMultipleServicesCC, 0) {
++		children, err := dcodec.DecodeGrouped(mscc)
++		if err != nil {
++			return a, fmt.Errorf("CCA Multiple-Services-Credit-Control: %w", err)
++		}
++		for _, c := range children {
++			if c.Code != dcodec.CodeResultCode || c.VendorID != 0 {
++				continue
++			}
++			rc, err := c.Uint32()
++			if err != nil {
++				continue
++			}
++			if a.MSCCCode == 0 || (isSuccess(a.MSCCCode) && !isSuccess(rc)) {
++				a.MSCCCode = rc
++			}
++		}
++	}
++	return a, nil
++}
++
++// isSuccess: 2xxx, and 4011 CREDIT_CONTROL_NOT_APPLICABLE (RFC 4006 §9.1:
++// the service is granted, no credit control needed).
++func isSuccess(rc uint32) bool {
++	return rc/1000 == 2 || rc == dcodec.DiameterCreditControlNotApplic
++}
++
++// outcome classes of one answer.
++type verdict int
++
++const (
++	verdictSuccess  verdict = iota
++	verdictRefused          // the OCS refused: RP-ERROR
++	verdictFailover         // not processed (3002, 3004, 3005): try the next peer
++	verdictFailed           // other protocol errors: the failure policy
++)
++
++// judge classifies a CCA and returns the result code that decided it.
++func judge(a answer) (verdict, uint32) {
++	rc := a.ResultCode
++	switch {
++	case isSuccess(rc):
++		if a.MSCCCode != 0 && !isSuccess(a.MSCCCode) {
++			if a.MSCCCode/1000 == 3 {
++				return verdictFailed, a.MSCCCode
++			}
++			return verdictRefused, a.MSCCCode
++		}
++		return verdictSuccess, rc
++	case rc == dcodec.DiameterUnableToDeliver || rc == dcodec.DiameterTooBusy || rc == dcodec.DiameterLoopDetected:
++		return verdictFailover, rc
++	case rc/1000 == 3:
++		return verdictFailed, rc
++	case rc/1000 == 4 || rc/1000 == 5:
++		return verdictRefused, rc
++	default: // 1xxx or out of range
++		return verdictFailed, rc
++	}
++}
+--- a/internal/ro/ccr_test.go
++++ b/internal/ro/ccr_test.go
+@@ -0,0 +1,322 @@
++package ro
++
++import (
++	"bytes"
++	"encoding/binary"
++	"testing"
++	"time"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/codec"
++	"github.com/svinson1121/vectorcore-smsc/internal/codec/sip3gpp"
++	dcodec "github.com/svinson1121/vectorcore-smsc/internal/diameter/codec"
++)
++
++func mustChild(t *testing.T, parent *dcodec.AVP, code, vendor uint32) *dcodec.AVP {
++	t.Helper()
++	children, err := dcodec.DecodeGrouped(parent)
++	if err != nil {
++		t.Fatalf("decode grouped %d: %v", parent.Code, err)
++	}
++	for _, c := range children {
++		if c.Code == code && c.VendorID == vendor {
++			return c
++		}
++	}
++	t.Fatalf("AVP %d (vendor %d) not in %d", code, vendor, parent.Code)
++	return nil
++}
++
++func children(t *testing.T, parent *dcodec.AVP, code, vendor uint32) []*dcodec.AVP {
++	t.Helper()
++	all, err := dcodec.DecodeGrouped(parent)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var out []*dcodec.AVP
++	for _, c := range all {
++		if c.Code == code && c.VendorID == vendor {
++			out = append(out, c)
++		}
++	}
++	return out
++}
++
++func u32(t *testing.T, a *dcodec.AVP) uint32 {
++	t.Helper()
++	v, err := a.Uint32()
++	if err != nil {
++		t.Fatal(err)
++	}
++	return v
++}
++
++func top(t *testing.T, msg *dcodec.Message, code uint32) *dcodec.AVP {
++	t.Helper()
++	a := msg.FindAVP(code, 0)
++	if a == nil {
++		t.Fatalf("CCR lacks AVP %d", code)
++	}
++	return a
++}
++
++func testEvent(now time.Time) Event {
++	return Event{
++		Sender:            "13342012860",
++		SenderReceived:    "3342012860",
++		Recipient:         "13342012832",
++		RecipientReceived: "3342012832",
++		DCS:               0x08,
++		SMSCAddress:       "15550000000",
++		Time:              now,
++	}
++}
++
++// TestCCREncodesTheIEC encodes the CCR, decodes it back from the wire and
++// checks every AVP.
++func TestCCREncodesTheIEC(t *testing.T) {
++	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
++	ccr := buildCCR(ccrParams{
++		SessionID:        "smsc.ims.example.net;1;2",
++		OriginHost:       "smsc.ims.example.net",
++		OriginRealm:      "ims.example.net",
++		DestinationHost:  "ocs.epc.example.net",
++		DestinationRealm: "epc.example.net",
++		ServiceContextID: "32274@3gpp.org",
++	}, testEvent(now))
++	wire, err := ccr.Encode()
++	if err != nil {
++		t.Fatal(err)
++	}
++	msg, err := dcodec.DecodeMessage(bytes.NewReader(wire))
++	if err != nil {
++		t.Fatal(err)
++	}
++
++	if msg.Header.CommandCode != 272 || msg.Header.AppID != 4 {
++		t.Fatalf("header: command %d app %d", msg.Header.CommandCode, msg.Header.AppID)
++	}
++	if msg.Header.Flags&dcodec.FlagRequest == 0 || msg.Header.Flags&dcodec.FlagProxiable == 0 {
++		t.Fatalf("CCR must be a proxiable request: flags %#x", msg.Header.Flags)
++	}
++	if msg.AVPs[0].Code != dcodec.CodeSessionID {
++		t.Fatal("Session-Id must come first")
++	}
++	for _, a := range msg.AVPs {
++		if a.Flags&dcodec.FlagMandatory == 0 {
++			t.Errorf("AVP %d lacks the M bit", a.Code)
++		}
++	}
++	str := func(code uint32) string { s, _ := top(t, msg, code).String(); return s }
++	if str(dcodec.CodeSessionID) != "smsc.ims.example.net;1;2" ||
++		str(dcodec.CodeOriginHost) != "smsc.ims.example.net" ||
++		str(dcodec.CodeOriginRealm) != "ims.example.net" ||
++		str(dcodec.CodeDestinationHost) != "ocs.epc.example.net" ||
++		str(dcodec.CodeDestinationRealm) != "epc.example.net" ||
++		str(dcodec.CodeServiceContextID) != "32274@3gpp.org" {
++		t.Fatal("identities or Service-Context-Id wrong")
++	}
++	if u32(t, top(t, msg, dcodec.CodeAuthApplicationID)) != 4 ||
++		u32(t, top(t, msg, dcodec.CodeCCRequestType)) != 4 ||
++		u32(t, top(t, msg, dcodec.CodeCCRequestNumber)) != 0 ||
++		u32(t, top(t, msg, dcodec.CodeRequestedAction)) != 0 {
++		t.Fatal("Auth-Application-Id, CC-Request-Type, CC-Request-Number or Requested-Action wrong")
++	}
++	if ts := u32(t, top(t, msg, dcodec.CodeEventTimestamp)); int64(ts)-ntpOffset != now.Unix() {
++		t.Fatalf("Event-Timestamp %d is not %s in NTP seconds", ts, now)
++	}
++
++	sub := top(t, msg, dcodec.CodeSubscriptionID)
++	if u32(t, mustChild(t, sub, dcodec.CodeSubscriptionIDType, 0)) != 0 {
++		t.Fatal("Subscription-Id-Type must be END_USER_E164")
++	}
++	if d, _ := mustChild(t, sub, dcodec.CodeSubscriptionIDData, 0).String(); d != "13342012860" {
++		t.Fatalf("Subscription-Id-Data %q", d)
++	}
++
++	mscc := top(t, msg, dcodec.CodeMultipleServicesCC)
++	rsu := mustChild(t, mscc, dcodec.CodeRequestedServiceUnit, 0)
++	units, ok := mustChild(t, rsu, dcodec.CodeCCServiceSpecificUnits, 0).Uint64()
++	if !ok || units != 1 {
++		t.Fatalf("CC-Service-Specific-Units = %d (Unsigned64 %v), want 1", units, ok)
++	}
++}
++
++func TestCCRServiceInformation(t *testing.T) {
++	now := time.Now()
++	ccr := buildCCR(ccrParams{SessionID: "s", OriginHost: "o", OriginRealm: "r", DestinationRealm: "d", ServiceContextID: "32274@3gpp.org"}, testEvent(now))
++	wire, _ := ccr.Encode()
++	msg, err := dcodec.DecodeMessage(bytes.NewReader(wire))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if msg.FindAVP(dcodec.CodeDestinationHost, 0) != nil {
++		t.Fatal("no Destination-Host when none is given")
++	}
++	si := msg.FindAVP(dcodec.CodeServiceInformation, dcodec.Vendor3GPP)
++	if si == nil || si.Flags&dcodec.FlagVendorSpecific == 0 {
++		t.Fatal("Service-Information (3GPP) missing")
++	}
++	sms := mustChild(t, si, dcodec.CodeSMSInformation, dcodec.Vendor3GPP)
++	if u32(t, mustChild(t, sms, dcodec.CodeSMSNode, dcodec.Vendor3GPP)) != 1 {
++		t.Fatal("SMS-Node must be IP-SM-GW (1)")
++	}
++	if u32(t, mustChild(t, sms, dcodec.CodeSMMessageType, dcodec.Vendor3GPP)) != 0 {
++		t.Fatal("SM-Message-Type must be SUBMISSION (0)")
++	}
++	if u32(t, mustChild(t, sms, dcodec.CodeDataCodingScheme, dcodec.Vendor3GPP)) != 8 {
++		t.Fatal("Data-Coding-Scheme")
++	}
++	if u32(t, mustChild(t, sms, dcodec.CodeNumberOfMessagesSent, dcodec.Vendor3GPP)) != 1 {
++		t.Fatal("Number-Of-Messages-Sent must be 1")
++	}
++	sc := mustChild(t, sms, dcodec.CodeSMSCAddress, dcodec.Vendor3GPP)
++	if binary.BigEndian.Uint16(sc.Data[:2]) != 8 || string(sc.Data[2:]) != "15550000000" {
++		t.Fatalf("SMSC-Address %x", sc.Data)
++	}
++	ri := mustChild(t, sms, dcodec.CodeRecipientInfo, dcodec.Vendor3GPP)
++	ra := mustChild(t, ri, dcodec.CodeRecipientAddress, dcodec.Vendor3GPP)
++	if d, _ := mustChild(t, ra, dcodec.CodeAddressData, dcodec.Vendor3GPP).String(); d != "13342012832" {
++		t.Fatalf("Recipient-Address/Address-Data %q", d)
++	}
++	if u32(t, mustChild(t, ra, dcodec.CodeAddressType, dcodec.Vendor3GPP)) != dcodec.AddressTypeMSISDN {
++		t.Fatal("Recipient Address-Type must be MSISDN")
++	}
++	rra := mustChild(t, ri, dcodec.CodeRecipientReceivedAddress, dcodec.Vendor3GPP)
++	if d, _ := mustChild(t, rra, dcodec.CodeAddressData, dcodec.Vendor3GPP).String(); d != "3342012832" {
++		t.Fatalf("Recipient-Received-Address %q", d)
++	}
++	if n := len(children(t, ri, dcodec.CodeRecipientAddress, dcodec.Vendor3GPP)); n != 1 {
++		t.Fatalf("%d Recipient-Address AVPs, want 1 (SigScale matches exactly one)", n)
++	}
++	ora := mustChild(t, sms, dcodec.CodeOriginatorReceivedAddress, dcodec.Vendor3GPP)
++	if d, _ := mustChild(t, ora, dcodec.CodeAddressData, dcodec.Vendor3GPP).String(); d != "3342012860" {
++		t.Fatalf("Originator-Received-Address %q", d)
++	}
++}
++
++func TestCCROmitsReceivedAddressWhenUnchanged(t *testing.T) {
++	ev := testEvent(time.Now())
++	ev.RecipientReceived = ev.Recipient
++	ev.SMSCAddress = ""
++	wire, _ := buildCCR(ccrParams{SessionID: "s"}, ev).Encode()
++	msg, _ := dcodec.DecodeMessage(bytes.NewReader(wire))
++	sms := mustChild(t, msg.FindAVP(dcodec.CodeServiceInformation, dcodec.Vendor3GPP), dcodec.CodeSMSInformation, dcodec.Vendor3GPP)
++	ri := mustChild(t, sms, dcodec.CodeRecipientInfo, dcodec.Vendor3GPP)
++	if len(children(t, ri, dcodec.CodeRecipientReceivedAddress, dcodec.Vendor3GPP)) != 0 {
++		t.Fatal("Recipient-Received-Address only when it differs")
++	}
++	if len(children(t, sms, dcodec.CodeSMSCAddress, dcodec.Vendor3GPP)) != 0 {
++		t.Fatal("no SMSC-Address without smsc.address")
++	}
++}
++
++func TestEventFromMessageNormalises(t *testing.T) {
++	msg := &codec.Message{
++		Source:      codec.Address{MSISDN: "+3342012860"},
++		Destination: codec.Address{MSISDN: "3342012832", TON: 0x00},
++		DCS:         0x00,
++	}
++	ev := eventFromMessage(msg, "1", 10, "+15550000000", time.Now())
++	if ev.Sender != "13342012860" || ev.SenderReceived != "3342012860" {
++		t.Fatalf("sender %q / %q", ev.Sender, ev.SenderReceived)
++	}
++	if ev.Recipient != "13342012832" || ev.RecipientReceived != "3342012832" {
++		t.Fatalf("recipient %q / %q", ev.Recipient, ev.RecipientReceived)
++	}
++	if ev.SMSCAddress != "15550000000" {
++		t.Fatalf("SMSC address %q", ev.SMSCAddress)
++	}
++
++	intl := eventFromMessage(&codec.Message{
++		Source:      codec.Address{MSISDN: "447700900123"},
++		Destination: codec.Address{MSISDN: "447700900456", TON: 0x01},
++	}, "1", 10, "", time.Now())
++	if intl.Sender != "447700900123" || intl.Recipient != "447700900456" {
++		t.Fatalf("international numbers must stay as they are: %+v", intl)
++	}
++	short := eventFromMessage(&codec.Message{
++		Source:      codec.Address{MSISDN: "13342012860"},
++		Destination: codec.Address{MSISDN: "999"},
++	}, "1", 10, "", time.Now())
++	if short.Recipient != "999" || addressType(short.Recipient) != dcodec.AddressTypeNumericShortcode {
++		t.Fatalf("short code: %+v", short)
++	}
++}
++
++func TestRPCauses(t *testing.T) {
++	for code, want := range map[uint32]byte{
++		4012: 21, // CREDIT_LIMIT_REACHED: Short message transfer rejected
++		4010: 8,  // END_USER_SERVICE_DENIED: Operator determined barring
++		5030: 50, // USER_UNKNOWN: Requested facility not subscribed
++		5003: 50, // AUTHORIZATION_REJECTED
++		5031: 21, // RATING_FAILED
++		5012: 21, // UNABLE_TO_COMPLY
++		4999: 21,
++	} {
++		if got := RefusalCause(code); got != want {
++			t.Errorf("RefusalCause(%d) = %d, want %d", code, got, want)
++		}
++	}
++	if FailureCause(0) != 41 || FailureCause(3002) != 41 || FailureCause(3004) != 42 {
++		t.Error("failure causes: 41 Temporary failure, 42 Congestion for TOO_BUSY")
++	}
++	if got := sip3gpp.EncodeRPError(7, 21); !bytes.Equal(got, []byte{0x05, 7, 1, 21}) {
++		t.Errorf("RP-ERROR body %x", got)
++	}
++}
++
++func TestJudge(t *testing.T) {
++	cases := []struct {
++		a    answer
++		want verdict
++		code uint32
++	}{
++		{answer{ResultCode: 2001}, verdictSuccess, 2001},
++		{answer{ResultCode: 2001, MSCCCode: 2001}, verdictSuccess, 2001},
++		{answer{ResultCode: 2002}, verdictSuccess, 2002},
++		{answer{ResultCode: 4011}, verdictSuccess, 4011},
++		{answer{ResultCode: 2001, MSCCCode: 4011}, verdictSuccess, 2001},
++		{answer{ResultCode: 2001, MSCCCode: 4012}, verdictRefused, 4012},
++		{answer{ResultCode: 4012, MSCCCode: 4012}, verdictRefused, 4012},
++		{answer{ResultCode: 4010}, verdictRefused, 4010},
++		{answer{ResultCode: 5030}, verdictRefused, 5030},
++		{answer{ResultCode: 5031}, verdictRefused, 5031},
++		{answer{ResultCode: 5003}, verdictRefused, 5003},
++		{answer{ResultCode: 5012}, verdictRefused, 5012},
++		{answer{ResultCode: 3002, ErrorBit: true}, verdictFailover, 3002},
++		{answer{ResultCode: 3004, ErrorBit: true}, verdictFailover, 3004},
++		{answer{ResultCode: 3005, ErrorBit: true}, verdictFailover, 3005},
++		{answer{ResultCode: 3003, ErrorBit: true}, verdictFailed, 3003},
++		{answer{ResultCode: 3007, ErrorBit: true}, verdictFailed, 3007},
++		{answer{ResultCode: 1001}, verdictFailed, 1001},
++	}
++	for _, tc := range cases {
++		v, code := judge(tc.a)
++		if v != tc.want || code != tc.code {
++			t.Errorf("judge(%+v) = %d/%d, want %d/%d", tc.a, v, code, tc.want, tc.code)
++		}
++	}
++}
++
++func TestParseCCAPicksTheRefusingMSCC(t *testing.T) {
++	r := &responder{host: "ocs", realm: "epc"}
++	req := buildCCR(ccrParams{SessionID: "s"}, testEvent(time.Now()))
++	ans := r.cca(req, 2001, 2001)
++	ans.AVPs = append(ans.AVPs, grouped(dcodec.CodeMultipleServicesCC, 0, flagM,
++		dcodec.NewUint32(dcodec.CodeResultCode, 0, flagM, 4012)))
++	wire, _ := ans.Encode()
++	msg, err := dcodec.DecodeMessage(bytes.NewReader(wire))
++	if err != nil {
++		t.Fatal(err)
++	}
++	a, err := parseCCA(msg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if a.ResultCode != 2001 || a.MSCCCode != 4012 {
++		t.Fatalf("parsed %+v", a)
++	}
++	if _, err := parseCCA(&dcodec.Message{}); err == nil {
++		t.Fatal("a CCA without Result-Code is an error")
++	}
++}
+--- a/internal/ro/client.go
++++ b/internal/ro/client.go
+@@ -0,0 +1,412 @@
++// Package ro is the SMSC's online charging client (EasyIMS): Diameter Ro
++// Immediate Event Charging (IEC, RFC 4006 / TS 32.299 / TS 32.274) of MO
++// short messages from IMS UEs. One CCR (EVENT_REQUEST, DIRECT_DEBITING, one
++// unit) per accepted SMS-SUBMIT, before the RP-ACK; a refusal is answered
++// with RP-ERROR. Peers are client-initiated over TCP with the SMSC's own
++// Diameter peer code (CER/CEA, DWR/DWA, reconnect with backoff).
++package ro
++
++import (
++	"context"
++	"fmt"
++	"log/slog"
++	"math/rand"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/codec"
++	"github.com/svinson1121/vectorcore-smsc/internal/diameter"
++	dcodec "github.com/svinson1121/vectorcore-smsc/internal/diameter/codec"
++)
++
++// PeerConfig is one OCS peer.
++type PeerConfig struct {
++	Host    string // Diameter identity (Destination-Host)
++	Address string // IP address or host name
++	Port    int
++}
++
++// Config is the client's configuration (from config.RoConfig).
++type Config struct {
++	Peers            []PeerConfig
++	DestinationRealm string
++	OriginHost       string
++	OriginRealm      string
++	SourceAddress    string
++	ServiceContextID string
++	Timeout          time.Duration
++	FailurePolicy    string // continue | reject
++	Watchdog         time.Duration
++
++	// For SMS-Information and the Subscription-Id.
++	SMSCAddress         string
++	DefaultCountryCode  string
++	LocalNationalLength int
++}
++
++// Metrics receives the client's measurements (implemented by metrics.M).
++type Metrics interface {
++	RoIEC(result string)
++	RoRefused(code uint32)
++	RoUncharged()
++	RoPeerUp(peer string, up bool)
++	RoCCA(d time.Duration)
++}
++
++// Results of a charging decision.
++const (
++	ResultSuccess = "success"
++	ResultRefused = "refused"
++	ResultFailed  = "failed"
++	ResultExempt  = "exempt" // not an MO submission from an IMS UE: never charged
++)
++
++// Decision is what the SMSC does with a submission.
++type Decision struct {
++	Accept    bool
++	RPCause   byte   // the RP-ERROR cause when !Accept
++	Result    string // ResultSuccess, ResultRefused, ResultFailed or ResultExempt
++	Code      uint32 // the deciding Diameter result code; 0 when there was no answer
++	Uncharged bool   // accepted without a debit (failure_policy continue)
++	Peer      string // the peer that answered (or was tried last)
++	Latency   time.Duration
++	Reason    string // why it failed
++}
++
++type rpeer struct {
++	cfg  PeerConfig
++	peer *diameter.Peer
++
++	mu      sync.Mutex
++	pending map[uint32]chan *dcodec.Message
++}
++
++// Client is the Ro IEC client.
++type Client struct {
++	cfg   Config
++	m     Metrics
++	peers []*rpeer
++	now   func() time.Time
++
++	success, refused, failed, uncharged atomic.Uint64
++}
++
++// New creates a client; Start connects its peers. m may be nil.
++func New(cfg Config, m Metrics) *Client {
++	c := &Client{cfg: cfg, m: m, now: time.Now}
++	for _, pc := range cfg.Peers {
++		rp := &rpeer{cfg: pc, pending: map[uint32]chan *dcodec.Message{}}
++		rp.peer = diameter.NewPeer(diameter.Config{
++			Name:             "ro/" + pc.Host,
++			Host:             pc.Address,
++			Port:             pc.Port,
++			Transport:        "tcp",
++			Application:      "ro",
++			AppID:            dcodec.AppCreditControl,
++			AuthAppIDs:       []uint32{dcodec.AppCreditControl},
++			LocalFQDN:        cfg.OriginHost,
++			LocalRealm:       cfg.OriginRealm,
++			PeerFQDN:         pc.Host,
++			PeerRealm:        cfg.DestinationRealm,
++			WatchdogInterval: cfg.Watchdog,
++			LocalAddr:        cfg.SourceAddress,
++		})
++		rp.peer.AddOnMessageHandler(rp.onMessage)
++		rp.peer.AddOnOpenHandler(func(p *diameter.Peer) {
++			if p.RemoteFQDN != "" && !strings.EqualFold(p.RemoteFQDN, pc.Host) {
++				slog.Warn("ro peer identity differs from the configured host: CCRs carry the configured Destination-Host",
++					"peer", pc.Host, "cea_origin_host", p.RemoteFQDN)
++			}
++			if c.m != nil {
++				c.m.RoPeerUp(pc.Host, true)
++			}
++		})
++		rp.peer.AddOnCloseHandler(func(*diameter.Peer) {
++			rp.failPending()
++			if c.m != nil {
++				c.m.RoPeerUp(pc.Host, false)
++			}
++		})
++		c.peers = append(c.peers, rp)
++	}
++	if m != nil {
++		for _, rp := range c.peers {
++			m.RoPeerUp(rp.cfg.Host, false)
++		}
++	}
++	return c
++}
++
++// Start connects the peers; they reconnect until ctx ends or Stop.
++func (c *Client) Start(ctx context.Context) {
++	for _, rp := range c.peers {
++		rp.peer.Start(ctx)
++	}
++}
++
++// Stop disconnects the peers (DPR).
++func (c *Client) Stop() {
++	for _, rp := range c.peers {
++		rp.peer.StopGraceful(2 * time.Second)
++	}
++}
++
++func (rp *rpeer) onMessage(p *diameter.Peer, msg *dcodec.Message) {
++	if msg.IsRequest() {
++		// The OCS sent a request (RAR/ASR): IEC keeps no session to act on.
++		b := dcodec.NewAnswer(msg)
++		if sid := msg.FindAVP(dcodec.CodeSessionID, 0); sid != nil {
++			b.Add(sid)
++		}
++		b.Add(
++			dcodec.NewUint32(dcodec.CodeResultCode, 0, dcodec.FlagMandatory, 3001), // COMMAND_UNSUPPORTED
++			dcodec.NewString(dcodec.CodeOriginHost, 0, dcodec.FlagMandatory, p.Cfg().LocalFQDN),
++			dcodec.NewString(dcodec.CodeOriginRealm, 0, dcodec.FlagMandatory, p.Cfg().LocalRealm),
++		)
++		ans := b.Build()
++		ans.Header.Flags |= dcodec.FlagError
++		_ = p.Send(ans)
++		return
++	}
++	rp.mu.Lock()
++	ch := rp.pending[msg.Header.HopByHop]
++	delete(rp.pending, msg.Header.HopByHop)
++	rp.mu.Unlock()
++	if ch != nil {
++		ch <- msg
++	}
++}
++
++// failPending wakes every waiting request with nil: the connection is gone.
++func (rp *rpeer) failPending() {
++	rp.mu.Lock()
++	defer rp.mu.Unlock()
++	for hbh, ch := range rp.pending {
++		ch <- nil
++		delete(rp.pending, hbh)
++	}
++}
++
++var e2eCounter atomic.Uint32
++
++func init() { e2eCounter.Store(rand.Uint32()) }
++
++// nextEndToEnd follows RFC 6733 §3: the low 12 bits of the time in the high
++// 12 bits, then a counter, so an identifier is not reused within minutes.
++func nextEndToEnd(now time.Time) uint32 {
++	return uint32(now.Unix()&0xFFF)<<20 | e2eCounter.Add(1)&0xFFFFF
++}
++
++// Chargeable reports whether a message is charged: only an SMS-SUBMIT from
++// an IMS UE received over ISC. MT messages, delivery reports, SMPP and
++// SGd ingress and messages the SMSC generates are never charged.
++func Chargeable(msg *codec.Message) bool {
++	return msg != nil &&
++		msg.IngressInterface == codec.InterfaceSIP3GPP &&
++		msg.KindOrDefault() == codec.MessageKindSM &&
++		len(msg.RawTPDU) == 0
++}
++
++// ChargeMO sends the IEC for an MO submission and decides whether the SMSC
++// accepts it. It returns within cfg.Timeout.
++func (c *Client) ChargeMO(ctx context.Context, msg *codec.Message) Decision {
++	if !Chargeable(msg) {
++		return Decision{Accept: true, Result: ResultExempt}
++	}
++	start := c.now()
++	ev := eventFromMessage(msg, c.cfg.DefaultCountryCode, c.cfg.LocalNationalLength, c.cfg.SMSCAddress, start)
++	if !allDigits(ev.Sender) {
++		return c.finish(ev, Decision{Result: ResultFailed, Reason: "the sender has no MSISDN to charge"})
++	}
++	d := c.send(ctx, ev, start)
++	return c.finish(ev, d)
++}
++
++// send tries the peers in order within one Tx budget.
++func (c *Client) send(ctx context.Context, ev Event, start time.Time) Decision {
++	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
++	defer cancel()
++
++	sessionID := dcodec.NewSessionID(c.cfg.OriginHost)
++	e2e := nextEndToEnd(start)
++	retransmit := false // a CCR may have reached a peer that then went away
++	var last Decision
++	tried := 0
++	for _, rp := range c.peers {
++		if rp.peer.State() != diameter.StateOpen {
++			continue
++		}
++		tried++
++		ccr := buildCCR(ccrParams{
++			SessionID:        sessionID,
++			OriginHost:       c.cfg.OriginHost,
++			OriginRealm:      c.cfg.OriginRealm,
++			DestinationHost:  rp.cfg.Host,
++			DestinationRealm: c.cfg.DestinationRealm,
++			ServiceContextID: c.cfg.ServiceContextID,
++		}, ev)
++		ccr.Header.EndToEnd = e2e
++		if retransmit {
++			ccr.Header.Flags |= dcodec.FlagRetransmit // RFC 4006 §5.7 failover
++		}
++		hbh := ccr.Header.HopByHop
++		ch := make(chan *dcodec.Message, 1)
++		rp.mu.Lock()
++		rp.pending[hbh] = ch
++		rp.mu.Unlock()
++		sent := c.now()
++		if err := rp.peer.Send(ccr); err != nil {
++			rp.forget(hbh)
++			last = Decision{Result: ResultFailed, Peer: rp.cfg.Host, Reason: "send: " + err.Error()}
++			continue
++		}
++		select {
++		case ans := <-ch:
++			if ans == nil {
++				retransmit = true
++				last = Decision{Result: ResultFailed, Peer: rp.cfg.Host, Reason: "the connection closed before the CCA"}
++				continue
++			}
++			lat := c.now().Sub(sent)
++			if c.m != nil {
++				c.m.RoCCA(lat)
++			}
++			a, err := parseCCA(ans)
++			if err != nil {
++				return Decision{Result: ResultFailed, Peer: rp.cfg.Host, Latency: lat, Reason: err.Error()}
++			}
++			v, code := judge(a)
++			switch v {
++			case verdictSuccess:
++				return Decision{Accept: true, Result: ResultSuccess, Code: code, Peer: rp.cfg.Host, Latency: lat}
++			case verdictRefused:
++				return Decision{Result: ResultRefused, Code: code, RPCause: RefusalCause(code), Peer: rp.cfg.Host, Latency: lat}
++			case verdictFailover:
++				last = Decision{Result: ResultFailed, Code: code, Peer: rp.cfg.Host, Latency: lat,
++					Reason: fmt.Sprintf("result %d (%s)", code, ResultCodeName(code))}
++				continue
++			default:
++				return Decision{Result: ResultFailed, Code: code, Peer: rp.cfg.Host, Latency: lat,
++					Reason: fmt.Sprintf("result %d (%s)", code, ResultCodeName(code))}
++			}
++		case <-ctx.Done():
++			rp.forget(hbh)
++			return Decision{Result: ResultFailed, Peer: rp.cfg.Host, Latency: c.now().Sub(sent),
++				Reason: fmt.Sprintf("no CCA within %s", c.cfg.Timeout)}
++		}
++	}
++	if tried == 0 {
++		return Decision{Result: ResultFailed, Reason: "no Ro peer is connected"}
++	}
++	return last
++}
++
++func (rp *rpeer) forget(hbh uint32) {
++	rp.mu.Lock()
++	delete(rp.pending, hbh)
++	rp.mu.Unlock()
++}
++
++// finish applies the failure policy, counts and logs one line per IEC.
++func (c *Client) finish(ev Event, d Decision) Decision {
++	if d.Latency == 0 {
++		d.Latency = c.now().Sub(ev.Time)
++	}
++	sender := lastDigits(ev.Sender)
++	switch d.Result {
++	case ResultSuccess:
++		c.success.Add(1)
++		slog.Info("ro IEC", "sender", sender, "result", d.Result, "code", d.Code,
++			"latency_ms", d.Latency.Milliseconds(), "peer", d.Peer)
++	case ResultRefused:
++		c.refused.Add(1)
++		if c.m != nil {
++			c.m.RoRefused(d.Code)
++		}
++		slog.Info("ro IEC", "sender", sender, "result", d.Result, "code", d.Code,
++			"code_name", ResultCodeName(d.Code), "rp_cause", d.RPCause,
++			"latency_ms", d.Latency.Milliseconds(), "peer", d.Peer)
++	default:
++		d.Result = ResultFailed
++		c.failed.Add(1)
++		if c.cfg.FailurePolicy == "reject" {
++			d.Accept = false
++			d.RPCause = FailureCause(d.Code)
++			slog.Warn("ro IEC failed: submission rejected (failure_policy reject)",
++				"sender", sender, "reason", d.Reason, "code", d.Code, "rp_cause", d.RPCause,
++				"latency_ms", d.Latency.Milliseconds(), "peer", d.Peer)
++		} else {
++			d.Accept = true
++			d.Uncharged = true
++			c.uncharged.Add(1)
++			if c.m != nil {
++				c.m.RoUncharged()
++			}
++			slog.Warn("ro IEC failed: submission accepted uncharged (failure_policy continue)",
++				"sender", sender, "reason", d.Reason, "code", d.Code,
++				"latency_ms", d.Latency.Milliseconds(), "peer", d.Peer)
++		}
++	}
++	if c.m != nil {
++		c.m.RoIEC(d.Result)
++	}
++	return d
++}
++
++// lastDigits shows only the last four characters of an MSISDN.
++func lastDigits(s string) string {
++	if len(s) <= 4 {
++		return "..." + s
++	}
++	return "..." + s[len(s)-4:]
++}
++
++// ResultCodeName names the result codes an OCS returns.
++func ResultCodeName(code uint32) string {
++	switch code {
++	case dcodec.DiameterSuccess:
++		return "SUCCESS"
++	case dcodec.DiameterLimitedSuccess:
++		return "LIMITED_SUCCESS"
++	case dcodec.DiameterUnableToDeliver:
++		return "UNABLE_TO_DELIVER"
++	case dcodec.DiameterTooBusy:
++		return "TOO_BUSY"
++	case dcodec.DiameterLoopDetected:
++		return "LOOP_DETECTED"
++	case 3001:
++		return "COMMAND_UNSUPPORTED"
++	case 3003:
++		return "REALM_NOT_SERVED"
++	case 3007:
++		return "APPLICATION_UNSUPPORTED"
++	case 3010:
++		return "UNKNOWN_PEER"
++	case dcodec.DiameterEndUserServiceDenied:
++		return "END_USER_SERVICE_DENIED"
++	case dcodec.DiameterCreditControlNotApplic:
++		return "CREDIT_CONTROL_NOT_APPLICABLE"
++	case dcodec.DiameterCreditLimitReached:
++		return "CREDIT_LIMIT_REACHED"
++	case dcodec.DiameterAVPUnsupported:
++		return "AVP_UNSUPPORTED"
++	case dcodec.DiameterAuthorizationRejected:
++		return "AUTHORIZATION_REJECTED"
++	case 5004:
++		return "INVALID_AVP_VALUE"
++	case 5005:
++		return "MISSING_AVP"
++	case 5009:
++		return "AVP_OCCURS_TOO_MANY_TIMES"
++	case dcodec.DiameterUnableToComply:
++		return "UNABLE_TO_COMPLY"
++	case dcodec.DiameterUserUnknown:
++		return "USER_UNKNOWN"
++	case dcodec.DiameterRatingFailed:
++		return "RATING_FAILED"
++	default:
++		return ""
++	}
++}
+--- a/internal/ro/client_test.go
++++ b/internal/ro/client_test.go
+@@ -0,0 +1,470 @@
++package ro
++
++import (
++	"context"
++	"encoding/binary"
++	"encoding/json"
++	"net"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/codec"
++	dcodec "github.com/svinson1121/vectorcore-smsc/internal/diameter/codec"
++)
++
++func peerOf(r *responder) PeerConfig {
++	return PeerConfig{Host: r.host, Address: "127.0.0.1", Port: r.port()}
++}
++
++func testConfig(policy string, peers ...PeerConfig) Config {
++	return Config{
++		Peers:               peers,
++		DestinationRealm:    "epc.example.net",
++		OriginHost:          "smsc.ims.example.net",
++		OriginRealm:         "ims.example.net",
++		ServiceContextID:    "32274@3gpp.org",
++		Timeout:             400 * time.Millisecond,
++		FailurePolicy:       policy,
++		Watchdog:            30 * time.Second,
++		SMSCAddress:         "+15550000000",
++		DefaultCountryCode:  "1",
++		LocalNationalLength: 10,
++	}
++}
++
++// startClient starts a client and waits until want peers are open.
++func startClient(t *testing.T, cfg Config, want int) (*Client, *fakeMetrics) {
++	t.Helper()
++	fm := newFakeMetrics()
++	c := New(cfg, fm)
++	ctx, cancel := context.WithCancel(context.Background())
++	c.Start(ctx)
++	t.Cleanup(func() { cancel(); c.Stop() })
++	deadline := time.Now().Add(5 * time.Second)
++	for {
++		open := 0
++		for _, p := range c.Status().Peers {
++			if p.State == "open" {
++				open++
++			}
++		}
++		if open >= want {
++			return c, fm
++		}
++		if time.Now().After(deadline) {
++			t.Fatalf("%d of %d peers open: %+v", open, want, c.Status().Peers)
++		}
++		time.Sleep(10 * time.Millisecond)
++	}
++}
++
++// moSubmit is an MO SMS-SUBMIT as the ISC handler hands it on.
++func moSubmit() *codec.Message {
++	return &codec.Message{
++		Source:           codec.Address{MSISDN: "13342012860", SIPURI: "<tel:+13342012860>"},
++		Destination:      codec.Address{MSISDN: "3342012832"},
++		Text:             "hello",
++		DCS:              0x00,
++		IngressInterface: codec.InterfaceSIP3GPP,
++		RPMR:             3,
++	}
++}
++
++func TestIECSuccess(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	c, fm := startClient(t, testConfig("continue", peerOf(ocs)), 1)
++
++	d := c.ChargeMO(context.Background(), moSubmit())
++	if !d.Accept || d.Result != ResultSuccess || d.Code != 2001 || d.Uncharged || d.Peer != "ocs.epc.example.net" {
++		t.Fatalf("decision %+v", d)
++	}
++	ccr := ocs.lastCCR()
++	if ccr == nil {
++		t.Fatal("no CCR reached the OCS")
++	}
++	if h, _ := ccr.FindAVP(dcodec.CodeDestinationHost, 0).String(); h != "ocs.epc.example.net" {
++		t.Fatalf("Destination-Host %q", h)
++	}
++	sub := ccr.FindAVP(dcodec.CodeSubscriptionID, 0)
++	if d, _ := mustChild(t, sub, dcodec.CodeSubscriptionIDData, 0).String(); d != "13342012860" {
++		t.Fatalf("Subscription-Id-Data %q", d)
++	}
++	if ccr.Header.Flags&dcodec.FlagRetransmit != 0 {
++		t.Fatal("a first CCR has no T bit")
++	}
++	st := c.Status()
++	if st.Counters.Success != 1 || st.Counters.Refused != 0 || st.Counters.Failed != 0 {
++		t.Fatalf("counters %+v", st.Counters)
++	}
++	m := fm.snapshot()
++	if m.iec[ResultSuccess] != 1 || m.ccas != 1 || !m.up["ocs.epc.example.net"] {
++		t.Fatalf("metrics %+v", m)
++	}
++
++	// The CER: identities, Host-IP-Address and application 4 both ways.
++	cer := ocs.firstCER()
++	if oh, _ := cer.FindAVP(dcodec.CodeOriginHost, 0).String(); oh != "smsc.ims.example.net" {
++		t.Fatalf("CER Origin-Host %q", oh)
++	}
++	if or, _ := cer.FindAVP(dcodec.CodeOriginRealm, 0).String(); or != "ims.example.net" {
++		t.Fatalf("CER Origin-Realm %q", or)
++	}
++	hip := cer.FindAVP(dcodec.CodeHostIPAddress, 0)
++	if hip == nil || binary.BigEndian.Uint16(hip.Data[:2]) != 1 || !net.IP(hip.Data[2:]).Equal(net.IPv4(127, 0, 0, 1)) {
++		t.Fatalf("CER Host-IP-Address %v", hip)
++	}
++	auth := false
++	for _, a := range cer.FindAVPs(dcodec.CodeAuthApplicationID, 0) {
++		if u32(t, a) == 4 {
++			auth = true
++		}
++	}
++	vsai := cer.FindAVP(dcodec.CodeVendorSpecificApplicationID, 0)
++	if !auth || vsai == nil ||
++		u32(t, mustChild(t, vsai, dcodec.CodeVendorID, 0)) != 10415 ||
++		u32(t, mustChild(t, vsai, dcodec.CodeAuthApplicationID, 0)) != 4 {
++		t.Fatal("CER must carry Auth-Application-Id 4 and Vendor-Specific-Application-Id 10415/4")
++	}
++}
++
++func TestIECRefusals(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	c, fm := startClient(t, testConfig("continue", peerOf(ocs)), 1)
++
++	cases := []struct {
++		name     string
++		rc, mscc uint32
++		code     uint32
++		cause    byte
++	}{
++		{"credit limit", 4012, 0, 4012, 21},
++		{"service denied", 4010, 0, 4010, 8},
++		{"user unknown", 5030, 0, 5030, 50},
++		{"rating failed", 5031, 0, 5031, 21},
++		{"authorization rejected", 5003, 0, 5003, 50},
++		{"unable to comply", 5012, 0, 5012, 21},
++		{"credit limit in the MSCC", 2001, 4012, 4012, 21},
++	}
++	for i, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			ocs.setCCR(func(req *dcodec.Message) (*dcodec.Message, bool) { return ocs.cca(req, tc.rc, tc.mscc), false })
++			d := c.ChargeMO(context.Background(), moSubmit())
++			if d.Accept || d.Result != ResultRefused || d.Code != tc.code || d.RPCause != tc.cause || d.Uncharged {
++				t.Fatalf("decision %+v", d)
++			}
++			if got := c.Status().Counters.Refused; got != uint64(i+1) {
++				t.Fatalf("refused counter %d", got)
++			}
++			if fm.snapshot().refused[tc.code] == 0 {
++				t.Fatalf("smsc_ro_refused_total{code=%d} not counted", tc.code)
++			}
++		})
++	}
++	if fm.snapshot().uncharged != 0 {
++		t.Fatal("a refusal is never accepted uncharged")
++	}
++}
++
++func TestIECCreditControlNotApplicableIsAccepted(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	ocs.setCCR(func(req *dcodec.Message) (*dcodec.Message, bool) { return ocs.cca(req, 4011, 0), false })
++	c, _ := startClient(t, testConfig("reject", peerOf(ocs)), 1)
++	if d := c.ChargeMO(context.Background(), moSubmit()); !d.Accept || d.Result != ResultSuccess || d.Code != 4011 {
++		t.Fatalf("decision %+v", d)
++	}
++}
++
++func TestIECTimeoutFollowsThePolicy(t *testing.T) {
++	for _, policy := range []string{"continue", "reject"} {
++		t.Run(policy, func(t *testing.T) {
++			ocs := newResponder(t, "ocs.epc.example.net")
++			ocs.setCCR(func(*dcodec.Message) (*dcodec.Message, bool) { return nil, false }) // never answers
++			c, fm := startClient(t, testConfig(policy, peerOf(ocs)), 1)
++			start := time.Now()
++			d := c.ChargeMO(context.Background(), moSubmit())
++			took := time.Since(start)
++			if took < 350*time.Millisecond || took > 2*time.Second {
++				t.Fatalf("the CCA wait took %s; the timeout is 400ms", took)
++			}
++			if d.Result != ResultFailed || !strings.Contains(d.Reason, "no CCA within") {
++				t.Fatalf("decision %+v", d)
++			}
++			st := c.Status().Counters
++			if policy == "continue" {
++				if !d.Accept || !d.Uncharged || st.Uncharged != 1 || fm.snapshot().uncharged != 1 {
++					t.Fatalf("continue: decision %+v counters %+v", d, st)
++				}
++			} else if d.Accept || d.RPCause != 41 || st.Uncharged != 0 {
++				t.Fatalf("reject: decision %+v counters %+v", d, st)
++			}
++			if st.Failed != 1 || fm.snapshot().iec[ResultFailed] != 1 {
++				t.Fatalf("failed counter %+v", st)
++			}
++		})
++	}
++}
++
++func TestIECUnableToDeliverFailsOverToTheNextPeer(t *testing.T) {
++	gw := newResponder(t, "dra.epc.example.net")
++	gw.setCCR(func(req *dcodec.Message) (*dcodec.Message, bool) { return gw.protocolError(req, 3002), false })
++	ocs := newResponder(t, "ocs.epc.example.net")
++	c, _ := startClient(t, testConfig("reject", peerOf(gw), peerOf(ocs)), 2)
++
++	d := c.ChargeMO(context.Background(), moSubmit())
++	if !d.Accept || d.Result != ResultSuccess || d.Peer != "ocs.epc.example.net" {
++		t.Fatalf("decision %+v", d)
++	}
++	if gw.ccrCount() != 1 || ocs.ccrCount() != 1 {
++		t.Fatalf("CCRs: gateway %d, OCS %d", gw.ccrCount(), ocs.ccrCount())
++	}
++	if h, _ := ocs.lastCCR().FindAVP(dcodec.CodeDestinationHost, 0).String(); h != "ocs.epc.example.net" {
++		t.Fatalf("the retry names the next peer: %q", h)
++	}
++}
++
++func TestIECProtocolErrorWithOnePeerIsAFailure(t *testing.T) {
++	for _, tc := range []struct {
++		rc    uint32
++		cause byte
++	}{{3002, 41}, {3004, 42}, {3003, 41}} {
++		ocs := newResponder(t, "ocs.epc.example.net")
++		ocs.setCCR(func(req *dcodec.Message) (*dcodec.Message, bool) { return ocs.protocolError(req, tc.rc), false })
++		c, _ := startClient(t, testConfig("reject", peerOf(ocs)), 1)
++		d := c.ChargeMO(context.Background(), moSubmit())
++		if d.Accept || d.Result != ResultFailed || d.Code != tc.rc || d.RPCause != tc.cause {
++			t.Fatalf("%d: decision %+v", tc.rc, d)
++		}
++		c2, _ := startClient(t, testConfig("continue", peerOf(ocs)), 1)
++		if d := c2.ChargeMO(context.Background(), moSubmit()); !d.Accept || !d.Uncharged {
++			t.Fatalf("%d continue: decision %+v", tc.rc, d)
++		}
++	}
++}
++
++func deadPort(t *testing.T) int {
++	t.Helper()
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	p := ln.Addr().(*net.TCPAddr).Port
++	ln.Close()
++	return p
++}
++
++func TestIECNoPeerConnected(t *testing.T) {
++	for _, policy := range []string{"continue", "reject"} {
++		fm := newFakeMetrics()
++		cfg := testConfig(policy, PeerConfig{Host: "ocs.epc.example.net", Address: "127.0.0.1", Port: deadPort(t)})
++		c := New(cfg, fm)
++		ctx, cancel := context.WithCancel(context.Background())
++		c.Start(ctx)
++		start := time.Now()
++		d := c.ChargeMO(context.Background(), moSubmit())
++		if time.Since(start) > 100*time.Millisecond {
++			t.Fatal("with no peer connected the decision is immediate")
++		}
++		if d.Result != ResultFailed || !strings.Contains(d.Reason, "no Ro peer") {
++			t.Fatalf("decision %+v", d)
++		}
++		if policy == "continue" && (!d.Accept || !d.Uncharged) {
++			t.Fatalf("continue: %+v", d)
++		}
++		if policy == "reject" && (d.Accept || d.RPCause != 41) {
++			t.Fatalf("reject: %+v", d)
++		}
++		// The status shows the peer down with the connect error.
++		deadline := time.Now().Add(3 * time.Second)
++		for {
++			p := c.Status().Peers[0]
++			if p.LastError != "" && p.LastErrorAt != nil {
++				if p.State == "open" || p.ConnectedSince != nil {
++					t.Fatalf("status %+v", p)
++				}
++				break
++			}
++			if time.Now().After(deadline) {
++				t.Fatalf("no last_error: %+v", p)
++			}
++			time.Sleep(10 * time.Millisecond)
++		}
++		if fm.snapshot().up["ocs.epc.example.net"] {
++			t.Fatal("smsc_ro_peer_up must be 0")
++		}
++		cancel()
++	}
++}
++
++func TestIECConnectionLostRetriesOnTheNextPeerWithTheTBit(t *testing.T) {
++	flaky := newResponder(t, "ocs1.epc.example.net")
++	flaky.setCCR(func(*dcodec.Message) (*dcodec.Message, bool) { return nil, true }) // drops the connection
++	ocs := newResponder(t, "ocs2.epc.example.net")
++	c, _ := startClient(t, testConfig("reject", peerOf(flaky), peerOf(ocs)), 2)
++
++	d := c.ChargeMO(context.Background(), moSubmit())
++	if !d.Accept || d.Peer != "ocs2.epc.example.net" {
++		t.Fatalf("decision %+v", d)
++	}
++	first, second := flaky.lastCCR(), ocs.lastCCR()
++	if second.Header.Flags&dcodec.FlagRetransmit == 0 {
++		t.Fatal("a CCR re-sent after a lost connection carries the T bit (RFC 4006 §5.7)")
++	}
++	s1, _ := first.FindAVP(dcodec.CodeSessionID, 0).String()
++	s2, _ := second.FindAVP(dcodec.CodeSessionID, 0).String()
++	if s1 != s2 || first.Header.EndToEnd != second.Header.EndToEnd {
++		t.Fatal("the re-sent CCR keeps its Session-Id and End-to-End identifier")
++	}
++}
++
++// TestExemptMessagesSendNoCCR: MT, delivery reports, SMPP and SGd ingress and
++// SMSC-generated messages are never charged.
++func TestExemptMessagesSendNoCCR(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	c, fm := startClient(t, testConfig("reject", peerOf(ocs)), 1)
++
++	smpp := moSubmit()
++	smpp.IngressInterface = codec.InterfaceSMPP
++	sgd := moSubmit()
++	sgd.IngressInterface = codec.InterfaceSGd
++	simple := moSubmit()
++	simple.IngressInterface = codec.InterfaceSIPSimple
++	internal := moSubmit()
++	internal.IngressInterface = codec.InterfaceInternal
++	report := moSubmit()
++	report.Kind = codec.MessageKindStatusReport
++	raw := moSubmit()
++	raw.RawTPDU = []byte{0x06, 0x01}
++	for _, msg := range []*codec.Message{smpp, sgd, simple, internal, report, raw, nil} {
++		d := c.ChargeMO(context.Background(), msg)
++		if !d.Accept || d.Result != ResultExempt {
++			t.Fatalf("decision %+v", d)
++		}
++	}
++	time.Sleep(50 * time.Millisecond)
++	if n := ocs.ccrCount(); n != 0 {
++		t.Fatalf("%d CCRs for messages that are never charged", n)
++	}
++	st := c.Status().Counters
++	if st != (Counters{}) || len(fm.snapshot().iec) != 0 {
++		t.Fatalf("exempt messages are not counted: %+v", st)
++	}
++}
++
++func TestIECWithoutSenderMSISDNIsAFailure(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	c, _ := startClient(t, testConfig("reject", peerOf(ocs)), 1)
++	msg := moSubmit()
++	msg.Source = codec.Address{MSISDN: "alice"}
++	d := c.ChargeMO(context.Background(), msg)
++	if d.Accept || d.Result != ResultFailed || d.RPCause != 41 {
++		t.Fatalf("decision %+v", d)
++	}
++	if ocs.ccrCount() != 0 {
++		t.Fatal("no CCR without an MSISDN")
++	}
++}
++
++func TestStatusJSON(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	dead := PeerConfig{Host: "ocs2.epc.example.net", Address: "127.0.0.1", Port: deadPort(t)}
++	c, _ := startClient(t, testConfig("continue", peerOf(ocs), dead), 1)
++	c.ChargeMO(context.Background(), moSubmit())
++
++	body, err := json.Marshal(c.Status())
++	if err != nil {
++		t.Fatal(err)
++	}
++	var got map[string]any
++	if err := json.Unmarshal(body, &got); err != nil {
++		t.Fatal(err)
++	}
++	if got["enabled"] != true {
++		t.Fatalf("enabled: %s", body)
++	}
++	peers := got["peers"].([]any)
++	p0 := peers[0].(map[string]any)
++	for _, k := range []string{"host", "address", "port", "state", "connected_since", "last_error", "last_error_at"} {
++		if _, ok := p0[k]; !ok {
++			t.Fatalf("peer key %q missing: %s", k, body)
++		}
++	}
++	if p0["state"] != "open" || p0["connected_since"] == nil || p0["host"] != "ocs.epc.example.net" {
++		t.Fatalf("open peer: %s", body)
++	}
++	if p1 := peers[1].(map[string]any); p1["state"] == "open" || p1["connected_since"] != nil {
++		t.Fatalf("dead peer: %s", body)
++	}
++	counters := got["counters"].(map[string]any)
++	for _, k := range []string{"success", "refused", "failed", "uncharged"} {
++		if _, ok := counters[k]; !ok {
++			t.Fatalf("counter %q missing: %s", k, body)
++		}
++	}
++	if counters["success"] != float64(1) {
++		t.Fatalf("counters: %s", body)
++	}
++
++	off, _ := json.Marshal(DisabledStatus())
++	if string(off) != `{"enabled":false,"peers":[],"counters":{"success":0,"refused":0,"failed":0,"uncharged":0}}` {
++		t.Fatalf("disabled status: %s", off)
++	}
++}
++
++func TestCEAUnknownPeerIsExplained(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	ocs.mu.Lock()
++	ocs.ceaResult = 3010
++	ocs.mu.Unlock()
++	cfg := testConfig("continue", peerOf(ocs))
++	cfg.SourceAddress = "127.0.0.1"
++	c := New(cfg, nil)
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	c.Start(ctx)
++	deadline := time.Now().Add(3 * time.Second)
++	for {
++		p := c.Status().Peers[0]
++		if strings.Contains(p.LastError, "3010") {
++			if !strings.Contains(p.LastError, "add 127.0.0.1 to its Diameter client table") || p.State == "open" {
++				t.Fatalf("status %+v", p)
++			}
++			return
++		}
++		if time.Now().After(deadline) {
++			t.Fatalf("no CEA error: %+v", p)
++		}
++		time.Sleep(10 * time.Millisecond)
++	}
++}
++
++func TestSourceAddressIsBoundAndAdvertised(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	cfg := testConfig("continue", peerOf(ocs))
++	cfg.SourceAddress = "127.0.0.2" // all of 127/8 is local on Linux
++	startClient(t, cfg, 1)
++	ocs.mu.Lock()
++	remote := ocs.remotes[0]
++	ocs.mu.Unlock()
++	if host, _, _ := net.SplitHostPort(remote); host != "127.0.0.2" {
++		t.Fatalf("connected from %s", remote)
++	}
++	hip := ocs.firstCER().FindAVP(dcodec.CodeHostIPAddress, 0)
++	if !net.IP(hip.Data[2:]).Equal(net.ParseIP("127.0.0.2")) {
++		t.Fatalf("Host-IP-Address %v", net.IP(hip.Data[2:]))
++	}
++}
++
++func TestWatchdogKeepsThePeerUp(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	cfg := testConfig("continue", peerOf(ocs))
++	cfg.Watchdog = 100 * time.Millisecond
++	c, _ := startClient(t, cfg, 1)
++	time.Sleep(450 * time.Millisecond)
++	if n := ocs.dwrCount(); n < 2 {
++		t.Fatalf("%d DWRs in 450ms at a 100ms interval", n)
++	}
++	if c.Status().Peers[0].State != "open" {
++		t.Fatal("answered DWRs keep the peer open")
++	}
++}
+--- a/internal/ro/responder_test.go
++++ b/internal/ro/responder_test.go
+@@ -0,0 +1,256 @@
++package ro
++
++import (
++	"net"
++	"sync"
++	"testing"
++	"time"
++
++	dcodec "github.com/svinson1121/vectorcore-smsc/internal/diameter/codec"
++)
++
++// responder is an in-process OCS: it answers CER, DWR and CCR over TCP.
++type responder struct {
++	t     *testing.T
++	ln    net.Listener
++	host  string
++	realm string
++
++	mu        sync.Mutex
++	ceaResult uint32
++	cers      []*dcodec.Message
++	ccrs      []*dcodec.Message
++	dwrs      int
++	remotes   []string
++	conns     []net.Conn
++	// onCCR answers a CCR; nil answer: no answer; closeConn: drop the
++	// connection instead.
++	onCCR func(req *dcodec.Message) (ans *dcodec.Message, closeConn bool)
++}
++
++func newResponder(t *testing.T, host string) *responder {
++	t.Helper()
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	r := &responder{t: t, ln: ln, host: host, realm: "epc.example.net", ceaResult: dcodec.DiameterSuccess}
++	r.onCCR = func(req *dcodec.Message) (*dcodec.Message, bool) { return r.cca(req, 2001, 2001), false }
++	go r.accept()
++	t.Cleanup(r.close)
++	return r
++}
++
++func (r *responder) port() int { return r.ln.Addr().(*net.TCPAddr).Port }
++
++func (r *responder) close() {
++	r.ln.Close()
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	for _, c := range r.conns {
++		c.Close()
++	}
++}
++
++func (r *responder) setCCR(fn func(req *dcodec.Message) (*dcodec.Message, bool)) {
++	r.mu.Lock()
++	r.onCCR = fn
++	r.mu.Unlock()
++}
++
++func (r *responder) accept() {
++	for {
++		conn, err := r.ln.Accept()
++		if err != nil {
++			return
++		}
++		r.mu.Lock()
++		r.conns = append(r.conns, conn)
++		r.remotes = append(r.remotes, conn.RemoteAddr().String())
++		r.mu.Unlock()
++		go r.serve(conn)
++	}
++}
++
++func (r *responder) write(conn net.Conn, m *dcodec.Message) {
++	b, err := m.Encode()
++	if err != nil {
++		r.t.Errorf("encode: %v", err)
++		return
++	}
++	_, _ = conn.Write(b)
++}
++
++func (r *responder) serve(conn net.Conn) {
++	defer conn.Close()
++	for {
++		msg, err := dcodec.DecodeMessage(conn)
++		if err != nil {
++			return
++		}
++		switch msg.Header.CommandCode {
++		case dcodec.CmdCapabilitiesExchange:
++			r.mu.Lock()
++			r.cers = append(r.cers, msg)
++			rc := r.ceaResult
++			r.mu.Unlock()
++			b := dcodec.NewAnswer(msg).NonProxiable()
++			b.Add(
++				dcodec.NewUint32(dcodec.CodeResultCode, 0, flagM, rc),
++				dcodec.NewString(dcodec.CodeOriginHost, 0, flagM, r.host),
++				dcodec.NewString(dcodec.CodeOriginRealm, 0, flagM, r.realm),
++				dcodec.NewUint32(dcodec.CodeAuthApplicationID, 0, flagM, dcodec.AppCreditControl),
++			)
++			r.write(conn, b.Build())
++			if rc != dcodec.DiameterSuccess {
++				return
++			}
++		case dcodec.CmdDeviceWatchdog:
++			if !msg.IsRequest() {
++				continue
++			}
++			r.mu.Lock()
++			r.dwrs++
++			r.mu.Unlock()
++			b := dcodec.NewAnswer(msg).NonProxiable()
++			b.Add(
++				dcodec.NewUint32(dcodec.CodeResultCode, 0, flagM, dcodec.DiameterSuccess),
++				dcodec.NewString(dcodec.CodeOriginHost, 0, flagM, r.host),
++				dcodec.NewString(dcodec.CodeOriginRealm, 0, flagM, r.realm),
++			)
++			r.write(conn, b.Build())
++		case dcodec.CmdDisconnectPeer:
++			return
++		case dcodec.CmdCreditControl:
++			r.mu.Lock()
++			r.ccrs = append(r.ccrs, msg)
++			fn := r.onCCR
++			r.mu.Unlock()
++			ans, drop := fn(msg)
++			if drop {
++				return
++			}
++			if ans != nil {
++				r.write(conn, ans)
++			}
++		}
++	}
++}
++
++// cca builds a CCA with a top-level Result-Code and, when msccRC is not 0,
++// one MSCC with that Result-Code and a granted unit.
++func (r *responder) cca(req *dcodec.Message, rc, msccRC uint32) *dcodec.Message {
++	b := dcodec.NewAnswer(req)
++	b.Add(
++		req.FindAVP(dcodec.CodeSessionID, 0),
++		dcodec.NewUint32(dcodec.CodeResultCode, 0, flagM, rc),
++		dcodec.NewString(dcodec.CodeOriginHost, 0, flagM, r.host),
++		dcodec.NewString(dcodec.CodeOriginRealm, 0, flagM, r.realm),
++		dcodec.NewUint32(dcodec.CodeAuthApplicationID, 0, flagM, dcodec.AppCreditControl),
++		dcodec.NewUint32(dcodec.CodeCCRequestType, 0, flagM, dcodec.CCRequestTypeEvent),
++		dcodec.NewUint32(dcodec.CodeCCRequestNumber, 0, flagM, 0),
++	)
++	if msccRC != 0 {
++		b.Add(grouped(dcodec.CodeMultipleServicesCC, 0, flagM,
++			grouped(dcodec.CodeGrantedServiceUnit, 0, flagM, dcodec.NewUint64(dcodec.CodeCCServiceSpecificUnits, 0, flagM, 1)),
++			dcodec.NewUint32(dcodec.CodeResultCode, 0, flagM, msccRC),
++		))
++	}
++	return b.Build()
++}
++
++// protocolError is an answer with the E bit and a 3xxx Result-Code.
++func (r *responder) protocolError(req *dcodec.Message, rc uint32) *dcodec.Message {
++	b := dcodec.NewAnswer(req)
++	b.Add(
++		req.FindAVP(dcodec.CodeSessionID, 0),
++		dcodec.NewUint32(dcodec.CodeResultCode, 0, flagM, rc),
++		dcodec.NewString(dcodec.CodeOriginHost, 0, flagM, r.host),
++		dcodec.NewString(dcodec.CodeOriginRealm, 0, flagM, r.realm),
++	)
++	ans := b.Build()
++	ans.Header.Flags |= dcodec.FlagError
++	return ans
++}
++
++func (r *responder) ccrCount() int {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	return len(r.ccrs)
++}
++
++func (r *responder) lastCCR() *dcodec.Message {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	if len(r.ccrs) == 0 {
++		return nil
++	}
++	return r.ccrs[len(r.ccrs)-1]
++}
++
++func (r *responder) firstCER() *dcodec.Message {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	if len(r.cers) == 0 {
++		return nil
++	}
++	return r.cers[0]
++}
++
++func (r *responder) dwrCount() int {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	return r.dwrs
++}
++
++// fakeMetrics records what the client reports.
++type fakeMetrics struct {
++	mu        sync.Mutex
++	iec       map[string]int
++	refused   map[uint32]int
++	uncharged int
++	up        map[string]bool
++	ccas      int
++}
++
++func newFakeMetrics() *fakeMetrics {
++	return &fakeMetrics{iec: map[string]int{}, refused: map[uint32]int{}, up: map[string]bool{}}
++}
++
++func (f *fakeMetrics) RoIEC(result string) { f.mu.Lock(); f.iec[result]++; f.mu.Unlock() }
++func (f *fakeMetrics) RoRefused(code uint32) {
++	f.mu.Lock()
++	f.refused[code]++
++	f.mu.Unlock()
++}
++func (f *fakeMetrics) RoUncharged() { f.mu.Lock(); f.uncharged++; f.mu.Unlock() }
++func (f *fakeMetrics) RoPeerUp(peer string, up bool) {
++	f.mu.Lock()
++	f.up[peer] = up
++	f.mu.Unlock()
++}
++func (f *fakeMetrics) RoCCA(time.Duration) { f.mu.Lock(); f.ccas++; f.mu.Unlock() }
++
++type metricsView struct {
++	iec       map[string]int
++	refused   map[uint32]int
++	uncharged int
++	up        map[string]bool
++	ccas      int
++}
++
++func (f *fakeMetrics) snapshot() metricsView {
++	f.mu.Lock()
++	defer f.mu.Unlock()
++	c := metricsView{iec: map[string]int{}, refused: map[uint32]int{}, up: map[string]bool{}, uncharged: f.uncharged, ccas: f.ccas}
++	for k, v := range f.iec {
++		c.iec[k] = v
++	}
++	for k, v := range f.refused {
++		c.refused[k] = v
++	}
++	for k, v := range f.up {
++		c.up[k] = v
++	}
++	return c
++}
+--- a/internal/ro/status.go
++++ b/internal/ro/status.go
+@@ -0,0 +1,81 @@
++package ro
++
++import (
++	"strings"
++	"time"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/diameter"
++)
++
++// PeerStatus is one OCS peer in GET /api/v1/ro/status.
++type PeerStatus struct {
++	Host           string     `json:"host"`
++	Address        string     `json:"address"`
++	Port           int        `json:"port"`
++	State          string     `json:"state"` // open | connecting | closed
++	ConnectedSince *time.Time `json:"connected_since"`
++	LastError      string     `json:"last_error"`
++	LastErrorAt    *time.Time `json:"last_error_at"`
++	RemoteHost     string     `json:"remote_host,omitempty"`  // Origin-Host from the CEA
++	RemoteRealm    string     `json:"remote_realm,omitempty"` // Origin-Realm from the CEA
++}
++
++// Counters are the IEC outcomes since the SMSC started.
++type Counters struct {
++	Success   uint64 `json:"success"`
++	Refused   uint64 `json:"refused"`
++	Failed    uint64 `json:"failed"`
++	Uncharged uint64 `json:"uncharged"`
++}
++
++// Status is the body of GET /api/v1/ro/status.
++type Status struct {
++	Enabled  bool         `json:"enabled"`
++	Peers    []PeerStatus `json:"peers"`
++	Counters Counters     `json:"counters"`
++}
++
++// DisabledStatus is the status when Ro is off.
++func DisabledStatus() Status { return Status{Peers: []PeerStatus{}} }
++
++// Status reports the peers and counters.
++func (c *Client) Status() Status {
++	st := Status{Enabled: true, Peers: make([]PeerStatus, 0, len(c.peers))}
++	for _, rp := range c.peers {
++		ps := PeerStatus{Host: rp.cfg.Host, Address: rp.cfg.Address, Port: rp.cfg.Port, State: "closed"}
++		switch state := rp.peer.State(); {
++		case state == diameter.StateOpen:
++			ps.State = "open"
++			ps.ConnectedSince = rp.peer.ConnectedAt()
++			ps.RemoteHost = rp.peer.RemoteFQDN
++			ps.RemoteRealm = rp.peer.RemoteRealm
++		case state == diameter.StateWaitCEA || rp.peer.Dialing():
++			ps.State = "connecting"
++		}
++		if msg, at := rp.peer.LastError(); msg != "" {
++			ps.LastError = explainPeerError(msg, c.cfg.SourceAddress)
++			ps.LastErrorAt = &at
++		}
++		st.Peers = append(st.Peers, ps)
++	}
++	st.Counters = Counters{
++		Success:   c.success.Load(),
++		Refused:   c.refused.Load(),
++		Failed:    c.failed.Load(),
++		Uncharged: c.uncharged.Load(),
++	}
++	return st
++}
++
++// explainPeerError adds the usual fix to a CEA refusal: an OCS such as
++// SigScale accepts a peer only if its Host-IP-Address is a known client.
++func explainPeerError(msg, source string) string {
++	if strings.Contains(msg, "CEA result 3010") { // DIAMETER_UNKNOWN_PEER
++		addr := source
++		if addr == "" {
++			addr = "the SMSC's address"
++		}
++		return msg + ": the OCS refused this client; add " + addr + " to its Diameter client table"
++	}
++	return msg
++}
+--- a/internal/sip/isc/charge_test.go
++++ b/internal/sip/isc/charge_test.go
+@@ -0,0 +1,197 @@
++package isc
++
++import (
++	"bytes"
++	"context"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/emiago/sipgo/sip"
++	"github.com/svinson1121/vectorcore-smsc/internal/codec"
++	"github.com/svinson1121/vectorcore-smsc/internal/codec/sip3gpp"
++)
++
++// smsRequest is a MESSAGE from the S-CSCF carrying body.
++func smsRequest(t *testing.T, body []byte) *sip.Request {
++	t.Helper()
++	var target sip.Uri
++	if err := sip.ParseUri("sip:+15550000000@smsc.ims.example.net", &target); err != nil {
++		t.Fatal(err)
++	}
++	var from sip.Uri
++	if err := sip.ParseUri("sip:+13342012860@ims.example.net", &from); err != nil {
++		t.Fatal(err)
++	}
++	req := sip.NewRequest(sip.MESSAGE, target)
++	req.AppendHeader(&sip.ViaHeader{Params: sip.NewParams(), Host: "10.0.0.5", Port: 6060, Transport: "UDP"})
++	req.AppendHeader(&sip.FromHeader{Address: from, Params: sip.NewParams()})
++	req.AppendHeader(&sip.ToHeader{Address: target, Params: sip.NewParams()})
++	callID := sip.CallIDHeader("charge-test")
++	req.AppendHeader(&callID)
++	req.AppendHeader(&sip.CSeqHeader{SeqNo: 1, MethodName: sip.MESSAGE})
++	req.AppendHeader(sip.NewHeader("Content-Type", "application/vnd.3gpp.sms"))
++	req.AppendHeader(sip.NewHeader("P-Asserted-Identity", "<tel:+13342012860>"))
++	req.SetBody(body)
++	return req
++}
++
++func submitBody(t *testing.T, mr byte) []byte {
++	t.Helper()
++	body, err := sip3gpp.EncodeMO(&codec.Message{
++		Destination: codec.Address{MSISDN: "13342012832"},
++		Text:        "hello",
++		Encoding:    codec.EncodingGSM7,
++	}, mr, "+15550000000")
++	if err != nil {
++		t.Fatal(err)
++	}
++	return body
++}
++
++type reports struct {
++	mu   sync.Mutex
++	got  [][]byte
++	sent chan struct{}
++}
++
++func newReports() *reports { return &reports{sent: make(chan struct{}, 4)} }
++
++func (r *reports) send(_ context.Context, _ *sip.Request, body []byte) error {
++	r.mu.Lock()
++	r.got = append(r.got, append([]byte(nil), body...))
++	r.mu.Unlock()
++	r.sent <- struct{}{}
++	return nil
++}
++
++func (r *reports) wait(t *testing.T) []byte {
++	t.Helper()
++	select {
++	case <-r.sent:
++	case <-time.After(2 * time.Second):
++		t.Fatal("no submit report sent")
++	}
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	return r.got[len(r.got)-1]
++}
++
++func TestChargeRefusalAnswersRPErrorAndDropsTheMessage(t *testing.T) {
++	rep := newReports()
++	forwarded := make(chan *codec.Message, 1)
++	var charged *codec.Message
++	h := &MessageHandler{
++		OnMessage: func(msg *codec.Message) { forwarded <- msg },
++		Charge: func(_ context.Context, msg *codec.Message) (bool, byte) {
++			charged = msg
++			return false, 21
++		},
++		report: rep.send,
++	}
++	tx := &stubServerTx{}
++	h.Handle(smsRequest(t, submitBody(t, 9)), tx)
++	if tx.last == nil || tx.last.StatusCode != sip.StatusAccepted {
++		t.Fatalf("the MESSAGE is answered 202 first: %#v", tx.last)
++	}
++	body := rep.wait(t)
++	if !bytes.Equal(body, []byte{0x05, 9, 0x01, 21}) {
++		t.Fatalf("RP-ERROR body %x, want 05 09 01 15", body)
++	}
++	if charged == nil || charged.Source.MSISDN != "13342012860" || charged.IngressInterface != codec.InterfaceSIP3GPP {
++		t.Fatalf("Charge got %+v", charged)
++	}
++	select {
++	case <-forwarded:
++		t.Fatal("a refused message must not be stored or forwarded")
++	case <-time.After(100 * time.Millisecond):
++	}
++}
++
++func TestChargeAcceptAnswersRPAckAndForwards(t *testing.T) {
++	rep := newReports()
++	forwarded := make(chan *codec.Message, 1)
++	h := &MessageHandler{
++		OnMessage: func(msg *codec.Message) { forwarded <- msg },
++		Charge:    func(context.Context, *codec.Message) (bool, byte) { return true, 0 },
++		report:    rep.send,
++	}
++	h.Handle(smsRequest(t, submitBody(t, 4)), &stubServerTx{})
++	if body := rep.wait(t); !bytes.Equal(body, []byte{0x03, 4}) {
++		t.Fatalf("RP-ACK body %x", body)
++	}
++	select {
++	case msg := <-forwarded:
++		if msg.Destination.MSISDN != "13342012832" {
++			t.Fatalf("forwarded %+v", msg)
++		}
++	case <-time.After(2 * time.Second):
++		t.Fatal("an accepted message is forwarded")
++	}
++}
++
++// TestChargeRunsAfterThe202: the S-CSCF's transaction is answered while the
++// CCA is awaited; the RP-ACK waits for the decision.
++func TestChargeRunsAfterThe202(t *testing.T) {
++	rep := newReports()
++	release := make(chan struct{})
++	h := &MessageHandler{
++		Charge: func(context.Context, *codec.Message) (bool, byte) {
++			<-release
++			return true, 0
++		},
++		report: rep.send,
++	}
++	tx := &stubServerTx{}
++	h.Handle(smsRequest(t, submitBody(t, 1)), tx)
++	if tx.last == nil || tx.last.StatusCode != sip.StatusAccepted {
++		t.Fatal("202 is sent before the charging decision")
++	}
++	select {
++	case <-rep.sent:
++		t.Fatal("the RP-ACK must wait for the charging decision")
++	case <-time.After(100 * time.Millisecond):
++	}
++	close(release)
++	if body := rep.wait(t); body[0] != 0x03 {
++		t.Fatalf("RP-ACK after the decision: %x", body)
++	}
++}
++
++func TestChargeNotCalledForReportsSMMAOrMT(t *testing.T) {
++	called := false
++	h := &MessageHandler{
++		Charge: func(context.Context, *codec.Message) (bool, byte) { called = true; return true, 0 },
++		report: func(context.Context, *sip.Request, []byte) error { return nil },
++	}
++	mt, err := sip3gpp.Encode(&codec.Message{
++		Source: codec.Address{MSISDN: "13342012860"},
++		Text:   "hello",
++	}, 2, "+15550000000")
++	if err != nil {
++		t.Fatal(err)
++	}
++	for name, body := range map[string][]byte{
++		"RP-ACK":   {0x02, 1},
++		"RP-ERROR": {0x04, 1, 1, 21},
++		"RP-SMMA":  {0x06, 1},
++		"MT DATA":  mt,
++	} {
++		h.Handle(smsRequest(t, body), &stubServerTx{})
++		time.Sleep(20 * time.Millisecond)
++		if called {
++			t.Fatalf("%s must not be charged", name)
++		}
++	}
++}
++
++func TestNoChargerKeepsTheUpstreamFlow(t *testing.T) {
++	forwarded := make(chan struct{}, 1)
++	h := &MessageHandler{OnMessage: func(*codec.Message) { forwarded <- struct{}{} }}
++	h.Handle(smsRequest(t, submitBody(t, 1)), &stubServerTx{})
++	select {
++	case <-forwarded:
++	case <-time.After(time.Second):
++		t.Fatal("without a charger the message is forwarded as before")
++	}
++}
+--- a/internal/sip/isc/handler.go
++++ b/internal/sip/isc/handler.go
+@@ -31,6 +31,14 @@
+ 	// OnMemoryAvailable is called for an RP-SMMA (EasyIMS): the UE has
+ 	// memory again, so its waiting messages are delivered.
+ 	OnMemoryAvailable func(msisdn string)
++	// Charge, when set, decides whether an MO SMS-SUBMIT from an IMS UE is
++	// accepted (EasyIMS: online charging, Ro IEC). It runs after the 202
++	// and before the RP-ACK; a refusal is answered with RP-ERROR carrying
++	// rpCause, and the message is not stored or forwarded.
++	Charge func(ctx context.Context, msg *codec.Message) (accept bool, rpCause byte)
++
++	// report sends an RP-ACK/RP-ERROR body in its own MESSAGE (tests).
++	report func(ctx context.Context, req *sip.Request, body []byte) error
+ }
+ 
+ // Handle is the sipgo request handler for SIP MESSAGE on the ISC interface.
+@@ -114,6 +122,13 @@
+ 
+ 	respond(tx, req, sip.StatusAccepted, "Accepted") // TS 24.341 5.3.3.4.1
+ 
++	// EasyIMS: an SMS-SUBMIT from the UE (RP-DATA MS→network) is charged
++	// before the RP-ACK; the RP-ACK or RP-ERROR follows the decision.
++	if h.Charge != nil && body[0]&0x07 == 0x00 {
++		go h.chargeThenReport(req, msg)
++		return
++	}
++
+ 	// For store-and-forward MO handling we acknowledge the SIP transaction
+ 	// immediately, then continue routing and RP-ACK generation asynchronously.
+ 	if h.Client != nil {
+@@ -131,6 +146,27 @@
+ 	}
+ }
+ 
++// chargeThenReport asks Charge, then answers the UE with RP-ACK and
++// forwards the message, or answers RP-ERROR and drops it (EasyIMS).
++func (h *MessageHandler) chargeThenReport(req *sip.Request, msg *codec.Message) {
++	ctx := context.Background()
++	accept, cause := h.Charge(ctx, msg)
++	if !accept {
++		if err := h.sendReport(ctx, req, sip3gpp.EncodeRPError(msg.RPMR, cause)); err != nil {
++			slog.Warn("ISC submit report (RP-ERROR) send failed", "err", err, "rp_cause", cause)
++		}
++		return
++	}
++	go func() {
++		if err := h.sendReport(ctx, req, sip3gpp.EncodeRPAck(msg.RPMR, true)); err != nil {
++			slog.Warn("ISC submit report send failed", "err", err, "src", msg.Source.MSISDN)
++		}
++	}()
++	if h.OnMessage != nil {
++		h.OnMessage(msg)
++	}
++}
++
+ func respond(tx sip.ServerTransaction, req *sip.Request, code sip.StatusCode, reason string) {
+ 	resp := sip.NewResponseFromRequest(req, code, reason, nil)
+ 	if err := tx.Respond(resp); err != nil {
+@@ -171,13 +207,25 @@
+ }
+ 
+ func (h *MessageHandler) sendSubmitReport(ctx context.Context, req *sip.Request, rpMR byte) error {
++	return h.sendReport(ctx, req, sip3gpp.EncodeRPAck(rpMR, true))
++}
++
++// sendReport sends an RP-ACK or RP-ERROR body to the originating UE in its
++// own MESSAGE, linked by In-Reply-To to the submit.
++func (h *MessageHandler) sendReport(ctx context.Context, req *sip.Request, body []byte) error {
++	if h.report != nil {
++		return h.report(ctx, req, body)
++	}
++	if h.Client == nil {
++		return nil
++	}
+ 	target, err := replyTargetURI(req)
+ 	if err != nil {
+ 		return err
+ 	}
+ 
+ 	routeHost := peerFromVia(req)
+-	reportReq, err := buildSubmitReportRequest(target, routeHost, strings.TrimSpace(h.SIPLocal), req.CallID().Value(), rpMR, h.Settings)
++	reportReq, err := buildReportRequest(target, routeHost, strings.TrimSpace(h.SIPLocal), req.CallID().Value(), body, h.Settings)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -225,6 +273,10 @@
+ }
+ 
+ func buildSubmitReportRequest(targetURI, routeHost, sipLocal, inReplyTo string, rpMR byte, cfg Settings) (*sip.Request, error) {
++	return buildReportRequest(targetURI, routeHost, sipLocal, inReplyTo, sip3gpp.EncodeRPAck(rpMR, true), cfg)
++}
++
++func buildReportRequest(targetURI, routeHost, sipLocal, inReplyTo string, body []byte, cfg Settings) (*sip.Request, error) {
+ 	var target sip.Uri
+ 	if err := sip.ParseUri(targetURI, &target); err != nil {
+ 		return nil, fmt.Errorf("parse submit-report target %q: %w", targetURI, err)
+@@ -248,7 +300,7 @@
+ 	}
+ 	req.AppendHeader(sip.NewHeader("In-Reply-To", inReplyTo))
+ 	req.AppendHeader(sip.NewHeader("P-Asserted-Identity", fmt.Sprintf("<%s>", fromValue)))
+-	req.SetBody(sip3gpp.EncodeRPAck(rpMR, true))
++	req.SetBody(body)
+ 
+ 	if routeHost != "" {
+ 		routeStr := fmt.Sprintf("sip:%s;lr", routeHost)
