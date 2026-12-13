@@ -105,8 +105,24 @@ type answer struct {
 
 var failureHandling = map[string]uint32{"TERMINATE": 0, "CONTINUE": 1, "RETRY_AND_TERMINATE": 2}
 
-// mapResult turns a CHF exchange into the CCA content for cr.
+// mapOptions are the CHF quirks the answer mapping follows (chf.*).
+type mapOptions struct {
+	unitsAsVolume bool // chf.units_as_volume: a granted totalVolume is the unit asked for
+	refuseEmpty   bool // chf.empty_grant refused: an empty grant is out of credit
+}
+
+func mapOptionsOf(cfg *Config) mapOptions {
+	return mapOptions{unitsAsVolume: cfg.CHF.UnitsAsVolume, refuseEmpty: cfg.CHF.EmptyGrant == "refused"}
+}
+
+// mapResult turns a CHF exchange into the CCA content for cr, for a CHF
+// that follows TS 32.291.
 func mapResult(cr *creditRequest, res chfResult) answer {
+	return mapResultWith(cr, res, mapOptions{})
+}
+
+// mapResultWith is mapResult with the CHF's quirks.
+func mapResultWith(cr *creditRequest, res chfResult, o mapOptions) answer {
 	if res.Status == 0 || retryable(res.Status) || res.Status == http.StatusUnauthorized {
 		a := answer{ResultCode: dia.ResultUnableToDeliver, Reason: "CHF unreachable"}
 		if res.Busy {
@@ -149,7 +165,7 @@ func mapResult(cr *creditRequest, res chfResult) answer {
 		// A ChargingDataResponse embedded in the error can say more per
 		// rating group; a definite per-group refusal there wins.
 		if len(body.MultipleUnitInformation) > 0 {
-			if mscc, top, ok := msccFromInformation(cr, body.MultipleUnitInformation); ok && top != dia.ResultSuccess {
+			if mscc, top, ok := msccFromInformation(cr, body.MultipleUnitInformation, o); ok && top != dia.ResultSuccess {
 				a.ResultCode, a.MSCC = top, mscc
 				return a
 			}
@@ -161,7 +177,7 @@ func mapResult(cr *creditRequest, res chfResult) answer {
 		return a
 	}
 
-	mscc, top, ok := msccFromInformation(cr, body.MultipleUnitInformation)
+	mscc, top, ok := msccFromInformation(cr, body.MultipleUnitInformation, o)
 	if !ok {
 		top = dia.ResultSuccess
 	}
@@ -196,7 +212,7 @@ func causeCode(status int, cause, op string) uint32 {
 // CHF's MultipleUnitInformation. top is the top-level result: 2001 when
 // any group succeeded, else the first group's refusal. ok is false when
 // the request had no MSCC.
-func msccFromInformation(cr *creditRequest, mui []MultipleUnitInformation) (out []dia.AVP, top uint32, ok bool) {
+func msccFromInformation(cr *creditRequest, mui []MultipleUnitInformation, o mapOptions) (out []dia.AVP, top uint32, ok bool) {
 	if len(cr.MSCC) == 0 {
 		return nil, dia.ResultSuccess, false
 	}
@@ -229,12 +245,17 @@ func msccFromInformation(cr *creditRequest, mui []MultipleUnitInformation) (out 
 					code = dia.ResultUnableToComply
 				}
 			}
-			kids = grantAVPs(cr, m, info, code)
+			if code == dia.ResultSuccess && o.refuseEmpty && m.RSU != nil && cr.RequestType != dia.CCTermination &&
+				info.GrantedUnit.empty() {
+				// chf.empty_grant refused: nothing granted is no credit left.
+				code = dia.ResultCreditLimitReached
+			}
+			kids = grantAVPs(cr, m, info, code, o)
 		case cr.RequestType == dia.CCEvent:
 			// TS 32.274 Table 6.5.3.2: an event answer has no granted unit;
 			// success means the units were debited.
 			code = dia.ResultSuccess
-			kids = grantAVPs(cr, m, MultipleUnitInformation{}, code)
+			kids = grantAVPs(cr, m, MultipleUnitInformation{}, code, o)
 		case m.RSU != nil && cr.RequestType != dia.CCTermination:
 			code = dia.ResultUnableToComply
 		default:
@@ -260,10 +281,13 @@ func msccFromInformation(cr *creditRequest, mui []MultipleUnitInformation) (out 
 // Ro_parse_CCA_avps): its Granted-Service-Unit reader knows only CC-Time,
 // and Redirect-Server is never sent (its parser frees the list while
 // walking it).
-func grantAVPs(cr *creditRequest, m mscc, info MultipleUnitInformation, code uint32) []dia.AVP {
+func grantAVPs(cr *creditRequest, m mscc, info MultipleUnitInformation, code uint32, o mapOptions) []dia.AVP {
 	var kids []dia.AVP
 	if code == dia.ResultSuccess {
 		g := info.GrantedUnit
+		if o.unitsAsVolume {
+			g = volumeBack(g, m)
+		}
 		if g.empty() {
 			// No grant given: an event's debit, or a session's request, is
 			// granted as asked (CHF suspended or skipped quota management).
@@ -288,7 +312,9 @@ func grantAVPs(cr *creditRequest, m mscc, info MultipleUnitInformation, code uin
 	if info.QuotaHoldingTime != nil {
 		kids = append(kids, dia.Unsigned32(dia.CodeQuotaHoldingTime, *info.QuotaHoldingTime).V(dia.Vendor3GPP))
 	}
-	if fui := info.FinalUnitIndication; fui != nil {
+	// A Final-Unit-Indication without its (mandatory) action says nothing:
+	// free5GC's CHF sends an empty one with every grant.
+	if fui := info.FinalUnitIndication; fui != nil && strings.TrimSpace(fui.FinalUnitAction) != "" {
 		action := dia.FinalUnitTerminate
 		switch strings.ToUpper(fui.FinalUnitAction) {
 		case "REDIRECT":
@@ -299,6 +325,31 @@ func grantAVPs(cr *creditRequest, m mscc, info MultipleUnitInformation, code uin
 		kids = append(kids, dia.Group(dia.CodeFinalUnitIndication, dia.Unsigned32(dia.CodeFinalUnitAction, action)))
 	}
 	return kids
+}
+
+// volumeBack reads a grant given as totalVolume (chf.units_as_volume) as
+// the unit the request asked for: seconds (CC-Time) or service-specific
+// units. Any other grant is kept.
+func volumeBack(g *Units, m mscc) *Units {
+	if g == nil || g.TotalVolume == nil || g.Time != nil || g.serviceUnits() != nil {
+		return g
+	}
+	asked := m.RSU
+	if asked == nil && len(m.USU) > 0 {
+		asked = &m.USU[0]
+	}
+	if asked == nil {
+		return g
+	}
+	v := *g.TotalVolume
+	switch {
+	case asked.Time != nil:
+		t := uint32(min(v, 0xffffffff))
+		return &Units{Time: &t}
+	case asked.Service != nil:
+		return &Units{ServiceSpecificUnits: &v}
+	}
+	return g
 }
 
 // grantFromRequest is the grant used when the CHF gave none: for an event

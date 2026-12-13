@@ -4,7 +4,7 @@ summary: Online charging of calls and SMS by the operator's OCS over Diameter Ro
 order: 10
 routes: [/charging]
 settings: ["define:WITH_RO", "define:WITH_RO_TERM", "define:RO_*", "modparam:ims_charging"]
-tags: [charging, online charging, prepaid, ocs, chf, ro, gy, nchf, nchf_convergedcharging, easyims-chfgw, ccr, cca, credit-control, iec, sigscale, cgrates, cdr, charging records, charged calls, csv, retention, "4010", "4011", "4012", "5030", "5031", "402", outofcredit, rating group, service-context-id, msisdn, out of credit, announcement, warning tone]
+tags: [charging, online charging, prepaid, ocs, chf, ro, gy, nchf, nchf_convergedcharging, easyims-chfgw, free5gc, dialect, ccr, cca, credit-control, iec, sigscale, cgrates, cdr, charging records, charged calls, csv, retention, "4010", "4011", "4012", "5030", "5031", "402", outofcredit, rating group, service-context-id, msisdn, out of credit, announcement, warning tone]
 ---
 
 Online charging asks the operator's charging system for permission before a call or an SMS goes
@@ -188,9 +188,28 @@ CHF; only that type's settings are shown, the other's are kept.
 - **HTTP version**: auto (HTTP/2; over TLS for `https`, without TLS for `http`), h2, h2c or http1.
 - **Request timeout**: how long one Nchf request may take before the backup is tried (1500 ms).
   Two attempts must fit in Tx.
-- **CHF dialect**: standard (TS 32.291) or sigscale (SigScale CHF 1.0, which uses the singular unit
-  names, wants SMS units as requested, not used, and must get used units without a serviceId: with one,
-  it charged a call that ran out of credit its last grant twice).
+- **CHF dialect**: standard (TS 32.291), sigscale or free5gc.
+  - **sigscale** (SigScale CHF 1.0) uses the singular unit names, wants SMS units as requested, not
+    used, and must get used units without a serviceId (with one, it charged a call that ran out of
+    credit its last grant twice).
+  - **free5gc** (free5GC's CHF 1.2, free5GC v4.3) differs from TS 32.291 in several ways, and the
+    gateway adapts to each: it knows subscribers only by IMSI, so the gateway looks the IMSI up in
+    EasyIMS's HSS from the MSISDN the S-CSCF and the SMSC send (a number the HSS doesn't know is
+    5030); it rates volume only, so seconds and messages are sent as volume units, one each, and the
+    grant is read back as seconds; its Create never grants, so the gateway follows it at once with
+    an Update asking for the same units (and reporting none used: free5GC rates only requests that
+    report usage); it refuses usage without a `requestedUnit`, so an empty one
+    is added; it sends an empty Final-Unit-Indication with every grant, which is ignored; it never
+    refuses for credit (the balance goes negative, then every grant is empty), so an empty grant is
+    taken as out of credit (4012); it rates no one-time events, so an SMS is charged as a short
+    session (Create, Update, Release reporting one unit used); and it stops granting to a subscriber
+    after a session that used everything it reserved, until the quota is recharged, so that short
+    session reserves one spare unit, which free5GC refunds; and its NRF answers discovery only
+    for requester types it knows, so the gateway asks as an AF. Rate voice and SMS in free5GC as
+    volume on the rating groups set under *Identity and service identifiers*, and give every
+    subscriber a quota there: one with none makes the CHF hang for 5 s (the gateway then answers
+    3002). With OAuth2 on, free5GC's NRF grants tokens only to a registered NF instance of type AF:
+    register the gateway's NF instance id there first.
 - **TLS server name** and **CA certificate**: when the CHF's certificate names another host, and
   to trust only your own CA.
 - **OAuth2**: the token endpoint, client id, client secret and scope
@@ -383,6 +402,8 @@ Unavailable.
 - **Gy on in Open5GS without an IMS exception**: subscribers out of data credit lose voice.
 - **Raising Tx a lot** to cure timeouts: registrations then hang as long when the HSS is slow. Fix
   the OCS's latency instead.
+- **free5GC without the free5gc dialect**: every call is refused (the CHF answers 400 to an
+  MSISDN and grants no time) and every SMS fails.
 - **Reading Charged calls as the bill**: it is what the IMS asked for and was granted. Rating,
   tariffs and the balance are the charging system's; reconcile against its CDRs.
 

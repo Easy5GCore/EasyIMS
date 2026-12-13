@@ -213,3 +213,43 @@ Code: `internal/chargingrec`, `internal/agent/chargingrec.go`, `internal/api/cha
 ## Amendment (2026-12-13): free5GC's CHF in the lab
 
 free5GC v4.3.0's CHF (1.2.6) with its own NRF and MongoDB now runs on the lab's charging VM, at its own address (`test/lab/charging/free5gc-up.sh`). Read from its source and probed from the gateway's side, it differs from TS 32.291 in ways that stop every call and SMS through the gateway as built: it knows subscribers only as `imsi-`; it rates volume only (time and events get no grant); a Create never grants (the grant comes on the first Update); it refuses a usage report without a `requestedUnit`; it sends an empty Final-Unit-Indication on every grant; it never refuses for quota (the last grant carries FUI TERMINATE and the balance goes negative, later grants are empty); its NRF wants `requester-nf-type` AF and registers the CHF with an absolute `apiPrefix`; with OAuth2 on, only a registered NF instance gets a token. These become gateway settings (a dialect, like `sigscale`) after live tests; until then free5GC is a lab target, not a supported CHF.
+
+## Amendment (2026-12-13): the free5gc CHF dialect
+
+Charging → CHF dialect gains **free5gc**, next to standard and sigscale, so free5GC's CHF 1.2 (v4.3.0)
+charges calls and SMS through `easyims-chfgw`. The dialect turns on gateway settings, each also usable
+alone in `chfgw.yaml`:
+
+- `subscriber_id: imsi` with `imsi_lookup` (pyHSS's local API, `GET /ims_subscriber/ims_subscriber_msisdn/{msisdn}`):
+  the IMSI is sent, looked up from the MSISDN when the CCR has none (the SMSC sends only the MSISDN).
+  Known numbers are cached for 10 minutes, unknown ones for 1 minute. An unknown number is 5030; an HSS
+  that doesn't answer is 3002, so the failure policy decides.
+- `units_as_volume`: seconds and messages go as `totalVolume`, one unit each; the grant is read back in the
+  unit asked for.
+- `grant_by_update`: a Create answered without a grant is followed at once by an Update asking for the same
+  units. free5GC rates only usage blocks that carry an ONLINE_CHARGING `usedUnitContainer`, so that Update
+  reports zero used.
+- `requested_unit_always`: an empty `requestedUnit` next to usage-only containers.
+- `empty_grant: refused`: an empty grant to a request for units is 4012 (free5GC never refuses for credit).
+- `event_as_session`: an SMS is charged as Create, Update, Release reporting the units used, because free5GC
+  rates no one-time event. With `event_extra_units: 1` it reserves one spare unit: free5GC leaves a
+  subscriber's rating group "debit only" (empty grants) after a session whose last report uses all it
+  reserved, until a recharge, so without the spare unit each subscriber could send one charged SMS per
+  recharge. free5GC refunds the spare unit. The answer to the SMSC carries the units debited.
+- NRF discovery asks as `requester-nf-type` AF.
+
+For every dialect: a Final-Unit-Indication without `finalUnitAction` is ignored, an absolute NRF `apiPrefix`
+is used as the API root, and the Release of a resource opened for a refused request carries the
+subscriber (free5GC finds the session by it, and answered 400 without).
+
+Live on the dev VM against free5GC (ue1 at 100 units): a call was granted, the gateway was restarted
+mid-call and restored its session, the next Updates and the Release reached the same resource, and the call
+ended on free5GC's last grant (FUI TERMINATE) as `out_of_credit`. Because free5GC grants the whole request
+even when the balance can't pay, that call ran 129 s on 100 units (the balance went to -30). An SMS was
+refused with 4012 while out of quota and charged one unit after a recharge; the next SMS was then refused
+until the spare unit was added. With NRF discovery (no static root), free5GC's NRF gave the CHF's root
+from its absolute `apiPrefix`. Limits that stay: free5GC rates
+volume only, so a minute and a message cost the same per unit unless rated on separate rating groups; a call
+whose last report uses all its remaining reservation leaves the subscriber "debit only" until a recharge
+(rare: the S-CSCF reports before a grant runs out); a CHF restart loses its sessions (400, which the gateway maps to 5012, not 5002); with OAuth2 on, the gateway's
+NF instance id must first be registered in free5GC's NRF as an AF.

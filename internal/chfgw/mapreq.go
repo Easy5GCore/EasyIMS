@@ -166,6 +166,11 @@ type requestOptions struct {
 	Reauth    bool      // the CHF asked for re-authorisation since the last update
 	NotifyURI string    // "" when notifications are off or not applicable
 	Now       time.Time // invocation time
+	// ZeroUsage adds a usage container reporting nothing to each rating
+	// group that asks for units and reports none: free5GC's CHF rates a
+	// multipleUnitUsage only when it has an ONLINE_CHARGING container
+	// (chf.grant_by_update's Update).
+	ZeroUsage bool
 }
 
 // buildChargingRequest maps a CCR to a ChargingDataRequest (TS 32.291
@@ -220,13 +225,18 @@ func buildChargingRequest(cfg *Config, cr *creditRequest, sub subscriber, o requ
 			// chf.event_units requested: the same units as requestedUnit,
 			// and no usedUnitContainer (SigScale CHF).
 			if cfg.CHF.EventUnits == "requested" && len(used) > 0 {
-				mu.RequestedUnit = toUnits(used[0], cfg.CHF.LegacyUnitNames)
+				mu.RequestedUnit = toUnits(asVolume(cfg, used[0]), cfg.CHF.LegacyUnitNames)
 				used = nil
 			}
 		case cr.RequestType != dia.CCTermination && m.RSU != nil:
-			mu.RequestedUnit = toUnits(*m.RSU, cfg.CHF.LegacyUnitNames)
+			mu.RequestedUnit = toUnits(asVolume(cfg, *m.RSU), cfg.CHF.LegacyUnitNames)
+		}
+		if o.ZeroUsage && len(used) == 0 && mu.RequestedUnit != nil {
+			var none uint64
+			used = []units{{Total: &none}}
 		}
 		for _, u := range used {
+			u = asVolume(cfg, u)
 			c := UsedUnitContainer{
 				ServiceID:                m.ServiceIdentifier,
 				QuotaManagementIndicator: "ONLINE_CHARGING",
@@ -255,6 +265,10 @@ func buildChargingRequest(cfg *Config, cr *creditRequest, sub subscriber, o requ
 			}
 			mu.UsedUnitContainer = append(mu.UsedUnitContainer, c)
 		}
+		if cfg.CHF.RequestedUnitAlways && mu.RequestedUnit == nil && len(mu.UsedUnitContainer) > 0 {
+			// free5GC's CHF refuses usage without a requestedUnit.
+			mu.RequestedUnit = &Units{}
+		}
 		r.MultipleUnitUsage = append(r.MultipleUnitUsage, mu)
 	}
 	if cr.RequestType == dia.CCTermination {
@@ -271,6 +285,26 @@ func buildChargingRequest(cfg *Config, cr *creditRequest, sub subscriber, o requ
 		r.SMSChargingInformation = smsCharging(cr.SMS, sub)
 	}
 	return r
+}
+
+// asVolume is u as totalVolume (chf.units_as_volume): seconds and
+// service-specific units count one each, added to any volume. Without the
+// setting, u as it is.
+func asVolume(cfg *Config, u units) units {
+	if !cfg.CHF.UnitsAsVolume || (u.Time == nil && u.Service == nil) {
+		return u
+	}
+	var v uint64
+	if u.Total != nil {
+		v = *u.Total
+	}
+	if u.Time != nil {
+		v += uint64(*u.Time)
+	}
+	if u.Service != nil {
+		v += *u.Service
+	}
+	return units{Total: &v, Input: u.Input, Output: u.Output}
 }
 
 func toUnits(u units, legacy bool) *Units {

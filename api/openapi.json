@@ -1940,10 +1940,11 @@
             "type": "string"
           },
           "dialect": {
-            "description": "standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId)",
+            "description": "standard (TS 32.291); sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId); free5gc (free5GC CHF 1.2: subscribers by IMSI, looked up in the HSS; seconds and messages as volume; the grant from an Update after the Create; an empty grant is no credit; an SMS as a short session; NRF discovery as an AF)",
             "enum": [
               "standard",
-              "sigscale"
+              "sigscale",
+              "free5gc"
             ],
             "type": "string"
           },

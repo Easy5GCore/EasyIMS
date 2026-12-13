@@ -1046,7 +1046,7 @@ function CHFCard({
             </Field>
             <Field
               label="CHF dialect"
-              hint="standard: TS 32.291. sigscale: SigScale CHF 1.0, whose requests use the singular unit names, carry SMS units as requested rather than used, and report used units without a serviceId."
+              hint="standard: TS 32.291. sigscale: SigScale CHF 1.0, whose requests use the singular unit names, carry SMS units as requested rather than used, and report used units without a serviceId. free5gc: free5GC's CHF 1.2, which knows subscribers only by IMSI (the gateway looks it up in the HSS from the MSISDN), rates volume only (one unit per second or SMS), grants only on an Update after the Create, never refuses for credit (an empty grant is taken as out of credit) and rates no one-time events (an SMS is charged as a short session); NRF discovery asks as an AF."
             >
               <Select
                 value={h.dialect}
@@ -1059,6 +1059,7 @@ function CHFCard({
               >
                 <option value="standard">standard (TS 32.291)</option>
                 <option value="sigscale">sigscale (SigScale CHF 1.0)</option>
+                <option value="free5gc">free5gc (free5GC CHF 1.2)</option>
               </Select>
             </Field>
             <Field

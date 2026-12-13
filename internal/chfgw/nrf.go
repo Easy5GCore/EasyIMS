@@ -249,6 +249,13 @@ func serviceRoot(p nfProfile, s nfService) string {
 	if scheme != "http" && scheme != "https" {
 		return ""
 	}
+	// An apiPrefix is a path (TS 29.510 NFService); free5GC's NRF registers
+	// the CHF with its whole apiRoot there ("http://192.0.2.1:8000"): that
+	// is used as the root.
+	if u, err := url.Parse(strings.TrimSpace(s.APIPrefix)); err == nil && u.Host != "" &&
+		(strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https")) {
+		return strings.TrimRight(u.String(), "/")
+	}
 	host, port := s.FQDN, 0
 	if len(s.IPEndPoints) > 0 {
 		ep := s.IPEndPoints[0]

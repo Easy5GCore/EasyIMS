@@ -3703,10 +3703,10 @@ export interface components {
             /** @description PEM certificate(s) of the CA that signed the CHF's and NRF's TLS certificates; when set, only this CA is trusted. Blank trusts the host's CA store */
             ca_cert?: string;
             /**
-             * @description standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId)
+             * @description standard (TS 32.291); sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId); free5gc (free5GC CHF 1.2: subscribers by IMSI, looked up in the HSS; seconds and messages as volume; the grant from an Update after the Create; an empty grant is no credit; an SMS as a short session; NRF discovery as an AF)
              * @enum {string}
              */
-            dialect: "standard" | "sigscale";
+            dialect: "standard" | "sigscale" | "free5gc";
             /** @description Loopback address of the gateway's Diameter listener (the S-CSCF and the SMSC connect to it) */
             gateway_ip: string;
             /**

@@ -141,8 +141,9 @@ type ChargingCHF struct {
 	StatusPort int `json:"status_port" doc:"Port of the gateway's status and metrics on 127.0.0.1"`
 	// Dialect adapts the requests to a CHF that departs from TS 32.291:
 	// sigscale is SigScale CHF 1.0 (singular unit names, SMS units in
-	// requestedUnit, no serviceId with used units).
-	Dialect  string `json:"dialect" enum:"standard,sigscale" doc:"standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId)"`
+	// requestedUnit, no serviceId with used units); free5gc is free5GC's
+	// CHF 1.2 (IMSI only, volume only, grants on Update, ...).
+	Dialect  string `json:"dialect" enum:"standard,sigscale,free5gc" doc:"standard (TS 32.291); sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId); free5gc (free5GC CHF 1.2: subscribers by IMSI, looked up in the HSS; seconds and messages as volume; the grant from an Update after the Create; an empty grant is no credit; an SMS as a short session; NRF discovery as an AF)"`
 	LogLevel string `json:"log_level" enum:"debug,info,warn,error"`
 }
 
@@ -557,8 +558,8 @@ func (c Charging) validate(s Site) []error {
 		default:
 			bad("gateway log level %q must be debug, info, warn or error", h.LogLevel)
 		}
-		if h.Dialect != "standard" && h.Dialect != "sigscale" {
-			bad("CHF dialect %q must be standard or sigscale", h.Dialect)
+		if h.Dialect != "standard" && h.Dialect != "sigscale" && h.Dialect != "free5gc" {
+			bad("CHF dialect %q must be standard, sigscale or free5gc", h.Dialect)
 		}
 	default:
 		bad("mode %q must be ocs or chf", c.Mode)

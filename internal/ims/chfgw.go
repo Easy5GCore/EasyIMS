@@ -72,7 +72,8 @@ func chfgwDaemonConfig(s Site) chfgw.Config {
 	budget := time.Duration(s.Charging.Timers.TxSecs)*time.Second - 750*time.Millisecond
 	c.CHF.TotalBudget = chfgw.Duration(max(budget, time.Duration(h.TimeoutMS)*time.Millisecond))
 	c.CHF.DefaultRatingGroup = uint32(s.Charging.Service.VoiceRatingGroup)
-	if h.Dialect == "sigscale" {
+	switch h.Dialect {
+	case "sigscale":
 		// SigScale CHF 1.0 reads only the singular serviceSpecificUnit,
 		// takes an SMS's units as requested, not used, and debits used
 		// units that carry a serviceId apart from the reservation (lab,
@@ -80,6 +81,24 @@ func chfgwDaemonConfig(s Site) chfgw.Config {
 		c.CHF.LegacyUnitNames = true
 		c.CHF.EventUnits = "requested"
 		c.CHF.OmitUsedServiceID = true
+	case "free5gc":
+		// free5GC's CHF 1.2 (v4.3.0; lab, 2026-12-13): subscribers only by
+		// IMSI (looked up in our HSS from the MSISDN the S-CSCF and the
+		// SMSC send), volume only, a grant only on Update, usage refused
+		// without a requestedUnit, an empty grant once the quota is used
+		// up, no rating of one-time events, no more grants after a session
+		// that used all it reserved (an SMS charged as a session reserves a
+		// spare unit), and an NRF that wants the requester's type to be one
+		// it knows (AF).
+		c.CHF.SubscriberID = "imsi"
+		c.CHF.IMSILookup = pyhssAPI
+		c.CHF.UnitsAsVolume = true
+		c.CHF.GrantByUpdate = true
+		c.CHF.RequestedUnitAlways = true
+		c.CHF.EmptyGrant = "refused"
+		c.CHF.EventAsSession = true
+		c.CHF.EventExtraUnits = 1
+		c.CHF.NRF.RequesterNFType = "AF"
 	}
 	c.CHF.NRF.Enabled = h.NRF.Enabled
 	c.CHF.NRF.URI = h.NRF.URI

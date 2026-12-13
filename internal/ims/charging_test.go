@@ -354,6 +354,19 @@ func TestChargingRenderCHF(t *testing.T) {
 	if d := chfgwDaemonConfig(sig); !d.CHF.LegacyUnitNames || d.CHF.EventUnits != "requested" || !d.CHF.OmitUsedServiceID {
 		t.Errorf("sigscale dialect: %+v", d.CHF)
 	}
+	if c.CHF.SubscriberID != "msisdn" || c.CHF.UnitsAsVolume || c.CHF.GrantByUpdate || c.CHF.EventAsSession || c.CHF.EmptyGrant != "requested" || c.CHF.NRF.RequesterNFType != "SCSCF" {
+		t.Errorf("standard dialect has free5GC quirks: %+v", c.CHF)
+	}
+	f5 := s
+	f5.Charging.CHF.Dialect = "free5gc"
+	if d := chfgwDaemonConfig(f5); d.CHF.SubscriberID != "imsi" || d.CHF.IMSILookup != "http://127.0.0.1:8080" ||
+		!d.CHF.UnitsAsVolume || !d.CHF.GrantByUpdate || !d.CHF.RequestedUnitAlways || d.CHF.EmptyGrant != "refused" ||
+		!d.CHF.EventAsSession || d.CHF.EventExtraUnits != 1 || d.CHF.NRF.RequesterNFType != "AF" || d.CHF.LegacyUnitNames {
+		t.Errorf("free5gc dialect: %+v", d.CHF)
+	}
+	if y, err := chfgwYAML(f5); err != nil || !strings.Contains(y, "subscriber_id: imsi") || !strings.Contains(y, "event_as_session: true") {
+		t.Errorf("free5gc chfgw.yaml: %v\n%s", err, y)
+	}
 	if !uuidRe.MatchString(s.ChargingNFInstanceID()) || s.ChargingNFInstanceID() != chfSite().ChargingNFInstanceID() {
 		t.Error("the NF instance id must be a stable UUID")
 	}

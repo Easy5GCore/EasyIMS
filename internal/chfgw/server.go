@@ -26,6 +26,10 @@ type server struct {
 	id    dia.Identity
 	// records is the charging-record spool (state.records); nil: off.
 	records *chargingrec.Spool
+	// imsi looks an MSISDN up in the HSS (chf.imsi_lookup); nil: off.
+	imsi *imsiLookup
+	// mo are the CHF's quirks for the answer mapping.
+	mo mapOptions
 
 	mu    sync.Mutex
 	peers map[string]*dia.Peer // by lower-cased Origin-Host
@@ -37,8 +41,12 @@ type server struct {
 }
 
 func newServer(cfg *Config, log *slog.Logger, m *metrics, chf *chfClient) *server {
+	var imsi *imsiLookup
+	if cfg.CHF.IMSILookup != "" {
+		imsi = newIMSILookup(cfg.CHF.IMSILookup)
+	}
 	return &server{
-		cfg: cfg, log: log, m: m, chf: chf,
+		cfg: cfg, log: log, m: m, chf: chf, imsi: imsi, mo: mapOptionsOf(cfg),
 		store:   newSessionStore(cfg.Sessions.Max, cfg.Sessions.MaxIdle.D()),
 		peers:   map[string]*dia.Peer{},
 		refused: map[string]uint64{},
@@ -153,6 +161,9 @@ type exchange struct {
 	ans   answer
 	start time.Time
 	local bool // answered without asking a CHF
+	// resource is the charging data resource an event charged as a short
+	// session (chf.event_as_session) opened, for its record.
+	resource string
 }
 
 func (s *server) creditControl(ctx context.Context, p *dia.Peer, req *dia.Message) *dia.Message {
@@ -244,11 +255,17 @@ func (s *server) event(ctx context.Context, x exchange) exchange {
 		x.local = true
 		return x
 	}
-	sub, ok := pickSubscriber(cr.Subscriptions)
+	sub, bad := s.chargedSubscriber(ctx, cr)
 	x.sub = sub
-	if !ok {
-		x.ans = answer{ResultCode: dia.ResultUserUnknown, Reason: "no MSISDN or IMSI in Subscription-Id"}
-		x.local = true
+	if bad != nil {
+		x.ans = *bad
+		x.local = bad.ResultCode == dia.ResultUserUnknown
+		s.recordEvent(cr, x, time.Now())
+		return x
+	}
+	if s.cfg.CHF.EventAsSession {
+		x = s.eventAsSession(ctx, x)
+		s.recordEvent(cr, x, time.Now())
 		return x
 	}
 	one := uint32(0)
@@ -257,9 +274,119 @@ func (s *server) event(ctx context.Context, x exchange) exchange {
 	x.res = &res
 	// An event leaves no resource to close (TS 32.290 §5.2.2.3); a
 	// Location in the answer, if any, is ignored.
-	x.ans = mapResult(cr, res)
+	x.ans = mapResultWith(cr, res, s.mo)
 	s.recordEvent(cr, x, time.Now())
 	return x
+}
+
+// eventAsSession charges an event as a short session (chf.event_as_session):
+// a Create asking for its units (and with chf.grant_by_update an Update),
+// then a Release reporting them used. The event is charged when the
+// Release is accepted.
+func (s *server) eventAsSession(ctx context.Context, x exchange) exchange {
+	cr := x.cr
+	ask := *cr
+	ask.RequestType = dia.CCInitial
+	ask.MSCC = nil
+	use := *cr
+	use.RequestType = dia.CCTermination
+	use.MSCC = nil
+	for _, m := range cr.MSCC {
+		u := m.RSU
+		if len(m.USU) > 0 {
+			u = &m.USU[0]
+		}
+		if u == nil || u.empty() {
+			continue
+		}
+		a, b := m, m
+		a.RSU, a.USU = withExtra(*u, s.cfg.CHF.EventExtraUnits), nil
+		b.RSU, b.USU = nil, []units{*u}
+		ask.MSCC = append(ask.MSCC, a)
+		use.MSCC = append(use.MSCC, b)
+	}
+	tmp := &session{id: cr.SessionID, sub: x.sub, seq: 1}
+	body := buildChargingRequest(s.cfg, &ask, x.sub, requestOptions{Seq: 1, LocalSeq: &tmp.localSeq, Now: time.Now()})
+	res := s.chf.create(ctx, mustJSON(body))
+	x.res = &res
+	grant, grantRes := s.grant(ctx, &ask, res, tmp)
+	if grantRes != nil {
+		x.res = grantRes
+	}
+	tmp.apiRoot, tmp.rootSource, tmp.resourceURI = res.APIRoot, rootSource(s.chf, res.APIRoot), res.Location
+	x.resource = res.Location
+	if grant.ResultCode != dia.ResultSuccess || res.Location == "" {
+		if grant.ResultCode == dia.ResultSuccess {
+			grant = answer{ResultCode: dia.ResultUnableToComply, Reason: fmt.Sprintf("CHF answered %d without a Location", res.Status)}
+		}
+		if res.Location != "" {
+			go s.releaseOrphan(res, cr, x.sub, tmp.seq+1)
+		}
+		x.ans = grant
+		return x
+	}
+	tmp.seq++
+	body = buildChargingRequest(s.cfg, &use, x.sub, requestOptions{Seq: tmp.seq, LocalSeq: &tmp.localSeq, Now: time.Now()})
+	rel := s.chf.session(ctx, "release", tmp, mustJSON(body))
+	x.res = &rel
+	if a := mapResultWith(&use, rel, s.mo); a.ResultCode != dia.ResultSuccess {
+		// Not debited: the charging system is as good as unreachable.
+		x.ans = a
+		return x
+	}
+	// The answer is an event's: the units debited, not those reserved.
+	mscc, _, _ := msccFromInformation(cr, nil, s.mo)
+	x.ans = answer{ResultCode: dia.ResultSuccess, MSCC: mscc, CCFH: grant.CCFH}
+	return x
+}
+
+// withExtra is u asking for n more of its unit (chf.event_extra_units).
+func withExtra(u units, n uint32) *units {
+	if n == 0 {
+		return &u
+	}
+	switch {
+	case u.Service != nil:
+		v := *u.Service + uint64(n)
+		u.Service = &v
+	case u.Time != nil:
+		v := *u.Time + n
+		u.Time = &v
+	case u.Total != nil:
+		v := *u.Total + uint64(n)
+		u.Total = &v
+	}
+	return &u
+}
+
+// grant maps a Create's answer for cr; with chf.grant_by_update, a Create
+// that granted nothing is followed at once by an Update asking for the same
+// units (on the resource it opened, sess.seq counting), whose grant is the
+// answer. The Update's result is returned too when one was sent.
+func (s *server) grant(ctx context.Context, cr *creditRequest, res chfResult, sess *session) (answer, *chfResult) {
+	if !s.cfg.CHF.GrantByUpdate || res.Location == "" || res.Status >= 300 || !grantsNothing(res) {
+		return mapResultWith(cr, res, s.mo), nil
+	}
+	sess.apiRoot, sess.rootSource, sess.resourceURI = res.APIRoot, rootSource(s.chf, res.APIRoot), res.Location
+	sess.seq++
+	body := buildChargingRequest(s.cfg, cr, sess.sub, requestOptions{Seq: sess.seq, LocalSeq: &sess.localSeq,
+		Now: time.Now(), ZeroUsage: true})
+	upd := s.chf.session(ctx, "update", sess, mustJSON(body))
+	return mapResultWith(cr, upd, s.mo), &upd
+}
+
+// grantsNothing: a successful answer without a grant for any rating group.
+func grantsNothing(res chfResult) bool {
+	var body ChargingDataResponse
+	if len(res.Body) > 0 && json.Unmarshal(res.Body, &body) != nil {
+		return false
+	}
+	for _, m := range body.MultipleUnitInformation {
+		if !m.GrantedUnit.empty() {
+			return false
+		}
+	}
+	return true
 }
 
 // recordEvent writes an event's record: an SMS charged (debited) or not.
@@ -278,7 +405,7 @@ func (s *server) recordEvent(cr *creditRequest, x exchange, now time.Time) {
 	} else {
 		u.Used = 0
 	}
-	l := u.line(s, &session{id: cr.SessionID}, now, setupResult(x.ans.ResultCode), reasonOf(x.ans), 0)
+	l := u.line(s, &session{id: cr.SessionID, resourceURI: x.resource}, now, setupResult(x.ans.ResultCode), reasonOf(x.ans), 0)
 	if x.res != nil {
 		l.CHF = x.res.APIRoot
 	}
@@ -296,11 +423,11 @@ func reasonOf(a answer) string {
 // initial opens a session with Create (TS 32.290 §5.2.2.2.1).
 func (s *server) initial(ctx context.Context, x exchange) exchange {
 	cr := x.cr
-	sub, ok := pickSubscriber(cr.Subscriptions)
+	sub, bad := s.chargedSubscriber(ctx, cr)
 	x.sub = sub
-	if !ok {
-		x.ans = answer{ResultCode: dia.ResultUserUnknown, Reason: "no MSISDN or IMSI in Subscription-Id"}
-		x.local = true
+	if bad != nil {
+		x.ans = *bad
+		x.local = bad.ResultCode == dia.ResultUserUnknown
 		return x
 	}
 	sess, err := s.store.create(cr.SessionID, cr.OriginHost, time.Now())
@@ -325,7 +452,11 @@ func (s *server) initial(ctx context.Context, x exchange) exchange {
 	body := buildChargingRequest(s.cfg, cr, sub, requestOptions{Seq: 1, LocalSeq: &sess.localSeq, NotifyURI: notify, Now: time.Now()})
 	res := s.chf.create(ctx, mustJSON(body))
 	x.res = &res
-	x.ans = mapResult(cr, res)
+	var upd *chfResult
+	x.ans, upd = s.grant(ctx, cr, res, sess)
+	if upd != nil {
+		x.res = upd
+	}
 	if x.ans.ResultCode == dia.ResultSuccess && res.Location == "" {
 		x.ans = answer{ResultCode: dia.ResultUnableToComply, Reason: fmt.Sprintf("CHF answered %d without a Location", res.Status)}
 	}
@@ -337,7 +468,7 @@ func (s *server) initial(ctx context.Context, x exchange) exchange {
 		if res.Location != "" {
 			// The CHF opened a resource but the call is refused: the S-CSCF
 			// will not send a CCR-Termination, so release it here.
-			go s.releaseOrphan(res, cr)
+			go s.releaseOrphan(res, cr, sub, sess.seq+1)
 		}
 		return x
 	}
@@ -388,7 +519,7 @@ func (s *server) update(ctx context.Context, x exchange) exchange {
 		Reauth: reauth, Now: time.Now()})
 	res := s.chf.session(ctx, op, sess, mustJSON(body))
 	x.res = &res
-	x.ans = mapResult(cr, res)
+	x.ans = mapResultWith(cr, res, s.mo)
 	now := time.Now()
 	sess.touch(now)
 	switch {
@@ -438,7 +569,7 @@ func (s *server) releaseIdle(ctx context.Context, sess *session, result string) 
 	rctx, cancel := context.WithTimeout(ctx, s.cfg.CHF.TotalBudget.D())
 	defer cancel()
 	res := s.chf.session(rctx, "release", sess, mustJSON(body))
-	a := mapResult(&creditRequest{RequestType: dia.CCTermination}, res)
+	a := mapResultWith(&creditRequest{RequestType: dia.CCTermination}, res, s.mo)
 	s.store.remove(sess)
 	why := "no request from the S-CSCF for longer than the session's idle limit"
 	if result == chargingrec.ResultReleased {
@@ -449,14 +580,16 @@ func (s *server) releaseIdle(ctx context.Context, sess *session, result string) 
 	s.writeRecord(sess.usage.line(s, sess, now, result, why, rc(a.ResultCode)))
 }
 
-// releaseOrphan releases a resource no Diameter session will close.
-func (s *server) releaseOrphan(res chfResult, cr *creditRequest) {
+// releaseOrphan releases a resource no Diameter session will close. The
+// subscriber goes with it: free5GC's CHF finds the session by it.
+func (s *server) releaseOrphan(res chfResult, cr *creditRequest, sub subscriber, seq uint32) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.CHF.TotalBudget.D())
 	defer cancel()
 	body := &ChargingDataRequest{
+		SubscriberIdentifier:     sub.ID,
 		NFConsumerIdentification: consumerIdentification(s.cfg, cr.ServiceContextID),
 		InvocationTimeStamp:      dateTime(time.Now()),
-		InvocationSequenceNumber: 2,
+		InvocationSequenceNumber: seq,
 		ServiceSpecificationInfo: cr.ServiceContextID,
 		Triggers:                 []Trigger{{TriggerType: "FINAL", TriggerCategory: "IMMEDIATE_REPORT"}},
 	}

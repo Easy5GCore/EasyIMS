@@ -122,6 +122,51 @@ type CHF struct {
 	// that ran out of credit was charged its last grant twice (lab,
 	// 2026-12-13). Default off.
 	OmitUsedServiceID bool `yaml:"omit_used_service_id"`
+	// SubscriberID is the identity the CHF is given as subscriberIdentifier:
+	// "msisdn" (the default: msisdn-<digits>, the IMSI only when the CCR
+	// has no number) or "imsi" (imsi-<digits>; a CCR with only a number is
+	// looked up with imsi_lookup). free5GC's CHF knows subscribers only by
+	// IMSI (it answers 400 to any other identifier).
+	SubscriberID string `yaml:"subscriber_id"`
+	// IMSILookup is the root of the HSS's REST API (pyHSS) that turns an
+	// MSISDN into the IMSI for subscriber_id imsi:
+	// GET {imsi_lookup}/ims_subscriber/ims_subscriber_msisdn/{digits}.
+	// Answers are kept for 10 minutes (an unknown number for one). A
+	// number the HSS doesn't know is answered DIAMETER_USER_UNKNOWN (5030);
+	// an HSS that can't be reached DIAMETER_UNABLE_TO_DELIVER (3002, so the
+	// failure policy decides). Empty: such a CCR is charged by its number.
+	IMSILookup string `yaml:"imsi_lookup"`
+	// UnitsAsVolume sends the time and service-specific units the S-CSCF
+	// and the SMSC ask for and report as totalVolume, one unit per second
+	// or message, and reads a granted totalVolume back as the unit asked
+	// for. free5GC's CHF rates volume only (a time request gets no grant).
+	UnitsAsVolume bool `yaml:"units_as_volume"`
+	// GrantByUpdate asks again with an Update carrying the same requested
+	// units when a Create's answer grants nothing, and answers the
+	// CCR-Initial with that grant. free5GC's CHF grants only on Update.
+	GrantByUpdate bool `yaml:"grant_by_update"`
+	// RequestedUnitAlways adds an empty requestedUnit to every usage
+	// report that asks for nothing more (a CCR-Update without a
+	// Requested-Service-Unit, the Release). free5GC's CHF refuses a
+	// usedUnitContainer without one (400) and then never debits it.
+	RequestedUnitAlways bool `yaml:"requested_unit_always"`
+	// EmptyGrant is what a grantedUnit with no amount in it means:
+	// "requested" (the default: granted as asked, a CHF that skipped quota
+	// management) or "refused" (no credit left: DIAMETER_CREDIT_LIMIT_REACHED,
+	// 4012). free5GC's CHF never refuses for quota: once a subscriber's
+	// quota is used up it answers every request with an empty grant.
+	EmptyGrant string `yaml:"empty_grant"`
+	// EventAsSession charges a one-time event (an SMS) as a short session
+	// instead: a Create (and with grant_by_update an Update) asking for its
+	// units, then a Release reporting them used. free5GC's CHF rates no
+	// one-time events (it accepts them and debits nothing).
+	EventAsSession bool `yaml:"event_as_session"`
+	// EventExtraUnits are asked for, with event_as_session, beyond the
+	// event's own units and released unused. free5GC's CHF stops granting
+	// to a subscriber's rating group after a session whose last report uses
+	// all it reserved, until the quota is recharged: one spare unit keeps
+	// an SMS from doing that.
+	EventExtraUnits uint32 `yaml:"event_extra_units"`
 	// NRF discovers the CHF instead of (or before) the static APIRoots.
 	NRF NRF `yaml:"nrf"`
 	// OAuth2 adds a Bearer access token to every Nchf request.
@@ -346,6 +391,12 @@ func (c *Config) Defaults() {
 	if c.CHF.EventUnits == "" {
 		c.CHF.EventUnits = "used"
 	}
+	if c.CHF.SubscriberID == "" {
+		c.CHF.SubscriberID = "msisdn"
+	}
+	if c.CHF.EmptyGrant == "" {
+		c.CHF.EmptyGrant = "requested"
+	}
 	if c.NF.IMSNodeFunctionality == "" {
 		c.NF.IMSNodeFunctionality = "IMS_GWF"
 	}
@@ -441,6 +492,17 @@ func (c *Config) Validate() error {
 	}
 	if h.EventUnits != "used" && h.EventUnits != "requested" {
 		bad("chf.event_units must be used or requested, got %q", h.EventUnits)
+	}
+	if h.SubscriberID != "msisdn" && h.SubscriberID != "imsi" {
+		bad("chf.subscriber_id must be msisdn or imsi, got %q", h.SubscriberID)
+	}
+	if h.IMSILookup != "" {
+		if u, err := url.Parse(h.IMSILookup); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			bad("chf.imsi_lookup must be an http:// or https:// URL, got %q", h.IMSILookup)
+		}
+	}
+	if h.EmptyGrant != "requested" && h.EmptyGrant != "refused" {
+		bad("chf.empty_grant must be requested or refused, got %q", h.EmptyGrant)
 	}
 	if h.TotalBudget.D() < h.Timeout.D() || h.TotalBudget.D() > 30*time.Second {
 		bad("chf.total_budget must be at least chf.timeout and at most 30s, got %s", h.TotalBudget.D())
