@@ -1005,7 +1005,7 @@ export const moduleEntries: Entry[] = [
     match: /^no memory for the contact-removed event of <(?<aor>[^>]*)>/,
     scope: { module: "ims_usrloc_pcscf" },
     title: "Contact-removed event not run (no memory)",
-    text: "A contact stopped being registered, but ims_usrloc_pcscf could not build the data for event_route[ims_usrloc_pcscf:contact-removed] (private memory exhausted), so the UE's access record was not removed with it: it stays until its registration time runs out.",
+    text: "A contact stopped being registered, but ims_usrloc_pcscf could not build the data for event_route[pcscf:contact-removed] (private memory exhausted), so the UE's access record was not removed with it: it stays until its registration time runs out.",
     severity: "error",
     action: "The P-CSCF is short of private memory (pkg): check Health → P-CSCF memory and raise it if this repeats.",
     source: "EasyIMS packaging/kamailio/patches/0029 (ims_usrloc_pcscf ul_callback.c)",
@@ -1093,7 +1093,7 @@ export const moduleEntries: Entry[] = [
     match: /^RAR on the (?<kind>registration|call) Rx session \[(?<sid>[^\]]*)\] of UE (?<ue>\S+) reports its access: Specific-Action (?<acts>\S*), IP-CAN-Type (?<ipcan>-?\d+), RAT-Type (?<rat>-?\d+), AN-GW (?<gw>\S+)/,
     scope: { module: "ims_qos" },
     title: "PCRF reports the access of {ue|who} (RAR)",
-    text: "The PCRF sent a Re-Auth-Request on one of the UE's Rx sessions with access information: Specific-Action 6 is IP-CAN_CHANGE (the UE moved, for example to or from Wi-Fi), 12 ACCESS_NETWORK_INFO_REPORT; IP-CAN-Type 5 3GPP-EPS, 6 Non-3GPP-EPS, 8 3GPP-5GS; RAT-Type 0 WLAN, 1004 EUTRAN, 1006 NR (-1 when absent); AN-GW is the access gateway (the ePDG on Wi-Fi, - when absent). ims_qos answers the RAR and hands the report to the script (event_route[ims_qos:access-change]), which updates the UE's access at once. Open5GS's PCRF never sends this.",
+    text: "The PCRF sent a Re-Auth-Request on one of the UE's Rx sessions with access information: Specific-Action 6 is IP-CAN_CHANGE (the UE moved, for example to or from Wi-Fi), 12 ACCESS_NETWORK_INFO_REPORT; IP-CAN-Type 5 3GPP-EPS, 6 Non-3GPP-EPS, 8 3GPP-5GS; RAT-Type 0 WLAN, 1004 EUTRAN, 1006 NR (-1 when absent); AN-GW is the access gateway (the ePDG on Wi-Fi, - when absent). ims_qos answers the RAR and hands the report to the script (event_route[qos:access-change]), which updates the UE's access at once. Open5GS's PCRF never sends this.",
     severity: "info",
     source: "EasyIMS packaging/kamailio/patches/0030 (ims_qos rx_rar.c); TS 29.214 §4.4.6.4, §4.4.6.7, §5.6.3; TS 29.212 §5.3.27, §5.3.31",
     fields: { kind: "Rx session", sid: "Session-Id", ue: "UE address", acts: "Specific-Action", ipcan: "IP-CAN-Type", rat: "RAT-Type", gw: "AN-GW-Address" },
@@ -1148,6 +1148,32 @@ export const moduleEntries: Entry[] = [
       "Expected when a phone detaches. Otherwise check why the packet core ended the phone's IMS connection (PGW/SMF and PCRF logs).",
     source:
       "kamailio master ims_qos/rx_asr.c (rx_process_asr); EasyIMS patch 0020",
+  },
+  {
+    id: "log.mod.ims_qos.reg-session-own-str",
+    kind: "log",
+    match:
+      /^Rx registration session \[(?<session>[^\]]*)\] ended after its contact \[(?<contact>[^\]]*)\] went: no contact is changed/,
+    scope: { module: "ims_qos", fn: "cdp_cb_event_process" },
+    title: "Rx registration session of a contact that went has ended",
+    text: "The P-CSCF ended the Rx session {session} itself (an STR) because its contact {contact} was deleted or expired: the phone de-registered, its registration ran out, or it registered again with new IPsec SAs and a new contact replaced this one. The session's end changes no contact. Without EasyIMS patch 0031 the module would look a contact up for it and de-register that contact; the search matches the phone's protected server port, which a re-registration keeps, so it found the new contact.",
+    severity: "info",
+    action: "None: expected after each de-registration, expiry and re-registration of a phone whose Rx AAR succeeded (for example a Wi-Fi Calling phone behind an ePDG).",
+    source:
+      "kamailio master ims_qos/cdpeventprocessor.c (cdp_cb_event_process, AUTH_EV_SERVICE_TERMINATED), ims_qos_mod.c (callback_pcscf_contact_cb); EasyIMS patch 0031",
+  },
+  {
+    id: "log.mod.ims_qos.reg-session-address-gone",
+    kind: "log",
+    match:
+      /^Rx registration session \[(?<session>[^\]]*)\] ended by the packet core: (?<n>\d+) other contact\(s\) received from UE (?<ip>\S+) de-registered/,
+    scope: { module: "ims_qos", fn: "rx_reg_unregister_address" },
+    title: "Phone {ip} lost its IMS connection: {n} more contact(s) de-registered",
+    text: "The packet core ended the Rx session {session} of a registration from {ip}: the PCRF sent an ASR, or reported the signalling bearer lost. The phone's IP-CAN session (its IMS PDN connection, or its Wi-Fi tunnel through the ePDG) is gone, so every contact registered from that address is set to de-registered, not only the one the session was made for. These {n} were the others. A phone that registered again with new IPsec SAs has its live contact among them: that contact holds no Rx session of its own. Its access record goes with it (event_route[pcscf:contact-removed]).",
+    severity: "info",
+    action: "Expected when a phone detaches or leaves Wi-Fi. Otherwise check why the packet core ended the phone's IMS connection (PGW/SMF, ePDG and PCRF logs).",
+    source:
+      "EasyIMS patch 0031: ims_qos/cdpeventprocessor.c (rx_reg_unregister_address, from cdp_cb_event_process)",
   },
   {
     id: "log.mod.ims_qos.shutdown-no-str",

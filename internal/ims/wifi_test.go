@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"io/fs"
 	"net"
 	"net/netip"
 	"os"
@@ -216,8 +217,8 @@ func TestUEAccessRecordMatchesPCSCF(t *testing.T) {
 		t.Errorf("route UE_ACCESS_REC_SPLIT reads a field past %d", ueAccessFields)
 	}
 	for name, patch := range map[string]string{
-		"ims_usrloc_pcscf:contact-removed": "0029-ims_usrloc_pcscf-contact-removed-event-route.patch",
-		"ims_qos:access-change":            "0030-ims_qos-access-change-event-route.patch",
+		"pcscf:contact-removed": "0029-ims_usrloc_pcscf-contact-removed-event-route.patch",
+		"qos:access-change":     "0030-ims_qos-access-change-event-route.patch",
 	} {
 		if !strings.Contains(cfg, "event_route["+name+"]") {
 			t.Errorf("no event_route[%s] in the P-CSCF", name)
@@ -229,6 +230,65 @@ func TestUEAccessRecordMatchesPCSCF(t *testing.T) {
 		if !strings.Contains(string(p), `"`+name+`"`) {
 			t.Errorf("%s doesn't run %s", patch, name)
 		}
+	}
+}
+
+// With ims_qos recv_mode 1 and delete_contact_on_rx_failure, the end of the
+// registration Rx session of a contact the UE replaced (a re-registration
+// with new IPsec SAs) would de-register its new contact, and its access
+// record with it; and the PCRF's end of the UE's session would miss that new
+// contact, which holds no Rx session. Patch 0031 marks a session ims_qos ends
+// because its contact went (its end changes no contact) and, when the packet
+// core ends one, de-registers every live contact from the UE's address.
+func TestRxRegSessionEndContacts(t *testing.T) {
+	b, err := templates.ReadFile("templates/kamailio_pcscf/kamailio_pcscf.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `modparam("ims_qos", "recv_mode", 1)`) {
+		t.Skip("the P-CSCF no longer sets ims_qos recv_mode 1")
+	}
+	p, err := os.ReadFile("../../packaging/kamailio/patches/0031-ims_qos-rx-reg-session-end-contacts.patch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"+						sd->ended_for_contact = 1;", "+						if(p_session_data->ended_for_contact) {", "+	ul.walk_pcontacts(rx_reg_addr_contact, &a);"} {
+		if !strings.Contains(string(p), s) {
+			t.Errorf("patch 0031 lacks %q", s)
+		}
+	}
+}
+
+// Kamailio's config parser reads an event_route name as
+// [a-zA-Z][0-9a-zA-Z-]*(:[a-zA-Z][0-9a-zA-Z_-]*)+: a '_' before the first ':'
+// makes it skip ahead (event_route[ims_qos:x] becomes qos:x), so the module
+// never finds the route under its own name. Every name in the templates
+// must parse whole.
+func TestEventRouteNamesParse(t *testing.T) {
+	name := regexp.MustCompile(`^[a-zA-Z][0-9a-zA-Z-]*(:[a-zA-Z][0-9a-zA-Z_-]*)+$`)
+	use := regexp.MustCompile(`(?m)^\s*event_route\[([^\]]+)\]`)
+	n := 0
+	err := fs.WalkDir(templates, "templates", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := templates.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		for _, m := range use.FindAllStringSubmatch(string(b), -1) {
+			n++
+			if !name.MatchString(m[1]) {
+				t.Errorf("%s: event_route[%s] does not parse as one name", p, m[1])
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("no event_route in the templates")
 	}
 }
 

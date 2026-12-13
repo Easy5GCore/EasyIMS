@@ -22,10 +22,19 @@ change (db_mode 1 and 3):
 - delete_pcontact() and the timer's expiry of a contact still in a live
   state (one already reported is not reported again): reasons "deleted"
   and "expired".
+Kamailio's cfg parser takes no '_' before the ':' of an event_route
+name: it reads event_route[ims_usrloc_pcscf:contact-removed] as
+event_route[pcscf:contact-removed] (and prints "ims_usrloc_" to standard
+output). The module looks the route up under both names; the P-CSCF
+config writes event_route[pcscf:contact-removed].
 $xavp(ulpc=>...) holds reason, aor, received_host, received_port,
-received_proto and state (before). The route runs with the contact's
-slot locked: it must not call functions that look contacts up. Without
-the event route nothing changes.
+received_proto, state (before) and others: how many other contacts from
+the same received address are still registered or registering (a UE
+that registered again from a new port), counted in memory in the
+contact's slot (the slot is chosen by the Via host, the UE's address).
+The route runs with the contact's slot locked: it must not call
+functions that look contacts up. Without the event route nothing
+changes.
 
 --- a/src/modules/ims_usrloc_pcscf/ims_usrloc_pcscf_mod.c
 +++ b/src/modules/ims_usrloc_pcscf/ims_usrloc_pcscf_mod.c
@@ -83,7 +92,7 @@ the event route nothing changes.
  	return 0;
 --- a/src/modules/ims_usrloc_pcscf/ul_callback.c
 +++ b/src/modules/ims_usrloc_pcscf/ul_callback.c
-@@ -54,6 +54,11 @@
+@@ -54,6 +54,12 @@
  #include "../../core/mem/shm_mem.h"
  //#include "ul_callback.h"
  #include "../ims_usrloc_pcscf/usrloc.h"
@@ -91,11 +100,12 @@ the event route nothing changes.
 +#include "../../core/action.h"
 +#include "../../core/fmsg.h"
 +#include "../../core/xavp.h"
++#include "hslot.h"
 +#include "ul_callback.h"
  struct ulcb_head_list *ulcb_list = 0; /*<! list for create callbacks */
  
  int init_ulcb_list(void)
-@@ -268,3 +273,126 @@
+@@ -268,3 +274,156 @@
  		cbp->callback(c, PCSCF_CONTACT_INSERT, cbp->param);
  	}
  }
@@ -125,7 +135,12 @@ the event route nothing changes.
 +
 +void ul_evrt_init(void)
 +{
++	/* Kamailio's cfg parser takes no '_' before the ':' of an event_route
++	 * name: it reads event_route[ims_usrloc_pcscf:contact-removed] as
++	 * event_route[pcscf:contact-removed]. Either name works. */
 +	ul_evrt_idx = route_lookup(&event_rt, "ims_usrloc_pcscf:contact-removed");
++	if(ul_evrt_idx < 0)
++		ul_evrt_idx = route_lookup(&event_rt, "pcscf:contact-removed");
 +	if(ul_evrt_idx >= 0 && event_rt.rlist[ul_evrt_idx] == NULL)
 +		ul_evrt_idx = -1;
 +	if(ul_evrt_idx >= 0 && faked_msg_init() < 0) {
@@ -171,6 +186,30 @@ the event route nothing changes.
 +	return xavp_add_value(&n, &v, list) ? 0 : -1;
 +}
 +
++/* The other contacts from the same address that are still registered or
++ * on their way (a UE that registered again from a new port). They are in
++ * the same slot: the slot is chosen by the hash of the Via host, which is
++ * the UE's address, and the caller holds its lock. */
++static int ul_evrt_others(struct pcontact *c)
++{
++	struct pcontact *o;
++	int n = 0;
++
++	if(c->slot == NULL)
++		return 0;
++	for(o = c->slot->first; o; o = o->next) {
++		if(o == c || !ul_evrt_live(o->reg_state))
++			continue;
++		if(o->received_host.len == c->received_host.len
++				&& o->received_host.len > 0
++				&& memcmp(o->received_host.s, c->received_host.s,
++						   c->received_host.len)
++						   == 0)
++			n++;
++	}
++	return n;
++}
++
 +void ul_evrt_removed(struct pcontact *c, int was_state, const char *reason)
 +{
 +	struct run_act_ctx ctx;
@@ -194,7 +233,8 @@ the event route nothing changes.
 +			|| ul_evrt_add_long(&list, "received_port", c->received_port) < 0
 +			|| ul_evrt_add_long(&list, "received_proto", c->received_proto)
 +					   < 0
-+			|| ul_evrt_add_str(&list, "state", &state) < 0) {
++			|| ul_evrt_add_str(&list, "state", &state) < 0
++			|| ul_evrt_add_long(&list, "others", ul_evrt_others(c)) < 0) {
 +		LM_ERR("no memory for the contact-removed event of <%.*s>\n",
 +				c->aor.len, c->aor.s);
 +		xavp_destroy_list(&list);

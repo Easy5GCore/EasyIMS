@@ -158,14 +158,25 @@ and removed in the same step as the UE's last registered contact, on every path:
 expiry, a reg-event `NOTIFY` that terminates or rejects the contact (the GUI's De-register), the end of
 the registration's Rx session (ASR, or STR after a lost signalling bearer), failed keepalives, an ended
 N5 registration session, and a restart (reconciled with `pcscf_location`). Mechanism: patch 0029 adds
-`event_route[ims_usrloc_pcscf:contact-removed]`, run by ims_usrloc_pcscf whenever a contact leaves the
+`event_route[pcscf:contact-removed]` (the module's `ims_usrloc_pcscf:contact-removed`: Kamailio's config parser
+takes no `_` before the `:` of an event route name), run by ims_usrloc_pcscf whenever a contact leaves the
 registered states (deleted, expired, or moved to a de-registered state). The script removes the access
 unless another contact of the same address is still registered. Patch 0029 rather than usrloc callbacks:
 the callbacks are C-only, and `PCSCF_CONTACT_DELETE` doesn't fire on the de-registered transitions
 (Rx failure, `pcscf_unregister`), so one event route in the module covers every path. Both access tables
 are saved every 15 s when they change, so a P-CSCF that was killed keeps them too.
 
-**Policy-side reports.** Patch 0030 adds `event_route[ims_qos:access-change]`: a PCRF `RAR` with
+Patch 0031 fixes two ims_qos faults the Wi-Fi lab showed. Both come from the registration Rx session,
+which ims_qos finds its contact for by the UE's protected server port, and a UE keeps that port when it
+registers again with new IPsec SAs. First, the STR ims_qos sends for the replaced contact de-registered
+the new one, and its Wi-Fi access went with it. Now a session ims_qos ends because its contact went changes
+no contact. Second, after such a re-registration the new contact has no Rx session of its own, and the
+session the PCRF still holds for the UE matches no live contact. So the ASR at the end of the Wi-Fi tunnel
+de-registered nothing, and the phone kept its Wi-Fi access until keepalives failed. Now, when the packet
+core ends a registration session (ASR, or the signalling bearer lost), every live contact received from that
+UE address is de-registered: the UE's IP-CAN session is gone.
+
+**Policy-side reports.** Patch 0030 adds `event_route[qos:access-change]` (`ims_qos:access-change`): a PCRF `RAR` with
 `IP-CAN_CHANGE` or `ACCESS_NETWORK_INFO_REPORT` (TS 29.214 §4.4.6.4, §4.4.6.7) hands IP-CAN-Type,
 RAT-Type, AN-Trusted, AN-GW-Address and 3GPP-User-Location-Info to the script. The registration AAR
 already subscribes to both (upstream ims_qos). On N5, `ACCESS_TYPE_CHANGE` now reads `accessType`,

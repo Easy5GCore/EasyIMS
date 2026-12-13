@@ -290,21 +290,29 @@ Each patch's header has the details.
 ## Also: the access record follows the registration
 
 `patches/0029` (EasyIMS's own) adds
-`event_route[ims_usrloc_pcscf:contact-removed]` to `ims_usrloc_pcscf`. It
+`event_route[ims_usrloc_pcscf:contact-removed]` to `ims_usrloc_pcscf`; the
+config writes it `event_route[pcscf:contact-removed]`, because Kamailio's
+config parser takes no `_` before the `:` of an event route name (it reads
+the long name as the short one), and the module looks up both. It
 runs once for every contact that stops being registered, on every path:
 deleted (a de-registration, a reg-event NOTIFY that terminated or rejected
 it, IPsec clean-up), expired, or moved to a de-registered state and kept a
 little longer (`pcscf_unregister`, the end of its Rx session, a
 de-registration with `delete_delay`). `$xavp(ulpc)` carries the reason, the
-contact, its received address, port and protocol, and its state before. The
-event runs after the database write (`db_mode` 1), in the process that
-removed the contact, with the contact's slot locked. The P-CSCF script
-removes the UE's access record there (route `UE_ACCESS_FORGET`), so the
+contact, its received address, port and protocol, its state before, and how
+many other contacts from that address are still registered or registering
+(counted in memory in the contact's slot, which usrloc picks by the UE's
+address: no database query, so the Diameter processes, which have no database
+connection, work alike). The event runs after the database write (`db_mode`
+1), in the process that removed the contact, with the contact's slot locked.
+The P-CSCF script removes the UE's access record there unless another contact
+is left (route `UE_ACCESS_FORGET`), so the
 GUI's badges and counts drop the moment the registration ends. The usrloc
 callbacks can't do this from the script, and `PCSCF_CONTACT_DELETE` doesn't
 fire on the de-registered transitions.
 
-`patches/0030` (EasyIMS's own) adds `event_route[ims_qos:access-change]` to
+`patches/0030` (EasyIMS's own) adds `event_route[ims_qos:access-change]`
+(in the config `event_route[qos:access-change]`, for the same reason) to
 `ims_qos`: a RAR from the PCRF with Specific-Action IP-CAN_CHANGE or
 ACCESS_NETWORK_INFO_REPORT, or with any access AVP (IP-CAN-Type, RAT-Type,
 AN-Trusted, AN-GW-Address, 3GPP-User-Location-Info; TS 29.214 4.4.6.4,
@@ -313,6 +321,27 @@ after the RAA and outside the Rx session lock. The registration AAR already
 subscribes to both actions upstream. The script takes it as a fact about the
 UE's access that is newer than any header before it (route `UE_ACCESS_POLICY`).
 Open5GS's PCRF sends no RAR, so with it the route never runs.
+
+`patches/0031` (EasyIMS's own) fixes `ims_qos` de-registering the wrong
+contact. When a registration's Rx session ends, `ims_qos` looks a contact up
+for it and sets it to de-registered (`delete_contact_on_rx_failure`). The
+lookup also matches the contact port, and with `recv_mode` 1 the session keeps
+the Via port: the UE's protected server port, which stays the same when the UE
+registers again with new IPsec SAs. So the STR that `ims_qos` sends when the
+old contact is deleted found the new contact when the session ended, and
+de-registered it. That happened on a Wi-Fi UE's first re-registration over the
+ePDG, where Rx AARs succeed, and it took the UE's access record with it. Now
+`ims_qos` marks a session it ends because its contact went, and that session's
+end changes no contact (logged at INFO). The other half: after such a
+re-registration the new contact holds no Rx session of its own (the REGISTER
+found the old contact's), and the session the PCRF still has for the UE is the
+one from its first, unprotected REGISTER, whose port matches no live contact.
+So when the PCRF ended it (the UE's tunnel closed: ASR) nothing was
+de-registered, and the UE kept its Wi-Fi access until its keepalives failed.
+Now, when the packet core ends a registration session (ASR, or the signalling
+bearer lost), every registered or registering contact received from the
+session's UE address is de-registered too (`walk_pcontacts`): the UE's IP-CAN
+session is gone, and its contacts with it.
 
 ## Build and install (on the target, at install time)
 

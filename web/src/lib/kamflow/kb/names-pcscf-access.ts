@@ -39,7 +39,7 @@ export const pcscfAccessNames: NameDoc[] = [
     summary:
       "Each registered UE's access record as the GUI shows it, by UE IP address: " + "`2|<access>|<source>|<confirmed>|<changed>|<registered>|<expires>|<transport>|<IMPU>|<SIP at>|<policy source>|<policy at>|<policy access>|<IP-CAN type or accessType>|<RAT type>|<access gateway>|<ULI>|<Cellular-Network-Info>|<P-Access-Network-Info>`" + " (nineteen fields, times in Unix seconds).",
     details:
-      "Made by route UE_ACCESS_RECORD on the 200 OK of a REGISTER and refreshed at every re-registration (registered time, expiry, transport, IMPU, Cellular-Network-Info), with its own expiry (`$shtex`): the registration's granted time plus 60 s. Every newer fact about the access updates it at once (route UE_ACCESS_FACT): the access, its source (`sip`, `rx`, `n5`, or `none` for a UE that never sent P-Access-Network-Info), when it was last confirmed and last changed; a packet core report also fills the policy fields (`rx` or `n5`, when, the access it names, the IP-CAN-Type number or N5 accessType, the RAT-Type number or N5 ratType, the access gateway address, the 3GPP-User-Location-Info in hex). Fields are read with `{s.select,N,|}` (route UE_ACCESS_REC_SPLIT) and written back whole (route UE_ACCESS_REC_JOIN); any `|` inside a header becomes `/`. Removed in the same step as the UE's last registered contact, whatever removed it (event_route[ims_usrloc_pcscf:contact-removed], route UE_ACCESS_FORGET). easyims-agent reads it with the `htable.dump` RPC (only this table and `wifi_bad_apn`) for the Subscribers page and the Wi-Fi Calling page (access badge, source, last confirmed, the packet core's report, Wi-Fi access point MAC from i-wlan-node-id, last cell from Cellular-Network-Info), the Overview's split of registered UEs by access and Health (UEs with a packet core report against SIP only). `size=8;autoexpire=UE_REGISTRATION_EXPIRES`; saved to its own database table `ue_acc` every 15 s when it changed (route UE_ACC_SAVE) and at shutdown, reloaded at start (`dbmode=1`), then reconciled with `pcscf_location` (route UE_ACCESS_RECONCILE).",
+      "Made by route UE_ACCESS_RECORD on the 200 OK of a REGISTER and refreshed at every re-registration (registered time, expiry, transport, IMPU, Cellular-Network-Info), with its own expiry (`$shtex`): the registration's granted time plus 60 s. Every newer fact about the access updates it at once (route UE_ACCESS_FACT): the access, its source (`sip`, `rx`, `n5`, or `none` for a UE that never sent P-Access-Network-Info), when it was last confirmed and last changed; a packet core report also fills the policy fields (`rx` or `n5`, when, the access it names, the IP-CAN-Type number or N5 accessType, the RAT-Type number or N5 ratType, the access gateway address, the 3GPP-User-Location-Info in hex). Fields are read with `{s.select,N,|}` (route UE_ACCESS_REC_SPLIT) and written back whole (route UE_ACCESS_REC_JOIN); any `|` inside a header becomes `/`. Removed in the same step as the UE's last registered contact, whatever removed it (event_route[pcscf:contact-removed], route UE_ACCESS_FORGET). easyims-agent reads it with the `htable.dump` RPC (only this table and `wifi_bad_apn`) for the Subscribers page and the Wi-Fi Calling page (access badge, source, last confirmed, the packet core's report, Wi-Fi access point MAC from i-wlan-node-id, last cell from Cellular-Network-Info), the Overview's split of registered UEs by access and Health (UEs with a packet core report against SIP only). `size=8;autoexpire=UE_REGISTRATION_EXPIRES`; saved to its own database table `ue_acc` every 15 s when it changed (route UE_ACC_SAVE) and at shutdown, reloaded at start (`dbmode=1`), then reconciled with `pcscf_location` (route UE_ACCESS_RECONCILE).",
     ref: "TS 24.229 7.2A.4, 7.2.15",
   },
   {
@@ -496,21 +496,8 @@ export const pcscfAccessNames: NameDoc[] = [
     type: "var",
     name: "uf_left",
     component: P,
-    summary: "How many contacts of the UE address are still registered or registering in `pcscf_location` (0 when the query could not run).",
-  },
-  {
-    type: "var",
-    name: "uf_q",
-    component: P,
-    summary: "`sql_query`'s result in route UE_ACCESS_FORGET: 1 rows, 2 none, negative a failure.",
-    values: { "1": "the count was read", "2": "no row", "0": "the limit: below 0 the query failed", "-1": "the query failed (no database connection in this process)" },
-  },
-  {
-    type: "var",
-    name: "uf_nosql",
-    component: P,
-    summary: "When a query of route UE_ACCESS_FORGET last failed in this process (Unix seconds), `0` when none did; the process does not ask again for 300 s.",
-    details: "A `$var` keeps its value in its process, so this marks the Diameter processes (which have no sqlops connection) after their first failed query, and keeps their logs clean.",
+    summary: "How many other contacts from the UE address are still registered or registering (`$xavp(ulpc=>others)`): above 0 its access stays.",
+    values: { "0": "none: the UE is no longer registered" },
   },
   {
     type: "var",
@@ -616,23 +603,16 @@ export const pcscfAccessNames: NameDoc[] = [
     type: "xavp",
     name: "ulpc",
     component: P,
-    summary: "The contact that stopped being registered, inside event_route[ims_usrloc_pcscf:contact-removed] (patch 0029): `reason` (deleted, expired, deregistered), `aor` (the contact URI), `received_host`, `received_port`, `received_proto` (1 UDP, 2 TCP, 3 TLS) and `state` (its state before: registered, reg pending, reg pending AAR).",
-    details: "Set by ims_usrloc_pcscf just before it runs the event route and removed right after; the event runs once per contact, in the process that removed it, with the contact's usrloc slot locked.",
+    summary: "The contact that stopped being registered, inside event_route[pcscf:contact-removed] (patch 0029): `reason` (deleted, expired, deregistered), `aor` (the contact URI), `received_host`, `received_port`, `received_proto` (1 UDP, 2 TCP, 3 TLS), `state` (its state before: registered, reg pending, reg pending AAR) and `others` (how many other contacts from the same received address are still registered or registering).",
+    details: "Set by ims_usrloc_pcscf just before it runs the event route and removed right after; the event runs once per contact, in the process that removed it, with the contact's usrloc slot locked. `others` is counted in memory in that slot (usrloc picks a contact's slot by its Via host, the UE's address), so no database is needed: the Diameter processes, which end a contact when its Rx session ends, have no database connection.",
   },
   {
     type: "xavp",
     name: "rxac",
     component: P,
-    summary: "The access a PCRF's RAR reported, inside event_route[ims_qos:access-change] (patch 0030): `ue_ip`, `session_id`, `call_id`, `registration` (1 for the registration's Rx session), `actions` (the Specific-Action values, comma-separated), `ip_can_type`, `rat_type` and `an_trusted` (numbers, -1 when absent), `an_gw` (AN-GW-Address values, comma-separated) and `uli` (3GPP-User-Location-Info, hex).",
+    summary: "The access a PCRF's RAR reported, inside event_route[qos:access-change] (patch 0030): `ue_ip`, `session_id`, `call_id`, `registration` (1 for the registration's Rx session), `actions` (the Specific-Action values, comma-separated), `ip_can_type`, `rat_type` and `an_trusted` (numbers, -1 when absent), `an_gw` (AN-GW-Address values, comma-separated) and `uli` (3GPP-User-Location-Info, hex).",
     details: "Set by ims_qos after it answered the RAR and unlocked the Rx session, only for a RAR with Specific-Action IP-CAN_CHANGE (6) or ACCESS_NETWORK_INFO_REPORT (12) or any access AVP.",
     ref: "TS 29.214 4.4.6.4, 4.4.6.7, 5.6.3",
-  },
-  {
-    type: "sql",
-    name: "select count(*) from pcscf_location where received = '$var(uf_ip)' and reg_state in (2, 4, 8)",
-    component: P,
-    summary: "Counts the contacts of a UE address that are still registered (`reg_state` 2) or being registered (4 pending, 8 pending the AAR), after one of its contacts went: when one is left, its access stays.",
-    details: "Run by route UE_ACCESS_FORGET into result `ufq`. The contact that went is already out of the count: ims_usrloc_pcscf (db_mode 1, write-through) updated or deleted its row before the event.",
   },
   {
     type: "sql",
@@ -640,13 +620,6 @@ export const pcscfAccessNames: NameDoc[] = [
     component: P,
     summary: "Lists each UE address with a registered or registering contact, to drop the access entries of the others after a restart.",
     details: "Run once per start by route UE_ACCESS_RECONCILE into result `rcq`.",
-  },
-  {
-    type: "sqlres",
-    name: "ufq",
-    component: P,
-    summary: "Route UE_ACCESS_FORGET's count: column 0 of row 0 is the number of registered or registering contacts of the address.",
-    details: "Freed with `sql_result_free(\"ufq\")`.",
   },
   {
     type: "sqlres",

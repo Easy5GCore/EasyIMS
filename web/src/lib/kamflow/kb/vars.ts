@@ -322,7 +322,7 @@ export const vars: VarDoc[] = [
     name: "$xavp(...)",
     summary: "Extended AVPs: named lists of fields, `$xavp(name=>field)`; here the data a module hands to an event route.",
     details:
-      "pv module. P-CSCF: `$xavp(ulpc=>...)` in event_route[ims_usrloc_pcscf:contact-removed] (the contact that stopped being registered: reason, aor, received_host, received_port, received_proto, state) and `$xavp(rxac=>...)` in event_route[ims_qos:access-change] (a RAR's access report: ue_ip, session_id, call_id, registration, actions, ip_can_type, rat_type, an_trusted, an_gw, uli). The modules set them just before the event route and remove them after.",
+      "pv module. P-CSCF: `$xavp(ulpc=>...)` in event_route[pcscf:contact-removed] (the contact that stopped being registered: reason, aor, received_host, received_port, received_proto, state) and `$xavp(rxac=>...)` in event_route[qos:access-change] (a RAR's access report: ue_ip, session_id, call_id, registration, actions, ip_can_type, rat_type, an_trusted, an_gw, uli). The modules set them just before the event route and remove them after.",
   },
   {
     name: "$dlg_var(...)",

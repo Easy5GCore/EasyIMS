@@ -16,7 +16,11 @@ with $xavp(rxac=>...): ue_ip, session_id, registration (1 for the
 signalling session), call_id, actions (the Specific-Action values),
 ip_can_type, rat_type, an_trusted (-1 when absent), an_gw and uli (hex).
 It runs in the cdp worker that received the RAR, before the RAA is sent.
-Without the event route the RAR is only logged.
+Without the event route the RAR is only logged. Kamailio's cfg parser
+takes no '_' before the ':' of an event_route name and reads
+event_route[ims_qos:access-change] as event_route[qos:access-change]:
+the module looks the route up under both names, and the P-CSCF config
+writes event_route[qos:access-change].
 
 --- a/src/modules/ims_qos/rx_rar.c
 +++ b/src/modules/ims_qos/rx_rar.c
@@ -33,7 +37,7 @@ Without the event route the RAR is only logged.
  
  extern struct cdp_binds cdpb;
  extern int terminate_dialog_on_rx_failure;
-@@ -60,6 +66,240 @@
+@@ -60,6 +66,245 @@
  
  static void release_timer(unsigned int ticks, void *param);
  
@@ -77,7 +81,12 @@ Without the event route the RAR is only logged.
 +
 +static void rar_evrt_init(void)
 +{
++	/* Kamailio's cfg parser takes no '_' before the ':' of an event_route
++	 * name: it reads event_route[ims_qos:access-change] as
++	 * event_route[qos:access-change]. Either name works. */
 +	rar_evrt_idx = route_lookup(&event_rt, "ims_qos:access-change");
++	if(rar_evrt_idx < 0)
++		rar_evrt_idx = route_lookup(&event_rt, "qos:access-change");
 +	if(rar_evrt_idx >= 0 && event_rt.rlist[rar_evrt_idx] == NULL)
 +		rar_evrt_idx = -1;
 +	if(rar_evrt_idx >= 0 && faked_msg_init() < 0) {
@@ -274,7 +283,7 @@ Without the event route the RAR is only logged.
  int rx_rar_init(void)
  {
  	releases = shm_malloc(sizeof(bearer_release_t *));
-@@ -78,6 +318,7 @@
+@@ -78,6 +323,7 @@
  		LM_ERR("failed to register the bearer release timer\n");
  		return -1;
  	}
@@ -282,7 +291,7 @@ Without the event route the RAR is only logged.
  	return 0;
  }
  
-@@ -246,7 +487,9 @@
+@@ -246,7 +492,9 @@
  	unsigned int rc = DIAMETER_SUCCESS, action, media, flows = 0;
  	int flows_parsed = 0;
  	char x[4];
@@ -292,7 +301,7 @@ Without the event route the RAR is only logged.
  	raa = cdpb.AAACreateResponse(request);
  	if(!raa)
  		return 0;
-@@ -309,10 +552,13 @@
+@@ -309,10 +557,13 @@
  				LM_DBG("ignoring Specific-Action %u\n", action);
  		}
  	}

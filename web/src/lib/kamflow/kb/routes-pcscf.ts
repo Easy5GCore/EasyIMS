@@ -231,7 +231,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "Runs on the 200 OK of every REGISTER (from `REGISTER_reply`, right after `pcscf_save`). It makes and refreshes what the GUI shows of each registered UE's access in htable `ue_acc`, keyed by the UE's address: " +
       "`2|<access>|<source>|<confirmed>|<changed>|<registered>|<expires>|<transport>|<IMPU>|<SIP at>|<policy source>|<policy at>|<policy access>|<IP-CAN type or accessType>|<RAT type>|<access gateway>|<ULI>|<Cellular-Network-Info>|<P-Access-Network-Info>` (times in Unix seconds). " +
       "The Subscribers and Wi-Fi Calling pages (access badge, its source and last confirmation, the packet core's report, Wi-Fi access point MAC, last cell), the Overview (registered UEs split by access) and Health read it through easyims-agent. " +
-      "The record goes with the registration (event_route[ims_usrloc_pcscf:contact-removed]), not here.",
+      "The record goes with the registration (event_route[pcscf:contact-removed]), not here.",
     steps:
       "1. `$var(uar_ip)` = the REGISTER's source address (`$T_req($si)`).\n" +
       "2. De-registration (`Expires: 0` in the REGISTER, or `expires=0` on its Contact, the same test as the keepalives): nothing is written; the contact `pcscf_save` removed took the record with it.\n" +
@@ -242,7 +242,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "7. Sets the access (`$var(ue_acc_name)`), registered = `$Ts`, the expiry time, the REGISTER's transport (`$T_req($pr)`), the To URI without parameters (`$(tu{s.select,0,;})`), the Cellular-Network-Info and, when sent, the P-Access-Network-Info; what the record holds from the packet core and the time of its last fact stay. `UE_ACCESS_REC_JOIN` writes it with its own expiry (`$shtex`).\n" +
       "8. `ue_access` gets the same lifetime (`$shtex`).",
     ims: "TS 24.229 §7.2A.4 (P-Access-Network-Info) and §7.2.15 (Cellular-Network-Info).",
-    related: ["REGISTER_reply", "UE_ACCESS_FROM_TREQ", "UE_ON_NR", "UE_ACCESS_REC_SPLIT", "UE_ACCESS_REC_JOIN", "ims_usrloc_pcscf:contact-removed"],
+    related: ["REGISTER_reply", "UE_ACCESS_FROM_TREQ", "UE_ON_NR", "UE_ACCESS_REC_SPLIT", "UE_ACCESS_REC_JOIN", "pcscf:contact-removed"],
   },
   {
     component: "pcscf",
@@ -1106,7 +1106,7 @@ export const pcscfRoutes: RouteDoc[] = [
     name: "UE_ACCESS_FACT",
     title: "One fact about a UE's access: the newer one wins",
     purpose: "Takes one fact about a UE's access, from its own P-Access-Network-Info (`sip`, route UE_ON_NR) or from the packet core (`rx`, `n5`, route UE_ACCESS_POLICY), and keeps the newer: a report newer than the last header replaces its access; a fresh header replaces an older report (a UE that moved names its new access in its next request, IR.51 2.2.1, IR.92). In: `$var(uaf_ip)`, `$var(uaf_acc)` (0 LTE, 1 NR, 2 Wi-Fi, -1 none named), `$var(uaf_src)`, `$var(uaf_at)`, `$var(uaf_why)`; for a report also `$var(uaf_pipcan)`, `$var(uaf_prat)`, `$var(uaf_pangw)`, `$var(uaf_puli)`. Out: `$var(uaf_applied)`.",
-    steps: "1. `UE_ACCESS_REC_SPLIT`: when the UE's record holds a fact newer than this one (`$var(ur_conf)` > `$var(uaf_at)`), the fact is dropped (DEBUG log).\n2. An access named: when `ue_access` held another, the change is logged at NOTICE with its source; without `WITH_WIFI_QOS`, a UE leaving Wi-Fi also gets a QoS note: a call it has up stays on the default bearer until the UE updates it (re-INVITE or UPDATE), whose answer requests the voice bearer. `ue_access` takes the access; `$shv(ue_acc_dirty)` = 1.\n3. With a record: the access, its source and confirmation time (and the change time when it changed); a header's time in field 9; a report's source, time, access and AVPs in fields 10 to 16. `UE_ACCESS_REC_JOIN` writes it.",
+    steps: "1. `UE_ACCESS_REC_SPLIT`: when the UE's record holds a fact newer than this one (`$var(ur_conf)` > `$var(uaf_at)`), the fact is dropped (DEBUG log).\n2. An access named: when `ue_access` held another, the change is logged at NOTICE with its source; without `WITH_WIFI_QOS`, a UE leaving Wi-Fi also gets a QoS note: a call it has up stays on the default bearer until the UE updates it (re-INVITE or UPDATE), whose answer requests the voice bearer. `ue_access` takes the access; `$shv(ue_acc_dirty)` = 1.\n3. With a record: the access, its source and confirmation time (and the change time when it changed); a header's time in field 9; a report's source and time in fields 10 and 11, its access and AVPs in fields 12 to 16: a report that names the access replaces them, one that names none (a location report) from the same source keeps the last access, IP-CAN type, RAT type and gateway and adds what it carries. `UE_ACCESS_REC_JOIN` writes it.",
     ims: "TS 24.229 7.2A.4 (P-Access-Network-Info), TS 29.214 4.4.6.4 and TS 29.514 4.2.5.8 (the policy side's access reports).",
     related: ["UE_ON_NR", "UE_ACCESS_POLICY", "UE_ACCESS_REC_SPLIT", "UE_ACCESS_REC_JOIN"],
   },
@@ -1129,9 +1129,9 @@ export const pcscfRoutes: RouteDoc[] = [
   {
     component: "pcscf",
     kind: "event_route",
-    name: "ims_usrloc_pcscf:contact-removed",
+    name: "pcscf:contact-removed",
     title: "A contact stopped being registered",
-    purpose: "Run by ims_usrloc_pcscf (EasyIMS patch 0029) once for each contact that stops being registered, whatever the path: deleted (a de-registration, a reg-event NOTIFY that ended or rejected it, IPsec clean-up), expired, or marked not registered and kept a little longer (`pcscf_unregister` after failed keepalives or an ended N5 registration session, the end of its Rx session by ASR or by STR after a lost signalling bearer, a de-registration with delete_delay). `$xavp(ulpc)` describes it. It runs in the process that removed the contact, with the contact's usrloc slot locked and possibly inside another route, so it uses no usrloc function and only its own variables. It hands the UE address (IPv6 brackets removed), the contact and the reason to `UE_ACCESS_FORGET`.",
+    purpose: "Run by ims_usrloc_pcscf (EasyIMS patch 0029) once for each contact that stops being registered, whatever the path: deleted (a de-registration, a reg-event NOTIFY that ended or rejected it, IPsec clean-up), expired, or marked not registered and kept a little longer (`pcscf_unregister` after failed keepalives or an ended N5 registration session, the end of its Rx session by ASR or by STR after a lost signalling bearer, a de-registration with delete_delay). `$xavp(ulpc)` describes it. It runs in the process that removed the contact, with the contact's usrloc slot locked and possibly inside another route, so it uses no usrloc function and only its own variables. It hands the UE address (IPv6 brackets removed), the contact and the reason to `UE_ACCESS_FORGET`. The module looks it up as `ims_usrloc_pcscf:contact-removed` or `pcscf:contact-removed`: Kamailio's config parser takes no `_` before the `:` of an event_route name (it would read the first as the second), so the config uses the short one.",
     ims: "The P-CSCF's registration state follows TS 24.229 5.2.2 and 5.2.5 (network-initiated de-registration, the reg event) and TS 29.214 4.4.6.3 / 4.4.6.6 (an Rx signalling session that ends takes the registration with it).",
     related: ["UE_ACCESS_FORGET"],
   },
@@ -1140,16 +1140,16 @@ export const pcscfRoutes: RouteDoc[] = [
     kind: "route",
     name: "UE_ACCESS_FORGET",
     title: "Forget a UE's access with its registration",
-    purpose: "Removes the access of UE address `$var(uf_ip)` (`ue_acc` and `ue_access`) when its last registered or registering contact went, in the same step: the GUI's badges and counts drop at once. Another contact of that address still registered (the UE registered again from a new port) keeps it: `pcscf_location` is asked, which already has the change (usrloc writes through before the event).",
-    steps: "1. No entry for the address in either table: return.\n2. Unless a query failed in this process in the last 300 s (`$var(uf_nosql)`): count the address's contacts with `reg_state` 2, 4 or 8. The Diameter processes, where the end of an Rx session de-registers a contact, have no database connection: there the query fails once, the access goes, and the process does not ask again for five minutes.\n3. One left: INFO log, the access stays.\n4. None: `sht_rm` both entries, `$shv(ue_acc_dirty)` = 1, NOTICE \"IMS: UE ... is no longer registered (contact ... <reason>): its access record is removed\".",
-    related: ["ims_usrloc_pcscf:contact-removed", "UE_ACC_SAVE"],
+    purpose: "Removes the access of UE address `$var(uf_ip)` (`ue_acc` and `ue_access`) when its last registered or registering contact went, in the same step: the GUI's badges and counts drop at once. Another contact from that address still registered or registering (the UE registered again from a new port) keeps it: the module counts those in memory, in every process alike.",
+    steps: "1. No entry for the address in either table: return.\n2. Another contact from the address still registered or registering (`$var(uf_left)`, from `$xavp(ulpc=>others)`, counted by ims_usrloc_pcscf in memory): INFO log, the access stays.\n3. None: `sht_rm` both entries, `$shv(ue_acc_dirty)` = 1, NOTICE \"IMS: UE ... is no longer registered (contact ... <reason>): its access record is removed\".",
+    related: ["pcscf:contact-removed", "UE_ACC_SAVE"],
   },
   {
     component: "pcscf",
     kind: "event_route",
-    name: "ims_qos:access-change",
+    name: "qos:access-change",
     title: "The PCRF reports the UE's access (Rx RAR)",
-    purpose: "`WITH_RX`. Run by ims_qos (EasyIMS patch 0030) after it answered a RAR that carries access information: Specific-Action IP-CAN_CHANGE (which the registration's Rx session subscribes to) with IP-CAN-Type, RAT-Type, AN-Trusted and AN-GW-Address, or ACCESS_NETWORK_INFO_REPORT with 3GPP-User-Location-Info. `$xavp(rxac)` holds them. Runs in the cdp worker that got the RAR.",
+    purpose: "`WITH_RX`. Run by ims_qos (EasyIMS patch 0030) after it answered a RAR that carries access information: Specific-Action IP-CAN_CHANGE (which the registration's Rx session subscribes to) with IP-CAN-Type, RAT-Type, AN-Trusted and AN-GW-Address, or ACCESS_NETWORK_INFO_REPORT with 3GPP-User-Location-Info. `$xavp(rxac)` holds them. Runs in the cdp worker that got the RAR. The module looks it up as `ims_qos:access-change` or `qos:access-change`: Kamailio's config parser takes no `_` before the `:` of an event_route name, so the config uses the short one.",
     steps: "1. The access from the RAT-Type (TS 29.212 5.3.31): under 1000 (WLAN, VIRTUAL, TRUSTED-N3GA, WIRELINE) and from 2000 (3GPP2) Wi-Fi; NR 1006, NR-U 1008, NR on satellite 1035 to 1038, NR-REDCAP 1039, NR-EREDCAP 1040 NR; the other 3GPP RATs LTE.\n2. Without a RAT-Type, from the IP-CAN-Type (5.3.27): 3GPP-GPRS 0 and 3GPP-EPS 5 LTE, 3GPP-5GS 8 NR, the others (DOCSIS, xDSL, WiMAX, 3GPP2, Non-3GPP-EPS, FBA, Non-3GPP-5GS) Wi-Fi; with neither, none (-1).\n3. `UE_ACCESS_POLICY` with source `rx`.",
     ims: "TS 29.214 4.4.6.4 (IP-CAN type change notification), 4.4.6.7 (access network information reporting), 5.6.3 (RAR). Open5GS's PCRF sends no RAR at all (only an ASR when the Gx session ends): with it this route never runs and the access comes from SIP.",
     related: ["UE_ACCESS_POLICY"],
@@ -1160,7 +1160,7 @@ export const pcscfRoutes: RouteDoc[] = [
     name: "UE_ACCESS_POLICY",
     title: "A packet core report about a UE's access",
     purpose: "Takes a report from the packet core (`$var(pa_src)` `rx` or `n5`, `$var(pa_ip)`, `$var(pa_acc)`, `$var(pa_ipcan)`, `$var(pa_rat)`, `$var(pa_angw)`, `$var(pa_uli)`, `$var(pa_why)`) as a fact dated now, newer than any header before it, and hands it to `UE_ACCESS_FACT` (any `|` in the AVPs becomes `/`). Logs the report at INFO, and a second line when it names no access (its AVPs are still recorded).",
-    related: ["ims_qos:access-change", "N5_ACCESS_FACT", "UE_ACCESS_FACT"],
+    related: ["qos:access-change", "N5_ACCESS_FACT", "UE_ACCESS_FACT"],
   },
   {
     component: "pcscf",
@@ -1201,8 +1201,8 @@ export const pcscfRoutes: RouteDoc[] = [
     kind: "route",
     name: "N5_REG_UNREGISTER_UE",
     title: "De-register one UE's contacts",
-    purpose: "`WITH_N5_REG`. For `$var(nu_ip)`: when its access record says it registered again after the PCF's notification, nothing is done (INFO). Otherwise its registered contacts are read from `pcscf_location` and each is de-registered with `pcscf_unregister` (found by its received address and port), which marks it not registered and so removes its access record (event_route[ims_usrloc_pcscf:contact-removed]); the UE registers again once it is back.",
+    purpose: "`WITH_N5_REG`. For `$var(nu_ip)`: when its access record says it registered again after the PCF's notification, nothing is done (INFO). Otherwise its registered contacts are read from `pcscf_location` and each is de-registered with `pcscf_unregister` (found by its received address and port), which marks it not registered and so removes its access record (event_route[pcscf:contact-removed]); the UE registers again once it is back.",
     ims: "TS 29.514 4.2.5.3 (the PCF ends the application session) and 4.2.5.10 (signalling path lost); the Rx equivalent is the ASR of TS 29.214 4.4.6.3, after which ims_qos de-registers the contact.",
-    related: ["N5_REG_UNREGISTER", "ims_usrloc_pcscf:contact-removed"],
+    related: ["N5_REG_UNREGISTER", "pcscf:contact-removed"],
   },
 ];
