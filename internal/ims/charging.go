@@ -191,7 +191,10 @@ type ChargingFailure struct {
 	Setup      string `json:"setup" enum:"continue,reject" doc:"At call setup: continue the call uncharged (capped and counted), or reject it"`
 	MidCall    string `json:"mid_call" enum:"continue,terminate" doc:"During a call (a CCR-Update gets no answer): continue uncharged up to the cap, or end the call when its reservation runs out"`
 	CapMinutes int    `json:"cap_minutes" doc:"Longest an uncharged call may last, in minutes; then it is ended"`
-	RejectCode int    `json:"reject_code" enum:"403,480,500,503" doc:"SIP response when a call is rejected because the charging system can't be reached"`
+	// RejectCode has no 503: every proxy on the way to the phone (the TAS,
+	// the S-CSCF, the P-CSCF) turns a 503 into a 500 (RFC 3261 §16.7,
+	// Kamailio tm remap_503_500), so the phone could never get it.
+	RejectCode int `json:"reject_code" enum:"403,480,500" doc:"SIP response when a call is rejected because the charging system can't be reached"`
 }
 
 // ChargingTimers are the Ro timers.
@@ -227,8 +230,8 @@ type OutOfCredit struct {
 	// Prompt is the Asterisk sound file(s) played, joined with &.
 	Prompt string `json:"prompt" doc:"Asterisk sound file(s) to play, without extension, joined with &. Replace the audio: see the Charging (Ro) documentation"`
 	// ResponseCode is the SIP refusal for a call refused for lack of
-	// credit.
-	ResponseCode int `json:"response_code" enum:"402,403,480,486,503" doc:"SIP response for a call refused for lack of credit"`
+	// credit. No 503: proxies turn it into a 500 (see RejectCode).
+	ResponseCode int `json:"response_code" enum:"402,403,480,486" doc:"SIP response for a call refused for lack of credit"`
 	// Warning plays a tone to the caller before a call is cut for lack of
 	// credit.
 	Warning     bool   `json:"warning" doc:"Play a warning tone to the caller before a call is ended for lack of credit (the media relay plays it)"`
@@ -350,8 +353,8 @@ func (c *Charging) normalize(s Site) {
 	if f.CapMinutes == 0 {
 		f.CapMinutes = 60
 	}
-	if f.RejectCode == 0 {
-		f.RejectCode = 503
+	if f.RejectCode == 0 || f.RejectCode == 503 { // 503 was offered once; phones got 500
+		f.RejectCode = 500
 	}
 	t := &c.Timers
 	def := func(p *int, v int) {
@@ -382,7 +385,7 @@ func (c *Charging) normalize(s Site) {
 	if o.Prompt == "" {
 		o.Prompt = defaultChargingPrompt
 	}
-	if o.ResponseCode == 0 {
+	if o.ResponseCode == 0 || o.ResponseCode == 503 { // see RejectCode
 		o.ResponseCode = 402
 	}
 	if o.WarningSecs == 0 {
@@ -577,9 +580,9 @@ func (c Charging) validate(s Site) []error {
 		bad("the uncharged-call cap must be 1–1440 minutes")
 	}
 	switch f.RejectCode {
-	case 403, 480, 500, 503:
+	case 403, 480, 500:
 	default:
-		bad("the rejection code %d must be 403, 480, 500 or 503", f.RejectCode)
+		bad("the rejection code %d must be 403, 480 or 500", f.RejectCode)
 	}
 	t := c.Timers
 	if t.ReservationSecs < 1 || t.ReservationSecs > 3600 {
@@ -622,9 +625,9 @@ func (c Charging) validate(s Site) []error {
 		bad("the announcement %q must be Asterisk sound names (letters, digits, _ - /) joined with &", o.Prompt)
 	}
 	switch o.ResponseCode {
-	case 402, 403, 480, 486, 503:
+	case 402, 403, 480, 486:
 	default:
-		bad("the out-of-credit response %d must be 402, 403, 480, 486 or 503", o.ResponseCode)
+		bad("the out-of-credit response %d must be 402, 403, 480 or 486", o.ResponseCode)
 	}
 	if o.WarningSecs < 1 || o.WarningSecs > 300 {
 		bad("the warning must come 1–300 seconds before the cut-off")

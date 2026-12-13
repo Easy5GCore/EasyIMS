@@ -3704,7 +3704,7 @@ export interface components {
              * @description SIP response when a call is rejected because the charging system can't be reached
              * @enum {integer}
              */
-            reject_code: 403 | 480 | 500 | 503;
+            reject_code: 403 | 480 | 500;
             /**
              * @description At call setup: continue the call uncharged (capped and counted), or reject it
              * @enum {string}
@@ -6451,7 +6451,7 @@ export interface components {
              * @description SIP response for a call refused for lack of credit
              * @enum {integer}
              */
-            response_code: 402 | 403 | 480 | 486 | 503;
+            response_code: 402 | 403 | 480 | 486;
             /** @description Sound file the media relay plays (WAV); replaceable, see the Charging (Ro) documentation */
             tone_file: string;
             /** @description Play a warning tone to the caller before a call is ended for lack of credit (the media relay plays it) */

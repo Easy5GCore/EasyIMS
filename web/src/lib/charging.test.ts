@@ -43,7 +43,7 @@ function saved(): Charging {
       log_level: "info",
     },
     scope: { originating: true, terminating: false, forwarding: true, conference: true, sms: true, exempt_short_codes: true, exempt: [] },
-    failure: { setup: "continue", mid_call: "continue", cap_minutes: 60, reject_code: 503 },
+    failure: { setup: "continue", mid_call: "continue", cap_minutes: 60, reject_code: 500 },
     timers: { reservation_secs: 30, update_secs: 30, early_secs: 5, validity_secs: 7200, tx_secs: 5 },
     identity: "msisdn",
     service: { context_ext: "ext", context_release: "8", voice_service_id: 1000, voice_rating_group: 100, video_service_id: 1001, video_rating_group: 200, sms_context_id: "32274@3gpp.org" },

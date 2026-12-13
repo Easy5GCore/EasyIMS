@@ -1418,7 +1418,6 @@ function FailureCard({ c, set }: { c: Charging; set: SetCharging }) {
               )
             }
           >
-            <option value={503}>503 Service Unavailable</option>
             <option value={500}>500 Server Internal Error</option>
             <option value={480}>480 Temporarily Unavailable</option>
             <option value={403}>403 Forbidden</option>
@@ -1499,7 +1498,6 @@ function OutOfCreditCard({
               <option value={403}>403 Forbidden</option>
               <option value={480}>480 Temporarily Unavailable</option>
               <option value={486}>486 Busy Here</option>
-              <option value={503}>503 Service Unavailable</option>
             </Select>
           </Field>
         </div>

@@ -100,6 +100,17 @@ func TestChargingDefaults(t *testing.T) {
 	if c.CHF.GatewayIP != "127.0.1.8" || c.CHF.StatusPort != 9167 || c.Timers.TxSecs != 5 {
 		t.Errorf("gateway/timer defaults: %+v %+v", c.CHF, c.Timers)
 	}
+	// 503 reached phones as 500 (proxies remap it, RFC 3261 §16.7): no
+	// longer offered, and a saved 503 becomes the default.
+	if c.Failure.RejectCode != 500 {
+		t.Errorf("reject code default %d", c.Failure.RejectCode)
+	}
+	s := Defaults()
+	s.Charging.Failure.RejectCode, s.Charging.OutOfCredit.ResponseCode = 503, 503
+	s.Normalize()
+	if s.Charging.Failure.RejectCode != 500 || s.Charging.OutOfCredit.ResponseCode != 402 {
+		t.Errorf("a saved 503 normalises to %d / %d", s.Charging.Failure.RejectCode, s.Charging.OutOfCredit.ResponseCode)
+	}
 }
 
 func TestChargingValidate(t *testing.T) {
@@ -214,7 +225,8 @@ func TestChargingRenderOCS(t *testing.T) {
 		"#!define RO_MIDCALL_CONTINUE 1\n",
 		`#!define RO_NOCREDIT_CODE "402"`,
 		`#!define RO_NOCREDIT_REASON "Payment Required - Credit limit reached"`,
-		`#!define RO_REJECT_REASON "Service Unavailable - Charging system unreachable"`,
+		`#!define RO_REJECT_CODE "500"`,
+		`#!define RO_REJECT_REASON "Server Internal Error - Charging system unreachable"`,
 		`#!define RO_PROMPT_HDR "X-EasyIMS-Prompt: im-sorry&cannot-complete-as-dialed\r\n"`,
 		`#!define RO_TAS_IP "127.0.1.6"`,
 		`#!define RO_CONF_DOMAIN "conf.`+s.Domain+`"`,

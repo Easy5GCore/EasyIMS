@@ -93,7 +93,8 @@ stop the call.
 
 - **At call setup, continue** (default): the call goes through uncharged, is counted (*Calls let
   through uncharged*, a warning on Health) and is ended after the cap (60 minutes by default).
-- **At call setup, reject**: the call is refused with the rejection code (503 by default).
+- **At call setup, reject**: the call is refused with the rejection code (500 by default). 503 is not offered:
+  every proxy on the way to the phone turns a 503 into a 500 (RFC 3261 §16.7).
 - **During a call, continue** (default): a CCR-Update that gets no answer lets the call go on
   uncharged up to the cap. **Terminate** ends it when its reservation runs out.
 - **SMS**: the setup policy applies. Continue accepts the message uncharged; reject refuses it.
@@ -195,10 +196,10 @@ CHF; only that type's settings are shown, the other's are kept.
 to turn on. The always-exempt numbers and the exempt short codes are shown as they are.
 
 **Failure policy**: what happens when the charging system can't be reached; the setup and mid-call policies, the longest
-uncharged call (60 minutes) and the rejection code (503, 500, 480 or 403).
+uncharged call (60 minutes) and the rejection code (500, 480 or 403).
 
 **Out of credit**: the announcement (on; needs the PSTN gateway), its sound names, the response
-code (402, 403, 480, 486 or 503), the warning tone (on), how long before the end it plays
+code (402, 403, 480 or 486), the warning tone (on), how long before the end it plays
 (15 seconds) and the tone file.
 
 **Timers** (folded):
