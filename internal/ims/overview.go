@@ -524,7 +524,9 @@ func ErrorParts(s Site, window time.Duration) []ErrorPart {
 	if s.Rx.Enabled {
 		diam = append(diam,
 			inc("kamailio_ims_qos_failed_registration_aars"), inc("kamailio_ims_qos_failed_media_aars"),
-			inc("kamailio_ims_qos_registration_aar_timeouts"), inc("kamailio_ims_qos_media_aar_timeouts"))
+			inc("kamailio_ims_qos_registration_aar_timeouts"), inc("kamailio_ims_qos_media_aar_timeouts"),
+			// Signalling paths the PCRF reported lost (patch 0020).
+			inc("kamailio_ims_qos_signalling_lost"))
 	}
 	parts = append(parts, ErrorPart{Label: "Diameter", Expr: orZero(diam)})
 	if s.N5.Enabled {

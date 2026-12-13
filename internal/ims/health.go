@@ -351,6 +351,14 @@ func (p *Provisioner) kamailioHealth(ctx context.Context, ag HealthAgent, f *NFH
 			lost := num("script.n5_signalling_lost")
 			add("N5 signalling lost", lost, warnIf(lost))
 		}
+		// Rx's equivalent: registration sessions the PCRF reported lost
+		// (RAR loss or release of the signalling bearer, or ASR). The
+		// statistic exists with EasyIMS's ims_qos (patch 0020) while Rx
+		// is on.
+		if _, ok := stats["ims_qos.signalling_lost"]; ok {
+			lost := num("ims_qos.signalling_lost")
+			add("Rx signalling lost", lost, warnIf(lost))
+		}
 		if raw, err := ag.KamailioRPC(ctx, f.Key, "rtpengine.show", "all"); err == nil {
 			var rs []struct {
 				URL      string `json:"url"`

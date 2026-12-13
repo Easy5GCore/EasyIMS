@@ -142,6 +142,8 @@ Diameter connects the CSCFs to the HSS (Cx) and the P-CSCF to the PCRF (Rx, for 
 
 With Rx down, calls still connect but without a dedicated bearer, or are released if QoS is required. With packet capture on, the trace shows the Diameter exchanges with their result codes.
 
+**Rx signalling lost** on the P-CSCF card counts phones whose signalling path the PCRF reported lost (a RAR saying the signalling bearer was lost or released) or ended (an ASR, when the phone's IMS PDN connection ended). The P-CSCF then drops that registration and the phone registers again. A few are normal (a phone detaching); many point at the packet core dropping the IMS bearer. Search the P-CSCF logs for `signalling bearer` and `aborted signalling`.
+
 ## N5 errors
 
 On 5G (NR), the P-CSCF asks the PCF for QoS over N5 (HTTP/2) instead of Rx. N5 requests show in the trace as **N5** rows between the P-CSCF and the PCF, with their HTTP status.

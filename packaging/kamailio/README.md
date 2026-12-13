@@ -226,6 +226,17 @@ been destroyed (modules are destroyed in reverse load order): the P-CSCF
 crashed in `cdp_get_session()` on stop or restart with Rx on and a call
 up. No STR is sent in the shutdown phase now.
 
+## Also: Rx signalling-path losses are counted
+
+`patches/0020` (EasyIMS's own) adds the statistic
+`ims_qos.signalling_lost`: Rx sessions of registrations (subscribed to the
+signalling path status) that the PCRF reported lost, by a RAR with
+INDICATION_OF_LOSS_OF_BEARER or INDICATION_OF_RELEASE_OF_BEARER, or ended
+with an ASR. Each counts once. The Health page shows it as "Rx signalling
+lost", next to N5's "N5 signalling lost", and the Overview counts it as an
+error. An ASR on a registration's session is logged at INFO with its
+Abort-Cause.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and

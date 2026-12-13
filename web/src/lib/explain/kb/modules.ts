@@ -1100,6 +1100,33 @@ export const moduleEntries: Entry[] = [
       "kamailio 6.0.5 ims_qos/rx_aar.c (async_aar_callback, async_aar_reg_callback); EasyIMS kamailio_pcscf/route/mt.cfg, route/register.cfg",
   },
   {
+    id: "log.mod.ims_qos.signalling-lost-rar",
+    kind: "log",
+    match: /^signalling bearer of Rx session \[(?<session>[^\]]*)\] lost/,
+    scope: { module: "ims_qos", fn: "rx_process_rar" },
+    title: "PCRF: signalling path lost",
+    text: "The PCRF sent a RAR for the Rx session the P-CSCF opened at this phone's registration, with Specific-Action INDICATION_OF_LOSS_OF_BEARER or INDICATION_OF_RELEASE_OF_BEARER: the bearer carrying the phone's SIP signalling is gone (TS 29.214 4.4.6.3). The P-CSCF answers the RAR, ends the session (STR) and drops the registration; the phone has to register again. Counted once per session in the statistic ims_qos.signalling_lost, the Health page's \"Rx signalling lost\".",
+    severity: "warn",
+    action:
+      "One for a phone that detached or lost coverage is normal. Many point at the packet core releasing the IMS bearer: check the PGW/PCRF logs for that UE.",
+    source:
+      "kamailio master ims_qos/rx_rar.c (rx_process_rar); EasyIMS patch 0020 (the counter)",
+  },
+  {
+    id: "log.mod.ims_qos.signalling-lost-asr",
+    kind: "log",
+    match:
+      /^PCRF aborted signalling Rx session \[(?<session>[^\]]*)\] \(Abort-Cause (?<cause>\d+)\)/,
+    scope: { module: "ims_qos", fn: "rx_process_asr" },
+    title: "PCRF aborted the signalling session (Abort-Cause {cause})",
+    text: "The PCRF sent an ASR for the Rx session the P-CSCF opened at this phone's registration: the IP-CAN session (the phone's IMS PDN connection or PDU session) that carried its signalling ended. Abort-Cause 0 is BEARER_RELEASED, 1 INSUFFICIENT_SERVER_RESOURCES, 2 INSUFFICIENT_BEARER_RESOURCES, 3 PS_TO_CS_HANDOVER, 4 SPONSORED_DATA_CONNECTIVITY_DISALLOWED (TS 29.214, Abort-Cause AVP). The session ends and the P-CSCF drops the registration; the phone has to register again. Counted once per session in ims_qos.signalling_lost, the Health page's \"Rx signalling lost\".",
+    severity: "warn",
+    action:
+      "Expected when a phone detaches. Otherwise check why the packet core ended the phone's IMS connection (PGW/SMF and PCRF logs).",
+    source:
+      "kamailio master ims_qos/rx_asr.c (rx_process_asr); EasyIMS patch 0020",
+  },
+  {
     id: "log.mod.ims_qos.aaa-failed",
     kind: "log",
     match: [
