@@ -165,7 +165,7 @@ Code: `internal/chfgw`, `internal/diameter`, `cmd/easyims-chfgw`, `internal/ims/
 
 ## Amendment (2026-12-13): as built, and what the lab found
 
-- **Kamailio:** `ims_charging` is built by EasyIMS with patches 0017–0023 (`packaging/kamailio/README.md`). The CCR as upstream builds it (no Auth-Application-Id, a Vendor-Specific-Application-Id, Accounting-Record-Type/Number) is refused by SigScale OCS with 5001; patch 0023 sends the RFC 4006 shape, and with it SigScale grants. The warning route is `event_route[charging:outofcredit]` (Kamailio's parser takes no `_` before the `:`).
+- **Kamailio:** `ims_charging` is built by EasyIMS with patches 0022–0028 (`packaging/kamailio/README.md`). The CCR as upstream builds it (no Auth-Application-Id, a Vendor-Specific-Application-Id, Accounting-Record-Type/Number) is refused by SigScale OCS with 5001; patch 0023 sends the RFC 4006 shape, and with it SigScale grants. The warning route is `event_route[charging:outofcredit]` (Kamailio's parser takes no `_` before the `:`).
 - **SigScale OCS 3.5.0, measured:** it admits a Diameter client by the CER's Host-IP-Address; every grant is 60 s whatever is asked; less than 60 s of credit refuses the CCR-Initial with 4012 (no partial grant); running out mid-call refuses the CCR-Update with 4012 and never sends a Final-Unit-Indication, so the warning tone plays in the seconds left of the last grant; an IMSI-only subscriber is unknown (5030): services are keyed by MSISDN.
 - **4011** (credit control not applicable) lets the call go on uncharged, without the cap.
 - **Not built:** decision 8's CDR fields; EasyIMS has no `calls` table to carry them.

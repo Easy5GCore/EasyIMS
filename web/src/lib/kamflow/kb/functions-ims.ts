@@ -636,7 +636,7 @@ export const imsFunctions: FnDoc[] = [
     module: "ims_dialog",
     summary: "S-CSCF: caps how long the current call may last: when the time is up, ims_dialog ends it with a BYE both ways.",
     details:
-      "EasyIMS's addition to ims_dialog (packaging/kamailio, patch 0022). Route RO_FAILED calls it with RO_CAP_SECS when a call goes on uncharged because the charging system can't be reached (failure policy continue). In that route, which an INVITE resumes in after `Ro_CCR()`, the dialog exists but isn't confirmed yet: the time then counts from the 200 OK. On a confirmed call it counts from now.\n\n" +
+      "EasyIMS's addition to ims_dialog (packaging/kamailio, patch 0027). Route RO_FAILED calls it with RO_CAP_SECS when a call goes on uncharged because the charging system can't be reached (failure policy continue). In that route, which an INVITE resumes in after `Ro_CCR()`, the dialog exists but isn't confirmed yet: the time then counts from the 200 OK. On a confirmed call it counts from now.\n\n" +
       "It is a hard limit: ims_dialog normally restarts a dialog's timer on every in-dialog request (an inactivity timeout), so a session refresh would push the end out; a capped dialog's timer never goes past the cap. The BYEs carry `Reason: dialog_timeout`. A 200 OK that is never ACKed gets no BYE.",
     params: [{ name: "seconds", doc: "How long the call may last, in seconds (an integer or a variable).", as: "s" }],
     returns: "1 set; -1 no dialog for this message, or the value is not positive. The script logs an error and lets the call go on uncapped.",

@@ -3292,7 +3292,7 @@ const params: Entry[] = [
     text: "Sent by EasyIMS's S-CSCF (ims_charging) on the BYEs it sends both ways to end a call: the subscriber's credit ran out (the charging system's last grant is used up), or, under the mid-call failure policy continue, the cap on a call that went on uncharged after a failed CCR-Update was reached. A warning tone may have played before it.",
     severity: "warn",
     source:
-      "kamailio ims_charging ro_timer.c (Reason: outofcredit); EasyIMS packaging/kamailio patch 0020 (ccfh_midcall)",
+      "kamailio ims_charging ro_timer.c (Reason: outofcredit); EasyIMS packaging/kamailio patch 0025 (ccfh_midcall)",
   },
   {
     id: "sip.param.reason.dialog-timeout",
@@ -3303,7 +3303,7 @@ const params: Entry[] = [
     text: "Sent by the S-CSCF (ims_dialog) on the BYEs it sends both ways when a call reaches its lifetime. With online charging this is the cap on a call let through uncharged because the charging system couldn't be reached at setup (dlg_set_timeout, Charging page → Failure → cap, 60 minutes by default).",
     severity: "warn",
     source:
-      "kamailio ims_dialog (dialog timeout, Reason: dialog_timeout); EasyIMS kamailio_scscf.cfg route[RO_FAILED]; packaging/kamailio patch 0022 (dlg_set_timeout)",
+      "kamailio ims_dialog (dialog timeout, Reason: dialog_timeout); EasyIMS kamailio_scscf.cfg route[RO_FAILED]; packaging/kamailio patch 0027 (dlg_set_timeout)",
   },
   {
     id: "sip.param.charge-to.role.fwd",

@@ -1937,7 +1937,7 @@ export const moduleEntries: Entry[] = [
     source: "kamailio 6.0.5 http_client/functions.c",
   },
   // -------------------------------------------------------------- ims_charging
-  // EasyIMS's build of ims_charging (packaging/kamailio patches 0017-0021):
+  // EasyIMS's build of ims_charging (packaging/kamailio patches 0022-0028):
   // the S-CSCF's online charging (ADR-0031).
   {
     id: "log.mod.ims_charging.midcall-continue",
@@ -1952,7 +1952,7 @@ export const moduleEntries: Entry[] = [
     action:
       "Check the charging peers on the Charging page's Status tab: a 3xxx answer or no answer means the charging system (or the CHF behind easyims-chfgw) is unreachable.",
     source:
-      "EasyIMS packaging/kamailio patch 0020 (ims_charging ro_timer.c, ccfh_midcall 1)",
+      "EasyIMS packaging/kamailio patch 0025 (ims_charging ro_timer.c, ccfh_midcall 1)",
   },
   {
     id: "log.mod.ims_charging.midcall-terminate",
@@ -1967,7 +1967,7 @@ export const moduleEntries: Entry[] = [
     action:
       "Check the charging peers on the Charging page's Status tab; with the policy continue such calls would go on uncharged up to the cap.",
     source:
-      "EasyIMS packaging/kamailio patch 0020 (ims_charging ro_timer.c, ccfh_midcall 0)",
+      "EasyIMS packaging/kamailio patch 0025 (ims_charging ro_timer.c, ccfh_midcall 0)",
   },
   {
     id: "log.mod.ims_charging.no-warning-route",
@@ -1979,6 +1979,6 @@ export const moduleEntries: Entry[] = [
     severity: "warn",
     action: "Deploy from the Charging page to restore the S-CSCF's configuration.",
     source:
-      "EasyIMS packaging/kamailio patch 0021 (ims_charging_mod.c, outofcredit_warning)",
+      "EasyIMS packaging/kamailio patch 0026 (ims_charging_mod.c, outofcredit_warning)",
   },
 ];

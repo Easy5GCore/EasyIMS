@@ -698,7 +698,7 @@ export const scscfScriptEntries: Entry[] = [
     text: "The call goes on uncharged, but dlg_set_timeout found no dialog for it, so nothing will end it after the cap: it lasts as long as the parties stay on.",
     severity: "error",
     action: "Report it with the trace: every INVITE the S-CSCF charges should have a dialog.",
-    source: `${CFG} route[RO_FAILED]; packaging/kamailio patch 0022 (dlg_set_timeout)`,
+    source: `${CFG} route[RO_FAILED]; packaging/kamailio patch 0027 (dlg_set_timeout)`,
     where: "S-CSCF route[RO_FAILED] (kamailio_scscf.cfg)",
     fields: { callid: "Call-ID" },
   },
