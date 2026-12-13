@@ -121,6 +121,16 @@ UE's new registration loads the new profile. Without the RPC (an S-CSCF
 started before this patch) the start still empties them, and the UEs stay
 unreachable until their next re-registration.
 
+Before deactivating, it puts the stopping S-CSCF in shutdown mode
+(`system.shutdownmode`: new requests get 503). A UE that registered again
+with that process in the second before it exits had its registration
+dropped by the start: it believed it was registered while the S-CSCF did
+not know it, and calls to it failed until its next re-registration. It now
+registers with the new process when it retries. The I- and S-CSCF retry a
+closed Diameter connection every 5 s (`Tc`, 30 before): pyHSS restarts with
+the default iFC, and with 30 s the UEs' new registrations got 480 for up to
+half a minute.
+
 A Cx Push-Profile-Request would update the profiles without ending the
 registrations. 6.0.5's S-CSCF does not handle it (only RTR); upstream master
 added it in November and December 2026 (e7110c2979, 8eaccfb447, with

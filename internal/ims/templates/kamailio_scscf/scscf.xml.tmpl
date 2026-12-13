@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Tc: seconds between attempts to connect to a peer that is down. 5 s
+     rather than 30: the HSS runs on this host and is back within seconds of
+     a restart, and every registration needs it. With 30 s, phones told to
+     register again after a default-iFC change got 480 for up to 30 s. -->
 <DiameterPeer
     FQDN="scscf.[[.Domain]]"
     Realm="[[.Domain]]"
@@ -6,7 +10,7 @@
     Product_Name="Kamailio S-CSCF"
     AcceptUnknownPeers="0"
     DropUnknownOnDisconnect="1"
-    Tc="30"
+    Tc="5"
     Workers="1"
     QueueLength="32">
   <Acceptor port="[[.SCSCF.DiameterPort]]" bind="[[.SCSCF.IP]]"/>
