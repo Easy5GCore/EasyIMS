@@ -114,6 +114,13 @@ type CHF struct {
 	// SigScale CHF needs (it answers 400 to the standard placement).
 	// Session charging is not affected.
 	EventUnits string `yaml:"event_units"`
+	// OmitUsedServiceID leaves serviceId out of usedUnitContainer. SigScale
+	// CHF passes it on to the OCS, which then debits the used units apart
+	// from the reservation (made without a serviceId: requestedUnit has
+	// none) and charges that reservation again at the release: a call
+	// that ran out of credit was charged its last grant twice (lab,
+	// 2026-12-13). Default off.
+	OmitUsedServiceID bool `yaml:"omit_used_service_id"`
 	// NRF discovers the CHF instead of (or before) the static APIRoots.
 	NRF NRF `yaml:"nrf"`
 	// OAuth2 adds a Bearer access token to every Nchf request.

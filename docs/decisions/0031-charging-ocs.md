@@ -159,7 +159,7 @@ The owner added a second charging server type. Decision 11's "no Nchf" now means
 - **The rest is unchanged:** the S-CSCF and the SMSC keep the same Ro client, scope, failure policy, exemptions and out-of-credit handling; only the peer they are configured with changes (the gateway instead of the OCS).
 - **Restarts:** switching mode rewrites the S-CSCF's charging peer and the SMSC's Ro block and starts or stops the gateway; a change to the gateway's settings restarts only the gateway. The gateway's name records are marked so that they don't restart the other services that resolve names.
 - **Lab:** SigScale CHF 1.0.9 in front of the SigScale OCS (test/lab/charging); free5GC's CHF is optional and not set up.
-- **Found in the lab:** SigScale CHF needs `msisdn-<digits>` subscriber identifiers, node functionality `IMS_Node` for voice and `SMSF` for SMS, the singular unit names, and the SMS units in `requestedUnit`; it rates neither by destination nor by direction. The Charging page's "CHF dialect" setting covers these.
+- **Found in the lab:** SigScale CHF needs `msisdn-<digits>` subscriber identifiers, node functionality `IMS_Node` for voice and `SMSF` for SMS, the singular unit names, the SMS units in `requestedUnit`, and used units without a `serviceId` (with one, the OCS debits them apart from the reservation and charges the reservation again at the release: a call that ran out of credit cost its last grant twice); it rates neither by destination nor by direction. The Charging page's "CHF dialect" setting covers these.
 
 Code: `internal/chfgw`, `internal/diameter`, `cmd/easyims-chfgw`, `internal/ims/chfgw.go`; GUI on the Charging page.
 

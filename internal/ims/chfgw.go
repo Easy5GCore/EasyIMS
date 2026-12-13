@@ -73,10 +73,13 @@ func chfgwDaemonConfig(s Site) chfgw.Config {
 	c.CHF.TotalBudget = chfgw.Duration(max(budget, time.Duration(h.TimeoutMS)*time.Millisecond))
 	c.CHF.DefaultRatingGroup = uint32(s.Charging.Service.VoiceRatingGroup)
 	if h.Dialect == "sigscale" {
-		// SigScale CHF 1.0 reads only the singular serviceSpecificUnit and
-		// takes an SMS's units as requested, not used (lab, 2026-12-13).
+		// SigScale CHF 1.0 reads only the singular serviceSpecificUnit,
+		// takes an SMS's units as requested, not used, and debits used
+		// units that carry a serviceId apart from the reservation (lab,
+		// 2026-12-13).
 		c.CHF.LegacyUnitNames = true
 		c.CHF.EventUnits = "requested"
+		c.CHF.OmitUsedServiceID = true
 	}
 	c.CHF.NRF.Enabled = h.NRF.Enabled
 	c.CHF.NRF.URI = h.NRF.URI

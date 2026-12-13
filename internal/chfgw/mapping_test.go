@@ -245,6 +245,30 @@ func TestBuildUpdateAndTermination(t *testing.T) {
 	}
 }
 
+// SigScale CHF charged a used-unit report with a serviceId apart from the
+// reservation: with OmitUsedServiceID the update carries none.
+func TestBuildUpdateOmitUsedServiceID(t *testing.T) {
+	cfg := testConfig()
+	up := mustParseCCR(t, imsCCR(ccrSpec{session: "s1", typ: dia.CCUpdate, num: 1, usuTime: u32p(55), rsuTime: u32p(30), rg: u32p(100), si: u32p(1000)}))
+	sub, ok := pickSubscriber(up.Subscriptions)
+	if !ok {
+		t.Fatal("no subscriber")
+	}
+	var local uint32
+	r := asMap(t, buildChargingRequest(cfg, up, sub, requestOptions{Seq: 2, LocalSeq: &local, Now: time.Now()}))
+	if path(r, "multipleUnitUsage", 0, "usedUnitContainer", 0, "serviceId") == nil {
+		t.Fatalf("standard: the used units carry the Service-Identifier: %v", r)
+	}
+	cfg.CHF.OmitUsedServiceID = true
+	r = asMap(t, buildChargingRequest(cfg, up, sub, requestOptions{Seq: 2, LocalSeq: &local, Now: time.Now()}))
+	if sid := path(r, "multipleUnitUsage", 0, "usedUnitContainer", 0, "serviceId"); sid != nil {
+		t.Errorf("serviceId = %v, want none", sid)
+	}
+	if tm := path(r, "multipleUnitUsage", 0, "usedUnitContainer", 0, "time"); tm != 55.0 {
+		t.Errorf("time = %v, want 55", tm)
+	}
+}
+
 func TestBuildEventSMS(t *testing.T) {
 	cfg := testConfig()
 	cfg.CHF.LegacyUnitNames = true

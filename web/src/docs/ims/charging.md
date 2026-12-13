@@ -181,7 +181,8 @@ CHF; only that type's settings are shown, the other's are kept.
 - **Request timeout**: how long one Nchf request may take before the backup is tried (1500 ms).
   Two attempts must fit in Tx.
 - **CHF dialect**: standard (TS 32.291) or sigscale (SigScale CHF 1.0, which uses the singular unit
-  names and wants SMS units as requested, not used).
+  names, wants SMS units as requested, not used, and must get used units without a serviceId: with one,
+  it charged a call that ran out of credit its last grant twice).
 - **TLS server name** and **CA certificate**: when the CHF's certificate names another host, and
   to trust only your own CA.
 - **OAuth2**: the token endpoint, client id, client secret and scope

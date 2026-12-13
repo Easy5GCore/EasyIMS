@@ -139,8 +139,8 @@ type ChargingCHF struct {
 	StatusPort int `json:"status_port" doc:"Port of the gateway's status and metrics on 127.0.0.1"`
 	// Dialect adapts the requests to a CHF that departs from TS 32.291:
 	// sigscale is SigScale CHF 1.0 (singular unit names, SMS units in
-	// requestedUnit).
-	Dialect  string `json:"dialect" enum:"standard,sigscale" doc:"standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used)"`
+	// requestedUnit, no serviceId with used units).
+	Dialect  string `json:"dialect" enum:"standard,sigscale" doc:"standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId)"`
 	LogLevel string `json:"log_level" enum:"debug,info,warn,error"`
 }
 

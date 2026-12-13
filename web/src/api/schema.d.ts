@@ -3608,7 +3608,7 @@ export interface components {
             /** @description PEM certificate(s) of the CA that signed the CHF's and NRF's TLS certificates; when set, only this CA is trusted. Blank trusts the host's CA store */
             ca_cert?: string;
             /**
-             * @description standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used)
+             * @description standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId)
              * @enum {string}
              */
             dialect: "standard" | "sigscale";

@@ -232,6 +232,9 @@ func buildChargingRequest(cfg *Config, cr *creditRequest, sub subscriber, o requ
 				QuotaManagementIndicator: "ONLINE_CHARGING",
 				LocalSequenceNumber:      nextLocal(),
 			}
+			if cfg.CHF.OmitUsedServiceID {
+				c.ServiceID = nil
+			}
 			trigger := defaultTrigger
 			if m.ReportingReason != nil {
 				if t, ok := reportingReasons[*m.ReportingReason]; ok {

@@ -1928,7 +1928,7 @@
             "type": "string"
           },
           "dialect": {
-            "description": "standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used)",
+            "description": "standard (TS 32.291) or sigscale (SigScale CHF 1.0: singular unit names, SMS units requested instead of used, used units without a serviceId)",
             "enum": [
               "standard",
               "sigscale"

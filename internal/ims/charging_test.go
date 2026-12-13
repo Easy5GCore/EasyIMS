@@ -346,12 +346,12 @@ func TestChargingRenderCHF(t *testing.T) {
 		t.Errorf("CA file: %+v", ca)
 	}
 	mustContain(t, "unit", fs[chfgwUnitFile].Content, "LoadCredential=chfgw.yaml:"+chfgwConfig, "-check -config ${CREDENTIALS_DIRECTORY}/chfgw.yaml", "DynamicUser=yes")
-	if c.CHF.LegacyUnitNames || c.CHF.EventUnits != "used" || c.NF.SMSNodeFunctionality != "SMSF" {
+	if c.CHF.LegacyUnitNames || c.CHF.EventUnits != "used" || c.CHF.OmitUsedServiceID || c.NF.SMSNodeFunctionality != "SMSF" {
 		t.Errorf("standard dialect: legacy %v, event units %q, SMS node %q", c.CHF.LegacyUnitNames, c.CHF.EventUnits, c.NF.SMSNodeFunctionality)
 	}
 	sig := s
 	sig.Charging.CHF.Dialect = "sigscale"
-	if d := chfgwDaemonConfig(sig); !d.CHF.LegacyUnitNames || d.CHF.EventUnits != "requested" {
+	if d := chfgwDaemonConfig(sig); !d.CHF.LegacyUnitNames || d.CHF.EventUnits != "requested" || !d.CHF.OmitUsedServiceID {
 		t.Errorf("sigscale dialect: %+v", d.CHF)
 	}
 	if !uuidRe.MatchString(s.ChargingNFInstanceID()) || s.ChargingNFInstanceID() != chfSite().ChargingNFInstanceID() {

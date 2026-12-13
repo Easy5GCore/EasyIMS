@@ -1042,7 +1042,7 @@ function CHFCard({
             </Field>
             <Field
               label="CHF dialect"
-              hint="standard: TS 32.291. sigscale: SigScale CHF 1.0, whose requests use the singular unit names and carry SMS units as requested rather than used."
+              hint="standard: TS 32.291. sigscale: SigScale CHF 1.0, whose requests use the singular unit names, carry SMS units as requested rather than used, and report used units without a serviceId."
             >
               <Select
                 value={h.dialect}

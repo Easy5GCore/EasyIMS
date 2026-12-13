@@ -55,6 +55,7 @@ func TestConfigDefaults(t *testing.T) {
 		"log level":       {c.Log.Level, "info"},
 		"rating group":    {c.CHF.DefaultRatingGroup, uint32(0)},
 		"legacy units":    {c.CHF.LegacyUnitNames, false},
+		"used service id": {c.CHF.OmitUsedServiceID, false},
 		"notify uri":      {c.Notify.URI, ""},
 		"oauth token url": {c.CHF.OAuth2.TokenURL, ""},
 	}
