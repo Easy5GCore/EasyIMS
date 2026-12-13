@@ -1,0 +1,148 @@
+# ADR-0031: Charging: the OCS stays external; EasyIMS builds the IMS half (Ro), with SigScale as the reference OCS
+
+- **Status:** Accepted (owner, 2026-12-13). Not built. The owner decisions below are built as picked.
+- **Date:** 2026-12-13
+- **Deciders:** project owner, architect
+- **Research:** [20-charging-ocs.md](../research/20-charging-ocs.md) (local), [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md) §B4
+- **Relates to:** ADR-0008 (packet-core boundary), ADR-0011 (exposure), ADR-0014 (every setting in the GUI), ADR-0019 (observability), ADR-0020 (emergency), ADR-0024 (components built from source), ADR-0025 (PSTN gateway), ADR-0027 (SMSC), ADR-0028 (VoWiFi, the same external-function pattern), ADR-0029 (TAS, conference)
+
+## Context
+
+The owner asked: "Sigscale for charging, is that packet core? or should be on our side?"
+
+**Where charging sits.** Online charging is its own domain, the operator's charging/BSS side. One OCS (a CHF in 5GC) serves several clients:
+
+| Client | Interface | Domain | In our stack |
+|---|---|---|---|
+| SMF / PGW-C | Gy (EPC), Nchf (5GC) | Packet core | Open5GS: Gy since v2.4.7, EPC only; **no Nchf** at main 2026-12-12 |
+| S-CSCF (with IMS-GWF), AS | Ro, session (SCUR) | IMS | Kamailio `ims_charging` 6.0.5: SCUR only; off today (`WITH_RO`) |
+| SMS node (IP-SM-GW) | Ro, event (IEC/ECUR), TS 32.274 | IMS / SMS | VectorCore SMSC: Sh, SGd, S6c only, no Ro |
+| MGCF, BGCF | Rf only (offline) | IMS | Asterisk CSV CDRs, EasyIMS `calls` table |
+
+**What exists (research note 20):**
+- **SigScale OCS** is a real prepaid OCS:
+  - Apache-2.0, Erlang/OTP; v3.5.0 (2026-11-19), monthly releases;
+  - company-backed, with one active developer;
+  - packages for Ubuntu 26.04 and 24.04, and a Docker image `sigscale/ocs:3.5.0-1` (amd64);
+  - Ro/Gy with SCUR, ECUR and IEC; TM Forum APIs (catalog, inventory, balance); its own web UI; CHF-format CDRs.
+  
+  It has no Rf, no Nchf (a separate SigScale CHF does Nchf), no IEC refund, no Ro ASR/RAR and no rating by APN. It accepts a Diameter peer only if the peer's address is in its client table, and by default it matches subscribers by MSISDN or IMSI.
+- **Open5GS** can send Gy for data to the same OCS, in EPC mode only, with one global switch (`smf.ctf.enabled`). Gy covers the `ims` APN too, and a refused CCR-Initial rejects the session. So with an OCS that can't zero-rate by APN, a subscriber out of data credit can lose IMS.
+- **`ims_charging` (6.0.5)**:
+  - charges sessions (`Ro_CCR` on initial INVITEs, CCR-Update before the grant ends, CCR-Termination on BYE, BYE with `Reason: outofcredit` when credit runs out);
+  - has **no event charging, no CCFH and no announcement hook**, and fails closed when the OCS doesn't answer;
+  - upstream has fixed a crash and a lock bug in it since 6.0.5.
+- **Our S-CSCF's `WITH_RO` path is not usable as it stands:**
+  - no OCS peer in `scscf.xml`;
+  - the CCR goes out before the emergency 380 and the `999` test number;
+  - a SIP-URI identity that SigScale's default rejects;
+  - swapped result-code labels;
+  - conference dial-outs (PAI = the conference URI) would be refused, and forwarded legs charged to the caller twice.
+- **Alternatives:** CGRateS (AGPL-3.0) works over Diameter, but with operator-written templates. free5GC's and SigScale's CHFs are Nchf-only. Kamailio `ims_ocs` is a toy. No other maintained open-source OCS exists.
+
+**Constraints:**
+- EasyIMS never installs or configures a packet-core function (ADR-0008).
+- Every setting is in the GUI (ADR-0014).
+- Emergency handling must not change (ADR-0020).
+- Components are built from source with our patches (ADR-0024).
+- No Docker at runtime.
+
+## Options considered
+
+| Option | Pros | Cons |
+|---|---|---|
+| A. No online charging (CDRs only, today) | No cost | No prepaid voice or SMS; `WITH_RO` stays a trap that breaks emergency and conference handling |
+| **B. External OCS; EasyIMS builds the IMS half** | Keeps ADR-0008. Works with any RFC 4006 / TS 32.299 OCS. One balance across data, voice and SMS when the operator points the SMF at the same OCS. ≈ 4–5 engineer-weeks | The operator runs SigScale (its own UI and users). The data-charging coupling stays operator-side |
+| C. Bundle SigScale as an optional module | One box for small operators | EasyIMS becomes the BSS (catalog, tariffs, top-ups, care) and a node the packet core peers with for Gy. Erlang/Mnesia runtime, second UI and user store, amd64-only image, a monthly release train. Still needs all of B |
+| D. Own Go OCS | Full control | Rating and balance management is a product of its own; months of work |
+
+## Decision
+
+**Option B.** The OCS is an external charging/BSS function, shared by the packet core (Gy) and the IMS (Ro), and ADR-0008 stands. EasyIMS does not install, configure or upgrade an OCS. It builds the IMS half, and SigScale OCS is the reference OCS for the lab and the docs.
+
+1. **Own `ims_charging` build.** Rebuild it from Ubuntu's 6.0.5 source in `packaging/kamailio` (ADR-0024 pattern), with:
+   - the upstream fixes since 6.0.5 (6.0: `128af38513`, `b8da6efa25`; master: `632b54f3ad`, `f7bd4bce8a`, `610e5dec4d`, `d032c927bd`);
+   - EasyIMS patches:
+     - (a) a mid-call failure policy (`continue`/`terminate`) when a CCR-Update times out or can't be sent;
+     - (b) the custom-identity AVP applied to terminating CCRs too;
+     - (c) an `event_route` before the module ends a call for lack of credit;
+     - (d) Role-Of-Node FORWARDING when the script asks for it.
+2. **S-CSCF Ro client** (replaces today's `WITH_RO` blocks):
+   - **Peers:** OCS peers and realm routes in `scscf.xml` with the core-facing source address; no `ro_forced_peer`, so cdp fails over by metric and keeps each session on the OCS that answered; `destination_realm` = the OCS realm; `origin_host`/`origin_realm` left unset.
+   - **Identity:** the served user's MSISDN as E.164 digits (`custom_user_avp` = `tel:+…`, `strip_plus_from_e164 1`).
+   - **Exemptions** checked **before** any CCR: `urn:service:sos*`, the emergency numbers, `999` and operator-listed short codes are never charged or blocked.
+   - **Failure policy at setup:** on no answer or no peer, *continue uncharged* (with a dialog-timeout cap and an alarm) or *reject*. Same setting for mid-call through patch (a).
+   - **Answers:** a corrected result-code map (4012 credit limit, 4010 service denied, 5030 unknown user, 5031 rating failed).
+   - **Late offer:** an INVITE without SDP skips the CCR and follows the failure policy, logged.
+3. **Forwarded and conference legs:**
+   - on the retarget path the S-CSCF charges the **forwarding user** (from the TAS's History-Info/Diversion);
+   - the TAS puts the **conference creator** on the focus's dial-outs, and the S-CSCF charges them to the creator.
+4. **SMS:** the vendored VectorCore SMSC gets an Ro **IEC** client (TS 32.274: the SMS node charges):
+   - MO only, debit on accept;
+   - `32274@3gpp.org`, one unit per segment;
+   - refusal → RP-ERROR;
+   - the same failure policy.
+   
+   The S-CSCF does not charge MESSAGE.
+5. **PSTN breakout** is charged by the originating CCR, rated by the OCS on the dialled number (passed as Application-Provided-Called-Party-Address). The Asterisk gateway stays offline-only (its CDRs).
+6. **Out of credit:**
+   - at setup, an announcement played as early media by the Asterisk gateway, then 402;
+   - mid-call, a short warning tone through rtpengine from patch (c), then BYE with `Reason: outofcredit`.
+7. **GUI: IMS setup → Charging**, off by default:
+   - OCS peers (identity, address, port, metric), the OCS realm, a CER/CEA probe that shows the client entry the OCS needs;
+   - reservation/update/early-update timers, and Tx (cdp `TransactionTimeout`, shared with Cx: warned);
+   - the failure policy at setup and mid-call, with the uncharged-call cap;
+   - scope: originating on; terminating off; forwarding and conference charge-to on; SMS;
+   - the exemption list (emergency and `999` read-only);
+   - the identity format; Service-Context-Id parts and voice/video Service-Identifier and Rating-Group;
+   - the out-of-credit prompt and response code;
+   - all `ims_charging` parameters in the catalog and Advanced mode.
+8. **Visibility:**
+   - **Health:** peer state, last CEA (an unknown-peer refusal is explained as "add this address to the OCS's client table"), CCR latency and timeouts, uncharged calls.
+   - **Metrics:** the `ims_charging` counters and the SMSC IEC counts in Prometheus, and an Overview "Charging" card.
+   - **Trace explain:** CCR/CCA fields, the result codes in plain words, FUI, `Reason: outofcredit`, and the failure-policy outcome.
+   - **CDRs:** the Ro Session-Id, the charged identity and the final result in the `calls` table.
+9. **Requirements sheet: a "Charging (OCS)" section:**
+   - **generic:** Ro app 4, the S-CSCF and SMSC addresses to allow, the Service-Context-Ids, the identity format, the result codes;
+   - **SigScale:** `sys.config` with explicit Origin-Host/Origin-Realm and `sub_id_type [msisdn, imsi]`, Diameter clients, voice and SMS offers, product/service/bucket, top-up;
+   - **optional data with Open5GS:** `ctf.enabled`, the `ConnectPeer`, and the **IMS APN warning**: a second SMF with Gy off for `ims`, or an OCS that rates by APN.
+   
+   SigScale on the same host (its own Ubuntu package) is a documented layout, not managed by EasyIMS.
+10. **Lab** (dev host, not product):
+    - a Go fixed-grant Diameter responder in `test/lab` for CI and failure cases;
+    - `sigscale/ocs:3.5.0-1` in Docker beside the Open5GS lab for voice, forwarding, conference, SMS and OCS-down tests.
+    
+    Gy needs an LTE RAN (UERANSIM is 5G-only) and is optional. Each part is "built, unverified" until it has run there.
+11. **Not done:** no bundled or EasyIMS-written OCS; no Rf; no Nchf (Open5GS has no client); no IEC refund (SigScale has none).
+12. **Option C is deferred.** It needs a new ADR, and only when owners repeatedly ask for one box, an OCS can be installed and configured non-interactively through a stable API, and its upstream has more than one maintainer.
+
+### Questions for the owner
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| C1 | Where does the OCS live? | (a) none; (b) external, EasyIMS builds the IMS half; (c) bundle SigScale; (d) own OCS | (b). **Owner, 2026-12-13: (b)** |
+| C2 | Reference OCS | (a) SigScale 3.5.x; (b) CGRateS; (c) both tested | (a), CGRateS documented only |
+| C3 | Failure policy when the OCS doesn't answer | (a) fail closed; (b) fail open with cap and alarm; (c) a setting, default (b) | (c): continue, 60-minute cap, alarm |
+| C4 | Which calls are charged | (a) originating; (b) originating + terminating | (a) default, (b) selectable |
+| C5 | Identity sent | (a) MSISDN as E.164 digits; (b) SIP URI | (a) |
+| C6 | SMS charging | (a) SMSC sends IEC; (b) S-CSCF charges MESSAGE; (c) none | (a) |
+| C7 | Forwarded and conference legs | (a) forwarding user / conference creator pays; (b) exempt | (a) |
+| C8 | Out of credit | (a) plain 402/BYE; (b) setup announcement; (c) (b) + mid-call tone | (c) |
+| C9 | Data-charging guidance | (a) sheet section with the IMS APN warning; (b) none | (a) |
+| C10 | Lab OCS | (a) Go stub in `test/lab` only; (b) also a test OCS in the product | (a) |
+
+## Consequences
+
+- **Easier:**
+  - Operators who run an OCS (SigScale, CGRateS or commercial) get prepaid voice, video and SMS with failure handling they choose, emergency calls untouched, and the cause of every refusal visible.
+  - Data and IMS can share one balance without EasyIMS touching the core.
+- **Harder or new:**
+  - About 4–5 engineer-weeks plus 1–2 weeks of lab time.
+  - One more rebuilt Kamailio module with EasyIMS patches to carry, and an Ro client patch in the vendored SMSC.
+  - EasyIMS tracks SigScale's behaviour (client table, identity types, versions) in its docs and requirements sheet, as it does for Open5GS.
+  - The data-charging hazard for the IMS APN can only be warned about, not fixed, by EasyIMS.
+- **Revisit when:**
+  - Open5GS gains an Nchf client: then document SigScale CHF or free5GC CHF;
+  - the option C triggers in decision 12 are met;
+  - SigScale gains APN-aware rating or IEC refund;
+  - `ims_charging` upstream gains event charging or CCFH, which would let us drop patches.
