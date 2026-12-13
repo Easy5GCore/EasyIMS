@@ -57,6 +57,7 @@ var unitNames = map[string]string{
 	TASUnit:                              "TAS (MMTel)",
 	MMTelUnit:                            "MMTel services (easyims-mmtel)",
 	ConferenceUnit:                       "Conference focus (Asterisk)",
+	CHFGWUnit:                            "Charging gateway (easyims-chfgw)",
 	"pyhss-metric.service":               "HSS metrics (pyHSS)",
 	"prometheus-node-exporter.service":   "Node exporter",
 	"prometheus-mysqld-exporter.service": "MariaDB exporter",
@@ -88,6 +89,8 @@ type planFile struct {
 	Path, Component string
 	// Delete: the deployment removes the file.
 	Delete bool
+	// Content is what the deployment writes.
+	Content string
 }
 
 // planInput is what the plan is made from.
@@ -103,6 +106,10 @@ type planInput struct {
 	// Status is the services' state now; nil when unknown, in which case a
 	// service with nothing to do is started (a no-op when it runs).
 	Status map[string]agentapi.UnitStatus
+	// Old is the content of changed files before the deployment (masked),
+	// where it is known; content is filled from Files.
+	Old     map[string]string
+	content map[string]string
 }
 
 type unitNeed struct {
@@ -139,9 +146,11 @@ func planServices(in planInput) []ServiceAction {
 	}
 	comp := map[string]string{}
 	removed := map[string]bool{}
+	in.content = map[string]string{}
 	for _, f := range in.Files {
 		comp[f.Path] = f.Component
 		removed[f.Path] = f.Delete
+		in.content[f.Path] = f.Content
 	}
 	paths := make([]string, 0, len(in.Changed))
 	for p, ok := range in.Changed {
@@ -187,12 +196,16 @@ func planServices(in planInput) []ServiceAction {
 				// deployment removes only those): BIND doesn't read it.
 			case IsZoneFile(path):
 				need("named.service").add(false, "a zone changed", path)
-				namesChanged = append(namesChanged, path)
+				if !onlyChargingNames(in.Old[path], in.content[path]) {
+					namesChanged = append(namesChanged, path)
+				}
 			default:
 				need("named.service").add(false, "its configuration changed", path)
 			}
 		case "hosts":
-			namesChanged = append(namesChanged, path)
+			if !onlyChargingNames(in.Old[path], in.content[path]) {
+				namesChanged = append(namesChanged, path)
+			}
 		case MonitoringComponent:
 			if m, ok := monitoringFileUnits[path]; ok {
 				need(m.unit).add(!m.reload, "its configuration changed", path)
@@ -219,6 +232,10 @@ func planServices(in planInput) []ServiceAction {
 		case ConferenceComponent:
 			// Conferences in progress end; calls and other services don't.
 			need(ConferenceUnit).add(true, "its configuration changed", path)
+		case chfgwComponent:
+			// New calls and SMS meet the charging failure policy for the
+			// few seconds it takes.
+			need(CHFGWUnit).add(true, "its configuration changed", path)
 		default:
 			// Not a file this planner knows: restart the IMS services.
 			for _, u := range StartOrder {
@@ -308,6 +325,9 @@ func planServices(in planInput) []ServiceAction {
 	if !conferenceOn(s) {
 		off = append(off, ConferenceUnit)
 	}
+	if !s.CHFGateway() {
+		off = append(off, CHFGWUnit)
+	}
 	for _, u := range off {
 		known, active := running(u)
 		if known && !active {
@@ -327,6 +347,10 @@ func planServices(in planInput) []ServiceAction {
 			reason = "conferences are off"
 		case u == ConferenceUnit:
 			reason = "MMTel is off"
+		case u == CHFGWUnit && s.Charging.Enabled:
+			reason = "charging uses a Diameter OCS, not a CHF"
+		case u == CHFGWUnit:
+			reason = "online charging is off"
 		}
 		add(u, actStop, reason, nil)
 	}
@@ -504,5 +528,33 @@ func planUnits(s Site) []string {
 	if !conferenceOn(s) {
 		us = append(us, ConferenceUnit)
 	}
+	if !s.CHFGateway() {
+		us = append(us, CHFGWUnit)
+	}
 	return us
+}
+
+// onlyChargingNames reports whether a zone or hosts file changed only in
+// the records of the charging peers (marked chargingMark) and the zone's
+// serial (and the markers of EasyIMS's block in /etc/hosts, which come
+// and go with its lines). Only the S-CSCF's Diameter stack looks those
+// names up, when it connects, and every charging change restarts it
+// anyway: the other services keep running.
+func onlyChargingNames(old, cur string) bool {
+	if old == "" || cur == "" {
+		return false
+	}
+	strip := func(c string) []string {
+		var out []string
+		for _, l := range strings.Split(c, "\n") {
+			t := strings.TrimSpace(l)
+			if strings.HasSuffix(t, serialMarker) || strings.HasSuffix(t, "; "+chargingMark) || strings.HasSuffix(t, "# "+chargingMark) ||
+				t == HostsBegin || t == HostsEnd || t == "" {
+				continue
+			}
+			out = append(out, l)
+		}
+		return out
+	}
+	return slices.Equal(strip(old), strip(cur))
 }

@@ -327,6 +327,32 @@ func smscYAML(s Site) string {
 	w("  local_realm: %s", yq(s.Domain))
 	w("  s6c_cache_ttl: 300s")
 	w("")
+	if s.ChargingSMS() {
+		cg := s.Charging
+		w("# Online charging of the SMS subscribers send (ADR-0031, Charging page):")
+		w("# an IEC (Ro, TS 32.274) for each accepted submission. EasyIMS's build.")
+		w("ro:")
+		w("  enabled: true")
+		w("  peers:")
+		for _, p := range s.ChargingPeers() {
+			w("    - host: %s", yq(p.Host))
+			w("      address: %s", yq(p.IP))
+			w("      port: %d", p.Port)
+		}
+		w("  destination_realm: %s", yq(s.ChargingRealm()))
+		w("  origin_host: %s", yq(fqdn))
+		w("  origin_realm: %s", yq(s.Domain))
+		w("  source_address: %s", yq(s.ChargingSourceIP()))
+		w("  service_context_id: %s", yq(cg.Service.SMSContextID))
+		w("  timeout: %ds", cg.Timers.TxSecs)
+		policy := "continue"
+		if cg.Failure.Setup == ChargingReject {
+			policy = "reject"
+		}
+		w("  failure_policy: %s", policy)
+		w("  watchdog: 30s")
+		w("")
+	}
 	w("database:")
 	w("  driver: sqlite")
 	w("  dsn: %s", yq(SMSCDatabase))

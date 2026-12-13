@@ -209,6 +209,16 @@ func DefaultComponents() []Component {
 			SecretKeys: []string{"password", "db_password", "ari_password", "hss_provisioning_key", "hss_key"},
 		},
 		{
+			Name: "chfgw", Title: "Charging gateway (easyims-chfgw)", Group: "charging",
+			Root:       "/etc/easyims-chfgw",
+			Files:      []string{"/etc/systemd/system/easyims-chfgw.service"},
+			Units:      []string{"easyims-chfgw.service"},
+			Apply:      "restart",
+			Disruptive: "For a few seconds new calls and SMS meet the charging failure policy (continue uncharged, or rejected); charged calls in progress keep their reservation and are updated once it is back, or follow the mid-call failure policy.",
+			Validator:  "easyims-chfgw", Entry: "chfgw.yaml",
+			SecretKeys: []string{"client_secret"},
+		},
+		{
 			Name: "conference", Title: "Conference focus (Asterisk)", Group: "mmtel",
 			Root:       "/etc/asterisk-conference",
 			Files:      []string{"/etc/systemd/system/asterisk-conference.service"},

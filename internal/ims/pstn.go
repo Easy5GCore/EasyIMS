@@ -445,9 +445,10 @@ func CarrierSecretName(id string) string {
 }
 
 // userSecret reports whether a secret is one the admin enters (a carrier
-// password), which deployment must never invent.
+// password, the CHF gateway's OAuth2 client secret), which deployment
+// must never invent.
 func userSecret(name string) bool {
-	return strings.HasPrefix(name, configengine.SecretName(asteriskComponent, asteriskDir+"pjsip_wizard.conf", "carrier-"))
+	return strings.HasPrefix(name, configengine.SecretName(asteriskComponent, asteriskDir+"pjsip_wizard.conf", "carrier-")) || chargingUserSecret(name)
 }
 
 // validate checks the PSTN section; media is the IMS media range, which

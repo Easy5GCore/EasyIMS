@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,9 +61,11 @@ func hostNames(s Site) []hostName {
 	if s.N5.PCFIP != "" {
 		n = append(n, hostName{"pcf." + s.Domain5GC, s.N5.PCFIP})
 	}
-	if s.OCS.IP != "" {
+	charging := chargingHostNames(s)
+	if s.OCS.IP != "" && !slices.ContainsFunc(charging, func(h hostName) bool { return h.fqdn == "ocs."+s.EPCRealm }) {
 		n = append(n, hostName{"ocs." + s.EPCRealm, s.OCS.IP})
 	}
+	n = append(n, charging...)
 	out := n[:0]
 	for _, h := range n {
 		if h.ip != "" && h.fqdn != "" {
@@ -70,6 +73,27 @@ func hostNames(s Site) []hostName {
 		}
 	}
 	return out
+}
+
+// chargingHostNames are the names only the S-CSCF's Diameter stack looks
+// up (the OCS peers, or the CHF gateway). cdp resolves a peer's name each
+// time it connects, and the S-CSCF restarts with every charging change,
+// so a change to these names restarts nothing else; their records are
+// marked (chargingMark) for the restart planner to see that.
+func chargingHostNames(s Site) []hostName {
+	var out []hostName
+	for _, p := range s.ChargingPeers() {
+		out = append(out, hostName{p.Host, p.IP})
+	}
+	return out
+}
+
+// chargingMark ends the zone and hosts lines of chargingHostNames.
+const chargingMark = "charging"
+
+// isChargingName reports whether fqdn is one of chargingHostNames.
+func isChargingName(s Site, fqdn string) bool {
+	return slices.ContainsFunc(chargingHostNames(s), func(h hostName) bool { return h.fqdn == fqdn })
 }
 
 // inZone returns the owner name of fqdn relative to zone ("@" for the apex).
@@ -186,7 +210,11 @@ func renderZone(s Site, zone string) string {
 	sort.SliceStable(names, func(i, j int) bool { return names[i].fqdn == zone && names[j].fqdn != zone })
 	for _, h := range names {
 		owner, _ := inZone(h.fqdn, zone)
-		rr(owner, addrType(h.ip), h.ip)
+		data := h.ip
+		if isChargingName(s, h.fqdn) {
+			data += " ; " + chargingMark
+		}
+		rr(owner, addrType(h.ip), data)
 	}
 	return b.String()
 }

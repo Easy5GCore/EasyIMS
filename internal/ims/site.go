@@ -34,7 +34,9 @@ type Site struct {
 	N5    N5      `json:"n5"`
 	SMSC  SMSC    `json:"smsc"`
 	OCS   OCS     `json:"ocs" required:"false"`
-	DNS   DNS     `json:"dns" required:"false"`
+	// Charging is online charging (ADR-0031); omitted, it is off.
+	Charging Charging `json:"charging" required:"false"`
+	DNS      DNS      `json:"dns" required:"false"`
 	// Metrics is the monitoring stack; omitted, the defaults apply.
 	Metrics Metrics `json:"metrics" required:"false"`
 	// Database tunes the local MariaDB for the IMS; omitted, the defaults apply.
@@ -64,8 +66,9 @@ type Database struct {
 // DefaultMaxConnections is the default MariaDB connection limit.
 const DefaultMaxConnections = 1000
 
-// OCS is the online charging system (Ro). Its address only gives it a DNS
-// name for now; Ro charging is not enabled.
+// OCS gives an OCS the DNS name ocs.<EPC realm>, for other nodes (such as
+// the packet core's SMF) that look it up there. Online charging itself is
+// Charging.
 type OCS struct {
 	IP string `json:"ip"`
 }
@@ -213,6 +216,7 @@ func Defaults() Site {
 		PSTN:     DefaultPSTN(),
 		MMTel:    DefaultMMTel(),
 		WiFi:     DefaultWiFi(),
+		Charging: DefaultCharging(),
 	}
 }
 
@@ -264,6 +268,7 @@ func (s *Site) Normalize() {
 	s.SMSC.normalize(s.PSTN.Numbering.CountryCode)
 	s.MMTel.normalize(s)
 	s.WiFi.normalize()
+	s.Charging.normalize(*s)
 }
 
 var (
@@ -422,6 +427,7 @@ func (s Site) Validate() error {
 	errs = append(errs, s.SMSC.validate(s)...)
 	errs = append(errs, s.MMTel.validate(s)...)
 	errs = append(errs, s.WiFi.validate()...)
+	errs = append(errs, s.Charging.validate(s)...)
 	if err := validatePools(s.uePools); err != nil {
 		errs = append(errs, err)
 	}
@@ -450,7 +456,7 @@ func (s Site) ASPortsClash() bool {
 		tasEndpoint(s),
 		confEndpoint(s),
 		asEndpoint(s),
-	}, smscEndpoints(s)...) {
+	}, append(smscEndpoints(s), chargingEndpoints(s)...)...) {
 		if ep == "" {
 			continue
 		}

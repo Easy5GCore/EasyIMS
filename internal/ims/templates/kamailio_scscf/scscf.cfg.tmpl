@@ -30,13 +30,51 @@ alias=scscf.[[.Domain]]
 #!define VECTORCORE_SMSC_IP "smsc.[[.Domain]]"
 #!define VECTORCORE_SMSC_PORT "[[.SMSC.Port]]"
 #!define SMSC_SOURCE_IP "[[.SMSC.IP]]"
-#!define RO_FORCED_PEER "ocs.[[.EPCRealm]]"
-#!define RO_DESTINATION "ocs.[[.EPCRealm]]"
+// Online charging (ADR-0031), set on the Charging page: Ro to the
+// charging system ([[if eq .Charging.Mode "chf"]]EasyIMS's Ro→Nchf gateway[[else]]the OCS[[end]]) for the calls in scope.
+[[- if .Charging.Enabled]]
+#!define WITH_RO
+[[if .Charging.Scope.Originating]]#!define RO_CHARGE_ORIG[[else]]##!define RO_CHARGE_ORIG[[end]]
+[[if .Charging.Scope.Terminating]]#!define WITH_RO_TERM[[else]]##!define WITH_RO_TERM[[end]]
+[[if .Charging.Scope.Forwarding]]#!define RO_CHARGE_FORWARDED[[else]]##!define RO_CHARGE_FORWARDED[[end]]
+[[if .Charging.Scope.Conference]]#!define RO_CHARGE_CONFERENCE[[else]]##!define RO_CHARGE_CONFERENCE[[end]]
+[[if eq .Charging.Identity "sip"]]#!define RO_IDENTITY_SIP[[else]]##!define RO_IDENTITY_SIP[[end]]
+[[if eq .Charging.Failure.Setup "continue"]]#!define RO_SETUP_CONTINUE[[else]]##!define RO_SETUP_CONTINUE[[end]]
+[[if .ChargingAnnounce]]#!define RO_ANNOUNCE[[else]]##!define RO_ANNOUNCE[[end]]
+[[if .Charging.OutOfCredit.Warning]]#!define RO_WARNING_TONE[[else]]##!define RO_WARNING_TONE[[end]]
+#!define RO_DEST_REALM "[[.ChargingRealm]]"
 #!define RO_MNC "[[.MNC]]"
 #!define RO_MCC "[[.MCC]]"
 #!define RO_ROOT "32260@3gpp.org"
-#!define RO_EXT "ext"
-#!define RO_RELEASE "8"
+#!define RO_EXT "[[.Charging.Service.ContextExt]]"
+#!define RO_RELEASE "[[.Charging.Service.ContextRelease]]"
+#!define RO_RESERVE [[.Charging.Timers.ReservationSecs]]
+#!define RO_UPDATE [[.Charging.Timers.UpdateSecs]]
+#!define RO_EARLY [[.Charging.Timers.EarlySecs]]
+#!define RO_VALIDITY [[.Charging.Timers.ValiditySecs]]
+#!define RO_VOICE_SI [[.Charging.Service.VoiceServiceID]]
+#!define RO_VOICE_RG [[.Charging.Service.VoiceRatingGroup]]
+#!define RO_VIDEO_SI [[.Charging.Service.VideoServiceID]]
+#!define RO_VIDEO_RG [[.Charging.Service.VideoRatingGroup]]
+#!define RO_MIDCALL_CONTINUE [[if eq .Charging.Failure.MidCall "continue"]]1[[else]]0[[end]]
+#!define RO_CAP_SECS [[.ChargingCapSecs]]
+#!define RO_REJECT_CODE "[[.Charging.Failure.RejectCode]]"
+#!define RO_REJECT_REASON "[[sipReason .Charging.Failure.RejectCode]] - Charging system unreachable"
+#!define RO_NOCREDIT_CODE "[[.Charging.OutOfCredit.ResponseCode]]"
+#!define RO_NOCREDIT_REASON "[[sipReason .Charging.OutOfCredit.ResponseCode]] - Credit limit reached"
+#!define RO_PROMPT_HDR "X-EasyIMS-Prompt: [[.Charging.OutOfCredit.Prompt]]\r\n"
+#!define RO_WARNING_SECS [[if .Charging.OutOfCredit.Warning]][[.Charging.OutOfCredit.WarningSecs]][[else]]0[[end]]
+#!define RO_TONE_FILE "[[.Charging.OutOfCredit.ToneFile]]"
+#!define RO_IMSI_RE "[[.ChargingIMSIRe]]"
+#!define RO_TAS_IP "[[.ChargingTASIP]]"
+[[if and .MMTel.Enabled .MMTel.Conference.Enabled]]#!define RO_CONF_DOMAIN "conf.[[.Domain]]"[[else]]##!define RO_CONF_DOMAIN[[end]]
+#!define RTPENGINE_SOCK "udp:ims-agw.[[.Domain]]:2223"
+// Never charged: the emergency numbers, the emergency routing test and the
+// exempt numbers (urn:service:sos is matched in the script).
+[[if .ChargingExemptRe]]#!define RO_EXEMPT "[[.ChargingExemptRe]]"[[else]]##!define RO_EXEMPT[[end]]
+[[- else]]
+##!define WITH_RO
+[[- end]]
 #!define WITH_CDR
 #!define CAPTURE_NODE "sip:127.0.10.80:9060"
 #!define HEP_CAPTURE_ID 103

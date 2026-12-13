@@ -36,17 +36,18 @@ const (
 
 // What made a component version.
 const (
-	VersionGUI         = "gui"          // a reviewed draft applied from the GUI
-	VersionIMSDeploy   = "ims_deploy"   // an IMS-setup deployment
-	VersionPSTNDeploy  = "pstn_deploy"  // a deployment of the PSTN gateway (Asterisk)
-	VersionSMSDeploy   = "sms_deploy"   // a deployment from the SMS page (the SMSC)
-	VersionMMTelDeploy = "mmtel_deploy" // a deployment of the MMTel services (TAS, Ut)
-	VersionWiFiDeploy  = "wifi_deploy"  // a deployment from the Wi-Fi Calling page (the P-CSCF)
-	VersionAddresses   = "addresses"    // a service-address change (Network page)
-	VersionRollback    = "rollback"     // a rollback to an earlier version
-	VersionExternal    = "external"     // changed outside EasyIMS
-	VersionInitial     = "initial"      // first seen by EasyIMS
-	VersionUpgrade     = "upgrade"      // a package upgrade
+	VersionGUI            = "gui"             // a reviewed draft applied from the GUI
+	VersionIMSDeploy      = "ims_deploy"      // an IMS-setup deployment
+	VersionPSTNDeploy     = "pstn_deploy"     // a deployment of the PSTN gateway (Asterisk)
+	VersionSMSDeploy      = "sms_deploy"      // a deployment from the SMS page (the SMSC)
+	VersionMMTelDeploy    = "mmtel_deploy"    // a deployment of the MMTel services (TAS, Ut)
+	VersionWiFiDeploy     = "wifi_deploy"     // a deployment from the Wi-Fi Calling page (the P-CSCF)
+	VersionChargingDeploy = "charging_deploy" // a deployment from the Charging page
+	VersionAddresses      = "addresses"       // a service-address change (Network page)
+	VersionRollback       = "rollback"        // a rollback to an earlier version
+	VersionExternal       = "external"        // changed outside EasyIMS
+	VersionInitial        = "initial"         // first seen by EasyIMS
+	VersionUpgrade        = "upgrade"         // a package upgrade
 )
 
 // versionGap groups revisions recorded without a change set (older
@@ -83,7 +84,7 @@ type ComponentVersion struct {
 	// JobStatus is the status of the job that wrote the version, when one
 	// did (a failed deployment restores the previous files).
 	JobStatus  string        `json:"job_status,omitempty"`
-	Source     string        `json:"source" enum:"gui,ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,wifi_deploy,addresses,rollback,external,initial,upgrade"`
+	Source     string        `json:"source" enum:"gui,ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,wifi_deploy,charging_deploy,addresses,rollback,external,initial,upgrade"`
 	AuthorName string        `json:"author_name"`
 	Reason     string        `json:"reason"`
 	CreatedAt  time.Time     `json:"created_at"`
@@ -114,6 +115,8 @@ func versionSource(component string, r RevisionMeta, ch *changeInfo) string {
 		deploy = VersionMMTelDeploy
 	case ch != nil && ch.jobSource == "wifi_deploy":
 		deploy = VersionWiFiDeploy
+	case ch != nil && ch.jobSource == "charging_deploy", ch == nil && component == "chfgw":
+		deploy = VersionChargingDeploy
 	case ch != nil && ch.jobSource == "addresses_apply":
 		deploy = VersionAddresses
 	}

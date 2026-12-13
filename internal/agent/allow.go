@@ -21,6 +21,8 @@ var allowedPathPrefixes = []string{
 	"/etc/kamailio_scscf/",
 	"/etc/kamailio_tas/",
 	"/etc/easyims-mmtel/",
+	// The charging gateway (ADR-0031 amendment).
+	"/etc/easyims-chfgw/",
 	"/etc/kamailio_sbc/",
 	"/etc/pyhss/",
 	"/opt/pyhss/config.yaml",

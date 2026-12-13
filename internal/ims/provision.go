@@ -103,13 +103,17 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent, TASComponent, MMTelComponent, ConferenceComponent}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent, TASComponent, MMTelComponent, ConferenceComponent, chfgwComponent}
 
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
 	var out []string
 	if s.DNS.Mode == "bind" {
 		out = append(out, "named.service")
+	}
+	if s.CHFGateway() {
+		// Before the S-CSCF, which connects to it at start.
+		out = append(out, CHFGWUnit)
 	}
 	out = append(out, StartOrder...)
 	if s.PSTN.Enabled {
@@ -176,6 +180,17 @@ func (p *Provisioner) Load(ctx context.Context) (State, error) {
 		return State{}, err
 	}
 	backfillSite(&st.Site, []byte(raw))
+	if st.Applied != nil {
+		// The site in force, saved before online charging existed: off.
+		var keys struct {
+			Applied map[string]json.RawMessage `json:"applied"`
+		}
+		if json.Unmarshal([]byte(raw), &keys) == nil {
+			if _, ok := keys.Applied["charging"]; !ok {
+				st.Applied.Charging = DefaultCharging()
+			}
+		}
+	}
 	return st, nil
 }
 
@@ -208,6 +223,10 @@ func backfillSite(s *Site, raw []byte) {
 				}
 			}
 			s.SMSC.RetentionDays = defaultSMSRetentionDays
+		}
+		// Saved before online charging existed: off, with its defaults.
+		if _, ok := keys.Site["charging"]; !ok {
+			s.Charging = DefaultCharging()
 		}
 		// Saved before the N5 registration session existed: on, its default.
 		var n5 map[string]json.RawMessage
@@ -249,6 +268,9 @@ func (p *Provisioner) SaveDraft(ctx context.Context, s Site) error {
 	if err := p.storeCarrierSecrets(ctx, &s, st.Site); err != nil {
 		return err
 	}
+	if err := p.storeChargingSecrets(ctx, &s, st.Site); err != nil {
+		return err
+	}
 	if st.Deployed && st.Applied == nil {
 		// Deployed before the site in force was recorded: until now the
 		// saved site was it (unless an undeployed draft was saved before).
@@ -284,6 +306,43 @@ func (p *Provisioner) storeCarrierSecrets(ctx context.Context, s *Site, prev Sit
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// storeChargingSecrets moves the secrets entered on the Charging page (the
+// CHF's OAuth2 client secret, the SigScale API password) into the secret
+// store, encrypted; the site keeps only "one is stored". A secret left
+// blank keeps the stored one (turning OAuth2 off and on again doesn't lose
+// it).
+func (p *Provisioner) storeChargingSecrets(ctx context.Context, s *Site, prev Site) error {
+	put := func(name, v, what string, has *bool) error {
+		if strings.ContainsAny(v, "\r\n") {
+			return fmt.Errorf("Charging: the %s can't contain line breaks", what)
+		}
+		if _, err := p.secrets.Put(ctx, name, v, "Charging: "+what); err != nil {
+			return err
+		}
+		*has = true
+		return nil
+	}
+	o := &s.Charging.CHF.OAuth2
+	if o.ClientSecret != "" {
+		if err := put(CHFOAuthSecret(), o.ClientSecret, "CHF OAuth2 client secret", &o.HasClientSecret); err != nil {
+			return err
+		}
+		o.ClientSecret = ""
+	} else {
+		o.HasClientSecret = prev.Charging.CHF.OAuth2.HasClientSecret
+	}
+	g := &s.Charging.SigScale
+	if g.Password != "" {
+		if err := put(SigScaleSecret(), g.Password, "SigScale API password", &g.HasPassword); err != nil {
+			return err
+		}
+		g.Password = ""
+	} else {
+		g.HasPassword = prev.Charging.SigScale.HasPassword
 	}
 	return nil
 }
@@ -419,6 +478,9 @@ func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool)
 			if !create {
 				out[n] = "preview-secret-" + strings.Repeat("x", 16)
 				continue
+			}
+			if chargingUserSecret(n) {
+				return nil, fmt.Errorf("no client secret is stored for «secret:%s»: enter the CHF's OAuth2 client secret on the Charging page", n)
 			}
 			return nil, fmt.Errorf("no password is stored for «secret:%s»: enter the carrier's password in PSTN → Carriers", n)
 		}
@@ -650,12 +712,13 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwr
 		out.Files = append(out.Files, pf)
 	}
 	sort.SliceStable(out.Files, func(i, j int) bool { return out.Files[i].Component < out.Files[j].Component })
-	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s))}
+	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s)), Old: map[string]string{}}
 	for _, f := range files {
-		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete})
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete, Content: f.Content})
 	}
 	for _, pf := range out.Files {
 		if pf.Status != "unchanged" {
+			in.Old[pf.Path] = pf.Original
 			in.Changed[pf.Path] = true
 		}
 	}
@@ -811,6 +874,9 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 	s := req.Site
 	if prev, err := p.Load(ctx); err == nil && !req.keepDraft {
 		if err := p.storeCarrierSecrets(ctx, &s, prev.Site); err != nil {
+			return 0, err
+		}
+		if err := p.storeChargingSecrets(ctx, &s, prev.Site); err != nil {
 			return 0, err
 		}
 	}
@@ -1223,9 +1289,14 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			// files changed restart (or reload), so a change to one part
 			// (the PSTN gateway, say) leaves the calls and registrations
 			// the others carry up.
-			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s))}
+			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s)), Old: map[string]string{}}
 			for _, f := range files {
-				in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete})
+				in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete, Content: f.Content})
+			}
+			for _, sn := range snaps {
+				if sn.existed {
+					in.Old[sn.path] = sn.content
+				}
 			}
 			plan := planServices(in)
 			var list strings.Builder
@@ -1405,7 +1476,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 
 // versionSummary describes a deployed site in one line.
 func versionSummary(source string, s Site) string {
-	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionMMTelDeploy: "MMTel deployment", VersionWiFiDeploy: "Wi-Fi calling deployment", VersionAddresses: "Service-address change",
+	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionMMTelDeploy: "MMTel deployment", VersionWiFiDeploy: "Wi-Fi calling deployment", VersionChargingDeploy: "Charging deployment", VersionAddresses: "Service-address change",
 		VersionSnapshot: "Configuration in force before a change", VersionRollback: "Rollback", VersionAutoRollback: "Automatic rollback"}[source]
 	if what == "" {
 		what = source

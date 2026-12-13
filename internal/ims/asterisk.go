@@ -487,9 +487,20 @@ exten => _[*#0-9+].,1,NoOp(EasyIMS: call from ${CALLERID(num)} to ${EXTEN})
  same => n,Gosub(easyims-caller,s,1)
  same => n,Goto(easyims-routes,s,1)
 
+; A caller out of credit (online charging, ADR-0031): the S-CSCF sends the
+; refused call here to hear the announcement as early media, then refuses
+; it with its own response code. The prompt names come from the S-CSCF
+; (X-EasyIMS-Prompt) and must be plain sound file names.
+exten => easyims-outofcredit,1,NoOp(EasyIMS: ${CALLERID(num)} is out of credit)
+ same => n,Set(LOCAL(p)=${PJSIP_HEADER(read,X-EasyIMS-Prompt)})
+ same => n,ExecIf($[${REGEX("^[A-Za-z0-9_/&-]+$" ${p})} = 0]?Set(LOCAL(p)=%[1]s))
+ same => n,Progress()
+ same => n,Playback(${p},noanswer)
+ same => n,Hangup(21)
+
 ; Emergency numbers are never routed (ADR-0020); the S-CSCF refuses them
 ; first, this is the second guard.
-[easyims-emergency]`)
+[easyims-emergency]`, defaultChargingPrompt)
 	for _, e := range p.Emergency.Numbers {
 		w("exten => %s,1,Log(WARNING,Emergency number ${EXTEN} from ${CALLERID(num)} refused: emergency calls are not supported)\n same => n,Hangup(21)", e)
 	}

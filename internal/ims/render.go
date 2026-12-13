@@ -79,7 +79,29 @@ func funcs() template.FuncMap {
 		// regexQuote escapes text for a regular expression (iFC RequestURI
 		// trigger points are POSIX regular expressions).
 		"regexQuote": regexp.QuoteMeta,
+		// sipReason is the standard reason phrase of a SIP response code.
+		"sipReason": sipReason,
 	}
+}
+
+// sipReason is the RFC 3261 reason phrase of the response codes EasyIMS
+// sends itself.
+func sipReason(code int) string {
+	switch code {
+	case 402:
+		return "Payment Required"
+	case 403:
+		return "Forbidden"
+	case 480:
+		return "Temporarily Unavailable"
+	case 486:
+		return "Busy Here"
+	case 500:
+		return "Server Internal Error"
+	case 503:
+		return "Service Unavailable"
+	}
+	return "Rejected"
 }
 
 // Render produces every IMS file for the site. Static files are copied
@@ -108,6 +130,11 @@ func Render(s Site) ([]File, error) {
 	}
 	out = append(out, mm...)
 	out = append(out, conferenceFiles(s)...)
+	cg, err := chargingFiles(s)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, cg...)
 	return out, nil
 }
 
@@ -155,7 +182,11 @@ func HostsBlock(s Site) string {
 	var lines []string
 	for _, h := range names {
 		if h.ip != "" {
-			lines = append(lines, fmt.Sprintf("%-15s %s", h.ip, h.fqdn))
+			line := fmt.Sprintf("%-15s %s", h.ip, h.fqdn)
+			if isChargingName(s, h.fqdn) {
+				line += " # " + chargingMark
+			}
+			lines = append(lines, line)
 		}
 	}
 	if len(lines) == 0 {

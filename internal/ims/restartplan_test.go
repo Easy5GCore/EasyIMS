@@ -42,6 +42,10 @@ func planFor(t *testing.T, s Site, changed ...string) map[string]ServiceAction {
 	for _, u := range planUnits(s) {
 		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active", CanReload: u == AsteriskUnit || u == "named.service" || u == "prometheus.service"}
 	}
+	if !s.CHFGateway() {
+		// Charging (CHF mode) is off: its gateway doesn't run.
+		in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+	}
 	out := map[string]ServiceAction{}
 	for _, a := range planServices(in) {
 		out[a.Unit] = a
@@ -95,6 +99,10 @@ func TestPlanRemovedZoneFile(t *testing.T) {
 	for _, u := range planUnits(s) {
 		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active", CanReload: u == "named.service"}
 	}
+	if !s.CHFGateway() {
+		// Charging (CHF mode) is off: its gateway doesn't run.
+		in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+	}
 	for _, a := range planServices(in) {
 		if a.Action != actNone {
 			t.Errorf("%s: %s (%s)", a.Unit, a.Action, a.Reason)
@@ -117,6 +125,8 @@ func TestPlanRebuiltModules(t *testing.T) {
 	for _, u := range planUnits(s) {
 		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
 	}
+	// Charging is off: its gateway doesn't run.
+	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
 	in.Status["kamailio-scscf.service"] = agentapi.UnitStatus{Name: "kamailio-scscf.service", ActiveState: "active",
 		ReplacedModules: []string{"ims_usrloc_scscf.so"}}
 	in.Status["kamailio-pcscf.service"] = agentapi.UnitStatus{Name: "kamailio-pcscf.service", ActiveState: "active",
@@ -210,6 +220,8 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	for _, u := range planUnits(s) {
 		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
 	}
+	// Charging is off: its gateway doesn't run.
+	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
 	// Not running: started; a reload of a service that can't reload is a
 	// restart; a database that got tables restarts its CSCF.
 	in.Status["pyhss-api.service"] = agentapi.UnitStatus{Name: "pyhss-api.service", ActiveState: "failed"}
@@ -267,6 +279,8 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	for _, u := range planUnits(s) {
 		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
 	}
+	// Charging is off: its gateway doesn't run.
+	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
 	stops = nil
 	for _, a := range planServices(in) {
 		switch a.Action {
@@ -291,6 +305,8 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	for _, u := range planUnits(s) {
 		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active"}
 	}
+	// Charging is off: its gateway doesn't run.
+	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
 	stops = nil
 	for _, a := range planServices(in) {
 		switch a.Action {
