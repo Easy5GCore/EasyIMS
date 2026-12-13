@@ -1,6 +1,6 @@
 # ADR-0031: Charging: the OCS stays external; EasyIMS builds the IMS half (Ro), with SigScale as the reference OCS
 
-- **Status:** Accepted (owner, 2026-12-13). Built, with unit tests and lab checks; live tests on the dev VM pending. The owner decisions below are built as picked.
+- **Status:** Accepted (owner, 2026-12-13). Built, with unit tests and lab checks; tested live on the dev VM in both modes (see the last amendment), with one known issue open. The owner decisions below are built as picked.
 - **Date:** 2026-12-13
 - **Deciders:** project owner, architect
 - **Research:** [20-charging-ocs.md](../research/20-charging-ocs.md) (local), [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md) §B4
@@ -169,3 +169,11 @@ Code: `internal/chfgw`, `internal/diameter`, `cmd/easyims-chfgw`, `internal/ims/
 - **SigScale OCS 3.5.0, measured:** it admits a Diameter client by the CER's Host-IP-Address; every grant is 60 s whatever is asked; less than 60 s of credit refuses the CCR-Initial with 4012 (no partial grant); running out mid-call refuses the CCR-Update with 4012 and never sends a Final-Unit-Indication, so the warning tone plays in the seconds left of the last grant; an IMSI-only subscriber is unknown (5030): services are keyed by MSISDN.
 - **4011** (credit control not applicable) lets the call go on uncharged, without the cap.
 - **Not built:** decision 8's CDR fields; EasyIMS has no `calls` table to carry them.
+
+## Amendment (2026-12-13): live tests on the dev VM (OCS and CHF mode)
+
+- **Passed in both modes** against SigScale OCS 3.5.0 / CHF 1.0.9: a call charged until the balance ran out (real CCR-Update refused with 4012, warning tone seen as RTP at the UE, BYE with `Reason: outofcredit`, CCR-Termination); the zero-balance announcement (183, the prompt as RTP at the UE, then 402); terminating charging (both parties debited); a forwarded call charged to the forwarder; conference dial-outs charged to the creator; an SMS charged once, then refused at zero; the charging system unreachable under both setup policies (continue: uncharged, capped, counted, alarmed; reject: refused) and both mid-call policies; 999 unaffected with charging down.
+- **Fixed on the way:** the announcement extension used `LOCAL()` outside a Gosub and played nothing; 503 is no longer offered as a refusal code (the TAS turned it into 500 for the phone, RFC 3261 §16.7), the default is 500; the `sigscale` CHF dialect leaves `serviceId` out of used units (SigScale charged a run-out call its last grant twice with it).
+- **The cap on a call let through uncharged at setup** ends it with a BYE carrying `Reason: dialog_timeout` (the bare word); the mid-call cap and every other cut-off carry `Reason: outofcredit`.
+- **Known issue, not fixed:** when the CCR-Initial gets an *answer* with an error (3xxx, such as 3002 from easyims-chfgw when no CHF answers) rather than no answer, ims_charging keeps the call's Ro session and arms its timer at the answer. About 25 s later it tries a CCR-Update, which fails, and the mid-call policy applies: under `continue` the call goes on to the same cap (it is also counted as "lost charging mid-call", and a CCR-Termination gets 5002); under `terminate` the call is cut about 30 s after the answer instead of lasting up to the cap. A fix belongs in ims_charging (drop the Ro session when the CCA-Initial fails) as a further patch; until then keep the mid-call policy at `continue` (the default) in CHF mode.
+

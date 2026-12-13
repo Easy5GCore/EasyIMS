@@ -97,6 +97,11 @@ stop the call.
   every proxy on the way to the phone turns a 503 into a 500 (RFC 3261 §16.7).
 - **During a call, continue** (default): a CCR-Update that gets no answer lets the call go on
   uncharged up to the cap. **Terminate** ends it when its reservation runs out.
+
+Known issue: when the charging system *answers* the first CCR with an error (3xxx; in CHF mode the
+gateway answers 3002 when no CHF answers), the call still goes through uncharged, but about 30 s after the
+answer ims_charging applies the mid-call policy as well: with **terminate** the call is cut then. Keep the
+mid-call policy at **continue** (the default) in CHF mode until this is fixed.
 - **SMS**: the setup policy applies. Continue accepts the message uncharged; reject refuses it.
 
 An INVITE without an SDP offer can't be charged (nothing tells voice from video) and also follows
