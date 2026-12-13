@@ -106,6 +106,30 @@ func (s *Server) registerIMS() {
 			return &struct{ Body ims.Health }{Body: *h}, nil
 		})
 
+	type crashAckOutput struct {
+		Body struct {
+			Acks []ims.CrashAck `json:"acks" doc:"The acknowledgement now in force for each service named"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "acknowledgeCrashes", Method: http.MethodPost, Path: "/ims/health/crash-ack",
+		Summary: "Acknowledge services' crashes: crashes at or before the time given no longer make the function's status a warning; they still count, marked acknowledged, and a later crash warns again. Audited (ims.crash_ack)",
+		Tags:    tags},
+		func(ctx context.Context, in *struct{ Body ims.CrashAckInput }) (*crashAckOutput, error) {
+			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+				return nil, err
+			}
+			acks, err := prov.AcknowledgeCrashes(ctx, in.Body, actorOf(ctx))
+			if errors.Is(err, ims.ErrCrashAckInvalid) {
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			out := &crashAckOutput{}
+			out.Body.Acks = acks
+			return out, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "getUEAccess", Method: http.MethodGet, Path: "/ims/ue-access",
 		Summary: "Each registered UE's access (LTE, NR or Wi-Fi) as the P-CSCF saw its last REGISTER, and Wi-Fi registrations refused for coming from outside the UE pools",
 		Tags:    tags},

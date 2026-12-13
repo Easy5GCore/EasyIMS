@@ -60,6 +60,27 @@ type NFHealth struct {
 	Uptime    int64       `json:"uptime,omitempty" required:"false" doc:"Seconds"`
 	Metrics   []Metric    `json:"metrics"`
 	Problems  []string    `json:"problems"`
+	// Crashes is set when one of the function's services crashed in the
+	// last crashDays.
+	Crashes *CrashState `json:"crashes,omitempty" required:"false"`
+}
+
+// CrashState is a function's crashes in the last crashDays, and what an
+// acknowledgement of them covers.
+type CrashState struct {
+	Total        int `json:"total" doc:"Crashes in the last 7 days"`
+	Acknowledged int `json:"acknowledged" doc:"Of those, the crashes an operator acknowledged"`
+	// Units and Latest are what acknowledging covers now.
+	Units  []string    `json:"units" doc:"Services with crashes nobody acknowledged yet"`
+	Latest *time.Time  `json:"latest,omitempty" required:"false" doc:"The latest crash nobody acknowledged yet"`
+	Items  []CrashItem `json:"items" doc:"The crashes, newest first (at most 20)"`
+	Acks   []CrashAck  `json:"acks" doc:"The latest acknowledgement of each of the function's services"`
+}
+
+// CrashItem is one crash.
+type CrashItem struct {
+	agentapi.Crash
+	Acknowledged bool `json:"acknowledged" doc:"An operator acknowledged it"`
 }
 
 // UnitBrief is a systemd unit's state.
@@ -277,7 +298,11 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		})
 	}
 	wg.Wait()
-	addCrashes(fns, unitsOf, crashes, time.Now())
+	acks, err := p.CrashAcks(ctx)
+	if err != nil {
+		p.log.Warn("reading the crash acknowledgements", "err", err)
+	}
+	addCrashes(fns, unitsOf, crashes, acks, time.Now())
 
 	for _, f := range fns {
 		if f.Key == "dns" && s.DNS.Mode != "bind" {
@@ -304,16 +329,28 @@ const (
 )
 
 // addCrashes shows each function's crashes: a count over crashDays, and a
-// problem (status warn) when one is recent.
-func addCrashes(fns []*NFHealth, unitsOf map[string][]string, crashes []agentapi.Crash, now time.Time) {
+// problem (status warn) for a crash in the last crashRecent that nobody
+// acknowledged (acks: by unit).
+func addCrashes(fns []*NFHealth, unitsOf map[string][]string, crashes []agentapi.Crash, acks map[string]CrashAck, now time.Time) {
 	for _, f := range fns {
-		var n, recent int
+		st := &CrashState{Units: []string{}, Items: []CrashItem{}, Acks: []CrashAck{}}
+		var recent int
 		var last agentapi.Crash
 		for _, c := range crashes {
 			if !slices.Contains(unitsOf[f.Key], c.Unit) {
 				continue
 			}
-			n++
+			st.Total++
+			a, ok := acks[c.Unit]
+			acked := ok && !c.At.After(a.Through)
+			st.Items = append(st.Items, CrashItem{Crash: c, Acknowledged: acked})
+			if acked {
+				st.Acknowledged++
+				continue
+			}
+			if !slices.Contains(st.Units, c.Unit) {
+				st.Units = append(st.Units, c.Unit)
+			}
 			if now.Sub(c.At) < crashRecent {
 				recent++
 			}
@@ -321,23 +358,60 @@ func addCrashes(fns []*NFHealth, unitsOf map[string][]string, crashes []agentapi
 				last = c
 			}
 		}
-		if n == 0 {
+		if st.Total == 0 {
 			continue
 		}
-		f.Metrics = append(f.Metrics, Metric{Label: fmt.Sprintf("Crashes (%d days)", crashDays), Value: strconv.Itoa(n), Tone: "warn"})
-		if recent > 0 {
-			sig := ""
-			if last.Signal != "" {
-				sig = ", " + last.Signal
+		for _, u := range unitsOf[f.Key] {
+			if a, ok := acks[u]; ok {
+				st.Acks = append(st.Acks, a)
 			}
+		}
+		slices.SortStableFunc(st.Items, func(a, b CrashItem) int { return b.At.Compare(a.At) })
+		if len(st.Items) > 20 {
+			st.Items = st.Items[:20]
+		}
+		value, tone := strconv.Itoa(st.Total), "warn"
+		switch {
+		case st.Acknowledged == st.Total:
+			value, tone = value+", acknowledged", ""
+		case st.Acknowledged > 0:
+			value = fmt.Sprintf("%d (%d acknowledged)", st.Total, st.Acknowledged)
+		}
+		if !last.At.IsZero() {
+			t := last.At
+			st.Latest = &t
+		}
+		f.Crashes = st
+		f.Metrics = append(f.Metrics, Metric{Label: fmt.Sprintf("Crashes (%d days)", crashDays), Value: value, Tone: tone})
+		if recent > 0 {
 			times := "once"
 			if recent > 1 {
 				times = strconv.Itoa(recent) + " times"
 			}
-			f.Problems = append(f.Problems, fmt.Sprintf("%s crashed %s in the last 24 hours (latest %s UTC%s); systemd restarted it. coredumpctl list on the host lists the core files",
-				last.Unit, times, last.At.UTC().Format("2006-01-02 15:04"), sig))
+			f.Problems = append(f.Problems, fmt.Sprintf("%s crashed %s in the last 24 hours (latest %s UTC%s); systemd restarted it. coredumpctl list on the host lists the core files; Acknowledge clears this warning",
+				last.Unit, times, last.At.UTC().Format("2006-01-02 15:04"), crashWhy(last)))
 		}
 	}
+}
+
+// crashWhy is a crash's signal and cause, for the problem text.
+func crashWhy(c agentapi.Crash) string {
+	s := ""
+	if c.Signal != "" {
+		s = ", " + c.Signal
+	}
+	switch c.Cause {
+	case agentapi.CrashFault:
+		s += ", a fault in the process"
+	case agentapi.CrashSelf:
+		s += ", raised by the process itself (abort or an assertion)"
+	case agentapi.CrashSignal:
+		s += fmt.Sprintf(", sent by another process: PID %d", c.SenderPID)
+		if c.SenderUser != "" {
+			s += ", user " + c.SenderUser
+		}
+	}
+	return s
 }
 
 // chargingHealth reports the charging peers, the uncharged calls and the

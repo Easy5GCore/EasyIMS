@@ -8,8 +8,8 @@ func TestParseCrashes(t *testing.T) {
 {"__REALTIME_TIMESTAMP":"1797120002000000","COREDUMP_UNIT":"pyhss-diameter.service","COREDUMP_SIGNAL_NAME":"SIGABRT","COREDUMP_PID":"77"}
 not json
 `)
-	got := parseCrashes(out)
-	if len(got) != 2 {
+	got, files := parseCrashes(out)
+	if len(got) != 2 || len(files) != 2 || files[0] != "/var/lib/systemd/coredump/core.kamailio.zst" || files[1] != "" {
 		t.Fatalf("crashes: %+v", got)
 	}
 	if c := got[0]; c.Unit != "kamailio-scscf.service" || c.Signal != "SIGSEGV" || c.PID != 4242 || !c.Stored || c.At.Unix() != 1797120000 {

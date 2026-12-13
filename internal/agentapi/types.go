@@ -268,7 +268,21 @@ type Crash struct {
 	PID    int       `json:"pid,omitempty" required:"false"`
 	// Stored is true when the core file was kept (within the size caps).
 	Stored bool `json:"stored"`
+	// Cause is read from the core file's siginfo (NT_SIGINFO); empty when
+	// the core was not kept or could not be read.
+	Cause string `json:"cause,omitempty" required:"false" enum:"fault,signal,self" doc:"Why it crashed, from the core file's siginfo: fault (the kernel raised the signal: a bad memory access or similar, a real fault), signal (another process sent it, e.g. kill), self (the process sent it to itself: abort or an assertion). Absent when the core file was not kept or could not be read"`
+	// SenderPID and SenderUser name the process that sent the signal
+	// (Cause signal).
+	SenderPID  int    `json:"sender_pid,omitempty" required:"false" doc:"PID of the process that sent the signal (cause signal)"`
+	SenderUser string `json:"sender_user,omitempty" required:"false" doc:"User the sending process ran as (cause signal)"`
 }
+
+// Crash causes (Crash.Cause).
+const (
+	CrashFault  = "fault"
+	CrashSignal = "signal"
+	CrashSelf   = "self"
+)
 
 // PrereqMonitoring marks the monitoring stack's prerequisites.
 const PrereqMonitoring = "monitoring"

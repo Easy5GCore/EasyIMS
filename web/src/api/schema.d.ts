@@ -970,6 +970,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/health/crash-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge services' crashes: crashes at or before the time given no longer make the function's status a warning; they still count, marked acknowledged, and a later crash warns again. Audited (ims.crash_ack) */
+        post: operations["acknowledgeCrashes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/overview": {
         parameters: {
             query?: never;
@@ -4144,6 +4161,103 @@ export interface components {
             site: components["schemas"]["CoreSiteSummary"];
             ue_pools: string[];
         };
+        CrashAck: {
+            /**
+             * Format: date-time
+             * @description When they were acknowledged
+             */
+            at: string;
+            /** @description Who acknowledged them */
+            by: string;
+            /**
+             * Format: int64
+             * @description User ID of who acknowledged them
+             */
+            by_id?: number;
+            /** @description The operator's note */
+            note?: string;
+            /**
+             * Format: date-time
+             * @description Crashes of the service at or before this time are acknowledged
+             */
+            through: string;
+            /** @description The systemd service */
+            unit: string;
+        };
+        CrashAckInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CrashAckInput.json
+             */
+            readonly $schema?: string;
+            /** @description Why the crashes need no more attention (kept with the acknowledgement and in the audit log) */
+            note?: string;
+            /**
+             * Format: date-time
+             * @description Acknowledge the crashes at or before this time: the latest crash the operator saw (Health's crashes.latest). Default now; a time in the future counts as now
+             */
+            through?: string;
+            /** @description The systemd services whose crashes are acknowledged, as Health lists them (crashes.units) */
+            units: string[];
+        };
+        CrashAckOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CrashAckOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The acknowledgement now in force for each service named */
+            acks: components["schemas"]["CrashAck"][];
+        };
+        CrashItem: {
+            /** @description An operator acknowledged it */
+            acknowledged: boolean;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description Why it crashed, from the core file's siginfo: fault (the kernel raised the signal: a bad memory access or similar, a real fault), signal (another process sent it, e.g. kill), self (the process sent it to itself: abort or an assertion). Absent when the core file was not kept or could not be read
+             * @enum {string}
+             */
+            cause?: "fault" | "signal" | "self";
+            exe?: string;
+            /** Format: int64 */
+            pid?: number;
+            /**
+             * Format: int64
+             * @description PID of the process that sent the signal (cause signal)
+             */
+            sender_pid?: number;
+            /** @description User the sending process ran as (cause signal) */
+            sender_user?: string;
+            signal?: string;
+            stored: boolean;
+            unit: string;
+        };
+        CrashState: {
+            /**
+             * Format: int64
+             * @description Of those, the crashes an operator acknowledged
+             */
+            acknowledged: number;
+            /** @description The latest acknowledgement of each of the function's services */
+            acks: components["schemas"]["CrashAck"][];
+            /** @description The crashes, newest first (at most 20) */
+            items: components["schemas"]["CrashItem"][];
+            /**
+             * Format: date-time
+             * @description The latest crash nobody acknowledged yet
+             */
+            latest?: string;
+            /**
+             * Format: int64
+             * @description Crashes in the last 7 days
+             */
+            total: number;
+            /** @description Services with crashes nobody acknowledged yet */
+            units: string[];
+        };
         CreateTokenInputBody: {
             /**
              * Format: uri
@@ -5584,6 +5698,7 @@ export interface components {
         };
         NFHealth: {
             component: string;
+            crashes?: components["schemas"]["CrashState"];
             fqdn?: string;
             key: string;
             metrics: components["schemas"]["Metric"][];
@@ -10836,6 +10951,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    acknowledgeCrashes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrashAckInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrashAckOutputBody"];
                 };
             };
             /** @description Error */

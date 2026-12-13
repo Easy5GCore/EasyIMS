@@ -18,6 +18,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { CrashAck } from "@/components/health/crashes";
 import { WrongAPNPanel } from "@/components/wifi/access";
 import {
   AccessCounts,
@@ -109,6 +110,7 @@ function FunctionCard({ f }: { f: NF }) {
             ))}
           </dl>
         )}
+        {f.crashes && <CrashAck name={f.name} crashes={f.crashes} />}
       </div>
       <div className="space-y-1 border-t border-border px-4 py-2.5 text-[11.5px] text-fg-muted">
         {(f.version || f.uptime) && (

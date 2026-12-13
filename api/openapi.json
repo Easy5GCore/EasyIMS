@@ -3504,6 +3504,211 @@
         ],
         "type": "object"
       },
+      "CrashAck": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When they were acknowledged",
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "Who acknowledged them",
+            "type": "string"
+          },
+          "by_id": {
+            "description": "User ID of who acknowledged them",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "note": {
+            "description": "The operator's note",
+            "type": "string"
+          },
+          "through": {
+            "description": "Crashes of the service at or before this time are acknowledged",
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "description": "The systemd service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "through",
+          "by",
+          "at"
+        ],
+        "type": "object"
+      },
+      "CrashAckInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CrashAckInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "note": {
+            "description": "Why the crashes need no more attention (kept with the acknowledgement and in the audit log)",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "through": {
+            "description": "Acknowledge the crashes at or before this time: the latest crash the operator saw (Health's crashes.latest). Default now; a time in the future counts as now",
+            "format": "date-time",
+            "type": "string"
+          },
+          "units": {
+            "description": "The systemd services whose crashes are acknowledged, as Health lists them (crashes.units)",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "units"
+        ],
+        "type": "object"
+      },
+      "CrashAckOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CrashAckOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acks": {
+            "description": "The acknowledgement now in force for each service named",
+            "items": {
+              "$ref": "#/components/schemas/CrashAck"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "acks"
+        ],
+        "type": "object"
+      },
+      "CrashItem": {
+        "additionalProperties": false,
+        "properties": {
+          "acknowledged": {
+            "description": "An operator acknowledged it",
+            "type": "boolean"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cause": {
+            "description": "Why it crashed, from the core file's siginfo: fault (the kernel raised the signal: a bad memory access or similar, a real fault), signal (another process sent it, e.g. kill), self (the process sent it to itself: abort or an assertion). Absent when the core file was not kept or could not be read",
+            "enum": [
+              "fault",
+              "signal",
+              "self"
+            ],
+            "type": "string"
+          },
+          "exe": {
+            "type": "string"
+          },
+          "pid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender_pid": {
+            "description": "PID of the process that sent the signal (cause signal)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender_user": {
+            "description": "User the sending process ran as (cause signal)",
+            "type": "string"
+          },
+          "signal": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "boolean"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "acknowledged",
+          "unit",
+          "at",
+          "stored"
+        ],
+        "type": "object"
+      },
+      "CrashState": {
+        "additionalProperties": false,
+        "properties": {
+          "acknowledged": {
+            "description": "Of those, the crashes an operator acknowledged",
+            "format": "int64",
+            "type": "integer"
+          },
+          "acks": {
+            "description": "The latest acknowledgement of each of the function's services",
+            "items": {
+              "$ref": "#/components/schemas/CrashAck"
+            },
+            "type": "array"
+          },
+          "items": {
+            "description": "The crashes, newest first (at most 20)",
+            "items": {
+              "$ref": "#/components/schemas/CrashItem"
+            },
+            "type": "array"
+          },
+          "latest": {
+            "description": "The latest crash nobody acknowledged yet",
+            "format": "date-time",
+            "type": "string"
+          },
+          "total": {
+            "description": "Crashes in the last 7 days",
+            "format": "int64",
+            "type": "integer"
+          },
+          "units": {
+            "description": "Services with crashes nobody acknowledged yet",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "acknowledged",
+          "units",
+          "items",
+          "acks"
+        ],
+        "type": "object"
+      },
       "CreateTokenInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7442,6 +7647,9 @@
         "properties": {
           "component": {
             "type": "string"
+          },
+          "crashes": {
+            "$ref": "#/components/schemas/CrashState"
           },
           "fqdn": {
             "type": "string"
@@ -19609,6 +19817,48 @@
           "ims"
         ],
         "x-permission": "services.read"
+      }
+    },
+    "/ims/health/crash-ack": {
+      "post": {
+        "operationId": "acknowledgeCrashes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrashAckInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAckOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Acknowledge services' crashes: crashes at or before the time given no longer make the function's status a warning; they still count, marked acknowledged, and a later crash warns again. Audited (ims.crash_ack)",
+        "tags": [
+          "ims"
+        ],
+        "x-permission": "config.write"
       }
     },
     "/ims/overview": {

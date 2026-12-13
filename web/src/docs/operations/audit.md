@@ -26,8 +26,8 @@ Actions recorded include:
 | Users, roles, tokens | `user.create`, `user.update`, `user.delete`, `user.password_reset`, `user.unlock`, `role.create`, `role.update`, `role.delete`, `token.create`, `token.revoke` |
 | Configuration | `config.apply`, `config.rollback`, `config.external_change`, `secret.set`, `ims.deploy`, `ims.emergency_ack` (the no-emergency-calling acknowledgement), `ims.addresses.*`, `pstn.save`, `pstn.deploy`, `packetcore.profile` |
 | Network | `network.apply`, `network.confirm`, `network.revert`, `network.firewall_refresh`, `network.firewall_restore` |
-| Subscribers | `subscriber.create`, `subscriber.update`, `subscriber.delete`, `subscriber.import`, `subscriber.keys` and `subscriber.sim_secrets` (that keys changed, never their values) |
-| System, logs and traces | `system.start`, service actions, `host.settings`, `host.time`, `tls.issue`, `tls.upload`, `logs.export`, `logship.*` (including `logship.host_key_mismatch`), `trace.start`, `trace.stop`, `trace.settings`, `trace.clear` |
+| Subscribers | `subscriber.create`, `subscriber.update`, `subscriber.delete`, `subscriber.import`, `subscriber.keys` and `subscriber.sim_secrets` (that keys changed, never their values), `subscriber.deregister` |
+| System, logs and traces | `system.start`, service actions, `host.settings`, `host.time`, `tls.issue`, `tls.upload`, `logs.export`, `logship.*` (including `logship.host_key_mismatch`), `trace.start`, `trace.stop`, `trace.settings`, `trace.clear`, `ims.crash_ack` (a service's crashes acknowledged on the Health page, with the note) |
 
 Denied attempts are recorded too: a user trying an action their role doesn't allow appears with the result **denied**.
 

@@ -22,7 +22,7 @@ func TestAddCrashes(t *testing.T) {
 		{Unit: "kamailio-scscf.service", At: now.Add(-2 * time.Hour), Signal: "SIGABRT"},
 		{Unit: "kamailio-pcscf.service", At: now.Add(-5 * 24 * time.Hour), Signal: "SIGSEGV"},
 	}
-	addCrashes([]*NFHealth{scscf, pcscf, hss}, unitsOf, crashes, now)
+	addCrashes([]*NFHealth{scscf, pcscf, hss}, unitsOf, crashes, nil, now)
 	if len(scscf.Metrics) != 1 || scscf.Metrics[0].Value != "2" || scscf.Metrics[0].Tone != "warn" {
 		t.Fatalf("S-CSCF metrics: %+v", scscf.Metrics)
 	}

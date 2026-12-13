@@ -43,11 +43,15 @@ func (s *Server) handleCrashes(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "failed", err)
 		return
 	}
-	writeJSON(w, map[string]any{"items": parseCrashes(out)})
+	items, files := parseCrashes(out)
+	addCauses(r.Context(), items, files, readCorePrefix)
+	writeJSON(w, map[string]any{"items": items})
 }
 
-func parseCrashes(out []byte) []agentapi.Crash {
-	items := []agentapi.Crash{}
+// parseCrashes returns the crashes and each one's core file ("" when it
+// was not kept).
+func parseCrashes(out []byte) ([]agentapi.Crash, []string) {
+	items, files := []agentapi.Crash{}, []string{}
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	for sc.Scan() {
@@ -59,13 +63,15 @@ func parseCrashes(out []byte) []agentapi.Crash {
 		if unit == "" || !unitAllowed(unit) {
 			continue
 		}
+		file := decodeMessage(j.File)
 		c := agentapi.Crash{Unit: unit, Signal: decodeMessage(j.Signal), Exe: decodeMessage(j.Exe),
-			Stored: decodeMessage(j.File) != ""}
+			Stored: file != ""}
 		c.PID, _ = strconv.Atoi(decodeMessage(j.PID))
 		if us, err := strconv.ParseInt(j.Realtime, 10, 64); err == nil {
 			c.At = time.UnixMicro(us).UTC()
 		}
 		items = append(items, c)
+		files = append(files, file)
 	}
-	return items
+	return items, files
 }

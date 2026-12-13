@@ -5,6 +5,7 @@ package api
 // operationAuth maps operation IDs to the permissions their handlers check.
 var operationAuth = map[string]opAuth{
 	"acceptLogDestinationHostKey":  {Permissions: []string{"system.write"}},
+	"acknowledgeCrashes":           {Permissions: []string{"config.write"}},
 	"acknowledgeEmergency":         {Permissions: []string{"config.write"}},
 	"addPasskey":                   {},
 	"applyBindings":                {Permissions: []string{"config.write"}},

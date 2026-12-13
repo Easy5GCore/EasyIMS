@@ -4,7 +4,7 @@ summary: The Prometheus and Grafana stack built into EasyIMS, the dashboards inc
 order: 3
 routes: [/dashboards, /health]
 settings: ["metrics.*"]
-tags: [Prometheus, Grafana, metrics, dashboards, exporter, health, retention, scrape interval, KPI, registrations, active calls, MOS, jitter, packet loss, ASR, Diameter, PSTN breakout]
+tags: [Prometheus, Grafana, metrics, dashboards, exporter, health, retention, scrape interval, KPI, registrations, active calls, MOS, jitter, packet loss, ASR, Diameter, PSTN breakout, crash, coredump, acknowledge]
 ---
 
 EasyIMS collects metrics from every component and shows them on ready-made Grafana dashboards inside the GUI. The **Health** page shows the live state of each service right now; the **Dashboards** page shows how things changed over time.
@@ -69,7 +69,9 @@ On the PSTN dashboard, trunks appear as the gateway's `carrier-<id>` endpoints a
 
 The P-CSCF card counts lost signalling paths since the P-CSCF started: **Rx signalling lost** (the PCRF reported the bearer of a phone's SIP signalling lost or released, or aborted its session) and **N5 signalling lost** (the PCF reported it). Each one cost that phone its registration: it has to register again. Both also count in the Overview's error total.
 
-**Crashes.** EasyIMS installs systemd-coredump as the host's crash handler. A card shows **Crashes (7 days)** when one of its services crashed in the last week, and **Needs attention** when one crashed in the last 24 hours, with the service, the time and the signal. systemd restarts a crashed service by itself. The crash record, with its backtrace, is also in that function's logs (and shipped with them). The cores are kept compressed in `/var/lib/systemd/coredump`, at most 1 GB in all and never below 4 GB free; `coredumpctl list` on the host lists them, and `coredumpctl info <pid>` shows one with its backtrace.
+**Crashes.** EasyIMS installs systemd-coredump as the host's crash handler. A card shows **Crashes (7 days)** when one of its services crashed in the last week, and **Needs attention** when one crashed in the last 24 hours, with the service, the time, the signal and its cause when the core file was kept: **a fault in the process** (the kernel raised the signal, e.g. a bad memory access: a real crash), **raised by the process itself** (abort or a failed assertion), or **sent by another process** with that process's PID and user (someone ran `kill -SEGV`, say: not a fault). The cause comes from the siginfo the kernel writes into the core file; the sender's name is not recorded anywhere, so only its PID and user are shown. systemd restarts a crashed service by itself.
+
+Once you have looked at a crash, **Acknowledge** on the card (permission `config.write`) clears the warning: a confirm step lists the crashes it covers, and you can add a note. The crashes at or before the latest one listed no longer make the card a warning; they still count in **Crashes (7 days)**, marked acknowledged, and the card shows who acknowledged them, when and the note. A crash after that warns again. Each acknowledgement is in the audit log (`ims.crash_ack`, per service, with the note) and is stored apart from the site, so a site rollback does not bring the warning back. The crash record, with its backtrace, is also in that function's logs (and shipped with them). The cores are kept compressed in `/var/lib/systemd/coredump`, at most 1 GB in all and never below 4 GB free; `coredumpctl list` on the host lists them, and `coredumpctl info <pid>` shows one with its backtrace.
 
 ## Monitoring settings
 
