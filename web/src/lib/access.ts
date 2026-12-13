@@ -150,3 +150,57 @@ export function accessSummary(
 
 /** Where a ladder column's access comes from (Participant.access_from). */
 export type AccessFrom = "dialog" | "earlier";
+
+/** Where the P-CSCF learnt a registered UE's access (UEAccess.source). */
+export type AccessSource = "sip" | "rx" | "n5" | "none";
+
+/** The source in a few words (subscriber page, Wi-Fi Calling, Health). */
+export const sourceLabel: Record<AccessSource, string> = {
+  sip: "phone (SIP)",
+  rx: "PCRF (Rx)",
+  n5: "PCF (N5)",
+  none: "not said",
+};
+
+/** The source in a sentence, for hover titles. */
+export const sourceTitle: Record<AccessSource, string> = {
+  sip: "The phone named its access in its own SIP (the P-Access-Network-Info header of its last request).",
+  rx: "The packet core's PCRF reported the access on Rx (a Re-Auth-Request with IP-CAN_CHANGE), newer than the phone's last SIP.",
+  n5: "The packet core's PCF reported the access on N5 (an ACCESS_TYPE_CHANGE notification), newer than the phone's last SIP.",
+  none: "The phone has not named its access (no P-Access-Network-Info) and the packet core has not reported it: counted as LTE.",
+};
+
+export function isAccessSource(v: unknown): v is AccessSource {
+  return v === "sip" || v === "rx" || v === "n5" || v === "none";
+}
+
+/** The packet core's last report of a UE's access (UEAccess.policy). */
+export interface PolicyReport {
+  source: "rx" | "n5";
+  at: string;
+  access?: string;
+  access_type?: string;
+  rat_type?: string;
+  access_gateway?: string;
+  user_location?: string;
+}
+
+/**
+ * policyText describes the packet core's report in one line, without its
+ * time: "Wi-Fi · Non-3GPP-EPS (6) · WLAN (0) · gateway 192.0.2.7". Parts
+ * the report did not carry are left out.
+ */
+export function policyText(p: PolicyReport): string {
+  const parts: string[] = [];
+  if (isAccess(p.access)) parts.push(accessLabel[p.access]);
+  else parts.push("no access named");
+  if (p.access_type) parts.push(p.access_type);
+  if (p.rat_type) parts.push(p.rat_type);
+  if (p.access_gateway) parts.push(`gateway ${p.access_gateway}`);
+  if (p.user_location) parts.push(`location ${p.user_location}`);
+  return parts.join(" · ");
+}
+
+/** What the GUI says when the packet core sent no report for a UE. */
+export const noPolicyText =
+  "none: the packet core has not reported this phone's access (Open5GS never does), so it comes from the phone's SIP";

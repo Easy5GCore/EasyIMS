@@ -123,6 +123,22 @@ test("N5: the P-CSCF's registration session log lines are known", () => {
       "N5: 10.45.0.2 changed access (NR)",
     ],
     [
+      "N5: UE 10.45.0.2 changed access (accessType NON_3GPP_ACCESS, RAT WLAN, session 3)",
+      "N5: 10.45.0.2 changed access (WLAN)",
+    ],
+    [
+      "N5: de-registering contact sip:001010000000002@10.45.0.2:5060 of UE 10.45.0.2: its registration session ended (terminated by the PCF: PDU_SESSION_TERMINATION)",
+      "N5: de-registering 10.45.0.2",
+    ],
+    [
+      "N5: UE 10.45.0.2 registered again after its registration session ended (signalling path lost): its contacts stay",
+      "N5: 10.45.0.2 registered again; its contacts stay",
+    ],
+    [
+      "N5: cannot read the contacts of UE 10.45.0.2 to de-register them",
+      "N5: cannot read the contacts of 10.45.0.2",
+    ],
+    [
       "N5: the PCF reports QOS_NOTIF for call session 7 of UE 10.45.0.9",
       "N5: QOS_NOTIF on call session 7",
     ],

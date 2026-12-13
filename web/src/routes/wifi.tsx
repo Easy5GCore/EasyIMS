@@ -64,6 +64,7 @@ import { useJob } from "@/components/config/JobProgress";
 import { WrongAPNPanel } from "@/components/wifi/access";
 import {
   AccessCounts,
+  AccessSources,
   AccessTable,
   EPDGCheck,
   EPDGDNS,
@@ -609,7 +610,7 @@ function OverviewSection({
         <Card>
           <CardHeader
             title="Phones by access"
-            description="Each registered phone, split by the access the P-CSCF saw in its last REGISTER. Phones on Wi-Fi are listed with the access point and the last mobile cell they saw."
+            description="Each registered phone, split by its access as the P-CSCF knows it now: what the phone's last request said, or a newer report from the packet core. A phone drops out the moment its registration ends. Phones on Wi-Fi are listed with the access point, the last mobile cell they saw and where their access is known from."
             actions={
               <Link to="/health" hash="wifi" className="text-[12.5px] text-accent hover:underline">
                 All phones on Health
@@ -617,6 +618,7 @@ function OverviewSection({
             }
           />
           <AccessCounts a={a} className="border-b border-line" />
+          <AccessSources a={a} className="border-b border-line" />
           {!a.available ? (
             <p className="px-4 py-3 text-[12.5px] text-fg-muted">
               Phones by access aren&apos;t known right now

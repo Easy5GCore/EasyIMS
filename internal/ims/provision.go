@@ -1544,8 +1544,9 @@ func databases(s Site) []dbSpec {
 	out := []dbSpec{
 		{"pcscf", "/etc/kamailio_pcscf/pcscf.cfg", "url_pcscf", agentapi.DBProvisionRequest{Database: "pcscf", User: "pcscf",
 			Schemas: []string{"standard", "presence", "usrloc", "ims_usrloc_pcscf", "ims_dialog", "htable"},
-			// The table N5 registration sessions are saved to (htable n5_reg).
-			Fixups: []string{"pcscf_n5_reg_table"}}},
+			// The tables N5 registration sessions (htable n5_reg) and the
+			// UEs' access records (htable ue_acc) are saved to.
+			Fixups: []string{"pcscf_n5_reg_table", "pcscf_ue_acc_table"}}},
 		{"icscf", "/etc/kamailio_icscf/icscf.cfg", "url_icscf", agentapi.DBProvisionRequest{Database: "icscf", User: "icscf",
 			Schemas: []string{"standard", "ims_icscf"},
 			Seed: []agentapi.DBSeed{

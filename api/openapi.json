@@ -338,8 +338,18 @@
             "format": "int64",
             "type": "integer"
           },
+          "policy_reported": {
+            "description": "UEs the packet core has reported the access of (Rx RAR, N5 notification)",
+            "format": "int64",
+            "type": "integer"
+          },
           "reason": {
             "type": "string"
+          },
+          "sip_only": {
+            "description": "UEs whose access is only what their own SIP said",
+            "format": "int64",
+            "type": "integer"
           },
           "ue_pools": {
             "items": {
@@ -379,6 +389,8 @@
           "lte",
           "nr",
           "wifi",
+          "policy_reported",
+          "sip_only",
           "ues",
           "wrong_apn",
           "wifi_qos",
@@ -3313,7 +3325,7 @@
             "type": "integer"
           },
           "key": {
-            "description": "A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_epdg, wifi_dns or wifi_handsets",
+            "description": "A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns or wifi_handsets",
             "type": "string"
           },
           "needed_for": {
@@ -10646,6 +10658,49 @@
         ],
         "type": "object"
       },
+      "PolicyAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "description": "The access the report names: lte, nr or wifi; empty when it named no access type or RAT type",
+            "type": "string"
+          },
+          "access_gateway": {
+            "description": "The access gateway's address: the ePDG on Wi-Fi (Rx AN-GW-Address, N5 anGwAddr)",
+            "type": "string"
+          },
+          "access_type": {
+            "description": "Rx IP-CAN-Type (name and number, e.g. Non-3GPP-EPS (6)) or N5 accessType (3GPP_ACCESS, NON_3GPP_ACCESS)",
+            "type": "string"
+          },
+          "at": {
+            "description": "When the P-CSCF got the report",
+            "format": "date-time",
+            "type": "string"
+          },
+          "rat_type": {
+            "description": "Rx RAT-Type (name and number, e.g. WLAN (0)) or N5 ratType",
+            "type": "string"
+          },
+          "source": {
+            "description": "rx: the PCRF's RAR; n5: the PCF's ACCESS_TYPE_CHANGE notification",
+            "enum": [
+              "rx",
+              "n5"
+            ],
+            "type": "string"
+          },
+          "user_location": {
+            "description": "Rx 3GPP-User-Location-Info, hex",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "at"
+        ],
+        "type": "object"
+      },
       "Prerequisite": {
         "additionalProperties": false,
         "properties": {
@@ -15917,6 +15972,16 @@
           "cellular_network_info": {
             "type": "string"
           },
+          "changed_at": {
+            "description": "When the access last changed",
+            "format": "date-time",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "description": "The last fact about the access (a SIP header or a packet core report)",
+            "format": "date-time",
+            "type": "string"
+          },
           "expires_at": {
             "format": "date-time",
             "type": "string"
@@ -15942,6 +16007,25 @@
           "pani": {
             "type": "string"
           },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyAccess",
+            "description": "The packet core's last report of the UE's access; absent when it sent none"
+          },
+          "sip_at": {
+            "description": "The UE's last P-Access-Network-Info",
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where the access came from: sip (the UE's P-Access-Network-Info), rx (the PCRF's RAR), n5 (the PCF's notification), none (nothing yet: counted as LTE)",
+            "enum": [
+              "sip",
+              "rx",
+              "n5",
+              "none"
+            ],
+            "type": "string"
+          },
           "transport": {
             "description": "udp, tcp or tls: how the REGISTER came",
             "type": "string"
@@ -15958,6 +16042,9 @@
         "required": [
           "ue_ip",
           "access",
+          "source",
+          "confirmed_at",
+          "changed_at",
           "impu",
           "transport",
           "updated_at",

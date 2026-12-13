@@ -287,6 +287,33 @@ advertised the Ro application under any vendor.
 
 Each patch's header has the details.
 
+## Also: the access record follows the registration
+
+`patches/0029` (EasyIMS's own) adds
+`event_route[ims_usrloc_pcscf:contact-removed]` to `ims_usrloc_pcscf`. It
+runs once for every contact that stops being registered, on every path:
+deleted (a de-registration, a reg-event NOTIFY that terminated or rejected
+it, IPsec clean-up), expired, or moved to a de-registered state and kept a
+little longer (`pcscf_unregister`, the end of its Rx session, a
+de-registration with `delete_delay`). `$xavp(ulpc)` carries the reason, the
+contact, its received address, port and protocol, and its state before. The
+event runs after the database write (`db_mode` 1), in the process that
+removed the contact, with the contact's slot locked. The P-CSCF script
+removes the UE's access record there (route `UE_ACCESS_FORGET`), so the
+GUI's badges and counts drop the moment the registration ends. The usrloc
+callbacks can't do this from the script, and `PCSCF_CONTACT_DELETE` doesn't
+fire on the de-registered transitions.
+
+`patches/0030` (EasyIMS's own) adds `event_route[ims_qos:access-change]` to
+`ims_qos`: a RAR from the PCRF with Specific-Action IP-CAN_CHANGE or
+ACCESS_NETWORK_INFO_REPORT, or with any access AVP (IP-CAN-Type, RAT-Type,
+AN-Trusted, AN-GW-Address, 3GPP-User-Location-Info; TS 29.214 4.4.6.4,
+4.4.6.7), is logged at INFO and handed to the script in `$xavp(rxac)`,
+after the RAA and outside the Rx session lock. The registration AAR already
+subscribes to both actions upstream. The script takes it as a fact about the
+UE's access that is newer than any header before it (route `UE_ACCESS_POLICY`).
+Open5GS's PCRF sends no RAR, so with it the route never runs.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and

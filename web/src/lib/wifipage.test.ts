@@ -216,6 +216,7 @@ const sheet = [
   { id: 1, title: "An ims APN/DNN" },
   { id: 9, key: "wifi_core", title: "Wi-Fi calling (ePDG): a core with S2b, S6b and SWx" },
   { id: 10, key: "wifi_apn", title: "Wi-Fi calling (ePDG): the ePDG's sessions use the ims APN and its pool" },
+  { id: 14, key: "wifi_access", title: "Wi-Fi calling: how EasyIMS learns a phone's access" },
   { id: 11, key: "wifi_epdg", title: "Wi-Fi calling (ePDG): the ePDG's APN, P-CSCF, PGW and AAA settings" },
   { id: 12, key: "wifi_dns", title: "Wi-Fi calling (ePDG): the Wi-Fi network's DNS resolves the ePDG name" },
   { id: 13, key: "wifi_handsets", title: "Wi-Fi calling (ePDG): handsets" },
@@ -237,7 +238,7 @@ test("checklist: the core, the ePDG, the Wi-Fi DNS record and the handsets, with
   assert.deepEqual(
     steps.map((s) => [s.key, s.rows.map((r) => r.id), s.checks.map((c) => c.id), s.result, s.ack]),
     [
-      ["core", [9, 10], ["wifi_ipv6", "wifi_apn"], "fail", undefined],
+      ["core", [9, 10, 14], ["wifi_ipv6", "wifi_apn"], "fail", undefined],
       ["epdg", [11], ["wifi_epdg"], "skip", undefined],
       ["dns", [12], ["ack_wifi_dns"], "pass", "wifi_dns"],
       ["handsets", [13], ["ack_wifi_handsets"], "warn", "wifi_handsets"],

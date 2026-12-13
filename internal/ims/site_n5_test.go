@@ -75,12 +75,12 @@ func TestPCSCFRoutesDefined(t *testing.T) {
 	}
 }
 
-// The P-CSCF's n5_reg htable is saved to a table of its own, which the
-// database provisioning creates.
+// The P-CSCF's n5_reg and ue_acc htables are saved to tables of their own,
+// which the database provisioning creates.
 func TestPCSCFDatabaseHasN5RegTable(t *testing.T) {
 	for _, d := range databases(Defaults()) {
 		if d.req.Database == "pcscf" {
-			if !slices.Contains(d.req.Fixups, "pcscf_n5_reg_table") {
+			if !slices.Contains(d.req.Fixups, "pcscf_n5_reg_table") || !slices.Contains(d.req.Fixups, "pcscf_ue_acc_table") {
 				t.Errorf("pcscf fixups %v", d.req.Fixups)
 			}
 			return

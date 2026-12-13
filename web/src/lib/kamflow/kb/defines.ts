@@ -111,7 +111,7 @@ export const defines: DefineDoc[] = [
   {
     name: "WITH_SQLOPS",
     summary:
-      "P-CSCF: loads sqlops with the `pcscf` connection (SQLOPS_DBURL). Defined automatically by WITH_NATPING (route preload_pcscf) and WITH_IPSEC (refill of `ipsec_clients`).",
+      "P-CSCF: loads sqlops with the `pcscf` connection (SQLOPS_DBURL). Always defined: the access records' lifecycle asks `pcscf_location` (routes UE_ACCESS_FORGET, UE_ACCESS_RECONCILE), as do route preload_pcscf (NAT ping), the refill of `ipsec_clients` (IPsec) and N5_REG_SWEEP / N5_REG_UNREGISTER.",
   },
   {
     name: "WITH_XHTTP",

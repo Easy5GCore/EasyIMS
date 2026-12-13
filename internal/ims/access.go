@@ -12,10 +12,13 @@ import (
 )
 
 // What the P-CSCF knows of each registered UE's access: LTE, NR or Wi-Fi
-// (ADR-0028). The P-CSCF keeps it in two in-memory tables that the agent
-// may read (htable.dump): ue_acc, written at each registration's 200 OK,
-// and wifi_bad_apn, the REGISTERs it refused because they said Wi-Fi but
-// came from outside the declared UE pools.
+// (ADR-0028). The P-CSCF keeps it in two tables that the agent may read
+// (htable.dump): ue_acc, one record per registered UE address, made at its
+// registration's 200 OK, updated by every newer fact about its access (its
+// P-Access-Network-Info, or the packet core's report: an Rx RAR or an N5
+// notification) and removed with its registration; and wifi_bad_apn, the
+// REGISTERs it refused because they said Wi-Fi but came from outside the
+// declared UE pools.
 
 // Access types.
 const (
@@ -24,15 +27,60 @@ const (
 	AccessWiFi = "wifi"
 )
 
-// UEAccess is one registered UE as the P-CSCF saw its last REGISTER.
+// Where a UE's access came from: its own P-Access-Network-Info (sip), the
+// PCRF's RAR on Rx (rx), the PCF's notification on N5 (n5), or nothing yet
+// (none: a UE that sent no P-Access-Network-Info, counted as LTE).
+const (
+	AccessSourceSIP  = "sip"
+	AccessSourceRx   = "rx"
+	AccessSourceN5   = "n5"
+	AccessSourceNone = "none"
+)
+
+// PolicyAccess is the packet core's last report of a UE's access: an Rx RAR
+// with Specific-Action IP-CAN_CHANGE or ACCESS_NETWORK_INFO_REPORT (TS
+// 29.214 4.4.6.4, 4.4.6.7), or an N5 ACCESS_TYPE_CHANGE notification (TS
+// 29.514 4.2.5.8).
+type PolicyAccess struct {
+	Source string    `json:"source" enum:"rx,n5" doc:"rx: the PCRF's RAR; n5: the PCF's ACCESS_TYPE_CHANGE notification"`
+	At     time.Time `json:"at" doc:"When the P-CSCF got the report"`
+	// Access is what the report says (lte, nr or wifi), empty when it named
+	// no access type or RAT type.
+	Access string `json:"access,omitempty" required:"false" doc:"The access the report names: lte, nr or wifi; empty when it named no access type or RAT type"`
+	// AccessType is Rx's IP-CAN-Type (named, with its number) or N5's
+	// accessType (3GPP_ACCESS, NON_3GPP_ACCESS).
+	AccessType string `json:"access_type,omitempty" required:"false" doc:"Rx IP-CAN-Type (name and number, e.g. Non-3GPP-EPS (6)) or N5 accessType (3GPP_ACCESS, NON_3GPP_ACCESS)"`
+	// RATType is Rx's RAT-Type (named, with its number) or N5's ratType.
+	RATType string `json:"rat_type,omitempty" required:"false" doc:"Rx RAT-Type (name and number, e.g. WLAN (0)) or N5 ratType"`
+	// AccessGateway is the access gateway's address: the ePDG on Wi-Fi
+	// (Rx AN-GW-Address, N5 anGwAddr).
+	AccessGateway string `json:"access_gateway,omitempty" required:"false" doc:"The access gateway's address: the ePDG on Wi-Fi (Rx AN-GW-Address, N5 anGwAddr)"`
+	// UserLocation is Rx's 3GPP-User-Location-Info, hex.
+	UserLocation string `json:"user_location,omitempty" required:"false" doc:"Rx 3GPP-User-Location-Info, hex"`
+}
+
+// UEAccess is one registered UE: its access as the P-CSCF last learnt it,
+// and its last REGISTER.
 type UEAccess struct {
 	UEIP string `json:"ue_ip"`
 	// Access is lte (or another 3GPP access), nr or wifi.
-	Access    string    `json:"access" enum:"lte,nr,wifi"`
-	IMPU      string    `json:"impu" doc:"The public identity it registered (the REGISTER's To URI)"`
-	Transport string    `json:"transport" doc:"udp, tcp or tls: how the REGISTER came"`
-	UpdatedAt time.Time `json:"updated_at" doc:"Its last REGISTER's 200 OK"`
-	ExpiresAt time.Time `json:"expires_at"`
+	Access string `json:"access" enum:"lte,nr,wifi"`
+	// Source is where Access came from: sip, rx, n5, or none.
+	Source string `json:"source" enum:"sip,rx,n5,none" doc:"Where the access came from: sip (the UE's P-Access-Network-Info), rx (the PCRF's RAR), n5 (the PCF's notification), none (nothing yet: counted as LTE)"`
+	// ConfirmedAt is the last fact about the access (a SIP header or a
+	// packet core report); ChangedAt when the access last changed.
+	ConfirmedAt time.Time `json:"confirmed_at" doc:"The last fact about the access (a SIP header or a packet core report)"`
+	ChangedAt   time.Time `json:"changed_at" doc:"When the access last changed"`
+	// SIPAt is the UE's last P-Access-Network-Info; absent when it never
+	// sent one.
+	SIPAt *time.Time `json:"sip_at,omitempty" required:"false" doc:"The UE's last P-Access-Network-Info"`
+	// Policy is the packet core's last report; absent when it sent none
+	// (Open5GS sends none: the access then comes from SIP only).
+	Policy    *PolicyAccess `json:"policy,omitempty" required:"false" doc:"The packet core's last report of the UE's access; absent when it sent none"`
+	IMPU      string        `json:"impu" doc:"The public identity it registered (the REGISTER's To URI)"`
+	Transport string        `json:"transport" doc:"udp, tcp or tls: how the REGISTER came"`
+	UpdatedAt time.Time     `json:"updated_at" doc:"Its last REGISTER's 200 OK"`
+	ExpiresAt time.Time     `json:"expires_at"`
 	// PANI is its P-Access-Network-Info as sent.
 	PANI string `json:"pani"`
 	// APMAC is the Wi-Fi access point (P-Access-Network-Info i-wlan-node-id).
@@ -65,13 +113,18 @@ type WrongAPN struct {
 // AccessState is every registered UE's access, counted by type.
 type AccessState struct {
 	// Available is false when the P-CSCF could not be read; Reason says why.
-	Available bool       `json:"available"`
-	Reason    string     `json:"reason,omitempty" required:"false"`
-	LTE       int        `json:"lte"`
-	NR        int        `json:"nr"`
-	WiFi      int        `json:"wifi"`
-	UEs       []UEAccess `json:"ues"`
-	WrongAPN  []WrongAPN `json:"wrong_apn"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty" required:"false"`
+	LTE       int    `json:"lte"`
+	NR        int    `json:"nr"`
+	WiFi      int    `json:"wifi"`
+	// PolicyReported counts the UEs the packet core has reported the access
+	// of (Rx RAR, N5 notification); SIPOnly the rest, whose access is only
+	// what their own SIP said.
+	PolicyReported int        `json:"policy_reported" doc:"UEs the packet core has reported the access of (Rx RAR, N5 notification)"`
+	SIPOnly        int        `json:"sip_only" doc:"UEs whose access is only what their own SIP said"`
+	UEs            []UEAccess `json:"ues"`
+	WrongAPN       []WrongAPN `json:"wrong_apn"`
 	// WiFiQoS is the policy in force for UEs on Wi-Fi: off or cellular.
 	WiFiQoS string `json:"wifi_qos" enum:"off,cellular"`
 	// UEPools are the declared UE pools the P-CSCF checks Wi-Fi against.
@@ -155,15 +208,56 @@ func unixTime(s string) time.Time {
 	return time.Unix(n, 0).UTC()
 }
 
-// ParseUEAccess reads one ue_acc entry (route UE_ACCESS_RECORD):
-// "<access>|<updated>|<expires>|<transport>|<IMPU>|<CNI>|<P-ANI>".
+// ueAccessFields is the number of fields of a ue_acc record (layout 2).
+const ueAccessFields = 19
+
+// ParseUEAccess reads one ue_acc entry (routes UE_ACCESS_REC_JOIN and
+// UE_ACCESS_RECORD): "2|<access>|<source>|<confirmed>|<changed>|
+// <registered>|<expires>|<transport>|<IMPU>|<SIP at>|<policy source>|
+// <policy at>|<policy access>|<IP-CAN type or accessType>|<RAT type>|
+// <access gateway>|<ULI>|<CNI>|<P-ANI>", times in Unix seconds. The
+// first layout, "<access>|<updated>|<expires>|<transport>|<IMPU>|<CNI>|
+// <P-ANI>", is still read.
 func ParseUEAccess(ip, v string) (UEAccess, bool) {
-	f := strings.SplitN(v, "|", 7)
-	if len(f) != 7 {
-		return UEAccess{}, false
+	var u UEAccess
+	if strings.HasPrefix(v, "2|") {
+		f := strings.SplitN(v, "|", ueAccessFields)
+		if len(f) != ueAccessFields {
+			return UEAccess{}, false
+		}
+		u = UEAccess{UEIP: ip, Access: f[1], Source: f[2], ConfirmedAt: unixTime(f[3]), ChangedAt: unixTime(f[4]),
+			UpdatedAt: unixTime(f[5]), ExpiresAt: unixTime(f[6]), Transport: strings.ToLower(f[7]), IMPU: f[8],
+			CellularNetworkInfo: strings.TrimSpace(f[17]), PANI: strings.TrimSpace(f[18])}
+		if t := unixTime(f[9]); !t.IsZero() {
+			u.SIPAt = &t
+		}
+		if f[10] == AccessSourceRx || f[10] == AccessSourceN5 {
+			u.Policy = &PolicyAccess{Source: f[10], At: unixTime(f[11]), Access: f[12], AccessGateway: f[15], UserLocation: f[16]}
+			if f[10] == AccessSourceRx {
+				u.Policy.AccessType, u.Policy.RATType = RxIPCANTypeName(f[13]), RxRATTypeName(f[14])
+			} else {
+				u.Policy.AccessType, u.Policy.RATType = f[13], f[14]
+			}
+		}
+		switch u.Source {
+		case AccessSourceSIP, AccessSourceRx, AccessSourceN5, AccessSourceNone:
+		default:
+			u.Source = AccessSourceNone
+		}
+	} else {
+		f := strings.SplitN(v, "|", 7)
+		if len(f) != 7 {
+			return UEAccess{}, false
+		}
+		u = UEAccess{UEIP: ip, Access: f[0], UpdatedAt: unixTime(f[1]), ExpiresAt: unixTime(f[2]),
+			Transport: strings.ToLower(f[3]), IMPU: f[4], CellularNetworkInfo: strings.TrimSpace(f[5]), PANI: strings.TrimSpace(f[6])}
+		u.Source, u.ConfirmedAt, u.ChangedAt = AccessSourceNone, u.UpdatedAt, u.UpdatedAt
+		if u.PANI != "" {
+			u.Source = AccessSourceSIP
+			t := u.UpdatedAt
+			u.SIPAt = &t
+		}
 	}
-	u := UEAccess{UEIP: ip, Access: f[0], UpdatedAt: unixTime(f[1]), ExpiresAt: unixTime(f[2]),
-		Transport: strings.ToLower(f[3]), IMPU: f[4], CellularNetworkInfo: strings.TrimSpace(f[5]), PANI: strings.TrimSpace(f[6])}
 	switch u.Access {
 	case AccessLTE, AccessNR, AccessWiFi:
 	default:
@@ -174,6 +268,61 @@ func ParseUEAccess(ip, v string) (UEAccess, bool) {
 		u.LastCellAccess, u.LastCell, u.LastCellAgeSeconds = ParseCellularNetworkInfo(u.CellularNetworkInfo)
 	}
 	return u, true
+}
+
+// rxIPCANTypes are the IP-CAN-Type AVP's values (TS 29.212 5.3.27).
+var rxIPCANTypes = map[int]string{
+	0: "3GPP-GPRS", 1: "DOCSIS", 2: "xDSL", 3: "WiMAX", 4: "3GPP2", 5: "3GPP-EPS",
+	6: "Non-3GPP-EPS", 7: "FBA", 8: "3GPP-5GS", 9: "Non-3GPP-5GS",
+}
+
+// rxRATTypes are the RAT-Type AVP's values (TS 29.212 5.3.31): 0-999
+// generic (non-3GPP), 1000-1999 3GPP, 2000-2999 3GPP2.
+var rxRATTypes = map[int]string{
+	0: "WLAN", 1: "VIRTUAL", 2: "TRUSTED-N3GA", 3: "WIRELINE", 4: "WIRELINE-CABLE", 5: "WIRELINE-BBF",
+	1000: "UTRAN", 1001: "GERAN", 1002: "GAN", 1003: "HSPA_EVOLUTION", 1004: "EUTRAN", 1005: "EUTRAN-NB-IoT",
+	1006: "NR", 1007: "LTE-M", 1008: "NR-U",
+	1011: "EUTRAN(LEO)", 1012: "EUTRAN(MEO)", 1013: "EUTRAN(GEO)", 1014: "EUTRAN(OTHERSAT)",
+	1021: "EUTRAN-NB-IoT(LEO)", 1022: "EUTRAN-NB-IoT(MEO)", 1023: "EUTRAN-NB-IoT(GEO)", 1024: "EUTRAN-NB-IoT(OTHERSAT)",
+	1031: "LTE-M(LEO)", 1032: "LTE-M(MEO)", 1033: "LTE-M(GEO)", 1034: "LTE-M(OTHERSAT)",
+	1035: "NR(LEO)", 1036: "NR(MEO)", 1037: "NR(GEO)", 1038: "NR(OTHERSAT)", 1039: "NR-REDCAP", 1040: "NR-EREDCAP",
+	2000: "CDMA2000_1X", 2001: "HRPD", 2002: "UMB", 2003: "EHRPD",
+}
+
+func enumName(names map[int]string, v string) string {
+	v = strings.TrimSpace(v)
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return v
+	}
+	if name, ok := names[n]; ok {
+		return name + " (" + v + ")"
+	}
+	return v
+}
+
+// RxIPCANTypeName names an IP-CAN-Type value ("3GPP-EPS (5)"); an unknown
+// value stays a number, an empty one empty.
+func RxIPCANTypeName(v string) string { return enumName(rxIPCANTypes, v) }
+
+// RxRATTypeName names a RAT-Type value ("WLAN (0)").
+func RxRATTypeName(v string) string { return enumName(rxRATTypes, v) }
+
+// count adds a UE to the access and source counts.
+func (st *AccessState) count(u UEAccess) {
+	switch u.Access {
+	case AccessNR:
+		st.NR++
+	case AccessWiFi:
+		st.WiFi++
+	default:
+		st.LTE++
+	}
+	if u.Policy != nil {
+		st.PolicyReported++
+	} else {
+		st.SIPOnly++
+	}
 }
 
 // ParseWrongAPN reads one wifi_bad_apn entry (route WIFI_POOL_CHECK):
@@ -343,14 +492,7 @@ func ReadAccess(ctx context.Context, ag KamRPC, s Site, pools []string, now time
 			in := inPools(ip, prefixes)
 			u.InUEPool = &in
 		}
-		switch u.Access {
-		case AccessNR:
-			st.NR++
-		case AccessWiFi:
-			st.WiFi++
-		default:
-			st.LTE++
-		}
+		st.count(u)
 		st.UEs = append(st.UEs, u)
 	}
 	sort.Slice(st.UEs, func(i, j int) bool {
@@ -381,19 +523,12 @@ func (st *AccessState) ForIdentities(ids []string) *AccessState {
 	}
 	out := *st
 	out.UEs, out.WrongAPN = []UEAccess{}, []WrongAPN{}
-	out.LTE, out.NR, out.WiFi = 0, 0, 0
+	out.LTE, out.NR, out.WiFi, out.PolicyReported, out.SIPOnly = 0, 0, 0, 0, 0
 	match := func(impu string) bool { return want[impuUser(impu)] }
 	for _, u := range st.UEs {
 		if match(u.IMPU) {
 			out.UEs = append(out.UEs, u)
-			switch u.Access {
-			case AccessNR:
-				out.NR++
-			case AccessWiFi:
-				out.WiFi++
-			default:
-				out.LTE++
-			}
+			out.count(u)
 		}
 	}
 	for _, w := range st.WrongAPN {

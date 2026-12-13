@@ -152,7 +152,7 @@ export interface CheckLike {
 export const checklistSteps = [
   {
     key: "core",
-    rows: ["wifi_core", "wifi_apn"],
+    rows: ["wifi_core", "wifi_apn", "wifi_access"],
     checks: ["wifi_ipv6", "wifi_apn"],
   },
   { key: "epdg", rows: ["wifi_epdg"], checks: ["wifi_epdg"] },

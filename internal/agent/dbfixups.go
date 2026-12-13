@@ -16,6 +16,7 @@ var dbFixups = map[string]dbFixup{
 	"scscf_subscriber_view": fixScscfSubscriberView,
 	"scscf_acc_extra":       fixScscfAccExtra,
 	"pcscf_n5_reg_table":    fixPcscfN5RegTable,
+	"pcscf_ue_acc_table":    fixPcscfUeAccTable,
 }
 
 // fixScscfSubscriberView: ims_usrloc_scscf keeps reginfo subscriptions in
@@ -75,4 +76,15 @@ func fixPcscfN5RegTable(ctx context.Context, db string) (string, error) {
 		return "", err
 	}
 	return "n5_reg exists", nil
+}
+
+// fixPcscfUeAccTable creates the table the P-CSCF's ue_acc htable (each
+// registered UE's access record: access, its source and times, the packet
+// core's last report) is saved to and loaded from at start. The htable
+// schema, in a table of its own for the same reason as n5_reg.
+func fixPcscfUeAccTable(ctx context.Context, db string) (string, error) {
+	if _, err := mariadb(ctx, db, "CREATE TABLE IF NOT EXISTS `ue_acc` LIKE `htable`;"); err != nil {
+		return "", err
+	}
+	return "ue_acc exists", nil
 }

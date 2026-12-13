@@ -373,7 +373,7 @@ export const pcscfNames: NameDoc[] = [
     name: "pcscf",
     component: "pcscf",
     summary: "The sqlops connection to the P-CSCF's MySQL database (`SQLOPS_DBURL`, user `pcscf` on 127.0.0.1), where ims_usrloc_pcscf keeps `pcscf_location`.",
-    details: "Loaded with WITH_SQLOPS, which WITH_NATPING and WITH_IPSEC turn on. Used by route preload_pcscf and event_route[core:worker-one-init].",
+    details: "Loaded with WITH_SQLOPS, always defined. Used by routes UE_ACCESS_FORGET and UE_ACCESS_RECONCILE (the access records), preload_pcscf, N5_REG_SWEEP, N5_REG_UNREGISTER_UE and event_route[core:worker-one-init]. Connected in the SIP workers, the timer and the rtimer processes; the Diameter (cdp) processes have none.",
   },
   {
     type: "sql",

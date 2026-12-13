@@ -21,6 +21,7 @@ import {
 import { WrongAPNPanel } from "@/components/wifi/access";
 import {
   AccessCounts,
+  AccessSources,
   AccessTable,
   EPDGCheck,
   PoolNote,
@@ -187,6 +188,7 @@ function WiFiSection({ w, deployed }: { w: WiFiHealth; deployed: boolean }) {
         }
       />
       <AccessCounts a={a} className="border-b border-line" />
+      <AccessSources a={a} className="border-b border-line" />
       {!a.available ? (
         <p className="px-4 py-3 text-[12.5px] text-fg-muted">
           Phones by access aren&apos;t known right now

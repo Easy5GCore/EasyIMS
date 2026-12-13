@@ -3070,7 +3070,17 @@ export interface components {
             lte: number;
             /** Format: int64 */
             nr: number;
+            /**
+             * Format: int64
+             * @description UEs the packet core has reported the access of (Rx RAR, N5 notification)
+             */
+            policy_reported: number;
             reason?: string;
+            /**
+             * Format: int64
+             * @description UEs whose access is only what their own SIP said
+             */
+            sip_only: number;
             ue_pools: string[];
             ues: components["schemas"]["UEAccess"][];
             /** Format: int64 */
@@ -4085,7 +4095,7 @@ export interface components {
         CoreRequirement: {
             /** Format: int64 */
             id: number;
-            /** @description A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_epdg, wifi_dns or wifi_handsets */
+            /** @description A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns or wifi_handsets */
             key?: string;
             needed_for: string;
             notes: string[];
@@ -6693,6 +6703,28 @@ export interface components {
             /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
             require_2fa: boolean;
         };
+        PolicyAccess: {
+            /** @description The access the report names: lte, nr or wifi; empty when it named no access type or RAT type */
+            access?: string;
+            /** @description The access gateway's address: the ePDG on Wi-Fi (Rx AN-GW-Address, N5 anGwAddr) */
+            access_gateway?: string;
+            /** @description Rx IP-CAN-Type (name and number, e.g. Non-3GPP-EPS (6)) or N5 accessType (3GPP_ACCESS, NON_3GPP_ACCESS) */
+            access_type?: string;
+            /**
+             * Format: date-time
+             * @description When the P-CSCF got the report
+             */
+            at: string;
+            /** @description Rx RAT-Type (name and number, e.g. WLAN (0)) or N5 ratType */
+            rat_type?: string;
+            /**
+             * @description rx: the PCRF's RAR; n5: the PCF's ACCESS_TYPE_CHANGE notification
+             * @enum {string}
+             */
+            source: "rx" | "n5";
+            /** @description Rx 3GPP-User-Location-Info, hex */
+            user_location?: string;
+        };
         Prerequisite: {
             detail?: string;
             group?: string;
@@ -8501,6 +8533,16 @@ export interface components {
             ap_mac?: string;
             cell?: string;
             cellular_network_info?: string;
+            /**
+             * Format: date-time
+             * @description When the access last changed
+             */
+            changed_at: string;
+            /**
+             * Format: date-time
+             * @description The last fact about the access (a SIP header or a packet core report)
+             */
+            confirmed_at: string;
             /** Format: date-time */
             expires_at: string;
             /** @description The public identity it registered (the REGISTER's To URI) */
@@ -8514,6 +8556,18 @@ export interface components {
              */
             last_cell_age_seconds?: number;
             pani: string;
+            /** @description The packet core's last report of the UE's access; absent when it sent none */
+            policy?: components["schemas"]["PolicyAccess"];
+            /**
+             * Format: date-time
+             * @description The UE's last P-Access-Network-Info
+             */
+            sip_at?: string;
+            /**
+             * @description Where the access came from: sip (the UE's P-Access-Network-Info), rx (the PCRF's RAR), n5 (the PCF's notification), none (nothing yet: counted as LTE)
+             * @enum {string}
+             */
+            source: "sip" | "rx" | "n5" | "none";
             /** @description udp, tcp or tls: how the REGISTER came */
             transport: string;
             ue_ip: string;

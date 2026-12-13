@@ -72,7 +72,7 @@ When a phone moves from LTE to Wi-Fi or back, it **re-registers** over its new a
 `P-Access-Network-Info`. It keeps the same IMS-pool address only when the ePDG and the PGW hand the
 session over between the two accesses; otherwise it gets a new address and registers again from it,
 and a call in progress drops. The P-CSCF notes each change of access in its log, and the subscriber
-page shows the access of the latest registration.
+page shows the access as the P-CSCF knows it now (see [How EasyIMS knows the access](#how-easyims-knows-the-access)).
 
 ## How EasyIMS treats phones on Wi-Fi
 
@@ -92,13 +92,90 @@ page shows the access of the latest registration.
   (below).
 - **What the core reports.** For a session through an ePDG, the PGW's Gx request to the PCRF carries
   `RAT-Type` WLAN (0), `IP-CAN-Type` Non-3GPP-EPS (6) and `AN-Trusted` UNTRUSTED (1), as seen in the
-  Gx `CCR-I` of a vectorcore-ePDG session. On 5G, a PCF that reports `ACCESS_TYPE_CHANGE` with
-  `ratType` `WLAN` moves the phone to Wi-Fi in the P-CSCF too.
+  Gx `CCR-I` of a vectorcore-ePDG session. A PCRF that reports an access change to the P-CSCF (an Rx
+  `RAR` with `IP-CAN_CHANGE`), or a PCF that reports `ACCESS_TYPE_CHANGE` on N5, moves the phone at
+  once; Open5GS sends neither (below).
 
 > [!NOTE]
 > Open5GS 2.8.0's PCRF always puts `RAT-Type` EUTRAN (1004) and `IP-CAN-Type` 3GPP-EPS (5) in its
 > Rx answers, even for a Wi-Fi session: they are hardcoded in `pcrf-rx-path.c`. An Rx answer that
 > says EUTRAN doesn't mean the phone is on LTE; the Gx side has the real values.
+
+## How EasyIMS knows the access
+
+The P-CSCF keeps one **access record** per registered phone address: the access (LTE, NR or
+Wi-Fi), where it came from, when it was last confirmed and last changed, and the packet core's last
+report. The subscriber page, the Wi-Fi Calling page, the Overview and Health all read it.
+
+**It follows the registration exactly.** The record is made when the registration's `200 OK` goes
+back to the phone and removed in the same step as the phone's last registered contact at the
+P-CSCF, whatever removed it:
+
+| How the registration ends | What the P-CSCF sees |
+|---|---|
+| The phone de-registers (`Expires: 0`) | The contact is deleted |
+| The registration expires | The contact expires |
+| **De-register** on the subscriber page, or the S-CSCF ends it | The S-CSCF's reg-event `NOTIFY` says `deactivated` or `rejected`; the contact is deleted |
+| The phone leaves (its PDN session ends) on Rx | The PCRF aborts the registration's Rx session (`ASR`); the contact is de-registered |
+| The signalling bearer is lost on Rx | The PCRF's `RAR` says so, the P-CSCF ends the Rx session (`STR`); the contact is de-registered |
+| The phone leaves on N5 | The PCF ends the registration's session (`/terminate`) or reports its signalling path lost; the P-CSCF de-registers the phone's contacts |
+| The phone stops answering keepalives | After about five minutes of failed `OPTIONS` the contact is de-registered and its IPsec SAs are removed |
+| The P-CSCF restarts | Records are saved and reloaded; about 15 s after the start, records of phones that are no longer registered are removed |
+
+A phone that registered again from a new port keeps its record when the old contact goes. The
+removal is logged ("IMS: UE … is no longer registered …: its access record is removed").
+
+**Which fact wins.** Two sources can name the access:
+
+- **The phone's SIP:** the `P-Access-Network-Info` of each request it sends (REGISTER, calls,
+  replies), dated when the phone sent it.
+- **The packet core:** an Rx `RAR` from the PCRF with `Specific-Action` `IP-CAN_CHANGE` (6), which
+  the registration's Rx session subscribes to, carrying `IP-CAN-Type`, `RAT-Type`, `AN-Trusted`,
+  `AN-GW-Address` and `3GPP-User-Location-Info` (TS 29.214 §4.4.6.4, §4.4.6.7); or an N5
+  `ACCESS_TYPE_CHANGE` notification from the PCF with `accessType`, `ratType` and `anGwAddr` (TS
+  29.514 §4.2.5.8). Dated when it arrives.
+
+The newer fact wins: a packet core report newer than the phone's last request replaces its access;
+a newer request replaces an older report. A request's header is dated when the request arrived, so a
+report that came in while the request was in progress isn't undone by its reply. The record keeps
+both: the access and its source (**phone (SIP)**, **PCRF (Rx)**, **PCF (N5)**, or **not said**
+for a phone that sent no `P-Access-Network-Info`, counted as LTE), and the packet core's last
+report with its access type, RAT type and access gateway (the ePDG on Wi-Fi). Each change is logged
+with its source.
+
+### What Open5GS sends
+
+Open5GS (checked in its source, `main` and 2.8.0) **reports no access change** to the IMS, on
+either interface:
+
+- Its PCRF never sends an Rx `RAR`, ignores the `Specific-Action` subscriptions in the AAR, and
+  answers every AAR with `IP-CAN-Type` 3GPP-EPS and `RAT-Type` EUTRAN. Its SMF never sends a Gx
+  `CCR-U`, so the PCRF never learns of a change either.
+- Its PCF never sends an N5 `EventsNotification`; it has no non-3GPP 5G access (no N3IWF), so
+  `ACCESS_TYPE_CHANGE` can't happen.
+- What it does send: when a PDN session ends (the phone leaves Wi-Fi and the ePDG deletes the S2b
+  session, or a handover replaces the old session), the PCRF aborts the Rx sessions on it (`ASR`);
+  when a 5G PDU session ends, the PCF sends `/terminate`.
+
+So with Open5GS a phone's access comes **from its SIP only**, and a phone that **leaves Wi-Fi drops
+out at once**: the ePDG deletes the session, the PCRF sends the `ASR`, the P-CSCF de-registers the
+phone and removes its record within the same second. Health and the Wi-Fi Calling page show how many
+phones have a packet core report and how many are known from SIP only. A handover between LTE and
+Wi-Fi with Open5GS is two separate sessions: the old one's `ASR` de-registers the phone, and it is
+back on the new access when it registers again (its calls with Rx QoS end).
+
+What Open5GS would need to report access changes on Rx, and a fault in its handover, are in the
+packet core requirements (**Wi-Fi calling: how EasyIMS learns a phone's access**).
+
+### Calls when the access changes
+
+A call keeps the QoS it was set up with until the phone updates it. When a phone moves from Wi-Fi
+to LTE or NR during a call and Wi-Fi call QoS is off, the call has no voice bearer yet: the P-CSCF
+can't ask for one by itself (an Rx or N5 request needs the call's media description, which only the
+call's signalling carries). The phone's next `re-INVITE` or `UPDATE` of the call, which names its
+new access, runs the Rx or N5 request in its answer, and the voice bearer follows; the P-CSCF logs a
+note when a phone with that setting leaves Wi-Fi. The in-call access report of TS 24.229 §5.2.14
+(a `MESSAGE` from the phone) is not used.
 
 ## Setting it up
 
@@ -284,8 +361,11 @@ the network:
   `IP-CAN-Type` and `AN-Trusted`. The P-CSCF's log lines about access changes, Wi-Fi QoS and
   refused registrations are explained too.
 
-The access is recorded on each registration's `200 OK`, in memory: after a P-CSCF restart the view
-fills again as phones re-register.
+Each registration also shows **Access known from** (the phone's SIP, the PCRF on Rx, or the PCF on
+N5, with when it was last confirmed) and the **Packet core report**, if any. The access is recorded
+at each registration's `200 OK`, updated by every newer fact and removed with the registration
+(see [How EasyIMS knows the access](#how-easyims-knows-the-access)); it is kept across P-CSCF
+restarts.
 
 ### Wrong APN: refused Wi-Fi registrations
 
@@ -353,6 +433,9 @@ In the US, an operator that offers Wi-Fi calling with PSTN service must also col
 | A phone on Wi-Fi never reaches the P-CSCF at all (nothing in the SIP trace) | Its address is in a pool with no route to EasyIMS, often the wrong APN's | Check the phone's address; fix the APN as above. The 403 refusal only shows when the packets arrive. |
 | Calls on Wi-Fi drop with QoS set to same as cellular | The ePDG refuses the dedicated bearer | Set **Wi-Fi Calling → Call QoS** back to off and deploy. |
 | Calls drop when the phone moves between LTE and Wi-Fi | The ePDG or the core doesn't hand the session over (osmo-epdg never does) | Expected with that ePDG; the phone re-registers on the new access. |
+| A phone that left Wi-Fi is no longer listed, and shows again only after it registers | Open5GS ends the old session on a move: the PCRF's `ASR` de-registers the phone | Expected with Open5GS; see [What Open5GS sends](#what-open5gs-sends). |
+| After a move with Open5GS, call QoS fails with `IP-CAN_SESSION_NOT_AVAILABLE` (5065) | Open5GS's PCRF loses the phone's address when the old session ends after the new one started | A fault in Open5GS (see the packet core requirements); the phone's next session clears it. |
+| Access known from says **phone (SIP)** for every phone | The packet core sends no access reports (Open5GS never does) | Expected; the access is what each phone's last request said. |
 
 ## See also
 

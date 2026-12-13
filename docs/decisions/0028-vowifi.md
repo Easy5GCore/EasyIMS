@@ -147,3 +147,42 @@ The owner asked four things:
   - Open5GS adds non-3GPP 5GC support or an ePDG;
   - phones start using N3IWF;
   - owners report a commercial core with an ePDG that needs something the sheet doesn't cover.
+
+## Amendment (2026-12-13): how each phone's access is tracked
+
+Owner: "the De-register thing is 100% an issue, we need to find a way to know what RAT type the phone
+is on, and be able to expire it the second it leaves wifi."
+
+**One lifecycle.** The P-CSCF's access record (htable `ue_acc`) is made at the registration's `200 OK`
+and removed in the same step as the UE's last registered contact, on every path: de-registration,
+expiry, a reg-event `NOTIFY` that terminates or rejects the contact (the GUI's De-register), the end of
+the registration's Rx session (ASR, or STR after a lost signalling bearer), failed keepalives, an ended
+N5 registration session, and a restart (reconciled with `pcscf_location`). Mechanism: patch 0029 adds
+`event_route[ims_usrloc_pcscf:contact-removed]`, run by ims_usrloc_pcscf whenever a contact leaves the
+registered states (deleted, expired, or moved to a de-registered state). The script removes the access
+unless another contact of the same address is still registered. Patch 0029 rather than usrloc callbacks:
+the callbacks are C-only, and `PCSCF_CONTACT_DELETE` doesn't fire on the de-registered transitions
+(Rx failure, `pcscf_unregister`), so one event route in the module covers every path. Both access tables
+are saved every 15 s when they change, so a P-CSCF that was killed keeps them too.
+
+**Policy-side reports.** Patch 0030 adds `event_route[ims_qos:access-change]`: a PCRF `RAR` with
+`IP-CAN_CHANGE` or `ACCESS_NETWORK_INFO_REPORT` (TS 29.214 §4.4.6.4, §4.4.6.7) hands IP-CAN-Type,
+RAT-Type, AN-Trusted, AN-GW-Address and 3GPP-User-Location-Info to the script. The registration AAR
+already subscribes to both (upstream ims_qos). On N5, `ACCESS_TYPE_CHANGE` now reads `accessType`,
+`ratType` and `anGwAddr` (TS 29.514 §5.6.2.9). The newer fact wins: a report newer than the UE's last
+`P-Access-Network-Info` replaces its access; a newer header replaces an older report. Each request's
+header is dated when the request arrived. The record keeps the source and the times, and the last
+report.
+
+**What Open5GS sends (checked in its source, main and 2.8.0).** No Rx RAR (the PCRF ignores the AAR's
+Specific-Action and hardcodes 3GPP-EPS / EUTRAN in its AAA), no Gx CCR-U from the SMF, no N5
+EventsNotification, no non-3GPP 5G access. It does send an Rx ASR when a Gx session ends (S2b delete,
+or the old session on a handover, which Open5GS models as two sessions) and N5 `/terminate` when an SM
+policy is deleted. With Open5GS the access therefore comes from SIP, and a phone that leaves Wi-Fi drops
+out on the ASR. The operator requirements sheet lists the Open5GS changes that would make Rx report
+access changes, and a fault in its handover (EasyIMS never changes Open5GS).
+
+**Calls on an access change.** Per-call QoS follows the access the UE names in each request; Wi-Fi to
+cellular during a call gets its voice bearer on the UE's next re-INVITE or UPDATE (the P-CSCF can't build
+an AAR without the call's SDP), which the P-CSCF logs. The TS 24.229 §5.2.14 in-call access report
+(MESSAGE) is not implemented.

@@ -21,8 +21,8 @@ func TestWiFiSheet(t *testing.T) {
 			t.Fatal(err)
 		}
 		reqs := Sheet(p, in)
-		if len(reqs) != base+5 {
-			t.Fatalf("%s: %d requirements, want %d", epdg, len(reqs), base+5)
+		if len(reqs) != base+6 {
+			t.Fatalf("%s: %d requirements, want %d", epdg, len(reqs), base+6)
 		}
 		// The Wi-Fi Calling page's checklist finds its rows by key.
 		var keys []string
@@ -34,7 +34,7 @@ func TestWiFiSheet(t *testing.T) {
 				}
 			}
 		}
-		if want := "wifi_core wifi_apn wifi_epdg wifi_dns wifi_handsets"; strings.Join(keys, " ") != want {
+		if want := "wifi_core wifi_apn wifi_access wifi_epdg wifi_dns wifi_handsets"; strings.Join(keys, " ") != want {
 			t.Errorf("%s: row keys %v, want %s", epdg, keys, want)
 		}
 		md := Markdown(p, in, reqs)

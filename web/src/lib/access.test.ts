@@ -5,7 +5,12 @@ import {
   ACCESSES,
   accessSummary,
   formatAccessParam,
+  isAccessSource,
+  noPolicyText,
   parseAccessParam,
+  policyText,
+  sourceLabel,
+  sourceTitle,
   serviceLabel,
   toggleAccess,
   type Access,
@@ -167,4 +172,28 @@ test("every access word the trace shows is explained", () => {
   assert.equal(lookup("access", "VoNR")?.entry.id, "access.nr");
   assert.equal(lookup("access", "earlier")?.entry.id, "access.from.earlier");
   assert.equal(lookup("access", "VoGSM"), undefined);
+});
+
+test("access source and the packet core's report read in plain words", () => {
+  for (const s of ["sip", "rx", "n5", "none"] as const) {
+    assert.ok(isAccessSource(s));
+    assert.ok(sourceLabel[s] && sourceTitle[s].endsWith("."));
+  }
+  assert.ok(!isAccessSource("x"));
+  assert.equal(
+    policyText({
+      source: "rx",
+      at: "2026-12-13T10:00:00Z",
+      access: "wifi",
+      access_type: "Non-3GPP-EPS (6)",
+      rat_type: "WLAN (0)",
+      access_gateway: "192.0.2.7",
+    }),
+    "Wi-Fi · Non-3GPP-EPS (6) · WLAN (0) · gateway 192.0.2.7",
+  );
+  assert.equal(
+    policyText({ source: "rx", at: "2026-12-13T10:00:00Z", user_location: "8200f110" }),
+    "no access named · location 8200f110",
+  );
+  assert.match(noPolicyText, /Open5GS/);
 });

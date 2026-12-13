@@ -19,9 +19,12 @@ func TestTraceFlagParams(t *testing.T) {
 	}
 }
 
-// The API asks for the P-CSCF's n5_reg table by name.
+// The API asks for the P-CSCF's n5_reg and ue_acc tables by name.
 func TestN5RegTableFixup(t *testing.T) {
 	if dbFixups["pcscf_n5_reg_table"] == nil {
 		t.Fatal("no pcscf_n5_reg_table fixup")
+	}
+	if dbFixups["pcscf_ue_acc_table"] == nil {
+		t.Fatal("no pcscf_ue_acc_table fixup")
 	}
 }

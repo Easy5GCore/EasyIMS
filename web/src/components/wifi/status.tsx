@@ -4,6 +4,7 @@ import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Badge, Callout, Table, Td, Th } from "@/components/ui";
 import {
   AccessBadge,
+  AccessSourceText,
   LastCell,
   OutsidePools,
   When,
@@ -185,7 +186,8 @@ export function EPDGDNS({ dns }: { dns: NonNullable<EPDGResult["dns"]> }) {
 }
 
 /** AccessCounts is the registered phones split by access: LTE, 5G NR and
- * Wi-Fi, as the P-CSCF saw their last REGISTER. */
+ * Wi-Fi, as the P-CSCF knows it now (the phone's SIP or a newer packet core
+ * report). */
 export function AccessCounts({
   a,
   className,
@@ -219,6 +221,34 @@ export function AccessCounts({
   );
 }
 
+/** AccessSources says how many phones' access the packet core reported
+ * (Rx RAR, N5 notification) and how many are known from their SIP only. */
+export function AccessSources({
+  a,
+  className,
+}: {
+  a: AccessState;
+  className?: string;
+}) {
+  if (!a.available) return null;
+  return (
+    <p className={`px-4 py-2.5 text-[12px] text-fg-muted ${className ?? ""}`}>
+      Access reported by the packet core:{" "}
+      <span className="font-medium text-fg tabular-nums">
+        {a.policy_reported.toLocaleString()}
+      </span>{" "}
+      · from the phones&apos; SIP only:{" "}
+      <span className="font-medium text-fg tabular-nums">
+        {a.sip_only.toLocaleString()}
+      </span>
+      .{" "}
+      {a.policy_reported === 0 && a.sip_only > 0
+        ? "The packet core sends no access reports (Open5GS never does): a phone's access is what its last request said, and a phone that leaves drops out when its registration ends (the PCRF's abort on Rx, the PCF's termination on N5, or expiry)."
+        : "A packet core report newer than a phone's last request wins; a newer request wins over an older report."}
+    </p>
+  );
+}
+
 /** AccessTable lists registered phones with their access; for Wi-Fi the
  * access point and the last mobile cell the phone saw. With linkWiFi, Wi-Fi
  * badges lead to the Wi-Fi Calling page. */
@@ -238,6 +268,9 @@ export function AccessTable({
           <Th>Phone&apos;s IP</Th>
           <Th title="For Wi-Fi: the access point's hardware (MAC) address and the last mobile cell the phone saw">
             Access point (AP) / cell
+          </Th>
+          <Th title="Where the P-CSCF learnt the access (the phone's SIP, the PCRF on Rx or the PCF on N5) and when it was last confirmed">
+            Access known from
           </Th>
           <Th>Last registered</Th>
         </tr>
@@ -280,6 +313,9 @@ export function AccessTable({
               ) : (
                 <span className="text-fg-subtle">—</span>
               )}
+            </Td>
+            <Td className="text-[12.5px] whitespace-nowrap">
+              <AccessSourceText u={u} />
             </Td>
             <Td className="text-[12.5px] whitespace-nowrap">
               <When ts={u.updated_at} />

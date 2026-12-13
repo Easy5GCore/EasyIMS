@@ -227,15 +227,27 @@ export const miscFunctions: FnDoc[] = [
       "Removing it explicitly means its later expiry does not queue a second delete.\n" +
       "- `n5_gone`, keyed by AppSessionId (the queue of sessions to delete at the PCF): route[N5_REAPER] " +
       "removes each entry it takes before sending the delete.\n" +
-      "- `ue_acc`, keyed by UE address (the access record the GUI shows): route[UE_ACCESS_RECORD] removes it " +
-      "on the 200 OK of a de-registration (Expires 0 in the REGISTER, or `expires=0` on its Contact), so a " +
-      "UE that left stops being counted at once.",
+      "- `ue_acc` and `ue_access`, keyed by UE address (the access record the GUI shows, and the access the " +
+      "routes use): route[UE_ACCESS_FORGET] removes both when the UE's last registered contact goes, whatever " +
+      "removed it, so a UE that left stops being counted at once; route[UE_ACCESS_RECONCILE] removes those of " +
+      "UEs no longer registered after a restart.\n" +
+      "- `n5_unreg`, keyed by UE address: route[N5_REG_UNREGISTER] removes each entry it takes.",
     params: [
       { name: "htname", doc: "Table name.", as: "htable" },
       { name: "itname", doc: "Item key (may contain variables, e.g. `$ci`)." },
     ],
     returns: "1 on success (also when the key did not exist); -1 if the table is unknown.",
     docUrl: DOC + "htable.html#htable.f.sht_rm",
+  },
+  {
+    name: "sht_reset",
+    module: "htable",
+    summary: "Empties a hash table: every item is deleted.",
+    details:
+      "Route[UE_ACCESS_RECONCILE] empties its scratch tables `ue_acc_reg` and `ue_acc_stale` before and after use.",
+    params: [{ name: "htname", doc: "Table name.", as: "htable" }],
+    returns: "1 on success; -1 if the table is unknown.",
+    docUrl: DOC + "htable.html#htable.f.sht_reset",
   },
   {
     name: "sht_iterator_start",
@@ -249,9 +261,11 @@ export const miscFunctions: FnDoc[] = [
       "AppSessionId belongs to. It searches `n5_reg` (registration sessions) and then the MO and MT call maps, " +
       "one item at a time. This linear search is acceptable because notifications are rare.\n" +
       "- route[N5_REAPER] (rtimer, every 10 s, iterator `n5g`): takes one entry from `n5_gone` per pass, closes " +
-      "the iterator, then deletes that application session at the PCF. It handles up to 20 entries per run.",
+      "the iterator, then deletes that application session at the PCF. It handles up to 20 entries per run.\n" +
+      "- route[N5_REG_UNREGISTER] (iterator `nui`): the same one-entry pattern over `n5_unreg`.\n" +
+      "- route[UE_ACCESS_RECONCILE] (iterator `rci`): walks `ue_acc`, `ue_access` and then `ue_acc_stale` once after a start.",
     params: [
-      { name: "iname", doc: "Iterator name (`nat_iterator`, `n5f`, `n5g`).", as: "iterator" },
+      { name: "iname", doc: "Iterator name (`nat_iterator`, `n5f`, `n5g`, `nui`, `rci`).", as: "iterator" },
       { name: "hname", doc: "Table to walk (may be a variable, e.g. `$var(n5f_map)`).", as: "htable" },
     ],
     returns: "1 on success; -1 if the table does not exist or no iterator slot is free (at most 4).",

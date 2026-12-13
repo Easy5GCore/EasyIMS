@@ -87,6 +87,9 @@ func wifiRequirements(p Profile, in Inputs, add func(Requirement)) {
 	}
 	add(r)
 
+	// How EasyIMS learns each phone's access, and what the core must send.
+	add(wifiAccessRequirement(o5))
+
 	// The ePDG itself.
 	r = Requirement{Key: "wifi_epdg", Title: "Wi-Fi calling (ePDG): the ePDG's APN, P-CSCF, PGW and AAA settings", NeededFor: need,
 		Why: "These are the ePDG settings the IMS depends on: which APN the S2b session asks for, how the phone learns the P-CSCF (IKEv2 configuration payload, filled from the PGW's APCO), where the PGW is, and how EAP-AKA reaches the HSS."}
@@ -233,4 +236,69 @@ func (s *Service) wifiChecks(ctx context.Context, p Profile, in Inputs) []Check 
 		out = append(out, Check{ID: "wifi_epdg", Title: "The ePDG answers phones", Result: res, Detail: r.Target + ": " + r.Summary})
 	}
 	return out
+}
+
+// wifiAccessRequirement is the "how EasyIMS learns a phone's access" row:
+// what the policy side must send so the access follows a phone that moves,
+// and leaves with it (the ADR-0028 amendment of 2026-12-13). For Open5GS,
+// what its source really sends (main and 2.8.0, read 2026-12-13) and the
+// exact change it would need; EasyIMS never changes Open5GS.
+func wifiAccessRequirement(o5 bool) Requirement {
+	r := Requirement{Key: "wifi_access", Title: "Wi-Fi calling: how EasyIMS learns a phone's access", NeededFor: "VoWiFi",
+		Why: "EasyIMS acts on each phone's access (LTE, NR or Wi-Fi): the per-call QoS policy for Wi-Fi, the badges and counts. It takes the access from the phone's own P-Access-Network-Info and from the policy side's reports, the newer one winning, and drops a phone the moment its registration at the P-CSCF ends. " +
+			"For a phone that leaves Wi-Fi to drop out at once, the core must end the P-CSCF's Rx sessions when the phone's session ends (ASR) or report the change (RAR with IP-CAN_CHANGE); on 5G, end the N5 session (terminate) or notify ACCESS_TYPE_CHANGE."}
+	if !o5 {
+		r.Notes = append(r.Notes,
+			"Rx: when the phone's access changes, the PCRF sends a RAR with Specific-Action IP-CAN_CHANGE (6) and IP-CAN-Type, RAT-Type, AN-Trusted and AN-GW-Address; the P-CSCF's registration AAR subscribes to it (TS 29.214 4.4.6.4). ACCESS_NETWORK_INFO_REPORT (12) adds 3GPP-User-Location-Info (4.4.6.7).",
+			"Rx: when the session that carries the phone's signalling ends (the ePDG deleted it, or a handover replaced it), the PCRF aborts the P-CSCF's Rx sessions on it (ASR, TS 29.214 4.4.6.3); the P-CSCF then de-registers the phone and removes its access record.",
+			"N5: the PCF accepts the P-CSCF's evSubsc and sends ACCESS_TYPE_CHANGE with accessType, ratType and anGwAddr (TS 29.514 4.2.5.8), and POSTs {notifUri}/terminate when the PDU session ends (4.2.5.3).",
+			"Without access reports EasyIMS falls back to each phone's SIP: the Wi-Fi Calling page and Health say how many phones are known from SIP only.")
+		return r
+	}
+	r.Notes = append(r.Notes,
+		"What Open5GS sends (read in its source, main and 2.8.0): no Rx RAR and no N5 EventsNotification. Its PCRF ignores the Specific-Action subscriptions of the P-CSCF's AAR and answers every AAR with IP-CAN-Type 3GPP-EPS and RAT-Type EUTRAN, even for a Wi-Fi session; its SMF never sends a Gx CCR-U, so the PCRF never learns of a change either; its PCF has no non-3GPP 5G access (no N3IWF). EasyIMS therefore takes each phone's access from its SIP (P-Access-Network-Info).",
+		"What works: when a PDN session ends, Open5GS's PCRF aborts the P-CSCF's Rx sessions on it (ASR, Abort-Cause BEARER_RELEASED; in every release since 0.4.0). The P-CSCF then de-registers the phone and removes its access record in the same step, so a phone that leaves Wi-Fi (the ePDG deletes its S2b session) drops out within a second. On 5G the PCF POSTs /terminate when the SM policy is deleted (since 2.4.0), with the same effect.",
+		"Handover between LTE and Wi-Fi is two separate sessions in Open5GS (keyed by APN and RAT, since 2.3.1): the old one is deleted after the new one is up, its ASR de-registers the phone, and the phone is back when it registers on the new access. Calls with Rx QoS end on the move.",
+		"A fault in that handover (worked out from the code, not tested live): the old session's CCR-T deletes the PCRF's address-to-session entry the new session had just written (pcrf-context.c: state_cleanup calls sess_set(key, NULL) unconditionally). Rx AARs for that phone then fail with 5065 IP-CAN_SESSION_NOT_AVAILABLE until its next session. Fix: delete the entry only if it still points to the session that ends.",
+		"The ASR's Destination-Realm is the PCRF's own realm: fine over the direct Diameter link to the P-CSCF; through a relay, with the P-CSCF in another realm, it may be misrouted.",
+		"On N5, ACCESS_TYPE_CHANGE can't occur in Open5GS (no N3IWF, the RAT is always NR): a compliance gap, not a functional one. Its PCF also doesn't store the evSubsc, yet echoes it back in the 201 as if it were accepted, and answers PUT .../events-subscription with 400.")
+	r.Snippets = append(r.Snippets, Snippet{Title: "The Open5GS change that would report access changes on Rx (PCRF only; for whoever maintains the core)", Language: "text", Text: strings.TrimSpace(`
+src/pcrf/pcrf-rx-path.c
+  1. Keep the AAR's Specific-Action values per Rx session (a bit mask in
+     struct sess_state) instead of "case OGS_DIAM_RX_AVP_CODE_SPECIFIC_ACTION:
+     break;", across later AARs.
+  2. Answer the AAR with the bound Gx session's IP-CAN-Type and RAT-Type
+     instead of the fixed 3GPP-EPS (5) / EUTRAN (1004); add AN-Trusted and
+     AN-GW-Address when IP-CAN_CHANGE was subscribed.
+  3. Add pcrf_rx_send_rar(), modelled on pcrf_rx_send_asr(): Specific-Action
+     IP-CAN_CHANGE (6), IP-CAN-Type (5 or 6), RAT-Type (1004 or 0),
+     AN-Trusted (1 behind an ePDG), AN-GW-Address; for
+     ACCESS_NETWORK_INFO_REPORT (12) also 3GPP-User-Location-Info. Send it
+     only when the AF subscribed (TS 29.214 4.4.6.4, 4.4.6.7, 5.6.3).
+src/pcrf/pcrf-gx-path.c
+  4. In pcrf_gx_ccr_cb(), keep IP-CAN-Type, AN-Trusted, AN-GW-Address and
+     3GPP-User-Location-Info of each CCR next to rat_type.
+  5. On a CCR-I whose UE address already belongs to another live Gx session
+     of the same IMSI and APN (a handover): move that session's Rx sessions
+     and their PCC rules to the new one, re-install the rules with a Gx RAR,
+     and send each Rx session the RAR with IP-CAN_CHANGE. The old session's
+     CCR-T then has no Rx session to abort.
+src/pcrf/pcrf-context.c
+  6. state_cleanup(): delete the IP-to-session entry only if it still names
+     the session that ends (compare, then delete).
+lib/diameter/rx/dict.c
+  7. Re-enable the RAR's Specific-Action rule (now under "#if 0").`)},
+		Snippet{Title: "The Open5GS change for N5 event subscriptions (PCF; useful once it supports non-3GPP access)", Language: "text", Text: strings.TrimSpace(`
+src/pcf/npcf-handler.c
+  1. In pcf_npcf_policyauthorization_handle_create() and _update(), keep
+     AscReqData.evSubsc (events and notifUri) on pcf_app_t; don't echo
+     unsupported events back as accepted. For ACCESS_TYPE_CHANGE, return
+     evsNotif in the 201 with accessType 3GPP_ACCESS and ratType NR.
+src/pcf/sm-sm.c
+  2. Route PUT and DELETE /app-sessions/{id}/events-subscription.
+src/smf, src/pcf
+  3. Real notifications need an SMF SM policy update with AC_TY_CH /
+     RAT_TY_CH, a PCF /sm-policies/{id}/update handler and a POST to
+     {notifUri}/notify with ACCESS_TYPE_CHANGE (TS 29.514 4.2.5.8).`)})
+	return r
 }

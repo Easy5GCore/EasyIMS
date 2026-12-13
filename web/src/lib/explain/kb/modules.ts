@@ -1000,6 +1000,18 @@ export const moduleEntries: Entry[] = [
 
   // -------------------------------------------------------- ims_usrloc_pcscf
   {
+    id: "log.mod.ims_usrloc_pcscf.evrt-nomem",
+    kind: "log",
+    match: /^no memory for the contact-removed event of <(?<aor>[^>]*)>/,
+    scope: { module: "ims_usrloc_pcscf" },
+    title: "Contact-removed event not run (no memory)",
+    text: "A contact stopped being registered, but ims_usrloc_pcscf could not build the data for event_route[ims_usrloc_pcscf:contact-removed] (private memory exhausted), so the UE's access record was not removed with it: it stays until its registration time runs out.",
+    severity: "error",
+    action: "The P-CSCF is short of private memory (pkg): check Health → P-CSCF memory and raise it if this repeats.",
+    source: "EasyIMS packaging/kamailio/patches/0029 (ims_usrloc_pcscf ul_callback.c)",
+    fields: { aor: "Contact" },
+  },
+  {
     id: "log.mod.ims_usrloc_pcscf.temp-security",
     kind: "log",
     match:
@@ -1075,6 +1087,17 @@ export const moduleEntries: Entry[] = [
   },
 
   // ------------------------------------------------------------------ ims_qos
+  {
+    id: "log.mod.ims_qos.rar-access",
+    kind: "log",
+    match: /^RAR on the (?<kind>registration|call) Rx session \[(?<sid>[^\]]*)\] of UE (?<ue>\S+) reports its access: Specific-Action (?<acts>\S*), IP-CAN-Type (?<ipcan>-?\d+), RAT-Type (?<rat>-?\d+), AN-GW (?<gw>\S+)/,
+    scope: { module: "ims_qos" },
+    title: "PCRF reports the access of {ue|who} (RAR)",
+    text: "The PCRF sent a Re-Auth-Request on one of the UE's Rx sessions with access information: Specific-Action 6 is IP-CAN_CHANGE (the UE moved, for example to or from Wi-Fi), 12 ACCESS_NETWORK_INFO_REPORT; IP-CAN-Type 5 3GPP-EPS, 6 Non-3GPP-EPS, 8 3GPP-5GS; RAT-Type 0 WLAN, 1004 EUTRAN, 1006 NR (-1 when absent); AN-GW is the access gateway (the ePDG on Wi-Fi, - when absent). ims_qos answers the RAR and hands the report to the script (event_route[ims_qos:access-change]), which updates the UE's access at once. Open5GS's PCRF never sends this.",
+    severity: "info",
+    source: "EasyIMS packaging/kamailio/patches/0030 (ims_qos rx_rar.c); TS 29.214 §4.4.6.4, §4.4.6.7, §5.6.3; TS 29.212 §5.3.27, §5.3.31",
+    fields: { kind: "Rx session", sid: "Session-Id", ue: "UE address", acts: "Specific-Action", ipcan: "IP-CAN-Type", rat: "RAT-Type", gw: "AN-GW-Address" },
+  },
   {
     id: "log.mod.ims_qos.no-p-called-party",
     kind: "log",

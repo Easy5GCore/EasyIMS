@@ -5,7 +5,15 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { ageText, cellAccessLabel } from "@/lib/wifi";
 import { Badge, Callout } from "@/components/ui";
-import { accessLabel, accessTone } from "@/lib/access";
+import {
+  accessLabel,
+  accessTone,
+  isAccessSource,
+  noPolicyText,
+  policyText,
+  sourceLabel,
+  sourceTitle,
+} from "@/lib/access";
 
 // What the P-CSCF knows of each registered phone's access (LTE, 5G NR or
 // Wi-Fi, ADR-0028), shared by the subscriber, Overview and Health pages.
@@ -96,6 +104,42 @@ export function When({ ts }: { ts: string }) {
   return <span title={fmtTime(ts)}>{fmtRelative(ts)}</span>;
 }
 
+/** A time the server sent, or none (Go's zero time before 1971). */
+const known = (ts?: string) => !!ts && new Date(ts).getFullYear() > 1971;
+
+/** AccessSourceText says where the P-CSCF learnt the access (the phone's
+ * SIP, the PCRF on Rx, the PCF on N5) and when it was last confirmed. */
+export function AccessSourceText({ u }: { u: UEAccess }) {
+  const src = isAccessSource(u.source) ? u.source : "none";
+  return (
+    <span title={sourceTitle[src]}>
+      {sourceLabel[src]}
+      {known(u.confirmed_at) && (
+        <span className="text-fg-muted">
+          {" "}
+          · <When ts={u.confirmed_at} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** PolicyReportText is the packet core's last report of the access, or
+ * why there is none. */
+export function PolicyReportText({ u }: { u: UEAccess }) {
+  if (!u.policy) return <span className="text-fg-subtle">{noPolicyText}</span>;
+  return (
+    <span>
+      <span className="mono text-[12.5px]">{policyText(u.policy)}</span>
+      <span className="text-fg-muted">
+        {" "}
+        · {u.policy.source === "rx" ? "PCRF (Rx)" : "PCF (N5)"},{" "}
+        <When ts={u.policy.at} />
+      </span>
+    </span>
+  );
+}
+
 /** OutsidePools flags a phone whose address is in none of the UE pools. */
 export function OutsidePools({ u }: { u: UEAccess }) {
   if (u.in_ue_pool !== false) return null;
@@ -160,6 +204,20 @@ export function RegistrationAccess({ ues }: { ues: UEAccess[] }) {
                 </>
               )
             )}
+            <dt className="text-fg-muted">Access known from</dt>
+            <dd className="min-w-0">
+              <AccessSourceText u={u} />
+              {known(u.changed_at) && (
+                <span className="text-fg-muted">
+                  {" "}
+                  · on {accessLabel[u.access]} since <When ts={u.changed_at} />
+                </span>
+              )}
+            </dd>
+            <dt className="text-fg-muted">Packet core report</dt>
+            <dd className="min-w-0 break-words">
+              <PolicyReportText u={u} />
+            </dd>
             <dt className="text-fg-muted">Last registered</dt>
             <dd>
               <When ts={u.updated_at} />

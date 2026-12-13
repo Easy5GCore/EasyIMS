@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/netip"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -190,6 +191,47 @@ func TestParsePANIAndCNI(t *testing.T) {
 	}
 }
 
+// The record the P-CSCF writes (route UE_ACCESS_REC_JOIN) and reads
+// (UE_ACCESS_REC_SPLIT) has the fields ParseUEAccess reads, and the event
+// routes it relies on carry the names patches 0029 and 0030 run.
+func TestUEAccessRecordMatchesPCSCF(t *testing.T) {
+	b, err := templates.ReadFile("templates/kamailio_pcscf/kamailio_pcscf.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := string(b)
+	join := regexp.MustCompile(`(?m)^\s*\$var\(ur_new\) = "2\|" \+ (.*);$`).FindStringSubmatch(cfg)
+	if join == nil {
+		t.Fatal("no record join in the P-CSCF")
+	}
+	if n := strings.Count(join[1], `+ "|" +`) + 2; n != ueAccessFields {
+		t.Fatalf("the P-CSCF writes %d fields, ParseUEAccess reads %d", n, ueAccessFields)
+	}
+	for i := 1; i < ueAccessFields; i++ {
+		if !strings.Contains(cfg, "{s.select,"+strconv.Itoa(i)+",|}") {
+			t.Errorf("route UE_ACCESS_REC_SPLIT doesn't read field %d", i)
+		}
+	}
+	if strings.Contains(cfg, "{s.select,"+strconv.Itoa(ueAccessFields)+",|}") {
+		t.Errorf("route UE_ACCESS_REC_SPLIT reads a field past %d", ueAccessFields)
+	}
+	for name, patch := range map[string]string{
+		"ims_usrloc_pcscf:contact-removed": "0029-ims_usrloc_pcscf-contact-removed-event-route.patch",
+		"ims_qos:access-change":            "0030-ims_qos-access-change-event-route.patch",
+	} {
+		if !strings.Contains(cfg, "event_route["+name+"]") {
+			t.Errorf("no event_route[%s] in the P-CSCF", name)
+		}
+		p, err := os.ReadFile("../../packaging/kamailio/patches/" + patch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(p), `"`+name+`"`) {
+			t.Errorf("%s doesn't run %s", patch, name)
+		}
+	}
+}
+
 // The P-CSCF says Wi-Fi for exactly the values ParsePANI does: both of its
 // tests (route UE_ON_NR and WIFI_POOL_CHECK) use PANIWiFiKamailioRegex.
 func TestPANIWiFiRegexMatchesPCSCF(t *testing.T) {
@@ -255,6 +297,11 @@ func TestReadAccess(t *testing.T) {
 	}
 	if sub = st.ForIdentities([]string{"001010000009904"}); len(sub.WrongAPN) != 1 {
 		t.Fatalf("%+v", sub)
+	}
+	// The first layout has no packet core report: SIP only, from the
+	// REGISTER's P-Access-Network-Info.
+	if st.SIPOnly != 2 || st.PolicyReported != 0 || w.Source != AccessSourceSIP || w.SIPAt == nil || !w.ConfirmedAt.Equal(w.UpdatedAt) {
+		t.Fatalf("%+v", st)
 	}
 	// An empty table and a missing one.
 	st = ReadAccess(context.Background(), fakeKam{map[string]string{"ue_acc": "[]"}}, testSite(), nil, now)
@@ -412,6 +459,65 @@ func TestProbeSinkhole(t *testing.T) {
 	r := ProbeEPDG(context.Background(), s, 5*time.Second)
 	if r.Status != "fail" || len(r.IKE) != 0 || r.DNS == nil || !slices.Equal(r.DNS.Addresses, []string{"127.0.0.1"}) || !strings.Contains(r.Summary, "sinkhole") {
 		t.Fatalf("%+v %+v", r, r.DNS)
+	}
+}
+
+// The record route UE_ACCESS_REC_JOIN writes: a UE that registered on Wi-Fi
+// and was then reported on LTE by the PCRF, one the PCF reported on Wi-Fi,
+// and one that never sent P-Access-Network-Info.
+func TestParseUEAccessRecord(t *testing.T) {
+	rx := "2|lte|rx|1800000200|1800000200|1800000000|1800003600|udp|sip:001010000009903@ims.mnc001.mcc001.3gppnetwork.org|1800000000|rx|1800000200|lte|5|1004|192.0.2.50|8200f110|3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010019B01|IEEE-802.11;i-wlan-node-id=a0b1c2d3e4f5"
+	u, ok := ParseUEAccess("10.62.0.5", rx)
+	if !ok || u.Access != AccessLTE || u.Source != AccessSourceRx || u.ConfirmedAt.Unix() != 1800000200 || u.ChangedAt.Unix() != 1800000200 ||
+		u.UpdatedAt.Unix() != 1800000000 || u.ExpiresAt.Unix() != 1800003600 || u.Transport != "udp" || u.SIPAt == nil || u.SIPAt.Unix() != 1800000000 {
+		t.Fatalf("%v %+v", ok, u)
+	}
+	p := u.Policy
+	if p == nil || p.Source != AccessSourceRx || p.At.Unix() != 1800000200 || p.Access != AccessLTE || p.AccessType != "3GPP-EPS (5)" ||
+		p.RATType != "EUTRAN (1004)" || p.AccessGateway != "192.0.2.50" || p.UserLocation != "8200f110" {
+		t.Fatalf("%+v", p)
+	}
+	// The P-Access-Network-Info kept is the last SIP fact's, Wi-Fi.
+	if u.APMAC != "a0:b1:c2:d3:e4:f5" || u.LastCell != "0010100010019B01" {
+		t.Fatalf("%+v", u)
+	}
+	n5 := "2|wifi|n5|1800000300|1800000300|1800000000|1800003600|tcp|sip:x@d|1800000000|n5|1800000300|wifi|NON_3GPP_ACCESS|WLAN|198.51.100.7|||3GPP-NR-FDD"
+	if u, ok = ParseUEAccess("10.45.0.9", n5); !ok || u.Access != AccessWiFi || u.Policy == nil || u.Policy.AccessType != "NON_3GPP_ACCESS" ||
+		u.Policy.RATType != "WLAN" || u.Policy.AccessGateway != "198.51.100.7" || u.Transport != "tcp" {
+		t.Fatalf("%v %+v %+v", ok, u, u.Policy)
+	}
+	none := "2|lte|none|1800000000|1800000000|1800000000|1800003600|udp|sip:y@d|0||0|||||||"
+	if u, ok = ParseUEAccess("10.45.0.10", none); !ok || u.Source != AccessSourceNone || u.SIPAt != nil || u.Policy != nil || u.PANI != "" {
+		t.Fatalf("%v %+v", ok, u)
+	}
+	// Too few fields, an unknown access.
+	if _, ok = ParseUEAccess("10.45.0.10", "2|lte|sip|1"); ok {
+		t.Fatal("short record taken")
+	}
+	if _, ok = ParseUEAccess("10.45.0.10", strings.Replace(none, "|lte|", "|5g|", 1)); ok {
+		t.Fatal("unknown access taken")
+	}
+	// Counts: one reported by the packet core, one SIP only.
+	dump := `{"entry":0,"size":2,"slot":[{"name":"10.62.0.5","value":"` + rx + `","type":"str"},{"name":"10.45.0.10","value":"` + none + `","type":"str"}]}`
+	st := ReadAccess(context.Background(), fakeKam{map[string]string{"ue_acc": dump}}, testSite(), nil, time.Unix(1_800_000_400, 0))
+	if st.LTE != 2 || st.PolicyReported != 1 || st.SIPOnly != 1 {
+		t.Fatalf("%+v", st)
+	}
+	if sub := st.ForIdentities([]string{"001010000009903"}); sub.PolicyReported != 1 || sub.SIPOnly != 0 {
+		t.Fatalf("%+v", sub)
+	}
+}
+
+func TestRxTypeNames(t *testing.T) {
+	for v, want := range map[string]string{"0": "WLAN (0)", "1006": "NR (1006)", "1039": "NR-REDCAP (1039)", "2003": "EHRPD (2003)", "77": "77", "": ""} {
+		if got := RxRATTypeName(v); got != want {
+			t.Errorf("RAT %q: %q", v, got)
+		}
+	}
+	for v, want := range map[string]string{"5": "3GPP-EPS (5)", "6": "Non-3GPP-EPS (6)", "8": "3GPP-5GS (8)", "x": "x"} {
+		if got := RxIPCANTypeName(v); got != want {
+			t.Errorf("IP-CAN %q: %q", v, got)
+		}
 	}
 }
 
