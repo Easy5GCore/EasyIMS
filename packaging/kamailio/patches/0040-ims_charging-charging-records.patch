@@ -31,7 +31,10 @@ When it is written:
   - when the CCR-Initial could not be sent (no charging peer connected):
     at once; the session gets no dialog callbacks;
   - when a session is released without a CCR-Termination (its CCR-Initial
-    failed): from destroy_ro_session().
+    failed: patch 0032 ends such a session, so no CCR-Update or
+    CCR-Termination follows; the call's answer and end are still
+    recorded): from destroy_ro_session().
+Applies on top of patches 0022-0034.
 The session keeps what the line needs in new fields at the end of struct
 ro_session (rec_*), set where the module already handles each step:
 Ro_Send_CCR() (setup, seconds requested), resume_on_initial_ccr() (the
@@ -65,7 +68,7 @@ written to <file>: <error>") and the call is not affected.
  
  	ro_session_entry = &(ro_session_table->entries[session->h_entry]);
  
-@@ -234,6 +237,7 @@
+@@ -237,6 +240,7 @@
  		//double processing for various dialog_terminated callback events.
  		//If however, the call was never answered, then we can continue as normal
  		ro_session_lock(ro_session_table, ro_session_entry);
@@ -186,7 +189,7 @@ written to <file>: <error>") and the call is not affected.
  		//        new_session->ccr_sent = 0;
  		/* not sent - the session was unlocked, so look it up (locked) again */
  		cc_acc_session = cdpb.AAAGetCCAccSession(new_session->ro_session_id);
-@@ -1692,6 +1704,13 @@
+@@ -1693,6 +1705,13 @@
  
  	LM_DBG("Ro result code is [%d]\n", (int)ro_cca_data->resultcode);
  	create_cca_result_code((int)ro_cca_data->resultcode);
@@ -200,7 +203,7 @@ written to <file>: <error>") and the call is not affected.
  	if(ro_cca_data->resultcode != 2001) {
  		if(ro_cca_data->resultcode != 4012)
  			LM_ERR("Got bad CCA result code [%d] - reservation failed\n",
-@@ -2073,6 +2092,7 @@
+@@ -2113,6 +2132,7 @@
   */
  int ro_kill_call(struct ro_session *ro_session, str *hdrs)
  {
@@ -208,7 +211,7 @@ written to <file>: <error>") and the call is not affected.
  	if(dlgb.lookup_terminate_dlg(
  			   ro_session->dlg_h_entry, ro_session->dlg_h_id, hdrs)
  			< 0)
-@@ -2106,6 +2126,7 @@
+@@ -2146,6 +2166,7 @@
  			goto end;
  		}
  
