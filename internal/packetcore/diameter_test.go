@@ -84,6 +84,11 @@ func TestDiscoverPCF(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
+		if r.UserAgent() != "AF" {
+			// What Open5GS's SCP does without an NF type in User-Agent.
+			w.WriteHeader(500)
+			return
+		}
 		_, _ = w.Write([]byte(`{"validityPeriod":3600,"nfInstances":[{"nfInstanceId":"x","nfType":"PCF"}]}`))
 	})}
 	srv.Protocols.SetUnencryptedHTTP2(true)

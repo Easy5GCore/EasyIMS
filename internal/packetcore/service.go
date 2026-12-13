@@ -440,6 +440,10 @@ func discoverPCF(ctx context.Context, base string) (int, error) {
 		return 0, err
 	}
 	req.Header.Set("Accept", "application/json")
+	// Open5GS's SCP takes the requester's NF type from User-Agent and
+	// answers 500 ("No User-Agent") when it isn't one; the P-CSCF's N5
+	// client sends "AF" too (http_client useragent).
+	req.Header.Set("User-Agent", "AF")
 	resp, err := cl.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("no HTTP/2 answer from %s: %v", base, err)
