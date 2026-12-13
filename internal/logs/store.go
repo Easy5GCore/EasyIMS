@@ -303,6 +303,11 @@ func (s *Store) SaveRun(ctx context.Context, id uint64, at time.Time, res RunRes
 		if len(msg) > 2000 {
 			msg = msg[:2000]
 		}
+		if res.BacklogKnown {
+			_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET last_run_at=?, last_error=?, last_error_at=?,
+				backlog=?, backlog_capped=? WHERE id=?`, at.UTC(), msg, at.UTC(), res.Backlog, res.BacklogCapped, id)
+			return err
+		}
 		_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET last_run_at=?, last_error=?, last_error_at=? WHERE id=?`,
 			at.UTC(), msg, at.UTC(), id)
 		return err

@@ -72,6 +72,8 @@ Use **Rotate key** to replace the key pair; add the new authorized_keys line to 
 - Files are named `<host>_<timestamp of the first entry>` with `.jsonl` (or the syslog extension), plus `.gz` when compressed.
 - A new destination starts from the time it was created; it doesn't ship old history.
 - Status: **Shipping**, **Failing**, **Host key not accepted**, **Waiting for first run** or **Disabled**, with last success, shipped-through time, backlog, next run, total shipped and last file.
+- When the server is down, each run fails and the **backlog** grows: it's counted after failed runs too. When the server is back, the next run catches up from where the last file ended.
+- Turning a destination off (**Enabled**) stops its runs; nothing more is sent. **Delete** also removes its private key from the secret store; the files already on the server stay there.
 
 The private key is kept in the secret store and never shown.
 

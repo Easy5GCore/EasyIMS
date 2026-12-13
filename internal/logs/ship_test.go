@@ -388,11 +388,17 @@ func TestShipUploadFailureKeepsCursor(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.srv.root, "incoming", "ims"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.ship(t); err == nil {
+	f.src.add("kamailio-pcscf.service", 6, "line 1")
+	res, err := f.ship(t)
+	if err == nil {
 		t.Fatal("upload into a file succeeded")
 	}
 	if f.dest.cursor != "" || len(f.saved) != 0 {
 		t.Errorf("cursor moved after a failed upload: %+v", f.saved)
+	}
+	// The backlog is still counted: during an outage it's what matters.
+	if !res.BacklogKnown || res.Backlog != 2 {
+		t.Errorf("backlog after a failed run: %+v", res)
 	}
 }
 

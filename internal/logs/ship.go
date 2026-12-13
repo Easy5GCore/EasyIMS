@@ -52,7 +52,10 @@ type RunResult struct {
 	Lines         int
 	Backlog       int
 	BacklogCapped bool
-	LastFile      string
+	// BacklogKnown is false when the backlog couldn't be counted (the
+	// journal couldn't be read).
+	BacklogKnown bool
+	LastFile     string
 }
 
 var errBatchFull = errors.New("batch full")
@@ -63,8 +66,7 @@ var errBatchFull = errors.New("batch full")
 // in between) is re-read from the same first entry on the next run, gets
 // the same file name and replaces the earlier copy. So nothing is lost or
 // duplicated across restarts.
-func Ship(ctx context.Context, src Source, catalog *Catalog, job ShipJob) (RunResult, error) {
-	var res RunResult
+func Ship(ctx context.Context, src Source, catalog *Catalog, job ShipJob) (res RunResult, err error) {
 	d := job.Dest
 	cursor := d.cursor
 	var sess *SFTPSession
@@ -80,6 +82,21 @@ func Ship(ctx context.Context, src Source, catalog *Catalog, job ShipJob) (RunRe
 			q.Since = d.startAt
 		}
 	}
+	// The backlog is counted after every run, a failed one too: during an
+	// outage of the server it's the figure that matters.
+	defer func() {
+		q := job.Query
+		position(&q)
+		q.CountOnly = true
+		q.Limit = backlogCap
+		q.TimeLimit = backlogReadTime
+		end, cerr := src.Logs(ctx, q, func(agentapi.LogEntry) error { return nil })
+		if cerr == nil && end != nil && end.Error == "" {
+			res.Backlog = end.Matched
+			res.BacklogCapped = !end.Done
+			res.BacklogKnown = true
+		}
+	}()
 	for range maxBatchesRun {
 		q := job.Query
 		position(&q)
@@ -148,17 +165,6 @@ func Ship(ctx context.Context, src Source, catalog *Catalog, job ShipJob) (RunRe
 		if done {
 			break
 		}
-	}
-	// Backlog: entries still waiting after this run.
-	q := job.Query
-	position(&q)
-	q.CountOnly = true
-	q.Limit = backlogCap
-	q.TimeLimit = backlogReadTime
-	end, err := src.Logs(ctx, q, func(agentapi.LogEntry) error { return nil })
-	if err == nil && end != nil {
-		res.Backlog = end.Matched
-		res.BacklogCapped = !end.Done
 	}
 	return res, nil
 }

@@ -669,14 +669,16 @@ function DestinationCard({
           </Stat>
           <Stat label="Backlog">
             {st.backlog.toLocaleString()}
-            {st.backlog_capped && "+"} lines
+            {st.backlog_capped && "+"} {st.backlog === 1 ? "line" : "lines"}
           </Stat>
           <Stat label="Next run">
             {dest.enabled && st.next_run_at ? fmtIn(st.next_run_at) : "—"}
           </Stat>
           <Stat label="Shipped">
-            {st.shipped_lines.toLocaleString()} lines in{" "}
-            {st.shipped_files.toLocaleString()} files
+            {st.shipped_lines.toLocaleString()}{" "}
+            {st.shipped_lines === 1 ? "line" : "lines"} in{" "}
+            {st.shipped_files.toLocaleString()}{" "}
+            {st.shipped_files === 1 ? "file" : "files"}
           </Stat>
           <Stat label="Last file">
             <span className="mono text-[12px]" title={st.last_file}>
