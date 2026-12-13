@@ -109,10 +109,10 @@ export const scscfIcscfNames: NameDoc[] = [
     name: "cc_ret",
     component: "scscf",
     summary:
-      "The result of `Ro_CCR()`, the Ro credit request for a new call (route orig, and route term with WITH_RO_TERM). Only with WITH_RO, which EasyIMS never defines: inactive.",
+      "What `Ro_CCR()` returned when no CCR went out (routes RO_ORIG and RO_TERM, WITH_RO): copied from `$rc` right after the call.",
     phrase: "the result of sending the Ro CCR",
     details:
-      "Copied from `$rc` right after `Ro_CCR()`, so a failure (for example, no dialog) is negative and the script answers 402. When the CCR goes out, `Ro_CCR()` returns 0, which ends the script at the call; processing resumes in the CHARGING_CCR_*_REPLY route when the CCA arrives. (Assigned directly from the call, as it was, it would be only 1 or 0 under Kamailio's default `return_mode`, so `< 0` never matched.)",
+      "When the CCR goes out, `Ro_CCR()` returns 0, which ends the script at the call; the call resumes in route RO_ORIG_REPLY or RO_TERM_REPLY with the answer. So this line is reached only without a CCR on its way: a negative value (no charging peer connected, no dialog) is counted in `charging_unreachable` and goes to the failure policy (route RO_FAILED); 1 (the dialog already has an Ro session) lets the call go on. Copied from `$rc` because a call assigned straight to a variable gives only 1 or 0 under Kamailio's default `return_mode`, so `< 0` would never match.",
   },
   {
     type: "var",
@@ -241,30 +241,23 @@ export const scscfIcscfNames: NameDoc[] = [
     name: "cca_return_code",
     component: "scscf",
     summary:
-      "The result of the Ro credit request (CCR-Initial to the OCS) sent by `Ro_CCR()`. It is read in routes CHARGING_CCR_ORIG_REPLY and CHARGING_CCR_TERM_REPLY. Only with WITH_RO, which EasyIMS never defines: inactive.",
+      "Set by ims_charging when the call resumes after its CCR-Initial: how the credit request went. Route RO_ANSWER reads it as `$var(ro_ret)` (WITH_RO).",
     phrase: "the result of the Ro credit request",
     values: {
-      "1": "the OCS granted credit (Result-Code 2001): the call continues",
-      "-1": "the OCS refused (Result-Code or the MSCC result not 2001, or no time granted); `$avp(cca_result_code)` says why",
-      "-2": "error: no usable CCA (timeout, or the answer could not be parsed)",
+      "1": "credit granted (Result-Code 2001 with time): the call goes on charged",
+      "-1": "an answer that refuses: a Result-Code other than 2001, or a 2001 that grants no time; `$avp(cca_result_code)` says which",
+      "-2": "no usable answer: no answer within Tx, or one that couldn't be read; the failure policy decides",
     },
-    details:
-      "ims_charging stores it as text (\"1\", \"-1\", \"-2\"). In both reply routes, the `case -1` block has no `break` after its inner switch, so execution falls into `case -2` as well and also tries `send_reply(\"500\", \"Charging Error\")` after the first reply.",
+    details: "ims_charging stores it as text (\"1\", \"-1\", \"-2\"); the script reads it with `{s.int}`.",
   },
   {
     type: "avp",
     name: "cca_result_code",
     component: "scscf",
     summary:
-      "The Diameter Result-Code of the OCS's credit-control answer (0 if it could not be parsed). The CCR reply routes map it to a SIP reply when the credit request failed. Only with WITH_RO: inactive.",
-    phrase: "the OCS's Result-Code",
-    values: {
-      "5030": "DIAMETER_USER_UNKNOWN: the OCS does not know the subscriber; 403 \"Charging User not found\"",
-      "5031": "DIAMETER_RATING_FAILED: the OCS cannot rate the service; 403 \"Rating failed\"",
-      "4010": "DIAMETER_END_USER_SERVICE_DENIED; answered 402 \"Payment required - Unsufficient funds\" (credit limit reached is 4012, which goes to the default 402)",
-      "5006": "DIAMETER_RESOURCES_EXCEEDED (RFC 6733); 486 \"Line limit exceeded\"",
-    },
-    ref: "RFC 4006 9",
+      "The Diameter Result-Code of the charging system's answer to the CCR-Initial (0 when there was no answer). Route RO_ANSWER reads it as `$var(ro_rc)`: 3xxx is the failure policy, 4011 lets the call go on uncharged, other refusals go to route RO_REFUSED (WITH_RO).",
+    phrase: "the charging system's Result-Code",
+    ref: "RFC 4006 9.1; RFC 6733 7.1",
   },
   {
     type: "avp",
@@ -601,5 +594,354 @@ export const scscfIcscfNames: NameDoc[] = [
     summary:
       "Drops the first N characters of the number and keeps the rest. After a leading `+`, N is 1. After the international prefix, N is that prefix's length; after the trunk prefix, N is the trunk prefix's length. Those two lengths come from the numbering plan.",
     setting: `${NUMBERING} → International prefix and Trunk prefix (their lengths; site \`pstn.numbering.intl_prefix\`, \`pstn.numbering.trunk_prefix\`)`,
+  },
+  /* ---------------------------------------------------------------- */
+  /* Online charging (ADR-0031, WITH_RO): AVPs, variables, statistics  */
+  /* ---------------------------------------------------------------- */
+  {
+    type: "avp",
+    name: "ro_dialled",
+    component: "scscf",
+    summary:
+      "The number as the caller dialled it, unescaped and without the separators `-`, `.`, `(`, `)` and spaces, kept in route PSTN_handling before number normalisation. Route RO_ORIG matches it against the exempt numbers (RO_EXEMPT), so `*99#` or `999` is exempt however it was written.",
+  },
+  {
+    type: "avp",
+    name: "ro_done",
+    component: "scscf",
+    summary:
+      "`1` once this INVITE has been through charging. The call comes back through route PSTN_handling (or route term) after the charging system's answer; this mark makes the second pass skip charging.",
+    values: { "1": "charging is done for this INVITE" },
+  },
+  {
+    type: "avp",
+    name: "ro_retarget",
+    component: "scscf",
+    summary:
+      "`1` when a terminating application server retargeted the request (`isc_from_as(\"term\")` returned -2: call forwarding) and the S-CSCF sends it on as originating. Route RO_ORIG then treats the call as a forwarded leg, charged to the subscriber who forwarded it, not to the caller.",
+    values: { "1": "a forwarded leg" },
+  },
+  {
+    type: "avp",
+    name: "ro_charge_to",
+    component: "scscf",
+    summary:
+      "The subscriber who pays, from the X-EasyIMS-Charge-To header the TAS put on the request (its URI): the forwarding subscriber for a forwarded leg, the conference's creator for a conference dial-out. Taken only from the TAS's address (RO_TAS_IP); `$null` when there is none.",
+  },
+  {
+    type: "avp",
+    name: "ro_role",
+    component: "scscf",
+    summary:
+      "Why the TAS named a payer: the `role` parameter of X-EasyIMS-Charge-To. Route RO_ORIG also sets `conf` itself for an INVITE that asserts a conference URI without a header.",
+    values: {
+      fwd: "a forwarded leg: the subscriber who forwarded the call pays (Role-Of-Node FORWARDING)",
+      conf: "a conference dial-out: the conference's creator pays",
+    },
+  },
+  {
+    type: "avp",
+    name: "ro_dir",
+    component: "scscf",
+    summary: "The direction of this call's CCR, passed to `Ro_CCR()` and shown in the charging log lines.",
+    values: {
+      orig: "originating: the caller pays (also a conference dial-out, charged to its creator)",
+      fwd: "a forwarded leg, charged to the subscriber who forwarded it",
+      term: "terminating: the called subscriber pays (WITH_RO_TERM)",
+    },
+  },
+  {
+    type: "avp",
+    name: "ro_why",
+    component: "scscf",
+    summary:
+      "Why a call couldn't be charged, in words, for the log line of route RO_FAILED: no charging peer connected, no answer, the Result-Code the charging system answered, no SDP offer, or nobody to charge a forwarded leg or a conference dial-out to.",
+  },
+  {
+    type: "avp",
+    name: "ro_charged",
+    component: "scscf",
+    summary:
+      "The identity charged, built by route RO_IDENTITY: `tel:+<MSISDN>` (sent as END_USER_E164 digits, the `+` stripped), `imsi:<digits>` (END_USER_IMSI) or a SIP URI (END_USER_SIP_URI). ims_charging's `custom_user_avp`, used for every CCR of the call.",
+  },
+  {
+    type: "avp",
+    name: "ro_called",
+    component: "scscf",
+    summary:
+      "The called party sent to the charging system: `tel:+<digits>` for a number (international after number normalisation), else the Request-URI. ims_charging's `app_provided_party_avp` (Application-Provided-Called-Party-Address); the charging system rates the call on it.",
+  },
+  {
+    type: "avp",
+    name: "ro_callid",
+    component: "scscf",
+    route: "charging:outofcredit",
+    summary: "Set by ims_charging for event_route[charging:outofcredit]: the Call-ID of the call that is about to be ended for lack of credit.",
+  },
+  {
+    type: "avp",
+    name: "ro_from_tag",
+    component: "scscf",
+    route: "charging:outofcredit",
+    summary: "Set by ims_charging for the out-of-credit warning: the dialog's From tag (the caller's side). The tone is played there when the caller pays.",
+  },
+  {
+    type: "avp",
+    name: "ro_to_tag",
+    component: "scscf",
+    route: "charging:outofcredit",
+    summary: "Set by ims_charging for the out-of-credit warning: the dialog's To tag (the called subscriber's side). The tone is played there when the called subscriber pays.",
+  },
+  {
+    type: "avp",
+    name: "ro_remaining",
+    component: "scscf",
+    route: "charging:outofcredit",
+    summary: "Set by ims_charging for the out-of-credit warning: the seconds left before the module ends the call.",
+  },
+  {
+    type: "avp",
+    name: "ro_direction",
+    component: "scscf",
+    route: "charging:outofcredit",
+    summary: "Set by ims_charging for the out-of-credit warning: whose Ro session ran out.",
+    values: {
+      orig: "the caller's: the tone goes to the caller",
+      fwd: "the forwarding subscriber's: the tone goes to the From side",
+      term: "the called subscriber's: the tone goes to the To side",
+    },
+  },
+  {
+    type: "var",
+    name: "ro_uri",
+    component: "scscf",
+    summary:
+      "The URI of the subscriber who pays, before route RO_IDENTITY turns it into the identity charged: the caller (the asserted identity, else From), the forwarding subscriber, the conference's creator, or for terminating charging the Request-URI. `\"\"` while not chosen yet.",
+  },
+  {
+    type: "var",
+    name: "ro_user",
+    component: "scscf",
+    route: "RO_IDENTITY",
+    summary: "The payer's user part, unescaped, without separators and without a leading `+`: tested as an IMSI (RO_IMSI_RE) and as an MSISDN.",
+  },
+  {
+    type: "var",
+    name: "ro_ru",
+    component: "scscf",
+    route: "RO_ORIG",
+    summary:
+      "The Request-URI saved while it is set to the called party (`tel:+<digits>`) for ims_charging to read when it builds the CCR; put back right after `Ro_CCR()`.",
+  },
+  {
+    type: "var",
+    name: "ro_ok",
+    component: "scscf",
+    summary: "Set by route RO_ANSWER: whether the call may go on after the charging system's answer.",
+    values: {
+      "0": "no: a reply has gone out",
+      "1": "yes: charged, not credit-controlled (4011), or let through by the failure policy",
+    },
+  },
+  {
+    type: "var",
+    name: "ro_ret",
+    component: "scscf",
+    route: "RO_ANSWER",
+    summary: "ims_charging's result of the CCR-Initial, `$avp(s:cca_return_code)` as a number.",
+    values: {
+      "1": "credit granted",
+      "-1": "an answer that refuses (Result-Code not 2001, or no time granted); `$var(ro_rc)` says why",
+    },
+  },
+  {
+    type: "var",
+    name: "ro_rc",
+    component: "scscf",
+    summary: "The Diameter Result-Code of the charging system's answer, `$avp(s:cca_result_code)` as a number (0 without an answer).",
+    values: {
+      "2001": "DIAMETER_SUCCESS, but the Multiple-Services-Credit-Control refused or granted no time: out of credit",
+      "3000": "the lowest protocol error (3xxx, RFC 6733): the charging system can't be reached properly",
+      "4000": "the first code past the protocol errors",
+      "4010": "DIAMETER_END_USER_SERVICE_DENIED: the charging system refuses this subscriber the service",
+      "4011": "DIAMETER_CREDIT_CONTROL_NOT_APPLICABLE: the call isn't credit-controlled; it goes on uncharged",
+      "4012": "DIAMETER_CREDIT_LIMIT_REACHED: out of credit",
+      "5030": "DIAMETER_USER_UNKNOWN: the charging system doesn't know the subscriber",
+      "5031": "DIAMETER_RATING_FAILED: the charging system can't rate the call",
+    },
+    ref: "RFC 4006 9.1; RFC 6733 7.1",
+  },
+  {
+    type: "var",
+    name: "ro_cap",
+    component: "scscf",
+    route: "RO_FAILED",
+    summary: "RO_CAP_SECS, the uncharged-call cap in seconds, for the warning log line (defines aren't replaced inside the log text).",
+  },
+  {
+    type: "var",
+    name: "code",
+    component: "scscf",
+    route: "RO_REFUSED",
+    summary: "The SIP response to a refusal other than out of credit: always `403`.",
+  },
+  {
+    type: "var",
+    name: "reason",
+    component: "scscf",
+    route: "RO_REFUSED",
+    summary: "The reason phrase sent with the 403: which refusal it was (service denied, unknown to the charging system, rating failed, or refused).",
+  },
+  {
+    type: "var",
+    name: "tag",
+    component: "scscf",
+    route: "charging:outofcredit",
+    summary: "The tag of the side that hears the warning tone: the From tag, or the To tag when the called subscriber pays (`$avp(s:ro_direction)` `term`).",
+  },
+  {
+    type: "var",
+    name: "f",
+    component: "scscf",
+    route: "charging:outofcredit",
+    summary: "The flags for `play_media()`: `call-id=<Call-ID> from-tag=<tag> file=<RO_TONE_FILE>`.",
+  },
+  {
+    type: "stat",
+    name: "charging_exempt",
+    component: "scscf",
+    summary: "Counter of calls to exempt numbers (emergency routing test, short codes, the exempt list): never charged.",
+    details: "Incremented in route RO_ORIG. Status tab: \"Exempt calls\"; Prometheus `kamailio_script_charging_exempt`.",
+  },
+  {
+    type: "stat",
+    name: "charging_uncharged",
+    component: "scscf",
+    summary: "Counter of calls let through uncharged by the failure policy continue (each capped at RO_CAP_SECS).",
+    details: "Incremented in route RO_FAILED. Status tab: \"Calls let through uncharged\" (a warning when not 0); the Overview's charging card shows it as uncharged.",
+  },
+  {
+    type: "stat",
+    name: "charging_unreachable",
+    component: "scscf",
+    summary: "Counter of call setups when the charging system couldn't be reached: no charging peer connected, no answer in time, or a 3xxx protocol error.",
+    details: "Incremented in routes RO_ORIG, RO_TERM and RO_ANSWER; the failure policy then decides. Status tab: \"Charging system unreachable at setup\".",
+  },
+  {
+    type: "stat",
+    name: "charging_late_offer",
+    component: "scscf",
+    summary: "Counter of INVITEs without an SDP offer: ims_charging can't charge them, so the failure policy decides.",
+    details: "Incremented in routes RO_ORIG and RO_TERM.",
+  },
+  {
+    type: "stat",
+    name: "charging_unattributed",
+    component: "scscf",
+    summary: "Counter of forwarded legs and conference dial-outs the TAS named nobody to charge for: the failure policy decides.",
+    details: "Incremented in route RO_ORIG.",
+  },
+  {
+    type: "stat",
+    name: "charging_rejected",
+    component: "scscf",
+    summary: "Counter of calls refused by the failure policy reject (RO_REJECT_CODE) because the charging system couldn't be reached.",
+    details: "Incremented in route RO_FAILED.",
+  },
+  {
+    type: "stat",
+    name: "charging_not_applicable",
+    component: "scscf",
+    summary: "Counter of calls the charging system answered 4011 (credit control not applicable): they go on uncharged, without the cap.",
+    details: "Incremented in route RO_ANSWER. Status tab: \"Not credit-controlled (4011): uncharged\".",
+    ref: "RFC 4006 9.1",
+  },
+  {
+    type: "stat",
+    name: "charging_refused_4012",
+    component: "scscf",
+    summary: "Counter of calls refused because the subscriber is out of credit (4012, or a 2001 that grants no time).",
+    details: "Incremented in route RO_REFUSED.",
+  },
+  {
+    type: "stat",
+    name: "charging_refused_4010",
+    component: "scscf",
+    summary: "Counter of calls refused with 4010 END_USER_SERVICE_DENIED.",
+    details: "Incremented in route RO_REFUSED.",
+  },
+  {
+    type: "stat",
+    name: "charging_refused_5030",
+    component: "scscf",
+    summary: "Counter of calls refused with 5030 USER_UNKNOWN: the charging system doesn't know the subscriber (often a missing service keyed by the MSISDN).",
+    details: "Incremented in route RO_REFUSED. Status tab: a warning when not 0.",
+  },
+  {
+    type: "stat",
+    name: "charging_refused_5031",
+    component: "scscf",
+    summary: "Counter of calls refused with 5031 RATING_FAILED: the charging system can't rate the call (no tariff for the number or the service).",
+    details: "Incremented in route RO_REFUSED. Status tab: a warning when not 0.",
+  },
+  {
+    type: "stat",
+    name: "charging_refused_other",
+    component: "scscf",
+    summary: "Counter of calls refused with any other Result-Code.",
+    details: "Incremented in route RO_REFUSED.",
+  },
+  {
+    type: "stat",
+    name: "charging_announced",
+    component: "scscf",
+    summary: "Counter of out-of-credit announcements the PSTN gateway was asked to play.",
+    details: "Incremented in route RO_ANNOUNCEMENT.",
+  },
+  {
+    type: "stat",
+    name: "charging_warned",
+    component: "scscf",
+    summary: "Counter of out-of-credit warning tones: calls warned before being ended for lack of credit.",
+    details: "Incremented in event_route[charging:outofcredit].",
+  },
+  {
+    type: "header",
+    name: "X-EasyIMS-Charge-To",
+    component: "scscf",
+    summary:
+      "EasyIMS's own header from the TAS: who pays for a forwarded leg (`role=fwd`) or a conference dial-out (`role=conf`), as `<URI>;role=…`. The S-CSCF believes it only from the TAS's address (RO_TAS_IP) and removes it from every request, so it never leaves the S-CSCF.",
+  },
+  {
+    type: "header",
+    name: "X-EasyIMS-Prompt",
+    component: "scscf",
+    summary:
+      "EasyIMS's own header to the PSTN gateway: the Asterisk sound files of the out-of-credit announcement, joined with `&` (RO_PROMPT_HDR). Any copy the request carried is removed first.",
+  },
+  {
+    type: "regex",
+    name: "/^.*;[ ]*role=([a-z]+).*$/\\1/",
+    component: "scscf",
+    summary: "Keeps only the value of the `role` parameter of X-EasyIMS-Charge-To (`fwd` or `conf`): everything before `;role=` (spaces allowed) and after the lowercase word is dropped.",
+  },
+  {
+    type: "regex",
+    name: "/^\\+//",
+    component: "scscf",
+    summary: "Removes a leading `+` from the payer's number, so it is plain digits for the IMSI and MSISDN tests.",
+  },
+  {
+    type: "regex",
+    name: "^[0-9]{3,20}$",
+    component: "scscf",
+    summary: "3 to 20 digits and nothing else: an MSISDN (or another number), charged as `tel:+<digits>`.",
+  },
+  {
+    type: "regex",
+    name: "application/sdp|multipart/",
+    component: "scscf",
+    summary:
+      "A Content-Type that is SDP or a multipart body (which may hold SDP): the INVITE carries an SDP offer, which ims_charging needs to charge the call. Unanchored and case-insensitive (`=~`).",
   },
 ];

@@ -11,6 +11,7 @@ import {
   render,
 } from "./engine.ts";
 import {
+  explainAvp,
   maskSecrets,
   parseKamailio,
   splitRecords,
@@ -350,4 +351,118 @@ test("every SMS element the decoder emits is explained", () => {
   assert.equal(lookup("sms", "RP-Cause 200: x"), undefined);
   assert.ok(lookup("sip-param", "no-fork", { header: "request-disposition" }));
   assert.ok(lookup("sip-header", "In-Reply-To"));
+});
+
+test("online charging (Ro): AVPs, results, SIP replies and log lines are explained", () => {
+  // Ro AVPs as the trace decoder prints them (unknown ones as "AVP n").
+  for (const [name, value] of [
+    ["CC-Request-Type", "INITIAL_REQUEST (1)"],
+    ["CC-Request-Type", "EVENT_REQUEST (4)"],
+    ["CC-Request-Number", "0"],
+    ["Service-Context-Id", "ext.01.001.8.32260@3gpp.org"],
+    ["Service-Context-Id", "32274@3gpp.org"],
+    ["Subscription-Id-Type", "END_USER_E164 (0)"],
+    ["Subscription-Id-Type", "END_USER_IMSI (1)"],
+    ["Subscription-Id-Type", "END_USER_SIP_URI (2)"],
+    ["Subscription-Id-Data", "15551234567"],
+    ["Multiple-Services-Credit-Control", ""],
+    ["Requested-Service-Unit", ""],
+    ["Granted-Service-Unit", ""],
+    ["Used-Service-Unit", ""],
+    ["CC-Time", "30"],
+    ["Rating-Group", "100"],
+    ["Service-Identifier", "1000"],
+    ["Validity-Time", "120"],
+    ["AVP 430", ""],
+    ["AVP 449", "00000000"],
+    ["AVP 418", "00000000"],
+    ["AVP 868 (vendor 10415)", "0000000a"],
+    ["AVP 837 (vendor 10415)", "tel:+15551234567"],
+    ["Role-Of-Node", "ORIGINATING_ROLE (0)"],
+    ["Role-Of-Node", "TERMINATING_ROLE (1)"],
+    ["Role-Of-Node", "FORWARDING_ROLE (2)"],
+    ["Node-Functionality", "S-CSCF (0)"],
+    ["Calling-Party-Address", "sip:+15551234567@ims.mnc001.mcc001.3gppnetwork.org"],
+    ["Called-Party-Address", "tel:+15557654321"],
+    ["Service-Information", ""],
+    ["IMS-Information", ""],
+    ["Credit-Control-Failure-Handling", "CONTINUE (1)"],
+    ["Requested-Action", "DIRECT_DEBITING (0)"],
+    ["Multiple-Services-Indicator", "SUPPORTED (1)"],
+  ]) {
+    assert.ok(explainAvp(name, value, {}).known, `${name}=${value}`);
+  }
+  assert.match(explainAvp("Role-Of-Node", "FORWARDING_ROLE (2)", {}).title, /FORWARDING/);
+  assert.match(explainAvp("Service-Context-Id", "32274@3gpp.org", {}).title, /SMS/);
+  assert.ok(explain("diameter-command", "CCR").known);
+  for (const code of [2001, 3002, 3004, 3010, 4010, 4011, 4012, 5003, 5006, 5012, 5030, 5031])
+    assert.ok(explainResult(code, false).known, `result ${code}`);
+  assert.match(explainResult(4011, false).text, /uncharged/);
+  // The S-CSCF's charging replies.
+  for (const [code, reason, id] of [
+    [402, "Payment Required - Credit limit reached", "sip.status.ro.nocredit"],
+    [503, "Service Unavailable - Charging system unreachable", "sip.status.ro.unreachable"],
+    [403, "Forbidden - Service denied by the charging system", "sip.status.403.ro-denied"],
+    [403, "Forbidden - Unknown to the charging system", "sip.status.403.ro-unknown"],
+    [403, "Forbidden - The charging system could not rate the call", "sip.status.403.ro-rating"],
+    [403, "Forbidden - Refused by the charging system", "sip.status.403.ro-refused"],
+  ] as const)
+    assert.equal(explainStatus(code, reason).id, id, `${code} ${reason}`);
+  assert.equal(explainStatus(402, "Payment Required").id, "sip.status.402");
+  // Headers, and the Reason values of the BYEs that end a call.
+  assert.ok(lookup("sip-header", "X-EasyIMS-Charge-To"));
+  assert.ok(lookup("sip-header", "X-EasyIMS-Prompt"));
+  assert.ok(lookup("sip-param", "outofcredit", { header: "reason" }));
+  assert.ok(lookup("sip-param", "dialog_timeout", { header: "reason" }));
+  assert.ok(lookup("sip-param", "role=fwd", { header: "x-easyims-charge-to" }));
+  assert.ok(lookup("sip-param", "role=conf", { header: "X-EasyIMS-Charge-To" }));
+  const sip = tokenizeSip(
+    [
+      "BYE sip:+15551234567@10.62.0.244:5060 SIP/2.0",
+      "Reason: outofcredit",
+      "X-EasyIMS-Charge-To: <sip:+15551234567@ims.mnc001.mcc001.3gppnetwork.org>;role=fwd",
+      "",
+    ].join("\r\n"),
+    {},
+  );
+  assert.ok(sip[1].tokens.find((t) => t.text === "outofcredit")?.ex!().known, "Reason: outofcredit");
+  assert.ok(sip[2].tokens.find((t) => t.text === "role")?.ex!().known, "role=fwd");
+  // Every charging line of the S-CSCF script (route[RO_*]), as logged.
+  const scope = { module: "<script>", node: "scscf" };
+  const id = "a84b4c76e66710@10.62.0.244";
+  for (const [line, want] of [
+    [`Charging: X-EasyIMS-Charge-To from 10.62.0.9 (not the TAS) removed from ${id}`, "log.scscf.ro.charge-to-removed"],
+    [`Charging: call ${id} to 999 is exempt: not charged`, "log.scscf.ro.exempt"],
+    [`Charging: forwarded leg of ${id} to tel:+15557654321 not charged (forwarded calls are not charged)`, "log.scscf.ro.fwd-not-charged"],
+    [`Charging: conference dial-out ${id} to tel:+15557654321 not charged (conference dial-outs are not charged)`, "log.scscf.ro.conf-not-charged"],
+    [`Charging: CCR-Initial (orig) for ${id}: tel:+15551234567 calls tel:+15557654321`, "log.scscf.ro.ccr-initial"],
+    [`Charging: CCR-Initial (fwd) for ${id}: tel:+15551234567 calls tel:+15557654321`, "log.scscf.ro.ccr-initial"],
+    [`Charging: CCR-Initial (term) for ${id}: tel:+15551234567 is called`, "log.scscf.ro.ccr-initial-term"],
+    [`Charging: call ${id} is not credit-controlled (4011): it goes on uncharged`, "log.scscf.ro.not-applicable"],
+    [`Charging: call ${id} continues uncharged (the CCR could not be sent (no charging peer connected)); it is ended after 3600 seconds at most`, "log.scscf.ro.uncharged"],
+    [`Charging: no dialog for ${id}: the uncharged-call cap is not set`, "log.scscf.ro.no-dialog"],
+    [`Charging: call ${id} rejected (no answer from the charging system)`, "log.scscf.ro.rejected"],
+    [`Charging: tel:+15551234567 is out of credit: call ${id} refused`, "log.scscf.ro.out-of-credit"],
+    [`Charging: call ${id} refused by the charging system (5030) for tel:+15551234567`, "log.scscf.ro.refused"],
+    [`Charging: the PSTN gateway is unavailable: no announcement for ${id}`, "log.scscf.ro.no-announcement"],
+    [`Charging: call ${id} is out of credit and ends in 15 s: warning tone`, "log.scscf.ro.warning-tone"],
+    [`Charging: the media relay could not play the warning tone for ${id}`, "log.scscf.ro.tone-failed"],
+  ]) {
+    assert.equal(lookup("log", line, scope)?.entry.id, want, line);
+  }
+  assert.equal(
+    lookup(
+      "log",
+      `Charging: call ${id} continues uncharged (the INVITE carries no SDP offer); it is ended after 3600 seconds at most`,
+      scope,
+    )?.groups.why,
+    "the INVITE carries no SDP offer",
+  );
+  // EasyIMS's ims_charging patches.
+  for (const line of [
+    `call [${id}]: CCR-Update got no answer: continuing the call uncharged for 3600 seconds at most (ccfh_midcall 1)`,
+    `call [${id}]: CCR-Update was answered with Result-Code 3002: ending the call when its reservation runs out, in 12 seconds (ccfh_midcall 0)`,
+    "outofcredit_warning is set but there is no event_route[ims_charging:outofcredit] - no warnings",
+  ])
+    assert.ok(lookup("log", line, { module: "ims_charging" }), line);
 });

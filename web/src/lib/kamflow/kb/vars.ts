@@ -69,10 +69,16 @@ export const vars: VarDoc[] = [
       "pv module. The P-CSCF logs it as `$(dP{s.tolower})` and tests `$dP == \"tls\"` when it builds the Contact alias towards a UE.",
   },
   {
+    name: "$ai",
+    summary: "The URI in the P-Asserted-Identity header (the network-asserted caller); `$null` when the request has none.",
+    details:
+      "pv module; read-only. The S-CSCF's route RO_ORIG charges the caller by it (else by From), and with RO_CONF_DOMAIN tests its host (`$(ai{uri.host})`): an INVITE asserting a conference URI is a conference dial-out from the MMTel conference focus.",
+  },
+  {
     name: "$fu",
     summary: "The From URI.",
     details:
-      "pv module; writable. The P-CSCF asserts it against the registered identities (`pcscf_assert_identity(..., \"$(fu{tobody.uri})\")`) and, for Samsung phones that send a `tel:` From, rewrites it to a SIP URI before adding P-Asserted-Identity.",
+      "pv module; writable. The P-CSCF asserts it against the registered identities (`pcscf_assert_identity(..., \"$(fu{tobody.uri})\")`) and, for Samsung phones that send a `tel:` From, rewrites it to a SIP URI before adding P-Asserted-Identity. The S-CSCF's route RO_ORIG charges the caller by it when the request has no P-Asserted-Identity.",
   },
   {
     name: "$fU",
@@ -304,7 +310,7 @@ export const vars: VarDoc[] = [
     name: "$var(...)",
     summary: "Private script variables of the worker process; they keep their value from one message to the next.",
     details:
-      "pv module. Not shared between processes and not reset per message, so every route sets its `$var()`s before reading them; they cannot hold `$null` (a missing value reads as 0). EasyIMS uses them as route parameters and scratch space (\"In: $var(...); Out: $var(...)\" in the route comments). Main groups:\n\n- N5 call authorisation (P-CSCF MO/MT): `n5_body`, `n5_url`, `n5_method`, `headers`, `common_headers`, `result`, `n5_rc`, `n5_location`, `n5_app_session_id`, `n5_existing`, `n5_have_id`, `n5_do_auth`, `n5_qref*`, `media_components_body`, `ue_policy_authorization_*`.\n- N5 registration session and notifications: `n5r_*` (UE address, session id, expiry), `n5x_*` (reg-event NOTIFY parsing), `n5g_*` (reaper iterator), `n5n_*`, `n5f_*`, `n5d_*`, `n5e_*` (PCF notifications, session lookup, delete, call end), `n5_cid`/`n5_use`/`n5_from`/`n5_trace*` (SIP-trace reporting).\n- SDP and media ports: `req_sdp`, `rep_sdp`, `req_/rep_audio|video_rtp|rtcp_port`, `callee_*`, `tmp_m_audio`, `tmp_m_video`, `sdp_line`, `audio_bw_as`, `video_bw_as`, `current_media`.\n- IPsec and NAT ping: `sec_client`, `sec_verify`, `sc_port_c/s`, `sv_port_c/s`, `ouri`, `noalias`, `alias`, `i`.\n- UE access: `pani`, `ue_ip`, `ue_nr` (route UE_ON_NR).\n- Rx/RTP guards: `rx_reg`, `do_mo_aar`, `do_mt_aar`, `do_offer_manage`, `do_answer_manage`, `do_ast_answer_manage`, `ast_answer_key`.\n- Timing and memory: `start_secs`, `start_usecs`, `diff_ms`, `stat_add`, `time_now`, `n5_ms`, `used`.\n- S-CSCF: `u`, `eu`, `n`, `old` (number normalisation), `old_ruri`, `has_trf`, `cc_ret`, `ret`.",
+      "pv module. Not shared between processes and not reset per message, so every route sets its `$var()`s before reading them; they cannot hold `$null` (a missing value reads as 0). EasyIMS uses them as route parameters and scratch space (\"In: $var(...); Out: $var(...)\" in the route comments). Main groups:\n\n- N5 call authorisation (P-CSCF MO/MT): `n5_body`, `n5_url`, `n5_method`, `headers`, `common_headers`, `result`, `n5_rc`, `n5_location`, `n5_app_session_id`, `n5_existing`, `n5_have_id`, `n5_do_auth`, `n5_qref*`, `media_components_body`, `ue_policy_authorization_*`.\n- N5 registration session and notifications: `n5r_*` (UE address, session id, expiry), `n5x_*` (reg-event NOTIFY parsing), `n5g_*` (reaper iterator), `n5n_*`, `n5f_*`, `n5d_*`, `n5e_*` (PCF notifications, session lookup, delete, call end), `n5_cid`/`n5_use`/`n5_from`/`n5_trace*` (SIP-trace reporting).\n- SDP and media ports: `req_sdp`, `rep_sdp`, `req_/rep_audio|video_rtp|rtcp_port`, `callee_*`, `tmp_m_audio`, `tmp_m_video`, `sdp_line`, `audio_bw_as`, `video_bw_as`, `current_media`.\n- IPsec and NAT ping: `sec_client`, `sec_verify`, `sc_port_c/s`, `sv_port_c/s`, `ouri`, `noalias`, `alias`, `i`.\n- UE access: `pani`, `ue_ip`, `ue_nr` (route UE_ON_NR).\n- Rx/RTP guards: `rx_reg`, `do_mo_aar`, `do_mt_aar`, `do_offer_manage`, `do_answer_manage`, `do_ast_answer_manage`, `ast_answer_key`.\n- Timing and memory: `start_secs`, `start_usecs`, `diff_ms`, `stat_add`, `time_now`, `n5_ms`, `used`.\n- S-CSCF: `u`, `eu`, `n`, `old` (number normalisation), `old_ruri`, `has_trf`, `ret`; online charging (WITH_RO): `ro_uri`, `ro_user`, `ro_ru`, `ro_ok`, `ro_ret`, `ro_rc`, `ro_cap`, `cc_ret`, and `code`, `reason` (route RO_REFUSED), `tag`, `f` (the out-of-credit warning).",
   },
   {
     name: "$avp(...)",
@@ -579,5 +585,10 @@ export const vars: VarDoc[] = [
   {
     name: "{s.trim}",
     summary: "The text without spaces, tabs and line breaks at its start and end.",
+  },
+  {
+    name: "{s.unescape.user}",
+    summary:
+      "The text with URI escapes undone the way a SIP URI's user part is escaped: `%23` becomes `#`, `%2A` becomes `*`. The S-CSCF applies it to the dialled number before the charging exemptions and the identity charged, so `*99%23` and `*99#` are the same number.",
   },
 ];

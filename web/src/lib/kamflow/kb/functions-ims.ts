@@ -322,22 +322,35 @@ export const imsFunctions: FnDoc[] = [
     name: "Ro_CCR",
     module: "ims_charging",
     summary:
-      "S-CSCF: starts online charging for a call by sending a Credit-Control-Request (INITIAL) on Ro to the OCS and resumes in the named route with the answer.",
+      "S-CSCF: starts online charging for a call: sends a Credit-Control-Request (INITIAL) on Ro to the charging system and resumes the call in the named route with the answer.",
     details:
-      "Only in a request route and only with a dialog (ims_dialog). The served identity is the P-Asserted-Identity (orig) or the called party (term). If the dialog already has an Ro session nothing is sent. Otherwise the transaction is suspended and a CCR-I asking for `reservation_units` seconds is sent to the OCS (`RO_FORCED_PEER`/`RO_DESTINATION`). The CCA callback checks Result-Code 2001 and the granted time, links the Ro session to the dialog (interim CCRs and the final CCR follow the dialog), sets `$avp(s:cca_return_code)` and continues in the named route.\n\n" +
-      "EasyIMS calls it for INVITEs only when WITH_RO (originating) or WITH_RO_TERM (terminating) is defined; neither is defined by the site templates, so online charging is off.",
+      "Only in a request route and only with a dialog (ims_dialog). If the dialog already has an Ro session nothing is sent. Otherwise the transaction is suspended and a CCR-Initial asking for `reservation_units` seconds goes to `RO_DEST_REALM`: cdp picks the first connected charging peer of that realm (the OCS, its backup, or EasyIMS's CHF gateway). The identity charged is `$avp(ro_charged)` (`custom_user_avp`), the called party `$avp(ro_called)` (`app_provided_party_avp`) and the Request-URI. The answer sets `$avp(s:cca_return_code)` and `$avp(s:cca_result_code)`, links the Ro session to the dialog (CCR-Updates before each grant runs out, a CCR-Termination when the call ends) and continues in the named route; no answer within Tx (cdp's transaction timeout) also continues there, with -2.\n\n" +
+      "EasyIMS calls it in route RO_ORIG (originating, forwarded and conference legs) and route RO_TERM (terminating, WITH_RO_TERM). EasyIMS's build adds the `fwd` direction, the custom identity in both directions, IMSI identities, the mid-call failure policy and the out-of-credit warning (packaging/kamailio).",
     params: [
-      { name: "route", doc: "`CHARGING_CCR_ORIG_REPLY` or `CHARGING_CCR_TERM_REPLY`.", as: "route" },
-      { name: "direction", doc: "`\"orig\"` or `\"term\"`.", values: {"orig":"charge the calling side (the S-CSCF is serving the originating user).","term":"charge the called side (the S-CSCF is serving the terminating user)."} },
-      { name: "reservation_units", doc: "`30`: seconds requested in the first reservation.", as: "s" },
-      { name: "incoming_trunk_id", doc: "`\"0\"`.", values: {"0":"no incoming trunk id is sent."} },
-      { name: "outgoing_trunk_id", doc: "`\"0\"`.", values: {"0":"no outgoing trunk id is sent."} },
+      {
+        name: "route",
+        doc: "The route the call resumes in with the answer.",
+        as: "route",
+      },
+      {
+        name: "direction",
+        doc: "Whose call it is; ims_charging sends it as the Role-Of-Node.",
+        values: {
+          orig: "charge the calling side: the S-CSCF serves the caller (Role-Of-Node 0, ORIGINATING_ROLE).",
+          term: "charge the called side: the S-CSCF serves the called subscriber (Role-Of-Node 1, TERMINATING_ROLE).",
+          fwd: "charge a forwarded call's onward leg to the subscriber who forwarded it (Role-Of-Node 2, FORWARDING_ROLE; EasyIMS's build). The called party is the Request-URI.",
+          "$avp(ro_dir)": "the direction route RO_ORIG chose: `orig` for the caller and for a conference dial-out (charged to its creator), `fwd` for a forwarded leg.",
+        },
+      },
+      { name: "reservation_units", doc: "Seconds requested in the first reservation (RO_RESERVE).", as: "s" },
+      { name: "incoming_trunk_id", doc: "`\"0\"`.", values: { "0": "no incoming trunk id is sent." } },
+      { name: "outgoing_trunk_id", doc: "`\"0\"`.", values: { "0": "no outgoing trunk id is sent." } },
     ],
     returns:
-      "0 when the CCR was sent (the script stops). 1 when the dialog already has an Ro session. -2 on errors (no dialog, called from a reply, suspend failed). `$avp(s:cca_return_code)`: 1 credit granted, -1 refused (non-2001 result or no granted time), -2 error.",
-    ims: "Diameter online charging on Ro, TS 32.299 6.3; IMS charging, TS 32.260.",
+      "0 when the CCR was sent (the script stops there). 1 when the dialog already has an Ro session (nothing sent). Negative on errors: no dialog, called from a reply, no charging peer connected, suspend failed. The script reads it from `$rc` into `$var(cc_ret)`. Then `$avp(s:cca_return_code)`: 1 credit granted, -1 refused (Result-Code not 2001, or no time granted), -2 no usable answer (timeout).",
+    ims: "Online charging of IMS sessions on Ro: TS 32.299 §6.3 (CCR/CCA), TS 32.260 (IMS charging); credit control per RFC 4006.",
     pitfalls:
-      "The script stores the result with `$var(cc_ret) = Ro_CCR(...)`. In an assignment the core turns it into 1 or 0, so `$var(cc_ret) < 0` is never true: an error is not answered 402 but falls through to the success log and `exit`, leaving the INVITE unanswered. Inactive in EasyIMS (WITH_RO is off).",
+      "A function's result assigned to a variable (`$var(x) = Ro_CCR(...)`) is only 1 or 0 under the core's default `return_mode`, so `< 0` could never match: the script copies `$rc` instead. A call without an SDP offer can't be charged (ims_charging needs the offer to tell voice from video): route RO_ORIG sends it to the failure policy first.",
     docUrl: DOC + "ims_charging.html",
   },
 
@@ -617,6 +630,18 @@ export const imsFunctions: FnDoc[] = [
     returns: "1 done; -1 no current dialog, one side of an early dialog requested, or sending failed.",
     ims: "Release of a session by the P-CSCF when QoS is lost, TS 24.229 5.2.8.1.2.",
     docUrl: DOC + "ims_dialog.html",
+  },
+  {
+    name: "dlg_set_timeout",
+    module: "ims_dialog",
+    summary: "S-CSCF: caps how long the current call may last: when the time is up, ims_dialog ends it with a BYE both ways.",
+    details:
+      "EasyIMS's addition to ims_dialog (packaging/kamailio, patch 0022). Route RO_FAILED calls it with RO_CAP_SECS when a call goes on uncharged because the charging system can't be reached (failure policy continue). In that route, which an INVITE resumes in after `Ro_CCR()`, the dialog exists but isn't confirmed yet: the time then counts from the 200 OK. On a confirmed call it counts from now.\n\n" +
+      "It is a hard limit: ims_dialog normally restarts a dialog's timer on every in-dialog request (an inactivity timeout), so a session refresh would push the end out; a capped dialog's timer never goes past the cap. The BYEs carry `Reason: dialog_timeout`. A 200 OK that is never ACKed gets no BYE.",
+    params: [{ name: "seconds", doc: "How long the call may last, in seconds (an integer or a variable).", as: "s" }],
+    returns: "1 set; -1 no dialog for this message, or the value is not positive. The script logs an error and lets the call go on uncapped.",
+    pitfalls:
+      "It applies to the newest dialog with the message's Call-ID and tags when there is no current one: with `detect_spirals` 0 each pass of a call through the S-CSCF has its own dialog, and the pass being resumed is the newest.",
   },
 
   /* ---------------------------------------------------------------- */

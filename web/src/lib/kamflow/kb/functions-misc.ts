@@ -471,6 +471,23 @@ export const miscFunctions: FnDoc[] = [
       "does not pass `via-branch`, so it has no effect.",
     docUrl: DOC + "rtpengine.html#rtpengine.f.rtpengine_manage",
   },
+  {
+    name: "play_media",
+    module: "rtpengine",
+    summary: "S-CSCF: asks rtpengine to play a sound file into a call's media, to one side of the call.",
+    details:
+      "Used only in event_route[charging:outofcredit] (RO_WARNING_TONE): the out-of-credit warning tone, played to the subscriber who pays RO_WARNING_SECS before ims_charging ends the call. The S-CSCF doesn't relay media itself; it sends the `play media` command to the same rtpengine the P-CSCF anchors the call's media in (RTPENGINE_SOCK, ims-agw.<domain>:2223), which finds the call by Call-ID and tag.\n\n" +
+      "The flags are `key=value` words separated by spaces: `call-id=` the call, `from-tag=` the side that hears the file (the caller's From tag, or the called subscriber's To tag for terminating charging), `file=` the WAV file on the relay's host (RO_TONE_FILE).",
+    params: [
+      {
+        name: "flags",
+        doc: "The rtpengine flags as one string, here `$var(f)`: `call-id=<Call-ID> from-tag=<tag> file=<RO_TONE_FILE>`.",
+      },
+    ],
+    returns: "1 when rtpengine accepted the command; -1 when it refused it (no such call, no such file) or didn't answer. The script only logs a failure: the call still ends on time.",
+    pitfalls: "The file must exist on the media relay's host, which reads it itself; the S-CSCF never opens it.",
+    docUrl: DOC + "rtpengine.html#rtpengine.f.play_media",
+  },
 
   /* ------------------------------------------------------------------ */
   /* sqlops                                                             */
@@ -737,12 +754,17 @@ export const miscFunctions: FnDoc[] = [
     module: "statistics",
     summary: "Adds a value to a script-declared statistic counter.",
     details:
-      "P-CSCF counters, declared with `modparam(\"statistics\", \"variable\", ...)`:\n\n" +
+      "Counters declared with `modparam(\"statistics\", \"variable\", ...)`. P-CSCF:\n\n" +
       "- `register_success` +1 and `register_time` + the REGISTER transaction's duration in ms, on a 2xx in " +
       "onreply_route[REGISTER_reply]. Average registration time = register_time / register_success.\n" +
       "- `register_failed` +1, in failure_route[REGISTER_failure] for 403/5xx/6xx (WITH_IPBLOCK) and for 408.\n" +
       "- `n5_auth_failed` +1 (WITH_N5), when the PCF refused an N5 policy authorization for a call or did " +
       "not answer (route[MO/MT_N5_CALL_PCF_POLICY_AUTH]).\n\n" +
+      "S-CSCF counters (WITH_RO, online charging), one per decision of the charging routes: `charging_exempt`, " +
+      "`charging_uncharged`, `charging_unreachable`, `charging_late_offer`, `charging_unattributed`, `charging_rejected`, " +
+      "`charging_not_applicable`, `charging_refused_4010`, `charging_refused_4012`, `charging_refused_5030`, " +
+      "`charging_refused_5031`, `charging_refused_other`, `charging_announced` and `charging_warned`. The Charging page's " +
+      "Status tab, Health and the Overview's charging card read them.\n\n" +
       "Prometheus scrapes them as `kamailio_script_<name>`. The Overview error count uses `n5_auth_failed`.",
     params: [
       { name: "variable", doc: "Statistic name.", as: "stat" },

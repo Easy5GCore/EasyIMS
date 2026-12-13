@@ -1936,4 +1936,49 @@ export const moduleEntries: Entry[] = [
       "Look up the curl error code (libcurl-errors) and check the URL built by the script.",
     source: "kamailio 6.0.5 http_client/functions.c",
   },
+  // -------------------------------------------------------------- ims_charging
+  // EasyIMS's build of ims_charging (packaging/kamailio patches 0017-0021):
+  // the S-CSCF's online charging (ADR-0031).
+  {
+    id: "log.mod.ims_charging.midcall-continue",
+    kind: "log",
+    match:
+      /^call \[(?<callid>[^\]]+)\]: CCR-Update (?<what>.+?): continuing the call uncharged for (?<cap>\d+) seconds at most/,
+    scope: { module: "ims_charging" },
+    title: "Charging: CCR-Update failed, call continues uncharged",
+    text: "A CCR-Update for this call {what}, and the mid-call failure policy is continue: no more updates are sent, the call goes on uncharged and is ended {cap} seconds from now (BYE both ways with Reason: outofcredit). The CCR-Termination still reports the seconds used. Counted as \"Calls continued uncharged mid-call\" on the Charging page.",
+    fields: { callid: "Call-ID", what: "What failed", cap: "Cap (seconds)" },
+    severity: "warn",
+    action:
+      "Check the charging peers on the Charging page's Status tab: a 3xxx answer or no answer means the charging system (or the CHF behind easyims-chfgw) is unreachable.",
+    source:
+      "EasyIMS packaging/kamailio patch 0020 (ims_charging ro_timer.c, ccfh_midcall 1)",
+  },
+  {
+    id: "log.mod.ims_charging.midcall-terminate",
+    kind: "log",
+    match:
+      /^call \[(?<callid>[^\]]+)\]: CCR-Update (?<what>.+?): ending the call when its reservation runs out, in (?<secs>\d+) seconds/,
+    scope: { module: "ims_charging" },
+    title: "Charging: CCR-Update failed, call ends with its reservation",
+    text: "A CCR-Update for this call {what}, and the mid-call failure policy is terminate: the call ends when the time already granted runs out, in {secs} seconds (BYE both ways with Reason: outofcredit).",
+    fields: { callid: "Call-ID", what: "What failed", secs: "Seconds left" },
+    severity: "warn",
+    action:
+      "Check the charging peers on the Charging page's Status tab; with the policy continue such calls would go on uncharged up to the cap.",
+    source:
+      "EasyIMS packaging/kamailio patch 0020 (ims_charging ro_timer.c, ccfh_midcall 0)",
+  },
+  {
+    id: "log.mod.ims_charging.no-warning-route",
+    kind: "log",
+    match: /^outofcredit_warning is set but there is no event_route\[ims_charging:outofcredit\]/,
+    scope: { module: "ims_charging" },
+    title: "Charging: no out-of-credit warning route",
+    text: "The warning before a call is cut for lack of credit is on, but the S-CSCF's configuration has no event_route[charging:outofcredit] (the module's message calls it by its other name, event_route[ims_charging:outofcredit]; it looks for both), so no tone is played. EasyIMS's S-CSCF configuration has it whenever the warning tone is on: the configuration on the host was changed by hand.",
+    severity: "warn",
+    action: "Deploy from the Charging page to restore the S-CSCF's configuration.",
+    source:
+      "EasyIMS packaging/kamailio patch 0021 (ims_charging_mod.c, outofcredit_warning)",
+  },
 ];

@@ -257,7 +257,7 @@ export const tmFunctions: FnDoc[] = [
     summary:
       "Sends a reply to the current request: statefully if a transaction exists, statelessly otherwise. The scripts' default way to answer.",
     details:
-      "Used everywhere EasyIMS answers locally, e.g. `100 Trying` for INVITE in REQINIT (RFC 4320 forbids an immediate 100 to a non-INVITE over UDP), `403 No contact header` and `503 Service Unavailable (Create ipsec failed)` in the P-CSCF REGISTER path, `504 Server Time-Out`, `503 Server overloaded`, `406 Initial Request Method not allowed at the I-CSCF`, `402 Payment required` after a failed Ro CCR (WITH_RO only, which EasyIMS does not set), `403 Forbidden - Originating subsequent requests outside dialog not allowed`.\n\n" +
+      "Used everywhere EasyIMS answers locally, e.g. `100 Trying` for INVITE in REQINIT (RFC 4320 forbids an immediate 100 to a non-INVITE over UDP), `403 No contact header` and `503 Service Unavailable (Create ipsec failed)` in the P-CSCF REGISTER path, `504 Server Time-Out`, `503 Server overloaded`, `406 Initial Request Method not allowed at the I-CSCF`, the online-charging refusals (`RO_NOCREDIT_CODE`, default 402 Payment Required, for a caller out of credit; 403 for other refusals; `RO_REJECT_CODE` under the reject policy; WITH_RO), `403 Forbidden - Originating subsequent requests outside dialog not allowed`.\n\n" +
       "Headers queued with `append_to_reply()` and a body set with `set_reply_body()` are added to the reply.",
     params: [
       { name: "code", doc: "Status code.", as: "code" },
@@ -288,7 +288,7 @@ export const tmFunctions: FnDoc[] = [
     module: "sl",
     summary: "Alias of sl_send_reply(): a stateless reply.",
     details:
-      "Exported by the sl module under both names (same C function). The S-CSCF uses it as `sl_reply(\"500\", \"Could not create transaction\")` when `t_newtran()` fails in `route[PUBLISH]`, and in `route[SUBSCRIBE]` for the same case. (The `402 Payment required` rejections of the Ro charging path use `sl_send_reply`/`send_reply` and are compiled out: WITH_RO is not set.)",
+      "Exported by the sl module under both names (same C function). The S-CSCF uses it as `sl_reply(\"500\", \"Could not create transaction\")` when `t_newtran()` fails in `route[PUBLISH]`, and in `route[SUBSCRIBE]` for the same case.",
     params: [
       { name: "code", doc: "Status code.", as: "code" },
       { name: "reason", doc: "Reason phrase.", as: "reason" },

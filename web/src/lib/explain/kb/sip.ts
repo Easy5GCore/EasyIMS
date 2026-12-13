@@ -11,6 +11,9 @@
 // regexes of one kind. Specific entries come before generic ones.
 import type { Entry } from "../types.ts";
 
+// The S-CSCF's routing script, for online charging (ADR-0031).
+const RO = "EasyIMS kamailio_scscf/kamailio_scscf.cfg";
+
 // ---------------------------------------------------------------------------
 // Methods
 // ---------------------------------------------------------------------------
@@ -702,6 +705,70 @@ const statusPhrases: Entry[] = [
       "Read the CSCF log lines just before this reply for the failing function.",
     source: "kamailio 6.0.5 core/error.c err2reason_phrase",
   },
+  // ----- S-CSCF online charging (ADR-0031) -----
+  {
+    id: "sip.status.ro.nocredit",
+    kind: "sip-status",
+    match: /^(?<code>\d{3}) .+ - Credit limit reached$/i,
+    title: "{code} from the S-CSCF: out of credit",
+    text: "Online charging: the charging system answered the CCR-Initial with 4012 CREDIT_LIMIT_REACHED (or granted no time), so the S-CSCF refuses the call with the out-of-credit response set on the Charging page (402 Payment Required by default). When the announcement is on and the PSTN gateway is up, the caller first hears the out-of-credit prompt as early media: the S-CSCF sends the INVITE to sip:easyims-outofcredit@<IMS domain> with X-EasyIMS-Prompt, and failure_route[RO_NOCREDIT] sends this reply when the gateway hangs up.",
+    severity: "warn",
+    action: "Top up the caller's balance in the charging system.",
+    source: `${RO} route[RO_REFUSED], route[RO_ANNOUNCEMENT], failure_route[RO_NOCREDIT] (RO_NOCREDIT_CODE, RO_NOCREDIT_REASON)`,
+  },
+  {
+    id: "sip.status.ro.unreachable",
+    kind: "sip-status",
+    match: /^(?<code>\d{3}) .+ - Charging system unreachable$/i,
+    title: "{code} from the S-CSCF: charging system unreachable",
+    text: "Online charging with the setup failure policy reject: the S-CSCF could not get a usable answer to the CCR-Initial (no answer within Tx, no charging peer connected, or a 3xxx such as 3002 from easyims-chfgw when no CHF answers), or the call could not be charged at all (an INVITE without an SDP offer, a forwarded leg or conference dial-out with nobody named to pay). The code is the rejection code on the Charging page (503 by default). With the policy continue the call would have gone through uncharged, for at most the cap.",
+    severity: "error",
+    action:
+      "Check the Charging page's Status tab (charging peers up, CCR timeouts) and Health's Online charging card.",
+    source: `${RO} route[RO_FAILED] (RO_REJECT_CODE, RO_REJECT_REASON)`,
+  },
+  {
+    id: "sip.status.403.ro-denied",
+    kind: "sip-status",
+    match: /^403 Forbidden - Service denied by the charging system$/i,
+    title: "403 from the S-CSCF: service denied by the charging system",
+    text: "The charging system answered the CCR-Initial with 4010 END_USER_SERVICE_DENIED: the subscriber is barred, or their product doesn't include this service.",
+    severity: "error",
+    action: "Check the subscriber's service and product in the charging system.",
+    source: `${RO} route[RO_REFUSED]; RFC 4006 §9.1`,
+  },
+  {
+    id: "sip.status.403.ro-unknown",
+    kind: "sip-status",
+    match: /^403 Forbidden - Unknown to the charging system$/i,
+    title: "403 from the S-CSCF: unknown to the charging system",
+    text: "The charging system answered the CCR-Initial with 5030 USER_UNKNOWN: it has no account for the Subscription-Id EasyIMS sent (by default the MSISDN digits without \"+\").",
+    severity: "error",
+    action:
+      "Create the subscriber in the charging system keyed by its MSISDN (SigScale: a service with that identity); the Charging page's Requirements tab checks this when SigScale's API is set.",
+    source: `${RO} route[RO_REFUSED]; RFC 4006 §9.2`,
+  },
+  {
+    id: "sip.status.403.ro-rating",
+    kind: "sip-status",
+    match: /^403 Forbidden - The charging system could not rate the call$/i,
+    title: "403 from the S-CSCF: the call could not be rated",
+    text: "The charging system answered the CCR-Initial with 5031 RATING_FAILED: it has no tariff for this service or the dialled number.",
+    severity: "error",
+    action:
+      "Rate the Service-Context-Id, Rating-Group and the dialled prefix in the subscriber's product (the S-CSCF sends the number as tel:+<international number>).",
+    source: `${RO} route[RO_REFUSED]; RFC 4006 §9.2`,
+  },
+  {
+    id: "sip.status.403.ro-refused",
+    kind: "sip-status",
+    match: /^403 Forbidden - Refused by the charging system$/i,
+    title: "403 from the S-CSCF: refused by the charging system",
+    text: "The charging system refused the call with a result code the S-CSCF has no special answer for (such as 5003 or 5012; EasyIMS's CHF gateway answers 5012 when the CHF refuses the request as malformed or grants nothing). The S-CSCF log line 'refused by the charging system (<code>)' names the code.",
+    severity: "error",
+    action: "Read the Result-Code in the CCA and the charging system's own log.",
+    source: `${RO} route[RO_REFUSED]`,
+  },
 ];
 
 const statusCodes: Entry[] = [
@@ -851,10 +918,11 @@ const statusCodes: Entry[] = [
     kind: "sip-status",
     match: "402",
     title: "402 Payment Required",
-    text: "Reserved by RFC 3261; the S-CSCF sends it when online charging (Ro) refuses credit for the call, which only applies when Ro charging is enabled.",
-    severity: "error",
+    text: "Reserved by RFC 3261 for future use; IMS networks use it for charging. EasyIMS's S-CSCF sends it, by default, to a caller who is out of credit: the charging system answered the CCR-Initial with 4012 CREDIT_LIMIT_REACHED (reason phrase \"Payment Required - Credit limit reached\"). Only while online charging is on; the out-of-credit response can be changed on the Charging page (402, 403, 480, 486 or 503).",
+    severity: "warn",
+    action: "Top up the caller's balance in the charging system.",
     source:
-      "RFC 3261 §21.4.3; EasyIMS kamailio_scscf/kamailio_scscf.cfg (WITH_RO)",
+      "RFC 3261 §21.4.3; EasyIMS kamailio_scscf/kamailio_scscf.cfg route[RO_REFUSED] (WITH_RO)",
   },
   {
     id: "sip.status.403",
@@ -1921,6 +1989,22 @@ const headers: Entry[] = [
     title: "Reason: why the request was sent",
     text: "Explains a BYE, CANCEL or a failure: protocol SIP (cause = a SIP status code), Q.850 (ISDN cause), or 3GPP values such as RELEASE_CAUSE (1 user ends call, 2 RTP/RTCP time-out, 3 media bearer loss, 4 no ACK, 5 SIP response time-out, 6 call-setup time-out, 7 redirection failure), with a text.",
     source: "RFC 3326; TS 24.229 §7.2A.18",
+  },
+  {
+    id: "sip.hdr.x-easyims-charge-to",
+    kind: "sip-header",
+    match: "X-EasyIMS-Charge-To",
+    title: "X-EasyIMS-Charge-To: who pays for this leg",
+    text: "EasyIMS-internal, from the TAS to the S-CSCF (online charging, ADR-0031): <subscriber>;role=fwd on a forwarded call's onward leg names the subscriber who forwarded it, <creator>;role=conf on a conference focus's dial-out names the conference's creator. The S-CSCF charges that subscriber instead of the caller, believes the header only from the TAS's address (it removes one from anywhere else and logs a warning) and always removes it before the request leaves. The TAS removes any copy that arrives with a request.",
+    source: `${RO} request_route, route[RO_ORIG]; EasyIMS kamailio_tas/kamailio_tas.cfg`,
+  },
+  {
+    id: "sip.hdr.x-easyims-prompt",
+    kind: "sip-header",
+    match: "X-EasyIMS-Prompt",
+    title: "X-EasyIMS-Prompt: the out-of-credit announcement",
+    text: "EasyIMS-internal, from the S-CSCF to the PSTN gateway on the INVITE to sip:easyims-outofcredit@<IMS domain>: the Asterisk sound files to play to a caller out of credit, joined with & (Charging page → Out of credit → Prompt; im-sorry&cannot-complete-as-dialed by default). Asterisk plays them as early media (183 Session Progress), then hangs up and the S-CSCF refuses the call. A value that isn't plain sound file names is replaced by the default.",
+    source: `${RO} route[RO_ANNOUNCEMENT] (RO_PROMPT_HDR); EasyIMS internal/ims/asterisk.go (easyims-outofcredit)`,
   },
   {
     id: "sip.hdr.warning",
@@ -3199,6 +3283,55 @@ const params: Entry[] = [
     text: "Which cause table applies: SIP (SIP status codes), Q.850 (ISDN causes, typical from PSTN gateways), RELEASE_CAUSE and FAILURE_CAUSE (3GPP values set by IMS nodes).",
     source: "RFC 3326; TS 24.229 §7.2A.18",
   },
+  {
+    id: "sip.param.reason.outofcredit",
+    kind: "sip-param",
+    scope: { header: "reason" },
+    match: "outofcredit",
+    title: "Reason: outofcredit",
+    text: "Sent by EasyIMS's S-CSCF (ims_charging) on the BYEs it sends both ways to end a call: the subscriber's credit ran out (the charging system's last grant is used up), or, under the mid-call failure policy continue, the cap on a call that went on uncharged after a failed CCR-Update was reached. A warning tone may have played before it.",
+    severity: "warn",
+    source:
+      "kamailio ims_charging ro_timer.c (Reason: outofcredit); EasyIMS packaging/kamailio patch 0020 (ccfh_midcall)",
+  },
+  {
+    id: "sip.param.reason.dialog-timeout",
+    kind: "sip-param",
+    scope: { header: "reason" },
+    match: "dialog_timeout",
+    title: "Reason: dialog_timeout",
+    text: "Sent by the S-CSCF (ims_dialog) on the BYEs it sends both ways when a call reaches its lifetime. With online charging this is the cap on a call let through uncharged because the charging system couldn't be reached at setup (dlg_set_timeout, Charging page → Failure → cap, 60 minutes by default).",
+    severity: "warn",
+    source:
+      "kamailio ims_dialog (dialog timeout, Reason: dialog_timeout); EasyIMS kamailio_scscf.cfg route[RO_FAILED]; packaging/kamailio patch 0022 (dlg_set_timeout)",
+  },
+  {
+    id: "sip.param.charge-to.role.fwd",
+    kind: "sip-param",
+    scope: { header: "x-easyims-charge-to" },
+    match: /^role=fwd$/,
+    title: "role=fwd: a forwarded leg",
+    text: "The TAS forwarded this call: the subscriber in the header forwarded it and pays for the onward leg (CCR with Role-Of-Node FORWARDING_ROLE), when forwarded legs are charged.",
+    source: "EasyIMS kamailio_tas/kamailio_tas.cfg; kamailio_scscf.cfg route[RO_ORIG]",
+  },
+  {
+    id: "sip.param.charge-to.role.conf",
+    kind: "sip-param",
+    scope: { header: "x-easyims-charge-to" },
+    match: /^role=conf$/,
+    title: "role=conf: a conference dial-out",
+    text: "The conference focus is calling out: the subscriber in the header created the conference and pays for the dial-out, when conference dial-outs are charged.",
+    source: "EasyIMS kamailio_tas/kamailio_tas.cfg ($sht(confowner)); kamailio_scscf.cfg route[RO_ORIG]",
+  },
+  {
+    id: "sip.param.charge-to.role",
+    kind: "sip-param",
+    scope: { header: "x-easyims-charge-to" },
+    match: "role",
+    title: "role: why someone else pays",
+    text: "fwd: a forwarded call's onward leg, charged to the subscriber who forwarded it. conf: a conference dial-out, charged to the conference's creator.",
+    source: "EasyIMS kamailio_tas/kamailio_tas.cfg; kamailio_scscf.cfg request_route",
+  },
   // ----- P-Early-Media / Privacy values -----
   {
     id: "sip.param.p-early-media.values",
@@ -3267,6 +3400,15 @@ const uriParams: Entry[] = [
     text: "The S-CSCF returns Service-Route <sip:orig@scscf...;lr> at registration; the UE (and the P-CSCF) puts it as Route on originating requests. The S-CSCF recognises the orig user part as the originating case and runs originating service logic.",
     source:
       "RFC 3608; TS 24.229 §5.4.3.1; kamailio 6.0.5 ims_registrar_scscf orig_prefix; EasyIMS kamailio_scscf/kamailio_scscf.cfg",
+  },
+  {
+    id: "uri.user.easyims-outofcredit",
+    kind: "uri-param",
+    match: ["easyims-outofcredit@", "user=easyims-outofcredit"],
+    title: "easyims-outofcredit@: the out-of-credit announcement",
+    text: "The S-CSCF sends a call refused for lack of credit to the PSTN gateway's easyims-outofcredit extension, which plays the prompt named in X-EasyIMS-Prompt as early media and hangs up; the S-CSCF then sends the caller the out-of-credit response (402 by default).",
+    source:
+      "EasyIMS kamailio_scscf/kamailio_scscf.cfg route[RO_ANNOUNCEMENT]; internal/ims/asterisk.go",
   },
   {
     id: "uri.lr",

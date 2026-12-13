@@ -275,6 +275,13 @@ export const tasNames: NameDoc[] = [
   /* ---------------------------------------------------------------- */
   {
     type: "avp",
+    name: "served",
+    component: T,
+    summary:
+      "The served user (the URI in P-Served-User), kept for the failure route: a busy, no-answer or not-reachable forward names this subscriber in X-EasyIMS-Charge-To, as the one who pays for the forwarded leg.",
+  },
+  {
+    type: "avp",
     name: "isc_du",
     component: T,
     summary:
@@ -580,6 +587,24 @@ export const tasNames: NameDoc[] = [
     details:
       "Written by routes CONF_FACTORY (a new conference), CONF_OUT_OF_DIALOG (someone joining by dialling the conference URI) and CONF_DIAL_OUT (the focus calling a participant); read by route CONF_WITHINDLG; an entry goes with the call's BYE, or after 4 hours (`autoexpire=14400`). In memory only.",
     setting: "MMTel services → Conferences switch",
+  },
+  {
+    type: "htable",
+    name: "confowner",
+    component: T,
+    summary:
+      "Each conference's creator: conference URI => the subscriber who created it. The focus's dial-outs are charged to that subscriber (X-EasyIMS-Charge-To with `role=conf`, online charging).",
+    details:
+      "Written by route CONF_FACTORY when a subscriber creates a conference; read by route CONF_DIAL_OUT for each participant the focus calls. An entry goes after 24 hours (`autoexpire=86400`). In memory only: after a TAS restart a running conference's dial-outs have no creator, and the S-CSCF applies the charging failure policy to them.",
+    setting: "MMTel services → Conferences switch; Charging → What is charged → Conference dial-outs",
+  },
+  {
+    type: "header",
+    name: "X-EasyIMS-Charge-To",
+    component: T,
+    summary:
+      "EasyIMS's own header to the S-CSCF: who pays for this leg, as `<URI>;role=fwd` (a forwarded call: the subscriber who forwarded it) or `<URI>;role=conf` (a conference dial-out: the conference's creator). The TAS removes any copy an INVITE arrives with, so only its own reaches the S-CSCF, which believes it only from the TAS's address and never passes it on.",
+    setting: "Charging → What is charged → Forwarded legs and Conference dial-outs (the S-CSCF uses it only with online charging on)",
   },
   {
     type: "var",

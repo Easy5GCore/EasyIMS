@@ -23,8 +23,9 @@ export const scscfRoutes: RouteDoc[] = [
       "6. **Self-relay recovery**: R-URI user `mo`/`mt` (our own Record-Route entry) and a saved `$dlg_var(pstn_target)`: the R-URI is restored to the PSTN gateway's target and relayed. Some phones send ACK/BYE of a gateway call to the S-CSCF's own Record-Route URI; relayed as is, they looped to the S-CSCF itself.\n" +
       "7. CANCEL: relayed if `t_check_trans()` finds the INVITE, else 481. ACK: relayed.\n" +
       "8. Every method except REGISTER/SUBSCRIBE: `setflag(FLT_DIALOG)` so ims_dialog tracks the dialog; with `WITH_CDR` (always defined) also `setflag(FLT_ACCT)` and `$avp(s:cdr_dst_user) = $rU`, so acc writes a CDR (and a missed-call record) with the dialled user captured before any PSTN rewriting.\n" +
+      "8a. INVITE with X-EasyIMS-Charge-To (the TAS's word on who pays for a forwarded leg or a conference dial-out): with `WITH_RO`, believed only from the TAS (`$si == RO_TAS_IP`) and kept in `$avp(ro_charge_to)` and `$avp(ro_role)`; from anywhere else a warning is logged. The header is removed either way and never leaves the S-CSCF.\n" +
       "9. **Originating** (Route user `orig`, or `isc_from_as(\"orig\")`: back from an AS on the originating side): a `;phone-context=` is removed from the R-URI user part (`msg_apply_changes()`), then `route(orig)`.\n" +
-      "10. Otherwise `isc_from_as(\"term\")`: `-2` means a terminating AS retargeted the request (call diversion), so it continues as originating (`route(orig)`).\n" +
+      "10. Otherwise `isc_from_as(\"term\")`: `-2` means a terminating AS retargeted the request (call diversion), so it continues as originating (`route(orig)`); with `WITH_RO`, `$avp(ro_retarget) = 1` marks it a forwarded leg for charging.\n" +
       "11. In-dialog: `is_in_profile(\"orig\")` or a To tag with Route user `mo` goes to `route(orig_subsequent)`; with `mt`, `route(term_subsequent)`.\n" +
       "12. **Terminating**: for our own domain (`myself`, the IMS domain or a `tel:` URI) an IMPU that has no record here gets `assign_server_unreg()` (Cx SAR for an unregistered user, resumes in `UNREG_SAR_REPLY`); otherwise `route(term)`. Any other domain: 403 \"Forbidden - Domain not served\".",
     ims:
@@ -211,10 +212,9 @@ export const scscfRoutes: RouteDoc[] = [
       "3. `t_newtran()`.\n" +
       "4. `isc_match_filter(\"orig\", \"location\")`: if an originating iFC matches, the module forwards the request to that AS (with a Route back to the S-CSCF carrying the ISC mark), `isc_orig_failure` is armed and the block exits. The request returns from the AS later and is evaluated against the next iFC.\n" +
       "5. Not from an AS: a `P-Asserted-Identity` is added from From only if none is present. EasyIMS change: the P-CSCF's asserted identity (checked against the registration) is kept; replacing it with From let a phone choose its caller ID.\n" +
-      "6. `WITH_RO` (not defined in EasyIMS): for INVITE an initial Ro CCR to the OCS (`Ro_CCR`, resumes in `CHARGING_CCR_ORIG_REPLY`); a negative `$rc` gives 402, a positive one (no CCR sent) continues with `route(FINAL_ORIG)`.\n" +
-      "7. `route(FINAL_ORIG)`.",
+      "6. `route(FINAL_ORIG)`. Online charging (`WITH_RO`) happens later, in `route[PSTN_handling]`, once the originating services are done and after the emergency check.",
     ims: "TS 24.229 §5.4.3.2 (originating requests at the S-CSCF); iFC evaluation per TS 29.228 Annex B / TS 23.218.",
-    related: ["FINAL_ORIG", "isc_orig_failure", "CHARGING_CCR_ORIG_REPLY", ""],
+    related: ["FINAL_ORIG", "isc_orig_failure", ""],
   },
   {
     component: "scscf",
@@ -224,26 +224,12 @@ export const scscfRoutes: RouteDoc[] = [
     purpose:
       "Last originating step for a request that has passed all originating ASs. For INVITE it runs the BGCF logic; everything that is not handled there is sent to the I-CSCF, which finds the callee's S-CSCF with an LIR.",
     steps:
-      "1. INVITE: `route(PSTN_handling)`. Emergency calls are refused and short codes go to the PSTN gateway there (both end the script); otherwise it may set `$avp(eims_onnet)`.\n" +
+      "1. INVITE: `route(PSTN_handling)`. Emergency calls are refused and short codes go to the PSTN gateway there (both end the script); with online charging the CCR-Initial is sent there (the script stops and `route[RO_ORIG_REPLY]` comes back here with the answer); otherwise it may set `$avp(eims_onnet)`.\n" +
       "2. `t_on_reply(\"orig_reply\")`.\n" +
       "3. `$avp(eims_onnet) == 1` (callee not registered on this S-CSCF): `t_on_failure(\"ONNET_failure\")`, so a 604 \"HSS User Unknown\" from the I-CSCF can become a PSTN call.\n" +
       "4. `$du = ICSCF_URI` and `t_relay()`. The R-URI is unchanged (the callee), only the next hop is the I-CSCF.",
     ims: "S-CSCF forwarding towards the terminating network via the I-CSCF (TS 24.229 §5.4.3.2); BGCF role per TS 24.229 §5.6.",
-    related: ["orig", "PSTN_handling", "orig_reply", "ONNET_failure", "CHARGING_CCR_ORIG_REPLY"],
-  },
-  {
-    component: "scscf",
-    kind: "route",
-    name: "CHARGING_CCR_ORIG_REPLY",
-    title: "Ro credit answer for the caller (not used)",
-    purpose:
-      "Resumed by ims_charging when the OCS answers the originating initial CCR. `$avp(s:cca_return_code)` **1** continues with `route(FINAL_ORIG)`. **-1** maps `$avp(s:cca_result_code)` to a SIP reply: 5030 (user unknown) and 5031 (rating failed) give 403, 4010 (end user service denied) 402, 5006 (resources exceeded) 486, others 402. **-2** and unknown values give 500 \"Charging Error\".\n\n" +
-      "Only reachable with `WITH_RO`, which EasyIMS does not define (ims_charging is not even loaded); the `RO_*` defines are set but unused.",
-    steps:
-      "EasyIMS fixes in this block and in route orig: the `case -1` branch ends with `break` after its inner `switch` (it used to fall into `case -2` and try a second reply, 500, on an answered transaction). " +
-      "In route orig, `Ro_CCR()`'s result is read from `$rc` into `$var(cc_ret)`: a negative value gives 402; a positive one (no CCR was sent) goes on with `route(FINAL_ORIG)` instead of stopping the call; 0 (the CCR is on its way) ends the script and this route resumes it.",
-    ims: "Online charging over Ro: TS 32.299 (CCR/CCA); result codes from RFC 4006.",
-    related: ["orig", "FINAL_ORIG"],
+    related: ["orig", "PSTN_handling", "orig_reply", "ONNET_failure", "RO_ORIG_REPLY"],
   },
   {
     component: "scscf",
@@ -299,10 +285,10 @@ export const scscfRoutes: RouteDoc[] = [
       "2. `set_dlg_profile(\"term\")`.\n" +
       "3. INVITE/SUBSCRIBE/REFER: `record_route()` with user `mt`, so later in-dialog requests are recognised as terminating.\n" +
       "4. `isc_match_filter(\"term\", \"location\")`: a matching terminating iFC sends the request to that AS (for example the TAS for call forwarding), `isc_term_failure` is armed; exit.\n" +
-      "5. `WITH_RO_TERM` (not defined): terminating Ro CCR.\n" +
+      "5. `WITH_RO_TERM` (terminating charging, off by default): an INVITE goes through `route(RO_TERM)`; when the CCR goes out the script stops and `route[RO_TERM_REPLY]` continues with `route(FINAL_TERM)`.\n" +
       "6. `route(FINAL_TERM)`.",
     ims: "TS 24.229 §5.4.3.3 (terminating requests at the S-CSCF).",
-    related: ["", "UNREG_SAR_REPLY", "FINAL_TERM", "isc_term_failure", "CHARGING_CCR_TERM_REPLY"],
+    related: ["", "UNREG_SAR_REPLY", "FINAL_TERM", "isc_term_failure", "RO_TERM"],
   },
   {
     component: "scscf",
@@ -317,20 +303,7 @@ export const scscfRoutes: RouteDoc[] = [
       "3. `route(apply_privacy)` (hide the caller if `Privacy: id`), then `t_relay()`.\n\n" +
       "EasyIMS uses `send_reply()` here: the request already has a transaction, and the old `t_newtran()` + `t_reply()` turned these answers into 500.",
     ims: "TS 24.229 §5.4.3.3; 480 for a known but unregistered user.",
-    related: ["term", "CHARGING_CCR_TERM_REPLY", "apply_privacy"],
-  },
-  {
-    component: "scscf",
-    kind: "route",
-    name: "CHARGING_CCR_TERM_REPLY",
-    title: "Ro credit answer for the callee (not used)",
-    purpose:
-      "Terminating counterpart of `CHARGING_CCR_ORIG_REPLY`: on CCA success `route(FINAL_TERM)`, on failure the same result-code to SIP mapping (403/402/486, else 402; 500 on error).\n\n" +
-      "Only reachable with `WITH_RO_TERM`, which EasyIMS does not define.",
-    steps:
-      "Same EasyIMS fixes: `break` after the inner `switch` of `case -1`, and in route term `$var(cc_ret) = $rc` with a positive result going on to `route(FINAL_TERM)`.",
-    ims: "TS 32.299 (Ro).",
-    related: ["term", "FINAL_TERM"],
+    related: ["term", "RO_TERM_REPLY", "apply_privacy"],
   },
   {
     component: "scscf",
@@ -355,6 +328,164 @@ export const scscfRoutes: RouteDoc[] = [
       "Relays an in-dialog request whose Route carried the S-CSCF's `mt` Record-Route entry: `route(apply_privacy)`, then `t_relay()` to the next hop that `loose_route()` set.",
     related: ["", "apply_privacy"],
   },
+  /* ---------------------------------------------------------------- */
+  /* Online charging (ADR-0031): Diameter Ro, only with WITH_RO        */
+  /* ---------------------------------------------------------------- */
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_ORIG",
+    title: "Online charging: the CCR-Initial for an outgoing call",
+    purpose:
+      "Starts online charging for an initial INVITE (ADR-0031). Called from `route[PSTN_handling]` after the emergency check and number normalisation, so emergency calls are never charged and the charging system sees the number in international form. It decides who pays (the caller; for a forwarded leg the subscriber who forwarded it; for a conference dial-out the conference's creator), sends the CCR-Initial with `Ro_CCR()` and stops the script while the charging system answers; the call resumes in `route[RO_ORIG_REPLY]`.\n\n" +
+      "Compiled only with `WITH_RO` (Charging → Settings → Online charging on). CCRs go to `RO_DEST_REALM`: the operator's OCS, or EasyIMS's Ro→Nchf gateway easyims-chfgw in CHF mode.",
+    steps:
+      "1. `$avp(ro_done) == 1`: the second pass through `route[PSTN_handling]`, after the answer: return (charging is done). Otherwise set it.\n" +
+      "2. Without `RO_CHARGE_ORIG` (originating calls not charged): return.\n" +
+      "3. Never charged: a `urn:service:sos` Request-URI, and with `RO_EXEMPT` a number in the exempt list (matched on `$avp(ro_dialled)`, the number as dialled, and on `$rU`, the normalised one): counted in `charging_exempt`, logged, return.\n" +
+      "4. `$avp(ro_dir) = \"orig\"`. A forwarded leg (`$avp(ro_retarget)` set by the main route, or `$avp(ro_role)` `fwd` from the TAS): without `RO_CHARGE_FORWARDED` it is logged and not charged; otherwise `$avp(ro_dir) = \"fwd\"` and the subscriber in X-EasyIMS-Charge-To pays. A forwarded leg without that subscriber is counted in `charging_unattributed` and goes to `route[RO_FAILED]`.\n" +
+      "5. With `RO_CONF_DOMAIN`: an INVITE asserting a conference URI (`$ai` at `conf.<domain>`) without a creator from the TAS is marked a conference dial-out with nobody to pay.\n" +
+      "6. A conference dial-out (`$avp(ro_role)` `conf`): without `RO_CHARGE_CONFERENCE` logged and not charged; with it the creator pays, and a dial-out without a creator is counted in `charging_unattributed` and goes to `route[RO_FAILED]`.\n" +
+      "7. Otherwise the caller pays: the identity the P-CSCF asserted (`$ai`), or From when there is none.\n" +
+      "8. No SDP offer (no body, or a Content-Type that is neither `application/sdp` nor multipart): ims_charging needs the offer to tell voice from video, so it is counted in `charging_late_offer` and goes to `route[RO_FAILED]`.\n" +
+      "9. `route(RO_IDENTITY)` turns the payer into `$avp(ro_charged)`.\n" +
+      "10. The called party, `$avp(ro_called)`: `tel:+<digits>` for a number, else the Request-URI. The Request-URI is set to it while the CCR is built (ims_charging reads the called party from it) and put back afterwards.\n" +
+      "11. Logs `Charging: CCR-Initial (<dir>) for <Call-ID>: <payer> calls <called>` and calls `Ro_CCR(\"RO_ORIG_REPLY\", \"$avp(ro_dir)\", RO_RESERVE, \"0\", \"0\")`. When the CCR goes out the script stops here.\n" +
+      "12. Reached only when no CCR is on its way: `$rc` below 0 (no charging peer connected, no dialog) is counted in `charging_unreachable` and goes to `route[RO_FAILED]`; 1 (the dialog already has an Ro session) lets the call go on.",
+    ims: "Online charging of an IMS session at the S-CSCF over Ro (TS 32.260 §5.2, TS 32.299 §6.3; credit control per RFC 4006). Role-Of-Node: 0 originating, 2 forwarding.",
+    related: ["PSTN_handling", "RO_ORIG_REPLY", "RO_IDENTITY", "RO_FAILED", ""],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_ORIG_REPLY",
+    title: "Online charging: the answer for an outgoing call",
+    purpose:
+      "ims_charging resumes the suspended INVITE here when the charging system answers the originating CCR-Initial, or when it doesn't answer in time. `route(RO_ANSWER)` reads the answer; when the call may go on (`$var(ro_ok)` 1, charged or under the failure policy) it continues with `route(FINAL_ORIG)`, which runs `route[PSTN_handling]` again (the second pass skips charging) and sends the call on. Otherwise a reply has already gone out. Always ends with `exit`.",
+    related: ["RO_ORIG", "RO_ANSWER", "FINAL_ORIG"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_TERM",
+    title: "Online charging: the CCR-Initial for an incoming call",
+    purpose:
+      "Terminating charging (`WITH_RO_TERM`, Charging → What is charged → Calls subscribers receive; off by default): the called subscriber pays for receiving the call. Called from `route[term]` for an INVITE once the terminating iFCs are done.",
+    steps:
+      "1. `$avp(ro_done) == 1`: return (already charged on this pass). Otherwise set it, and `$avp(ro_dir) = \"term\"`.\n" +
+      "2. No SDP offer: counted in `charging_late_offer`, `route[RO_FAILED]`.\n" +
+      "3. The payer is the Request-URI (the called subscriber); `route(RO_IDENTITY)`.\n" +
+      "4. `t_newtran()` when there is no transaction yet: ims_charging suspends the transaction while it waits for the answer.\n" +
+      "5. Logs `Charging: CCR-Initial (term) for <Call-ID>: <payer> is called` and calls `Ro_CCR(\"RO_TERM_REPLY\", \"term\", RO_RESERVE, \"0\", \"0\")`; the script stops when the CCR goes out.\n" +
+      "6. `$rc` below 0: counted in `charging_unreachable`, `route[RO_FAILED]`.",
+    ims: "Terminating IMS charging (TS 32.260; Role-Of-Node 1, TERMINATING_ROLE, TS 32.299).",
+    related: ["term", "RO_TERM_REPLY", "RO_IDENTITY", "RO_FAILED"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_TERM_REPLY",
+    title: "Online charging: the answer for an incoming call",
+    purpose:
+      "Where ims_charging resumes an incoming call's INVITE with the answer to its CCR-Initial. `route(RO_ANSWER)`; when the call may go on, the Request-URI's domain is set back to the IMS domain (a change made before the wait isn't kept in the suspended transaction) and `route(FINAL_TERM)` delivers the call. Always ends with `exit`.",
+    related: ["RO_TERM", "RO_ANSWER", "FINAL_TERM"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_IDENTITY",
+    title: "Online charging: the identity charged",
+    purpose:
+      "Turns the payer's URI (`$var(ro_uri)`) into the Subscription-Id the charging system sees, `$avp(ro_charged)` (ims_charging's `custom_user_avp`, used for originating, forwarding and terminating CCRs in EasyIMS's build).",
+    steps:
+      "With `RO_IDENTITY_SIP` (Charging → Identity and service identifiers → Subscriber identity: SIP URI) the URI is sent as it is (END_USER_SIP_URI). Otherwise (msisdn, the default):\n\n" +
+      "1. The URI's user part, unescaped, without the separators `-`, `.`, `(`, `)` and spaces, and without a leading `+`.\n" +
+      "2. It matches `RO_IMSI_RE` (an IMSI of this network): `imsi:<digits>`, sent as END_USER_IMSI.\n" +
+      "3. 3 to 20 digits (an MSISDN): `tel:+<digits>`, sent as END_USER_E164 digits with the `+` stripped (`strip_plus_from_e164`), the form the packet core's Gy uses, so one account serves data, voice and SMS.\n" +
+      "4. Anything else: the URI as it is (END_USER_SIP_URI).",
+    ims: "Subscription-Id (RFC 4006 §8.46) with Subscription-Id-Type 0 END_USER_E164, 1 END_USER_IMSI, 2 END_USER_SIP_URI.",
+    related: ["RO_ORIG", "RO_TERM"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_ANSWER",
+    title: "Online charging: what the answer means",
+    purpose:
+      "Reads ims_charging's result of the CCR-Initial and sets `$var(ro_ok)`: 1 when the call goes on (charged, or under the failure policy), 0 when a reply has gone out.",
+    steps:
+      "1. `$var(ro_ret)` from `$avp(s:cca_return_code)`, `$var(ro_rc)` from `$avp(s:cca_result_code)` (the Diameter Result-Code).\n" +
+      "2. `ro_ret` 1: credit granted, the call goes on charged.\n" +
+      "3. No answer in time (`ro_ret` not -1), or a protocol error (Result-Code 3000–3999, such as 3002 from EasyIMS's CHF gateway when no CHF answers): the charging system can't be reached. Counted in `charging_unreachable`, `$avp(ro_why)` says why, `route[RO_FAILED]` applies the failure policy; with policy continue the call goes on.\n" +
+      "4. 4011 CREDIT_CONTROL_NOT_APPLICABLE: the charging system doesn't credit-control this call. It goes on uncharged, without the cap; counted in `charging_not_applicable` and logged `Charging: call <Call-ID> is not credit-controlled (4011): it goes on uncharged`.\n" +
+      "5. Anything else is a refusal: `route[RO_REFUSED]`.",
+    ims: "Result-Code classes of RFC 6733 §7.1 (3xxx protocol errors, 4xxx transient failures, 5xxx permanent failures) and the credit-control codes of RFC 4006 §9.1.",
+    related: ["RO_ORIG_REPLY", "RO_TERM_REPLY", "RO_FAILED", "RO_REFUSED"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_FAILED",
+    title: "Online charging: the failure policy at setup",
+    purpose:
+      "The charging system can't be reached (no charging peer connected, no answer, a 3xxx error), or the call can't be charged (no SDP offer, nobody to charge a forwarded or conference leg to). The failure policy at setup decides (Charging → Failure policy).",
+    steps:
+      "- **continue** (`RO_SETUP_CONTINUE`, the default): counted in `charging_uncharged`, logged as a warning with `$avp(ro_why)`, and the dialog's lifetime is capped at `RO_CAP_SECS` with `dlg_set_timeout()` (EasyIMS's ims_dialog), so the uncharged call is ended by a BYE both ways when the cap is reached. Returns: the call goes on.\n" +
+      "- **reject**: counted in `charging_rejected`, logged, answered `RO_REJECT_CODE` `RO_REJECT_REASON` (default 503 \"Service Unavailable - Charging system unreachable\"), `exit`.",
+    ims: "The operator's choice for Credit-Control-Failure-Handling at setup (RFC 4006 §5.7: CONTINUE or TERMINATE).",
+    related: ["RO_ORIG", "RO_TERM", "RO_ANSWER"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_REFUSED",
+    title: "Online charging: the charging system said no",
+    purpose:
+      "Turns a refusal into a SIP reply and counts it. A terminating refusal always answers the caller 480 Temporarily Unavailable, so the caller learns nothing about the called subscriber's account. Always ends with `exit`.",
+    steps:
+      "1. **4012** CREDIT_LIMIT_REACHED, or **2001** whose Multiple-Services-Credit-Control refused or granted no time: out of credit. Counted in `charging_refused_4012` and logged. Originating: with `RO_ANNOUNCE` `route(RO_ANNOUNCEMENT)` first (the caller hears why), then `RO_NOCREDIT_CODE` `RO_NOCREDIT_REASON` (default 402 \"Payment Required - Credit limit reached\").\n" +
+      "2. **4010** END_USER_SERVICE_DENIED (`charging_refused_4010`), **5030** USER_UNKNOWN, the charging system doesn't know the subscriber (`charging_refused_5030`), **5031** RATING_FAILED, it can't rate the call (`charging_refused_5031`), anything else (`charging_refused_other`): 403 with a reason phrase saying which (`$var(reason)`), after a log line with the Result-Code.",
+    ims: "Result-Codes of RFC 4006 §9.1 (4010, 4012, 5030, 5031).",
+    related: ["RO_ANSWER", "RO_ANNOUNCEMENT"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RO_ANNOUNCEMENT",
+    title: "Online charging: the out-of-credit announcement",
+    purpose:
+      "Out of credit at setup (`RO_ANNOUNCE`, only with the PSTN gateway on): the call is sent to the PSTN gateway's `easyims-outofcredit` extension, which plays the prompt named in X-EasyIMS-Prompt as early media; when the gateway ends it, `failure_route[RO_NOCREDIT]` refuses the call.",
+    steps:
+      "1. Request-URI `sip:easyims-outofcredit@<IMS domain>`, no `$du`.\n" +
+      "2. `ds_select_domain(\"1\", \"4\")` picks the PSTN gateway (dispatcher set 1). None up: logged, return (the caller gets the refusal without the announcement).\n" +
+      "3. Counted in `charging_announced`; any X-EasyIMS-Prompt the request carried is removed and `RO_PROMPT_HDR` added.\n" +
+      "4. `t_on_reply(\"pstn_reply\")`, `t_on_failure(\"RO_NOCREDIT\")`, `t_relay()`, `exit`.",
+    related: ["RO_REFUSED", "RO_NOCREDIT", "pstn_reply", "PSTN"],
+  },
+  {
+    component: "scscf",
+    kind: "failure_route",
+    name: "RO_NOCREDIT",
+    title: "Online charging: refuse after the announcement",
+    purpose:
+      "Runs when the PSTN gateway ends the out-of-credit announcement with a failure reply. A call the caller cancelled is left alone; otherwise the caller gets `RO_NOCREDIT_CODE` `RO_NOCREDIT_REASON` (default 402 \"Payment Required - Credit limit reached\") instead of the gateway's own reply.",
+    related: ["RO_ANNOUNCEMENT"],
+  },
+  {
+    component: "scscf",
+    kind: "event_route",
+    name: "charging:outofcredit",
+    title: "Online charging: warning tone before the cut-off",
+    purpose:
+      "Run by EasyIMS's build of ims_charging `RO_WARNING_SECS` before it ends a call whose credit is final (`RO_WARNING_TONE`, Charging → Out of credit → Play a warning tone). rtpengine, the P-CSCF's media relay, plays the tone into the call for the subscriber who pays.",
+    steps:
+      "1. Counted in `charging_warned`.\n" +
+      "2. The module sets `$avp(s:ro_callid)`, `$avp(s:ro_from_tag)`, `$avp(s:ro_to_tag)`, `$avp(s:ro_remaining)` and `$avp(s:ro_direction)`. The tone goes to the caller's side (From tag), or to the called subscriber's side (To tag) when they pay (terminating charging).\n" +
+      "3. Logs `Charging: call <Call-ID> is out of credit and ends in <n> s: warning tone`.\n" +
+      "4. `play_media(\"call-id=… from-tag=… file=RO_TONE_FILE\")`; a failure is only logged. When the time is up the module ends the call with a BYE both ways (`Reason: outofcredit`).",
+    ims: "The end of a call whose Final-Unit-Indication says TERMINATE (RFC 4006 §5.6.1); the warning is EasyIMS's.",
+    related: ["RO_ORIG", "RO_TERM"],
+  },
   {
     component: "scscf",
     kind: "route",
@@ -363,14 +494,16 @@ export const scscfRoutes: RouteDoc[] = [
     purpose:
       "The S-CSCF acts as the BGCF (ADR-0025). For every initial INVITE from `route[FINAL_ORIG]` it refuses emergency calls, turns the dialled number into international digits, sends short codes to the PSTN gateway and marks callees that are not registered here so a later 604 can break out to the PSTN.",
     steps:
-      "1. `route(EMERGENCY)`: `urn:service:sos` and the emergency numbers get the configured reply (default 380) and the script ends.\n" +
+      "1. `route(EMERGENCY)`: `urn:service:sos` and the emergency numbers get the configured reply (default 380) and the script ends, before any charging.\n" +
+      "1a. With `WITH_RO`: `$avp(ro_dialled)`, the number as dialled (unescaped, separators removed), for the charging exemptions.\n" +
       "2. `tel:` R-URI: `tel2sip2()` makes it `sip:<number>@<caller's domain>;user=phone` (visual separators removed). A failure is only logged.\n" +
       "3. `route(NORMALISE_RURI)`: numbers become international digits without `+` (the form MSISDNs are stored in) at the IMS domain.\n" +
+      "3a. With `WITH_RO`: `route(RO_ORIG)`, the CCR-Initial for the caller, the forwarding subscriber or the conference's creator. When the CCR goes out the script stops here; `route[RO_ORIG_REPLY]` comes back through this route with the answer, and the second pass skips charging.\n" +
       "4. Short codes (user starting with `*`, `#` or `%23`): `route(PSTN)`; the gateway answers them (`*991`–`*999`). Exit.\n" +
       "5. `term_impu_registered(\"location\")` true (this S-CSCF has a record for the callee): return; the call goes to the I-CSCF as usual.\n" +
       "6. Otherwise save the R-URI in `$avp(eims_ruri)` and set `$avp(eims_onnet) = 1`. The I-CSCF then asks the HSS: a subscriber who is offline gets 480, a number the HSS does not know comes back as 604 and `failure_route[ONNET_failure]` sends it to the gateway. There is no ENUM query (no ENUM zone exists).",
     ims: "BGCF procedures (TS 24.229 §5.6) collapsed into the S-CSCF; number handling at the originating S-CSCF per TS 24.229 §5.4.3.2.",
-    related: ["FINAL_ORIG", "EMERGENCY", "NORMALISE_RURI", "PSTN", "ONNET_failure"],
+    related: ["FINAL_ORIG", "EMERGENCY", "NORMALISE_RURI", "RO_ORIG", "PSTN", "ONNET_failure"],
   },
   {
     component: "scscf",

@@ -185,16 +185,6 @@ export const defines: DefineDoc[] = [
     summary: "P-CSCF: NAT-ping records for TLS registrations. Never defined by EasyIMS: inactive.",
   },
   {
-    name: "WITH_RO",
-    summary:
-      "S-CSCF: online charging over Ro (loads ims_charging; route orig sends a CCR with `Ro_CCR` and handles the answer in CHARGING_CCR_ORIG_REPLY). Never defined by EasyIMS: inactive, so the RO_* values are unused.",
-  },
-  {
-    name: "WITH_RO_TERM",
-    summary:
-      "S-CSCF: Ro credit control for terminating calls too (route term, CHARGING_CCR_TERM_REPLY). Never defined by EasyIMS: inactive.",
-  },
-  {
     name: "WITH_MULTIDOMAIN",
     summary: "S-CSCF: the domain module with a database of served domains. Never defined by EasyIMS: inactive.",
   },
@@ -459,7 +449,7 @@ export const defines: DefineDoc[] = [
   {
     name: "RTPENGINE_SOCK",
     summary:
-      "P-CSCF: rtpengine control socket, set 1 at `udp:ims-agw.<domain>:2223` (the IMS-AGW). Every `rtpengine_manage()` goes there.",
+      "rtpengine's control socket, `udp:ims-agw.<domain>:2223` (the IMS-AGW media relay). P-CSCF: set 1; every `rtpengine_manage()` goes there. S-CSCF (only with RO_WARNING_TONE): the same relay, used only by `play_media()` to play the out-of-credit warning into a call.",
     setting: SETUP + " → Network identity → IMS domain (the media address is under Addresses → Media address)",
   },
   {
@@ -539,39 +529,212 @@ export const defines: DefineDoc[] = [
     summary: "AVP id for the dispatcher send socket. Defined, unused (modparam commented out).",
   },
   /* ---------------------------------------------------------------- */
-  /* Ro (only with WITH_RO, which EasyIMS never defines)               */
+  /* Online charging (ADR-0031), set on the Charging page               */
   /* ---------------------------------------------------------------- */
   {
-    name: "RO_FORCED_PEER",
-    summary: "S-CSCF: ims_charging `ro_forced_peer`, `ocs.<EPC realm>`. Only read inside WITH_RO: inactive.",
-    setting: SETUP + " → Network identity → EPC realm",
+    name: "WITH_RO",
+    summary:
+      "S-CSCF: online charging over Diameter Ro (ADR-0031). Loads EasyIMS's build of ims_charging and the statistics module. An originating INVITE gets a CCR-Initial in route RO_ORIG (called from route PSTN_handling, after the emergency check and number normalisation); with WITH_RO_TERM a terminating one gets it in route RO_TERM. Route RO_ANSWER reads the answer: granted, the call goes on; out of credit (4012, or a grant of no time), RO_NOCREDIT_CODE after the announcement (RO_ANNOUNCE); another refusal (4010, 5030, 5031…), 403; 4011 (not credit-controlled), on uncharged; no answer or a 3xxx error, the failure policy (route RO_FAILED, RO_SETUP_CONTINUE). CCRs go to RO_DEST_REALM: the operator's OCS, or in CHF mode EasyIMS's Ro→Nchf gateway easyims-chfgw on loopback. Each decision is counted in a statistics variable `charging_*` (Charging page → Status). Not defined: nothing is charged and the S-CSCF never talks Ro.",
+    setting: "Charging → Settings → Online charging (site `charging.enabled`, off by default)",
   },
   {
-    name: "RO_DESTINATION",
-    summary: "S-CSCF: ims_charging `destination_host` for CCRs, `ocs.<EPC realm>`. Only with WITH_RO: inactive.",
-    setting: SETUP + " → Network identity → EPC realm",
+    name: "WITH_RO_TERM",
+    summary:
+      "S-CSCF, with WITH_RO: also charge the called subscriber for calls they receive. Route term calls route RO_TERM for an INVITE once the terminating iFCs are done; the identity charged is the Request-URI (the called subscriber). A refusal answers the caller 480 Temporarily Unavailable: the caller isn't told about the called subscriber's credit. Not defined: only the side that places a call pays.",
+    setting: "Charging → What is charged → Calls subscribers receive (site `charging.scope.terminating`, off by default)",
+  },
+  {
+    name: "RO_CHARGE_ORIG",
+    summary:
+      "S-CSCF, with WITH_RO: charge originating calls. Route RO_ORIG sends the CCR-Initial for the caller, or on a forwarded leg or a conference dial-out for the subscriber who pays. Not defined: route RO_ORIG returns at once, so originating calls, forwarded legs and conference dial-outs all go uncharged.",
+    setting: "Charging → What is charged → Calls subscribers make (site `charging.scope.originating`, on by default)",
+  },
+  {
+    name: "RO_CHARGE_FORWARDED",
+    summary:
+      "S-CSCF, with WITH_RO: charge a forwarded call's onward leg to the subscriber who forwarded it, with `Ro_CCR` direction `fwd` (Role-Of-Node FORWARDING, EasyIMS's ims_charging build). The TAS names that subscriber in X-EasyIMS-Charge-To; the S-CSCF believes the header only from the TAS's address (RO_TAS_IP). Not defined: forwarded legs are not charged (logged), and the caller pays only for the call they made.",
+    setting: "Charging → What is charged → Forwarded legs (site `charging.scope.forwarding`, on by default; needs MMTel)",
+  },
+  {
+    name: "RO_CHARGE_CONFERENCE",
+    summary:
+      "S-CSCF, with WITH_RO: charge the conference focus's dial-outs to the conference's creator, whom the TAS names in X-EasyIMS-Charge-To with `role=conf`. Not defined: dial-outs are not charged (logged), which leaves a conference a free path to any number.",
+    setting: "Charging → What is charged → Conference dial-outs (site `charging.scope.conference`, on by default; needs MMTel conferences)",
+  },
+  {
+    name: "RO_IDENTITY_SIP",
+    summary:
+      "S-CSCF, with WITH_RO: route RO_IDENTITY sends the SIP URI the call carries as the Subscription-Id (END_USER_SIP_URI), as it is. Not defined (the default): a number is sent as END_USER_E164 digits without the `+`, and this network's IMSI-based identity as END_USER_IMSI, the way the packet core's Gy names the subscriber, so one account serves data, voice and SMS.",
+    setting: "Charging → Identity and service identifiers → Subscriber identity (site `charging.identity`: `msisdn`, the default, leaves it undefined; `sip` defines it)",
+  },
+  {
+    name: "RO_SETUP_CONTINUE",
+    summary:
+      "S-CSCF, with WITH_RO: the failure policy at call setup is continue. When the charging system can't be reached (no peer connected, no answer within Tx, a 3xxx protocol error) or a call can't be charged (no SDP offer, nobody to charge a forwarded or conference leg to), route RO_FAILED lets the call through uncharged, counts it in `charging_uncharged` and caps it at RO_CAP_SECS with `dlg_set_timeout()`. Not defined (policy reject): such calls are refused with RO_REJECT_CODE and counted in `charging_rejected`.",
+    setting: "Charging → Failure policy → At call setup (site `charging.failure.setup`: `continue`, the default, defines it; `reject` leaves it undefined)",
+  },
+  {
+    name: "RO_ANNOUNCE",
+    summary:
+      "S-CSCF, with WITH_RO: a caller refused for lack of credit (4012, or a grant of no time) first hears an announcement. Route RO_ANNOUNCEMENT sends the call to the PSTN gateway's `easyims-outofcredit` extension with the prompt in X-EasyIMS-Prompt (RO_PROMPT_HDR); the gateway plays it as early media and failure_route RO_NOCREDIT then answers RO_NOCREDIT_CODE. Defined only when the PSTN gateway runs (it plays the prompt). Not defined: the refusal is sent at once.",
+    setting: "Charging → Out of credit → Play an announcement before refusing a call (site `charging.out_of_credit.announce`, on by default; needs the PSTN gateway)",
+  },
+  {
+    name: "RO_WARNING_TONE",
+    summary:
+      "S-CSCF, with WITH_RO: RO_WARNING_SECS before ims_charging ends a call whose credit is final, event_route[charging:outofcredit] asks rtpengine (RTPENGINE_SOCK) to play RO_TONE_FILE to the subscriber who pays. Loads rtpengine.so. Not defined: the call ends without a warning.",
+    setting: "Charging → Out of credit → Play a warning tone (site `charging.out_of_credit.warning`, on by default)",
+  },
+  {
+    name: "RO_DEST_REALM",
+    summary:
+      "S-CSCF: the Destination-Realm of every CCR (ims_charging `destination_realm`): the OCS's realm, or `charging.<IMS domain>` for EasyIMS's CHF gateway. cdp routes CCRs by this realm's routes in scscf.xml (the first connected charging peer, by metric, so the backup takes over); updates and terminations go to the peer that answered the CCR-Initial. Never the IMS domain, which is the HSS's realm.",
+    setting: "Charging → OCS → OCS realm (site `charging.ocs.realm`, default the EPC realm); fixed in CHF mode",
+  },
+  {
+    name: "RO_RESERVE",
+    summary:
+      "S-CSCF: seconds of talk time requested in the CCR-Initial (third argument of `Ro_CCR`). The charging system may grant more or less; SigScale OCS grants at least 60.",
+    setting: "Charging → Timers → Initial reservation (site `charging.timers.reservation_secs`, default 30)",
+  },
+  {
+    name: "RO_UPDATE",
+    summary: "S-CSCF: seconds requested in each CCR-Update (ims_charging `interim_update_credits`).",
+    setting: "Charging → Timers → Update reservation (site `charging.timers.update_secs`, default 30)",
+  },
+  {
+    name: "RO_EARLY",
+    summary:
+      "S-CSCF: each CCR-Update is sent this many seconds before the granted time ends (ims_charging `timer_buffer`). A Time-Quota-Threshold from the charging system overrides it.",
+    setting: "Charging → Timers → Update early by (site `charging.timers.early_secs`, default 5)",
+  },
+  {
+    name: "RO_VALIDITY",
+    summary:
+      "S-CSCF: the lifetime of an Ro session in cdp (ims_charging `ro_auth_expiry`), in seconds. A longer call is still charged: its updates renew the session.",
+    setting: "Charging → Timers → Ro session lifetime (site `charging.timers.validity_secs`, default 7200)",
+  },
+  {
+    name: "RO_VOICE_SI",
+    summary: "S-CSCF: the Service-Identifier of voice calls in the CCRs (ims_charging `voice_service_identifier`).",
+    setting: "Charging → Identity and service identifiers → Voice Service-Identifier (site `charging.service.voice_service_id`, default 1000)",
+  },
+  {
+    name: "RO_VOICE_RG",
+    summary: "S-CSCF: the Rating-Group of voice calls in the CCRs (ims_charging `voice_rating_group`); the charging system rates by it.",
+    setting: "Charging → Identity and service identifiers → Voice Rating-Group (site `charging.service.voice_rating_group`, default 100)",
+  },
+  {
+    name: "RO_VIDEO_SI",
+    summary: "S-CSCF: the Service-Identifier of calls whose SDP offer has video (ims_charging `video_service_identifier`).",
+    setting: "Charging → Identity and service identifiers → Video Service-Identifier (site `charging.service.video_service_id`, default 1001)",
+  },
+  {
+    name: "RO_VIDEO_RG",
+    summary: "S-CSCF: the Rating-Group of calls whose SDP offer has video (ims_charging `video_rating_group`).",
+    setting: "Charging → Identity and service identifiers → Video Rating-Group (site `charging.service.video_rating_group`, default 200)",
+  },
+  {
+    name: "RO_MIDCALL_CONTINUE",
+    summary:
+      "S-CSCF: the mid-call failure policy (ims_charging `ccfh_midcall`, EasyIMS's build). `1`: when a CCR-Update can't be sent, gets no answer or meets a 3xxx protocol error, the call goes on uncharged for at most RO_CAP_SECS (counted in `ccfh_midcall_continued`). `0`: the call ends when its reservation runs out. A refusal (4xxx/5xxx, or no time granted) is not a failure.",
+    setting: "Charging → Failure policy → During a call (site `charging.failure.mid_call`: `continue`, the default, writes 1; `terminate` writes 0)",
+  },
+  {
+    name: "RO_CAP_SECS",
+    summary:
+      "S-CSCF: the longest an uncharged call may last, in seconds. At setup route RO_FAILED sets it on the dialog with `dlg_set_timeout()`; mid-call it is ims_charging's `ccfh_midcall_cap`. When it is reached the call is ended with a BYE both ways.",
+    setting: "Charging → Failure policy → Longest uncharged call (site `charging.failure.cap_minutes`, default 60 minutes, written in seconds)",
+  },
+  {
+    name: "RO_REJECT_CODE",
+    summary: "S-CSCF: the SIP response to a call refused because the charging system can't be reached (failure policy reject, route RO_FAILED).",
+    setting: "Charging → Failure policy → Rejection code (site `charging.failure.reject_code`: 403, 480, 500 or 503; default 503)",
+  },
+  {
+    name: "RO_REJECT_REASON",
+    summary:
+      "S-CSCF: the reason phrase sent with RO_REJECT_CODE: the code's standard phrase followed by `- Charging system unreachable` (with the default 503: `Service Unavailable - Charging system unreachable`).",
+    setting: "Charging → Failure policy → Rejection code (the phrase follows the code)",
+  },
+  {
+    name: "RO_NOCREDIT_CODE",
+    summary:
+      "S-CSCF: the SIP response to a call refused for lack of credit (4012, or a grant of no time): sent by route RO_REFUSED, or by failure_route RO_NOCREDIT after the announcement. A terminating refusal always answers 480 instead.",
+    setting: "Charging → Out of credit → Response code (site `charging.out_of_credit.response_code`: 402, 403, 480, 486 or 503; default 402 Payment Required)",
+  },
+  {
+    name: "RO_NOCREDIT_REASON",
+    summary:
+      "S-CSCF: the reason phrase sent with RO_NOCREDIT_CODE: the code's standard phrase followed by `- Credit limit reached` (with the default 402: `Payment Required - Credit limit reached`).",
+    setting: "Charging → Out of credit → Response code (the phrase follows the code)",
+  },
+  {
+    name: "RO_PROMPT_HDR",
+    summary:
+      "S-CSCF: the whole header line `X-EasyIMS-Prompt: <sound names>` (with CRLF) that route RO_ANNOUNCEMENT adds for the PSTN gateway: the Asterisk sound files of the out-of-credit announcement, without extension, joined with `&`. The gateway plays only plain sound names; to change the audio, put your own sound files on the host and name them here.",
+    setting: "Charging → Out of credit → Play an announcement before refusing a call (site `charging.out_of_credit.prompt`, default `im-sorry&cannot-complete-as-dialed`)",
+  },
+  {
+    name: "RO_WARNING_SECS",
+    summary:
+      "S-CSCF: how many seconds before the cut-off event_route[charging:outofcredit] runs (ims_charging `outofcredit_warning`, EasyIMS's build); `0` is off.",
+    setting: "Charging → Out of credit → Tone before the cut-off (site `charging.out_of_credit.warning_secs`, default 15; 0 while the tone is off)",
+  },
+  {
+    name: "RO_TONE_FILE",
+    summary:
+      "S-CSCF: the WAV file rtpengine plays as the out-of-credit warning (`file=` of `play_media()`). It must exist on the media relay's host; to change the tone, put your own WAV there and name it here.",
+    setting: "Charging → Out of credit → Tone file (site `charging.out_of_credit.tone_file`, default `/usr/share/asterisk/sounds/en/beep.wav`)",
+  },
+  {
+    name: "RO_IMSI_RE",
+    summary:
+      "S-CSCF: a regular expression for this network's IMSIs, `^<MCC><MNC>[0-9]{n}$` (15 digits in all). In route RO_IDENTITY an identity that matches is charged as `imsi:<digits>` (END_USER_IMSI, EasyIMS's ims_charging build); other numbers as `tel:+<digits>`.",
+    setting: SETUP + " → Network identity → MCC and MNC",
+  },
+  {
+    name: "RO_TAS_IP",
+    summary:
+      "S-CSCF: the address of EasyIMS's TAS, the only source whose X-EasyIMS-Charge-To header the S-CSCF believes (`$si == RO_TAS_IP` in the main route). The header is removed from every request either way, so it never leaves the S-CSCF. Empty without MMTel: then no source is believed.",
+    setting: "MMTel services → TAS address (site `mmtel.ip`); empty while MMTel is off",
+  },
+  {
+    name: "RO_CONF_DOMAIN",
+    summary:
+      "S-CSCF: the domain of the conference URIs, `conf.<IMS domain>`. In route RO_ORIG an INVITE asserting a conference URI (`$ai`) without X-EasyIMS-Charge-To is a conference dial-out with nobody to charge it to: it follows the failure policy. Defined only with conferences on.",
+    setting: "MMTel services → Conferences switch (with MMTel on)",
+  },
+  {
+    name: "RO_EXEMPT",
+    summary:
+      "S-CSCF: a regular expression of the dialled numbers that are never charged: the emergency numbers, the emergency routing test (999), the PSTN gateway's short codes when they are exempt (not aliases, which call a real number) and the operator's extra numbers. Route RO_ORIG matches it on the number as dialled (`$avp(ro_dialled)`, separators removed) and on the normalised one (`$rU`); `#` is written as the escape `\\x23`. Not defined when the list is empty. `urn:service:sos` is matched separately.",
+    setting: "Charging → What is charged → Never charge short codes and More exempt numbers (site `charging.scope.exempt_short_codes`, `charging.scope.exempt`); PSTN Breakout → Emergency and Short codes",
   },
   {
     name: "RO_MCC",
-    summary: "S-CSCF: MCC for the Ro Service-Context. Only with WITH_RO: inactive.",
+    summary: "S-CSCF: the MCC part of the voice Service-Context-Id `<ext>.<MNC>.<MCC>.<release>.32260@3gpp.org` (ims_charging `service_context_id_mcc`).",
     setting: SETUP + " → Network identity → MCC",
   },
   {
     name: "RO_MNC",
-    summary: "S-CSCF: MNC for the Ro Service-Context. Only with WITH_RO: inactive.",
+    summary: "S-CSCF: the MNC part of the voice Service-Context-Id (ims_charging `service_context_id_mnc`).",
     setting: SETUP + " → Network identity → MNC",
   },
   {
     name: "RO_ROOT",
-    summary: "S-CSCF: Ro Service-Context-Id root, `32260@3gpp.org` (IMS charging, TS 32.260). Only with WITH_RO: inactive.",
+    summary:
+      "S-CSCF: the root of the voice Service-Context-Id (ims_charging `service_context_id_root`), `32260@3gpp.org`: IMS charging (TS 32.260). Fixed.",
   },
   {
     name: "RO_EXT",
-    summary: "S-CSCF: Ro Service-Context-Id extension (`ext`). Only with WITH_RO: inactive.",
+    summary: "S-CSCF: the first part of the voice Service-Context-Id (ims_charging `service_context_id_ext`).",
+    setting: "Charging → Identity and service identifiers → Voice context: first part (site `charging.service.context_ext`, default `ext`)",
   },
   {
     name: "RO_RELEASE",
-    summary: "S-CSCF: 3GPP release (8) in the Ro Service-Context-Id. Only with WITH_RO: inactive.",
+    summary: "S-CSCF: the 3GPP release part of the voice Service-Context-Id (ims_charging `service_context_id_release`).",
+    setting: "Charging → Identity and service identifiers → Voice context: release (site `charging.service.context_release`, default 8)",
   },
   {
     name: "DLG_HASH_SIZE",
