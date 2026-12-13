@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/paulmataruso/easyims/internal/version.Version=$(VERSION) -X github.com/paulmataruso/easyims/internal/version.Commit=$(COMMIT)
 GOFLAGS := -trimpath
-BINS    := easyims-api easyims-agent easyimsctl easyims-mmtel
+BINS    := easyims-api easyims-agent easyimsctl easyims-mmtel easyims-chfgw
 
 .PHONY: all build web go smsc smsc-test vet lint clean dist
 
@@ -36,7 +36,7 @@ DIST := dist/easyims-$(VERSION)-linux-amd64
 dist: build
 	rm -rf $(DIST) $(DIST).tar.gz
 	mkdir -p $(DIST)/bin $(DIST)/packaging
-	cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/easyims-mmtel $(DIST)/bin/
+	cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/easyims-mmtel bin/easyims-chfgw $(DIST)/bin/
 	cp -r packaging/systemd packaging/etc packaging/sql packaging/pyhss $(DIST)/packaging/
 	[ ! -d packaging/observability ] || cp -r packaging/observability $(DIST)/packaging/
 	mkdir -p $(DIST)/kamailio
