@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -164,6 +165,55 @@ func (s *Server) registerSubscribers() {
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "subscriber.keys", TargetType: "subscriber", TargetID: in.IMSI, Details: map[string]any{"keys": "replaced"}})
 			return nil, nil
+		})
+
+	type deregisterInput struct {
+		IMSI string `path:"imsi" pattern:"^[0-9]{15}$"`
+		Body subscribers.DeregisterInput
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "deregisterSubscriber", Method: http.MethodPost, Path: "/subscribers/{imsi}/deregister",
+		Summary: "End the subscriber's IMS registration from the network: the HSS sends the S-CSCF a Registration-Termination-Request and the phone is told by a reg-event NOTIFY (re-register, or block: disabled and not expected back). Nothing is sent to the packet core.",
+		Tags:    tags},
+		func(ctx context.Context, in *deregisterInput) (*struct{ Body subscribers.DeregisterResult }, error) {
+			if _, err := require(ctx, auth.PermSubscribersDeregister); err != nil {
+				return nil, err
+			}
+			// Blocking disables the subscriber: a subscriber change.
+			if in.Body.Mode == subscribers.DeregisterBlock {
+				if _, err := require(ctx, auth.PermSubscribersWrite); err != nil {
+					return nil, err
+				}
+			}
+			res, err := svc.Deregister(ctx, in.IMSI, in.Body)
+			details := map[string]any{"mode": in.Body.Mode}
+			if res != nil {
+				details["reason"], details["was_registered"], details["sent_to"], details["disabled_now"] = res.Reason, res.WasRegistered, res.SentTo, res.DisabledNow
+			}
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "subscriber.deregister", TargetType: "subscriber", TargetID: in.IMSI, Result: audit.ResultFailure, Error: err.Error(), Details: details})
+				return nil, subErr(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "subscriber.deregister", TargetType: "subscriber", TargetID: in.IMSI, Details: details})
+			return &struct{ Body subscribers.DeregisterResult }{Body: *res}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "getSubscriberRegistration", Method: http.MethodGet, Path: "/subscribers/{imsi}/registration",
+		Summary: "The S-CSCF's live view of the subscriber's IMS registration: its state and the phones bound to it", Tags: tags},
+		func(ctx context.Context, in *imsiPath) (*struct{ Body subscribers.Registration }, error) {
+			if _, err := require(ctx, auth.PermSubscribersRead); err != nil {
+				return nil, err
+			}
+			x, err := svc.Get(ctx, in.IMSI)
+			if err != nil {
+				return nil, subErr(err)
+			}
+			st, err := s.d.IMS.Load(ctx)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable(err.Error())
+			}
+			site := st.Live()
+			impus := subscribers.IMPUs(x.IMSI, site.Domain, append([]string{x.MSISDN}, x.ExtraMSISDNs...))
+			return &struct{ Body subscribers.Registration }{Body: *subscribers.ReadRegistration(ctx, s.d.Agent, impus, time.Now())}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "deleteSubscriber", Method: http.MethodDelete, Path: "/subscribers/{imsi}", Summary: "Remove a subscriber from the HSS", Tags: tags, DefaultStatus: http.StatusNoContent},

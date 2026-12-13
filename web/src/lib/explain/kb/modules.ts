@@ -244,10 +244,24 @@ export const moduleEntries: Entry[] = [
     match: /^Cx\/Dx request handler\(\):- Received an IMS_RTR/,
     scope: { module: "ims_registrar_scscf" },
     title: "HSS sent a Registration-Termination-Request",
-    text: "The HSS asked the S-CSCF (Cx RTR) to de-register the user, e.g. after the subscriber was changed or removed in pyHSS. The S-CSCF removes the registration and notifies subscribers of the reg event.",
+    text: "The HSS asked the S-CSCF (Cx RTR) to de-register the user, e.g. after the subscriber was changed or removed in pyHSS, or from the subscriber page's De-register. The S-CSCF removes the registration and notifies subscribers of the reg event.",
     severity: "warn",
     source:
       "kamailio 6.0.5 ims_registrar_scscf/ims_registrar_scscf_mod.c, cxdx_callbacks.c; TS 29.228 §6.1.3",
+  },
+  {
+    id: "log.mod.ims_registrar_scscf.rtr-reason",
+    kind: "log",
+    match:
+      /^RTR (?:reason (?<reason>PERMANENT_TERMINATION|SERVER_CHANGE|\d+)|without a Deregistration-Reason): contacts end as (?<event>rejected|deactivated|unregistered)/,
+    scope: { module: "ims_registrar_scscf", fn: "rtr_event" },
+    title: "RTR ends the contacts as {event}",
+    text: 'The HSS\'s Registration-Termination-Request gave this Deregistration-Reason, and the reg-event NOTIFY to the phone and the P-CSCF lists each of the user\'s contacts as terminated with event "{event}" (TS 24.229 5.4.1.5). PERMANENT_TERMINATION means no S-CSCF will serve the user: "rejected", and the phone ends its IMS calls and does not register again on its own. SERVER_CHANGE asks the user to register again: "deactivated", and the phone starts a new registration at once (TS 24.229 5.1.1.7). Other reasons (NEW_SERVER_ASSIGNED, REMOVE_S-CSCF) or none: "unregistered". The subscriber page\'s De-register sends SERVER_CHANGE, or PERMANENT_TERMINATION when it blocks.',
+    severity: "info",
+    action:
+      'For "deactivated", expect a REGISTER from the phone within seconds. For "rejected", a REGISTER from it is refused (403) while the subscriber is disabled in the HSS.',
+    source:
+      "EasyIMS patch 0017 to kamailio 6.0.5 ims_registrar_scscf/cxdx_callbacks.c; TS 29.228 §6.1.3.1",
   },
   {
     id: "log.mod.ims_registrar_scscf.dbg-save",

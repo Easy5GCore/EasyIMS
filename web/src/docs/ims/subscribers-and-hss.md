@@ -4,7 +4,7 @@ summary: What the HSS stores for a subscriber, how identities and SIM keys are h
 order: 5
 routes: [/subscribers, /subscribers/$imsi]
 settings: ["yaml:hss.*", "yaml:database.*", "yaml:redis.*"]
-tags: [hss, pyhss, subscriber, imsi, msisdn, impi, impu, ki, opc, op, amf, sqn, milenage, ifc, sh, import, open5gs, iccid, sim]
+tags: [hss, pyhss, subscriber, imsi, msisdn, impi, impu, ki, opc, op, amf, sqn, milenage, ifc, sh, import, open5gs, iccid, sim, deregister, de-register, RTR, reg-event, deactivated, rejected]
 ---
 
 The HSS is the subscriber database of the IMS. Every registration and every call between your
@@ -137,9 +137,32 @@ imported. Existing subscribers are never overwritten.
 | IMS | Public identities (MSISDN and additional MSISDNs), the iFC and Sh templates, the XCAP profile, and the registration as last reported over Cx and Rx. |
 | Advanced | Every column the HSS stores for the subscriber, read-only. |
 
-The header has **Disable** (the HSS refuses its registrations and authentications), **Replace SIM
+The header has **De-register** (below), **Disable** (the HSS refuses its registrations and
+authentications; a phone registered now stays registered until it registers again), **Replace SIM
 keys** (for a SIM swap; change the core too) and **Delete** (removes the subscriber from the HSS;
 nothing changes in the packet core).
+
+The Overview tab's **Registration at the S-CSCF** card is the S-CSCF's live view: the public
+identity it holds, its state, and each phone bound to it with its expiry and User-Agent.
+
+### De-register
+
+**De-register** ends the phone's IMS registration from the network side. The HSS sends the
+serving S-CSCF a Cx Registration-Termination-Request (TS 29.228 6.1.3), and the S-CSCF tells the
+phone in a reg-event NOTIFY (TS 24.229 5.4.1.5). The P-CSCF drops the registration and its IPsec
+security associations. Only the IMS registration ends: nothing is sent to the packet core, and the
+phone keeps its data connection. You choose what the phone does next:
+
+| Choice | RTR reason | NOTIFY contact event | What the phone does |
+|---|---|---|---|
+| **De-register; the phone registers again** (recommended) | `SERVER_CHANGE` | `deactivated` | Starts a new registration at once (TS 24.229 5.1.1.7), which loads the current service profile. Use it to clear a stuck registration or to make one phone pick up a changed iFC. |
+| **De-register and block** | `PERMANENT_TERMINATION` | `rejected` | Ends its IMS calls and doesn't register again on its own. EasyIMS disables the subscriber first, so any REGISTER it still sends is refused until you **Enable** it. |
+
+A call in progress may drop. After the request the card shows where the RTR went and follows the
+outcome every 2 s for a minute and a half: "registered again at …" or "de-registered". If the
+subscriber wasn't registered, nothing is sent. Each de-registration is in the audit log
+(`subscriber.deregister`, with the choice and the S-CSCF it went to). It needs the
+`subscribers.deregister` permission; blocking also needs `subscribers.write`.
 
 > [!WARNING]
 > Change **SQN** by hand only to recover a SIM or after moving subscribers from another HSS. pyHSS

@@ -30,6 +30,7 @@ Everyone who uses EasyIMS signs in with their own account, and what they may do 
 | `config.advanced` | Edit configuration files directly (Advanced mode) and change secrets |
 | `subscribers.read` | View subscribers |
 | `subscribers.write` | Create, change and delete subscribers, including their keys |
+| `subscribers.deregister` | De-register a subscriber's phones from the IMS (blocking one also needs `subscribers.write`) |
 | `secrets.export` | Export secret material (reserved; nothing uses it yet) |
 | `network.read` | View host networking |
 | `network.write` | Change host networking and the firewall |

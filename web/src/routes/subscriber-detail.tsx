@@ -11,6 +11,7 @@ import {
   Braces,
   CreditCard,
   KeyRound,
+  LogOut,
   Network,
   Pencil,
   Phone,
@@ -40,6 +41,12 @@ import {
   SecretInput,
   type KeyForm,
 } from "@/components/subscribers/keys";
+import {
+  DeregisterDialog,
+  RegistrationCard,
+  watchMs,
+  type DeregisterResult,
+} from "@/components/subscribers/deregister";
 import {
   Badge,
   Button,
@@ -308,12 +315,18 @@ export function SubscriberDetailPage() {
   const navigate = useNavigate();
   const can = useCan();
   const writable = can("subscribers.write");
+  const canDeregister = can("subscribers.deregister");
   const qc = useQueryClient();
+  // After a de-registration the page watches closely for a while.
+  const [watchUntil, setWatchUntil] = useState(0);
+  const [lastDereg, setLastDereg] = useState<DeregisterResult>();
+  const [deregistering, setDeregistering] = useState(false);
+  const fast = Date.now() < watchUntil;
   const { data: s, error } = useQuery({
     queryKey: ["subscriber", imsi],
     queryFn: () =>
       unwrap(api.GET("/subscribers/{imsi}", { params: { path: { imsi } } })),
-    refetchInterval: 10_000,
+    refetchInterval: () => (Date.now() < watchUntil ? 2_000 : 10_000),
   });
   const { data: opts } = useQuery({
     queryKey: ["subscriber-options"],
@@ -408,35 +421,49 @@ export function SubscriberDetailPage() {
           </span>
         }
         actions={
-          writable && (
+          (writable || canDeregister) && (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                loading={toggle.isPending}
-                onClick={() =>
-                  s.enabled
-                    ? setDisabling(true)
-                    : toggle.mutate({ enabled: true })
-                }
-              >
-                <Power className="size-3.5" />
-                {s.enabled ? "Disable" : "Enable"}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setKeys(emptyKeys)}
-              >
-                <KeyRound className="size-3.5" /> Replace SIM keys
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 className="size-3.5" /> Delete
-              </Button>
+              {canDeregister && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDeregistering(true)}
+                  title="End the phone's IMS registration from the network side"
+                >
+                  <LogOut className="size-3.5" /> De-register
+                </Button>
+              )}
+              {writable && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={toggle.isPending}
+                    onClick={() =>
+                      s.enabled
+                        ? setDisabling(true)
+                        : toggle.mutate({ enabled: true })
+                    }
+                  >
+                    <Power className="size-3.5" />
+                    {s.enabled ? "Disable" : "Enable"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setKeys(emptyKeys)}
+                  >
+                    <KeyRound className="size-3.5" /> Replace SIM keys
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => setDeleting(true)}
+                  >
+                    <Trash2 className="size-3.5" /> Delete
+                  </Button>
+                </>
+              )}
             </>
           )
         }
@@ -469,7 +496,9 @@ export function SubscriberDetailPage() {
         })}
       </div>
 
-      {tab === "overview" && <OverviewTab s={s} domain={domain} />}
+      {tab === "overview" && (
+        <OverviewTab s={s} domain={domain} fast={fast} lastDereg={lastDereg} />
+      )}
       {tab === "sim" && (
         <SIMTab
           s={s}
@@ -506,9 +535,22 @@ export function SubscriberDetailPage() {
           )
         }
       >
-        The HSS refuses its registrations and authentications. If a serving MME
-        is recorded, pyHSS also sends it a Cancel-Location.
+        The HSS refuses its registrations and authentications. A phone that is
+        registered now stays registered until it registers again: use{" "}
+        <b>De-register</b> and <b>block</b> to end that registration too. If a
+        serving MME is recorded, pyHSS also sends it a Cancel-Location.
       </Confirm>
+      <DeregisterDialog
+        imsi={imsi}
+        open={deregistering}
+        onOpenChange={setDeregistering}
+        canBlock={writable}
+        onDone={(r) => {
+          setLastDereg(r);
+          setWatchUntil(Date.now() + watchMs);
+          if (tab !== "overview") setTab("overview");
+        }}
+      />
       <Confirm
         open={deleting}
         onOpenChange={setDeleting}
@@ -528,7 +570,17 @@ export function SubscriberDetailPage() {
 
 /* ---------- overview ---------- */
 
-function OverviewTab({ s, domain }: { s: Detail; domain?: string }) {
+function OverviewTab({
+  s,
+  domain,
+  fast,
+  lastDereg,
+}: {
+  s: Detail;
+  domain?: string;
+  fast: boolean;
+  lastDereg?: DeregisterResult;
+}) {
   const sub = s.subscriber;
   const ims = s.ims;
   return (
@@ -635,6 +687,7 @@ function OverviewTab({ s, domain }: { s: Detail; domain?: string }) {
           </Link>
         </div>
       </Card>
+      <RegistrationCard s={s} fast={fast} last={lastDereg} />
       <AccessCard s={s} />
       <SubscriberDIDs
         msisdns={[s.msisdn, ...s.extra_msisdns].filter(Boolean)}

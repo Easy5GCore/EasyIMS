@@ -2788,6 +2788,92 @@
         ],
         "type": "object"
       },
+      "DeregisterInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeregisterInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mode": {
+            "description": "reregister: the phone is told to register again (reg-event deactivated). block: the subscriber is disabled in the HSS and the phone is told not to come back (reg-event rejected)",
+            "enum": [
+              "reregister",
+              "block"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "DeregisterResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeregisterResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When the HSS was asked",
+            "format": "date-time",
+            "type": "string"
+          },
+          "disabled": {
+            "description": "The subscriber is disabled in the HSS: its registrations are refused until it is enabled",
+            "type": "boolean"
+          },
+          "disabled_now": {
+            "description": "This request disabled the subscriber (it was enabled before)",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "reregister",
+              "block"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "The Deregistration-Reason of the Registration-Termination-Request (TS 29.228 6.1.3)",
+            "enum": [
+              "server_change",
+              "permanent_termination"
+            ],
+            "type": "string"
+          },
+          "sent_to": {
+            "description": "The Diameter identity of the S-CSCF the HSS sent the Registration-Termination-Request to; empty when none was sent (no S-CSCF served the subscriber, or it was not connected)",
+            "type": "string"
+          },
+          "was_registered": {
+            "description": "The HSS had an S-CSCF serving the subscriber when asked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "reason",
+          "was_registered",
+          "sent_to",
+          "disabled",
+          "disabled_now",
+          "at"
+        ],
+        "type": "object"
+      },
       "DiameterPeer": {
         "additionalProperties": false,
         "properties": {
@@ -9904,6 +9990,83 @@
         },
         "required": [
           "direction"
+        ],
+        "type": "object"
+      },
+      "RegisterContact": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "description": "The phone's User-Agent",
+            "type": "string"
+          },
+          "contact": {
+            "description": "The phone's Contact address",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Seconds until the binding expires unless the phone re-registers; 0 or less for a binding being removed",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contact",
+          "expires_in",
+          "client"
+        ],
+        "type": "object"
+      },
+      "Registration": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Registration.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When the S-CSCF was asked",
+            "format": "date-time",
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/RegisterContact"
+            },
+            "type": "array"
+          },
+          "impu": {
+            "description": "The public identity found at the S-CSCF, empty when it holds none",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the S-CSCF's view is not available",
+            "type": "string"
+          },
+          "state": {
+            "description": "registered: phones are bound to it; unregistered: kept for terminating calls without a phone; not_registered: the S-CSCF holds none of the subscriber's identities",
+            "enum": [
+              "registered",
+              "unregistered",
+              "not_registered"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "impu",
+          "state",
+          "contacts",
+          "at"
         ],
         "type": "object"
       },
@@ -22195,6 +22358,60 @@
         "x-permission": "subscribers.write"
       }
     },
+    "/subscribers/{imsi}/deregister": {
+      "post": {
+        "operationId": "deregisterSubscriber",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeregisterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeregisterResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "End the subscriber's IMS registration from the network: the HSS sends the S-CSCF a Registration-Termination-Request and the phone is told by a reg-event NOTIFY (re-register, or block: disabled and not expected back). Nothing is sent to the packet core.",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.deregister",
+        "x-permission-conditional": "subscribers.write"
+      }
+    },
     "/subscribers/{imsi}/keys": {
       "put": {
         "operationId": "setSubscriberKeys",
@@ -22239,6 +22456,49 @@
           "subscribers"
         ],
         "x-permission": "subscribers.write"
+      }
+    },
+    "/subscribers/{imsi}/registration": {
+      "get": {
+        "operationId": "getSubscriberRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registration"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The S-CSCF's live view of the subscriber's IMS registration: its state and the phones bound to it",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.read"
       }
     },
     "/subscribers/{imsi}/services": {

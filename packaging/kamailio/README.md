@@ -187,6 +187,20 @@ REGISTER timed out (504) until the S-CSCF was restarted. A contact that is
 gone is now skipped, and the implicit de-registration loop's error paths
 release the slot they locked, once.
 
+## Also: what an HSS de-registration tells the phone
+
+`patches/0017` (EasyIMS's own) makes the S-CSCF's handling of a Cx
+Registration-Termination-Request follow its Reason-Code (TS 29.228 6.1.3,
+TS 24.229 5.4.1.5). 6.0.5 ignored it and queued the reg-event NOTIFYs
+without the contact, so they were built once the contact was gone and did
+not say which binding ended or how. Now `PERMANENT_TERMINATION` ends the
+contact as `rejected` (the UE does not register again on its own) and
+`SERVER_CHANGE` as `deactivated` (the UE registers again at once); the
+others stay `unregistered`. As with `regscscf.deactivate_impu`, the contact
+is passed to the notification as explicitly ended, so the NOTIFY lists it.
+The subscriber page's **De-register** uses it through pyHSS (its patch 0006
+takes the reason).
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and

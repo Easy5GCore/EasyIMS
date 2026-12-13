@@ -2257,6 +2257,23 @@ export interface paths {
         patch: operations["updateSubscriber"];
         trace?: never;
     };
+    "/subscribers/{imsi}/deregister": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End the subscriber's IMS registration from the network: the HSS sends the S-CSCF a Registration-Termination-Request and the phone is told by a reg-event NOTIFY (re-register, or block: disabled and not expected back). Nothing is sent to the packet core. */
+        post: operations["deregisterSubscriber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscribers/{imsi}/keys": {
         parameters: {
             query?: never;
@@ -2267,6 +2284,23 @@ export interface paths {
         get?: never;
         /** Replace K/OPc (SIM swap); the values are written to the HSS only */
         put: operations["setSubscriberKeys"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The S-CSCF's live view of the subscriber's IMS registration: its state and the phones bound to it */
+        get: operations["getSubscriberRegistration"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3756,6 +3790,47 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             job_id: number;
+        };
+        DeregisterInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeregisterInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description reregister: the phone is told to register again (reg-event deactivated). block: the subscriber is disabled in the HSS and the phone is told not to come back (reg-event rejected)
+             * @enum {string}
+             */
+            mode: "reregister" | "block";
+        };
+        DeregisterResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeregisterResult.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the HSS was asked
+             */
+            at: string;
+            /** @description The subscriber is disabled in the HSS: its registrations are refused until it is enabled */
+            disabled: boolean;
+            /** @description This request disabled the subscriber (it was enabled before) */
+            disabled_now: boolean;
+            /** @enum {string} */
+            mode: "reregister" | "block";
+            /**
+             * @description The Deregistration-Reason of the Registration-Termination-Request (TS 29.228 6.1.3)
+             * @enum {string}
+             */
+            reason: "server_change" | "permanent_termination";
+            /** @description The Diameter identity of the S-CSCF the HSS sent the Registration-Termination-Request to; empty when none was sent (no S-CSCF served the subscriber, or it was not connected) */
+            sent_to: string;
+            /** @description The HSS had an S-CSCF serving the subscriber when asked */
+            was_registered: boolean;
         };
         DiameterPeer: {
             apps: string[];
@@ -6279,6 +6354,41 @@ export interface components {
              * @enum {string}
              */
             direction: "in" | "out";
+        };
+        RegisterContact: {
+            /** @description The phone's User-Agent */
+            client: string;
+            /** @description The phone's Contact address */
+            contact: string;
+            /**
+             * Format: int64
+             * @description Seconds until the binding expires unless the phone re-registers; 0 or less for a binding being removed
+             */
+            expires_in: number;
+        };
+        Registration: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Registration.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the S-CSCF was asked
+             */
+            at: string;
+            available: boolean;
+            contacts: components["schemas"]["RegisterContact"][];
+            /** @description The public identity found at the S-CSCF, empty when it holds none */
+            impu: string;
+            /** @description Why the S-CSCF's view is not available */
+            reason?: string;
+            /**
+             * @description registered: phones are bound to it; unregistered: kept for terminating calls without a phone; not_registered: the S-CSCF holds none of the subscriber's identities
+             * @enum {string}
+             */
+            state: "registered" | "unregistered" | "not_registered";
         };
         RenamePasskeyInputBody: {
             /**
@@ -12945,6 +13055,41 @@ export interface operations {
             };
         };
     };
+    deregisterSubscriber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeregisterInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeregisterResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     setSubscriberKeys: {
         parameters: {
             query?: never;
@@ -12966,6 +13111,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSubscriberRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"];
+                };
             };
             /** @description Error */
             default: {

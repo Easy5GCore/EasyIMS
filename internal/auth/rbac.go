@@ -19,10 +19,13 @@ const (
 	PermConfigAdvanced   Permission = "config.advanced"
 	PermSubscribersRead  Permission = "subscribers.read"
 	PermSubscribersWrite Permission = "subscribers.write"
-	PermSecretsExport    Permission = "secrets.export"
-	PermNetworkRead      Permission = "network.read"
-	PermNetworkWrite     Permission = "network.write"
-	PermJobsRead         Permission = "jobs.read"
+	// PermSubscribersDeregister ends a subscriber's IMS registration from
+	// the network side (the HSS's Registration-Termination-Request).
+	PermSubscribersDeregister Permission = "subscribers.deregister"
+	PermSecretsExport         Permission = "secrets.export"
+	PermNetworkRead           Permission = "network.read"
+	PermNetworkWrite          Permission = "network.write"
+	PermJobsRead              Permission = "jobs.read"
 	// SMS (ADR-0027): the log and queue without message text, acting on
 	// the queue and sending test messages, and reading message text.
 	PermSMSRead    Permission = "sms.read"
@@ -47,6 +50,7 @@ var AllPermissions = []struct {
 	{PermConfigAdvanced, "Edit configuration files directly (Advanced mode)"},
 	{PermSubscribersRead, "View subscribers"},
 	{PermSubscribersWrite, "Create, change and delete subscribers"},
+	{PermSubscribersDeregister, "De-register a subscriber's phones from the IMS (blocking one also needs subscribers.write)"},
 	{PermSecretsExport, "Export secret material (subscriber keys)"},
 	{PermNetworkRead, "View host networking"},
 	{PermNetworkWrite, "Change host networking and firewall"},
@@ -75,7 +79,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Day-to-day operation: services, settings, subscribers, network",
 		Permissions: []Permission{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
-			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite,
+			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite, PermSubscribersDeregister,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage,
 		},
 	},
