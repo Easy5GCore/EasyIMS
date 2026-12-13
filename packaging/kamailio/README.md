@@ -245,6 +245,47 @@ with an ASR. Each counts once. The Health page shows it as "Rx signalling
 lost", next to N5's "N5 signalling lost", and the Overview counts it as an
 error. An ASR on a registration's session is logged at INFO with its
 Abort-Cause.
+## Also: online charging (ims_charging)
+
+The S-CSCF loads `ims_charging` (Ro, online charging) only when charging is
+on (`WITH_RO`), and then EasyIMS's build of it:
+
+- `patches/0022`: upstream fixes made after 6.0.5 (6.0 branch 128af38513,
+  b8da6efa25; master 632b54f3ad, f7bd4bce8a, 610e5dec4d, d032c927bd): CCA
+  AVP parsing, cdp session locking on error paths, every killed call
+  counted, no crash when a BYE the module sent times out.
+- `patches/0023`: `custom_user_avp` is the subscription identity of
+  terminating CCRs too, and of the session's CCR-Updates and
+  CCR-Termination; a value `imsi:<digits>` is sent as END_USER_IMSI.
+- `patches/0024`: `Ro_CCR(route, "fwd", ...)`, an originating CCR for a
+  forwarded leg with Role-Of-Node FORWARDING_ROLE, kept apart from the
+  call's `orig` and `term` sessions (`Ro_CCR_Stop(..., "fwd", ...)` too).
+- `patches/0025`: `ccfh_midcall` (0 terminate, 1 continue uncharged) and
+  `ccfh_midcall_cap` (seconds, 3600): what a call does when a CCR-Update
+  cannot be sent, gets no answer or gets a 3xxx Result-Code; counter
+  `ccfh_midcall_continued`. Also fixes Ro sessions of ended calls staying
+  in memory, and calls going on uncharged after an update that could not be
+  sent.
+- `patches/0026`: `outofcredit_warning` (seconds, 0 off) runs
+  `event_route[ims_charging:outofcredit]` that long before the module ends
+  a call, with `$avp(s:ro_callid)`, `$avp(s:ro_from_tag)`,
+  `$avp(s:ro_to_tag)`, `$avp(s:ro_remaining)` and `$avp(s:ro_direction)`.
+  (Kamailio's parser reads that name as `charging:outofcredit` and prints
+  `ims_` once at startup; the module finds the route under either name.
+  EasyIMS's S-CSCF script names it `event_route[charging:outofcredit]`.)
+
+`patches/0027` gives `ims_dialog` `dlg_set_timeout(seconds)`, a hard limit
+on how long the current message's call lasts; the S-CSCF uses it for a call
+that goes on uncharged when the charging system cannot be reached at setup.
+
+`patches/0028` makes every CCR the shape RFC 4006 and TS 32.299 give it:
+a top-level Auth-Application-Id 4, and no Accounting-Record-Type/-Number or
+Vendor-Specific-Application-Id (SigScale's OCS refused upstream's shape with
+5001). `cdp` takes the record type of its credit-control state machine from
+CC-Request-Type instead, and routes such a request to a peer that
+advertised the Ro application under any vendor.
+
+Each patch's header has the details.
 
 ## Build and install (on the target, at install time)
 
@@ -261,9 +302,10 @@ nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
    upstream ones in `upstream/` and applies `patches/` (master code 6.0.5's
    core does not offer yet: the Min-Requested-Bandwidth AVP codes and
    `get_body_str()`, copied from upstream; then `ims_auth`, `auth`, `cdp`,
-   `nghttp2`, `ims_registrar_scscf`, `ims_usrloc_scscf` and `ims_dialog`);
+   `nghttp2`, `ims_registrar_scscf`, `ims_usrloc_scscf`, `ims_dialog` and
+   `ims_charging`);
 4. configures the tree the way Ubuntu's `debian/rules` does and builds the
-   eleven modules, so they get the core's exact version string and compile
+   twelve modules, so they get the core's exact version string and compile
    flags, which Kamailio checks at load time; the build stops if either
    differs from the installed core's;
 5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and
@@ -277,7 +319,8 @@ load. The agent's prerequisites list shows which build is loaded.
 
 On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
 minutes, and its code and data sections are byte-identical to the build the
-VoLTE tests ran against.
+VoLTE tests ran against (that was before patches 0022 to 0028, which change
+`ims_dialog` and `cdp` and add `ims_charging`).
 
 ## Restarts
 

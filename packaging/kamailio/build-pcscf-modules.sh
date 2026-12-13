@@ -22,12 +22,16 @@ srclist=/etc/apt/sources.list.d/easyims-kamailio-src.sources
 VENDORED="ims_ipsec_pcscf ims_usrloc_pcscf ims_registrar_pcscf ims_qos"
 # ... and Ubuntu's sources with patches/ only (no secrets in the log; cdp's
 # peer socket race and nghttp2's cleartext HTTP/2, fixed upstream after
-# 6.0.5; the S-CSCF registrar's reg-event Contact and deactivate RPC, its
-# usrloc keeping the AS include-register flags in stored profiles and
-# writing through from RPCs; ims_dialog releasing dlg_get()'s reference).
+# 6.0.5; cdp handling RFC 4006 CCRs; the S-CSCF registrar's reg-event
+# Contact and deactivate RPC, its usrloc keeping the AS include-register
+# flags in stored profiles and writing through from RPCs; ims_dialog
+# releasing dlg_get()'s reference and
+# dlg_set_timeout(); ims_charging, the S-CSCF's online charging, with
+# upstream fixes after 6.0.5 and EasyIMS's failure policy, warning hook and
+# identities).
 # Ubuntu does not package nghttp2: the P-CSCF's listener for the PCF's N5
 # notifications.
-MODS="$VENDORED ims_auth auth cdp nghttp2 ims_registrar_scscf ims_usrloc_scscf ims_dialog"
+MODS="$VENDORED ims_auth auth cdp nghttp2 ims_registrar_scscf ims_usrloc_scscf ims_dialog ims_charging"
 BUILD_DEPS=(build-essential pkg-config dpkg-dev bison flex libmnl-dev libxml2-dev libssl-dev libnghttp2-dev libevent-dev)
 # What nghttp2.so links at run time: installed before the build and kept.
 RUNTIME_DEPS=(libnghttp2-14 libevent-2.1-7t64 libevent-openssl-2.1-7t64)
