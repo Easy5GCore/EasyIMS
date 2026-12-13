@@ -76,6 +76,19 @@ func TestRegisteredAt(t *testing.T) {
 	if !ok || why != "" || !reflect.DeepEqual(held, []string{impus[0]}) {
 		t.Fatalf("held %v ok %v why %q", held, ok, why)
 	}
+	// The implicit registration set as the S-CSCF holds it (VM 110): the
+	// P-CSCF's reg-event subscription is on sip:15550009901@, a form
+	// IMPUs does not build.
+	set := `{"impu":"sip:001010000009901@ims.mnc001.mcc001.3gppnetwork.org","state":"registered",
+"subscription":{"impi":"001010000009901@ims.mnc001.mcc001.3gppnetwork.org","service profiles":{"1":{"impus":{
+"1":"sip:15550009901@ims.mnc001.mcc001.3gppnetwork.org","2":"tel:15550009901","10":"sip:x@ims.mnc001.mcc001.3gppnetwork.org",
+"3":"sip:001010000009901@ims.mnc001.mcc001.3gppnetwork.org"}}}},
+"contacts":{"sip:001010000009901@10.46.0.2:40751;transport=UDP":{"expires":7195,"client":"SIPp-VoLTE/1.0"}}}`
+	held, _, _ = registeredAt(context.Background(), fakeRPC{impus[0]: set}, impus)
+	want := []string{impus[0], "sip:15550009901@ims.mnc001.mcc001.3gppnetwork.org", "tel:15550009901", "sip:x@ims.mnc001.mcc001.3gppnetwork.org"}
+	if !reflect.DeepEqual(held, want) {
+		t.Fatalf("implicit set: %v", held)
+	}
 	held, ok, _ = registeredAt(context.Background(), fakeRPC{}, impus)
 	if !ok || len(held) != 0 {
 		t.Fatalf("none: held %v ok %v", held, ok)

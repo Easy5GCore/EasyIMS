@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,7 +77,7 @@ type DeregisterResult struct {
 	// SCSCFEnded lists the identities ended at the S-CSCF directly.
 	SCSCFEnded []string `json:"scscf_ended" doc:"Public identities whose registration EasyIMS ended at the S-CSCF directly (reg-event deactivated), because no Registration-Termination-Request could reach it: the HSS had no S-CSCF recorded, or it was not connected"`
 	// SCSCFContacts is how many bindings those ended.
-	SCSCFContacts int `json:"scscf_contacts" doc:"Bindings (phones) ended at the S-CSCF directly"`
+	SCSCFContacts int `json:"scscf_contacts" doc:"Bindings (phones) ended at the S-CSCF directly: the most any one identity had (the identities registered together share them)"`
 	// SCSCFError says why the S-CSCF could not be asked or told.
 	SCSCFError string    `json:"scscf_error,omitempty" required:"false" doc:"Why the S-CSCF could not be asked or its registration ended"`
 	At         time.Time `json:"at" doc:"When the HSS was asked"`
@@ -162,26 +163,89 @@ func (s *Service) Deregister(ctx context.Context, imsi string, in DeregisterInpu
 			}
 			if r.Registered {
 				res.SCSCFEnded = append(res.SCSCFEnded, impu)
-				res.SCSCFContacts += r.Contacts
+				// The identities of an implicit set share their bindings.
+				res.SCSCFContacts = max(res.SCSCFContacts, r.Contacts)
 			}
 		}
 	}
 	return res, nil
 }
 
-// registeredAt lists the identities the S-CSCF has phones bound to. ok is
+// registeredAt lists the identities the S-CSCF has phones bound to, with
+// the rest of their implicit registration set as the S-CSCF holds it: each
+// identity has its own reg-event subscribers (the P-CSCF subscribes to the
+// one its REGISTER's 200 OK names first, sip:<MSISDN>@ in the lab), and the
+// forms in impus need not match the HSS's (tel:15550009901, no '+'). ok is
 // false (with why) when it could not be asked.
 func registeredAt(ctx context.Context, sc KamRPC, impus []string) (held []string, ok bool, why string) {
+	seen := map[string]bool{}
+	add := func(u string) {
+		if u != "" && !seen[u] {
+			seen[u] = true
+			held = append(held, u)
+		}
+	}
 	for _, impu := range impus {
 		raw, err := sc.KamailioRPC(ctx, "scscf", "ulscscf.showimpu", impu)
 		if err != nil {
 			return nil, false, "the S-CSCF isn't answering: " + err.Error()
 		}
 		if r, found := parseShowIMPU(raw); found && r.State == "registered" && len(r.Contacts) > 0 {
-			held = append(held, impu)
+			add(impu)
+			for _, u := range implicitSet(raw) {
+				add(u)
+			}
 		}
 	}
 	return held, true, ""
+}
+
+// implicitSet lists the public identities of a ulscscf.showimpu answer's
+// subscription (all its service profiles), in the S-CSCF's order.
+func implicitSet(raw json.RawMessage) []string {
+	t := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(t, "[") {
+		var list []json.RawMessage
+		if json.Unmarshal(raw, &list) != nil || len(list) == 0 {
+			return nil
+		}
+		raw = list[0]
+	}
+	var v struct {
+		Subscription struct {
+			Profiles map[string]struct {
+				IMPUs map[string]string `json:"impus"`
+			} `json:"service profiles"`
+		} `json:"subscription"`
+	}
+	if json.Unmarshal(raw, &v) != nil {
+		return nil
+	}
+	var out []string
+	for _, p := range numbered(v.Subscription.Profiles) {
+		m := v.Subscription.Profiles[p].IMPUs
+		for _, k := range numbered(m) {
+			out = append(out, m[k])
+		}
+	}
+	return out
+}
+
+// numbered returns a Kamailio RPC struct's keys ("1", "2", ...) in order.
+func numbered[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, ea := strconv.Atoi(keys[i])
+		b, eb := strconv.Atoi(keys[j])
+		if ea == nil && eb == nil {
+			return a < b
+		}
+		return keys[i] < keys[j]
+	})
+	return keys
 }
 
 // KamRPC is the agent's read-only Kamailio RPC.

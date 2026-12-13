@@ -4388,7 +4388,7 @@ export interface components {
             scscf_checked: boolean;
             /**
              * Format: int64
-             * @description Bindings (phones) ended at the S-CSCF directly
+             * @description Bindings (phones) ended at the S-CSCF directly: the most any one identity had (the identities registered together share them)
              */
             scscf_contacts: number;
             /** @description Public identities whose registration EasyIMS ended at the S-CSCF directly (reg-event deactivated), because no Registration-Termination-Request could reach it: the HSS had no S-CSCF recorded, or it was not connected */

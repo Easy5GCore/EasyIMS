@@ -4034,7 +4034,7 @@
             "type": "boolean"
           },
           "scscf_contacts": {
-            "description": "Bindings (phones) ended at the S-CSCF directly",
+            "description": "Bindings (phones) ended at the S-CSCF directly: the most any one identity had (the identities registered together share them)",
             "format": "int64",
             "type": "integer"
           },
