@@ -14,6 +14,7 @@ import {
 import type { Roles } from "@/lib/explain/roles";
 import { participantEx } from "./explainers";
 import { useExplain } from "./Explain";
+import { isAccess, serviceLabel, type Access } from "@/lib/access";
 
 type Flow = Schemas["TraceFlow"];
 
@@ -22,6 +23,15 @@ type Flow = Schemas["TraceFlow"];
 const MIN_COL_W = 112;
 const ROW_H = 30;
 const HEAD_H = 58;
+// A UE's access pill (VoNR, VoLTE, VoWiFi) under its column's box.
+const ACC_H = 18;
+
+// Tinted full border with the soft fill, as the access badges.
+const accessPill: Record<Access, { box: string; text: string }> = {
+  lte: { box: "fill-info-soft stroke-info/50", text: "fill-info" },
+  nr: { box: "fill-accent-soft stroke-accent/50", text: "fill-accent" },
+  wifi: { box: "fill-neutral-soft stroke-fg-subtle/70", text: "fill-fg-muted" },
+};
 const TIME_W = 78;
 const TAG_W = 44;
 const CHAR_W = 6.4;
@@ -59,7 +69,10 @@ export function Ladder({
     ? Math.max(MIN_COL_W, Math.floor((avail - TIME_W - TAG_W) / n))
     : 150;
   const width = TIME_W + TAG_W + n * colW;
-  const height = HEAD_H + msgs.length * ROW_H + 12;
+  const accOf = (p: (typeof parts)[number]) =>
+    p.role === "UE" ? (p.access ?? []).filter(isAccess) : [];
+  const headH = HEAD_H + (parts.some((p) => accOf(p).length) ? ACC_H : 0);
+  const height = headH + msgs.length * ROW_H + 12;
   const x = (i: number) => TIME_W + TAG_W + i * colW + colW / 2;
   const t0 = msgs.length ? new Date(msgs[0].ts).getTime() : 0;
   const rowRefs = React.useRef<(SVGGElement | null)[]>([]);
@@ -117,11 +130,16 @@ export function Ladder({
               const sub = roles.columnSub(i);
               const dir = p.direction;
               const s = p.subscriber;
+              const acc = accOf(p);
+              const earlier = p.access_from === "earlier";
+              const accText = acc.map((a) => serviceLabel[a]).join("+");
               const tip = [
                 roles.ueText(i) +
                   (dir
                     ? ` · ${dir === "MO" ? "originating (MO)" : "terminating (MT)"}`
                     : ""),
+                acc.length > 0 &&
+                  `Access ${acc.map((a) => serviceLabel[a]).join(", ")}, ${earlier ? "said earlier (its REGISTER)" : "said in this dialog"}`,
                 s?.imsi && `IMSI ${s.imsi}`,
                 s?.msisdn && `MSISDN +${s.msisdn}`,
                 s?.impu && `IMPU ${s.impu}`,
@@ -180,10 +198,41 @@ export function Ladder({
                       {clip(sub, Math.floor((colW - 20) / 6))}
                     </text>
                   )}
+                  {acc.length > 0 && (
+                    <g
+                      className="pointer-events-none"
+                      data-access={acc.join(",")}
+                      data-access-from={p.access_from}
+                    >
+                      <rect
+                        x={
+                          x(i) -
+                          Math.min(colW - 20, accText.length * 6 + 16) / 2
+                        }
+                        y={HEAD_H - 8}
+                        width={Math.min(colW - 20, accText.length * 6 + 16)}
+                        height={ACC_H - 3}
+                        rx={7.5}
+                        strokeDasharray={earlier ? "3 2" : undefined}
+                        className={accessPill[acc[0]].box}
+                      />
+                      <text
+                        x={x(i)}
+                        y={HEAD_H + 3.5}
+                        textAnchor="middle"
+                        className={cn(
+                          "text-[10.5px] font-semibold",
+                          accessPill[acc[0]].text,
+                        )}
+                      >
+                        {clip(accText, Math.floor((colW - 28) / 6))}
+                      </text>
+                    </g>
+                  )}
                   <line
                     x1={x(i)}
                     x2={x(i)}
-                    y1={HEAD_H - 10}
+                    y1={acc.length > 0 ? HEAD_H + ACC_H - 11 : HEAD_H - 10}
                     y2={height}
                     className="stroke-line"
                     strokeDasharray="3 3"
@@ -192,7 +241,7 @@ export function Ladder({
               );
             })}
             {msgs.map((m, r) => {
-              const y = HEAD_H + r * ROW_H + ROW_H / 2 + 4;
+              const y = headH + r * ROW_H + ROW_H / 2 + 4;
               const x1 = x(m.from);
               const x2 = x(m.to);
               const self = m.from === m.to;

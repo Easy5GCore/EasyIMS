@@ -28,6 +28,7 @@ import { PathAndLogs } from "@/components/trace/PathAndLogs";
 import { SplitPane } from "@/components/trace/SplitPane";
 import { DiagnosisView } from "@/components/trace/Diagnosis";
 import { useRoles } from "@/components/trace/hooks";
+import { AccessSummary } from "@/components/trace/Access";
 import { fmtDuration, fmtTime, stateTone, useTraceLive } from "./trace";
 
 export function TraceDetailPage() {
@@ -122,6 +123,9 @@ export function TraceDetailPage() {
             </span>
             {d.to && (
               <span className="mono text-[12px] text-fg-muted">to {d.to}</span>
+            )}
+            {d.kind !== "diameter" && (
+              <AccessSummary mo={d.access_mo} mt={d.access_mt} kind={d.kind} />
             )}
           </div>
         )}

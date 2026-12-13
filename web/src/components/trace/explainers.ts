@@ -6,6 +6,7 @@ import { explain, explainStatus, explainResult } from "@/lib/explain/engine";
 import { adhoc } from "@/lib/explain/tokenize";
 import { hopPhrase, legPhrase, type Roles } from "@/lib/explain/roles";
 import { messageLook } from "@/lib/explain/colors";
+import { accessLabel, isAccess, serviceLabel } from "@/lib/access";
 
 const roleText: Record<string, string> = {
   UE: "A user's device (phone or test UE). It registers through the P-CSCF over IPsec and sends and receives calls and messages.",
@@ -43,6 +44,15 @@ export function participantEx(r: Roles, i: number): Explanation {
     if (s.imsi) facts.unshift({ label: "IMSI", value: s.imsi });
     if (s.impu) facts.push({ label: "IMPU", value: s.impu });
   }
+  const acc = (p.access ?? []).filter(isAccess);
+  const earlier = p.access_from === "earlier";
+  if (ue && acc.length)
+    facts.unshift({
+      label: "Access",
+      value:
+        acc.map((a) => `${serviceLabel[a]} (${accessLabel[a]})`).join(", ") +
+        (earlier ? ", said earlier (its REGISTER)" : ", said in this dialog"),
+    });
   if (p.direction)
     facts.unshift({
       label: "Side",
@@ -58,6 +68,13 @@ export function participantEx(r: Roles, i: number): Explanation {
         ? " The HSS has no subscriber with the identities this dialog uses; what is shown comes from the messages."
         : " This dialog doesn't say which subscriber it is."
     : "";
+  const accName = acc.map((a) => serviceLabel[a]).join(" and ");
+  const accessText =
+    ue && acc.length
+      ? earlier
+        ? ` It is on ${accName}: it sent no P-Access-Network-Info in this dialog, so this is what it said before, normally in its REGISTER (drawn with a dashed outline).`
+        : ` It is on ${accName}, as the P-Access-Network-Info of this dialog says.`
+      : "";
   return adhoc(
     "log-field",
     ue ? ueTitle(r, i) : name + (p.direction ? ` (${p.direction})` : ""),
@@ -65,7 +82,8 @@ export function participantEx(r: Roles, i: number): Explanation {
       (ue
         ? ` ${name} is numbered by order of appearance in this trace, so UE1 is the side that started the dialog.`
         : "") +
-      who,
+      who +
+      accessText,
     p.addrs.join(", "),
     facts,
   );

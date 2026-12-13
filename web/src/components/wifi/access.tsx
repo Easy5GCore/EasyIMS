@@ -5,6 +5,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { ageText, cellAccessLabel } from "@/lib/wifi";
 import { Badge, Callout } from "@/components/ui";
+import { accessLabel, accessTone } from "@/lib/access";
 
 // What the P-CSCF knows of each registered phone's access (LTE, 5G NR or
 // Wi-Fi, ADR-0028), shared by the subscriber, Overview and Health pages.
@@ -14,13 +15,8 @@ export type UEAccess = Schemas["UEAccess"];
 export type WrongAPN = Schemas["WrongAPN"];
 type Access = UEAccess["access"];
 
-export const accessLabel: Record<Access, string> = {
-  lte: "LTE",
-  nr: "5G NR",
-  wifi: "Wi-Fi",
-};
-
-const accessTone = { lte: "info", nr: "accent", wifi: "neutral" } as const;
+// The words and tones are lib/access's, shared with the SIP trace.
+export { accessLabel };
 
 const accessTitle: Record<Access, string> = {
   lte: "Registered over LTE (4G radio), through the packet core",

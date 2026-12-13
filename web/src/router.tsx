@@ -32,6 +32,7 @@ import { validateWiFiSearch } from "@/lib/wifipage";
 import { SubscribersPage } from "@/routes/subscribers";
 import { NetworkPage } from "@/routes/network";
 import { validateNetworkSearch } from "@/lib/networktabs";
+import { validateTraceSearch } from "@/lib/tracesearch";
 import { HealthPage } from "@/routes/health";
 import { DashboardsPage } from "@/routes/dashboards";
 import { PacketCorePage } from "@/routes/packet-core";
@@ -151,13 +152,9 @@ export function makeRouter(qc: QueryClient) {
         getParentRoute: () => app,
         path: "/trace",
         component: () => <TracePage />,
-        // Filters a link can open the trace with (the Overview's cards).
-        validateSearch: (
-          s: Record<string, unknown>,
-        ): { kind?: string; status?: string } => ({
-          ...(typeof s.kind === "string" ? { kind: s.kind } : {}),
-          ...(typeof s.status === "string" ? { status: s.status } : {}),
-        }),
+        // The list's filters (kind, outcome, access) live in the URL, so
+        // the Overview's cards and shared links open it filtered.
+        validateSearch: validateTraceSearch,
       }),
       createRoute({
         getParentRoute: () => app,

@@ -14,6 +14,7 @@ import { moduleEntries } from "./modules.ts";
 import { otherLogEntries } from "./other-logs.ts";
 import { logFieldEntries } from "./log-fields.ts";
 import { mmtelEntries } from "./mmtel.ts";
+import { accessEntries } from "./access.ts";
 
 export const allEntries: Entry[] = [
   ...pcscfScriptEntries,
@@ -28,4 +29,5 @@ export const allEntries: Entry[] = [
   ...diameterEntries,
   ...n5Entries,
   ...smsEntries,
+  ...accessEntries,
 ];

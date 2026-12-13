@@ -11,6 +11,10 @@ export interface Participant {
   direction?: string;
   /** Who a UE is: from the dialog's SIP, resolved against the HSS. */
   subscriber?: SubscriberRef | null;
+  /** A UE's access ("lte", "nr", "wifi"), from P-Access-Network-Info. */
+  access?: string[] | null;
+  /** "dialog": said in this dialog; "earlier": what the UE said before. */
+  access_from?: string;
 }
 
 export interface SubscriberRef {

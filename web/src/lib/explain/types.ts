@@ -47,7 +47,11 @@ export type Kind =
   /** SMS over IMS body (RP and TP layers): a decoder key ("RP-MR",
    * "TP-DCS"), a message type ("RP-DATA ms-to-network", "SMS-SUBMIT") or
    * a cause ("RP-Cause 22: Memory capacity exceeded"). */
-  | "sms";
+  | "sms"
+  /** The SIP trace's access words: a code or service ("nr", "VoNR"), a
+   * dialog's summary ("VoWiFi → VoNR"), where a UE's access comes from
+   * ("dialog", "earlier") and the filter's label ("Access"). */
+  | "access";
 
 /** Kamailio instances of the IMS, by systemd unit. */
 export type Node = "pcscf" | "icscf" | "scscf";

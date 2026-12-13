@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -36,6 +36,9 @@ import {
   Th,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
+import { AccessFilter, DialogAccess } from "@/components/trace/Access";
+import { formatAccessParam, parseAccessParam } from "@/lib/access";
+import { patchTraceSearch, type TraceSearch } from "@/lib/tracesearch";
 
 export type TraceDialog = Schemas["TraceDialog"];
 type TraceStatus = Schemas["TraceStatus"];
@@ -105,17 +108,24 @@ export function TracePage() {
   const can = useCan();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
-  // A link (the Overview's cards) can open the list already filtered.
-  const search = useSearch({ strict: false }) as {
-    kind?: string;
-    status?: string;
-  };
-  const [kind, setKind] = useState(search.kind ?? "");
-  const [status, setStatus] = useState(search.status ?? "");
-  useEffect(() => {
-    if (search.kind !== undefined) setKind(search.kind);
-    if (search.status !== undefined) setStatus(search.status);
-  }, [search.kind, search.status]);
+  // Kind, outcome and access are in the URL (router validateTraceSearch):
+  // a link (the Overview's cards, a shared view) opens the list filtered.
+  const search = useSearch({ strict: false }) as TraceSearch;
+  const kind = search.kind ?? "";
+  const status = search.status ?? "";
+  const access = useMemo(
+    () => parseAccessParam(search.access),
+    [search.access],
+  );
+  const setSearch = useCallback(
+    (patch: TraceSearch) =>
+      navigate({
+        to: "/trace",
+        search: (prev: TraceSearch) => patchTraceSearch(prev, patch),
+        replace: true,
+      }),
+    [navigate],
+  );
   // OPTIONS keepalives (dispatcher pings every few seconds) would bury
   // everything else, so they're hidden until asked for.
   const [method, setMethod] = useState("!OPTIONS");
@@ -136,9 +146,12 @@ export function TracePage() {
         | undefined,
       status: status || undefined,
       method: method || undefined,
+      // Filtered by the server (either side's UE), so the 300 newest
+      // dialogs shown all match.
+      access: access.length ? access : undefined,
       limit: 300,
     }),
-    [q, kind, status, method],
+    [q, kind, status, method, access],
   );
   const dialogs = useQuery({
     queryKey: ["trace", "dialogs", query],
@@ -161,6 +174,7 @@ export function TracePage() {
 
   const sess = st.data?.session;
   const list = dialogs.data?.dialogs ?? [];
+  const filtered = !!(q.trim() || kind || status || access.length);
 
   return (
     <Page wide>
@@ -203,7 +217,11 @@ export function TracePage() {
           onChange={(e) => setQ(e.target.value)}
           className="w-80"
         />
-        <Select value={kind} onChange={(e) => setKind(e.target.value)}>
+        <Select
+          aria-label="Kind"
+          value={kind}
+          onChange={(e) => setSearch({ kind: e.target.value })}
+        >
           <option value="">All kinds</option>
           {Object.entries(kindLabel).map(([k, v]) => (
             <option key={k} value={k}>
@@ -232,7 +250,11 @@ export function TracePage() {
             <option key={m}>{m}</option>
           ))}
         </Select>
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+        <Select
+          aria-label="Outcome"
+          value={status}
+          onChange={(e) => setSearch({ status: e.target.value })}
+        >
           <option value="">Any outcome</option>
           <option value="failed">Failed</option>
           <option value="incomplete">No final response</option>
@@ -243,6 +265,10 @@ export function TracePage() {
             </option>
           ))}
         </Select>
+        <AccessFilter
+          value={access}
+          onChange={(v) => setSearch({ access: formatAccessParam(v) ?? "" })}
+        />
         <div className="ml-auto text-[12px] text-fg-subtle">
           {dialogs.isFetching && <Spinner className="mr-2 inline size-3" />}
           {list.length} shown · {st.data?.messages ?? 0} messages stored
@@ -254,6 +280,12 @@ export function TracePage() {
           <div className="grid place-items-center py-10">
             <Spinner />
           </div>
+        ) : list.length === 0 && filtered ? (
+          <Empty icon={<Waypoints className="size-6" />} title="Nothing matches">
+            No stored dialog matches these filters.
+            {access.length > 0 &&
+              " The access filter needs a UE that said its access (P-Access-Network-Info): dialogs between network functions match none."}
+          </Empty>
         ) : list.length === 0 ? (
           <Empty icon={<Waypoints className="size-6" />} title="Nothing traced">
             {sess?.active
@@ -262,17 +294,24 @@ export function TracePage() {
           </Empty>
         ) : (
           // Fixed columns: From and To share what is left and truncate, so
-          // the result stays in the card; below xl the date, message count
-          // and duration give way (the call's page has them).
-          <Table className="min-w-[640px] table-fixed">
+          // the result stays in the card. Below 2xl the year and the
+          // message count give way, below xl the date and duration (the
+          // call's page has them all).
+          <Table className="min-w-[720px] table-fixed">
             <thead>
               <tr>
-                <Th className="w-28 xl:w-[11.75rem]">Time</Th>
+                <Th className="w-28 xl:w-[9.75rem] 2xl:w-[11.75rem]">Time</Th>
                 <Th className="w-28 2xl:w-48">Kind</Th>
                 <Th>From</Th>
                 <Th>To</Th>
-                <Th className="w-56 2xl:w-72">Result</Th>
-                <Th className="hidden w-16 text-right xl:table-cell">Msgs</Th>
+                <Th
+                  className="w-36"
+                  title="VoLTE, VoNR or VoWiFi: the originating side's access, then the terminating side's"
+                >
+                  Access
+                </Th>
+                <Th className="w-48 xl:w-56 2xl:w-72">Result</Th>
+                <Th className="hidden w-16 text-right 2xl:table-cell">Msgs</Th>
                 <Th className="hidden w-24 text-right xl:table-cell">Duration</Th>
               </tr>
             </thead>
@@ -288,8 +327,17 @@ export function TracePage() {
                     })
                   }
                 >
-                  <Td className="mono text-[12px] whitespace-nowrap text-fg-muted">
-                    <span className="hidden xl:inline">
+                  <Td
+                    className="mono text-[12px] whitespace-nowrap text-fg-muted"
+                    title={new Date(d.first_ts).toLocaleString()}
+                  >
+                    <span className="hidden xl:inline 2xl:hidden">
+                      {new Date(d.first_ts).toLocaleDateString(undefined, {
+                        month: "2-digit",
+                        day: "2-digit",
+                      })}{" "}
+                    </span>
+                    <span className="hidden 2xl:inline">
                       {new Date(d.first_ts).toLocaleDateString()}{" "}
                     </span>
                     {fmtTime(d.first_ts)}
@@ -313,6 +361,13 @@ export function TracePage() {
                     {d.to}
                   </Td>
                   <Td>
+                    <DialogAccess
+                      mo={d.access_mo}
+                      mt={d.access_mt}
+                      kind={d.kind}
+                    />
+                  </Td>
+                  <Td>
                     <div className="flex min-w-0 items-center gap-1.5">
                       <Badge
                         tone={stateTone(d.state, d.failed)}
@@ -333,7 +388,7 @@ export function TracePage() {
                       </span>
                     </div>
                   </Td>
-                  <Td className="hidden text-right tabular-nums xl:table-cell">
+                  <Td className="hidden text-right tabular-nums 2xl:table-cell">
                     {d.messages}
                   </Td>
                   <Td className="hidden text-right whitespace-nowrap tabular-nums text-fg-muted xl:table-cell">
