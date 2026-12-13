@@ -4,7 +4,7 @@ summary: Online charging of calls and SMS by the operator's OCS over Diameter Ro
 order: 10
 routes: [/charging]
 settings: ["define:WITH_RO", "define:WITH_RO_TERM", "define:RO_*", "modparam:ims_charging"]
-tags: [charging, online charging, prepaid, ocs, chf, ro, gy, nchf, nchf_convergedcharging, easyims-chfgw, ccr, cca, credit-control, iec, sigscale, cgrates, "4010", "4011", "4012", "5030", "5031", "402", outofcredit, rating group, service-context-id, msisdn, out of credit, announcement, warning tone]
+tags: [charging, online charging, prepaid, ocs, chf, ro, gy, nchf, nchf_convergedcharging, easyims-chfgw, ccr, cca, credit-control, iec, sigscale, cgrates, cdr, charging records, charged calls, csv, retention, "4010", "4011", "4012", "5030", "5031", "402", outofcredit, rating group, service-context-id, msisdn, out of credit, announcement, warning tone]
 ---
 
 Online charging asks the operator's charging system for permission before a call or an SMS goes
@@ -155,8 +155,9 @@ The SMSC always connects to the charging system over TCP.
 
 ## The Charging page
 
-`/charging` has three tabs. **Settings** are saved to the IMS site draft and deployed with
-**Review & deploy**, like the PSTN and MMTel settings.
+`/charging` has four tabs: **Settings**, **Status**, **Charged calls** and **Requirements**.
+Settings are saved to the IMS site draft and deployed with **Review & deploy**, like the PSTN and
+MMTel settings.
 
 ### Settings
 
@@ -197,7 +198,9 @@ CHF; only that type's settings are shown, the other's are kept.
   button to replace it.
 - **Gateway**: the NF instance id (generated once from the IMS domain when left blank), the
   loopback Diameter address and port the S-CSCF and the SMSC connect to (`127.0.1.8:3868`), the
-  status port (`9167` on 127.0.0.1) and the log level. The defaults are fine.
+  status port (`9167` on 127.0.0.1) and the log level. The defaults are fine. Where the gateway
+  saves its open sessions and writes its charging records (`state.dir`, `state.records` in
+  `chfgw.yaml`) is fixed: `/var/lib/easyims-chfgw`, shown in Advanced.
 
 **What is charged**: see [What is charged](#what-is-charged). A switch whose feature is off
 (forwarding without MMTel, conferences, SMS without the built-in SMSC) is greyed out and says what
@@ -258,6 +261,53 @@ a look. Links go to Health and, with monitoring on, to the *EasyIMS – Charging
 | Out-of-credit announcements, warning tones | Announcements played at setup, tones played before a cut-off. |
 | SMS charged / refused / refused: unreachable / accepted uncharged | The SMSC's CCR-Events. |
 | Gateway: CCR-Initial … CCR-Event, granted, refused, CHF unreachable | What easyims-chfgw passed to the CHF and what came back. |
+
+In CHF mode the gateway's card also shows **Sessions across restarts**: the gateway saves each open
+charging session to disk (`/var/lib/easyims-chfgw/sessions`) before it answers, so a restart (an
+upgrade, a settings change, a crash) doesn't cut charging off for calls in progress. *Restored*
+counts the sessions it carried on after its last start; *released* those it found idle too long
+(their call had ended while it was down) or that went idle while it ran, which it closed on the CHF
+with their last known usage. A failure to save is shown here and, for 15 minutes, as a problem.
+
+### Charged calls
+
+Every call leg the S-CSCF charged or tried to charge, and every SMS the built-in SMSC charged, in
+both modes, newest first. The S-CSCF, the SMSC and (in CHF mode) the gateway each write a record
+when the charging of a call or SMS ends; EasyIMS collects them every 15 seconds (**Collect now** to
+not wait) and merges the parts of one call by its Ro Session-Id. Nothing is shown that a component
+didn't report: there are no estimates. These records are for operating and troubleshooting; the
+charging system's own records remain the bill.
+
+- **Filters**: part of the subscriber's or the other party's number, IMSI or URI; from and to
+  (whole days, in your browser's time zone); calls or SMS; OCS or CHF; the result. **Apply filter**
+  runs it.
+- **The list** shows the start, the subscriber, the other party, what was used (m:ss, or SMS), the
+  result and the mode, 50 at a time. Click a row for every field. **What the fields and results
+  mean** below the list explains each one.
+- **Export CSV** downloads the records matching the filter (up to 100,000, newest first), one
+  column per field, times in UTC (RFC 3339). A text value a spreadsheet would run as a formula
+  (starting with `=` or `@`, or `+` or `-` not followed by only digits) gets a leading `'`.
+- **Retention**: records older than *Keep records for* (90 days) or beyond the newest *Keep at
+  most* (1,000,000) are removed, every hour and when you save. **Retention history** rolls the
+  setting back. Changing it needs `system.write`; reading and exporting records needs `logs.read`
+  (they name subscribers and whom they called), and each export is in the audit log.
+
+| Result | Meaning |
+|---|---|
+| charged | Credit granted, charged to the end. |
+| unanswered | Credit reserved, the call never answered; nothing used. |
+| out_of_credit | The credit ran out during the call; it was ended (or the caller warned). |
+| refused | Refused at setup (4xxx, 5xxx or a grant of nothing); the call or SMS didn't go through. |
+| uncharged | The charging system couldn't be reached at setup; the setup policy *continue* let it through. |
+| rejected | As uncharged, but the setup policy *reject* refused it. |
+| not_applicable | The charging system answered 4011; it went through uncharged. |
+| lost_midcall | A CCR-Update got no usable answer; the mid-call policy decided the rest. |
+| unreachable | CHF mode, the gateway's part: no CHF answered the setup. |
+| expired | CHF mode: the gateway heard nothing for too long and released the session on the CHF. |
+| released | CHF mode: found past its idle limit when the gateway started again, and released. |
+
+The Result-Code columns are the CCR-Initial's (or the SMS's), the last CCR-Update's and the
+CCR-Termination's: empty when none was sent, *no answer* (`-1` in the CSV) when one got none.
 
 ### Requirements
 
@@ -333,6 +383,8 @@ Unavailable.
 - **Gy on in Open5GS without an IMS exception**: subscribers out of data credit lose voice.
 - **Raising Tx a lot** to cure timeouts: registrations then hang as long when the HSS is slow. Fix
   the OCS's latency instead.
+- **Reading Charged calls as the bill**: it is what the IMS asked for and was granted. Rating,
+  tariffs and the balance are the charging system's; reconcile against its CDRs.
 
 ## See also
 
