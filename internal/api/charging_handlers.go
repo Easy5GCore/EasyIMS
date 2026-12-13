@@ -202,6 +202,9 @@ func (s *Server) registerCharging() {
 			}
 			site := st.Site
 			site.Normalize()
+			// The probe tests the saved peers whether charging is on or not:
+			// an operator checks the OCS accepts this host before turning it on.
+			site.Charging.Enabled = true
 			if site.Charging.Mode != ims.ChargingModeOCS {
 				return nil, huma.Error409Conflict("the probe tests Diameter OCS peers; in CHF mode the Status tab shows whether the CHF answers")
 			}

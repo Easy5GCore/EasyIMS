@@ -174,8 +174,9 @@ CHF; only that type's settings are shown, the other's are kept.
   a client by its address, so pick one of the host's addresses; *Automatic* lets the host's routing
   choose.
 - **Test connection** saves, then connects to each OCS from the source address and exchanges
-  capabilities (CER/CEA). It changes nothing. It shows the answer and the source address the OCS
-  must list. A refusal with 3010 (unknown peer) means that address isn't in the OCS's client table
+  capabilities (CER/CEA). It changes nothing, and works while charging is still off, so you can
+  check the OCS accepts this host before turning charging on. It shows the answer and the source
+  address the OCS must list. A refusal with 3010 (unknown peer) means that address isn't in the OCS's client table
   yet.
 
 **CHF** (CHF mode):
