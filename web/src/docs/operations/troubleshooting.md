@@ -47,7 +47,7 @@ Who sent a failure response tells you where to look:
 | `401` then nothing | S-CSCF | The phone rejected the challenge, usually because the network's authentication failed on the SIM: K, OPc or AMF in the HSS don't match the SIM. Re-enter the keys, and check that an OPc was entered as OPc and an OP as OP. See [Subscribers and the HSS](/docs/ims/subscribers-and-hss) |
 | `403 Forbidden - HSS…` | I-CSCF | The HSS doesn't know the identity (`HSS User Unknown`) or the private and public identities don't match. Check the subscriber's IMSI, MSISDN and the IMS domain the phone uses (`ims.mnc001.mcc001.3gppnetwork.org` for PLMN 001/01) |
 | `403 Forbidden - Domain not served` | S-CSCF | The phone registers to a domain that isn't the IMS domain. Check the domain in IMS setup and the phone's ISIM or IMSI-derived domain |
-| `403 Authentication scheme not supported` | S-CSCF | The phone asked for something other than IMS-AKA (for example digest). EasyIMS supports IMS-AKA only |
+| `403 Authentication scheme not supported` | S-CSCF | The phone asked for something other than IMS-AKA AKAv1-MD5 (for example digest, or AKAv2-MD5, which some Samsung phones use when they don't set up IPsec). The S-CSCF logs `REGISTER from … with algorithm [AKAv2-MD5] refused`. EasyIMS supports AKAv1-MD5 only |
 | `500 MAR failed`, `500 … UAR …` | S-CSCF, I-CSCF | The HSS didn't answer or answered with an error. See [A Diameter peer is down](#a-diameter-peer-is-down) |
 | `503 Service not available` | I-CSCF | No S-CSCF or no HSS connection available |
 | `503 Service Unavailable (Create ipsec failed)` | P-CSCF | The P-CSCF couldn't set up IPsec for the phone. Check the P-CSCF logs; that the protected ports (5100–5109, 6100–6109) and ESP are open to `@ue`; and that the phone's address isn't NATed |
@@ -155,6 +155,7 @@ On 5G (NR), the P-CSCF asks the PCF for QoS over N5 (HTTP/2) instead of Rx. N5 r
 | `400` or `403` | The PCF refused the request | The PCF's logs; that the IMS data network and the subscriber's policy exist on the packet core |
 | `404` on create | The PCF has no PDU session for that UE address | The UE's address in the SDP and the IMS PDU session on the packet core |
 | `404` on delete | The session was already gone | Harmless |
+| `201`, but the 5G phone hangs up about 6 s after answering | The PCF accepted, but the voice QoS flow never reached the phone: the gNB refused it (the AMF logs `No PDUSessionResourceModifyListModRes`), or the phone rejected the PDU session modification (the SMF logs `Unknown message [205]`) | Whether the phone has voice over NR turned on: many phones (Pixels on test PLMNs such as 001/01) don't, and the gNB then refuses the 5QI 1 flow. Turn VoNR on in the phone, or have the RAN use EPS fallback to LTE for voice. |
 
 An N5 failure doesn't drop the call: the P-CSCF logs "N5 QoS authorization failed for call … proceeding WITHOUT a dedicated bearer" and the call continues as best effort. Search the P-CSCF logs for `N5`. See [QoS and policy](/docs/ims/qos-and-policy).
 
