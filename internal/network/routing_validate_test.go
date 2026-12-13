@@ -65,6 +65,30 @@ func TestRoutingValidation(t *testing.T) {
 		{"import custom bad", "bgp-only", func(m *Model) {
 			m.Routing.Import = ImportPolicy{Preset: ImportCustom, Accept: []string{"10.0.0.0/8 le 4"}}
 		}, "routing: import:"},
+		{"import reject bad", "bgp-only", func(m *Model) {
+			m.Routing.Import.Reject = []string{"10.46.0.1/24 le 32"}
+		}, "routing: import reject list:"},
+		{"reject UE pools with a pool preset", "bgp-only", func(m *Model) {
+			m.Routing.Import = ImportPolicy{Preset: ImportUEPools, RejectUEPools: true}
+		}, "accepts the UE pools while 'never learn the UE pools' is on"},
+		{"reject UE pools without pools", "ospf-only", func(m *Model) {
+			m.Routes = nil
+			if m.Firewall != nil {
+				m.Firewall.UEPools = nil
+			}
+			m.Routing.Import.RejectUEPools = true
+		}, "no UE pool is declared"},
+		{"learned pool rejected", "bgp-only", func(m *Model) {
+			m.Routing.Import = ImportPolicy{Preset: ImportAll, RejectUEPools: true}
+			m.Routes[0].Source = SourceLearned
+		}, "doesn't accept it"},
+		{"learned pool in the reject list", "bgp-only", func(m *Model) {
+			m.Routing.Import = ImportPolicy{Preset: ImportAll, Reject: []string{"10.45.0.0/16 le 32"}}
+			m.Routes[0].Source = SourceLearnedFallback
+		}, "doesn't accept it"},
+		{"prefer learned default but default rejected", "bgp-only", func(m *Model) {
+			m.Routing.Import = ImportPolicy{Preset: ImportAll, PreferLearnedDefault: true, Reject: []string{"0.0.0.0/0"}}
+		}, "needs an import policy that accepts the default"},
 		{"prefer learned default without default", "bgp-only", func(m *Model) { m.Routing.Import = ImportPolicy{Preset: ImportUEPools, PreferLearnedDefault: true} }, "needs an import policy that accepts the default"},
 		{"learned pool not accepted", "bgp-only", func(m *Model) {
 			m.Routing.Import = ImportPolicy{Preset: ImportDefaultOnly}

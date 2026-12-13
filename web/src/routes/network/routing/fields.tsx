@@ -555,6 +555,43 @@ export function ImportFields({
       </div>
       <label className="flex items-start gap-2 text-sm">
         <Switch
+          checked={!!p.reject_ue_pools}
+          onCheckedChange={(v) => set((x) => void (x.reject_ue_pools = v))}
+          label="Never learn the UE pools"
+        />
+        <span>
+          Never learn the UE pools
+          <span className="block text-[12.5px] text-fg-muted">
+            Rejects any route equal to or inside a UE pool
+            {pools.length ? (
+              <>
+                {" "}
+                (<span className="mono">{pools.join(", ")}</span>)
+              </>
+            ) : (
+              " (none configured yet: Routes tab)"
+            )}
+            , whatever is chosen above. Use it when the packet core also announces the pools: the static routes to them stay in
+            use.
+          </span>
+        </span>
+      </label>
+      {p.reject_ue_pools && (p.preset === "default-and-ue-pools" || p.preset === "ue-pools") && (
+        <Callout tone="warn">The chosen preset accepts the UE pools: choose another one or turn this off.</Callout>
+      )}
+      <Field
+        label="Also never accept"
+        hint="Optional. One prefix per line, written like the custom list: 192.0.2.0/24 le 32 is the prefix and everything inside it"
+      >
+        <Textarea
+          rows={2}
+          className="mono"
+          value={(p.reject ?? []).join("\n")}
+          onChange={(e) => set((x) => void (x.reject = e.target.value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)))}
+        />
+      </Field>
+      <label className="flex items-start gap-2 text-sm">
+        <Switch
           checked={p.prefer_learned_default}
           onCheckedChange={(v) => set((x) => void (x.prefer_learned_default = v))}
           label="Prefer a learned default"

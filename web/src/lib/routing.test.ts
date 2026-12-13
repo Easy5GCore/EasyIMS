@@ -111,6 +111,12 @@ test("summary and transit badge", () => {
     summary(r),
     "OSPF on vlan100 area 0; BGP to 10.0.100.1 AS 65001; announce 10.250.0.1/32; learn everything.",
   );
+  r.import.reject_ue_pools = true;
+  r.import.reject = ["192.0.2.0/24 le 32"];
+  assert.equal(
+    summary(r),
+    "OSPF on vlan100 area 0; BGP to 10.0.100.1 AS 65001; announce 10.250.0.1/32; learn everything except the UE pools, 192.0.2.0/24 le 32.",
+  );
   assert.equal(transitBadge(m, "vlan100"), "transit · OSPF/BGP");
   assert.equal(transitBadge(m, "eth0"), null);
   assert.equal(summary(undefined), "Dynamic routing off.");

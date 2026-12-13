@@ -341,6 +341,19 @@ export function RoutingTab({
               {presetLabel[r.import.preset]}
               {r.import.preset === "custom" && <span className="mono ml-2 text-[12.5px]">{r.import.accept.join(", ")}</span>}
             </dd>
+            <dt className="text-fg-muted">Never accept</dt>
+            <dd>
+              {!r.import.reject_ue_pools && !(r.import.reject ?? []).length ? (
+                "only what the guard rejects"
+              ) : (
+                <>
+                  {r.import.reject_ue_pools && "the UE pools"}
+                  {r.import.reject_ue_pools && !!(r.import.reject ?? []).length && ", "}
+                  {!!(r.import.reject ?? []).length && <span className="mono text-[12.5px]">{(r.import.reject ?? []).join(", ")}</span>}
+                  <span className="text-fg-muted"> (and what the guard rejects)</span>
+                </>
+              )}
+            </dd>
             <dt className="text-fg-muted">Default route</dt>
             <dd>{r.import.prefer_learned_default ? "a learned default wins over the static gateway" : "the static gateway stays primary"}</dd>
             <dt className="text-fg-muted">UE pools</dt>

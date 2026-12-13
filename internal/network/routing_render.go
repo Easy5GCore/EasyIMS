@@ -36,10 +36,12 @@ const (
 	plExport     = "EASYIMS-EXPORT-V4"
 	plImport     = "EASYIMS-IMPORT-V4"
 	plGuard      = "EASYIMS-GUARD-V4"
+	plReject     = "EASYIMS-REJECT-V4"
 	plOSPFExport = "EASYIMS-OSPF-EXPORT-V4"
 	plExport6    = "EASYIMS-EXPORT-V6"
 	plImport6    = "EASYIMS-IMPORT-V6"
 	plGuard6     = "EASYIMS-GUARD-V6"
+	plReject6    = "EASYIMS-REJECT-V6"
 	plOSPF6Exp   = "EASYIMS-OSPF6-EXPORT-V6"
 	rmIn         = "EASYIMS-IN"
 	rmOut        = "EASYIMS-OUT"
@@ -247,6 +249,45 @@ func importEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
 	return nil
 }
 
+// rejectEntries are the prefix-list entries of the import reject list for
+// one family: the reject entries as written, then every UE pool with
+// everything inside it when the UE pools are rejected.
+func rejectEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
+	var out []string
+	add := func(s string) {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, e := range r.Import.Reject {
+		p, ge, le, err := parseImportEntry(e)
+		if err != nil || p.Addr().Is4() != v4 {
+			continue
+		}
+		s := p.String()
+		if ge != 0 {
+			s += " ge " + strconv.Itoa(ge)
+		}
+		if le != 0 {
+			s += " le " + strconv.Itoa(le)
+		}
+		add(s)
+	}
+	if r.Import.RejectUEPools {
+		for _, u := range pools {
+			if u.Addr().Is4() != v4 {
+				continue
+			}
+			if u.Bits() == u.Addr().BitLen() {
+				add(u.String())
+			} else {
+				add(fmt.Sprintf("%s le %d", u, u.Addr().BitLen()))
+			}
+		}
+	}
+	return out
+}
+
 type confWriter struct{ b strings.Builder }
 
 func (w *confWriter) l(format string, a ...any) { fmt.Fprintf(&w.b, format+"\n", a...) }
@@ -362,6 +403,7 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	use4 := bgp4 || ospf4
 	use6 := bgp6 || ospf6
 	imp4, imp6 := importEntries(r, pools, true), importEntries(r, pools, false)
+	rej4, rej6 := rejectEntries(r, pools, true), rejectEntries(r, pools, false)
 	exp4, exp6 := strs(r.advertised(ProtoBGP, true)), strs(r.advertised(ProtoBGP, false))
 	ospfExp4 := strs(r.advertised(ProtoOSPF, true, AdvCustom))
 	ospfExp6 := strs(r.advertised(ProtoOSPF, false, AdvCustom))
@@ -373,7 +415,8 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	if use4 {
 		plist(plImport, imp4)
 		plist(plGuard, g4)
-		n4 += len(imp4) + len(g4)
+		plist(plReject, rej4)
+		n4 += len(imp4) + len(g4) + len(rej4)
 	}
 	if ospf4 {
 		plist(plOSPFExport, ospfExp4)
@@ -390,7 +433,8 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	if use6 {
 		plist(plImport6, imp6)
 		plist(plGuard6, g6)
-		n6 += len(imp6) + len(g6)
+		plist(plReject6, rej6)
+		n6 += len(imp6) + len(g6) + len(rej6)
 	}
 	if ospf6 {
 		plist(plOSPF6Exp, ospfExp6)
@@ -401,7 +445,8 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	}
 
 	// Route maps: export through the prefix-list with a final deny; import
-	// through the guard (deny 5), then the import list, then a final deny.
+	// through the guard (deny 5), the reject list (deny 7), then the import
+	// list, then a final deny.
 	rmap := func(name, action string, seq int, match string) {
 		w.l("route-map %s %s %d", name, action, seq)
 		if match != "" {
@@ -410,9 +455,12 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		w.l("exit")
 		w.bang()
 	}
-	inMap := func(name, kw, guardPL, importPL string, guard, imp []string) {
+	inMap := func(name, kw, guardPL, rejectPL, importPL string, guard, reject, imp []string) {
 		if len(guard) > 0 {
 			rmap(name, "deny", 5, fmt.Sprintf("match %s address prefix-list %s", kw, guardPL))
+		}
+		if len(reject) > 0 {
+			rmap(name, "deny", 7, fmt.Sprintf("match %s address prefix-list %s", kw, rejectPL))
 		}
 		if len(imp) > 0 {
 			rmap(name, "permit", 10, fmt.Sprintf("match %s address prefix-list %s", kw, importPL))
@@ -429,13 +477,13 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		outMap(rmOut, "ip", plExport, exp4)
 	}
 	if use4 {
-		inMap(rmIn, "ip", plGuard, plImport, g4, imp4)
+		inMap(rmIn, "ip", plGuard, plReject, plImport, g4, rej4, imp4)
 	}
 	if bgp6 {
 		outMap(rmOut6, "ipv6", plExport6, exp6)
 	}
 	if use6 {
-		inMap(rmIn6, "ipv6", plGuard6, plImport6, g6, imp6)
+		inMap(rmIn6, "ipv6", plGuard6, plReject6, plImport6, g6, rej6, imp6)
 	}
 	if ospf4 && len(ospfExp4) > 0 {
 		outMap(rmOSPFExp, "ip", plOSPFExport, ospfExp4)

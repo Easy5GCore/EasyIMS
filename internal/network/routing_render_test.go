@@ -146,6 +146,45 @@ func TestGuardCoversManagementAndConnected(t *testing.T) {
 	}
 }
 
+// The reject list and the UE pool rejection render one prefix-list that the
+// import route-map denies right after the guard, before the preset.
+func TestImportRejectRender(t *testing.T) {
+	m := routingFixtures()["ospf-and-bgp"]
+	m.Routing.Import.Reject = []string{"192.0.2.0/24 le 32", "198.18.0.0/15 ge 24 le 28"}
+	m.Routing.Import.RejectUEPools = true
+	m.Normalize()
+	if p := m.Validate(); len(p) > 0 {
+		t.Fatalf("model invalid: %v", p)
+	}
+	conf := RenderFRR(m, fixtureInput()).Conf
+	for _, w := range []string{
+		"ip prefix-list EASYIMS-REJECT-V4 seq 5 permit 192.0.2.0/24 le 32\n",
+		"ip prefix-list EASYIMS-REJECT-V4 seq 10 permit 198.18.0.0/15 ge 24 le 28\n",
+		"ip prefix-list EASYIMS-REJECT-V4 seq 15 permit 10.45.0.0/16 le 32\n",
+		"route-map EASYIMS-IN deny 7\n match ip address prefix-list EASYIMS-REJECT-V4\n",
+	} {
+		if !strings.Contains(conf, w) {
+			t.Errorf("lacks %q", w)
+		}
+	}
+	g, r, p := strings.Index(conf, "route-map EASYIMS-IN deny 5"), strings.Index(conf, "route-map EASYIMS-IN deny 7"), strings.Index(conf, "route-map EASYIMS-IN permit 10")
+	if !(g >= 0 && g < r && r < p) {
+		t.Errorf("route-map order: guard %d, reject %d, import %d", g, r, p)
+	}
+	// The status view names the reject list as the reason.
+	if why := filterReason(conf, 65010, frrBGPRoute{Network: "10.45.3.0/24"}); !strings.Contains(why, "reject list") {
+		t.Errorf("filter reason %q", why)
+	}
+	if !m.Routing.importRejects(netip.MustParsePrefix("10.45.3.0/24"), m.UEPoolPrefixes()) || m.Routing.importRejects(netip.MustParsePrefix("10.44.0.0/16"), m.UEPoolPrefixes()) {
+		t.Error("importRejects disagrees with the rendered list")
+	}
+	// Without rejections nothing is rendered.
+	plain := RenderFRR(routingFixtures()["ospf-and-bgp"], fixtureInput()).Conf
+	if strings.Contains(plain, "EASYIMS-REJECT") {
+		t.Error("an empty reject list renders a prefix-list")
+	}
+}
+
 func TestImportPresetsRender(t *testing.T) {
 	fx := routingFixtures()
 	cases := map[string][]string{

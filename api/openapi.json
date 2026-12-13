@@ -8323,6 +8323,17 @@
               "custom"
             ],
             "type": "string"
+          },
+          "reject": {
+            "description": "Never accepted, whatever the preset: CIDR, optionally followed by 'le N' and/or 'ge N' ('10.46.0.0/24 le 32' is the prefix and everything inside it)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reject_ue_pools": {
+            "description": "Never accept a route equal to or inside a UE pool, for when another core announces the same pool subnets; the UE pools keep their static routes",
+            "type": "boolean"
           }
         },
         "required": [

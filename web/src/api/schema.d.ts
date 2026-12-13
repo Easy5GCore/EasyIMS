@@ -5867,6 +5867,10 @@ export interface components {
              * @enum {string}
              */
             preset: "all" | "default-and-ue-pools" | "default-only" | "ue-pools" | "none" | "custom";
+            /** @description Never accepted, whatever the preset: CIDR, optionally followed by 'le N' and/or 'ge N' ('10.46.0.0/24 le 32' is the prefix and everything inside it) */
+            reject?: string[];
+            /** @description Never accept a route equal to or inside a UE pool, for when another core announces the same pool subnets; the UE pools keep their static routes */
+            reject_ue_pools?: boolean;
         };
         NetworkInterface: {
             /** @description Accept IPv6 router advertisements (SLAAC) */

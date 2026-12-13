@@ -119,7 +119,10 @@ export function summary(r: Routing | undefined): string {
     parts.push(`BGP to ${n.address || "?"} AS ${n.remote_asn || "?"}${n.shutdown ? " (shut down)" : ""}`);
   if (r.advertise.length) parts.push("announce " + r.advertise.map((a) => a.prefix).join(", "));
   else parts.push("announce nothing");
-  parts.push("learn " + presetLabel[r.import.preset].toLowerCase());
+  let learn = "learn " + presetLabel[r.import.preset].toLowerCase();
+  const never = [...(r.import.reject_ue_pools ? ["the UE pools"] : []), ...(r.import.reject ?? [])];
+  if (never.length && r.import.preset !== "none") learn += " except " + never.join(", ");
+  parts.push(learn);
   return parts.join("; ") + ".";
 }
 

@@ -149,6 +149,10 @@ type ImportPolicy struct {
 	Preset               string   `json:"preset" enum:"all,default-and-ue-pools,default-only,ue-pools,none,custom" doc:"all (the default): everything the guard and max-prefix allow"`
 	Accept               []string `json:"accept" doc:"custom: CIDR, optionally followed by 'le N' and/or 'ge N'"`
 	PreferLearnedDefault bool     `json:"prefer_learned_default" doc:"Make the static default gateway a floating route (distance 250) so a learned default wins while it exists"`
+	// Reject and RejectUEPools are checked after the guard and before the
+	// preset: a route they match is never accepted, whatever the preset.
+	Reject        []string `json:"reject,omitempty" required:"false" doc:"Never accepted, whatever the preset: CIDR, optionally followed by 'le N' and/or 'ge N' ('10.46.0.0/24 le 32' is the prefix and everything inside it)"`
+	RejectUEPools bool     `json:"reject_ue_pools,omitempty" required:"false" doc:"Never accept a route equal to or inside a UE pool, for when another core announces the same pool subnets; the UE pools keep their static routes"`
 }
 
 // Route sources of a UE pool route (R2).
@@ -339,6 +343,7 @@ func (r *Routing) normalize() {
 		r.Import.Preset = ImportAll
 	}
 	r.Import.Accept = cleanList(r.Import.Accept)
+	r.Import.Reject = cleanList(r.Import.Reject)
 	if r.Import.Preset != ImportCustom {
 		r.Import.Accept = []string{}
 	}
@@ -558,6 +563,13 @@ func parseImportEntry(s string) (netip.Prefix, int, int, error) {
 // importAcceptsDefault reports whether the import policy can accept a
 // default route.
 func (r *Routing) importAcceptsDefault(v4 bool) bool {
+	def := netip.MustParsePrefix("::/0")
+	if v4 {
+		def = netip.MustParsePrefix("0.0.0.0/0")
+	}
+	if r.importRejects(def, nil) {
+		return false
+	}
 	switch r.Import.Preset {
 	case ImportAll, ImportDefaultAndPool, ImportDefaultOnly:
 		return true
@@ -573,6 +585,9 @@ func (r *Routing) importAcceptsDefault(v4 bool) bool {
 
 // importAccepts reports whether the import policy can accept prefix p.
 func (r *Routing) importAccepts(p netip.Prefix, pools []netip.Prefix) bool {
+	if r.importRejects(p, pools) {
+		return false
+	}
 	switch r.Import.Preset {
 	case ImportAll:
 		return true
@@ -587,19 +602,42 @@ func (r *Routing) importAccepts(p netip.Prefix, pools []netip.Prefix) bool {
 		return p.Bits() == 0
 	case ImportCustom:
 		for _, e := range r.Import.Accept {
-			q, ge, le, err := parseImportEntry(e)
-			if err != nil || q.Addr().Is4() != p.Addr().Is4() || !q.Contains(p.Addr()) || p.Bits() < q.Bits() {
-				continue
+			if q, ge, le, err := parseImportEntry(e); err == nil && importEntryMatches(q, ge, le, p) {
+				return true
 			}
-			lo, hi := q.Bits(), q.Bits()
-			if ge != 0 {
-				lo = ge
-				hi = p.Addr().BitLen()
-			}
-			if le != 0 {
-				hi = le
-			}
-			if p.Bits() >= lo && p.Bits() <= hi {
+		}
+	}
+	return false
+}
+
+// importEntryMatches reports whether prefix p matches an import entry
+// (prefix q with optional ge/le), as an FRR prefix-list would.
+func importEntryMatches(q netip.Prefix, ge, le int, p netip.Prefix) bool {
+	if q.Addr().Is4() != p.Addr().Is4() || !q.Contains(p.Addr()) || p.Bits() < q.Bits() {
+		return false
+	}
+	lo, hi := q.Bits(), q.Bits()
+	if ge != 0 {
+		lo = ge
+		hi = p.Addr().BitLen()
+	}
+	if le != 0 {
+		hi = le
+	}
+	return p.Bits() >= lo && p.Bits() <= hi
+}
+
+// importRejects reports whether the reject list or the UE pool rejection
+// stops prefix p, whatever the preset.
+func (r *Routing) importRejects(p netip.Prefix, pools []netip.Prefix) bool {
+	for _, e := range r.Import.Reject {
+		if q, ge, le, err := parseImportEntry(e); err == nil && importEntryMatches(q, ge, le, p) {
+			return true
+		}
+	}
+	if r.Import.RejectUEPools {
+		for _, u := range pools {
+			if u.Addr().Is4() == p.Addr().Is4() && u.Contains(p.Addr()) && p.Bits() >= u.Bits() {
 				return true
 			}
 		}
@@ -1024,6 +1062,19 @@ func (m Model) validateRouting(bad func(string, ...any)) {
 	}
 	if r.Import.Preset == ImportCustom && len(r.Import.Accept) == 0 {
 		bad("routing: the custom import list is empty; choose Nothing to accept nothing")
+	}
+	for _, e := range r.Import.Reject {
+		if _, _, _, err := parseImportEntry(e); err != nil {
+			bad("routing: import reject list: %v", err)
+		}
+	}
+	if r.Import.RejectUEPools {
+		switch {
+		case len(pools) == 0:
+			bad("routing: 'never learn the UE pools' is on, but no UE pool is declared (Network > Routes, purpose UE pool, or the firewall's UE pools)")
+		case r.Import.Preset == ImportUEPools || r.Import.Preset == ImportDefaultAndPool:
+			bad("routing: the import preset accepts the UE pools while 'never learn the UE pools' is on; choose one")
+		}
 	}
 	if r.Import.PreferLearnedDefault && !r.importAcceptsDefault(true) {
 		bad("routing: 'prefer a learned default' needs an import policy that accepts the default route")

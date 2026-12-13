@@ -193,6 +193,7 @@ exit
 route-map EASYIMS-IN deny 5
  match ip address prefix-list EASYIMS-GUARD-V4
 exit
+!   (route-map EASYIMS-IN deny 7 / match … EASYIMS-REJECT-V4, only when a reject list is set: §4.3)
 route-map EASYIMS-IN permit 10
  match ip address prefix-list EASYIMS-IMPORT-V4
 exit
@@ -280,6 +281,20 @@ The **guard** (`EASYIMS-GUARD-V4`, route-map sequence 5) is always rendered and 
 - 127/8, 169.254/16, 224/4 and 0/8.
 
 Covering supernets are generated as exact entries.
+
+The **reject list** (`EASYIMS-REJECT-V4` / `-V6`, route-map sequence 7, between the guard and the import list) is optional. A route it matches is never accepted, whatever the preset. It is made from:
+- `import.reject`: the operator's entries, written like the custom list (`CIDR [ge N] [le N]`; `10.46.0.0/24 le 32` is the prefix and everything inside it);
+- `import.reject_ue_pools` ("Never learn the UE pools"): every UE pool as `P le 32`.
+
+Use it when another router announces the UE pool subnets (for example a packet core that runs OSPF and redistributes its tunnels): with the preset "everything", this host would otherwise learn the pools from that router instead of using its own static routes to them. The prefix-list is left out when the list is empty.
+
+Validation:
+- each entry parses like a custom entry;
+- "Never learn the UE pools" needs at least one declared UE pool, and can't be combined with the presets that accept them (`default-and-ue-pools`, `ue-pools`);
+- a UE pool route with source `learned` or `learned-with-fallback` must still be accepted, so it can't be rejected;
+- "Prefer a learned default" needs a default the reject list doesn't stop.
+
+The neighbor route view names the reject list when it is why a received route was filtered.
 
 ### 4.4 Firewall additions (`RenderFirewall`)
 
@@ -568,7 +583,7 @@ frr.conf is **not** registered as a `configengine` component: the network transa
    - **Everything:** advanced, with a warning;
    - **Custom list.**
 
-   A "Never accepted" box lists the guard entries in plain words. "Prefer a learned default over the static gateway" is unticked by default, with a warning when ticked.
+   A "Never accepted" box lists the guard entries in plain words. Under it, "Never learn the UE pools" (off by default) and an optional reject list, one prefix per line (§4.3). "Prefer a learned default over the static gateway" is unticked by default, with a warning when ticked.
 5. **Review & apply.** The standard Review dialog, extended with:
    - a plain-language summary ("OSPF on vlan100 area 0; BGP to 10.0.100.1 AS 65001; announce 10.250.0.1/32; learn default and 10.45.0.0/16");
    - the FRR delta, with impact classes coloured;

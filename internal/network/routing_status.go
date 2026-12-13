@@ -477,15 +477,18 @@ func filterReason(conf string, localAS uint32, r frrBGPRoute) string {
 		return "rejected by the import policy"
 	}
 	lists := prefixLists(conf)
-	guard, imp := lists[plGuard], lists[plImport]
+	guard, reject, imp := lists[plGuard], lists[plReject], lists[plImport]
 	if p.Addr().Is6() {
-		guard, imp = lists[plGuard6], lists[plImport6]
+		guard, reject, imp = lists[plGuard6], lists[plReject6], lists[plImport6]
 	}
 	if e, ok := listMatches(guard, p); ok {
 		if e.le != 0 {
 			return fmt.Sprintf("the import guard: it is inside %s (management, a connected subnet or this host's own prefix)", e.p)
 		}
 		return fmt.Sprintf("the import guard: it covers protected addresses (%s would draw traffic for them away)", e.p)
+	}
+	if e, ok := listMatches(reject, p); ok {
+		return fmt.Sprintf("the import reject list: it matches %s (a UE pool or a prefix never to accept)", e.p)
 	}
 	if _, ok := listMatches(imp, p); !ok {
 		return "not accepted by the import policy"

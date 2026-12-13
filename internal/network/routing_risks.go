@@ -141,7 +141,11 @@ func routingRisks(st *agentapi.NetState, old, m Model, admin Admin, impacts []Ro
 		w = append(w, "The import policy accepts a default route, but the static default gateway stays in use: the learned default is used only if the static one's link goes down.")
 	}
 	if r.Import.Preset == ImportAll && (introduced || old.Routing.Import.Preset != ImportAll) {
-		w = append(w, "Import policy 'everything': every route the neighbors send is accepted, except those the guard rejects (routes to the management sources, this host's subnets and its own prefixes). The neighbors' max-prefix limits bound how many.")
+		msg := "Import policy 'everything': every route the neighbors send is accepted, except those the guard rejects (routes to the management sources, this host's subnets and its own prefixes)"
+		if len(r.Import.Reject) > 0 || r.Import.RejectUEPools {
+			msg += " and those the reject list names"
+		}
+		w = append(w, msg+". The neighbors' max-prefix limits bound how many.")
 	}
 	if m.Firewall == nil || m.Firewall.Mode == FirewallOff {
 		if introduced || (old.Firewall != nil && old.Firewall.Mode != FirewallOff) {
