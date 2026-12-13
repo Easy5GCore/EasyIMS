@@ -89,6 +89,12 @@ func TestDiscoverPCF(t *testing.T) {
 			w.WriteHeader(500)
 			return
 		}
+		if r.Header.Get("3gpp-Sbi-Discovery-target-nf-type") != "NRF" || r.Header.Get("3gpp-Sbi-Discovery-service-names") != "nnrf-disc" {
+			// Open5GS's SCP keeps a request without discovery headers for
+			// itself: 400 "Invalid API name".
+			w.WriteHeader(400)
+			return
+		}
 		_, _ = w.Write([]byte(`{"validityPeriod":3600,"nfInstances":[{"nfInstanceId":"x","nfType":"PCF"}]}`))
 	})}
 	srv.Protocols.SetUnencryptedHTTP2(true)

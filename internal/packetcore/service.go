@@ -444,6 +444,11 @@ func discoverPCF(ctx context.Context, base string) (int, error) {
 	// answers 500 ("No User-Agent") when it isn't one; the P-CSCF's N5
 	// client sends "AF" too (http_client useragent).
 	req.Header.Set("User-Agent", "AF")
+	// Delegated discovery (indirect communication): the SCP forwards the
+	// request to its NRF. Without these headers the SCP takes the request
+	// for itself and answers 400 "Invalid API name".
+	req.Header.Set("3gpp-Sbi-Discovery-target-nf-type", "NRF")
+	req.Header.Set("3gpp-Sbi-Discovery-service-names", "nnrf-disc")
 	resp, err := cl.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("no HTTP/2 answer from %s: %v", base, err)
