@@ -239,6 +239,9 @@ Slice 1: SST 1, default S-NSSAI
 	if p.VoWiFi {
 		wifiRequirements(p, in, add)
 	}
+	if s.Charging.Enabled {
+		chargingRequirements(p, in, add)
+	}
 	return out
 }
 
