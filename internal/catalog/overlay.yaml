@@ -1572,7 +1572,7 @@ entries:
       default_text: "not defined (off)"
       shipped: "on"
       roles: ["scscf"]
-      description: "Play a warning tone RO_WARNING_SECS before a call is ended for lack of credit: event_route[ims_charging:outofcredit] (EasyIMS's ims_charging build) asks rtpengine (RTPENGINE_SOCK) to play RO_TONE_FILE to the subscriber who pays. Loads rtpengine.so."
+      description: "Play a warning tone RO_WARNING_SECS before a call is ended for lack of credit: event_route[charging:outofcredit] (EasyIMS's ims_charging build) asks rtpengine (RTPENGINE_SOCK) to play RO_TONE_FILE to the subscriber who pays. Loads rtpengine.so."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:RO_DEST_REALM"
@@ -1765,7 +1765,7 @@ entries:
       shipped: "15"
       unit: "s"
       roles: ["scscf"]
-      description: "Seconds before the cut-off that event_route[ims_charging:outofcredit] runs (ims_charging outofcredit_warning, EasyIMS's build); 0 is off."
+      description: "Seconds before the cut-off that event_route[charging:outofcredit] runs (ims_charging outofcredit_warning, EasyIMS's build); 0 is off."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:RO_TONE_FILE"
@@ -1868,7 +1868,7 @@ entries:
       default: "0"
       unit: "s"
       roles: ["scscf"]
-      description: "Seconds before the module ends a call whose credit is final (Final-Unit-Indication TERMINATE, a refused update, no time granted) that it runs event_route[ims_charging:outofcredit], once per session, with $avp(s:ro_callid), $avp(s:ro_from_tag), $avp(s:ro_to_tag), $avp(s:ro_remaining) and $avp(s:ro_direction) set. 0 is off. Only in EasyIMS's build of ims_charging."
+      description: "Seconds before the module ends a call whose credit is final (Final-Unit-Indication TERMINATE, a refused update, no time granted) that it runs event_route[charging:outofcredit], once per session, with $avp(s:ro_callid), $avp(s:ro_from_tag), $avp(s:ro_to_tag), $avp(s:ro_remaining) and $avp(s:ro_direction) set. 0 is off. Only in EasyIMS's build of ims_charging."
       example: "modparam(\"ims_charging\", \"outofcredit_warning\", 15)"
       impact: "restart"
       source: "EasyIMS build of ims_charging (packaging/kamailio)"
