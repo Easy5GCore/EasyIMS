@@ -649,19 +649,19 @@ export const defines: DefineDoc[] = [
   {
     name: "RO_REJECT_CODE",
     summary: "S-CSCF: the SIP response to a call refused because the charging system can't be reached (failure policy reject, route RO_FAILED).",
-    setting: "Charging → Failure policy → Rejection code (site `charging.failure.reject_code`: 403, 480, 500 or 503; default 503)",
+    setting: "Charging → Failure policy → Rejection code (site `charging.failure.reject_code`: 403, 480 or 500; default 500. No 503: proxies on the way to the phone turn it into a 500)",
   },
   {
     name: "RO_REJECT_REASON",
     summary:
-      "S-CSCF: the reason phrase sent with RO_REJECT_CODE: the code's standard phrase followed by `- Charging system unreachable` (with the default 503: `Service Unavailable - Charging system unreachable`).",
+      "S-CSCF: the reason phrase sent with RO_REJECT_CODE: the code's standard phrase followed by `- Charging system unreachable` (with the default 500: `Server Internal Error - Charging system unreachable`).",
     setting: "Charging → Failure policy → Rejection code (the phrase follows the code)",
   },
   {
     name: "RO_NOCREDIT_CODE",
     summary:
       "S-CSCF: the SIP response to a call refused for lack of credit (4012, or a grant of no time): sent by route RO_REFUSED, or by failure_route RO_NOCREDIT after the announcement. A terminating refusal always answers 480 instead.",
-    setting: "Charging → Out of credit → Response code (site `charging.out_of_credit.response_code`: 402, 403, 480, 486 or 503; default 402 Payment Required)",
+    setting: "Charging → Out of credit → Response code (site `charging.out_of_credit.response_code`: 402, 403, 480 or 486; default 402 Payment Required)",
   },
   {
     name: "RO_NOCREDIT_REASON",

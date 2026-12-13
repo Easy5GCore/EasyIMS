@@ -317,6 +317,10 @@ func renderAVP(def avpDef, d []byte) string {
 		if len(d) == 18 && binary.BigEndian.Uint16(d) == 2 {
 			return netip.AddrFrom16([16]byte(d[2:18])).String()
 		}
+		// Family 8 is E.164: the digits follow as ASCII (SMSC-Address).
+		if len(d) > 2 && binary.BigEndian.Uint16(d) == 8 && digitsOnly(d[2:]) {
+			return string(d[2:])
+		}
 	case tIPv4:
 		if len(d) == 4 {
 			return netip.AddrFrom4([4]byte(d)).String()
@@ -383,4 +387,14 @@ func DiameterMaskRanges(b []byte) []Range {
 		return []Range{{Off: diameterHeaderLen, Len: len(b) - diameterHeaderLen}}
 	}
 	return out
+}
+
+// digitsOnly reports whether d is a non-empty run of ASCII digits.
+func digitsOnly(d []byte) bool {
+	for _, c := range d {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return len(d) > 0
 }

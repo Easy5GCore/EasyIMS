@@ -721,7 +721,7 @@ const statusPhrases: Entry[] = [
     kind: "sip-status",
     match: /^(?<code>\d{3}) .+ - Charging system unreachable$/i,
     title: "{code} from the S-CSCF: charging system unreachable",
-    text: "Online charging with the setup failure policy reject: the S-CSCF could not get a usable answer to the CCR-Initial (no answer within Tx, no charging peer connected, or a 3xxx such as 3002 from easyims-chfgw when no CHF answers), or the call could not be charged at all (an INVITE without an SDP offer, a forwarded leg or conference dial-out with nobody named to pay). The code is the rejection code on the Charging page (503 by default). With the policy continue the call would have gone through uncharged, for at most the cap.",
+    text: "Online charging with the setup failure policy reject: the S-CSCF could not get a usable answer to the CCR-Initial (no answer within Tx, no charging peer connected, or a 3xxx such as 3002 from easyims-chfgw when no CHF answers), or the call could not be charged at all (an INVITE without an SDP offer, a forwarded leg or conference dial-out with nobody named to pay). The code is the rejection code on the Charging page (500 by default). An older trace may show 503 on the S-CSCF's hop: the next proxy turned it into a 500 for the phone (RFC 3261 §16.7), which is why 503 is no longer offered. With the policy continue the call would have gone through uncharged, for at most the cap.",
     severity: "error",
     action:
       "Check the Charging page's Status tab (charging peers up, CCR timeouts) and Health's Online charging card.",
@@ -3300,7 +3300,7 @@ const params: Entry[] = [
     scope: { header: "reason" },
     match: "dialog_timeout",
     title: "Reason: dialog_timeout",
-    text: "Sent by the S-CSCF (ims_dialog) on the BYEs it sends both ways when a call reaches its lifetime. With online charging this is the cap on a call let through uncharged because the charging system couldn't be reached at setup (dlg_set_timeout, Charging page → Failure → cap, 60 minutes by default).",
+    text: "Sent by the S-CSCF (ims_dialog) on the BYEs it sends both ways when a call reaches its lifetime; the header is just that word, not the RFC 3326 form (protocol;cause=…;text=…). With online charging this is the cap on a call let through uncharged because the charging system couldn't be reached at setup (dlg_set_timeout, Charging page → Failure → cap, 60 minutes by default).",
     severity: "warn",
     source:
       "kamailio ims_dialog (dialog timeout, Reason: dialog_timeout); EasyIMS kamailio_scscf.cfg route[RO_FAILED]; packaging/kamailio patch 0027 (dlg_set_timeout)",

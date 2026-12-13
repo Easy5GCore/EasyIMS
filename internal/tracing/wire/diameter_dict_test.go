@@ -70,4 +70,9 @@ func TestChargingAVPNames(t *testing.T) {
 	if got := renderAVP(vd, []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe}); got != "-2" {
 		t.Errorf("Value-Digits -2 renders %q", got)
 	}
+	// The SMSC puts its address as an E.164 Address (family 8), seen on VM 110.
+	sa := avpDict[avpKey{Vendor3GPP, 2017}]
+	if got := renderAVP(sa, append([]byte{0, 8}, "15550000000"...)); got != "15550000000" {
+		t.Errorf("SMSC-Address renders %q", got)
+	}
 }
