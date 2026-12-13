@@ -484,6 +484,8 @@ test("online charging (Ro): AVPs, results, SIP replies and log lines are explain
     `call [${id}]: CCR-Update got no answer: continuing the call uncharged for 3600 seconds at most (ccfh_midcall 1)`,
     `call [${id}]: CCR-Update was answered with Result-Code 3002: ending the call when its reservation runs out, in 12 seconds (ccfh_midcall 0)`,
     "outofcredit_warning is set but there is no event_route[ims_charging:outofcredit] - no warnings",
+    `Ro session [scscf.ims;1;2] for Call-ID [${id}] ended: its CCR-Initial got Result-Code 3002; no further CCRs`,
+    `Ro session [scscf.ims;1;2] for Call-ID [${id}] ended: its CCR-Initial got no answer; no further CCRs`,
   ])
     assert.ok(lookup("log", line, { module: "ims_charging" }), line);
 });

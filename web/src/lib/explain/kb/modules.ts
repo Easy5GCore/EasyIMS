@@ -2030,4 +2030,19 @@ export const moduleEntries: Entry[] = [
     source:
       "EasyIMS packaging/kamailio patch 0026 (ims_charging_mod.c, outofcredit_warning)",
   },
+  {
+    id: "log.mod.ims_charging.initial-failed-ended",
+    kind: "log",
+    match:
+      /^Ro session \[(?<session>[^\]]+)\] for Call-ID \[(?<callid>[^\]]+)\] ended: its CCR-Initial got (?:Result-Code (?<code>\d+)|(?<what>no answer|no usable answer)); no further CCRs/,
+    scope: { module: "ims_charging" },
+    title: "Charging: CCR-Initial failed, Ro session ended",
+    text: "The charging system refused this call's CCR-Initial (Result-Code {code}) or did not answer it ({what}). The Ro session ends here, as RFC 4006 8.1 has it: no CCR-Update or CCR-Termination follows. The S-CSCF's setup failure policy decides the call once: refused, or (on continue) connected uncharged up to the cap. The next line from the S-CSCF says which.",
+    fields: { session: "Ro session", callid: "Call-ID", code: "Result-Code", what: "What happened" },
+    severity: "warn",
+    action:
+      "Check the charging peers on the Charging page's Status tab: a 3xxx answer or no answer means the charging system (or the CHF behind easyims-chfgw) is unreachable; 4xxx or 5xxx is its decision about this subscriber.",
+    source:
+      "EasyIMS packaging/kamailio patch 0032 (ims_charging ims_ro.c resume_on_initial_ccr)",
+  },
 ];

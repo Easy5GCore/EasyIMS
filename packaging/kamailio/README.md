@@ -288,6 +288,15 @@ Vendor-Specific-Application-Id (SigScale's OCS refused upstream's shape with
 CC-Request-Type instead, and routes such a request to a peer that
 advertised the Ro application under any vendor.
 
+`patches/0032` ends a Ro session whose CCR-Initial got an error answer, or
+none (RFC 4006 8.1: the client goes back to Idle and sends no CCR-T). The
+module kept it: when the call was answered it started the session's timer
+anyway, and its mid-call CCR-Update about 30 s later met the error again,
+so a call the setup policy let go on uncharged was then charged, refused or
+capped a second time by the mid-call policy. Now the setup failure policy
+decides once: refuse the call, or let it go on uncharged with no further
+CCR. The end is logged at INFO with the Result-Code.
+
 Each patch's header has the details.
 
 ## Also: the access record follows the registration
