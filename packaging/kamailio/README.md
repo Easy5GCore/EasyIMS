@@ -211,6 +211,15 @@ is passed to the notification as explicitly ended, so the NOTIFY lists it.
 The subscriber page's **De-register** uses it through pyHSS (its patch 0006
 takes the reason).
 
+`patches/0021` (EasyIMS's own): the RTR ends the whole implicit
+registration set, but 6.0.5 sent the NOTIFY only to the subscribers of the
+IMPU the RTR names. pyHSS names the IMSI's; the P-CSCF and many phones
+subscribe to the default IMPU (the first P-Associated-URI, the MSISDN's),
+so after a De-register they were never told, and the P-CSCF kept the phone
+registered until it expired. Now each other IMPU of the set is locked in
+turn, as save.c's implicit de-registration does, and its subscribers get
+the same NOTIFY.
+
 ## Also: two crashes from VM 110's core dumps
 
 `patches/0018` (EasyIMS's own): when the S-CSCF's start-up query for an
