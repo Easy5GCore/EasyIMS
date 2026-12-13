@@ -486,3 +486,33 @@ func TestOnlyChargingNames(t *testing.T) {
 		t.Error("no old content: should be false")
 	}
 }
+
+// A define is substituted everywhere in the script, route names included:
+// a define named like a route breaks the script (RO_ANNOUNCE did).
+func TestChargingDefinesDontShadowRoutes(t *testing.T) {
+	defRe := regexp.MustCompile(`(?m)^#!(?:define|subst\S*)\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	routeRe := regexp.MustCompile(`(?m)^(?:\w+_)?route\[([A-Za-z0-9_:.-]+)\]`)
+	for name, s := range map[string]Site{"ocs": ocsSite(), "chf": chfSite()} {
+		fs := renderMap(t, s)
+		var all strings.Builder
+		for p, f := range fs {
+			if strings.HasPrefix(p, "/etc/kamailio_scscf/") {
+				all.WriteString(f.Content + "\n")
+			}
+		}
+		defs := map[string]bool{}
+		for _, m := range defRe.FindAllStringSubmatch(all.String(), -1) {
+			defs[m[1]] = true
+		}
+		routes := 0
+		for _, m := range routeRe.FindAllStringSubmatch(all.String(), -1) {
+			routes++
+			if defs[m[1]] {
+				t.Errorf("%s: route %s has the name of a define", name, m[1])
+			}
+		}
+		if len(defs) < 20 || routes < 20 {
+			t.Fatalf("%s: only %d defines and %d routes found", name, len(defs), routes)
+		}
+	}
+}
