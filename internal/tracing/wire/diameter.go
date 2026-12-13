@@ -300,6 +300,10 @@ func renderAVP(def avpDef, d []byte) string {
 		if len(d) == 8 {
 			return strconv.FormatUint(binary.BigEndian.Uint64(d), 10)
 		}
+	case tI64:
+		if len(d) == 8 {
+			return strconv.FormatInt(int64(binary.BigEndian.Uint64(d)), 10)
+		}
 	case tTime:
 		if len(d) == 4 {
 			// NTP epoch (1900) to Unix epoch.
