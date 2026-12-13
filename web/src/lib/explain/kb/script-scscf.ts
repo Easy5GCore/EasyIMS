@@ -761,9 +761,9 @@ export const scscfScriptEntries: Entry[] = [
     kind: "log",
     scope,
     match:
-      /^Charging: call (?<callid>\S+) is out of credit and ends in (?<secs>\d+) s: warning tone/,
-    title: "Charging: out-of-credit warning tone",
-    text: "The charging system's last grant runs out in {secs} seconds. The S-CSCF has the media relay (rtpengine) play the warning tone to the subscriber who pays; when the time is up ims_charging ends the call with a BYE both ways carrying Reason: outofcredit. Counted as \"Out-of-credit warning tones\".",
+      /^Charging: call (?<callid>\S+) (?:is out of credit and )?ends in (?<secs>\d+) s(?: \([^)]*\))?: warning tone/,
+    title: "Charging: warning tone before the cut-off",
+    text: "ims_charging ends the call in {secs} seconds: the charging system's last grant runs out (the subscriber is out of credit), or, under the mid-call failure policy continue, the call that went on uncharged after a failed CCR-Update reaches the cap. The S-CSCF has the media relay (rtpengine) play the warning tone to the subscriber who pays; when the time is up ims_charging ends the call with a BYE both ways carrying Reason: outofcredit, in both cases. Counted as \"Out-of-credit warning tones\". Older builds logged \"is out of credit and ends in\" for both.",
     severity: "info",
     source: `${CFG} event_route[charging:outofcredit] (RO_WARNING_TONE, RO_TONE_FILE)`,
     where: "S-CSCF event_route[charging:outofcredit] (kamailio_scscf.cfg)",

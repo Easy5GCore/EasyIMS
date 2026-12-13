@@ -466,6 +466,7 @@ test("online charging (Ro): AVPs, results, SIP replies and log lines are explain
     [`Charging: call ${id} refused by the charging system (5030) for tel:+15551234567`, "log.scscf.ro.refused"],
     [`Charging: the PSTN gateway is unavailable: no announcement for ${id}`, "log.scscf.ro.no-announcement"],
     [`Charging: call ${id} is out of credit and ends in 15 s: warning tone`, "log.scscf.ro.warning-tone"],
+    [`Charging: call ${id} ends in 15 s (credit used up, or its uncharged time is over): warning tone`, "log.scscf.ro.warning-tone"],
     [`Charging: the media relay could not play the warning tone for ${id}`, "log.scscf.ro.tone-failed"],
   ]) {
     assert.equal(lookup("log", line, scope)?.entry.id, want, line);
