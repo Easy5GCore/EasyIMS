@@ -453,3 +453,74 @@ func TestRunPlanAndRestoreUnits(t *testing.T) {
 		t.Errorf("restore started %v", starts)
 	}
 }
+
+func TestPJSIPTransportsChanged(t *testing.T) {
+	base := "[global]\ntype=global\n\n; Trunk transport 192.0.2.1:5080 (udp).\n[trunk-udp]\ntype=transport\nprotocol=udp\nbind=192.0.2.1:5080\n\n[carrier]\ntype=endpoint\ncontext=from-carrier\n"
+	cases := []struct {
+		name     string
+		old, cur string
+		want     bool
+	}{
+		{"same", base, base, false},
+		{"endpoint only", base, strings.Replace(base, "context=from-carrier", "context=other", 1), false},
+		{"comments and spacing", base, strings.Replace(base, "bind=192.0.2.1:5080", "bind = 192.0.2.1:5080 ; moved later", 1), false},
+		{"bind moved", base, strings.Replace(base, "192.0.2.1:5080", "198.51.100.7:5080", 2), true},
+		{"transport added", base, base + "\n[trunk-tcp]\ntype=transport\nprotocol=tcp\nbind=192.0.2.1:5080\n", true},
+		{"transport removed", base, "[global]\ntype=global\n", true},
+		{"old unknown", "", base, true},
+		{"no transports either side", "[global]\ntype=global\n", "[global]\ntype=global\nuser_agent=x\n", false},
+	}
+	for _, c := range cases {
+		if got := pjsipTransportsChanged(c.old, c.cur); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A trunk moved to another address changes a pjsip.conf transport: the
+// gateway restarts (a reload would keep the old socket open), while other
+// pjsip.conf edits still reload it.
+func TestPlanAsteriskTransportRestart(t *testing.T) {
+	s := planSite()
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pj := asteriskDir + "pjsip.conf"
+	cur := ""
+	in := planInput{Site: s, Changed: map[string]bool{pj: true}, Status: map[string]agentapi.UnitStatus{}, Old: map[string]string{}}
+	for _, f := range files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Content: f.Content})
+		if f.Path == pj {
+			cur = f.Content
+		}
+	}
+	if !strings.Contains(cur, "type=transport") {
+		t.Fatal("the test site renders no pjsip.conf transport")
+	}
+	for _, u := range planUnits(s) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active", CanReload: u == AsteriskUnit || u == "named.service" || u == "prometheus.service"}
+	}
+	plan := func(old string) ServiceAction {
+		in.Old[pj] = old
+		for _, a := range planServices(in) {
+			if a.Unit == AsteriskUnit {
+				return a
+			}
+		}
+		t.Fatal("no action for the gateway")
+		return ServiceAction{}
+	}
+	// Same transports, other settings: reload.
+	if a := plan(cur + "\n; an edit outside the transports\n"); a.Action != actReload {
+		t.Errorf("unchanged transports: %s, want reload", a.Action)
+	}
+	// A transport's bind address changed: restart, with the reason.
+	if !strings.Contains(cur, "\nbind=") {
+		t.Fatal("the test site's transports have no bind line")
+	}
+	moved := strings.Replace(cur, "\nbind=", "\nbind=203.0.113.9:5999\n;bind=", 1)
+	if a := plan(moved); a.Action != actRestart || !strings.Contains(a.Reason, "SIP transport changed") {
+		t.Errorf("moved transport: %s (%q), want restart for the transport", a.Action, a.Reason)
+	}
+}

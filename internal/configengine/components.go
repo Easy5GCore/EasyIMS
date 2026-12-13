@@ -177,7 +177,7 @@ func DefaultComponents() []Component {
 			Files:      []string{"/etc/systemd/system/asterisk.service.d/easyims.conf"},
 			Units:      []string{"asterisk.service"},
 			Apply:      "reload",
-			Disruptive: "A reload keeps calls up. After a modules.conf or rtp.conf change the gateway restarts, which drops PSTN and short-code calls.",
+			Disruptive: "A reload keeps calls up. After a modules.conf, rtp.conf or http.conf change, or a SIP transport change (a trunk moved to another address or port), the gateway restarts, which drops PSTN and short-code calls.",
 			SecretKeys: []string{"password", "secret", "md5secret", "remotesecret", "md5_cred", "outbound_auth/password", "inbound_auth/password"},
 		},
 		{

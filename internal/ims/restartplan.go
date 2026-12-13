@@ -218,6 +218,13 @@ func planServices(in planInput) []ServiceAction {
 			}
 			need("grafana-server.service").add(true, "its configuration changed", path)
 		case asteriskComponent:
+			if path == asteriskDir+"pjsip.conf" && pjsipTransportsChanged(in.Old[path], in.content[path]) {
+				// A reload adds new transports but never closes or rebinds
+				// the old ones: a trunk moved to another address would keep
+				// listening on the old one too.
+				need(AsteriskUnit).add(true, "a SIP transport changed (Asterisk binds its transports only when it starts)", path)
+				continue
+			}
 			need(AsteriskUnit).add(asteriskRestartFiles[path], "its configuration changed", path)
 		case smscComponent:
 			// The SMSC reads its configuration at start; its queue is on
@@ -540,6 +547,65 @@ func planUnits(s Site) []string {
 // and go with its lines). Only the S-CSCF's Diameter stack looks those
 // names up, when it connects, and every charging change restarts it
 // anyway: the other services keep running.
+// pjsipTransportsChanged reports whether the type=transport sections of two
+// pjsip.conf versions differ (one added, removed or with other settings).
+// Asterisk creates transports at start; a reload neither closes a removed
+// transport's socket nor rebinds a changed one. An unknown old version
+// counts as a change when the new one has transports.
+func pjsipTransportsChanged(old, cur string) bool {
+	a, b := pjsipTransports(old), pjsipTransports(cur)
+	if len(a) != len(b) {
+		return true
+	}
+	for name, settings := range b {
+		if prev, ok := a[name]; !ok || !slices.Equal(prev, settings) {
+			return true
+		}
+	}
+	return false
+}
+
+// pjsipTransports returns each type=transport section of a pjsip.conf as
+// its sorted "key=value" lines, comments and blank lines left out.
+func pjsipTransports(conf string) map[string][]string {
+	sections := map[string][]string{}
+	var order []string
+	name := ""
+	for _, line := range strings.Split(conf, "\n") {
+		if i := strings.IndexByte(line, ';'); i >= 0 {
+			line = line[:i]
+		}
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "":
+		case strings.HasPrefix(line, "["):
+			end := strings.IndexByte(line, ']')
+			if end < 0 {
+				name = ""
+				continue
+			}
+			name = strings.TrimSpace(line[1:end])
+			if _, ok := sections[name]; !ok {
+				order = append(order, name)
+				sections[name] = []string{}
+			}
+		case name != "":
+			k, v, _ := strings.Cut(line, "=")
+			k = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(k), ">"))
+			sections[name] = append(sections[name], k+"="+strings.TrimSpace(v))
+		}
+	}
+	out := map[string][]string{}
+	for _, n := range order {
+		if slices.Contains(sections[n], "type=transport") {
+			s := slices.Clone(sections[n])
+			slices.Sort(s)
+			out[n] = s
+		}
+	}
+	return out
+}
+
 func onlyChargingNames(old, cur string) bool {
 	if old == "" || cur == "" {
 		return false
