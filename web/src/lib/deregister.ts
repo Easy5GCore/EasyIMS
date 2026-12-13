@@ -47,7 +47,11 @@ export function deregisterSummary(r: DeregisterOutcome): DeregisterSummary {
       r.scscf_checked && !r.scscf_registered
         ? " The S-CSCF held no registration of the subscriber: the HSS's record was out of date and is cleared."
         : "";
-    return { tone: "info", acted: r.scscf_registered || !r.scscf_checked, text: scscf.trim() };
+    return {
+      tone: "info",
+      acted: r.scscf_registered || !r.scscf_checked,
+      text: scscf.trim(),
+    };
   }
   if (r.scscf_error) {
     return {
