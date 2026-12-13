@@ -214,7 +214,7 @@ func DefaultComponents() []Component {
 			Files:      []string{"/etc/systemd/system/easyims-chfgw.service"},
 			Units:      []string{"easyims-chfgw.service"},
 			Apply:      "restart",
-			Disruptive: "For a few seconds new calls and SMS meet the charging failure policy (continue uncharged, or rejected); charged calls in progress keep their reservation and are updated once it is back, or follow the mid-call failure policy.",
+			Disruptive: "For a few seconds new calls and SMS meet the charging failure policy (continue uncharged, or rejected). The gateway keeps its charging sessions in memory: charged calls in progress end when their current grant runs out, because their next update is answered as an unknown session (5002).",
 			Validator:  "easyims-chfgw", Entry: "chfgw.yaml",
 			SecretKeys: []string{"client_secret"},
 		},
