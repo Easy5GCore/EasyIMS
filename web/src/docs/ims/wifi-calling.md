@@ -1,8 +1,8 @@
 ---
 title: Wi-Fi Calling
-summary: How phones call over Wi-Fi through an ePDG in your packet core, what the core, the ePDG and the Wi-Fi network need, how EasyIMS treats phones on Wi-Fi, and how to troubleshoot it.
+summary: How phones call over Wi-Fi through an ePDG in your packet core, what the core, the ePDG and the Wi-Fi network need, the Wi-Fi Calling page, how EasyIMS treats phones on Wi-Fi, and how to troubleshoot it.
 order: 9
-routes: [/packet-core, /ims, /health, /subscribers/$imsi]
+routes: [/wifi, /packet-core, /health, /subscribers/$imsi]
 settings: ["wifi.*", "define:WITH_WIFI_QOS", "define:WITH_WIFI_POOL_CHECK", "define:UE_POOLS", "modparam:ipops"]
 tags: [vowifi, wi-fi calling, wifi, wlan, epdg, ikev2, ipsec, eap-aka, swu, s2b, s6b, swm, swx, 3gpp aaa, apco, ims apn, ue pool, p-access-network-info, cellular-network-info, i-wlan-node-id, ieee-802.11, rat-type, ip-can-type, an-trusted, non-3gpp, ratType, wlan, vectorcore, vectorcore-epdg, vectorcore-aaa, osmo-epdg, strongswan, iphone, pixel, coims, samsung, "403", warning 399, wrong apn, registered location, emergency]
 ---
@@ -12,6 +12,10 @@ building without coverage, abroad. The phone reaches your packet core through an
 registers with EasyIMS exactly as it does on LTE. The ePDG and everything around it belong to the
 packet core: EasyIMS never installs or runs them. This page explains what each side does, what to
 set up, and what EasyIMS shows about phones on Wi-Fi.
+
+Everything about Wi-Fi calling in EasyIMS is on the [Wi-Fi Calling](/wifi) page in the main menu:
+the phones on Wi-Fi now, refused registrations and the ePDG check, the settings, and a setup
+checklist for what lives outside EasyIMS (see [The Wi-Fi Calling page](#the-wi-fi-calling-page)).
 
 > [!CAUTION]
 > **Emergency calls can't complete over Wi-Fi with EasyIMS**, as on any other access: EasyIMS
@@ -78,8 +82,8 @@ page shows the access of the latest registration.
   `network-provided` is the network's, not the phone's. The access is remembered per phone address,
   across restarts.
 - **QoS for calls.** By default a phone on Wi-Fi gets **no per-call QoS request** (no Rx or N5 for
-  its calls): its media stays on the default bearer of the ePDG's session. You can change that in
-  [the Wi-Fi calling settings](#wi-fi-calling-settings-in-ims-setup).
+  its calls): its media stays on the default bearer of the ePDG's session. You can change that on
+  [the Wi-Fi Calling page](#the-wi-fi-calling-page), under **Call QoS**.
 - **Registration-time Rx.** The P-CSCF's Rx subscription to the signalling path is sent for phones
   on Wi-Fi too. Open5GS's PCRF accepts it for a Wi-Fi session only from **2.7.7**; with an older
   release, or a wrong APN, it is refused, the P-CSCF logs a warning that says so, and the phone
@@ -100,9 +104,10 @@ page shows the access of the latest registration.
 
 ### The packet core requirements
 
-On the [Packet core](/packet-core) page, turn on **Wi-Fi calling (VoWiFi)** and choose the ePDG you
-run. The requirements sheet gains a **Wi-Fi calling (ePDG)** section, written for that ePDG and your
-core:
+On the [Wi-Fi Calling](/wifi) page, under **Core and ePDG**, turn on **Wi-Fi calling (VoWiFi)** and
+choose the ePDG you run. The requirements sheet on the [Packet core](/packet-core) page gains a
+**Wi-Fi calling (ePDG)** section, written for that ePDG and your core, and the Wi-Fi Calling page's
+**Setup checklist** shows the same requirements step by step, with the live checks:
 
 - **A core with S2b, S6b and SWx.** With Open5GS, **2.7.7 or later**: S2b, S6b and SWx exist since
   2.3.1, the P-CSCF handed over in APCO since 2.7.1, Wi-Fi to LTE handover fixes came in 2.7.5, and
@@ -115,8 +120,9 @@ core:
 - **The ePDG name on the Wi-Fi networks' DNS** (below).
 - **Handsets** (below).
 
-Two items can only be confirmed by you, and are listed with the other manual items: the Wi-Fi
-networks' DNS resolves the ePDG name, and the handsets have Wi-Fi calling enabled on your PLMN.
+Two items can only be confirmed by you: the Wi-Fi networks' DNS resolves the ePDG name, and the
+handsets have Wi-Fi calling enabled on your PLMN. Confirm them in the setup checklist, or with the
+other manual items in the Packet core checks.
 
 ### Reference ePDGs
 
@@ -206,16 +212,33 @@ Keep the `ims` APN/DNN IPv4-only in the core while the P-CSCF has only an IPv4 a
 can't see the APN's PDN type, but the Packet core checks warn when an IPv6 UE pool is declared and
 the P-CSCF is IPv4-only.
 
-### Wi-Fi calling settings in IMS setup
+### The Wi-Fi Calling page
 
-In **IMS setup → Packet core → Wi-Fi calling**:
+**Wi-Fi Calling** in the main menu gathers everything about Wi-Fi calling. Its sections:
 
-| Option | Default | What it does |
-|---|---|---|
-| QoS for UEs on Wi-Fi | Off | **Off**: no per-call Rx or N5 for phones on Wi-Fi; their calls use the default bearer of the ePDG's session. **Same as cellular**: Rx, then N5, as on LTE (`WITH_WIFI_QOS`). |
-| ePDG check | Off | Runs the read-only [ePDG check](#the-epdg-check) on the Health page. |
-| ePDG address | Empty | The ePDG to check, as an IP address or a host name. Empty checks the name phones build from your PLMN. |
-| DNS server | Empty | The DNS server to resolve the ePDG name with, ideally the Wi-Fi network's. Empty uses this host's resolver. |
+| Section | What it shows |
+|---|---|
+| Overview | Phones on Wi-Fi now, Wi-Fi registrations refused in the last day (wrong APN) with the fix, the result of the ePDG check, the call QoS in force, and the registered phones split by access (LTE, 5G NR, Wi-Fi) with the Wi-Fi phones' access point and last cell. |
+| Core and ePDG | Wi-Fi calling on or off and the ePDG you run (below). |
+| Call QoS | QoS for phones on Wi-Fi (below). |
+| ePDG check | The [ePDG check](#the-epdg-check)'s settings and its last result. |
+| Setup checklist | What you set up outside EasyIMS, in four steps: the core (Open5GS's S2b, S6b and SWx, and the `ims` APN), the ePDG you chose, the ePDG name on the Wi-Fi network's DNS, and the handsets. Each step shows the requirements, filled in with your values, and the results of the checks that exist for it: **Run checks** runs the Packet core checks, the ePDG check's latest result is shown live, and the two manual items have a **Confirm** button. |
+| Review, Deploy | Deploys the saved IMS site, as on the SMS and MMTel pages. |
+
+Its settings:
+
+| Option | Default | Where it is kept | What it does |
+|---|---|---|---|
+| Wi-Fi calling (VoWiFi) | Off | Packet core profile, saved at once | Includes the Wi-Fi calling (ePDG) requirements in the Packet core sheet and the setup checklist, and the Wi-Fi checks in the Packet core checks. Changes nothing on this host. |
+| ePDG | vectorcore-ePDG | Packet core profile, saved at once | The ePDG the requirements and checks are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg with strongswan-epdg, or another ePDG (standards). |
+| QoS for phones on Wi-Fi | Off | IMS site, deployed | **Off**: no per-call Rx or N5 for phones on Wi-Fi; their calls use the default bearer of the ePDG's session. **Same as cellular**: Rx, then N5, as on LTE (`WITH_WIFI_QOS`). Deploying a change restarts only the P-CSCF. |
+| ePDG check | Off | IMS site, deployed | Runs the read-only [ePDG check](#the-epdg-check), shown on the Wi-Fi Calling page and on Health. Changes no files and restarts nothing. |
+| ePDG address | Empty | IMS site, deployed | The ePDG to check, as an IP address or a host name. Empty checks the name phones build from your PLMN. |
+| DNS server | Empty | IMS site, deployed | The DNS server to resolve the ePDG name with, ideally the Wi-Fi network's. Empty uses this host's resolver. |
+
+The IMS site settings are saved to the site draft with **Save**, and go live with **Deploy** on the
+page (or a deployment from IMS setup or another page). IMS setup's Packet core step only points to
+this page.
 
 Keep QoS **off** unless your ePDG carries dedicated bearers. With **same as cellular**, the PCRF
 installs the voice rule and the PGW sends a Create Bearer Request over S2b, which the ePDG must
@@ -242,12 +265,15 @@ the network:
 
 ## Seeing phones on Wi-Fi
 
+- **Wi-Fi Calling page.** Its Overview has the phones on Wi-Fi now, the refused Wi-Fi registrations
+  of the last day with the fix, the ePDG check's result, the call QoS in force, and the registered
+  phones split by access.
 - **Subscriber page.** Each registration shows an access badge, **LTE**, **NR** or **Wi-Fi**. For
   Wi-Fi it adds the access point's MAC (from `i-wlan-node-id`) and the last cell the phone saw on
   cellular, with how long ago (from `Cellular-Network-Info`). A Wi-Fi registration that was refused
-  for a wrong APN is shown with its explanation.
-- **Overview.** The Registered card shows LTE, 5G NR and Wi-Fi counts, and a warning chip that
-  leads to Health when Wi-Fi registrations were refused.
+  for a wrong APN is shown with its explanation. A **Wi-Fi** badge leads to the Wi-Fi Calling page.
+- **Overview.** The Registered card shows LTE, 5G NR and Wi-Fi counts; the Wi-Fi count, and a
+  warning chip shown when Wi-Fi registrations were refused, lead to the Wi-Fi Calling page.
 - **Health.** A Wi-Fi calling section with the registered phones by access, the refused Wi-Fi
   registrations of the last day and what they mean, and the result of the ePDG check when it is on.
 - **Packet core checks.** With Wi-Fi calling on, **Run checks** adds: the IMS APN is IPv4-only;
@@ -281,7 +307,7 @@ rules, and deploy the IMS again.
 ## The ePDG check
 
 An optional, read-only check of what a phone does first, run from the EasyIMS host. It is off by
-default; turn it on in the Wi-Fi calling settings.
+default; turn it on on the Wi-Fi Calling page, under **ePDG check**, and deploy.
 
 1. It resolves the ePDG name (or the configured address) through the chosen DNS server.
 2. It sends **one IKEv2 `IKE_SA_INIT`** to each address on UDP 500, with the proposals phones
@@ -293,7 +319,9 @@ default; turn it on in the Wi-Fi calling settings.
 
 The check runs with the deployed settings: after changing them, deploy the IMS.
 
-The result shows on Health and in the Packet core check "The ePDG answers phones". It is seen from
+The result shows on the Wi-Fi Calling page (its Overview, the ePDG check section and the setup
+checklist's ePDG and DNS steps), on Health, and in the Packet core check "The ePDG answers phones".
+It is seen from
 the EasyIMS host: a pass here doesn't prove that phones on a given Wi-Fi network resolve and reach
 the ePDG, which is why the DNS server is a setting.
 
@@ -323,7 +351,7 @@ In the US, an operator that offers Wi-Fi calling with PSTN service must also col
 | `vectorcore-aaa` answers a session termination with 5001 | The ePDG's SWm `destination_host` is set | Leave it unset. |
 | Phones on osmo-epdg register to the wrong P-CSCF | strongswan-epdg `master` hands out a fixed P-CSCF (`10.74.0.31`) | Use the `fix_dns_parse` branch, which hands out the APCO's. |
 | A phone on Wi-Fi never reaches the P-CSCF at all (nothing in the SIP trace) | Its address is in a pool with no route to EasyIMS, often the wrong APN's | Check the phone's address; fix the APN as above. The 403 refusal only shows when the packets arrive. |
-| Calls on Wi-Fi drop with QoS set to same as cellular | The ePDG refuses the dedicated bearer | Set QoS for UEs on Wi-Fi back to off. |
+| Calls on Wi-Fi drop with QoS set to same as cellular | The ePDG refuses the dedicated bearer | Set **Wi-Fi Calling → Call QoS** back to off and deploy. |
 | Calls drop when the phone moves between LTE and Wi-Fi | The ePDG or the core doesn't hand the session over (osmo-epdg never does) | Expected with that ePDG; the phone re-registers on the new access. |
 
 ## See also

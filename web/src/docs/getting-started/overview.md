@@ -62,7 +62,10 @@ These are outside the current scope:
 - **Network conference calls.** The MMTel TAS provides forwarding, barring and caller ID (see
   [MMTel supplementary services and Ut](/docs/ims/mmtel)), but there is no conference focus yet.
 - **Online charging (Ro).** The S-CSCF has a name for an OCS, but charging stays off.
-- **Wi-Fi calling (ePDG).**
+- **Running the ePDG.** Wi-Fi calling works through an ePDG and a 3GPP AAA in your packet core,
+  which EasyIMS never installs or runs. EasyIMS makes its IMS side Wi-Fi-ready and the
+  [Wi-Fi Calling page](/wifi) tells you what the core, the ePDG and the Wi-Fi network need. See
+  [Wi-Fi Calling](/docs/ims/wifi-calling).
 
 > [!NOTE]
 > EasyIMS owns every component it installs. Kamailio, pyHSS, rtpengine and Asterisk are installed,

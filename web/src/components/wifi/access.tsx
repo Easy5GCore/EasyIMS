@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Signal, Wifi } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtRelative, fmtTime } from "@/lib/utils";
@@ -27,14 +28,36 @@ const accessTitle: Record<Access, string> = {
   wifi: "Registered over Wi-Fi, through the packet core's ePDG (evolved Packet Data Gateway): an encrypted tunnel from the phone over the internet",
 };
 
-/** AccessBadge says how a phone reached the IMS: LTE, 5G NR or Wi-Fi. */
-export function AccessBadge({ access }: { access: Access }) {
+/** AccessBadge says how a phone reached the IMS: LTE, 5G NR or Wi-Fi.
+ * With linked, a Wi-Fi badge leads to the Wi-Fi Calling page. */
+export function AccessBadge({
+  access,
+  linked,
+}: {
+  access: Access;
+  linked?: boolean;
+}) {
   const Icon = access === "wifi" ? Wifi : Signal;
-  return (
-    <Badge tone={accessTone[access]} title={accessTitle[access]}>
+  const badge = (
+    <Badge
+      tone={accessTone[access]}
+      title={
+        linked && access === "wifi"
+          ? `${accessTitle[access]}. Open the Wi-Fi Calling page.`
+          : accessTitle[access]
+      }
+      className={linked && access === "wifi" ? "hover:underline" : undefined}
+    >
       <Icon className="size-3" aria-hidden />
       {accessLabel[access]}
     </Badge>
+  );
+  return linked && access === "wifi" ? (
+    <Link to="/wifi" className="inline-flex">
+      {badge}
+    </Link>
+  ) : (
+    badge
   );
 }
 
@@ -100,7 +123,7 @@ export function RegistrationAccess({ ues }: { ues: UEAccess[] }) {
       {ues.map((u) => (
         <li key={u.ue_ip + u.impu} className="px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <AccessBadge access={u.access} />
+            <AccessBadge access={u.access} linked />
             <span className="mono min-w-0 truncate text-[12.5px]" title={u.impu}>
               {u.impu}
             </span>
@@ -170,10 +193,13 @@ export function WrongAPNPanel({
   entries,
   help,
   className,
+  link = true,
 }: {
   entries: WrongAPN[];
   help: string;
   className?: string;
+  /** link adds a pointer to the Wi-Fi Calling page's setup checklist. */
+  link?: boolean;
 }) {
   if (entries.length === 0) return null;
   return (
@@ -201,6 +227,19 @@ export function WrongAPNPanel({
         ))}
       </ul>
       <p className="mt-2 text-[12.5px]">{help}</p>
+      {link && (
+        <p className="mt-1.5 text-[12.5px]">
+          What to set on the ePDG:{" "}
+          <Link
+            to="/wifi"
+            search={{ section: "checklist" }}
+            className="text-accent hover:underline"
+          >
+            Wi-Fi Calling → Setup checklist
+          </Link>
+          .
+        </p>
+      )}
     </Callout>
   );
 }

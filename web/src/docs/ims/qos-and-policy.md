@@ -117,7 +117,7 @@ address.
 | Rx and N5 | Phones on NR (seen from their `P-Access-Network-Info`) use N5. Others try Rx first and fall back to N5. |
 
 Phones on Wi-Fi calling get no per-call Rx or N5 by default, whichever is enabled: see
-[Wi-Fi Calling](/docs/ims/wifi-calling#wi-fi-calling-settings-in-ims-setup).
+[Wi-Fi Calling](/docs/ims/wifi-calling#the-wi-fi-calling-page) (set on the [Wi-Fi Calling](/wifi) page).
 
 Use Rx for VoLTE on an EPC (Open5GS's PCRF), N5 for VoNR on a 5G standalone core (Open5GS's PCF
 has no Rx). Open5GS has no N26 interface, so there is no fallback from 5G to 4G during a call.

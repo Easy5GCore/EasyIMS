@@ -63,10 +63,13 @@ checks for what can be verified from the EasyIMS side.
 | Open5GS release | 2.8.x | 2.8.x or 2.7.x; the snippets follow that release's syntax. |
 | VoLTE (EPC) | on | Include the 4G requirements (Rx to the PCRF). |
 | VoNR (5GC) | off | Include the 5G requirements (N5 to the PCF). |
-| Wi-Fi calling (VoWiFi) | off | Include the Wi-Fi calling (ePDG) requirements and checks. See [Wi-Fi Calling](/docs/ims/wifi-calling). |
-| ePDG | vectorcore-ePDG | The ePDG the Wi-Fi requirements are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG. |
 
 At least one of VoLTE and VoNR must be on.
+
+Wi-Fi calling (VoWiFi) and the ePDG it is written for are part of the same profile but are set on
+the [Wi-Fi Calling](/wifi) page; the Core card shows them with a link there. With Wi-Fi calling on,
+the requirements and checks include the Wi-Fi calling (ePDG) rows, which the Wi-Fi Calling page's
+setup checklist also shows. See [Wi-Fi Calling](/docs/ims/wifi-calling#the-wi-fi-calling-page).
 
 ### This side of the connection
 

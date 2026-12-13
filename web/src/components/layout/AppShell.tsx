@@ -31,6 +31,7 @@ import {
   X,
   UserRound,
   Waypoints,
+  Wifi,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
@@ -315,6 +316,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/mmtel",
       label: "MMTel services",
       icon: <PhoneForwarded className="size-4" />,
+      perm: "config.read",
+    },
+    {
+      to: "/wifi",
+      label: "Wi-Fi Calling",
+      icon: <Wifi className="size-4" />,
       perm: "config.read",
     },
     {

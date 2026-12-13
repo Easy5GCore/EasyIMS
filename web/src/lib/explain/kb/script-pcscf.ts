@@ -502,7 +502,7 @@ export const pcscfScriptEntries: Entry[] = [
     text: "The UE is on Wi-Fi calling (an ePDG's tunnel) and Wi-Fi calling QoS is off, the default: the P-CSCF sends no Rx AA-Request and no N5 request for this call leg, and the call's media stays on the default bearer of the ePDG's session. Expected for every Wi-Fi call with that setting: some ePDGs (osmo-epdg) carry no dedicated bearer, and a failed bearer request can end the call. The reply itself goes on to the UE.",
     severity: "info",
     action:
-      "Only if the ePDG accepts the PGW's Create Bearer Request over S2b: set IMS setup → Packet core → Wi-Fi calling → QoS for UEs on Wi-Fi to same as cellular and deploy.",
+      "Only if the ePDG accepts the PGW's Create Bearer Request over S2b: set Wi-Fi Calling → Call QoS → QoS for phones on Wi-Fi to same as cellular and deploy.",
     where:
       "P-CSCF route[WIFI_CALL_QOS] in kamailio_pcscf.cfg, from onreply_route[MO_reply], [MO_indialog_reply] (route/mo.cfg), [MT_reply], [MT_indialog_reply] (route/mt.cfg)",
     source: `${MAIN} route[WIFI_CALL_QOS]; EasyIMS ADR-0028`,

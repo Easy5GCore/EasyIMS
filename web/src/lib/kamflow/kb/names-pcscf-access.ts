@@ -7,7 +7,7 @@
 import type { NameDoc } from "./types.ts";
 
 const P = "pcscf";
-const WIFI_QOS = "IMS setup → Packet core → Wi-Fi calling → QoS for UEs on Wi-Fi (site `wifi.qos`, off by default)";
+const WIFI_QOS = "Wi-Fi Calling → Call QoS → QoS for phones on Wi-Fi (site `wifi.qos`, off by default)";
 const POOLS = "Network → Routes → UE pool routing, and the firewall's UE pools (rendered into the P-CSCF at the next IMS deployment)";
 
 export const pcscfAccessNames: NameDoc[] = [

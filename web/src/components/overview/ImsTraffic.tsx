@@ -157,25 +157,37 @@ function AccessSplit({ a }: { a: Overview["access"] }) {
       n: a.wifi,
       label: "Wi-Fi",
       title:
-        "On Wi-Fi calling, through the packet core's ePDG (evolved Packet Data Gateway)",
+        "On Wi-Fi calling, through the packet core's ePDG (evolved Packet Data Gateway). Open the Wi-Fi Calling page.",
     },
   ];
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-fg-muted">
-      {parts.map((p, i) => (
-        <span key={p.label} title={p.title}>
-          {i > 0 && <span className="text-fg-subtle">· </span>}
-          <span className="font-medium text-fg tabular-nums">
-            {p.n.toLocaleString()}
-          </span>{" "}
-          {p.label}
-        </span>
-      ))}
+      {parts.map((p, i) => {
+        const body = (
+          <>
+            <span className="font-medium text-fg tabular-nums">
+              {p.n.toLocaleString()}
+            </span>{" "}
+            {p.label}
+          </>
+        );
+        return (
+          <span key={p.label} title={p.title}>
+            {i > 0 && <span className="text-fg-subtle">· </span>}
+            {p.label === "Wi-Fi" ? (
+              <Link to="/wifi" className="hover:text-fg hover:underline">
+                {body}
+              </Link>
+            ) : (
+              body
+            )}
+          </span>
+        );
+      })}
       {a.wrong_apn > 0 && (
         <Link
-          to="/health"
-          hash="wifi"
-          title="Phones on Wi-Fi that the P-CSCF refused because the ePDG gave them an address outside the IMS pool. See Health for what to fix."
+          to="/wifi"
+          title="Phones on Wi-Fi that the P-CSCF refused because the ePDG gave them an address outside the IMS pool. See the Wi-Fi Calling page for what to fix."
           className="ml-0.5 inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn-soft px-2 py-px text-[11.5px] font-medium whitespace-nowrap text-warn hover:border-warn/70"
         >
           <TriangleAlert className="size-3" aria-hidden />

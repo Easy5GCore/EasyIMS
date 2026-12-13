@@ -668,7 +668,7 @@ function HeaderAccess({ s }: { s: Detail }) {
   return (
     <>
       {seen.map((a) => (
-        <AccessBadge key={a} access={a} />
+        <AccessBadge key={a} access={a} linked />
       ))}
     </>
   );

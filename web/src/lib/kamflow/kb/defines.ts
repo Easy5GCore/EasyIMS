@@ -41,7 +41,7 @@ export const defines: DefineDoc[] = [
     summary:
       "P-CSCF, Wi-Fi calling (ADR-0028): a UE on Wi-Fi (an ePDG's tunnel) gets per-call QoS like a cellular UE: Rx to the PCRF, then N5, from MO_reply, MT_reply and their in-dialog routes. Without it (the default) route WIFI_CALL_QOS sets `$var(wifi_noqos)` for a UE on Wi-Fi, so those routes skip Rx and N5 for its calls and its media stays on the default bearer of the ePDG's session: an open ePDG carries no dedicated bearer, the request would fail, and a failed bearer can end the call. Registration-time Rx (`Rx_AAR_Register`) is sent either way.",
     setting:
-      SETUP + " → Packet core → Wi-Fi calling → QoS for UEs on Wi-Fi (site `wifi.qos`: `off`, the default, leaves it undefined; `cellular` defines it)",
+      "Wi-Fi Calling → Call QoS → QoS for phones on Wi-Fi (site `wifi.qos`: `off`, the default, leaves it undefined; `cellular` defines it)",
   },
   {
     name: "WITH_WIFI_POOL_CHECK",

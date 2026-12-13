@@ -1,18 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  CheckCircle2,
-  CircleAlert,
-  CircleX,
-  Copy,
-  Download,
-  MinusCircle,
-  Play,
-} from "lucide-react";
+import { Copy, Download, Play, Wifi } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtRelative } from "@/lib/utils";
+import { epdgLabel, profileBody } from "@/lib/wifipage";
 import { Page } from "@/components/layout/AppShell";
 import {
   Badge,
@@ -32,37 +25,23 @@ import {
   Th,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
+import {
+  RequirementBody,
+  ResultIcon,
+  SnippetBlock,
+  useCopied,
+} from "@/components/packetcore/Requirement";
 
 type State = Schemas["CoreState"];
 type Profile = Schemas["CoreProfile"];
 type ProfileIn = Omit<Schemas["ProfileInBody"], "$schema">;
-type Check = Schemas["CoreCheck"];
 type CoreDNS = Schemas["CoreDNSGuide"];
-
-/** The ePDGs the Wi-Fi calling requirements are written for. */
-const epdgOptions: { value: Profile["epdg"]; label: string }[] = [
-  { value: "vectorcore", label: "vectorcore-ePDG + vectorcore-aaa" },
-  { value: "osmo", label: "osmo-epdg + strongswan-epdg" },
-  { value: "generic", label: "Another ePDG (standards)" },
-];
 
 const statusText = {
   ready: { tone: "ok", label: "Ready" },
   degraded: { tone: "warn", label: "Ready, QoS degraded" },
   not_ready: { tone: "err", label: "Not ready" },
 } as const;
-
-function ResultIcon({ r }: { r: Check["result"] }) {
-  if (r === "pass") return <CheckCircle2 className="size-4 shrink-0 text-ok" />;
-  if (r === "warn")
-    return <CircleAlert className="size-4 shrink-0 text-warn" />;
-  if (r === "fail") return <CircleX className="size-4 shrink-0 text-err" />;
-  return <MinusCircle className="size-4 shrink-0 text-fg-subtle" />;
-}
-
-function copy(text: string) {
-  void navigator.clipboard?.writeText(text);
-}
 
 function Row({
   label,
@@ -98,27 +77,24 @@ export function PacketCorePage() {
     mutationFn: () => unwrap(api.POST("/packet-core/checks")),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["packet-core"] }),
   });
-  const [copied, setCopied] = useState<string>();
+  const { copied, copy: doCopy } = useCopied();
 
   const d: State | undefined = st.data;
   const result = checks.data ?? d?.checks;
-  const update = (patch: Partial<Profile> & { acks?: string[] }) => {
+  // Wi-Fi calling (vowifi, epdg) is set on the Wi-Fi Calling page; the
+  // profile PUT carries it through unchanged.
+  const update = (
+    patch: Partial<Pick<Profile, "core" | "version" | "volte" | "vonr">>,
+  ) => {
     if (!d) return;
     const p = d.profile;
     save.mutate({
+      ...profileBody(p),
       core: patch.core ?? p.core,
       version: patch.version ?? p.version,
       volte: patch.volte ?? p.volte,
       vonr: patch.vonr ?? p.vonr,
-      vowifi: patch.vowifi ?? p.vowifi,
-      epdg: patch.epdg ?? p.epdg ?? "vectorcore",
-      acks: patch.acks ?? Object.keys(p.acks ?? {}),
     });
-  };
-  const doCopy = (key: string, text: string) => {
-    copy(text);
-    setCopied(key);
-    setTimeout(() => setCopied(undefined), 1500);
   };
   const download = () => {
     if (!d) return;
@@ -195,50 +171,29 @@ export function PacketCorePage() {
                     />
                     VoNR (5GC)
                   </label>
-                  <label className="flex items-center gap-2 text-[13px]">
-                    <Switch
-                      checked={d.profile.vowifi}
-                      disabled={!write}
-                      onCheckedChange={(v) => update({ vowifi: v })}
-                      label="Wi-Fi calling (VoWiFi)"
-                    />
-                    Wi-Fi calling (VoWiFi)
-                  </label>
                 </div>
-                {d.profile.vowifi && (
-                  <div className="space-y-3">
-                    <Field
-                      label="ePDG"
-                      hint="The core's ePDG (evolved Packet Data Gateway) ends the encrypted tunnel phones open over Wi-Fi. The requirements and checks below are written for the one chosen here. EasyIMS never sets it up."
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-line bg-surface-2 px-3 py-2 text-[13px]">
+                  <Wifi className="size-3.5 text-fg-muted" aria-hidden />
+                  <span>Wi-Fi calling (VoWiFi)</span>
+                  {d.profile.vowifi ? (
+                    <Badge tone="accent">on · {epdgLabel(d.profile.epdg)}</Badge>
+                  ) : (
+                    <Badge>off</Badge>
+                  )}
+                  <span className="text-[12.5px] text-fg-muted">
+                    Turned on, with the ePDG the requirements are written for,
+                    on the{" "}
+                    <Link
+                      to="/wifi"
+                      search={{ section: "core" }}
+                      className="text-accent hover:underline"
                     >
-                      <Select
-                        value={d.profile.epdg ?? "vectorcore"}
-                        disabled={!write}
-                        onChange={(e) =>
-                          update({ epdg: e.target.value as Profile["epdg"] })
-                        }
-                      >
-                        {epdgOptions.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <p className="text-[12.5px] text-fg-muted">
-                      Phones on Wi-Fi use the same ims APN (access point
-                      name) and address pool as on LTE. How the IMS treats
-                      them, and an optional check that phones can reach the
-                      ePDG, are under{" "}
-                      <Link to="/ims" className="text-accent hover:underline">
-                        IMS setup
-                      </Link>{" "}
-                      → Packet core → Wi-Fi calling.
-                      {d.profile.epdg === "osmo" &&
-                        " osmo-epdg has no separate voice bearer per call: keep Wi-Fi call QoS off there."}
-                    </p>
-                  </div>
-                )}
+                      Wi-Fi Calling page
+                    </Link>
+                    , with the IMS settings for phones on Wi-Fi and the setup
+                    checklist.
+                  </span>
+                </div>
               </div>
             </Card>
 
@@ -347,18 +302,9 @@ export function PacketCorePage() {
                               const next = acks.includes(ack)
                                 ? acks.filter((a) => a !== ack)
                                 : [...acks, ack];
-                              save.mutate(
-                                {
-                                  core: d.profile.core,
-                                  version: d.profile.version,
-                                  volte: d.profile.volte,
-                                  vonr: d.profile.vonr,
-                                  vowifi: d.profile.vowifi,
-                                  epdg: d.profile.epdg ?? "vectorcore",
-                                  acks: next,
-                                },
-                                { onSuccess: () => checks.mutate() },
-                              );
+                              save.mutate(profileBody(d.profile, { acks: next }), {
+                                onSuccess: () => checks.mutate(),
+                              });
                             }}
                           >
                             {acks.includes(ack) ? "Undo" : "Confirm"}
@@ -413,47 +359,28 @@ export function PacketCorePage() {
                     </span>
                     <h4 className="text-[13.5px] font-semibold">{r.title}</h4>
                   </div>
-                  <p className="text-[12.5px] text-fg-muted">
-                    <Badge tone="neutral" className="mr-2">
-                      {r.needed_for}
-                    </Badge>
-                    {r.why}
-                  </p>
-                  {r.snippets.map((s, i) => (
-                    <div
-                      key={i}
-                      className="overflow-hidden rounded-md border border-line"
-                    >
-                      <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
-                        <span className="text-[12px]">
-                          {s.title}
-                          {s.file && (
-                            <span className="mono ml-2 text-fg-muted">
-                              {s.file}
-                            </span>
-                          )}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => doCopy(`${r.id}-${i}`, s.text)}
-                        >
-                          <Copy className="size-3.5" />
-                          {copied === `${r.id}-${i}` ? "Copied" : "Copy"}
-                        </Button>
-                      </div>
-                      <pre className="mono overflow-x-auto bg-surface px-3 py-2 text-[12px] leading-relaxed">
-                        {s.text}
-                      </pre>
-                    </div>
-                  ))}
-                  {r.notes.length > 0 && (
-                    <ul className="list-disc space-y-1 pl-5 text-[12.5px] text-fg-muted">
-                      {r.notes.map((n) => (
-                        <li key={n}>{n}</li>
-                      ))}
-                    </ul>
-                  )}
+                  <RequirementBody
+                    r={r}
+                    copied={copied}
+                    onCopy={doCopy}
+                    extra={
+                      r.key?.startsWith("wifi_") && (
+                        <>
+                          {" "}
+                          The{" "}
+                          <Link
+                            to="/wifi"
+                            search={{ section: "checklist" }}
+                            className="text-accent hover:underline"
+                          >
+                            Wi-Fi Calling page
+                          </Link>{" "}
+                          lists it in its setup checklist, with the live
+                          checks.
+                        </>
+                      )
+                    }
+                  />
                 </li>
               ))}
             </ol>
@@ -461,40 +388,6 @@ export function PacketCorePage() {
         </div>
       )}
     </Page>
-  );
-}
-
-function Snippet({
-  id,
-  title,
-  file,
-  text,
-  copied,
-  onCopy,
-}: {
-  id: string;
-  title: string;
-  file?: string;
-  text: string;
-  copied?: string;
-  onCopy: (key: string, text: string) => void;
-}) {
-  return (
-    <div className="overflow-hidden rounded-md border border-line">
-      <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
-        <span className="text-[12px]">
-          {title}
-          {file && <span className="mono ml-2 text-fg-muted">{file}</span>}
-        </span>
-        <Button size="sm" variant="ghost" onClick={() => onCopy(id, text)}>
-          <Copy className="size-3.5" />
-          {copied === id ? "Copied" : "Copy"}
-        </Button>
-      </div>
-      <pre className="mono overflow-x-auto bg-surface px-3 py-2 text-[12px] leading-relaxed">
-        {text}
-      </pre>
-    </div>
   );
 }
 
@@ -554,7 +447,7 @@ function DNSCard({
               <span className="mono">{dns.parent}</span>: add these two records
               there and every IMS name is answered by EasyIMS.
             </p>
-            <Snippet
+            <SnippetBlock
               id="dns-delegate"
               title={`Zone ${dns.parent}`}
               text={dns.delegation}
@@ -579,7 +472,7 @@ function DNSCard({
               }))}
             />
             {dns.forward[fwd] && (
-              <Snippet
+              <SnippetBlock
                 id={`dns-fwd-${fwd}`}
                 title={dns.forward[fwd].server}
                 file={dns.forward[fwd].file}
@@ -625,7 +518,7 @@ function DNSCard({
               </tbody>
             </Table>
             {dns.records.length > 0 && (
-              <Snippet
+              <SnippetBlock
                 id="dns-records"
                 title="As zone-file lines"
                 text={dns.records_zone}
