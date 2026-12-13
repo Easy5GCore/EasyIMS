@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/version"
 )
 
@@ -27,6 +29,12 @@ type Gateway struct {
 
 	dln, hln, nln net.Listener
 	listening     atomic.Bool
+
+	// Sessions read back from state.dir at start: restored carried on,
+	// orphans (idle beyond their limit) are released once Serve runs.
+	restored int
+	orphans  []*session
+	released atomic.Int64
 }
 
 // New builds a gateway from a configuration that came from Load or Parse.
@@ -38,8 +46,63 @@ func New(cfg *Config, log *slog.Logger) (*Gateway, error) {
 	}
 	g := &Gateway{cfg: cfg, log: log, m: m, chf: chf, srv: newServer(cfg, log, m, chf),
 		version: version.Version, started: time.Now()}
+	if cfg.State.Dir != "" {
+		sd, err := newStateDir(cfg.State.Dir)
+		if err != nil {
+			return nil, err
+		}
+		g.srv.store.state = sd
+		if cfg.State.Records {
+			g.srv.records = &chargingrec.Spool{Path: filepath.Join(cfg.State.Dir, "records.jsonl")}
+		}
+		g.restore(time.Now())
+	}
 	g.registerGauges()
 	return g, nil
+}
+
+// restore reads the saved sessions back: those still within their idle
+// limit carry on, the others are kept aside for release.
+func (g *Gateway) restore(now time.Time) {
+	st := g.srv.store
+	saved, bad := st.state.load()
+	for _, err := range bad {
+		g.m.inc("easyims_chfgw_state_errors_total")
+		g.log.Warn("unreadable charging session file removed", "err", err)
+	}
+	for _, v := range saved {
+		s := v.restore()
+		switch {
+		case st.idle(s, now):
+			g.orphans = append(g.orphans, s)
+		case !st.insert(s):
+			g.log.Warn("saved charging session not restored (duplicate, or sessions.max reached); releasing it",
+				"session", s.id)
+			g.orphans = append(g.orphans, s)
+		default:
+			st.seedReplay(s, now)
+			g.restored++
+		}
+	}
+	if len(saved) > 0 {
+		g.m.add("easyims_chfgw_sessions_restored_total", float64(g.restored))
+		g.log.Info("charging sessions restored from the state directory", "restored", g.restored,
+			"to_release", len(g.orphans), "dir", g.cfg.State.Dir)
+	}
+}
+
+// releaseOrphans releases the sessions found idle beyond their limit at
+// start.
+func (g *Gateway) releaseOrphans(ctx context.Context) {
+	for _, s := range g.orphans {
+		if ctx.Err() != nil {
+			return
+		}
+		g.srv.releaseIdle(ctx, s, chargingrec.ResultReleased)
+		g.released.Add(1)
+		g.m.inc("easyims_chfgw_sessions_orphans_released_total")
+	}
+	g.orphans = nil
 }
 
 // Listen binds the listeners (so a port already in use fails at start).
@@ -112,9 +175,10 @@ func (g *Gateway) Serve(ctx context.Context) error {
 		wg.Add(1)
 		go func() { defer wg.Done(); g.chf.disc.run(ctx) }()
 	}
-	wg.Add(2)
+	wg.Add(3)
 	go func() { defer wg.Done(); g.chf.probeLoop(ctx) }()
 	go func() { defer wg.Done(); g.expireLoop(ctx) }()
+	go func() { defer wg.Done(); g.releaseOrphans(ctx) }()
 
 	// Peers run on their own context so shutdown can still send DPRs.
 	peerCtx, stopPeers := context.WithCancel(context.Background())
@@ -182,16 +246,17 @@ func (g *Gateway) expireLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-t.C:
-			g.expire(now)
+			g.expire(ctx, now)
 		}
 	}
 }
 
-func (g *Gateway) expire(now time.Time) {
+func (g *Gateway) expire(ctx context.Context, now time.Time) {
 	for _, s := range g.srv.store.expire(now) {
 		g.m.inc("easyims_chfgw_sessions_expired_total")
 		g.log.Info("charging session expired without a CCR-Termination", "session", s.id, "chf", s.apiRoot,
 			"subscriber", s.sub.masked())
+		go g.srv.releaseIdle(ctx, s, chargingrec.ResultExpired)
 	}
 }
 

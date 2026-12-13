@@ -37,6 +37,7 @@ type Config struct {
 	CHF      CHF      `yaml:"chf"`
 	NF       NF       `yaml:"nf"`
 	Sessions Sessions `yaml:"sessions"`
+	State    State    `yaml:"state"`
 	Notify   Notify   `yaml:"notify"`
 	HTTP     HTTP     `yaml:"http"`
 	Log      Log      `yaml:"log"`
@@ -213,6 +214,22 @@ type Sessions struct {
 	// Max bounds the number of open sessions; a CCR-Initial beyond it is
 	// answered DIAMETER_TOO_BUSY (3004). Default 100000.
 	Max int `yaml:"max"`
+}
+
+// State is what the gateway keeps on disk.
+type State struct {
+	// Dir keeps one file per open charging session (in {dir}/sessions),
+	// written before each answer, so a restart or an upgrade carries the
+	// calls on: their next CCR-Update and CCR-Termination reach the same
+	// CHF resource. At start the gateway restores them; one idle beyond
+	// its limit (see sessions.max_idle) is released on its CHF instead.
+	// Empty: sessions live in memory only, and a restart loses them.
+	// EasyIMS sets the unit's StateDirectory, /var/lib/easyims-chfgw.
+	Dir string `yaml:"dir"`
+	// Records appends one charging record per closed session and per
+	// event (an SMS) to {dir}/records.jsonl, for EasyIMS's list of charged
+	// calls (easyims-agent hands the file to the API). Needs dir.
+	Records bool `yaml:"records"`
 }
 
 // Notify is the optional receiver for CHF notifications
@@ -483,6 +500,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Sessions.Max < 1 {
 		bad("sessions.max must be positive, got %d", c.Sessions.Max)
+	}
+	if c.State.Dir != "" && (!strings.HasPrefix(c.State.Dir, "/") || strings.Contains(c.State.Dir, "..")) {
+		bad("state.dir must be an absolute path, got %q", c.State.Dir)
+	}
+	if c.State.Records && c.State.Dir == "" {
+		bad("state.records needs state.dir")
 	}
 
 	if c.Notify.Listen != "" {

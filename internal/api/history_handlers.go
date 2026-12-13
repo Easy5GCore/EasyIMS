@@ -15,11 +15,11 @@ import (
 )
 
 type historyKindPath struct {
-	Kind string `path:"kind" enum:"site,network,tracing,logship,auth,packetcore"`
+	Kind string `path:"kind" enum:"site,network,tracing,logship,auth,packetcore,chargingrecords"`
 }
 
 type historyVersionPath struct {
-	Kind string `path:"kind" enum:"site,network,tracing,logship,auth,packetcore"`
+	Kind string `path:"kind" enum:"site,network,tracing,logship,auth,packetcore,chargingrecords"`
 	ID   uint64 `path:"id"`
 }
 
@@ -108,7 +108,7 @@ func (s *Server) registerHistory() {
 		})
 
 	type rollbackIn struct {
-		Kind string `path:"kind" enum:"site,network,tracing,logship,auth,packetcore"`
+		Kind string `path:"kind" enum:"site,network,tracing,logship,auth,packetcore,chargingrecords"`
 		ID   uint64 `path:"id"`
 		Body HistoryRollbackRequest
 	}

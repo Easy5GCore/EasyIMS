@@ -434,6 +434,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/charging/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Charged calls and SMS, newest first, filtered, a page at a time */
+        get: operations["listChargingRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charging/records/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Collect the records the S-CSCF, the SMSC and the gateway have written since the last collection, now */
+        post: operations["collectChargingRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charging/records/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the records matching a filter as CSV */
+        get: operations["exportChargingRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charging/records/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set how long charging records are kept */
+        put: operations["putChargingRecordSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/charging/status": {
         parameters: {
             query?: never;
@@ -3759,8 +3827,14 @@ export interface components {
             oauth2_error?: string;
             peers: components["schemas"]["ChargingGatewayPeer"][];
             reason?: string;
+            save_error?: string;
             /** Format: int64 */
             sessions: number;
+            /** Format: int64 */
+            sessions_released: number;
+            /** Format: int64 */
+            sessions_restored: number;
+            sessions_saved: boolean;
             /** Format: date-time */
             started?: string;
             /** Format: date-time */
@@ -3834,6 +3908,156 @@ export interface components {
             result_name: string;
             ro: boolean;
             source: string;
+        };
+        ChargingRecord: {
+            /**
+             * Format: date-time
+             * @description When the call was answered; absent if it was not
+             */
+            answered_at?: string;
+            /** @description The SIP Call-ID (calls), the SMSC's message id (SMS) */
+            call_id: string;
+            /**
+             * Format: int64
+             * @description Credit-control requests sent for it
+             */
+            ccrs: number;
+            /** @description The CHF's apiRoot (CHF mode) */
+            chf: string;
+            direction: string;
+            /**
+             * Format: int64
+             * @description Seconds from answer to end
+             */
+            duration_s?: number;
+            /**
+             * Format: date-time
+             * @description When the charging session ended
+             */
+            ended_at?: string;
+            /**
+             * Format: int64
+             * @description Units granted, all answers together
+             */
+            granted: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description call: one call leg the S-CSCF charged; sms: one MO SMS the SMSC charged (IEC)
+             * @enum {string}
+             */
+            kind: "call" | "sms";
+            /** @description ocs: Ro to an OCS; chf: through easyims-chfgw to a CHF; empty when unknown */
+            mode: string;
+            /** @description The called party (orig, fwd), the caller (term), the recipient (SMS) */
+            other_party: string;
+            /** @description The Diameter peer that answered: the OCS, or easyims-chfgw in CHF mode */
+            peer: string;
+            /** @description The failure policy applied, if any: setup_continue, setup_reject, midcall_continue, midcall_terminate */
+            policy: string;
+            /**
+             * Format: int64
+             * @description Result-Code of the CCR-Termination; 0: none sent; -1: no answer
+             */
+            rc_final: number;
+            /**
+             * Format: int64
+             * @description Result-Code of the CCR-Initial (or of the SMS's event request); 0: none sent; -1: no answer
+             */
+            rc_initial: number;
+            /**
+             * Format: int64
+             * @description Result-Code of the last CCR-Update; 0: none sent; -1: no answer
+             */
+            rc_update: number;
+            /** @description Why it ended as it did, when not simply charged */
+            reason: string;
+            /**
+             * Format: int64
+             * @description Units asked for, all requests together
+             */
+            requested: number;
+            /** @description The CHF's charging data reference (CHF mode) */
+            resource: string;
+            /** @description How the charging ended: charged, unanswered, out_of_credit, refused, uncharged, rejected, not_applicable, lost_midcall, unreachable, expired, released */
+            result: string;
+            /** @description The Ro Session-Id */
+            session_id: string;
+            /** @description Who reported it: scscf, smsc, chfgw */
+            sources: string[];
+            /**
+             * Format: date-time
+             * @description When the credit request was made (call setup, SMS submission)
+             */
+            started_at: string;
+            /** @description The identity charged: tel:+<MSISDN>, imsi:<IMSI> or a SIP URI */
+            subscriber: string;
+            /**
+             * @description The unit of requested, granted and used
+             * @enum {string}
+             */
+            units: "seconds" | "messages";
+            /**
+             * Format: int64
+             * @description Units reported as used (charged)
+             */
+            used: number;
+        };
+        ChargingRecordCollector: {
+            /**
+             * Format: int64
+             * @description Lines that could not be read (skipped) since easyims-api started
+             */
+            bad: number;
+            errors: string[];
+            /**
+             * Format: date-time
+             * @description When the spools were last collected
+             */
+            last_run?: string;
+            /**
+             * Format: int64
+             * @description Lines stored since easyims-api started
+             */
+            stored: number;
+        };
+        ChargingRecordPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChargingRecordPage.json
+             */
+            readonly $schema?: string;
+            collector: components["schemas"]["ChargingRecordCollector"];
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
+            records: components["schemas"]["ChargingRecord"][];
+            settings: components["schemas"]["ChargingRecordSettings"];
+            /**
+             * Format: int64
+             * @description Records matching the filter
+             */
+            total: number;
+        };
+        ChargingRecordSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChargingRecordSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The oldest records are deleted beyond this count
+             */
+            max_records: number;
+            /**
+             * Format: int64
+             * @description Records older than this are deleted
+             */
+            retention_days: number;
         };
         ChargingScope: {
             /** @description Charge the conference focus's dial-outs to the conference's creator; off leaves them uncharged */
@@ -9866,6 +10090,152 @@ export interface operations {
             };
         };
     };
+    listChargingRecords: {
+        parameters: {
+            query?: {
+                /** @description Part of the subscriber's or the other party's identity (number, IMSI, URI) */
+                subscriber?: string;
+                /** @description Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                from?: string;
+                /** @description Started before (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                to?: string;
+                /** @description Charging mode */
+                mode?: "ocs" | "chf" | "";
+                /** @description How the charging ended */
+                result?: "charged" | "unanswered" | "out_of_credit" | "refused" | "uncharged" | "rejected" | "not_applicable" | "lost_midcall" | "unreachable" | "expired" | "released" | "";
+                /** @description Calls or SMS */
+                kind?: "call" | "sms" | "";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingRecordPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    collectChargingRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    exportChargingRecords: {
+        parameters: {
+            query?: {
+                /** @description Part of the subscriber's or the other party's identity (number, IMSI, URI) */
+                subscriber?: string;
+                /** @description Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                from?: string;
+                /** @description Started before (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                to?: string;
+                /** @description Charging mode */
+                mode?: "ocs" | "chf" | "";
+                /** @description How the charging ended */
+                result?: "charged" | "unanswered" | "out_of_credit" | "refused" | "uncharged" | "rejected" | "not_applicable" | "lost_midcall" | "unreachable" | "expired" | "released" | "";
+                /** @description Calls or SMS */
+                kind?: "call" | "sms" | "";
+                /** @description Most records, newest first */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putChargingRecordSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargingRecordSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingRecordSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getChargingStatus: {
         parameters: {
             query?: never;
@@ -10463,7 +10833,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
             };
             cookie?: never;
         };
@@ -10494,7 +10864,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
                 id: number;
             };
             cookie?: never;
@@ -10526,7 +10896,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
                 id: number;
             };
             cookie?: never;
@@ -10558,7 +10928,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
                 id: number;
             };
             cookie?: never;

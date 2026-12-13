@@ -23,6 +23,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
@@ -61,7 +62,9 @@ type Deps struct {
 	Logs        *logs.Service // central logging and log shipping
 	Trace       *tracing.Service
 	MMTel       *admin.Service // subscribers' supplementary services (MMTel)
-	Log         *slog.Logger
+	// ChargingRecords stores and lists charged calls and SMS (ADR-0031).
+	ChargingRecords *chargingrec.Service
+	Log             *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -241,6 +244,7 @@ func (s *Server) handler() http.Handler {
 		s.registerMMTel()
 		s.registerWiFi()
 		s.registerCharging()
+		s.registerChargingRecords()
 		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()

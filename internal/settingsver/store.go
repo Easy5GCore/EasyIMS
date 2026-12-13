@@ -25,6 +25,8 @@ const (
 	KindLogShip    = "logship"
 	KindAuth       = "auth"
 	KindPacketCore = "packetcore"
+	// KindChargingRecords is the charging records' retention.
+	KindChargingRecords = "chargingrecords"
 )
 
 // Sources.

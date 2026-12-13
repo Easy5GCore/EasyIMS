@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
 )
 
 // Online charging (ADR-0031). The charging system is the operator's and
@@ -846,6 +848,11 @@ func (s Site) ChargingTASIP() string {
 	}
 	return s.MMTel.IP
 }
+
+// ChargingRecordFile is where the S-CSCF writes its charging records
+// (ims_charging record_file, EasyIMS's patch 0040), in its
+// StateDirectory; easyims-agent hands them to the API.
+func (s Site) ChargingRecordFile() string { return agentapi.SCSCFRecordSpool }
 
 // ChargingCapSecs is the uncharged-call cap in seconds.
 func (s Site) ChargingCapSecs() int { return s.Charging.Failure.CapMinutes * 60 }

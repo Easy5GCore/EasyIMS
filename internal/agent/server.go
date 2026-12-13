@@ -106,6 +106,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/capture/delete", s.handleCaptureDelete)
 	mux.HandleFunc("GET /v1/capture/list", s.handleCaptureList)
 	mux.HandleFunc("GET /v1/capture/pcap", s.handleCapturePcap)
+	mux.HandleFunc("POST /v1/charging/records", s.handleChargingRecords)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

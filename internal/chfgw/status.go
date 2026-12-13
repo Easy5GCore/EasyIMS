@@ -65,9 +65,26 @@ type OAuth2Status struct {
 	LastError       *string  `json:"last_error"`
 }
 
-// SessionsStatus counts open charging sessions.
+// SessionsStatus counts open charging sessions, and what the state
+// directory did for them.
 type SessionsStatus struct {
 	Active int `json:"active"`
+	// Persistent says sessions are saved to disk (state.dir) and survive a
+	// restart.
+	Persistent bool `json:"persistent"`
+	// Restored is how many saved sessions carried on after the last
+	// start; Released how many were found idle beyond their limit and
+	// released on their CHF.
+	Restored int   `json:"restored"`
+	Released int64 `json:"released"`
+	// Saves and SaveErrors count session-file writes; LastSaveError is the
+	// last failure (a session not saved is lost on a restart).
+	Saves           uint64   `json:"saves"`
+	SaveErrors      uint64   `json:"save_errors"`
+	LastSaveError   *string  `json:"last_save_error"`
+	LastSaveErrorAt jsonTime `json:"last_save_error_at"`
+	// Records says charging records are written (state.records).
+	Records bool `json:"records"`
 }
 
 // Counters are totals since start. Granted counts answers with
@@ -107,7 +124,13 @@ func (g *Gateway) status() Status {
 		Version:  g.version,
 		Started:  jsonTime(g.started),
 		Diameter: DiameterStatus{Listen: g.cfg.Diameter.Listen, Peers: []PeerStatus{}},
-		Sessions: SessionsStatus{Active: g.srv.store.count()},
+		Sessions: SessionsStatus{Active: g.srv.store.count(), Restored: g.restored, Released: g.released.Load(),
+			Records: g.srv.records != nil},
+	}
+	if sd := g.srv.store.state; sd != nil {
+		saves, errs, lastErr, lastErrAt := sd.status()
+		st.Sessions.Persistent, st.Sessions.Saves, st.Sessions.SaveErrors = true, saves, errs
+		st.Sessions.LastSaveError, st.Sessions.LastSaveErrorAt = optString(lastErr), jsonTime(lastErrAt)
 	}
 	if g.dln != nil {
 		st.Diameter.Listen = g.dln.Addr().String()

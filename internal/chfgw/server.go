@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/chargingrec"
 	dia "github.com/paulmataruso/easyims/internal/diameter"
 )
 
@@ -23,6 +24,8 @@ type server struct {
 	chf   *chfClient
 	store *sessionStore
 	id    dia.Identity
+	// records is the charging-record spool (state.records); nil: off.
+	records *chargingrec.Spool
 
 	mu    sync.Mutex
 	peers map[string]*dia.Peer // by lower-cased Origin-Host
@@ -255,7 +258,39 @@ func (s *server) event(ctx context.Context, x exchange) exchange {
 	// An event leaves no resource to close (TS 32.290 §5.2.2.3); a
 	// Location in the answer, if any, is ignored.
 	x.ans = mapResult(cr, res)
+	s.recordEvent(cr, x, time.Now())
 	return x
+}
+
+// recordEvent writes an event's record: an SMS charged (debited) or not.
+func (s *server) recordEvent(cr *creditRequest, x exchange, now time.Time) {
+	if s.records == nil {
+		return
+	}
+	u := startUsage(cr, now)
+	u.RCInitial = rc(x.ans.ResultCode)
+	if x.ans.ResultCode == dia.ResultSuccess {
+		u.Granted = grantedOf(x.ans.MSCC)
+		if u.Granted == 0 {
+			u.Granted = u.Requested
+		}
+		u.Used = u.Requested // DIRECT_DEBITING: the units asked for are debited
+	} else {
+		u.Used = 0
+	}
+	l := u.line(s, &session{id: cr.SessionID}, now, setupResult(x.ans.ResultCode), reasonOf(x.ans), 0)
+	if x.res != nil {
+		l.CHF = x.res.APIRoot
+	}
+	s.writeRecord(l)
+}
+
+// reasonOf is the record's reason for an answer other than success.
+func reasonOf(a answer) string {
+	if a.ResultCode == dia.ResultSuccess {
+		return ""
+	}
+	return a.Reason
 }
 
 // initial opens a session with Create (TS 32.290 §5.2.2.2.1).
@@ -282,6 +317,7 @@ func (s *server) initial(ctx context.Context, x exchange) exchange {
 	defer sess.mu.Unlock()
 	sess.sub = sub
 	sess.seq = 1
+	sess.usage = startUsage(cr, x.start)
 	notify := ""
 	if s.cfg.Notify.URI != "" {
 		notify = strings.TrimRight(s.cfg.Notify.URI, "/") + "/nchf-notify/" + sess.token
@@ -293,8 +329,11 @@ func (s *server) initial(ctx context.Context, x exchange) exchange {
 	if x.ans.ResultCode == dia.ResultSuccess && res.Location == "" {
 		x.ans = answer{ResultCode: dia.ResultUnableToComply, Reason: fmt.Sprintf("CHF answered %d without a Location", res.Status)}
 	}
+	sess.usage.RCInitial = rc(x.ans.ResultCode)
 	if x.ans.ResultCode != dia.ResultSuccess {
 		s.store.remove(sess)
+		sess.apiRoot = res.APIRoot
+		s.writeRecord(sess.usage.line(s, sess, time.Now(), setupResult(x.ans.ResultCode), reasonOf(x.ans), 0))
 		if res.Location != "" {
 			// The CHF opened a resource but the call is refused: the S-CSCF
 			// will not send a CCR-Termination, so release it here.
@@ -305,8 +344,20 @@ func (s *server) initial(ctx context.Context, x exchange) exchange {
 	sess.apiRoot, sess.rootSource = res.APIRoot, rootSource(s.chf, res.APIRoot)
 	sess.resourceURI, sess.failover = res.Location, x.ans.Failover
 	sess.window = windowOf(x.ans.MSCC)
+	sess.usage.Granted = grantedOf(x.ans.MSCC)
 	sess.touch(time.Now())
+	s.keep(sess, cr, x.ans)
 	return x
+}
+
+// keep remembers the answer to a session's request and saves the session
+// (state.dir) before the answer goes out. The caller holds sess.mu.
+func (s *server) keep(sess *session, cr *creditRequest, a answer) {
+	sess.lastNumber, sess.lastAnswer = cr.RequestNumber, &a
+	if err := s.store.save(sess); err != nil {
+		s.m.inc("easyims_chfgw_state_errors_total")
+		s.log.Warn("charging session not saved: a restart now would lose it", "session", sess.id, "err", err)
+	}
 }
 
 // update reports usage and asks for more (Update), or closes the session
@@ -338,7 +389,8 @@ func (s *server) update(ctx context.Context, x exchange) exchange {
 	res := s.chf.session(ctx, op, sess, mustJSON(body))
 	x.res = &res
 	x.ans = mapResult(cr, res)
-	sess.touch(time.Now())
+	now := time.Now()
+	sess.touch(now)
 	switch {
 	case op == "release":
 		if x.ans.ResultCode == dia.ResultUnableToDeliver || x.ans.ResultCode == dia.ResultTooBusy {
@@ -346,16 +398,55 @@ func (s *server) update(ctx context.Context, x exchange) exchange {
 				"session", sess.id, "chf", sess.apiRoot)
 		}
 		s.store.remove(sess)
+		sess.usage.CCRs++
+		sess.usage.Used += usedOf(cr)
+		s.writeRecord(sess.usage.line(s, sess, now, sess.usage.closingResult(), reasonOf(x.ans), rc(x.ans.ResultCode)))
 	case x.ans.ResultCode == dia.ResultUnknownSessionID:
 		s.store.remove(sess)
+		sess.usage.noteUpdate(cr, x.ans)
+		s.writeRecord(sess.usage.line(s, sess, now, sess.usage.closingResult(), "the CHF no longer has the session: "+x.ans.Reason, 0))
 	case x.ans.ResultCode == dia.ResultSuccess:
 		sess.window = windowOf(x.ans.MSCC)
+		sess.usage.noteUpdate(cr, x.ans)
+		s.keep(sess, cr, x.ans)
 	default:
 		if reauth && (x.ans.ResultCode == dia.ResultUnableToDeliver || x.ans.ResultCode == dia.ResultTooBusy) {
 			sess.reauth.Store(true) // still owed
 		}
+		sess.usage.noteUpdate(cr, x.ans)
+		s.keep(sess, cr, x.ans)
 	}
 	return x
+}
+
+// releaseIdle releases a session the gateway gives up on (idle beyond its
+// limit, or found so at start) on its CHF, and records it. Its used units
+// are unknown: the Release reports none.
+func (s *server) releaseIdle(ctx context.Context, sess *session, result string) {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	now := time.Now()
+	sess.seq++
+	body := &ChargingDataRequest{
+		SubscriberIdentifier:     sess.sub.ID,
+		NFConsumerIdentification: consumerIdentification(s.cfg, sess.usage.Context),
+		InvocationTimeStamp:      dateTime(now),
+		InvocationSequenceNumber: sess.seq,
+		ServiceSpecificationInfo: sess.usage.Context,
+		Triggers:                 []Trigger{{TriggerType: "FINAL", TriggerCategory: "IMMEDIATE_REPORT"}},
+	}
+	rctx, cancel := context.WithTimeout(ctx, s.cfg.CHF.TotalBudget.D())
+	defer cancel()
+	res := s.chf.session(rctx, "release", sess, mustJSON(body))
+	a := mapResult(&creditRequest{RequestType: dia.CCTermination}, res)
+	s.store.remove(sess)
+	why := "no request from the S-CSCF for longer than the session's idle limit"
+	if result == chargingrec.ResultReleased {
+		why = "found idle beyond its limit when the gateway started"
+	}
+	s.log.Info("released an idle charging session on its CHF", "session", sess.id, "chf", sess.apiRoot,
+		"http", res.Status, "result", a.ResultCode, "why", why)
+	s.writeRecord(sess.usage.line(s, sess, now, result, why, rc(a.ResultCode)))
 }
 
 // releaseOrphan releases a resource no Diameter session will close.

@@ -11,6 +11,10 @@ User=kamailio
 Group=kamailio
 RuntimeDirectory=kamailio_scscf
 RuntimeDirectoryMode=0770
+# The charging records ims_charging writes (record_file), until
+# easyims-agent collects them for the Charging page.
+StateDirectory=kamailio_scscf
+StateDirectoryMode=0750
 # When the HSS's default iFC changed: the stop tells the registered UEs
 # their registration was deactivated (reg-event), so they register again at
 # once, and the start drops the stored registrations, so that each UE's next

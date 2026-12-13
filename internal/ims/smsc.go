@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
 )
 
 // SMS over IMS (ADR-0027). The S-CSCF relays every SIP MESSAGE carrying
@@ -351,6 +353,8 @@ func smscYAML(s Site) string {
 		}
 		w("  failure_policy: %s", policy)
 		w("  watchdog: 30s")
+		w("  # One charging record per IEC, collected for the Charging page's list.")
+		w("  records_file: %s", yq(agentapi.SMSCRecordSpool))
 		w("")
 	}
 	w("database:")

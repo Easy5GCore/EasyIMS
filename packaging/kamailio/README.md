@@ -297,6 +297,16 @@ capped a second time by the mid-call policy. Now the setup failure policy
 decides once: refuse the call, or let it go on uncharged with no further
 CCR. The end is logged at INFO with the Result-Code.
 
+`patches/0040` (EasyIMS's own) writes charging records: with
+`record_file` set, one JSON line per Ro session when its charging is over
+(after the CCR-Termination's answer, or when the session ends without
+one): the parties, setup, answer and end times, seconds requested,
+granted and used, the Result-Codes of the CCR-Initial, the last
+CCR-Update and the CCR-Termination, the peer that answered, and how it
+ended. `record_setup_policy` (continue or reject) names the script's setup
+failure policy in them. EasyIMS collects the file for the Charging page's
+list of charged calls.
+
 Each patch's header has the details.
 
 ## Also: the access record follows the registration

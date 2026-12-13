@@ -26,6 +26,13 @@ type session struct {
 	localSeq    uint32     // last localSequenceNumber sent in a usedUnitContainer
 	window      uint32     // longest grant or validity time last given, seconds
 	closed      bool       // released or dropped; later CCRs get 5002
+	restored    bool       // read back from state.dir at start
+	usage       usage      // what the session's charging record needs
+	// lastNumber and lastAnswer are the last answered CC-Request-Number
+	// and its answer, kept on disk so a retransmission after a restart is
+	// answered the same.
+	lastNumber uint32
+	lastAnswer *answer
 
 	reauth   atomic.Bool  // the CHF asked for re-authorisation
 	lastSeen atomic.Int64 // unix nanoseconds of the last CCR or notification
@@ -38,6 +45,7 @@ func (s *session) touch(now time.Time) { s.lastSeen.Store(now.UnixNano()) }
 type sessionStore struct {
 	max     int
 	maxIdle time.Duration
+	state   *stateDir // nil: sessions live in memory only
 
 	mu      sync.Mutex
 	byID    map[string]*session
@@ -110,10 +118,22 @@ func (st *sessionStore) create(id, peer string, now time.Time) (*session, error)
 	return s, nil
 }
 
-// remove closes a session.
-func (st *sessionStore) remove(s *session) {
+// insert adds a session read back from state.dir; false when one with
+// its id or token is open already, or the store is full.
+func (st *sessionStore) insert(s *session) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if st.byID[s.id] != nil || st.byToken[s.token] != nil || len(st.byID) >= st.max {
+		return false
+	}
+	st.byID[s.id] = s
+	st.byToken[s.token] = s
+	return true
+}
+
+// remove closes a session (and deletes its file).
+func (st *sessionStore) remove(s *session) {
+	st.mu.Lock()
 	s.closed = true
 	if st.byID[s.id] == s {
 		delete(st.byID, s.id)
@@ -121,6 +141,32 @@ func (st *sessionStore) remove(s *session) {
 	if st.byToken[s.token] == s {
 		delete(st.byToken, s.token)
 	}
+	st.mu.Unlock()
+	if st.state != nil {
+		_ = st.state.remove(s.id) // counted in the state's errors
+	}
+}
+
+// save writes the session's file, if sessions are kept on disk. The
+// caller holds s.mu.
+func (st *sessionStore) save(s *session) error {
+	if st.state == nil || s.closed {
+		return nil
+	}
+	return st.state.save(s)
+}
+
+// seedReplay makes the answer to a restored session's last request the
+// one a retransmission of it gets.
+func (st *sessionStore) seedReplay(s *session, now time.Time) {
+	if s.lastAnswer == nil {
+		return
+	}
+	done := make(chan struct{})
+	close(done)
+	st.mu.Lock()
+	st.replays[replayKey(s.id, s.lastNumber)] = &replay{done: done, ans: s.lastAnswer, at: now}
+	st.mu.Unlock()
 }
 
 // count is the number of open sessions.
@@ -144,10 +190,14 @@ func (st *sessionStore) idleLimit(window uint32) time.Duration {
 	return limit
 }
 
+// idle reports whether s has gone without a request beyond its limit.
+func (st *sessionStore) idle(s *session, now time.Time) bool {
+	return now.Sub(time.Unix(0, s.lastSeen.Load())) > st.idleLimit(s.window)
+}
+
 // expire drops sessions idle beyond their limit and old replay entries;
-// it returns the sessions dropped. The CHF is not told: it supervises its
-// own resources (TS 32.290 §5.2.2.4), and the S-CSCF has evidently lost
-// the call.
+// it returns the sessions dropped, which the gateway then releases on
+// their CHF: the S-CSCF has evidently lost the call.
 func (st *sessionStore) expire(now time.Time) []*session {
 	st.mu.Lock()
 	all := make([]*session, 0, len(st.byID))
@@ -166,8 +216,7 @@ func (st *sessionStore) expire(now time.Time) []*session {
 		if !s.mu.TryLock() {
 			continue
 		}
-		idle := now.Sub(time.Unix(0, s.lastSeen.Load()))
-		if !s.closed && idle > st.idleLimit(s.window) {
+		if !s.closed && st.idle(s, now) {
 			st.remove(s)
 			dropped = append(dropped, s)
 		}

@@ -66,6 +66,15 @@ func (s *server) notifyHandler() http.Handler {
 				}
 			}
 			sess.reauth.Store(true)
+			// Saved, so a restart doesn't forget the re-authorisation owed;
+			// a CCR under way saves it when it ends.
+			go func() {
+				sess.mu.Lock()
+				defer sess.mu.Unlock()
+				if err := s.store.save(sess); err != nil {
+					s.m.inc("easyims_chfgw_state_errors_total")
+				}
+			}()
 		case "ABORT_CHARGING":
 			cmd = dia.CmdAbortSession
 		default:

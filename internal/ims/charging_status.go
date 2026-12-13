@@ -91,14 +91,22 @@ type ChargingGatewayState struct {
 	Peers     []ChargingGatewayPeer `json:"peers"`
 	CHFs      []ChargingCHFRoot     `json:"chfs"`
 	// NRF and OAuth2 are set when they are on.
-	NRFEnabled      bool              `json:"nrf_enabled"`
-	NRFLastSearch   *time.Time        `json:"nrf_last_search,omitempty" required:"false"`
-	NRFError        string            `json:"nrf_error,omitempty" required:"false"`
-	OAuth2Enabled   bool              `json:"oauth2_enabled"`
-	TokenValidUntil *time.Time        `json:"token_valid_until,omitempty" required:"false"`
-	OAuth2Error     string            `json:"oauth2_error,omitempty" required:"false"`
-	Sessions        int               `json:"sessions"`
-	Counters        []ChargingCounter `json:"counters"`
+	NRFEnabled      bool       `json:"nrf_enabled"`
+	NRFLastSearch   *time.Time `json:"nrf_last_search,omitempty" required:"false"`
+	NRFError        string     `json:"nrf_error,omitempty" required:"false"`
+	OAuth2Enabled   bool       `json:"oauth2_enabled"`
+	TokenValidUntil *time.Time `json:"token_valid_until,omitempty" required:"false"`
+	OAuth2Error     string     `json:"oauth2_error,omitempty" required:"false"`
+	Sessions        int        `json:"sessions"`
+	// SessionsSaved says open sessions are saved to disk and survive a
+	// restart of the gateway; Restored and Released count what its last
+	// start did with them (carried on; found idle too long and released on
+	// the CHF). SaveError is the last failure to save one.
+	SessionsSaved    bool              `json:"sessions_saved"`
+	SessionsRestored int               `json:"sessions_restored"`
+	SessionsReleased int64             `json:"sessions_released"`
+	SaveError        string            `json:"save_error,omitempty" required:"false"`
+	Counters         []ChargingCounter `json:"counters"`
 }
 
 // ChargingStatus is the live state of online charging: the deployed
@@ -399,7 +407,12 @@ type gatewayStatus struct {
 		} `json:"oauth2"`
 	} `json:"chf"`
 	Sessions struct {
-		Active int `json:"active"`
+		Active          int        `json:"active"`
+		Persistent      bool       `json:"persistent"`
+		Restored        int        `json:"restored"`
+		Released        int64      `json:"released"`
+		LastSaveError   *string    `json:"last_save_error"`
+		LastSaveErrorAt *time.Time `json:"last_save_error_at"`
 	} `json:"sessions"`
 	Counters struct {
 		CCRInitial     uint64            `json:"ccr_initial"`
@@ -448,6 +461,11 @@ func readGateway(ctx context.Context, s Site, g *ChargingGatewayState, problem f
 		return
 	}
 	g.Available, g.Version, g.Started, g.Listen, g.Sessions = true, st.Version, st.Started, st.Diameter.Listen, st.Sessions.Active
+	g.SessionsSaved, g.SessionsRestored, g.SessionsReleased = st.Sessions.Persistent, st.Sessions.Restored, st.Sessions.Released
+	g.SaveError = deref(st.Sessions.LastSaveError)
+	if at := st.Sessions.LastSaveErrorAt; g.SaveError != "" && at != nil && time.Since(*at) < 15*time.Minute {
+		problem("Charging gateway: a charging session could not be saved (a restart would lose it): " + g.SaveError)
+	}
 	for _, p := range st.Diameter.Peers {
 		g.Peers = append(g.Peers, ChargingGatewayPeer{OriginHost: p.OriginHost, Address: p.Address, ConnectedSince: p.ConnectedSince, LastWatchdog: p.LastWatchdog})
 	}

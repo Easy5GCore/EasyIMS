@@ -2288,9 +2288,23 @@
           "reason": {
             "type": "string"
           },
+          "save_error": {
+            "type": "string"
+          },
           "sessions": {
             "format": "int64",
             "type": "integer"
+          },
+          "sessions_released": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions_restored": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions_saved": {
+            "type": "boolean"
           },
           "started": {
             "format": "date-time",
@@ -2313,6 +2327,9 @@
           "nrf_enabled",
           "oauth2_enabled",
           "sessions",
+          "sessions_saved",
+          "sessions_restored",
+          "sessions_released",
           "counters"
         ],
         "type": "object"
@@ -2527,6 +2544,281 @@
           "ok",
           "message",
           "latency_ms"
+        ],
+        "type": "object"
+      },
+      "ChargingRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "answered_at": {
+            "description": "When the call was answered; absent if it was not",
+            "format": "date-time",
+            "type": "string"
+          },
+          "call_id": {
+            "description": "The SIP Call-ID (calls), the SMSC's message id (SMS)",
+            "type": "string"
+          },
+          "ccrs": {
+            "description": "Credit-control requests sent for it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "chf": {
+            "description": "The CHF's apiRoot (CHF mode)",
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "duration_s": {
+            "description": "Seconds from answer to end",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended_at": {
+            "description": "When the charging session ended",
+            "format": "date-time",
+            "type": "string"
+          },
+          "granted": {
+            "description": "Units granted, all answers together",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "call: one call leg the S-CSCF charged; sms: one MO SMS the SMSC charged (IEC)",
+            "enum": [
+              "call",
+              "sms"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "ocs: Ro to an OCS; chf: through easyims-chfgw to a CHF; empty when unknown",
+            "type": "string"
+          },
+          "other_party": {
+            "description": "The called party (orig, fwd), the caller (term), the recipient (SMS)",
+            "type": "string"
+          },
+          "peer": {
+            "description": "The Diameter peer that answered: the OCS, or easyims-chfgw in CHF mode",
+            "type": "string"
+          },
+          "policy": {
+            "description": "The failure policy applied, if any: setup_continue, setup_reject, midcall_continue, midcall_terminate",
+            "type": "string"
+          },
+          "rc_final": {
+            "description": "Result-Code of the CCR-Termination; 0: none sent; -1: no answer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rc_initial": {
+            "description": "Result-Code of the CCR-Initial (or of the SMS's event request); 0: none sent; -1: no answer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rc_update": {
+            "description": "Result-Code of the last CCR-Update; 0: none sent; -1: no answer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why it ended as it did, when not simply charged",
+            "type": "string"
+          },
+          "requested": {
+            "description": "Units asked for, all requests together",
+            "format": "int64",
+            "type": "integer"
+          },
+          "resource": {
+            "description": "The CHF's charging data reference (CHF mode)",
+            "type": "string"
+          },
+          "result": {
+            "description": "How the charging ended: charged, unanswered, out_of_credit, refused, uncharged, rejected, not_applicable, lost_midcall, unreachable, expired, released",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "The Ro Session-Id",
+            "type": "string"
+          },
+          "sources": {
+            "description": "Who reported it: scscf, smsc, chfgw",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "started_at": {
+            "description": "When the credit request was made (call setup, SMS submission)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "subscriber": {
+            "description": "The identity charged: tel:+\u003cMSISDN\u003e, imsi:\u003cIMSI\u003e or a SIP URI",
+            "type": "string"
+          },
+          "units": {
+            "description": "The unit of requested, granted and used",
+            "enum": [
+              "seconds",
+              "messages"
+            ],
+            "type": "string"
+          },
+          "used": {
+            "description": "Units reported as used (charged)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mode",
+          "direction",
+          "subscriber",
+          "other_party",
+          "started_at",
+          "units",
+          "requested",
+          "granted",
+          "used",
+          "result",
+          "policy",
+          "rc_initial",
+          "rc_update",
+          "rc_final",
+          "ccrs",
+          "peer",
+          "chf",
+          "resource",
+          "reason",
+          "session_id",
+          "call_id",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "ChargingRecordCollector": {
+        "additionalProperties": false,
+        "properties": {
+          "bad": {
+            "description": "Lines that could not be read (skipped) since easyims-api started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_run": {
+            "description": "When the spools were last collected",
+            "format": "date-time",
+            "type": "string"
+          },
+          "stored": {
+            "description": "Lines stored since easyims-api started",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored",
+          "bad",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "ChargingRecordPage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ChargingRecordPage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "collector": {
+            "$ref": "#/components/schemas/ChargingRecordCollector"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ChargingRecord"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ChargingRecordSettings"
+          },
+          "total": {
+            "description": "Records matching the filter",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collector",
+          "settings",
+          "records",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "ChargingRecordSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ChargingRecordSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "max_records": {
+            "description": "The oldest records are deleted beyond this count",
+            "format": "int64",
+            "maximum": 5000000,
+            "minimum": 1000,
+            "type": "integer"
+          },
+          "retention_days": {
+            "description": "Records older than this are deleted",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retention_days",
+          "max_records"
         ],
         "type": "object"
       },
@@ -18204,6 +18496,342 @@
         "x-permission": "config.write"
       }
     },
+    "/charging/records": {
+      "get": {
+        "operationId": "listChargingRecords",
+        "parameters": [
+          {
+            "description": "Part of the subscriber's or the other party's identity (number, IMSI, URI)",
+            "explode": false,
+            "in": "query",
+            "name": "subscriber",
+            "schema": {
+              "description": "Part of the subscriber's or the other party's identity (number, IMSI, URI)",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Charging mode",
+            "explode": false,
+            "in": "query",
+            "name": "mode",
+            "schema": {
+              "description": "Charging mode",
+              "enum": [
+                "ocs",
+                "chf",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "How the charging ended",
+            "explode": false,
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "description": "How the charging ended",
+              "enum": [
+                "charged",
+                "unanswered",
+                "out_of_credit",
+                "refused",
+                "uncharged",
+                "rejected",
+                "not_applicable",
+                "lost_midcall",
+                "unreachable",
+                "expired",
+                "released",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Calls or SMS",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Calls or SMS",
+              "enum": [
+                "call",
+                "sms",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "maximum": 10000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargingRecordPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Charged calls and SMS, newest first, filtered, a page at a time",
+        "tags": [
+          "charging"
+        ],
+        "x-permission": "logs.read"
+      }
+    },
+    "/charging/records/collect": {
+      "post": {
+        "operationId": "collectChargingRecords",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Collect the records the S-CSCF, the SMSC and the gateway have written since the last collection, now",
+        "tags": [
+          "charging"
+        ],
+        "x-permission": "logs.read"
+      }
+    },
+    "/charging/records/export": {
+      "get": {
+        "operationId": "exportChargingRecords",
+        "parameters": [
+          {
+            "description": "Part of the subscriber's or the other party's identity (number, IMSI, URI)",
+            "explode": false,
+            "in": "query",
+            "name": "subscriber",
+            "schema": {
+              "description": "Part of the subscriber's or the other party's identity (number, IMSI, URI)",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Charging mode",
+            "explode": false,
+            "in": "query",
+            "name": "mode",
+            "schema": {
+              "description": "Charging mode",
+              "enum": [
+                "ocs",
+                "chf",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "How the charging ended",
+            "explode": false,
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "description": "How the charging ended",
+              "enum": [
+                "charged",
+                "unanswered",
+                "out_of_credit",
+                "refused",
+                "uncharged",
+                "rejected",
+                "not_applicable",
+                "lost_midcall",
+                "unreachable",
+                "expired",
+                "released",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Calls or SMS",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Calls or SMS",
+              "enum": [
+                "call",
+                "sms",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most records, newest first",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100000,
+              "description": "Most records, newest first",
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download the records matching a filter as CSV",
+        "tags": [
+          "charging"
+        ],
+        "x-permission": "logs.read"
+      }
+    },
+    "/charging/records/settings": {
+      "put": {
+        "operationId": "putChargingRecordSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargingRecordSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargingRecordSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set how long charging records are kept",
+        "tags": [
+          "charging"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/charging/status": {
       "get": {
         "operationId": "getChargingStatus",
@@ -19122,7 +19750,8 @@
                 "tracing",
                 "logship",
                 "auth",
-                "packetcore"
+                "packetcore",
+                "chargingrecords"
               ],
               "type": "string"
             }
@@ -19173,7 +19802,8 @@
                 "tracing",
                 "logship",
                 "auth",
-                "packetcore"
+                "packetcore",
+                "chargingrecords"
               ],
               "type": "string"
             }
@@ -19234,7 +19864,8 @@
                 "tracing",
                 "logship",
                 "auth",
-                "packetcore"
+                "packetcore",
+                "chargingrecords"
               ],
               "type": "string"
             }
@@ -19296,7 +19927,8 @@
                 "tracing",
                 "logship",
                 "auth",
-                "packetcore"
+                "packetcore",
+                "chargingrecords"
               ],
               "type": "string"
             }

@@ -486,6 +486,8 @@ test("online charging (Ro): AVPs, results, SIP replies and log lines are explain
     "outofcredit_warning is set but there is no event_route[ims_charging:outofcredit] - no warnings",
     `Ro session [scscf.ims;1;2] for Call-ID [${id}] ended: its CCR-Initial got Result-Code 3002; no further CCRs`,
     `Ro session [scscf.ims;1;2] for Call-ID [${id}] ended: its CCR-Initial got no answer; no further CCRs`,
+    "charging record not written to /var/lib/kamailio_scscf/charging-records.jsonl: Permission denied",
+    "record_setup_policy must be continue or reject",
   ])
     assert.ok(lookup("log", line, { module: "ims_charging" }), line);
 });

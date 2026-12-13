@@ -65,6 +65,8 @@ alias=scscf.[[.Domain]]
 #!define RO_PROMPT_HDR "X-EasyIMS-Prompt: [[.Charging.OutOfCredit.Prompt]]\r\n"
 #!define RO_WARNING_SECS [[if .Charging.OutOfCredit.Warning]][[.Charging.OutOfCredit.WarningSecs]][[else]]0[[end]]
 #!define RO_TONE_FILE "[[.Charging.OutOfCredit.ToneFile]]"
+#!define RO_RECORD_FILE "[[.ChargingRecordFile]]"
+#!define RO_RECORD_POLICY "[[.Charging.Failure.Setup]]"
 #!define RO_IMSI_RE "[[.ChargingIMSIRe]]"
 #!define RO_TAS_IP "[[.ChargingTASIP]]"
 [[if and .MMTel.Enabled .MMTel.Conference.Enabled]]#!define RO_CONF_DOMAIN "conf.[[.Domain]]"[[else]]##!define RO_CONF_DOMAIN[[end]]

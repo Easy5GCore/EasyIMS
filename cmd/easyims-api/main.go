@@ -26,6 +26,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/db"
 	"github.com/paulmataruso/easyims/internal/ims"
@@ -232,11 +233,25 @@ func run(cfgPath string) error {
 		}
 		return x.IMSI, x.MSISDN, true
 	})
+	// Charging records: the spools of the S-CSCF, the SMSC and
+	// easyims-chfgw, collected through the agent (ADR-0031).
+	chargeRecs := chargingrec.New(database, agent, func(ctx context.Context) (string, string) {
+		st, err := provisioner.Load(ctx)
+		if err != nil {
+			return "", ""
+		}
+		site := st.Live()
+		mode := ""
+		if site.Charging.Enabled {
+			mode = site.Charging.Mode
+		}
+		return mode, site.ChargingGatewayHost()
+	}, log)
 	handler := api.New(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
-		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc,
+		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs,
 	})
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
@@ -245,7 +260,8 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(6)
+	bg.Add(7)
+	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); engine.Watch(ctx, 20*time.Second) }()
 	// Routing neighbor states, for the events list and the pending
 	// change's job log.

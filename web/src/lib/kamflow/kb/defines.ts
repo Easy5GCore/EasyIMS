@@ -688,6 +688,18 @@ export const defines: DefineDoc[] = [
     setting: "Charging → Out of credit → Tone file (site `charging.out_of_credit.tone_file`, default `/usr/share/asterisk/sounds/en/beep.wav`)",
   },
   {
+    name: "RO_RECORD_FILE",
+    summary:
+      "S-CSCF: the file ims_charging appends a charging record to when a call leg's charging is over (`record_file`, EasyIMS's build): one JSON line with the parties, setup, answer and end times, seconds requested, granted and used, the Result-Codes and how it ended. easyims-agent moves it aside every 15 seconds and the API stores the records for the Charging page's Charged calls list.",
+    setting: "Fixed: `/var/lib/kamailio_scscf/charging-records.jsonl`, in the S-CSCF's StateDirectory. How long records are kept: Charging → Charged calls → Retention",
+  },
+  {
+    name: "RO_RECORD_POLICY",
+    summary:
+      "S-CSCF: the setup failure policy of route RO_FAILED (`continue` or `reject`, as RO_SETUP_CONTINUE), which ims_charging names in its records (`record_setup_policy`): a call whose CCR-Initial got no usable answer is recorded as uncharged or rejected. The module does not act on it.",
+    setting: "Charging → Failure policy → At call setup (site `charging.failure.setup`, default `continue`)",
+  },
+  {
     name: "RO_IMSI_RE",
     summary:
       "S-CSCF: a regular expression for this network's IMSIs, `^<MCC><MNC>[0-9]{n}$` (15 digits in all). In route RO_IDENTITY an identity that matches is charged as `imsi:<digits>` (END_USER_IMSI, EasyIMS's ims_charging build); other numbers as `tel:+<digits>`.",

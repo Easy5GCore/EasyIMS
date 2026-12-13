@@ -97,9 +97,18 @@ func chfgwDaemonConfig(s Site) chfgw.Config {
 	c.NF.PLMN.MCC = s.MCC
 	c.NF.PLMN.MNC = s.MNC
 	c.HTTP.Listen = fmt.Sprintf("127.0.0.1:%d", h.StatusPort)
+	// Open sessions are saved in the unit's StateDirectory and survive a
+	// restart; the gateway's charging records go to a spool there that
+	// easyims-agent hands to the API (amendments of ADR-0031).
+	c.State.Dir = ChfgwStateDir
+	c.State.Records = true
 	c.Log.Level = h.LogLevel
 	return c
 }
+
+// ChfgwStateDir is the gateway's StateDirectory (its charging-record
+// spool, agentapi.CHFGWRecordSpool, is records.jsonl in it).
+const ChfgwStateDir = "/var/lib/easyims-chfgw"
 
 // chfgwYAML renders chfgw.yaml and checks it the way the gateway will.
 func chfgwYAML(s Site) (string, error) {
@@ -138,6 +147,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 DynamicUser=yes
+# Saved charging sessions and the charging-record spool (state.dir).
+StateDirectory=easyims-chfgw
+StateDirectoryMode=0700
 LoadCredential=chfgw.yaml:` + chfgwConfig + `
 ExecStartPre=` + CHFGWBinary + ` -check -config ${CREDENTIALS_DIRECTORY}/chfgw.yaml
 ExecStart=` + CHFGWBinary + ` -config ${CREDENTIALS_DIRECTORY}/chfgw.yaml

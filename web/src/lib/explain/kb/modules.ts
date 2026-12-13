@@ -2045,4 +2045,28 @@ export const moduleEntries: Entry[] = [
     source:
       "EasyIMS packaging/kamailio patch 0032 (ims_charging ims_ro.c resume_on_initial_ccr)",
   },
+  {
+    id: "log.mod.ims_charging.record-not-written",
+    kind: "log",
+    match: /^charging record not written to (?<file>\S+): (?<why>.+)$/,
+    scope: { module: "ims_charging" },
+    title: "Charging: a charging record was not written",
+    text: "The S-CSCF could not append a call's charging record to {file} ({why}). The call itself is not affected, but it will be missing from the Charging page's Charged calls list. The file is in the S-CSCF's state directory (/var/lib/kamailio_scscf), which systemd creates for it.",
+    fields: { file: "File", why: "Error" },
+    severity: "warn",
+    action:
+      "Check that /var/lib/kamailio_scscf exists, belongs to the kamailio user and the disk is not full; redeploy from the Charging page to restore the S-CSCF's unit.",
+    source: "EasyIMS packaging/kamailio patch 0040 (ims_charging ro_record.c, record_file)",
+  },
+  {
+    id: "log.mod.ims_charging.record-policy",
+    kind: "log",
+    match: /^record_setup_policy must be continue or reject/,
+    scope: { module: "ims_charging" },
+    title: "Charging: unknown setup policy for the records",
+    text: "ims_charging's record_setup_policy names the setup failure policy in the charging records and takes only continue or reject; the S-CSCF does not start with another value. EasyIMS writes it from Charging → Failure policy: the configuration on the host was changed by hand.",
+    severity: "error",
+    action: "Deploy from the Charging page to restore the S-CSCF's configuration.",
+    source: "EasyIMS packaging/kamailio patch 0040 (ims_charging ro_record.c)",
+  },
 ];

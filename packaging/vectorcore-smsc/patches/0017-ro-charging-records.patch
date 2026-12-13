@@ -1,0 +1,371 @@
+From: EasyIMS
+Subject: ro: charging records (ro.records_file)
+
+ADR-0031, amendment "Charging records": EasyIMS lists the calls and SMS
+it charged on its Charging page. With ro.records_file set, the Ro client
+appends one JSON line per IEC to that file, after the decision (and the
+failure policy) is made: EasyIMS's spool format 1 (internal/chargingrec in
+EasyIMS), src "smsc", kind "sms", dir "mo":
+
+  {"v":1,"src":"smsc","kind":"sms","session":<the CCR's Session-Id>,
+   "call_id":<the message id>,"dir":"mo","sub":"tel:+<sender>",
+   "other":"+<recipient>","setup":ms,"end":ms,"requested":1,
+   "granted":1,"used":1,"peer":<the peer that answered, or was tried
+   last>,"rc_i":<deciding Result-Code; absent: no CCR sent, -1: no
+   answer>,"ccrs":<CCRs sent>,
+   "result":"charged|refused|not_applicable|uncharged|rejected",
+   "policy":"setup_continue|setup_reject","reason":..}
+
+A failure (no answer, 3xxx, no peer connected, no MSISDN) is recorded as
+uncharged (failure_policy continue) or rejected (reject); 4011 as
+not_applicable. Each line is one write to the file opened for appending
+and closed again, so EasyIMS can move the file aside at any time to
+collect it; beyond 64 MiB (not collected) records are dropped, and a
+failure to write is logged ("ro charging record not written") without
+affecting the message. Decision gains the Session-Id and the number of
+CCRs sent. A relative records_file is refused by the config check.
+---
+--- a/internal/ro/client.go
++++ b/internal/ro/client.go
+@@ -39,6 +39,9 @@
+ 	Timeout          time.Duration
+ 	FailurePolicy    string // continue | reject
+ 	Watchdog         time.Duration
++	// RecordsFile, when set, gets one charging record (a JSON line) per
++	// IEC, for EasyIMS's list of charged calls and SMS.
++	RecordsFile string
+ 
+ 	// For SMS-Information and the Subscription-Id.
+ 	SMSCAddress         string
+@@ -73,6 +76,8 @@
+ 	Peer      string // the peer that answered (or was tried last)
+ 	Latency   time.Duration
+ 	Reason    string // why it failed
++	SessionID string // the CCR's Session-Id ("" when none was sent)
++	CCRs      int    // CCRs sent (one per peer tried)
+ }
+ 
+ type rpeer struct {
+@@ -89,6 +94,7 @@
+ 	m     Metrics
+ 	peers []*rpeer
+ 	now   func() time.Time
++	rec   *recorder // nil: no records
+ 
+ 	success, refused, failed, uncharged atomic.Uint64
+ }
+@@ -96,6 +102,9 @@
+ // New creates a client; Start connects its peers. m may be nil.
+ func New(cfg Config, m Metrics) *Client {
+ 	c := &Client{cfg: cfg, m: m, now: time.Now}
++	if cfg.RecordsFile != "" {
++		c.rec = &recorder{path: cfg.RecordsFile}
++	}
+ 	for _, pc := range cfg.Peers {
+ 		rp := &rpeer{cfg: pc, pending: map[uint32]chan *dcodec.Message{}}
+ 		rp.peer = diameter.NewPeer(diameter.Config{
+@@ -218,14 +227,14 @@
+ 	start := c.now()
+ 	ev := eventFromMessage(msg, c.cfg.DefaultCountryCode, c.cfg.LocalNationalLength, c.cfg.SMSCAddress, start)
+ 	if !allDigits(ev.Sender) {
+-		return c.finish(ev, Decision{Result: ResultFailed, Reason: "the sender has no MSISDN to charge"})
++		return c.finish(ev, msg.ID, Decision{Result: ResultFailed, Reason: "the sender has no MSISDN to charge"})
+ 	}
+ 	d := c.send(ctx, ev, start)
+-	return c.finish(ev, d)
++	return c.finish(ev, msg.ID, d)
+ }
+ 
+ // send tries the peers in order within one Tx budget.
+-func (c *Client) send(ctx context.Context, ev Event, start time.Time) Decision {
++func (c *Client) send(ctx context.Context, ev Event, start time.Time) (d Decision) {
+ 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
+ 	defer cancel()
+ 
+@@ -234,6 +243,12 @@
+ 	retransmit := false // a CCR may have reached a peer that then went away
+ 	var last Decision
+ 	tried := 0
++	defer func() { // EasyIMS: for the charging record
++		d.CCRs = tried
++		if tried > 0 {
++			d.SessionID = sessionID
++		}
++	}()
+ 	for _, rp := range c.peers {
+ 		if rp.peer.State() != diameter.StateOpen {
+ 			continue
+@@ -309,8 +324,9 @@
+ 	rp.mu.Unlock()
+ }
+ 
+-// finish applies the failure policy, counts and logs one line per IEC.
+-func (c *Client) finish(ev Event, d Decision) Decision {
++// finish applies the failure policy, counts and logs one line per IEC,
++// and writes its charging record (ro.records_file).
++func (c *Client) finish(ev Event, msgID string, d Decision) Decision {
+ 	if d.Latency == 0 {
+ 		d.Latency = c.now().Sub(ev.Time)
+ 	}
+@@ -352,6 +368,11 @@
+ 	if c.m != nil {
+ 		c.m.RoIEC(d.Result)
+ 	}
++	if c.rec != nil {
++		if err := c.rec.write(recordOf(ev, d, msgID, c.cfg.FailurePolicy, c.now())); err != nil {
++			slog.Warn("ro charging record not written", "err", err)
++		}
++	}
+ 	return d
+ }
+ 
+--- a/internal/ro/records.go
++++ b/internal/ro/records.go
+@@ -0,0 +1,111 @@
++package ro
++
++import (
++	"encoding/json"
++	"fmt"
++	"os"
++	"strings"
++	"sync"
++	"time"
++)
++
++// Charging records (EasyIMS, ro.records_file): one JSON line per IEC,
++// appended to a file EasyIMS collects for its list of charged calls and
++// SMS. The line is EasyIMS's spool format 1 (internal/chargingrec/line.go
++// in EasyIMS): src "smsc", kind "sms", dir "mo".
++
++// record is one line. Times are Unix milliseconds.
++type record struct {
++	V         int    `json:"v"`
++	Src       string `json:"src"`
++	Kind      string `json:"kind"`
++	Session   string `json:"session,omitempty"`
++	CallID    string `json:"call_id,omitempty"`
++	Dir       string `json:"dir"`
++	Sub       string `json:"sub,omitempty"`
++	Other     string `json:"other,omitempty"`
++	Setup     int64  `json:"setup"`
++	End       int64  `json:"end"`
++	Requested int64  `json:"requested"`
++	Granted   int64  `json:"granted,omitempty"`
++	Used      int64  `json:"used,omitempty"`
++	Peer      string `json:"peer,omitempty"`
++	RCInitial int    `json:"rc_i,omitempty"`
++	CCRs      int    `json:"ccrs,omitempty"`
++	Result    string `json:"result"`
++	Policy    string `json:"policy,omitempty"`
++	Reason    string `json:"reason,omitempty"`
++}
++
++// maxRecordsBytes bounds the file while EasyIMS does not collect it.
++const maxRecordsBytes = 64 << 20
++
++type recorder struct {
++	path string
++	mu   sync.Mutex
++}
++
++// write appends one line: one write to the file opened for appending, so
++// EasyIMS can move the file aside at any time.
++func (r *recorder) write(rec record) error {
++	b, err := json.Marshal(rec)
++	if err != nil {
++		return err
++	}
++	b = append(b, '\n')
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	f, err := os.OpenFile(r.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o640)
++	if err != nil {
++		return err
++	}
++	if fi, err := f.Stat(); err == nil && fi.Size()+int64(len(b)) > maxRecordsBytes {
++		f.Close()
++		return fmt.Errorf("%s is full (not collected)", r.path)
++	}
++	_, err = f.Write(b)
++	if cerr := f.Close(); err == nil {
++		err = cerr
++	}
++	return err
++}
++
++// recordOf is the record of a decided IEC. rc_i is the deciding Diameter
++// Result-Code: absent (0) when no CCR was sent, -1 when one got no answer.
++func recordOf(ev Event, d Decision, msgID, policy string, end time.Time) record {
++	rec := record{V: 1, Src: "smsc", Kind: "sms", Session: d.SessionID, CallID: msgID, Dir: "mo",
++		Setup: ev.Time.UnixMilli(), End: end.UnixMilli(), Requested: 1, Peer: d.Peer, CCRs: d.CCRs,
++		RCInitial: int(d.Code)}
++	rec.Sub = ev.Sender
++	if allDigits(ev.Sender) {
++		rec.Sub = "tel:+" + ev.Sender
++	}
++	if ev.Recipient != "" {
++		rec.Other = ev.Recipient
++		if allDigits(ev.Recipient) {
++			rec.Other = "+" + ev.Recipient
++		}
++	}
++	if d.Code == 0 && d.CCRs > 0 {
++		rec.RCInitial = -1
++	}
++	switch d.Result {
++	case ResultSuccess:
++		rec.Result, rec.Granted, rec.Used = "charged", 1, 1
++		if d.Code == 4011 { // DIAMETER_CREDIT_CONTROL_NOT_APPLICABLE: accepted, not debited
++			rec.Result, rec.Granted, rec.Used = "not_applicable", 0, 0
++			rec.Reason = "the charging system answered 4011 (credit control not applicable)"
++		}
++	case ResultRefused:
++		rec.Result = "refused"
++		rec.Reason = fmt.Sprintf("the charging system refused it: result %d (%s)", d.Code, ResultCodeName(d.Code))
++	default:
++		rec.Reason = strings.TrimSpace(d.Reason)
++		if policy == "reject" {
++			rec.Result, rec.Policy = "rejected", "setup_reject"
++		} else {
++			rec.Result, rec.Policy = "uncharged", "setup_continue"
++		}
++	}
++	return rec
++}
+--- a/internal/ro/records_test.go
++++ b/internal/ro/records_test.go
+@@ -0,0 +1,93 @@
++package ro
++
++import (
++	"bufio"
++	"context"
++	"encoding/json"
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/svinson1121/vectorcore-smsc/internal/codec"
++	dcodec "github.com/svinson1121/vectorcore-smsc/internal/diameter/codec"
++)
++
++func readRecordLines(t *testing.T, path string) []record {
++	t.Helper()
++	f, err := os.Open(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer f.Close()
++	var out []record
++	sc := bufio.NewScanner(f)
++	for sc.Scan() {
++		var r record
++		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
++			t.Fatalf("%q: %v", sc.Text(), err)
++		}
++		out = append(out, r)
++	}
++	return out
++}
++
++// One charging record per IEC (ro.records_file, EasyIMS).
++func TestIECRecords(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	cfg := testConfig("continue", peerOf(ocs))
++	cfg.RecordsFile = filepath.Join(t.TempDir(), "charging-records.jsonl")
++	c, _ := startClient(t, cfg, 1)
++
++	msg := moSubmit()
++	msg.ID = "m1"
++	c.ChargeMO(context.Background(), msg)
++	ocs.setCCR(func(req *dcodec.Message) (*dcodec.Message, bool) { return ocs.cca(req, 4012, 0), false })
++	c.ChargeMO(context.Background(), moSubmit())
++	ocs.setCCR(func(req *dcodec.Message) (*dcodec.Message, bool) { return ocs.cca(req, 4011, 0), false })
++	c.ChargeMO(context.Background(), moSubmit())
++	ocs.setCCR(func(*dcodec.Message) (*dcodec.Message, bool) { return nil, false }) // no answer
++	c.ChargeMO(context.Background(), moSubmit())
++
++	recs := readRecordLines(t, cfg.RecordsFile)
++	if len(recs) != 4 {
++		t.Fatalf("records %+v", recs)
++	}
++	for _, r := range recs {
++		if r.V != 1 || r.Src != "smsc" || r.Kind != "sms" || r.Dir != "mo" || r.Sub != "tel:+13342012860" ||
++			r.Other != "+13342012832" || r.Setup == 0 || r.End < r.Setup || r.Requested != 1 || r.CCRs != 1 ||
++			r.Session == "" || r.Peer != "ocs.epc.example.net" {
++			t.Fatalf("record %+v", r)
++		}
++	}
++	if r := recs[0]; r.Result != "charged" || r.RCInitial != 2001 || r.Granted != 1 || r.Used != 1 || r.CallID != "m1" {
++		t.Fatalf("charged %+v", r)
++	}
++	if r := recs[1]; r.Result != "refused" || r.RCInitial != 4012 || r.Used != 0 || r.Reason == "" {
++		t.Fatalf("refused %+v", r)
++	}
++	if r := recs[2]; r.Result != "not_applicable" || r.RCInitial != 4011 || r.Used != 0 {
++		t.Fatalf("4011 %+v", r)
++	}
++	if r := recs[3]; r.Result != "uncharged" || r.Policy != "setup_continue" || r.RCInitial != -1 || r.Reason == "" {
++		t.Fatalf("no answer %+v", r)
++	}
++}
++
++// No CCR is sent for a sender without an MSISDN: rc_i stays absent.
++func TestIECRecordWithoutCCR(t *testing.T) {
++	ocs := newResponder(t, "ocs.epc.example.net")
++	cfg := testConfig("reject", peerOf(ocs))
++	cfg.RecordsFile = filepath.Join(t.TempDir(), "charging-records.jsonl")
++	c, _ := startClient(t, cfg, 1)
++	msg := moSubmit()
++	msg.Source = codec.Address{MSISDN: "alice"}
++	c.ChargeMO(context.Background(), msg)
++	recs := readRecordLines(t, cfg.RecordsFile)
++	if len(recs) != 1 {
++		t.Fatalf("records %+v", recs)
++	}
++	if r := recs[0]; r.Result != "rejected" || r.Policy != "setup_reject" || r.RCInitial != 0 || r.CCRs != 0 ||
++		r.Session != "" || r.Sub != "alice" || r.Reason == "" {
++		t.Fatalf("record %+v", r)
++	}
++}
+--- a/internal/config/ro.go
++++ b/internal/config/ro.go
+@@ -24,6 +24,9 @@
+ 	Timeout          time.Duration `yaml:"timeout"`            // Tx: how long to wait for a CCA (default 5s)
+ 	FailurePolicy    string        `yaml:"failure_policy"`     // continue (default) | reject
+ 	Watchdog         time.Duration `yaml:"watchdog"`           // DWR interval (default 30s)
++	// RecordsFile gets one charging record (a JSON line) per IEC, for
++	// EasyIMS's list of charged calls and SMS; blank: none.
++	RecordsFile string `yaml:"records_file"`
+ }
+ 
+ // RoPeerConfig is one OCS peer, reached over TCP.
+@@ -60,6 +63,7 @@
+ 		r.OriginRealm = localRealm
+ 	}
+ 	r.SourceAddress = strings.TrimSpace(r.SourceAddress)
++	r.RecordsFile = strings.TrimSpace(r.RecordsFile)
+ 	r.DestinationRealm = strings.TrimSpace(r.DestinationRealm)
+ 	r.ServiceContextID = strings.TrimSpace(r.ServiceContextID)
+ 	if r.ServiceContextID == "" {
+@@ -134,6 +138,9 @@
+ 	if r.Watchdog < RoMinWatchdog {
+ 		bad("ro.watchdog %s must be at least %s", r.Watchdog, RoMinWatchdog)
+ 	}
++	if r.RecordsFile != "" && !strings.HasPrefix(r.RecordsFile, "/") {
++		bad("ro.records_file %q must be an absolute path", r.RecordsFile)
++	}
+ 	if r.FailurePolicy != "continue" && r.FailurePolicy != "reject" {
+ 		bad("ro.failure_policy %q must be one of continue, reject", r.FailurePolicy)
+ 	}
+--- a/cmd/smsc/main.go
++++ b/cmd/smsc/main.go
+@@ -1001,6 +1001,7 @@
+ 		Timeout:             cfg.Ro.Timeout,
+ 		FailurePolicy:       cfg.Ro.FailurePolicy,
+ 		Watchdog:            cfg.Ro.Watchdog,
++		RecordsFile:         cfg.Ro.RecordsFile,
+ 		SMSCAddress:         cfg.SMSC.Address,
+ 		DefaultCountryCode:  cfg.Numbering.DefaultCountryCode,
+ 		LocalNationalLength: cfg.Numbering.LocalNationalLength,
