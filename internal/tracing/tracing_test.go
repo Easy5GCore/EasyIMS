@@ -173,6 +173,40 @@ func TestTopologyPorts(t *testing.T) {
 	}
 }
 
+// With charging on, the Ro peers are capture ports and the OCS column: the
+// OCS (by address and port, so a PCRF on the same host stays the PCRF), or
+// in CHF mode the gateway on its loopback address.
+func TestTopologyCharging(t *testing.T) {
+	s := fixtureSite()
+	s.Charging.Enabled = true
+	s.Charging.Mode = ims.ChargingModeOCS
+	s.Charging.OCS.Peers = []ims.OCSPeer{{Host: "ocs.example.net", IP: "192.0.2.30", Port: 3878, Transport: "tcp", Metric: 1}}
+	tp := newTopology(s)
+	if r := tp.role(netip.MustParseAddrPort("192.0.2.30:3878")); r != RoleOCS {
+		t.Errorf("OCS port: role %q", r)
+	}
+	if r := tp.role(netip.MustParseAddrPort("192.0.2.30:3868")); r != RolePCRF {
+		t.Errorf("PCRF on the OCS's host: role %q", r)
+	}
+	if tp.classify(netip.MustParseAddrPort("203.0.113.20:40000"), netip.MustParseAddrPort("192.0.2.30:3878"), "tcp") != wire.KindDiameter {
+		t.Error("Ro to the OCS is not classified as Diameter")
+	}
+	if r := tp.hostRoleOf("ocs.example.net"); r != RoleOCS {
+		t.Errorf("OCS Origin-Host: role %q", r)
+	}
+	s.Charging.Mode = ims.ChargingModeCHF
+	s.Charging.CHF.GatewayIP, s.Charging.CHF.GatewayPort = "127.0.1.8", 3868
+	tp = newTopology(s)
+	if r := tp.role(netip.MustParseAddrPort("127.0.1.8:3868")); r != RoleOCS {
+		t.Errorf("CHF gateway: role %q", r)
+	}
+	n := s
+	n.Normalize() // the domain comes from the MCC and MNC
+	if r := tp.hostRoleOf(n.ChargingGatewayHost()); r != RoleOCS {
+		t.Errorf("gateway Origin-Host: role %q", r)
+	}
+}
+
 // The CSCF templates send HEPv3 with per-role capture ids to the collector,
 // mirror at the network layer, and keep script tracing compiled out.
 func TestTemplatesFeedCollector(t *testing.T) {

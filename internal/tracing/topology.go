@@ -277,6 +277,15 @@ func newTopology(site ims.Site) *topology {
 	if site.OCS.IP != "" {
 		add(RoleOCS, site.OCS.IP, 0, "")
 	}
+	// Online charging: the OCSs the S-CSCF and the SMSC send CCRs to, or in
+	// CHF mode EasyIMS's Ro→Nchf gateway, which plays the OCS for them. By
+	// address and port only: an OCS often shares its host with other nodes.
+	for _, p := range site.ChargingPeers() {
+		addPort(RoleOCS, p.IP, p.Port, "diameter", false)
+		if p.Host != "" {
+			t.hostRole[strings.ToLower(p.Host)] = RoleOCS
+		}
+	}
 	for a, roles := range ipRoles {
 		if len(roles) == 1 {
 			t.byIP[a] = roles[0]

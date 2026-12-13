@@ -126,6 +126,7 @@ var roleHints = map[string]string{
 	RoleHSS:   "Check that pyhss-diameter is running and the CSCFs are connected to it.",
 	RoleTAS:   "Check that the application server (TAS) is running and reachable from the S-CSCF.",
 	RolePCRF:  "Check the Rx connection from the P-CSCF to the PCRF (Open5GS) and that the PCRF is running.",
+	RoleOCS:   "Check the Charging page's Status: the S-CSCF's and the SMSC's connections to the OCS (or the CHF gateway and its CHFs), and the subscriber's account and balance on the charging system.",
 }
 
 // requestPath writes the hops of a request in time order: "UE → P-CSCF →
