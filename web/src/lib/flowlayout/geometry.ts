@@ -14,7 +14,7 @@ export interface Link {
   id: string;
   source: string;
   target: string;
-  /** Back edges (loops) shouldn't push ranks apart. */
+  /** A loop edge, running back against the flow (the layout hands it to ELK reversed). */
   back?: boolean;
   label?: string;
 }

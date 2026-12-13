@@ -636,20 +636,21 @@ function Flow({
               No route blocks were found in these scripts.
             </Empty>
           )}
-          {view && built && !(noRoutes && !current) && layoutError ? (
-            <div className="absolute inset-0 grid place-items-center p-4">
-              <ErrorBox error={layoutError} />
-            </div>
-          ) : (
-            view &&
+          {/* While ELK lays the flow out (in its worker), or if it fails. */}
+          {view &&
             built &&
             !(noRoutes && !current) &&
-            (!laid || shown !== laid.built) && (
-              <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-label="Laying out the flow">
-                <Spinner />
+            (layoutError ? (
+              <div className="absolute inset-0 grid place-items-center p-4">
+                <ErrorBox error={layoutError} />
               </div>
-            )
-          )}
+            ) : (
+              (!laid || shown !== laid.built) && (
+                <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-label="Laying out the flow">
+                  <Spinner />
+                </div>
+              )
+            ))}
         </div>
         {panel !== "none" && (
           <SidePanel

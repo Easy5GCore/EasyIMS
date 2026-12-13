@@ -82,9 +82,13 @@
   border-color: var(--color-accent);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 35%, transparent);
 }
-/* Hidden while the nodes are measured and laid out (one frame or two). */
-.fx-pending .react-flow__viewport {
-  visibility: hidden;
+/* Hidden while the nodes are measured and laid out (a spinner shows). Not
+   visibility: React Flow sets it on each node once measured, which would
+   show them stacked at the origin until ELK places them. */
+.fx-pending .react-flow__viewport,
+.fx-pending .react-flow__minimap {
+  opacity: 0;
+  pointer-events: none;
 }
 .fx-match {
   box-shadow:
