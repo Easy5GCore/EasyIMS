@@ -1,6 +1,6 @@
 # ADR-0031: Charging: the OCS stays external; EasyIMS builds the IMS half (Ro), with SigScale as the reference OCS
 
-- **Status:** Accepted (owner, 2026-12-13). Not built. The owner decisions below are built as picked.
+- **Status:** Accepted (owner, 2026-12-13). Built, with unit tests and lab checks; live tests on the dev VM pending. The owner decisions below are built as picked.
 - **Date:** 2026-12-13
 - **Deciders:** project owner, architect
 - **Research:** [20-charging-ocs.md](../research/20-charging-ocs.md) (local), [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md) §B4
@@ -146,3 +146,26 @@ The owner asked: "Sigscale for charging, is that packet core? or should be on ou
   - the option C triggers in decision 12 are met;
   - SigScale gains APN-aware rating or IEC refund;
   - `ims_charging` upstream gains event charging or CCFH, which would let us drop patches.
+
+## Amendment (owner, 2026-12-13): CHF mode via an EasyIMS Ro→Nchf gateway
+
+The owner added a second charging server type. Decision 11's "no Nchf" now means only that Kamailio and the SMSC don't speak Nchf themselves.
+
+- **Charging server type** (Charging page): **OCS (Diameter Ro)**, as decided above, or **CHF (5G, Nchf)**. In both modes the charging system is the operator's and shared with the packet core; EasyIMS never installs one.
+- **CHF mode** runs **easyims-chfgw**, an EasyIMS Go service, the same pattern as easyims-mmtel:
+  - it listens for Diameter on a loopback address (default 127.0.1.8:3868, identity `chfgw.<IMS domain>`, realm `charging.<IMS domain>`) and accepts only the S-CSCF and the SMSC;
+  - it maps session charging (CCR-I/U/T) to Nchf_ConvergedCharging v3 Create/Update/Release, and immediate event charging to a one-time event, and maps the CHF's answers back to Diameter result codes (QUOTA_LIMIT_REACHED → 4012, USER_UNKNOWN → 5030, no CHF answering → 3002, which the S-CSCF treats under the failure policy);
+  - it finds the CHF from up to two static apiRoots or through NRF discovery, with TLS pinned to an operator CA, optional OAuth2 (the client secret in the secret store, masked, replaceable), per-request timeouts, failover to the second CHF within a budget that ends before the S-CSCF's Tx, and a status endpoint and Prometheus metrics on loopback.
+- **The rest is unchanged:** the S-CSCF and the SMSC keep the same Ro client, scope, failure policy, exemptions and out-of-credit handling; only the peer they are configured with changes (the gateway instead of the OCS).
+- **Restarts:** switching mode rewrites the S-CSCF's charging peer and the SMSC's Ro block and starts or stops the gateway; a change to the gateway's settings restarts only the gateway. The gateway's name records are marked so that they don't restart the other services that resolve names.
+- **Lab:** SigScale CHF 1.0.9 in front of the SigScale OCS (test/lab/charging); free5GC's CHF is optional and not set up.
+- **Found in the lab:** SigScale CHF needs `msisdn-<digits>` subscriber identifiers, node functionality `IMS_Node` for voice and `SMSF` for SMS, the singular unit names, and the SMS units in `requestedUnit`; it rates neither by destination nor by direction. The Charging page's "CHF dialect" setting covers these.
+
+Code: `internal/chfgw`, `internal/diameter`, `cmd/easyims-chfgw`, `internal/ims/chfgw.go`; GUI on the Charging page.
+
+## Amendment (2026-12-13): as built, and what the lab found
+
+- **Kamailio:** `ims_charging` is built by EasyIMS with patches 0017–0023 (`packaging/kamailio/README.md`). The CCR as upstream builds it (no Auth-Application-Id, a Vendor-Specific-Application-Id, Accounting-Record-Type/Number) is refused by SigScale OCS with 5001; patch 0023 sends the RFC 4006 shape, and with it SigScale grants. The warning route is `event_route[charging:outofcredit]` (Kamailio's parser takes no `_` before the `:`).
+- **SigScale OCS 3.5.0, measured:** it admits a Diameter client by the CER's Host-IP-Address; every grant is 60 s whatever is asked; less than 60 s of credit refuses the CCR-Initial with 4012 (no partial grant); running out mid-call refuses the CCR-Update with 4012 and never sends a Final-Unit-Indication, so the warning tone plays in the seconds left of the last grant; an IMSI-only subscriber is unknown (5030): services are keyed by MSISDN.
+- **4011** (credit control not applicable) lets the call go on uncharged, without the cap.
+- **Not built:** decision 8's CDR fields; EasyIMS has no `calls` table to carry them.
