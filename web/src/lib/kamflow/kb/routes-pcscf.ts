@@ -174,13 +174,13 @@ export const pcscfRoutes: RouteDoc[] = [
       "Input: `$var(pani)` (a P-Access-Network-Info value, possibly empty) and `$var(ue_ip)`. " +
       "Output: `$var(ue_acc)` 0 LTE (or another 3GPP access), 1 NR, 2 Wi-Fi; `$var(ue_acc_name)` `lte`, `nr` or `wifi`; `$var(ue_nr)` 1 on NR, otherwise 0. The name is older than Wi-Fi support and was kept.",
     steps:
-      "1. With a P-Access-Network-Info: a value starting with `3GPP-NR` (after any spaces) is NR; `IEEE-802.11` (any variant), `3GPP-WLAN` or `untrusted-non-3GPP-VIRTUAL-EPC` is Wi-Fi; anything else LTE.\n" +
+      "1. With a P-Access-Network-Info: a value starting with `3GPP-NR` (after any spaces) is NR; a non-3GPP access is Wi-Fi: `IEEE-802.11` (any variant), `3GPP-WLAN`, `untrusted-non-3GPP-VIRTUAL-EPC` and the other non-3GPP values (wired, DSL, cable, fibre, satellite broadband, 3GPP2; see the regex); anything else LTE.\n" +
       "2. When htable `ue_access` already holds a different access for the UE's address, the change is logged once at NOTICE (\"IMS: UE ... changed access from X to Y\"): a phone that moves between LTE, NR and Wi-Fi re-registers over its new access.\n" +
       "3. The access is stored in `ue_access` (expires with the registration; saved to the database table `htable` at shutdown and loaded at start).\n" +
       "4. Without a P-Access-Network-Info, the stored access is used (else LTE).\n" +
       "5. `$var(ue_acc_name)` and `$var(ue_nr)` are set from `$var(ue_acc)`.",
     ims:
-      "Access types such as `3GPP-NR-FDD`, `3GPP-E-UTRAN-FDD` and `IEEE-802.11`, and the access classes `3GPP-WLAN` and `untrusted-non-3GPP-VIRTUAL-EPC`, are defined for P-Access-Network-Info in TS 24.229 §7.2A.4. " +
+      "Access types such as `3GPP-NR-FDD`, `3GPP-E-UTRAN-FDD` and `IEEE-802.11`, and the access classes `3GPP-WLAN` and `untrusted-non-3GPP-VIRTUAL-EPC`, are defined for P-Access-Network-Info in TS 24.229 §7.2A.4 (with RFC 7315 and RFC 7913). The GUI's SIP trace classifies with the same list (internal/ims `ParsePANI`), so its VoLTE, VoNR and VoWiFi filter agrees with this route. " +
       "A UE re-registers when its access changes (GSMA IR.51 §2.2.1, IR.92); it keeps its IMS address only when the ePDG and the PGW hand the session over.",
     related: ["UE_ACCESS_FROM_MSG", "UE_ACCESS_FROM_TREQ", "WIFI_CALL_QOS", "UE_ACCESS_RECORD", "N5_EVENT"],
   },
@@ -253,7 +253,7 @@ export const pcscfRoutes: RouteDoc[] = [
       "A REGISTER that says Wi-Fi but comes from outside every declared pool means the ePDG put the session on another APN (osmo-epdg keeps the first APN each IMSI attached with, such as `internet`, until it restarts): " +
       "it is refused with 403, never silently accepted, and recorded in htable `wifi_bad_apn` for a day, which Health, the subscriber page and the Packet core checks explain.",
     steps:
-      "1. No P-Access-Network-Info, or one that doesn't say Wi-Fi (`IEEE-802.11...`, `3GPP-WLAN`, `untrusted-non-3GPP-VIRTUAL-EPC`): return, nothing checked.\n" +
+      "1. No P-Access-Network-Info, or one that doesn't say Wi-Fi (a non-3GPP access: `IEEE-802.11...`, `3GPP-WLAN`, `untrusted-non-3GPP-VIRTUAL-EPC` and the others UE_ON_NR counts as Wi-Fi): return, nothing checked.\n" +
       "2. `is_in_subnet(\"$si\", UE_POOLS)`: the source address is in a declared UE pool: return, the REGISTER goes on.\n" +
       "3. Otherwise the `wifi_bad_apn` record of the address is written: first time (kept from an earlier record), last time (`$Ts`), count (plus one), the To URI without parameters and the P-Access-Network-Info.\n" +
       "4. Logs a WARNING, adds `Warning: 399 pcscf.<IMS domain> \"Wi-Fi access from outside the IMS UE pools: the ePDG is not using the IMS APN\"` to the reply, answers `403 Forbidden - Wi-Fi access outside the IMS UE pools` and exits: no contact is saved, nothing reaches the I-CSCF.",

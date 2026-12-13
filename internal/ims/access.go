@@ -81,7 +81,7 @@ type AccessState struct {
 }
 
 // WrongAPNHelp is what the GUI says about refused Wi-Fi registrations.
-const WrongAPNHelp = "These phones registered over Wi-Fi (P-Access-Network-Info says IEEE-802.11, 3GPP-WLAN or untrusted-non-3GPP-VIRTUAL-EPC) " +
+const WrongAPNHelp = "These phones registered over Wi-Fi (P-Access-Network-Info says IEEE-802.11, 3GPP-WLAN, untrusted-non-3GPP-VIRTUAL-EPC or another non-3GPP access) " +
 	"from an address outside every declared UE pool, so the P-CSCF refused them (403). The ePDG is not using the IMS APN: a phone's " +
 	"Wi-Fi calling tunnel names the IMS APN (\"ims\"), and the ePDG's S2b session must ask the PGW/SMF for that APN, so the phone gets an " +
 	"address from the same IMS pool as on LTE. osmo-epdg, for one, keeps the first APN each IMSI attached with until it restarts, " +
@@ -187,9 +187,45 @@ func ParseWrongAPN(ip, v string) (WrongAPN, bool) {
 	return WrongAPN{UEIP: ip, First: unixTime(f[0]), Last: unixTime(f[1]), Count: n, IMPU: f[3], PANI: strings.TrimSpace(f[4])}, true
 }
 
+// PANIWiFiPrefixes are the starts of the P-Access-Network-Info values of a
+// non-3GPP access (TS 24.229 7.2A.4, RFC 7315, RFC 7913), which the IMS
+// counts as Wi-Fi: the access type IEEE-802.11 and its variants (Wi-Fi
+// calling through an ePDG); the access classes 3GPP-WLAN, 3GPP-GAN,
+// untrusted-non-3GPP(-VIRTUAL-EPC), trusted-non-3GPP, VIRTUAL-no-PS and
+// WLAN-no-PS, which a network-provided value uses; and the other
+// non-3GPP access types, which reach the IMS outside the 3GPP radio as
+// well: wired Ethernet (IEEE-802.3...), DSL, cable (DOCSIS), fibre
+// (GPON, XGPON1), satellite broadband (DVB-RCS2) and 3GPP2 access. The
+// P-CSCF's route UE_ON_NR and WIFI_POOL_CHECK match the same list
+// (PANIWiFiKamailioRegex), so the trace, the subscriber badges and the
+// Overview's counts agree.
+var PANIWiFiPrefixes = []string{
+	"IEEE-802.", "3GPP-WLAN", "3GPP-GAN", "untrusted-non-3GPP", "trusted-non-3GPP", "VIRTUAL-no-PS", "WLAN-no-PS",
+	"xDSL", "ADSL", "RADSL", "SDSL", "HDSL", "G.SHDSL", "VDSL", "IDSL", "DOCSIS", "GPON", "XGPON", "DVB-RCS", "3GPP2-",
+}
+
+// PANIWiFiKamailioRegex is PANIWiFiPrefixes as the P-CSCF's script
+// matches it (POSIX extended, case-insensitive with =~; [.] is a dot).
+var PANIWiFiKamailioRegex = func() string {
+	alts := make([]string, len(PANIWiFiPrefixes))
+	for i, p := range PANIWiFiPrefixes {
+		alts[i] = strings.ReplaceAll(p, ".", "[.]")
+	}
+	return "^[ ]*(" + strings.Join(alts, "|") + ")"
+}()
+
 var (
-	paniWiFiRe = regexp.MustCompile(`(?i)^\s*(IEEE-802\.11|3GPP-WLAN|untrusted-non-3GPP-VIRTUAL-EPC)`)
-	paniNRRe   = regexp.MustCompile(`(?i)^\s*3GPP-NR`)
+	paniWiFiRe = func() *regexp.Regexp {
+		alts := make([]string, len(PANIWiFiPrefixes))
+		for i, p := range PANIWiFiPrefixes {
+			alts[i] = regexp.QuoteMeta(p)
+		}
+		return regexp.MustCompile(`(?i)^\s*(` + strings.Join(alts, "|") + `)`)
+	}()
+	paniNRRe = regexp.MustCompile(`(?i)^\s*3GPP-NR`)
+	// GSTN is what an MGCF writes for a call from the telephone network
+	// (network-provided only, never by a UE): no access of a UE.
+	paniGSTNRe = regexp.MustCompile(`(?i)^\s*GSTN\s*(;|$)`)
 	nodeIDRe   = regexp.MustCompile(`(?i);\s*i-wlan-node-id\s*=\s*"?([0-9a-f:.\-]+)"?`)
 	cellRe     = regexp.MustCompile(`(?i);\s*(utran-cell-id-3gpp|nrcgi|cgi-3gpp|eutran-cell-id-3gpp)\s*=\s*"?([0-9a-z]+)"?`)
 	cellAgeRe  = regexp.MustCompile(`(?i);\s*cell-info-age\s*=\s*"?([0-9]+)"?`)
@@ -199,6 +235,13 @@ var (
 // provided entry): the access, the Wi-Fi access point's MAC
 // (i-wlan-node-id, formatted aa:bb:cc:dd:ee:ff when it is 12 hex digits)
 // and the serving cell on a 3GPP access.
+//
+// The access is nr for a value starting with 3GPP-NR (NR-FDD, NR-TDD,
+// NR-U, NR on satellite, RedCap...), wifi for a non-3GPP access
+// (PANIWiFiPrefixes), empty for an empty value or GSTN (a call from the
+// telephone network, not a UE), and lte for the rest: 3GPP-E-UTRAN-FDD
+// or -TDD and the other 3GPP accesses (LTE on satellite, NB-IoT, LTE-M,
+// UTRAN, GERAN, HSPA), as the P-CSCF counts them.
 func ParsePANI(v string) (access, apMAC, cell string) {
 	first := v
 	if i := strings.Index(first, ","); i >= 0 {
@@ -209,7 +252,7 @@ func ParsePANI(v string) (access, apMAC, cell string) {
 		access = AccessWiFi
 	case paniNRRe.MatchString(first):
 		access = AccessNR
-	case strings.TrimSpace(first) == "":
+	case strings.TrimSpace(first) == "", paniGSTNRe.MatchString(first):
 		access = ""
 	default:
 		access = AccessLTE

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -145,6 +146,38 @@ func TestParsePANIAndCNI(t *testing.T) {
 		{"untrusted-non-3GPP-VIRTUAL-EPC;network-provided", AccessWiFi, "", ""},
 		{"3GPP-E-UTRAN-FDD; utran-cell-id-3gpp=0010100010019B01", AccessLTE, "", "0010100010019B01"},
 		{"3GPP-NR-FDD;nrcgi=001010000000001", AccessNR, "", "001010000000001"},
+		// The other 3GPP-NR values (TS 24.229 7.2A.4).
+		{"3GPP-NR-TDD", AccessNR, "", ""},
+		{"3gpp-nr-u-fdd", AccessNR, "", ""},
+		{"3GPP-NR-SAT", AccessNR, "", ""},
+		{"3GPP-NR-REDCAP", AccessNR, "", ""},
+		// LTE, and the other 3GPP accesses the P-CSCF counts with it.
+		{"3GPP-E-UTRAN-TDD;utran-cell-id-3gpp=0010100010019B01", AccessLTE, "", "0010100010019B01"},
+		{"3GPP-WB-E-UTRAN-LEO", AccessLTE, "", ""},
+		{"3GPP-UTRAN-FDD", AccessLTE, "", ""},
+		{"3GPP-GERAN", AccessLTE, "", ""},
+		// Every non-3GPP access is Wi-Fi.
+		{"IEEE-802.11ax", AccessWiFi, "", ""},
+		{"IEEE-802.3ab", AccessWiFi, "", ""},
+		{"3GPP-GAN", AccessWiFi, "", ""},
+		{"untrusted-non-3GPP;network-provided", AccessWiFi, "", ""},
+		{"trusted-non-3GPP-VIRTUAL-EPC", AccessWiFi, "", ""},
+		{"VIRTUAL-no-PS", AccessWiFi, "", ""},
+		{"WLAN-no-PS", AccessWiFi, "", ""},
+		{"xDSL", AccessWiFi, "", ""},
+		{"ADSL2+", AccessWiFi, "", ""},
+		{"G.SHDSL", AccessWiFi, "", ""},
+		{"VDSL", AccessWiFi, "", ""},
+		{"DOCSIS", AccessWiFi, "", ""},
+		{"XGPON1", AccessWiFi, "", ""},
+		{"DVB-RCS2", AccessWiFi, "", ""},
+		{"3GPP2-1X-HRPD", AccessWiFi, "", ""},
+		// No UE access: nothing, or the telephone network.
+		{"", "", "", ""},
+		{"  ", "", "", ""},
+		{"GSTN; gstn-location=\"1234\";network-provided", "", "", ""},
+		// Only the first entry counts: the UE's, before a network-provided one.
+		{"IEEE-802.11, 3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010019B01;network-provided", AccessWiFi, "", ""},
 	} {
 		acc, mac, cell := ParsePANI(c.in)
 		if acc != c.acc || mac != c.mac || cell != c.cell {
@@ -154,6 +187,34 @@ func TestParsePANIAndCNI(t *testing.T) {
 	acc, cell, age := ParseCellularNetworkInfo("3GPP-E-UTRAN-FDD;utran-cell-id-3gpp=0010100010019B01;cell-info-age=1200")
 	if acc != "3GPP-E-UTRAN-FDD" || cell != "0010100010019B01" || age != 1200 {
 		t.Fatal(acc, cell, age)
+	}
+}
+
+// The P-CSCF says Wi-Fi for exactly the values ParsePANI does: both of its
+// tests (route UE_ON_NR and WIFI_POOL_CHECK) use PANIWiFiKamailioRegex.
+func TestPANIWiFiRegexMatchesPCSCF(t *testing.T) {
+	b, err := templates.ReadFile("templates/kamailio_pcscf/kamailio_pcscf.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(b), `=~ "`+PANIWiFiKamailioRegex+`"`); n != 2 {
+		t.Fatalf("the P-CSCF matches Wi-Fi with %q %d times, want 2 (UE_ON_NR, WIFI_POOL_CHECK)", PANIWiFiKamailioRegex, n)
+	}
+	if strings.Contains(string(b), "IEEE-802[.]11|") {
+		t.Fatal("an older Wi-Fi regex is left in the P-CSCF")
+	}
+	// The POSIX form reads the same values as Go's.
+	posix := regexp.MustCompile("(?i)" + PANIWiFiKamailioRegex)
+	for _, v := range []string{"IEEE-802.11", "IEEE-802.3", "3GPP-WLAN", "untrusted-non-3GPP-VIRTUAL-EPC", "DOCSIS", "G.SHDSL", "3GPP2-1X"} {
+		acc, _, _ := ParsePANI(v)
+		if !posix.MatchString(v) || acc != AccessWiFi {
+			t.Errorf("%s: POSIX %v, ParsePANI %q", v, posix.MatchString(v), acc)
+		}
+	}
+	for _, v := range []string{"3GPP-NR-FDD", "3GPP-E-UTRAN-FDD", "IEEE-802x", "GSHDSL"} {
+		if posix.MatchString(v) {
+			t.Errorf("%s matches the Wi-Fi regex", v)
+		}
 	}
 }
 

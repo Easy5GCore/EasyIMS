@@ -20,7 +20,7 @@ export const pcscfAccessNames: NameDoc[] = [
     component: P,
     summary: "The access each UE is on, by UE IP address: `0` = LTE (or another 3GPP access), `1` = NR (5G), `2` = Wi-Fi (an ePDG's tunnel).",
     details:
-      "Written by route UE_ON_NR from the P-Access-Network-Info of a message from the UE (`3GPP-NR...` gives 1; `IEEE-802.11...`, `3GPP-WLAN` or `untrusted-non-3GPP-VIRTUAL-EPC` gives 2; any other value 0) and by route N5_EVENT when the PCF reports ACCESS_TYPE_CHANGE (ratType `NR` gives 1, `WLAN` 2, another RAT type 0). Read by UE_ON_NR when a message carries no P-Access-Network-Info, and compared there with the new access to log an access change. It decides whether a UE's media and signalling go to N5 directly instead of Rx (REGISTER, MO_reply, MT_reply and their in-dialog replies, N5_REG_SIGNALLING) and whether a Wi-Fi UE's calls get per-call QoS (WIFI_CALL_QOS); REG_AAR_REPLY reads it for its Wi-Fi hint. `autoexpire=UE_REGISTRATION_EXPIRES`; saved to the database table `htable` at shutdown and reloaded with the expiry at start (`dbmode=1`, `db_expires`), so a restart does not take a UE on NR or Wi-Fi for LTE.",
+      "Written by route UE_ON_NR from the P-Access-Network-Info of a message from the UE (`3GPP-NR...` gives 1; a non-3GPP access, such as `IEEE-802.11...`, `3GPP-WLAN` or `untrusted-non-3GPP-VIRTUAL-EPC`, gives 2; any other value 0) and by route N5_EVENT when the PCF reports ACCESS_TYPE_CHANGE (ratType `NR` gives 1, `WLAN` 2, another RAT type 0). Read by UE_ON_NR when a message carries no P-Access-Network-Info, and compared there with the new access to log an access change. It decides whether a UE's media and signalling go to N5 directly instead of Rx (REGISTER, MO_reply, MT_reply and their in-dialog replies, N5_REG_SIGNALLING) and whether a Wi-Fi UE's calls get per-call QoS (WIFI_CALL_QOS); REG_AAR_REPLY reads it for its Wi-Fi hint. `autoexpire=UE_REGISTRATION_EXPIRES`; saved to the database table `htable` at shutdown and reloaded with the expiry at start (`dbmode=1`, `db_expires`), so a restart does not take a UE on NR or Wi-Fi for LTE.",
     values: {
       "0": "LTE, or another 3GPP access",
       "1": "NR (5G)",
@@ -196,12 +196,16 @@ export const pcscfAccessNames: NameDoc[] = [
   },
   {
     type: "regex",
-    name: "^[ ]*(IEEE-802[.]11|3GPP-WLAN|untrusted-non-3GPP-VIRTUAL-EPC)",
+    name: "^[ ]*(IEEE-802[.]|3GPP-WLAN|3GPP-GAN|untrusted-non-3GPP|trusted-non-3GPP|VIRTUAL-no-PS|WLAN-no-PS|xDSL|ADSL|RADSL|SDSL|HDSL|G[.]SHDSL|VDSL|IDSL|DOCSIS|GPON|XGPON|DVB-RCS|3GPP2-)",
     component: P,
     summary:
-      "Matches a P-Access-Network-Info that says Wi-Fi (case-insensitive, after any spaces): the access type `IEEE-802.11` and its variants (IEEE-802.11a, b, g, n, ac, ax...), or the access class `3GPP-WLAN` or `untrusted-non-3GPP-VIRTUAL-EPC`, which a network-provided P-Access-Network-Info uses for a WLAN or ePDG access. `[.]` is a literal dot.",
+      "Matches a P-Access-Network-Info whose first value, after any spaces, is a non-3GPP access, which EasyIMS counts as Wi-Fi (case-insensitive; `[.]` is a literal dot, `^[ ]*` allows leading spaces, `|` separates the alternatives). " +
+      "Wi-Fi: `IEEE-802[.]` is the access type IEEE-802.11 and its variants (11a, b, g, n, ac, ax, be...) and also wired Ethernet, IEEE-802.3 and its variants. " +
+      "Access classes, used in a network-provided value: `3GPP-WLAN` (a WLAN access), `3GPP-GAN` (Generic Access Network, voice over Wi-Fi), `untrusted-non-3GPP` (also `untrusted-non-3GPP-VIRTUAL-EPC`, a UE behind an ePDG), `trusted-non-3GPP` (also its `-VIRTUAL-EPC` form, a trusted WLAN), `VIRTUAL-no-PS` and `WLAN-no-PS` (a non-3GPP access without packet-switched 3GPP service). " +
+      "Other non-3GPP access types: DSL (`xDSL`, `ADSL` with ADSL2 and ADSL2+, `RADSL`, `SDSL`, `HDSL` with HDSL2, `G[.]SHDSL`, `VDSL`, `IDSL`), cable (`DOCSIS`), fibre (`GPON`, `XGPON` for XGPON1), satellite broadband (`DVB-RCS` for DVB-RCS2) and CDMA networks (`3GPP2-`: 3GPP2-1X, 3GPP2-1X-HRPD, 3GPP2-UMB...).",
     details:
-      "A UE on Wi-Fi calling sends `IEEE-802.11` (or a variant) with `i-wlan-node-id=<AP MAC>` when it knows the access point, and often a Cellular-Network-Info with the last cell it saw. The same match classifies the UE in route UE_ON_NR and picks the REGISTERs route WIFI_POOL_CHECK checks.",
-    ref: "TS 24.229 7.2A.4.2, 7.2A.4.3",
+      "A UE on Wi-Fi calling sends `IEEE-802.11` (or a variant) with `i-wlan-node-id=<AP MAC>` when it knows the access point, and often a Cellular-Network-Info with the last cell it saw. The others reach the IMS outside the 3GPP radio too (through an ePDG or a trusted gateway), so they are treated the same: no per-call QoS unless Wi-Fi calling QoS is on, and only from a declared UE pool. " +
+      "The same match classifies the UE in route UE_ON_NR and picks the REGISTERs route WIFI_POOL_CHECK checks. The list is internal/ims `PANIWiFiPrefixes`, which the SIP trace classifies with too (its VoWiFi filter and badges), so the trace, the subscriber badges and the Overview's counts agree.",
+    ref: "TS 24.229 7.2A.4.2, 7.2A.4.3; RFC 7315; RFC 7913",
   },
 ];
