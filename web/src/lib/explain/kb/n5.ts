@@ -799,7 +799,7 @@ export const n5Entries: Entry[] = [
     kind: "n5",
     match: "key fDescs",
     title: "fDescs: packet filters",
-    text: 'Up to two IPFilterRule strings for the flow, as in the Rx Flow-Description AVP: "permit out 17 from <UE ip> <port> to <remote ip> <port>" and the matching "permit in" line. The SMF turns them into the QoS flow\'s packet filters, so addresses and ports must be the real media endpoints.',
+    text: 'Up to two IPFilterRule strings for the flow, as in the Rx Flow-Description AVP: "permit out 17 from <remote ip> <port> to <UE ip> <port>" (out is downlink, toward the UE) and "permit in 17 from <UE ip> <port> to <remote ip> <port>" (in is uplink). The SMF turns them into the QoS flow\'s packet filters, so addresses and ports must be the real media endpoints. Reversed rules name the UE\'s own address as the far end, and handsets reject the QoS flow.',
     source: "TS 29.514 §5.6.2.8; TS 29.214 §5.3.8",
   },
   {

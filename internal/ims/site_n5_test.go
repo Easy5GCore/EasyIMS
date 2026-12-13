@@ -202,3 +202,40 @@ func TestSCSCFRouteSetForRegSubscription(t *testing.T) {
 		t.Errorf("the Record-Route must only be added after can_subscribe_to_reg")
 	}
 }
+
+// TS 29.214 §5.3.8 (used by N5 fDescs, TS 29.514): "out" is downlink, so its
+// source is the far end and its destination the UE; "in" is uplink, from the
+// UE. Open5GS keeps a "permit out" rule as the downlink filter and turns a
+// "permit in" rule into "permit out" with source and destination swapped.
+// Rules the other way round gave the QoS flow packet filters naming the UE's
+// own address as the remote end: on 2026-12-13 a real iPhone rejected the
+// PDU session modification (5GSM 205) and a Pixel's gNB answered
+// semantic-error, so every 5G call lost its voice flow.
+func TestN5FlowDescriptionsPointAtTheUE(t *testing.T) {
+	s := Defaults()
+	s.PCSCF.IP, s.Rx.PeerIP = "203.0.113.20", "192.0.2.30"
+	s.N5.Enabled, s.N5.SCPIP = true, "192.0.2.40"
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := cfgRoutes(files)
+	rule := regexp.MustCompile(`"permit (out|in) 17 from ' \+ (\$var\(\w+\)) \+ ' ' \+ \$var\(\w+\) \+ ' to ' \+ (\$var\(\w+\)) \+ `)
+	n := 0
+	for _, m := range rule.FindAllStringSubmatch(cfg, -1) {
+		n++
+		dir, from, to := m[1], m[2], m[3]
+		if dir == "out" && to != "$var(ue_ip)" {
+			t.Errorf("downlink rule goes from %s to %s, want to the UE ($var(ue_ip))", from, to)
+		}
+		if dir == "in" && from != "$var(ue_ip)" {
+			t.Errorf("uplink rule goes from %s to %s, want from the UE ($var(ue_ip))", from, to)
+		}
+	}
+	if n < 16 {
+		t.Fatalf("found %d N5 flow rules in the P-CSCF routes, want at least 16 (audio and video, RTP and RTCP, both directions, MO and MT)", n)
+	}
+	if strings.Contains(cfg, `"permit out 17 from ' + $var(ue_ip)`) {
+		t.Error("a downlink rule starts at the UE")
+	}
+}
