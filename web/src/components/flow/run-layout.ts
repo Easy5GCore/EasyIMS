@@ -55,6 +55,17 @@ const workerElk = (): Promise<WorkerElk> =>
 
 const inlineElk = () => (inline ??= import("elkjs/lib/elk.bundled.js").then((m) => new m.default() as unknown as ElkLike));
 
+/**
+ * prepareLayout starts the worker and warms ELK up with a two-node graph,
+ * while the page is still measuring its nodes for the first real layout.
+ */
+export function prepareLayout() {
+  if (typeof Worker === "undefined") return;
+  void workerElk()
+    .then((elk) => layoutWithElk(elk, { dir: "LR", boxes: [{ id: "a", width: 40, height: 20 }, { id: "b", width: 40, height: 20 }], links: [{ id: "e", source: "a", target: "b", label: "x" }] }))
+    .catch(() => undefined);
+}
+
 export async function runLayout(input: LayoutInput): Promise<LayoutResult> {
   if (typeof Worker !== "undefined") {
     const elk = await workerElk().catch(() => undefined);

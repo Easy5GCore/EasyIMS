@@ -19,7 +19,7 @@ import type { RouteBlock, Stmt } from "@/lib/kamflow/ast";
 import { FlowEdge, FlowNode, Markers, type VNode } from "./nodes";
 import { buildOverview, buildRoute, decorate, initialNodes, type Built } from "./visual";
 import type { Dir, LayoutResult } from "@/lib/flowlayout/geometry";
-import { runLayout } from "./run-layout";
+import { prepareLayout, runLayout } from "./run-layout";
 import { Inspector } from "./Inspector";
 import { DefinesPanel } from "./DefinesPanel";
 import { Legend } from "./Legend";
@@ -60,6 +60,8 @@ export default function FlowView(props: FlowViewProps) {
 
 function FlowViewInner({ component, title, files, entry, focus, onOpenInEditor }: FlowViewProps) {
   const scripts = useMemo(() => files.filter((f) => isScriptFile(f.rel) && !f.rel.startsWith("/")), [files]);
+  // The layout worker starts while the scripts load.
+  useEffect(prepareLayout, []);
   const results = useQueries({
     queries: scripts.map((f) => ({
       queryKey: ["file", component, f.path, false],
