@@ -263,10 +263,10 @@ func readSCSCFCharging(ctx context.Context, ag ChargingStatusAgent, s Site, c *C
 		c.Counters = append(c.Counters, ChargingCounter{Key: sc.key, Label: sc.label, Value: v, Tone: tone})
 	}
 	if n := stats["script.charging_uncharged"]; n > 0 {
-		problem(fmt.Sprintf("%d calls went through uncharged since the S-CSCF started (failure policy: continue, at most %d minutes each)", n, s.Charging.Failure.CapMinutes))
+		problem(fmt.Sprintf("%s went through uncharged since the S-CSCF started (failure policy: continue, at most %s each)", count(n, "call"), count(int64(s.Charging.Failure.CapMinutes), "minute")))
 	}
 	if n := stats["ims_charging.ccfh_midcall_continued"]; n > 0 {
-		problem(fmt.Sprintf("%d calls lost their charging mid-call and went on uncharged", n))
+		problem(fmt.Sprintf("%s lost their charging mid-call and went on uncharged", count(n, "call")))
 	}
 }
 
@@ -277,10 +277,25 @@ func chargingDownMessage(s Site, who string) string {
 	if s.CHFGateway() {
 		what = who + " isn't connected to easyims-chfgw"
 	}
+	sms := who == "the SMSC"
 	if s.Charging.Failure.Setup == ChargingReject {
-		return "Charging is down: " + what + "; new calls and messages are refused (failure policy: reject)"
+		if sms {
+			return "Charging is down: " + what + "; messages subscribers send are refused (failure policy: reject)"
+		}
+		return "Charging is down: " + what + "; new calls are refused (failure policy: reject)"
 	}
-	return "Charging is down: " + what + fmt.Sprintf("; new calls go through uncharged for at most %d minutes and messages uncharged (failure policy: continue)", s.Charging.Failure.CapMinutes)
+	if sms {
+		return "Charging is down: " + what + "; messages subscribers send are delivered uncharged (failure policy: continue)"
+	}
+	return "Charging is down: " + what + fmt.Sprintf("; new calls go through uncharged for at most %s each (failure policy: continue)", count(int64(s.Charging.Failure.CapMinutes), "minute"))
+}
+
+// count is "1 call", "2 calls".
+func count(n int64, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 // kamStatsRPC fetches a statistics group of a CSCF as numbers.
