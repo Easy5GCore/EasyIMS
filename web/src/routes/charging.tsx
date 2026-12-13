@@ -19,6 +19,7 @@ import {
   Play,
   Plug,
   Plus,
+  ReceiptText,
   RefreshCw,
   Save,
   SlidersHorizontal,
@@ -78,6 +79,7 @@ import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
 import { ListEditor, SwitchRow } from "@/components/pstn/common";
+import { RecordsTab } from "@/components/charging/Records";
 
 type Site = Schemas["Site"];
 type ClientState = Schemas["ChargingClientState"];
@@ -86,6 +88,7 @@ type GatewayState = Schemas["ChargingGatewayState"];
 const tabs = [
   { key: "settings", title: "Settings", icon: SlidersHorizontal },
   { key: "status", title: "Status", icon: Activity },
+  { key: "records", title: "Charged calls", icon: ReceiptText },
   { key: "requirements", title: "Requirements", icon: ListChecks },
   { key: "review", title: "Review", icon: FileDiff },
   { key: "deploy", title: "Deploy", icon: Play },
@@ -94,7 +97,7 @@ type TabKey = (typeof tabs)[number]["key"];
 
 const CHARGING_DASHBOARD = "ims-charging";
 
-/** validateChargingSearch: /charging?tab=status opens a tab (Health links there). */
+/** validateChargingSearch: /charging?tab=status (or records) opens a tab (Health links there). */
 export function validateChargingSearch(s: Record<string, unknown>): {
   tab?: string;
 } {
@@ -330,6 +333,7 @@ export function ChargingPage() {
         </fieldset>
       )}
       {tab === "status" && <StatusTab state={state} />}
+      {tab === "records" && <RecordsTab />}
       {tab === "requirements" && (
         <RequirementsTab dirty={dirty} goSettings={() => setTab("settings")} />
       )}
@@ -2032,6 +2036,25 @@ function GatewayCard({ g, host }: { g: GatewayState; host: string }) {
             />
             <Fact label="Listening on" value={<span className="mono">{g.listen}</span>} />
             <Fact label="Charging sessions" value={g.sessions.toLocaleString()} />
+            <Fact
+              label="Sessions across restarts"
+              value={
+                !g.sessions_saved ? (
+                  <span className="text-warn">not saved</span>
+                ) : g.save_error ? (
+                  <span className="text-warn" title={g.save_error}>
+                    saving failed: {g.save_error}
+                  </span>
+                ) : (
+                  <span
+                    title="Open sessions are saved to disk: after a restart the gateway carries them on (restored) and releases on the CHF those idle too long (released)."
+                  >
+                    saved; {g.sessions_restored.toLocaleString()} restored,{" "}
+                    {g.sessions_released.toLocaleString()} released
+                  </span>
+                )
+              }
+            />
             {g.nrf_enabled && (
               <Fact
                 label="NRF discovery"

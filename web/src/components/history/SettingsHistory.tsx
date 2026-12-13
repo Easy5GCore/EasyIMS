@@ -22,6 +22,7 @@ const emptyText: Record<SettingsKind, string> = {
   logship: 'A version is recorded each time a log shipping destination is added, changed or removed.',
   auth: 'A version is recorded each time the sign-in policy is saved.',
   packetcore: 'A version is recorded each time the packet core profile is saved.',
+  chargingrecords: 'A version is recorded each time the charging record retention is saved.',
 }
 
 // Network changes whose confirmation a history dialog shows: the Network
