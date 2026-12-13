@@ -211,6 +211,21 @@ is passed to the notification as explicitly ended, so the NOTIFY lists it.
 The subscriber page's **De-register** uses it through pyHSS (its patch 0006
 takes the reason).
 
+## Also: two crashes from VM 110's core dumps
+
+`patches/0018` (EasyIMS's own): when the S-CSCF's start-up query for an
+IMPU's contacts or subscribers failed, `preload_udomain()` freed a result
+it never got (unset, or the previous IMPU's, already freed), and every
+S-CSCF child crashed in `db_mysql_free_result()` at start. Seen when a
+schema mismatch made the subscriber query fail. The IMPU is now skipped
+with the error logged, and nothing is freed.
+
+`patches/0019` (EasyIMS's own): at shutdown `ims_dialog` ends the dialogs
+still open, and `ims_qos` sent an Rx STR for each after `cdp` had already
+been destroyed (modules are destroyed in reverse load order): the P-CSCF
+crashed in `cdp_get_session()` on stop or restart with Rx on and a call
+up. No STR is sent in the shutdown phase now.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
