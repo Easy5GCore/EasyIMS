@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/tracing/wire"
 )
 
@@ -43,6 +44,12 @@ type msgRow struct {
 	// dialog fields
 	dkey, from, to, reason string
 	expires                int // REGISTER: requested/granted expiry, -1 if absent
+
+	// SIP: the access its P-Access-Network-Info names (lte, nr, wifi or
+	// empty; ims.ParsePANI) and the From and To tags, which tell the
+	// dialog's two sides apart (access.go).
+	access, fromTag, toTag string
+	sipFacts               bool // the three above are set
 }
 
 // userPart reduces a SIP/tel URI or NAI to the part people search for.
@@ -125,6 +132,9 @@ func decodeSIP(b []byte) (*msgRow, *wire.SIPMessage, error) {
 	from := wire.ParseNameAddr(m.Header("From"))
 	to := wire.ParseNameAddr(m.Header("To"))
 	r.from, r.to = clip(from.URI, 255), clip(to.URI, 255)
+	r.fromTag, r.toTag = from.Params["tag"], to.Params["tag"]
+	r.access, _, _ = ims.ParsePANI(m.Header("P-Access-Network-Info"))
+	r.sipFacts = true
 	r.Idents = addIdent(r.Idents, from.URI)
 	r.Idents = addIdent(r.Idents, to.URI)
 	for _, h := range []string{"P-Asserted-Identity", "P-Preferred-Identity"} {
@@ -245,8 +255,14 @@ type dialogRow struct {
 	MsgCount    int
 	Failed      bool
 	Search      string
+	// AccessMO and AccessMT are the access of the originating and the
+	// terminating side, comma-separated (access_mo, access_mt; NULL, and
+	// accessKnown false, for a dialog stored before they were recorded).
+	AccessMO, AccessMT string
+	accessKnown        bool
 
 	finalCSeq int
+	acc       *dialogAccess
 }
 
 // apply updates the dialog with one of its messages.

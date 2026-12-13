@@ -142,6 +142,9 @@ type Service struct {
 	dialogs map[string]*dialogRow
 	seen    map[[16]byte]time.Time
 	matched map[string]time.Time
+
+	// ueAcc is what each UE address said last of its access (access.go).
+	ueAcc ueAccessMemory
 }
 
 // New returns the service; Run starts it.
@@ -714,6 +717,9 @@ func (s *Service) pollCapture(ctx context.Context) {
 // --- ingest ----------------------------------------------------------------
 
 func (s *Service) ingest(ctx context.Context) {
+	// Messages wait (in s.in) until the UEs' access is read, so the first
+	// calls after a start find what their UEs registered with.
+	s.startAccess(ctx)
 	var batch []*msgRow
 	flush := time.NewTicker(250 * time.Millisecond)
 	defer flush.Stop()
@@ -870,21 +876,26 @@ func (s *Service) store(ctx context.Context, batch []*msgRow) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	t := s.cachedTopology(ctx)
 	for _, m := range batch {
-		d, err := s.dialogFor(ctx, tx, m.dkey)
+		d, err := s.dialogFor(ctx, tx, m.dkey, t)
 		if err != nil {
 			return err
 		}
 		d.apply(m)
+		d.applyAccess(m, t, s.ueAcc.at)
+		s.noteUE(m, t)
 		res, err := tx.ExecContext(ctx, `INSERT INTO trace_dialogs
-			(dkey, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state, final_status, final_reason, msg_count, failed, search)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(dkey, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state, final_status, final_reason, msg_count, failed, search,
+			 access_mo, access_mt)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), kind = VALUES(kind), method = VALUES(method),
 			first_ts = VALUES(first_ts), last_ts = VALUES(last_ts), from_uri = VALUES(from_uri), to_uri = VALUES(to_uri),
 			src_addr = VALUES(src_addr), dst_addr = VALUES(dst_addr), state = VALUES(state), final_status = VALUES(final_status),
-			final_reason = VALUES(final_reason), msg_count = VALUES(msg_count), failed = VALUES(failed), search = VALUES(search)`,
+			final_reason = VALUES(final_reason), msg_count = VALUES(msg_count), failed = VALUES(failed), search = VALUES(search),
+			access_mo = VALUES(access_mo), access_mt = VALUES(access_mt)`,
 			d.DKey, d.Kind, d.Method, d.FirstTS, d.LastTS, d.From, d.To, d.SrcAddr, d.DstAddr, d.State, d.FinalStatus,
-			d.FinalReason, d.MsgCount, d.Failed, d.Search)
+			d.FinalReason, d.MsgCount, d.Failed, d.Search, d.AccessMO, d.AccessMT)
 		if err != nil {
 			return err
 		}
@@ -912,7 +923,7 @@ func identString(ids []string) string {
 	return clip(s, 1024)
 }
 
-func (s *Service) dialogFor(ctx context.Context, tx *sql.Tx, key string) (*dialogRow, error) {
+func (s *Service) dialogFor(ctx context.Context, tx *sql.Tx, key string, t *topology) (*dialogRow, error) {
 	if d, ok := s.dialogs[key]; ok {
 		return d, nil
 	}
@@ -928,12 +939,22 @@ func (s *Service) dialogFor(ctx context.Context, tx *sql.Tx, key string) (*dialo
 		}
 	}
 	d := &dialogRow{DKey: key}
+	var mo, mt sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT id, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state,
-		final_status, final_reason, msg_count, failed, search FROM trace_dialogs WHERE dkey = ?`, key).Scan(
+		final_status, final_reason, msg_count, failed, search, access_mo, access_mt FROM trace_dialogs WHERE dkey = ?`, key).Scan(
 		&d.ID, &d.Kind, &d.Method, &d.FirstTS, &d.LastTS, &d.From, &d.To, &d.SrcAddr, &d.DstAddr, &d.State,
-		&d.FinalStatus, &d.FinalReason, &d.MsgCount, &d.Failed, &d.Search)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		&d.FinalStatus, &d.FinalReason, &d.MsgCount, &d.Failed, &d.Search, &mo, &mt)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		d.acc, d.accessKnown = newDialogAccess(), true
+	case err != nil:
 		return nil, err
+	default:
+		// Stored before: its SIP so far tells the sides apart again.
+		d.AccessMO, d.AccessMT, d.accessKnown = mo.String, mt.String, mo.Valid
+		if d.acc, err = s.replayAccess(ctx, tx, d.ID, d.info(), t); err != nil {
+			return nil, err
+		}
 	}
 	s.dialogs[key] = d
 	return d, nil
@@ -995,7 +1016,8 @@ func (s *Service) flushDialogCache() {
 	s.enqueue(rawMsg{kind: wire.KindUnknown, source: "flush"})
 }
 
-// Clear deletes every stored message and dialog.
+// Clear deletes every stored message and dialog, and what the trace
+// knew of each UE's access.
 func (s *Service) Clear(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM trace_messages`); err != nil {
 		return err
@@ -1003,6 +1025,7 @@ func (s *Service) Clear(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM trace_dialogs`); err != nil {
 		return err
 	}
+	s.ueAcc.reset()
 	s.flushDialogCache()
 	s.notify(true)
 	return nil

@@ -13844,6 +13844,42 @@
       "TraceDialog": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "Every access the dialog's UEs are on (lte VoLTE, nr VoNR, wifi VoWiFi: Wi-Fi or another non-3GPP access), the originating side's first, from their P-Access-Network-Info; empty when no UE in it said",
+            "items": {
+              "enum": [
+                "lte",
+                "nr",
+                "wifi"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "access_mo": {
+            "description": "The originating (MO) side's access: the caller, the sender of the SMS, the registering or subscribing UE",
+            "items": {
+              "enum": [
+                "lte",
+                "nr",
+                "wifi"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "access_mt": {
+            "description": "The terminating (MT) side's access: from its own P-Access-Network-Info, else from what its UE sent before (its REGISTER)",
+            "items": {
+              "enum": [
+                "lte",
+                "nr",
+                "wifi"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "dst": {
             "type": "string"
           },
@@ -13925,7 +13961,10 @@
           "final_reason",
           "messages",
           "failed",
-          "duration_ms"
+          "duration_ms",
+          "access",
+          "access_mo",
+          "access_mt"
         ],
         "type": "object"
       },
@@ -14275,6 +14314,26 @@
       "TraceParticipant": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "A UE's access: lte (VoLTE), nr (VoNR) or wifi (VoWiFi), from P-Access-Network-Info",
+            "items": {
+              "enum": [
+                "lte",
+                "nr",
+                "wifi"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "access_from": {
+            "description": "dialog: this dialog's P-Access-Network-Info says it; earlier: the UE sent none here, so it is what the UE sent before (its REGISTER), as the P-CSCF remembers it",
+            "enum": [
+              "dialog",
+              "earlier"
+            ],
+            "type": "string"
+          },
           "addrs": {
             "items": {
               "type": "string"
@@ -23087,6 +23146,25 @@
             "schema": {
               "description": "failed, incomplete, ok or a final status code",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only dialogs with a UE on one of these accesses, on either side (a call from Wi-Fi to NR has both): lte (VoLTE), nr (VoNR), wifi (VoWiFi: Wi-Fi or another non-3GPP access). Repeat the parameter for several",
+            "explode": true,
+            "in": "query",
+            "name": "access",
+            "schema": {
+              "description": "Only dialogs with a UE on one of these accesses, on either side (a call from Wi-Fi to NR has both): lte (VoLTE), nr (VoNR), wifi (VoWiFi: Wi-Fi or another non-3GPP access). Repeat the parameter for several",
+              "items": {
+                "enum": [
+                  "lte",
+                  "nr",
+                  "wifi"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "type": "array"
             }
           },
           {

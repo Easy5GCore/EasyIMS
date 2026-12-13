@@ -148,6 +148,11 @@ type Dialog struct {
 	Messages    int       `json:"messages"`
 	Failed      bool      `json:"failed"`
 	DurationMS  int64     `json:"duration_ms"`
+	// Access is every access the dialog's parties are on, the originating
+	// side's first; AccessMO and AccessMT split it by side (access.go).
+	Access   []string `json:"access" enum:"lte,nr,wifi" doc:"Every access the dialog's UEs are on (lte VoLTE, nr VoNR, wifi VoWiFi: Wi-Fi or another non-3GPP access), the originating side's first, from their P-Access-Network-Info; empty when no UE in it said"`
+	AccessMO []string `json:"access_mo" enum:"lte,nr,wifi" doc:"The originating (MO) side's access: the caller, the sender of the SMS, the registering or subscribing UE"`
+	AccessMT []string `json:"access_mt" enum:"lte,nr,wifi" doc:"The terminating (MT) side's access: from its own P-Access-Network-Info, else from what its UE sent before (its REGISTER)"`
 }
 
 // ListQuery filters the call list.
@@ -155,22 +160,27 @@ type ListQuery struct {
 	Q        string
 	Method   string
 	Kind     string
-	Status   string // failed | incomplete | ok | a status code
+	Status   string   // failed | incomplete | ok | a status code
+	Access   []string // lte | nr | wifi: dialogs with any of them, on either side
 	Since    time.Time
 	BeforeID uint64
 	Limit    int
 }
 
-const dialogCols = `id, dkey, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state, final_status, final_reason, msg_count, failed`
+const dialogCols = `id, dkey, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state, final_status, final_reason, msg_count, failed,
+	access_mo, access_mt`
 
 func scanDialog(sc interface{ Scan(...any) error }) (*Dialog, error) {
 	var d Dialog
+	var mo, mt sql.NullString
 	if err := sc.Scan(&d.ID, &d.Key, &d.Kind, &d.Method, &d.FirstTS, &d.LastTS, &d.From, &d.To, &d.Src, &d.Dst,
-		&d.State, &d.FinalStatus, &d.FinalReason, &d.Messages, &d.Failed); err != nil {
+		&d.State, &d.FinalStatus, &d.FinalReason, &d.Messages, &d.Failed, &mo, &mt); err != nil {
 		return nil, err
 	}
 	d.Key = strings.TrimPrefix(d.Key, "diam:")
 	d.DurationMS = d.LastTS.Sub(d.FirstTS).Milliseconds()
+	d.AccessMO, d.AccessMT = splitAccess(mo.String), splitAccess(mt.String)
+	d.Access = unionAccess(d.AccessMO, d.AccessMT)
 	return &d, nil
 }
 
@@ -213,6 +223,28 @@ func (s *Service) Dialogs(ctx context.Context, q ListQuery) ([]Dialog, error) {
 		}
 		where = append(where, "final_status = ?")
 		args = append(args, n)
+	}
+	if len(q.Access) > 0 {
+		// Any of them, on either side: a call from Wi-Fi to NR is both.
+		var alts []string
+		var seen []string
+		for _, v := range q.Access {
+			for _, a := range strings.Split(v, ",") {
+				a = strings.ToLower(strings.TrimSpace(a))
+				if a == "" || slices.Contains(seen, a) {
+					continue
+				}
+				if !slices.Contains(Accesses, a) {
+					return nil, bad("unknown access %q: lte, nr or wifi", a)
+				}
+				seen = append(seen, a)
+				alts = append(alts, "FIND_IN_SET(?, access_mo) > 0 OR FIND_IN_SET(?, access_mt) > 0")
+				args = append(args, a, a)
+			}
+		}
+		if len(alts) > 0 {
+			where = append(where, "("+strings.Join(alts, " OR ")+")")
+		}
 	}
 	if !q.Since.IsZero() {
 		where = append(where, "last_ts >= ?")
@@ -358,6 +390,10 @@ type Participant struct {
 	Direction string `json:"direction,omitempty" required:"false" doc:"MO (originating) or MT (terminating) party of the call or SMS"`
 	// Subscriber is who a UE is.
 	Subscriber *SubscriberRef `json:"subscriber,omitempty" required:"false"`
+	// Access is a UE's access in this dialog; AccessFrom says how it is
+	// known.
+	Access     []string `json:"access,omitempty" required:"false" enum:"lte,nr,wifi" doc:"A UE's access: lte (VoLTE), nr (VoNR) or wifi (VoWiFi), from P-Access-Network-Info"`
+	AccessFrom string   `json:"access_from,omitempty" required:"false" enum:"dialog,earlier" doc:"dialog: this dialog's P-Access-Network-Info says it; earlier: the UE sent none here, so it is what the UE sent before (its REGISTER), as the P-CSCF remembers it"`
 }
 
 // FlowMessage is an arrow on the ladder.
@@ -572,6 +608,7 @@ func (s *Service) Flow(ctx context.Context, id uint64) (*Flow, error) {
 		f.Participants = append(f.Participants, l.parts[old])
 	}
 	s.annotate(ctx, f.Participants, msgs, func(i int) (int, int) { return pos[arrows[i].from], pos[arrows[i].to] })
+	s.annotateAccess(d, f.Participants, msgs, l.t)
 	for i, m := range msgs {
 		f.Messages = append(f.Messages, FlowMessage{ID: m.ID, TS: m.TS, From: pos[arrows[i].from], To: pos[arrows[i].to],
 			Label: flowLabel(m), Proto: m.Proto, Method: m.Method, Status: m.Status, IsRequest: m.IsRequest, Error: isError(m),

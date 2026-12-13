@@ -7635,6 +7635,12 @@ export interface components {
             stored: number;
         };
         TraceDialog: {
+            /** @description Every access the dialog's UEs are on (lte VoLTE, nr VoNR, wifi VoWiFi: Wi-Fi or another non-3GPP access), the originating side's first, from their P-Access-Network-Info; empty when no UE in it said */
+            access: ("lte" | "nr" | "wifi")[];
+            /** @description The originating (MO) side's access: the caller, the sender of the SMS, the registering or subscribing UE */
+            access_mo: ("lte" | "nr" | "wifi")[];
+            /** @description The terminating (MT) side's access: from its own P-Access-Network-Info, else from what its UE sent before (its REGISTER) */
+            access_mt: ("lte" | "nr" | "wifi")[];
             dst: string;
             /** Format: int64 */
             duration_ms: number;
@@ -7772,6 +7778,13 @@ export interface components {
             ts: string;
         };
         TraceParticipant: {
+            /** @description A UE's access: lte (VoLTE), nr (VoNR) or wifi (VoWiFi), from P-Access-Network-Info */
+            access?: ("lte" | "nr" | "wifi")[];
+            /**
+             * @description dialog: this dialog's P-Access-Network-Info says it; earlier: the UE sent none here, so it is what the UE sent before (its REGISTER), as the P-CSCF remembers it
+             * @enum {string}
+             */
+            access_from?: "dialog" | "earlier";
             addrs: string[];
             /** @description MO (originating) or MT (terminating) party of the call or SMS */
             direction?: string;
@@ -13638,6 +13651,8 @@ export interface operations {
                 kind?: "call" | "registration" | "message" | "subscription" | "other" | "diameter";
                 /** @description failed, incomplete, ok or a final status code */
                 status?: string;
+                /** @description Only dialogs with a UE on one of these accesses, on either side (a call from Wi-Fi to NR has both): lte (VoLTE), nr (VoNR), wifi (VoWiFi: Wi-Fi or another non-3GPP access). Repeat the parameter for several */
+                access?: ("lte" | "nr" | "wifi")[];
                 /** @description RFC 3339: only dialogs active since */
                 since?: string;
                 /** @description Paging: dialogs older than this id */

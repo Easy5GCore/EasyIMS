@@ -92,13 +92,14 @@ func (s *Server) registerTrace() {
 		})
 
 	type listIn struct {
-		Q        string `query:"q" required:"false" doc:"Number, IMPU, IMSI, IP address, Call-ID or method (all words must match)"`
-		Method   string `query:"method" required:"false" maxLength:"32" doc:"Only this method; !METHOD for every method but it (the UI hides OPTIONS keepalives by default)"`
-		Kind     string `query:"kind" required:"false" enum:"call,registration,message,subscription,other,diameter"`
-		Status   string `query:"status" required:"false" doc:"failed, incomplete, ok or a final status code"`
-		Since    string `query:"since" required:"false" doc:"RFC 3339: only dialogs active since"`
-		BeforeID uint64 `query:"before_id" required:"false" doc:"Paging: dialogs older than this id"`
-		Limit    int    `query:"limit" required:"false" minimum:"1" maximum:"500"`
+		Q        string   `query:"q" required:"false" doc:"Number, IMPU, IMSI, IP address, Call-ID or method (all words must match)"`
+		Method   string   `query:"method" required:"false" maxLength:"32" doc:"Only this method; !METHOD for every method but it (the UI hides OPTIONS keepalives by default)"`
+		Kind     string   `query:"kind" required:"false" enum:"call,registration,message,subscription,other,diameter"`
+		Status   string   `query:"status" required:"false" doc:"failed, incomplete, ok or a final status code"`
+		Access   []string `query:"access,explode" required:"false" enum:"lte,nr,wifi" maxItems:"3" doc:"Only dialogs with a UE on one of these accesses, on either side (a call from Wi-Fi to NR has both): lte (VoLTE), nr (VoNR), wifi (VoWiFi: Wi-Fi or another non-3GPP access). Repeat the parameter for several"`
+		Since    string   `query:"since" required:"false" doc:"RFC 3339: only dialogs active since"`
+		BeforeID uint64   `query:"before_id" required:"false" doc:"Paging: dialogs older than this id"`
+		Limit    int      `query:"limit" required:"false" minimum:"1" maximum:"500"`
 	}
 	type listOut struct {
 		Body struct {
@@ -111,7 +112,7 @@ func (s *Server) registerTrace() {
 			if _, err := require(ctx, auth.PermLogsRead); err != nil {
 				return nil, err
 			}
-			q := tracing.ListQuery{Q: in.Q, Method: in.Method, Kind: in.Kind, Status: in.Status, BeforeID: in.BeforeID, Limit: in.Limit}
+			q := tracing.ListQuery{Q: in.Q, Method: in.Method, Kind: in.Kind, Status: in.Status, Access: in.Access, BeforeID: in.BeforeID, Limit: in.Limit}
 			if in.Since != "" {
 				t, err := time.Parse(time.RFC3339, in.Since)
 				if err != nil {
