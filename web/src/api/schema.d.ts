@@ -7510,6 +7510,8 @@ export interface components {
             realm?: string;
         };
         SCSCF: {
+            /** @description Accept phones that ask for Digest AKAv2-MD5 (RFC 4169): the S-CSCF challenges them with AKAv2-MD5 instead of refusing the REGISTER with 403. Same SIM keys as IMS AKA; the password also covers the session keys. Some Samsung phones use it when they don't set up IPsec. Phones that ask for AKAv1-MD5 or name no algorithm are not affected */
+            allow_akav2: boolean;
             /** @description Telephony application server (TAS) address: published as tas.<domain> (A and SIP SRV records) for the iFCs that name it, and labelled in the SIP trace. Nothing is sent there unless a subscriber's iFC names it. Empty when there is none */
             as_ip: string;
             /** Format: int64 */

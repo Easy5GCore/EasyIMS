@@ -1193,6 +1193,17 @@ function ServicesStep({ site, set }: StepProps) {
               <option value="AKAv1-MD5">AKAv1-MD5</option>
             </Select>
           </Field>
+          <Field
+            label="Accept AKAv2-MD5 phones"
+            hint="Phones that ask for Digest AKAv2-MD5 (RFC 4169) are challenged with it instead of refused with 403. Same SIM keys as IMS AKA. Some Samsung phones use it when they don't set up IPsec. Phones that ask for AKAv1-MD5, or name no algorithm, are not affected."
+          >
+            <Switch
+              checked={site.scscf.allow_akav2}
+              onCheckedChange={(v) =>
+                set((s) => void (s.scscf.allow_akav2 = v))
+              }
+            />
+          </Field>
           <Field label="Maximum registration time (s)">
             <Input
               type="number"

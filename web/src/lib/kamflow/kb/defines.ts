@@ -334,6 +334,12 @@ export const defines: DefineDoc[] = [
     setting: SETUP + " → Services → Registration → Authentication (site `scscf.auth_algorithm`)",
   },
   {
+    name: "REG_AUTH_ALLOW_AKAV2",
+    summary:
+      "S-CSCF: when defined, route REGISTER challenges a REGISTER whose Authorization asks for `AKAv2-MD5` (RFC 4169) with it (`$avp(alg) = \"AKAv2-MD5\"`): the MAR asks pyHSS for `Digest-AKAv2-MD5`, and pyHSS (EasyIMS patch 0007) answers with the AKAv2 password base64(HMAC-MD5(XRES||IK||CK, \"http-digest-akav2-password\")) and the derived keys CK'/IK'. When not defined, such a REGISTER is refused with 403 like any other algorithm but AKAv1-MD5.",
+    setting: SETUP + " → Services → Registration → Accept AKAv2-MD5 phones (site `scscf.allow_akav2`)",
+  },
+  {
     name: "ENUM_SUFFIX",
     summary:
       "I-CSCF and S-CSCF: the ENUM domain suffix (`e164.arpa.`) for the enum module. The S-CSCF no longer queries ENUM for PSTN breakout (unknown numbers come back from the HSS as 604); in the I-CSCF it is used only with PEERING.",

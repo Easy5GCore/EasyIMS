@@ -112,6 +112,7 @@ managed:
     - "define:URI"
     - "define:DB_URL"
     - "define:REG_AUTH_DEFAULT_ALG"
+    - "define:REG_AUTH_ALLOW_AKAV2"
     - "define:TCP_PROCESSES"
     - "define:ROUTE_SMS_TO_VECTORCORE"
     - "define:VECTORCORE_SMSC_IP"
@@ -1331,7 +1332,19 @@ entries:
       shipped: "{SCSCF.AuthAlgorithm}"
       values: ["HSS-Selected", "AKAv1-MD5"]
       roles: ["scscf"]
-      description: "The S-CSCF's authentication algorithm (site scscf.auth_algorithm). route[REGISTER] challenges every REGISTER with it (ims_www_challenge with $avp(alg) = REG_AUTH_DEFAULT_ALG), and it also sets ims_auth registration_default_algorithm. HSS-Selected sends the MAR with SIP-Authentication-Scheme Unknown and pyHSS picks (Digest-AKAv1-MD5); AKAv1-MD5 asks for IMS AKA. A REGISTER naming an algorithm other than AKAv1-MD5 is refused with 403. MD5 is not offered: pyHSS answers a Digest-MD5 MAR with the subscriber's secret key K as the password, and plain digest gives no keys for IPsec."
+      description: "The S-CSCF's authentication algorithm (site scscf.auth_algorithm). route[REGISTER] challenges every REGISTER with it (ims_www_challenge with $avp(alg) = REG_AUTH_DEFAULT_ALG), and it also sets ims_auth registration_default_algorithm. HSS-Selected sends the MAR with SIP-Authentication-Scheme Unknown and pyHSS picks (Digest-AKAv1-MD5); AKAv1-MD5 asks for IMS AKA. A REGISTER naming an algorithm other than AKAv1-MD5 is refused with 403, except AKAv2-MD5 when REG_AUTH_ALLOW_AKAV2 is defined. MD5 is not offered: pyHSS answers a Digest-MD5 MAR with the subscriber's secret key K as the password, and plain digest gives no keys for IPsec."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
+    - key: "define:REG_AUTH_ALLOW_AKAV2"
+      kind: "define"
+      name: "REG_AUTH_ALLOW_AKAV2"
+      section: "Defines"
+      group: "Script switches"
+      type: "flag"
+      default_text: "defined (on)"
+      shipped: "wizard"
+      roles: ["scscf"]
+      description: "Accepts phones that ask for Digest AKAv2-MD5 (RFC 4169), site scscf.allow_akav2. In route[REGISTER], a REGISTER whose Authorization names algorithm AKAv2-MD5 sets $avp(alg) = \"AKAv2-MD5\" instead of being refused with 403. ims_www_challenge then sends the MAR with SIP-Authentication-Scheme Digest-AKAv2-MD5. pyHSS (EasyIMS patch 0007) answers with the AKAv2 password base64(HMAC-MD5(XRES||IK||CK, \"http-digest-akav2-password\")) as SIP-Authorization and the derived CK'/IK'. ims_auth challenges with algorithm=AKAv2-MD5 and checks the response with that password. Without it, AKAv2-MD5 is refused like any algorithm other than AKAv1-MD5."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:TCP_PROCESSES"

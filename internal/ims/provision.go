@@ -228,6 +228,11 @@ func backfillSite(s *Site, raw []byte) {
 		if _, ok := keys.Site["charging"]; !ok {
 			s.Charging = DefaultCharging()
 		}
+		// Saved before AKAv2-MD5 was accepted: on, its default.
+		var scscf map[string]json.RawMessage
+		if json.Unmarshal(keys.Site["scscf"], &scscf) != nil || scscf["allow_akav2"] == nil {
+			s.SCSCF.AllowAKAv2 = true
+		}
 		// Saved before the N5 registration session existed: on, its default.
 		var n5 map[string]json.RawMessage
 		if json.Unmarshal(keys.Site["n5"], &n5) != nil || n5["registration_session"] == nil {

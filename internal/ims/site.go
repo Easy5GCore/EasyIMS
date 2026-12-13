@@ -131,8 +131,15 @@ type SCSCF struct {
 	// a Digest-MD5 MAR with the subscriber's K, and the UEs authenticate
 	// with IMS AKA anyway.
 	AuthAlgorithm string `json:"auth_algorithm" enum:"HSS-Selected,AKAv1-MD5" doc:"Authentication scheme the S-CSCF requests from the HSS for REGISTER challenges: HSS-Selected lets the HSS choose (pyHSS: IMS AKA), AKAv1-MD5 asks for IMS AKA. MD5 is not offered: pyHSS would answer it with the subscriber's secret key K."`
-	ASIP          string `json:"as_ip" doc:"Telephony application server (TAS) address: published as tas.<domain> (A and SIP SRV records) for the iFCs that name it, and labelled in the SIP trace. Nothing is sent there unless a subscriber's iFC names it. Empty when there is none"`
-	ASPort        int    `json:"as_port"`
+	// AllowAKAv2 lets a phone whose REGISTER asks for Digest AKAv2-MD5
+	// (RFC 4169) be challenged with it: the S-CSCF asks pyHSS for a
+	// Digest-AKAv2-MD5 vector (EasyIMS pyHSS patch 0007) instead of
+	// refusing the REGISTER with 403. Some Samsung phones register this
+	// way when they don't set up IPsec. Every other phone keeps
+	// AuthAlgorithm. On by default.
+	AllowAKAv2 bool   `json:"allow_akav2" doc:"Accept phones that ask for Digest AKAv2-MD5 (RFC 4169): the S-CSCF challenges them with AKAv2-MD5 instead of refusing the REGISTER with 403. Same SIM keys as IMS AKA; the password also covers the session keys. Some Samsung phones use it when they don't set up IPsec. Phones that ask for AKAv1-MD5 or name no algorithm are not affected"`
+	ASIP       string `json:"as_ip" doc:"Telephony application server (TAS) address: published as tas.<domain> (A and SIP SRV records) for the iFCs that name it, and labelled in the SIP trace. Nothing is sent there unless a subscriber's iFC names it. Empty when there is none"`
+	ASPort     int    `json:"as_port"`
 }
 
 // HSS is pyHSS.
@@ -203,7 +210,7 @@ func Defaults() Site {
 		PCSCF: PCSCF{Port: 5060, DiameterPort: 3871, IPsec: true, IPsecClientPort: 5100, IPsecServerPort: 6100, IPsecMaxConn: 10,
 			NATPing: true, TCPProcesses: 8, RegistrationExpires: 7200},
 		ICSCF: SIPRole{IP: "127.0.1.1", Port: 4060, DiameterPort: 3869},
-		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected",
+		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected", AllowAKAv2: true,
 			ASPort: 5060},
 		HSS:      HSS{IP: "127.0.1.3", DiameterPort: 3868},
 		Media:    Media{PortMin: 20000, PortMax: 30000, TOS: 184},

@@ -1117,13 +1117,18 @@ export const diameterEntries: Entry[] = [
   {
     id: "dia.avp.sip-authentication-scheme.aka",
     kind: "diameter-avp",
-    match: [
-      "SIP-Authentication-Scheme=Digest-AKAv1-MD5",
-      "SIP-Authentication-Scheme=Digest-AKAv2-MD5",
-    ],
+    match: "SIP-Authentication-Scheme=Digest-AKAv1-MD5",
     title: "Authentication scheme: IMS AKA",
     text: "IMS AKA with the SIM's keys: the vector holds RAND/AUTN for the challenge, XRES to check the answer, and CK/IK, which the P-CSCF uses to build the IPsec security associations.",
     source: "TS 29.229 §6.3.9; TS 33.203 §6.1",
+  },
+  {
+    id: "dia.avp.sip-authentication-scheme.akav2",
+    kind: "diameter-avp",
+    match: "SIP-Authentication-Scheme=Digest-AKAv2-MD5",
+    title: "Authentication scheme: AKAv2-MD5",
+    text: "HTTP Digest AKAv2 (RFC 4169), asked for by a phone that named AKAv2-MD5 in its REGISTER (some Samsung phones without IPsec). The S-CSCF sends this when Accept AKAv2-MD5 phones is on. Same AKA vector as AKAv1 (RAND/AUTN), but the SIP-Authorization in the answer is the AKAv2 password, base64(HMAC-MD5(XRES||IK||CK, \"http-digest-akav2-password\")), not XRES. The keys are CK' and IK', derived from CK and IK (RFC 4169 §2.2).",
+    source: "RFC 4169 §2.1, §2.2, §3; EasyIMS pyHSS patch 0007",
   },
   {
     id: "dia.avp.sip-authentication-scheme.md5",

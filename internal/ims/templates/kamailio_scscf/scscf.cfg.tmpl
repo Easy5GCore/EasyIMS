@@ -21,6 +21,8 @@ alias=scscf.[[.Domain]]
 #!define ENUM_SUFFIX "e164.arpa."
 #!define DB_URL "mysql://scscf:[[secret "scscf" "/etc/kamailio_scscf/scscf.cfg" "url_scscf"]]@127.0.0.1/scscf"
 #!define REG_AUTH_DEFAULT_ALG "[[.SCSCF.AuthAlgorithm]]"
+// Phones that ask for Digest AKAv2-MD5 (RFC 4169) are challenged with it.
+[[if .SCSCF.AllowAKAv2]]#!define REG_AUTH_ALLOW_AKAV2[[else]]##!define REG_AUTH_ALLOW_AKAV2[[end]]
 #!define TCP_PROCESSES [[.SCSCF.TCPProcesses]]
 #!substdef "/UE_REGISTRATION_EXPIRES/[[.PCSCF.RegistrationExpires]]/g"
 #!define WITH_TCP

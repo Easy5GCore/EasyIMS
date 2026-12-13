@@ -43,6 +43,14 @@ and the S-CSCF asks the HSS to resynchronise.
 
 The algorithm name in SIP is **AKAv1-MD5**.
 
+**AKAv2-MD5.** Some phones ask for Digest AKAv2-MD5 (RFC 4169) instead, for example some Samsung
+phones when they don't set up IPsec. It runs the same AKA with the same SIM keys. The difference is
+the digest password: AKAv1 uses RES, while AKAv2 uses a value derived from RES, IK and CK, so the
+answer also proves the phone holds the session keys. With **Accept AKAv2-MD5 phones** on (the
+default), the S-CSCF challenges such a phone with AKAv2-MD5, and pyHSS works out the password from
+the same vector.
+<!-- verify: kamailio_scscf.cfg route[REGISTER] sets $avp(alg) = "AKAv2-MD5" under REG_AUTH_ALLOW_AKAV2; pyHSS patch 0007 akav2_vector -->
+
 ## IPsec and sec-agree
 
 The keys from AKA are also used to protect the signalling between the phone and the P-CSCF.
@@ -69,6 +77,7 @@ I-CSCF, which picks the S-CSCF with the HSS (UAR). The S-CSCF challenges with a 
 
 **IMS AKA only.** The S-CSCF challenges every REGISTER with the **Authentication** setting:
 HSS-Selected (the default) lets the HSS choose, and pyHSS chooses AKAv1-MD5; AKAv1-MD5 asks for it.
+A REGISTER that asks for AKAv2-MD5 is challenged with AKAv2-MD5 while **Accept AKAv2-MD5 phones** is on.
 A REGISTER that names any other algorithm is refused with `403 Authentication scheme not supported`.
 Plain digest (MD5) clients therefore can't register. MD5 isn't offered: pyHSS answers an MD5
 request with the subscriber's secret key K as the digest password, which would hand K to the
@@ -149,6 +158,7 @@ and TCP. The firewall opens them, and ESP, for the UE pools automatically.
 | Option | Default | What it does |
 |---|---|---|
 | Authentication | HSS-Selected | The algorithm the S-CSCF challenges every REGISTER with (`REG_AUTH_DEFAULT_ALG`). HSS-Selected asks the HSS to choose (pyHSS: AKAv1-MD5); AKAv1-MD5 asks for IMS AKA. A site saved with MD5 is moved to AKAv1-MD5. |
+| Accept AKAv2-MD5 phones | on | A REGISTER that asks for Digest AKAv2-MD5 (RFC 4169) is challenged with it (`REG_AUTH_ALLOW_AKAV2`) instead of refused with 403. Off refuses those phones. Phones that ask for AKAv1-MD5, or name no algorithm, always get the Authentication setting. |
 | Maximum registration time (s) | 7200 (60 to 604800) | The longest registration the CSCFs accept; phones asking for more get this. The same value sets related timers in all three CSCFs. |
 | Keep NAT bindings open | on | The P-CSCF's `OPTIONS` pings to registered phones (`WITH_NATPING`). |
 
@@ -180,7 +190,7 @@ The TCP worker counts are on the same card; see [IMS architecture](/docs/ims/arc
 | 401 sent, no second REGISTER | The phone rejected the challenge: K or OPc differ between the SIM and the HSS. |
 | Second REGISTER never arrives | IPsec traffic doesn't reach the P-CSCF: ESP or the protected ports are blocked, or the UPF NATs the UE pool. |
 | `503` to REGISTER | IPsec tunnels could not be created; often too few port pairs. |
-| `403 Authentication scheme not supported` | The client named an algorithm other than AKAv1-MD5, such as digest (MD5); only IMS AKA is accepted. |
+| `403 Authentication scheme not supported` | The client named an algorithm other than AKAv1-MD5 or AKAv2-MD5, such as digest (MD5); only IMS AKA is accepted. A phone asking for AKAv2-MD5 gets this when **Accept AKAv2-MD5 phones** is off. |
 | Phone registers, then drops after a few minutes | NAT pings fail (protected ports filtered), or the PCRF ended the signalling session. |
 | Registration fails right after a SIM change | SQN out of sync. The S-CSCF resynchronises automatically; if it doesn't, set SQN on the subscriber's page. |
 
