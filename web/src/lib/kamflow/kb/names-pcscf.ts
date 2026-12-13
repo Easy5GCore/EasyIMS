@@ -960,6 +960,16 @@ export const pcscfNames: NameDoc[] = [
   },
   {
     type: "regex",
+    name: String.raw`response=\"[^\"]+\"`,
+    component: "pcscf",
+    summary:
+      "Matches an Authorization header with a non-empty `response` parameter (any case; `\\\"` is a double quote inside the config string, `[^\"]+` one or more characters that are not one): the REGISTER answers the S-CSCF's challenge. The first REGISTER of a registration sends `response=\"\"` or no Authorization at all.",
+    details:
+      "Only this REGISTER sends the registration's Rx AAR (the signalling session is opened after authentication, TS 23.228 5.2.2.3 step 15; patch 0033 has the history).",
+    ref: "TS 24.229 5.1.1.2.1, RFC 2617 3.2.2",
+  },
+  {
+    type: "regex",
     name: String.raw`/.*port-c=([0-9]*).*$/\1/s`,
     component: "pcscf",
     summary:

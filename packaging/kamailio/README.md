@@ -343,6 +343,19 @@ bearer lost), every registered or registering contact received from the
 session's UE address is de-registered too (`walk_pcontacts`): the UE's IP-CAN
 session is gone, and its contacts with it.
 
+`patches/0033` (EasyIMS's own) keeps one registration Rx session per
+registered contact. The lookups of the registration AAR and its answer take
+the newest matching contact, the REGISTER's own: after a re-registration with
+new IPsec SAs the new contact gets its own session, and the old contact's
+session ends with it, so the PCRF can still report the UE's access and end its
+registration. A contact that goes while holding a session sends its STR in any
+state: before, one whose REGISTER failed after the AAA (state pending AAR) left
+its session open at the PCRF. The P-CSCF config sends the AAR only for the
+REGISTER that answers the challenge (its `Authorization` carries a
+`response`); the first, unauthenticated REGISTER of each registration opened a
+session too, for a pending contact that never registered and that nothing
+ended.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
