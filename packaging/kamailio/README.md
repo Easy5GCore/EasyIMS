@@ -368,6 +368,16 @@ REGISTER that answers the challenge (its `Authorization` carries a
 session too, for a pending contact that never registered and that nothing
 ended.
 
+`patches/0034` (EasyIMS's own) makes `registered_contacts` and
+`registered_impus` count what they say: the contacts in state registered and
+their public identities. Before, `registered_contacts` counted every contact
+record, so a UE de-registered after failed keepalives or a lost signalling
+path counted as registered until its registration would have expired, and
+`registered_impus` returned the expired-contacts counter. A new statistic,
+`unregistered_contacts`, counts the other records (pending first
+registrations, de-registered contacts kept until they expire). Health and the
+Grafana dashboards read these.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and

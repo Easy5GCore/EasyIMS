@@ -540,8 +540,14 @@ func (p *Provisioner) kamailioHealth(ctx context.Context, ag HealthAgent, f *NFH
 	}
 	switch f.Key {
 	case "pcscf":
+		// Registered state only (patch 0034); the other records are UEs
+		// waiting for their first registration or de-registered and kept
+		// until they expire (failed keepalives, a lost signalling path).
 		add("Registered contacts", num("ims_usrloc_pcscf.registered_contacts"), "")
 		add("Registered IMPUs", num("ims_usrloc_pcscf.registered_impus"), "")
+		if _, ok := stats["ims_usrloc_pcscf.unregistered_contacts"]; ok {
+			add("Contacts not registered", num("ims_usrloc_pcscf.unregistered_contacts"), "")
+		}
 		add("Active calls", num("dialog_ng.active"), "")
 		add("Rx sessions", num("ims_qos.active_registration_rx_sessions")+num("ims_qos.active_media_rx_sessions"), "")
 		add("Rx AAR failures", num("ims_qos.failed_registration_aars")+num("ims_qos.failed_media_aars"), warnIf(num("ims_qos.failed_registration_aars")+num("ims_qos.failed_media_aars")))
