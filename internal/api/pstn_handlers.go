@@ -48,7 +48,7 @@ func (s *Server) pstnState(ctx context.Context) (*PSTNState, error) {
 }
 
 type pstnDeployInput struct {
-	Overwrite []string `query:"overwrite" required:"false" doc:"Files where the new configuration replaces your conflicting edits"`
+	Overwrite []string `query:"overwrite,explode" required:"false" doc:"Files where the new configuration replaces your conflicting edits. Repeat the parameter for several"`
 }
 
 type pstnDeployOutput struct {

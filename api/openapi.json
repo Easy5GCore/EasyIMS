@@ -17894,12 +17894,12 @@
         "operationId": "deployCharging",
         "parameters": [
           {
-            "description": "Files where the new configuration replaces your conflicting edits",
-            "explode": false,
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
             "in": "query",
             "name": "overwrite",
             "schema": {
-              "description": "Files where the new configuration replaces your conflicting edits",
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
               "items": {
                 "type": "string"
               },
@@ -19427,12 +19427,12 @@
         "operationId": "deployIMS",
         "parameters": [
           {
-            "description": "Files where the new configuration replaces your conflicting edits",
-            "explode": false,
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
             "in": "query",
             "name": "overwrite",
             "schema": {
-              "description": "Files where the new configuration replaces your conflicting edits",
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
               "items": {
                 "type": "string"
               },
@@ -19747,12 +19747,12 @@
             }
           },
           {
-            "description": "Files where the new configuration replaces your conflicting edits",
-            "explode": false,
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
             "in": "query",
             "name": "overwrite",
             "schema": {
-              "description": "Files where the new configuration replaces your conflicting edits",
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
               "items": {
                 "type": "string"
               },
@@ -19804,12 +19804,12 @@
         "operationId": "getUEAccess",
         "parameters": [
           {
-            "description": "Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part)",
-            "explode": false,
+            "description": "Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part). Repeat the parameter for several; comma-separated values are accepted too.",
+            "explode": true,
             "in": "query",
             "name": "identity",
             "schema": {
-              "description": "Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part)",
+              "description": "Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part). Repeat the parameter for several; comma-separated values are accepted too.",
               "items": {
                 "type": "string"
               },
@@ -21070,12 +21070,12 @@
         "operationId": "deployMMTel",
         "parameters": [
           {
-            "description": "Files where the new configuration replaces your conflicting edits",
-            "explode": false,
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
             "in": "query",
             "name": "overwrite",
             "schema": {
-              "description": "Files where the new configuration replaces your conflicting edits",
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
               "items": {
                 "type": "string"
               },
@@ -22166,12 +22166,12 @@
         "operationId": "deployPSTN",
         "parameters": [
           {
-            "description": "Files where the new configuration replaces your conflicting edits",
-            "explode": false,
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
             "in": "query",
             "name": "overwrite",
             "schema": {
-              "description": "Files where the new configuration replaces your conflicting edits",
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
               "items": {
                 "type": "string"
               },
@@ -23036,12 +23036,12 @@
         "operationId": "deploySMS",
         "parameters": [
           {
-            "description": "Files where the new configuration replaces your conflicting edits",
-            "explode": false,
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
             "in": "query",
             "name": "overwrite",
             "schema": {
-              "description": "Files where the new configuration replaces your conflicting edits",
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
               "items": {
                 "type": "string"
               },
@@ -25613,12 +25613,12 @@
         "operationId": "deployWiFi",
         "parameters": [
           {
-            "description": "Files where the new configuration replaces your conflicting edits",
-            "explode": false,
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
             "in": "query",
             "name": "overwrite",
             "schema": {
-              "description": "Files where the new configuration replaces your conflicting edits",
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
               "items": {
                 "type": "string"
               },

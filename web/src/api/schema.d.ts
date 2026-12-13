@@ -9680,7 +9680,7 @@ export interface operations {
     deployCharging: {
         parameters: {
             query?: {
-                /** @description Files where the new configuration replaces your conflicting edits */
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
                 overwrite?: string[];
             };
             header?: never;
@@ -10712,7 +10712,7 @@ export interface operations {
     deployIMS: {
         parameters: {
             query?: {
-                /** @description Files where the new configuration replaces your conflicting edits */
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
                 overwrite?: string[];
             };
             header?: never;
@@ -10965,7 +10965,7 @@ export interface operations {
             query?: {
                 /** @description Also run kamailio -c on the rendered P-, I- and S-CSCF configuration */
                 validate?: boolean;
-                /** @description Files where the new configuration replaces your conflicting edits */
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
                 overwrite?: string[];
             };
             header?: never;
@@ -11001,7 +11001,7 @@ export interface operations {
     getUEAccess: {
         parameters: {
             query?: {
-                /** @description Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part) */
+                /** @description Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part). Repeat the parameter for several; comma-separated values are accepted too. */
                 identity?: string[];
             };
             header?: never;
@@ -11763,7 +11763,7 @@ export interface operations {
     deployMMTel: {
         parameters: {
             query?: {
-                /** @description Files where the new configuration replaces your conflicting edits */
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
                 overwrite?: string[];
             };
             header?: never;
@@ -12624,7 +12624,7 @@ export interface operations {
     deployPSTN: {
         parameters: {
             query?: {
-                /** @description Files where the new configuration replaces your conflicting edits */
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
                 overwrite?: string[];
             };
             header?: never;
@@ -13282,7 +13282,7 @@ export interface operations {
     deploySMS: {
         parameters: {
             query?: {
-                /** @description Files where the new configuration replaces your conflicting edits */
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
                 overwrite?: string[];
             };
             header?: never;
@@ -15171,7 +15171,7 @@ export interface operations {
     deployWiFi: {
         parameters: {
             query?: {
-                /** @description Files where the new configuration replaces your conflicting edits */
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
                 overwrite?: string[];
             };
             header?: never;

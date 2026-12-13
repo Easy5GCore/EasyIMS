@@ -75,6 +75,20 @@ func (s *Server) imsErr(err error) error {
 	return huma.Error422UnprocessableEntity(err.Error())
 }
 
+// splitIdentities flattens the identity query values: each may be one
+// identity or several separated by commas. Empty ones are dropped.
+func splitIdentities(in []string) []string {
+	var out []string
+	for _, v := range in {
+		for _, id := range strings.Split(v, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
 func (s *Server) registerIMS() {
 	tags := []string{"ims"}
 	prov := s.d.IMS
@@ -96,7 +110,9 @@ func (s *Server) registerIMS() {
 		Summary: "Each registered UE's access (LTE, NR or Wi-Fi) as the P-CSCF saw its last REGISTER, and Wi-Fi registrations refused for coming from outside the UE pools",
 		Tags:    tags},
 		func(ctx context.Context, in *struct {
-			Identity []string `query:"identity" doc:"Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part)"`
+			// explode: the web client repeats the parameter (identity=a&identity=b);
+			// without it huma read only the first one and split it at commas.
+			Identity []string `query:"identity,explode" doc:"Only UEs registered with these identities: IMSI or MSISDN (the IMPU's user part). Repeat the parameter for several; comma-separated values are accepted too."`
 		}) (*struct{ Body ims.AccessState }, error) {
 			if _, err := require(ctx, auth.PermServicesRead); err != nil {
 				return nil, err
@@ -105,8 +121,8 @@ func (s *Server) registerIMS() {
 			if err != nil {
 				return nil, s.imsErr(err)
 			}
-			if len(in.Identity) > 0 {
-				st = st.ForIdentities(in.Identity)
+			if ids := splitIdentities(in.Identity); len(ids) > 0 {
+				st = st.ForIdentities(ids)
 			}
 			return &struct{ Body ims.AccessState }{Body: *st}, nil
 		})
@@ -166,7 +182,7 @@ func (s *Server) registerIMS() {
 
 	type previewInput struct {
 		Validate  bool     `query:"validate" doc:"Also run kamailio -c on the rendered P-, I- and S-CSCF configuration"`
-		Overwrite []string `query:"overwrite" required:"false" doc:"Files where the new configuration replaces your conflicting edits"`
+		Overwrite []string `query:"overwrite,explode" required:"false" doc:"Files where the new configuration replaces your conflicting edits. Repeat the parameter for several"`
 		Body      ims.Site
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "previewIMSSite", Method: http.MethodPost, Path: "/ims/site/preview", Summary: "Render the configuration and compare it with the live files", Tags: tags},
@@ -217,7 +233,7 @@ func (s *Server) registerIMS() {
 		})
 
 	type deployInput struct {
-		Overwrite []string `query:"overwrite" required:"false" doc:"Files where the new configuration replaces your conflicting edits"`
+		Overwrite []string `query:"overwrite,explode" required:"false" doc:"Files where the new configuration replaces your conflicting edits. Repeat the parameter for several"`
 		Body      ims.Site
 	}
 	type deployOutput struct {
