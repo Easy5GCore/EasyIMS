@@ -98,10 +98,11 @@ stop the call.
 - **During a call, continue** (default): a CCR-Update that gets no answer lets the call go on
   uncharged up to the cap. **Terminate** ends it when its reservation runs out.
 
-Known issue: when the charging system *answers* the first CCR with an error (3xxx; in CHF mode the
-gateway answers 3002 when no CHF answers), the call still goes through uncharged, but about 30 s after the
-answer ims_charging applies the mid-call policy as well: with **terminate** the call is cut then. Keep the
-mid-call policy at **continue** (the default) in CHF mode until this is fixed.
+The setup policy decides a call once. When the first CCR gets an error (3xxx; in CHF mode the gateway
+answers 3002 when no CHF answers), a refusal or no answer, the call's charging session ends there
+(EasyIMS's ims_charging patch 0032): no CCR-Update or CCR-Termination follows, and the mid-call policy
+never applies to a call that was not charged from the start. The S-CSCF logs it once: `Ro session [...]
+for Call-ID [...] ended: its CCR-Initial got Result-Code 3002; no further CCRs`.
 - **SMS**: the setup policy applies. Continue accepts the message uncharged; reject refuses it.
 
 An INVITE without an SDP offer can't be charged (nothing tells voice from video) and also follows
