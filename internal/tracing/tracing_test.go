@@ -7,9 +7,11 @@ import (
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/paulmataruso/easyims/internal/diameter"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/tracing/wire"
 )
@@ -204,6 +206,45 @@ func TestTopologyCharging(t *testing.T) {
 	n.Normalize() // the domain comes from the MCC and MNC
 	if r := tp.hostRoleOf(n.ChargingGatewayHost()); r != RoleOCS {
 		t.Errorf("gateway Origin-Host: role %q", r)
+	}
+}
+
+// The S-CSCF's CCRs leave from the host address, which is also the
+// P-CSCF's: the arrow starts at the S-CSCF (its Origin-Host), not the
+// P-CSCF, and the CCA goes back to it.
+func TestLadderLabelsCCR(t *testing.T) {
+	s := fixtureSite()
+	s.Charging.Enabled = true
+	s.Charging.OCS.Peers = []ims.OCSPeer{{Host: "ocs.example.net", IP: "192.0.2.40", Port: 3878, Transport: "tcp", Metric: 1}}
+	n := s
+	n.Normalize()
+	enc := func(m *diameter.Message) []byte {
+		b, err := m.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	cl, ocs := netip.MustParseAddrPort("203.0.113.20:41000"), netip.MustParseAddrPort("192.0.2.40:3878")
+	ccr := &diameter.Message{Flags: diameter.FlagRequest, Code: diameter.CmdCreditControl, AppID: 4}
+	ccr.Add(diameter.UTF8String(diameter.CodeSessionID, "s1"), diameter.UTF8String(diameter.CodeOriginHost, "scscf."+n.Domain),
+		diameter.UTF8String(diameter.CodeOriginRealm, n.Domain), diameter.UTF8String(diameter.CodeDestinationRealm, "example.net"))
+	cca := &diameter.Message{Code: diameter.CmdCreditControl, AppID: 4}
+	cca.Add(diameter.UTF8String(diameter.CodeSessionID, "s1"), diameter.Unsigned32(diameter.CodeResultCode, 2001),
+		diameter.UTF8String(diameter.CodeOriginHost, "ocs.example.net"), diameter.UTF8String(diameter.CodeOriginRealm, "example.net"))
+	rows := []*msgRow{
+		{Proto: "diameter", Src: cl, Dst: ocs, Method: "CCR", IsRequest: true, Payload: enc(ccr)},
+		{Proto: "diameter", Src: ocs, Dst: cl, Method: "CCA", Payload: enc(cca)},
+	}
+	l := newLabeller(newTopology(s))
+	l.learn(rows)
+	var got []string
+	for _, m := range rows {
+		sr, dr := l.roleOf(m.Src, m.Proto), l.roleOf(m.Dst, m.Proto)
+		got = append(got, m.Method+" "+l.parts[l.column(m.Src, dr, m.Proto)].Label+"→"+l.parts[l.column(m.Dst, sr, m.Proto)].Label)
+	}
+	if want := []string{"CCR S-CSCF→OCS", "CCA OCS→S-CSCF"}; !slices.Equal(got, want) {
+		t.Errorf("arrows %v, want %v", got, want)
 	}
 }
 

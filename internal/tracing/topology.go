@@ -333,6 +333,13 @@ func (t *topology) role(ap netip.AddrPort) string {
 	return t.byIP[ap.Addr()]
 }
 
+// exact says whether an address and port is a function's own (not only its
+// host's address).
+func (t *topology) exact(ap netip.AddrPort) bool {
+	_, ok := t.byAddr[netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())]
+	return ok
+}
+
 // hostRoleOf maps a Diameter Origin/Destination-Host to a role.
 func (t *topology) hostRoleOf(host string) string {
 	host = strings.ToLower(host)

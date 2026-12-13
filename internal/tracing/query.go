@@ -438,6 +438,14 @@ func newLabeller(t *topology) *labeller {
 }
 
 func (l *labeller) roleOf(ap netip.AddrPort, proto string) string {
+	// A Diameter client connects from an ephemeral port on an address it
+	// may share (the S-CSCF's CCRs leave from the host address, the
+	// P-CSCF's): its Origin-Host says which node it is.
+	if proto == "diameter" && !l.t.exact(ap) {
+		if r := l.learned[ap]; r != "" {
+			return r
+		}
+	}
 	if r := l.t.roleProto(ap, proto); r != "" {
 		return r
 	}
@@ -453,10 +461,10 @@ func (l *labeller) learn(msgs []*msgRow) {
 		}
 		if m.Proto == "diameter" {
 			if dm, err := wire.ParseDiameter(m.Payload); err == nil {
-				if r := l.t.hostRoleOf(dm.OriginHost); r != "" && l.t.role(m.Src) == "" {
+				if r := l.t.hostRoleOf(dm.OriginHost); r != "" && !l.t.exact(m.Src) {
 					l.learned[m.Src] = r
 				}
-				if r := l.t.hostRoleOf(dm.DestHost); r != "" && m.IsRequest && l.t.role(m.Dst) == "" {
+				if r := l.t.hostRoleOf(dm.DestHost); r != "" && m.IsRequest && !l.t.exact(m.Dst) {
 					l.learned[m.Dst] = r
 				}
 			}
