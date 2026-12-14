@@ -73,6 +73,15 @@ func TestResults(t *testing.T) {
 	}
 }
 
+// A CANCEL leaves a 487 among the 408 rows of the torn-down branches.
+func TestCancelBeatsTornDownBranches(t *testing.T) {
+	rows := []agentapi.AccountingRow{inv(1, t0+3, "408"), inv(2, t0+3, "487"), inv(3, t0+3, "408")}
+	r := derive(t, Lines{Missed: rows})
+	if r.Result != ResultCancelled || r.SIPCode != 487 {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestLastFailureWins(t *testing.T) {
 	// The HSS's 604 that sent a call to the PSTN is followed by the carrier's answer.
 	first := inv(1, t0+1, "604")

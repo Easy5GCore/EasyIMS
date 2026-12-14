@@ -248,6 +248,13 @@ func Derive(callID string, l Lines, opt Options) (r CallRecord, ok bool) {
 				last = m
 			}
 		}
+		// A CANCEL makes the S-CSCF log a 487 and also 408 rows for the
+		// branches it tore down: the 487 says what happened.
+		for _, m := range missed {
+			if m.SIPCode == "487" {
+				last = m
+			}
+		}
 		code, _ := strconv.Atoi(last.SIPCode)
 		r.SIPCode, r.SIPReason = code, last.SIPReason
 		r.Result = resultOf(code)
