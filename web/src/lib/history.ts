@@ -103,7 +103,7 @@ export function actionSuffix(action?: string): string {
 // Settings histories (/history/{kind}): the deployed IMS configuration and
 // the structured settings that aren't configuration files.
 
-export type SettingsKind = 'site' | 'network' | 'tracing' | 'logship' | 'auth' | 'packetcore' | 'chargingrecords'
+export type SettingsKind = 'site' | 'network' | 'tracing' | 'logship' | 'auth' | 'packetcore' | 'chargingrecords' | 'callrecords'
 
 const settingsSources: Record<string, SourceInfo> = {
   initial: { label: 'Before history', tone: 'neutral' },

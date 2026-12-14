@@ -23,6 +23,7 @@ const emptyText: Record<SettingsKind, string> = {
   auth: 'A version is recorded each time the sign-in policy is saved.',
   packetcore: 'A version is recorded each time the packet core profile is saved.',
   chargingrecords: 'A version is recorded each time the charging record retention is saved.',
+  callrecords: 'A version is recorded each time the call record retention is saved.',
 }
 
 // Network changes whose confirmation a history dialog shows: the Network

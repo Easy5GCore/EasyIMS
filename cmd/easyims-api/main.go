@@ -26,6 +26,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/callrecords"
 	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/db"
@@ -247,11 +248,12 @@ func run(cfgPath string) error {
 		}
 		return mode, site.ChargingGatewayHost()
 	}, log)
+	callRecs := callrecords.New(database, agent, log)
 	handler := api.New(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
-		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs,
+		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs,
 	})
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
@@ -260,8 +262,9 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(7)
+	bg.Add(8)
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
+	go func() { defer bg.Done(); callRecs.Run(ctx) }()
 	// After a full restore the restored IMS configuration is deployed
 	// first; the watcher starts once that is done (it would record this
 	// host's old files as changes made outside EasyIMS).

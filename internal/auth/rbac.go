@@ -38,6 +38,10 @@ const (
 	// key included; subscriber backups hold subscribers' keys.
 	PermBackupFull        Permission = "backup.full"
 	PermBackupSubscribers Permission = "backup.subscribers"
+	// Call records (ADR-0036): who called whom and for how long, and
+	// downloading that as CSV.
+	PermCDRRead   Permission = "cdr.read"
+	PermCDRExport Permission = "cdr.export"
 )
 
 // AllPermissions lists every permission with a description.
@@ -68,6 +72,8 @@ var AllPermissions = []struct {
 	{PermSMSSend, "Send SMS from EasyIMS to subscribers (one number, a list or everyone), and manage recipient lists and the sending limits; every send is audited"},
 	{PermBackupFull, "Create, download and restore full EasyIMS backups (they hold every secret, including the encryption key)"},
 	{PermBackupSubscribers, "Create and download subscriber backups (they hold subscriber keys); restoring one also needs subscribers.write"},
+	{PermCDRRead, "View call records and usage reports (they name callers and the numbers they called)"},
+	{PermCDRExport, "Download call records as CSV (every download is audited)"},
 }
 
 // BuiltinRole describes a role created at first start.
@@ -90,7 +96,7 @@ var BuiltinRoles = []BuiltinRole{
 		Permissions: []Permission{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite, PermSubscribersDeregister,
-			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage,
+			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage, PermCDRRead, PermCDRExport,
 		},
 	},
 	{
@@ -98,7 +104,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead, PermCDRRead,
 		},
 	},
 }

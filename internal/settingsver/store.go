@@ -27,6 +27,8 @@ const (
 	KindPacketCore = "packetcore"
 	// KindChargingRecords is the charging records' retention.
 	KindChargingRecords = "chargingrecords"
+	// KindCallRecords is the call records' retention.
+	KindCallRecords = "callrecords"
 )
 
 // Sources.

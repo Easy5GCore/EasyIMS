@@ -657,6 +657,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/call-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calls, newest first, filtered, a page at a time */
+        get: operations["listCallRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-records-collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the S-CSCF's accounting and the gateway's CDR now */
+        post: operations["collectCallRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-records-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the records matching a filter as CSV */
+        get: operations["exportCallRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-records-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set how long call records are kept */
+        put: operations["putCallRecordSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-records/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One call record */
+        get: operations["getCallRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/call-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage report: totals, per day, per subscriber, top callers and PSTN minutes per carrier */
+        get: operations["callUsageReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/charging": {
         parameters: {
             query?: never;
@@ -4110,6 +4212,206 @@ export interface components {
             readonly $schema?: string;
             tx?: components["schemas"]["AddressTx"];
         };
+        CallCarrierUsage: {
+            /** Format: int64 */
+            answered: number;
+            /** @description The carrier, empty for PSTN calls whose carrier is not known */
+            carrier: string;
+            /**
+             * Format: int64
+             * @description Calls from the PSTN
+             */
+            in: number;
+            /**
+             * Format: int64
+             * @description Calls to the PSTN
+             */
+            out: number;
+            /**
+             * Format: int64
+             * @description Talk time of the answered calls
+             */
+            seconds: number;
+        };
+        CallDayUsage: {
+            /** Format: int64 */
+            answered: number;
+            /** Format: int64 */
+            calls: number;
+            /** @description YYYY-MM-DD, UTC */
+            day: string;
+            /** Format: int64 */
+            seconds: number;
+        };
+        CallRecord: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CallRecord.json
+             */
+            readonly $schema?: string;
+            /** @description The caller's access: lte, nr or wifi (comma separated when it changed), empty when unknown or not a UE */
+            access_from: string;
+            /** @description The called party's access */
+            access_to: string;
+            /** Format: date-time */
+            answered_at?: string;
+            /** @description The SIP Call-ID of the call's IMS leg */
+            call_id: string;
+            /** @description The PSTN carrier that carried the call, empty for other calls */
+            carrier: string;
+            /**
+             * Format: int64
+             * @description The charging record of the call, when it was charged
+             */
+            charging_id?: number;
+            /**
+             * @description onnet: between subscribers; pstn_out and pstn_in: through the PSTN gateway; pbx: to or from a linked PBX; service: a short code the gateway answers
+             * @enum {string}
+             */
+            direction: "onnet" | "pstn_out" | "pstn_in" | "pbx" | "service";
+            /**
+             * Format: int64
+             * @description From the answer to the hang-up
+             */
+            duration_s?: number;
+            /**
+             * Format: date-time
+             * @description The hang-up, or the failure that ended the setup
+             */
+            ended_at?: string;
+            /** @description The number the call was diverted to (call forwarding), empty when it was not */
+            forwarded_to: string;
+            /** @description Calling number or user part, without + */
+            from: string;
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            result: "answered" | "busy" | "no_answer" | "cancelled" | "declined" | "unreachable" | "failed";
+            /**
+             * Format: int64
+             * @description From the INVITE to the answer (or the failure), with the accounting's one-second resolution
+             */
+            setup_ms?: number;
+            /**
+             * Format: int64
+             * @description The final SIP response
+             */
+            sip_code: number;
+            sip_reason: string;
+            /**
+             * Format: date-time
+             * @description When the INVITE reached the S-CSCF
+             */
+            started_at: string;
+            /** @enum {string} */
+            state: "open" | "final";
+            /** @description A call of the built-in test phone; left out of usage reports */
+            synthetic: boolean;
+            /** @description Number or user part as dialled, without + */
+            to: string;
+            /**
+             * Format: int64
+             * @description The SIP trace dialog of the call while the trace still holds it
+             */
+            trace_id?: number;
+            /** @description The call carried video (offered and answered) */
+            video: boolean;
+            /** @description The call ended in the caller's or callee's voicemail */
+            voicemail: boolean;
+        };
+        CallRecordPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CallRecordPage.json
+             */
+            readonly $schema?: string;
+            collector: components["schemas"]["CollectorStatus"];
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
+            records: components["schemas"]["CallRecord"][];
+            settings: components["schemas"]["CallRecordSettings"];
+            /**
+             * Format: int64
+             * @description Records matching the filter
+             */
+            total: number;
+        };
+        CallRecordSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CallRecordSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Call records older than this are deleted (default 365)
+             */
+            retention_days: number;
+        };
+        CallSubscriberUsage: {
+            /**
+             * Format: int64
+             * @description Answered calls, either way
+             */
+            answered: number;
+            /**
+             * Format: int64
+             * @description Calls received (dialled to the number)
+             */
+            incoming: number;
+            number: string;
+            /**
+             * Format: int64
+             * @description Calls placed
+             */
+            outgoing: number;
+            /** Format: int64 */
+            seconds_in: number;
+            /** Format: int64 */
+            seconds_out: number;
+        };
+        CallUsage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CallUsage.json
+             */
+            readonly $schema?: string;
+            /** @description One entry per day (UTC) of the period, including days without calls */
+            per_day: components["schemas"]["CallDayUsage"][];
+            /** @description The busiest 200 numbers */
+            per_subscriber: components["schemas"]["CallSubscriberUsage"][];
+            /** @description PSTN calls and minutes per carrier */
+            pstn: components["schemas"]["CallCarrierUsage"][];
+            /** @description The ten numbers that placed the most calls */
+            top_callers: components["schemas"]["CallSubscriberUsage"][];
+            totals: components["schemas"]["CallUsageTotals"];
+        };
+        CallUsageTotals: {
+            /** Format: int64 */
+            answered: number;
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            forwarded: number;
+            /**
+             * Format: int64
+             * @description Talk time of the answered calls
+             */
+            seconds: number;
+            /**
+             * Format: int64
+             * @description Answered calls with video
+             */
+            video: number;
+            /** Format: int64 */
+            voicemail: number;
+        };
         Candidate: {
             ims: boolean;
             imsi: string;
@@ -4847,6 +5149,20 @@ export interface components {
              * @description Lifetime of an Ro session in the S-CSCF's Diameter stack (seconds); a call longer than this is still charged, the session is renewed by its updates
              */
             validity_secs: number;
+        };
+        CollectorStatus: {
+            /** @description Why the last collection failed, empty when it did not */
+            errors: string[];
+            /**
+             * Format: date-time
+             * @description When the accounting was last collected
+             */
+            last_run?: string;
+            /**
+             * Format: int64
+             * @description Accounting rows stored since easyims-api started
+             */
+            stored: number;
         };
         ComponentInfo: {
             /**
@@ -11823,6 +12139,221 @@ export interface operations {
             };
         };
     };
+    listCallRecords: {
+        parameters: {
+            query?: {
+                /** @description Part of the calling, called or forwarded-to number */
+                number?: string;
+                /** @description Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                from?: string;
+                /** @description Started before (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                to?: string;
+                /** @description How the call ended */
+                result?: "answered" | "busy" | "no_answer" | "cancelled" | "declined" | "unreachable" | "failed" | "";
+                /** @description Between subscribers, to or from the PSTN, a PBX, or a gateway service code */
+                direction?: "onnet" | "pstn_out" | "pstn_in" | "pbx" | "service" | "";
+                /** @description Either side's access */
+                access?: "lte" | "nr" | "wifi" | "";
+                /** @description The PSTN carrier */
+                carrier?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallRecordPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    collectCallRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    exportCallRecords: {
+        parameters: {
+            query?: {
+                /** @description Part of the calling, called or forwarded-to number */
+                number?: string;
+                /** @description Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                from?: string;
+                /** @description Started before (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                to?: string;
+                /** @description How the call ended */
+                result?: "answered" | "busy" | "no_answer" | "cancelled" | "declined" | "unreachable" | "failed" | "";
+                /** @description Between subscribers, to or from the PSTN, a PBX, or a gateway service code */
+                direction?: "onnet" | "pstn_out" | "pstn_in" | "pbx" | "service" | "";
+                /** @description Either side's access */
+                access?: "lte" | "nr" | "wifi" | "";
+                /** @description The PSTN carrier */
+                carrier?: string;
+                /** @description Most records, newest first */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putCallRecordSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallRecordSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallRecordSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getCallRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallRecord"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    callUsageReport: {
+        parameters: {
+            query?: {
+                /** @description Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC); default 30 days ago */
+                from?: string;
+                /** @description Started before; default tomorrow midnight UTC */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallUsage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getCharging: {
         parameters: {
             query?: never;
@@ -12718,7 +13249,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords" | "callrecords";
             };
             cookie?: never;
         };
@@ -12749,7 +13280,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords" | "callrecords";
                 id: number;
             };
             cookie?: never;
@@ -12781,7 +13312,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords" | "callrecords";
                 id: number;
             };
             cookie?: never;
@@ -12813,7 +13344,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords";
+                kind: "site" | "network" | "tracing" | "logship" | "auth" | "packetcore" | "chargingrecords" | "callrecords";
                 id: number;
             };
             cookie?: never;

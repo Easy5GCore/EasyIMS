@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/callrecords"
 	"github.com/paulmataruso/easyims/internal/cfgformat"
 	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/ims"
@@ -41,6 +42,7 @@ const (
 	histAuth       = settingsver.KindAuth
 	histPacketCore = settingsver.KindPacketCore
 	histChargeRecs = settingsver.KindChargingRecords
+	histCallRecs   = settingsver.KindCallRecords
 )
 
 var historyTitles = map[string]string{
@@ -51,6 +53,7 @@ var historyTitles = map[string]string{
 	histAuth:       "Sign-in policy",
 	histPacketCore: "Packet core profile",
 	histChargeRecs: "Charging record retention",
+	histCallRecs:   "Call record retention",
 }
 
 // HistoryVersion is one version of a history.
@@ -169,6 +172,8 @@ func historyRead(ctx context.Context, kind string) (*auth.Principal, error) {
 		return require(ctx, auth.PermNetworkRead)
 	case histTracing, histLogShip, histChargeRecs:
 		return require(ctx, auth.PermLogsRead)
+	case histCallRecs:
+		return require(ctx, auth.PermCDRRead)
 	case histAuth:
 		return require(ctx, auth.PermUsersManage)
 	}
@@ -183,7 +188,7 @@ func historyWrite(ctx context.Context, kind string) (*auth.Principal, error) {
 		return require(ctx, auth.PermConfigWrite)
 	case histNetwork:
 		return require(ctx, auth.PermNetworkWrite)
-	case histTracing, histLogShip, histChargeRecs:
+	case histTracing, histLogShip, histChargeRecs, histCallRecs:
 		return require(ctx, auth.PermSystemWrite)
 	case histAuth:
 		return require(ctx, auth.PermUsersManage)
@@ -197,7 +202,7 @@ func historyCan(p *auth.Principal, kind string) bool {
 		return p.Can(auth.PermConfigWrite)
 	case histNetwork:
 		return p.Can(auth.PermNetworkWrite)
-	case histTracing, histLogShip, histChargeRecs:
+	case histTracing, histLogShip, histChargeRecs, histCallRecs:
 		return p.Can(auth.PermSystemWrite)
 	case histAuth:
 		return p.Can(auth.PermUsersManage)
@@ -293,6 +298,8 @@ func (s *Server) currentSetting(ctx context.Context, kind string) (any, error) {
 		return s.d.Trace.Settings(ctx)
 	case histChargeRecs:
 		return s.d.ChargingRecords.Settings(ctx)
+	case histCallRecs:
+		return s.d.CallRecords.Settings(ctx)
 	case histLogShip:
 		return s.logShipValue(ctx)
 	case histAuth:
@@ -436,6 +443,14 @@ func (s *Server) historyPreview(ctx context.Context, kind string, id uint64) (*H
 		pv.Confirm, pv.TimeoutSec = true, ims.DefaultAddressTimeout
 	case histTracing:
 		var t tracing.Settings
+		ver, err := s.settingVersion(ctx, kind, id, &t)
+		if err != nil {
+			return nil, err
+		}
+		pv.Version, target = histVersion(ver.Meta), t
+		check = func() []string { return errList(t.Validate()) }
+	case histCallRecs:
+		var t callrecords.CallRecordSettings
 		ver, err := s.settingVersion(ctx, kind, id, &t)
 		if err != nil {
 			return nil, err
@@ -673,6 +688,12 @@ func (s *Server) historyRollback(ctx context.Context, kind string, id uint64, in
 			return nil, err
 		}
 		applyErr = s.d.Trace.SaveSettings(ctx, t)
+	case histCallRecs:
+		var t callrecords.CallRecordSettings
+		if _, err := s.settingVersion(ctx, kind, id, &t); err != nil {
+			return nil, err
+		}
+		applyErr = s.d.CallRecords.SaveSettings(ctx, t)
 	case histChargeRecs:
 		var t chargingrec.ChargingRecordSettings
 		if _, err := s.settingVersion(ctx, kind, id, &t); err != nil {

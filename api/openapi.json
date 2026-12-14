@@ -1541,6 +1541,429 @@
         },
         "type": "object"
       },
+      "CallCarrierUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "carrier": {
+            "description": "The carrier, empty for PSTN calls whose carrier is not known",
+            "type": "string"
+          },
+          "in": {
+            "description": "Calls from the PSTN",
+            "format": "int64",
+            "type": "integer"
+          },
+          "out": {
+            "description": "Calls to the PSTN",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "Talk time of the answered calls",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "carrier",
+          "out",
+          "in",
+          "answered",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "CallDayUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "day": {
+            "description": "YYYY-MM-DD, UTC",
+            "type": "string"
+          },
+          "seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "calls",
+          "answered",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "CallRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CallRecord.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "access_from": {
+            "description": "The caller's access: lte, nr or wifi (comma separated when it changed), empty when unknown or not a UE",
+            "type": "string"
+          },
+          "access_to": {
+            "description": "The called party's access",
+            "type": "string"
+          },
+          "answered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "call_id": {
+            "description": "The SIP Call-ID of the call's IMS leg",
+            "type": "string"
+          },
+          "carrier": {
+            "description": "The PSTN carrier that carried the call, empty for other calls",
+            "type": "string"
+          },
+          "charging_id": {
+            "description": "The charging record of the call, when it was charged",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "direction": {
+            "description": "onnet: between subscribers; pstn_out and pstn_in: through the PSTN gateway; pbx: to or from a linked PBX; service: a short code the gateway answers",
+            "enum": [
+              "onnet",
+              "pstn_out",
+              "pstn_in",
+              "pbx",
+              "service"
+            ],
+            "type": "string"
+          },
+          "duration_s": {
+            "description": "From the answer to the hang-up",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended_at": {
+            "description": "The hang-up, or the failure that ended the setup",
+            "format": "date-time",
+            "type": "string"
+          },
+          "forwarded_to": {
+            "description": "The number the call was diverted to (call forwarding), empty when it was not",
+            "type": "string"
+          },
+          "from": {
+            "description": "Calling number or user part, without +",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "result": {
+            "enum": [
+              "answered",
+              "busy",
+              "no_answer",
+              "cancelled",
+              "declined",
+              "unreachable",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "setup_ms": {
+            "description": "From the INVITE to the answer (or the failure), with the accounting's one-second resolution",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sip_code": {
+            "description": "The final SIP response",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sip_reason": {
+            "type": "string"
+          },
+          "started_at": {
+            "description": "When the INVITE reached the S-CSCF",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "final"
+            ],
+            "type": "string"
+          },
+          "synthetic": {
+            "description": "A call of the built-in test phone; left out of usage reports",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "Number or user part as dialled, without +",
+            "type": "string"
+          },
+          "trace_id": {
+            "description": "The SIP trace dialog of the call while the trace still holds it",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "video": {
+            "description": "The call carried video (offered and answered)",
+            "type": "boolean"
+          },
+          "voicemail": {
+            "description": "The call ended in the caller's or callee's voicemail",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "call_id",
+          "started_at",
+          "from",
+          "to",
+          "direction",
+          "access_from",
+          "access_to",
+          "result",
+          "sip_code",
+          "sip_reason",
+          "forwarded_to",
+          "voicemail",
+          "video",
+          "carrier",
+          "synthetic",
+          "state"
+        ],
+        "type": "object"
+      },
+      "CallRecordPage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CallRecordPage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "collector": {
+            "$ref": "#/components/schemas/CollectorStatus"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/CallRecord"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CallRecordSettings"
+          },
+          "total": {
+            "description": "Records matching the filter",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collector",
+          "settings",
+          "records",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CallRecordSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CallRecordSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "retention_days": {
+            "description": "Call records older than this are deleted (default 365)",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retention_days"
+        ],
+        "type": "object"
+      },
+      "CallSubscriberUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "description": "Answered calls, either way",
+            "format": "int64",
+            "type": "integer"
+          },
+          "incoming": {
+            "description": "Calls received (dialled to the number)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "number": {
+            "type": "string"
+          },
+          "outgoing": {
+            "description": "Calls placed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds_in": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds_out": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "outgoing",
+          "incoming",
+          "answered",
+          "seconds_out",
+          "seconds_in"
+        ],
+        "type": "object"
+      },
+      "CallUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CallUsage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "per_day": {
+            "description": "One entry per day (UTC) of the period, including days without calls",
+            "items": {
+              "$ref": "#/components/schemas/CallDayUsage"
+            },
+            "type": "array"
+          },
+          "per_subscriber": {
+            "description": "The busiest 200 numbers",
+            "items": {
+              "$ref": "#/components/schemas/CallSubscriberUsage"
+            },
+            "type": "array"
+          },
+          "pstn": {
+            "description": "PSTN calls and minutes per carrier",
+            "items": {
+              "$ref": "#/components/schemas/CallCarrierUsage"
+            },
+            "type": "array"
+          },
+          "top_callers": {
+            "description": "The ten numbers that placed the most calls",
+            "items": {
+              "$ref": "#/components/schemas/CallSubscriberUsage"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CallUsageTotals"
+          }
+        },
+        "required": [
+          "totals",
+          "per_day",
+          "per_subscriber",
+          "top_callers",
+          "pstn"
+        ],
+        "type": "object"
+      },
+      "CallUsageTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "forwarded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "Talk time of the answered calls",
+            "format": "int64",
+            "type": "integer"
+          },
+          "video": {
+            "description": "Answered calls with video",
+            "format": "int64",
+            "type": "integer"
+          },
+          "voicemail": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "answered",
+          "seconds",
+          "video",
+          "forwarded",
+          "voicemail"
+        ],
+        "type": "object"
+      },
       "Candidate": {
         "additionalProperties": false,
         "properties": {
@@ -3511,6 +3934,33 @@
           "early_secs",
           "validity_secs",
           "tx_secs"
+        ],
+        "type": "object"
+      },
+      "CollectorStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "errors": {
+            "description": "Why the last collection failed, empty when it did not",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_run": {
+            "description": "When the accounting was last collected",
+            "format": "date-time",
+            "type": "string"
+          },
+          "stored": {
+            "description": "Accounting rows stored since easyims-api started",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored",
+          "errors"
         ],
         "type": "object"
       },
@@ -21009,6 +21459,462 @@
         "x-permission": "backup.subscribers"
       }
     },
+    "/call-records": {
+      "get": {
+        "operationId": "listCallRecords",
+        "parameters": [
+          {
+            "description": "Part of the calling, called or forwarded-to number",
+            "explode": false,
+            "in": "query",
+            "name": "number",
+            "schema": {
+              "description": "Part of the calling, called or forwarded-to number",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How the call ended",
+            "explode": false,
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "description": "How the call ended",
+              "enum": [
+                "answered",
+                "busy",
+                "no_answer",
+                "cancelled",
+                "declined",
+                "unreachable",
+                "failed",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Between subscribers, to or from the PSTN, a PBX, or a gateway service code",
+            "explode": false,
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "description": "Between subscribers, to or from the PSTN, a PBX, or a gateway service code",
+              "enum": [
+                "onnet",
+                "pstn_out",
+                "pstn_in",
+                "pbx",
+                "service",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Either side's access",
+            "explode": false,
+            "in": "query",
+            "name": "access",
+            "schema": {
+              "description": "Either side's access",
+              "enum": [
+                "lte",
+                "nr",
+                "wifi",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The PSTN carrier",
+            "explode": false,
+            "in": "query",
+            "name": "carrier",
+            "schema": {
+              "description": "The PSTN carrier",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "maximum": 10000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Calls, newest first, filtered, a page at a time",
+        "tags": [
+          "call-records"
+        ],
+        "x-permission": "cdr.read"
+      }
+    },
+    "/call-records-collect": {
+      "post": {
+        "operationId": "collectCallRecords",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the S-CSCF's accounting and the gateway's CDR now",
+        "tags": [
+          "call-records"
+        ],
+        "x-permission": "cdr.read"
+      }
+    },
+    "/call-records-export": {
+      "get": {
+        "operationId": "exportCallRecords",
+        "parameters": [
+          {
+            "description": "Part of the calling, called or forwarded-to number",
+            "explode": false,
+            "in": "query",
+            "name": "number",
+            "schema": {
+              "description": "Part of the calling, called or forwarded-to number",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How the call ended",
+            "explode": false,
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "description": "How the call ended",
+              "enum": [
+                "answered",
+                "busy",
+                "no_answer",
+                "cancelled",
+                "declined",
+                "unreachable",
+                "failed",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Between subscribers, to or from the PSTN, a PBX, or a gateway service code",
+            "explode": false,
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "description": "Between subscribers, to or from the PSTN, a PBX, or a gateway service code",
+              "enum": [
+                "onnet",
+                "pstn_out",
+                "pstn_in",
+                "pbx",
+                "service",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Either side's access",
+            "explode": false,
+            "in": "query",
+            "name": "access",
+            "schema": {
+              "description": "Either side's access",
+              "enum": [
+                "lte",
+                "nr",
+                "wifi",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The PSTN carrier",
+            "explode": false,
+            "in": "query",
+            "name": "carrier",
+            "schema": {
+              "description": "The PSTN carrier",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most records, newest first",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100000,
+              "description": "Most records, newest first",
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download the records matching a filter as CSV",
+        "tags": [
+          "call-records"
+        ],
+        "x-permission": "cdr.export"
+      }
+    },
+    "/call-records-settings": {
+      "put": {
+        "operationId": "putCallRecordSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallRecordSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set how long call records are kept",
+        "tags": [
+          "call-records"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/call-records/{id}": {
+      "get": {
+        "operationId": "getCallRecord",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One call record",
+        "tags": [
+          "call-records"
+        ],
+        "x-permission": "cdr.read"
+      }
+    },
+    "/call-usage": {
+      "get": {
+        "operationId": "callUsageReport",
+        "parameters": [
+          {
+            "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC); default 30 days ago",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC); default 30 days ago",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Started before; default tomorrow midnight UTC",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Started before; default tomorrow midnight UTC",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Usage report: totals, per day, per subscriber, top callers and PSTN minutes per carrier",
+        "tags": [
+          "call-records"
+        ],
+        "x-permission": "cdr.read"
+      }
+    },
     "/charging": {
       "get": {
         "operationId": "getCharging",
@@ -22447,7 +23353,8 @@
                 "logship",
                 "auth",
                 "packetcore",
-                "chargingrecords"
+                "chargingrecords",
+                "callrecords"
               ],
               "type": "string"
             }
@@ -22480,7 +23387,7 @@
           "history"
         ],
         "x-permission": "",
-        "x-permission-conditional": "config.read logs.read network.read users.manage"
+        "x-permission-conditional": "cdr.read config.read logs.read network.read users.manage"
       }
     },
     "/history/{kind}/versions/{id}": {
@@ -22499,7 +23406,8 @@
                 "logship",
                 "auth",
                 "packetcore",
-                "chargingrecords"
+                "chargingrecords",
+                "callrecords"
               ],
               "type": "string"
             }
@@ -22542,7 +23450,7 @@
           "history"
         ],
         "x-permission": "",
-        "x-permission-conditional": "config.read logs.read network.read users.manage"
+        "x-permission-conditional": "cdr.read config.read logs.read network.read users.manage"
       }
     },
     "/history/{kind}/versions/{id}/preview": {
@@ -22561,7 +23469,8 @@
                 "logship",
                 "auth",
                 "packetcore",
-                "chargingrecords"
+                "chargingrecords",
+                "callrecords"
               ],
               "type": "string"
             }
@@ -22624,7 +23533,8 @@
                 "logship",
                 "auth",
                 "packetcore",
-                "chargingrecords"
+                "chargingrecords",
+                "callrecords"
               ],
               "type": "string"
             }

@@ -133,7 +133,7 @@ export const defines: DefineDoc[] = [
   {
     name: "WITH_CDR",
     summary:
-      "S-CSCF: always defined. Loads acc and writes call detail records to the database on FLT_ACCT (set for every request except REGISTER and SUBSCRIBE), with `src_user` = `$fU` and `dst_user` = `$avp(s:cdr_dst_user)`, the R-URI user captured before any PSTN rewriting.",
+      "S-CSCF: always defined. Loads acc and writes call detail records to the database on FLT_ACCT (set for every request except REGISTER and SUBSCRIBE), with `src_user` = `$fU` and `dst_user` = `$avp(s:cdr_dst_user)`, the R-URI user captured before any PSTN rewriting, and the extras the call records need (`start_ts`, `pani_a`, `pani_b`, `video_o`, `video_a`, `hist`, `dir`; saved in the main route).",
   },
   /* ---------------------------------------------------------------- */
   /* Never defined by EasyIMS: the gated code is inactive             */

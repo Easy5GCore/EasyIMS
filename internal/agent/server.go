@@ -109,6 +109,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/capture/list", s.handleCaptureList)
 	mux.HandleFunc("GET /v1/capture/pcap", s.handleCapturePcap)
 	mux.HandleFunc("POST /v1/charging/records", s.handleChargingRecords)
+	mux.HandleFunc("POST /v1/calls/accounting", s.handleCallAccounting)
 	s.backupRoutes(mux)
 
 	srv := &http.Server{

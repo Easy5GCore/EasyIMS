@@ -52,18 +52,33 @@ func fixScscfSubscriberView(ctx context.Context, db string) (string, error) {
 	return note, nil
 }
 
+// accExtraColumns are the columns the S-CSCF's acc db_extra writes beyond
+// the stock schema: the user parts, and the facts call records (ADR-0036)
+// are built from. All are strings (acc sends an unset value as "").
+var accExtraColumns = []struct {
+	name string
+	size int
+}{
+	{"src_user", 128}, {"dst_user", 128}, {"start_ts", 16},
+	{"pani_a", 200}, {"pani_b", 200}, {"video_o", 1}, {"video_a", 1},
+	{"hist", 500}, {"dir", 8},
+}
+
 // fixScscfAccExtra adds the columns the S-CSCF's acc db_extra writes
-// (src_user, dst_user). Without them every CDR insert failed (MySQL 1054).
+// (accExtraColumns). Without them every CDR insert failed (MySQL 1054).
 func fixScscfAccExtra(ctx context.Context, db string) (string, error) {
 	var sql strings.Builder
 	for _, t := range []string{"acc", "missed_calls"} {
-		fmt.Fprintf(&sql, "ALTER TABLE `%s` ADD COLUMN IF NOT EXISTS `src_user` VARCHAR(128) NOT NULL DEFAULT '', "+
-			"ADD COLUMN IF NOT EXISTS `dst_user` VARCHAR(128) NOT NULL DEFAULT '';\n", t)
+		var cols []string
+		for _, c := range accExtraColumns {
+			cols = append(cols, fmt.Sprintf("ADD COLUMN IF NOT EXISTS `%s` VARCHAR(%d) NOT NULL DEFAULT ''", c.name, c.size))
+		}
+		fmt.Fprintf(&sql, "ALTER TABLE `%s` %s;\n", t, strings.Join(cols, ", "))
 	}
 	if _, err := mariadb(ctx, db, sql.String()); err != nil {
 		return "", err
 	}
-	return "acc and missed_calls have src_user and dst_user", nil
+	return "acc and missed_calls have the call-record columns", nil
 }
 
 // fixPcscfN5RegTable creates the table the P-CSCF's n5_reg htable (its N5

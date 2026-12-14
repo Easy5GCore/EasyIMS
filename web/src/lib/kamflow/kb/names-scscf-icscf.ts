@@ -272,6 +272,62 @@ export const scscfIcscfNames: NameDoc[] = [
   },
   {
     type: "avp",
+    name: "cdr_start",
+    component: "scscf",
+    summary:
+      "The time (Unix seconds) the request reached the S-CSCF, saved in the main route. acc writes it to the `start_ts` column, from which the call record's start time comes.",
+    details: "Only under `WITH_CDR` (always defined). Per transaction, so it is still there when acc writes the row. Part of the call records (ADR-0036).",
+  },
+  {
+    type: "avp",
+    name: "cdr_pani_a",
+    component: "scscf",
+    summary:
+      "The caller's `P-Access-Network-Info` on an INVITE (first 200 characters), saved in the main route; acc writes it to `pani_a`. The call record's caller access (VoLTE, VoNR, VoWiFi) comes from it.",
+    details: "Only under `WITH_CDR` (always defined). Per transaction, so it is still there when acc writes the row. Part of the call records (ADR-0036).",
+  },
+  {
+    type: "avp",
+    name: "cdr_pani_b",
+    component: "scscf",
+    summary:
+      "The answering side's `P-Access-Network-Info` on the 2xx to an INVITE, saved in the INVITE reply routes; acc writes it to `pani_b`. The call record's callee access comes from it.",
+    details: "Only under `WITH_CDR` (always defined). Per transaction, so it is still there when acc writes the row. Part of the call records (ADR-0036).",
+  },
+  {
+    type: "avp",
+    name: "cdr_hist",
+    component: "scscf",
+    summary:
+      "The `History-Info` of an INVITE (first 500 characters), saved in the main route; acc writes it to `hist`. A diversion (call forwarding, voicemail) shows as a later entry; the call record's forwarded-to number comes from it.",
+    details: "Only under `WITH_CDR` (always defined). Per transaction, so it is still there when acc writes the row. Part of the call records (ADR-0036).",
+  },
+  {
+    type: "avp",
+    name: "cdr_video_o",
+    component: "scscf",
+    summary:
+      "Set to 1 in the main route when the INVITE's SDP offers video (an `m=video` line with a non-zero port); acc writes it to `video_o`.",
+    details: "Only under `WITH_CDR` (always defined). Per transaction, so it is still there when acc writes the row. Part of the call records (ADR-0036).",
+  },
+  {
+    type: "avp",
+    name: "cdr_video_a",
+    component: "scscf",
+    summary:
+      "Set to 1 in the INVITE reply routes when the 2xx's SDP accepts video; acc writes it to `video_a`. A call record has video when the offer and the answer both had it.",
+    details: "Only under `WITH_CDR` (always defined). Per transaction, so it is still there when acc writes the row. Part of the call records (ADR-0036).",
+  },
+  {
+    type: "avp",
+    name: "cdr_dir",
+    component: "scscf",
+    summary:
+      "Which way a call went through the PSTN gateway: `gw_out` (route PSTN sent it to the gateway) or `gw_in` (an INVITE that came from the gateway); acc writes it to `dir`. Empty for calls between subscribers.",
+    details: "Only under `WITH_CDR` (always defined). Per transaction, so it is still there when acc writes the row. Part of the call records (ADR-0036).",
+  },
+  {
+    type: "avp",
     name: "cdr_dst_user",
     component: "scscf",
     summary:
@@ -347,6 +403,13 @@ export const scscfIcscfNames: NameDoc[] = [
   /* ---------------------------------------------------------------- */
   /* Regular expressions (S-CSCF)                                      */
   /* ---------------------------------------------------------------- */
+  {
+    type: "regex",
+    name: "m=video [1-9]",
+    component: "scscf",
+    summary:
+      "Matches an SDP `m=video` line with a port other than 0: the body offers (or accepts) a video stream, so the call record marks the call as video. A port of 0 would mean the stream was declined.",
+  },
   {
     type: "regex",
     name: "sip:orig@.*",

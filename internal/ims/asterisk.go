@@ -46,6 +46,7 @@ func asteriskFiles(s Site) []File {
 		f("rtp.conf", asteriskRTP(s)),
 		f("logger.conf", asteriskLogger),
 		f("cdr.conf", asteriskCDR(s)),
+		f("cdr_custom.conf", asteriskCDRCustom),
 		f("manager.conf", asteriskManager),
 		f("http.conf", asteriskHTTP(s)),
 		f("prometheus.conf", asteriskPrometheus(s)),
@@ -141,8 +142,15 @@ load => func_cut.so
 load => func_hangupcause.so
 load => func_global.so
 `)
+	// The call records (ADR-0036) are built from an internal CDR file the
+	// user never sees; the CSV file is the user's own PSTN.CDR setting.
+	b.WriteString("\n; Call detail records: EasyIMS's own (call records)")
 	if s.PSTN.CDR {
-		b.WriteString("\n; Call detail records (CSV).\nload => cdr_csv.so\n")
+		b.WriteString(" and the CSV file (PSTN, Call detail records)")
+	}
+	b.WriteString(".\nload => func_cdr.so\nload => cdr_custom.so\n")
+	if s.PSTN.CDR {
+		b.WriteString("load => cdr_csv.so\n")
 	}
 	if s.Metrics.Enabled {
 		b.WriteString("\n; Metrics for the local Prometheus.\nload => res_prometheus.so\n")
@@ -483,6 +491,7 @@ exten => s,1,Set(LOCAL(c)=${CALLERID(num)})
 ; short codes, then routes. There is never a catch-all to a carrier.
 [from-ims]
 exten => _[*#0-9+].,1,NoOp(EasyIMS: call from ${CALLERID(num)} to ${EXTEN})
+ same => n,Set(CDR(ims_callid)=${CHANNEL(pjsip,call-id)})
  same => n,Set(DIALED=${EXTEN})
  same => n,Gosub(easyims-norm,s,1(${DIALED}))
  same => n,Set(NUM=${GOSUB_RETVAL})
@@ -595,7 +604,8 @@ exten => s,1,NoOp(EasyIMS: routing ${NUM} for ${MSISDN} (caller ID ${CLI}))`)
 		}
 		w(`
 [easyims-out-%[1]s]
-exten => s,1,Set(GROUP(pstn)=%[1]s)`, c.ID)
+exten => s,1,Set(GROUP(pstn)=%[1]s)
+ same => n,Set(CDR(carrier)=%[1]s)`, c.ID)
 		if c.MaxChannels > 0 {
 			w(` same => n,GotoIf($[${GROUP_COUNT(%s@pstn)} > %d]?full)`, c.ID, c.MaxChannels)
 		}
@@ -627,6 +637,7 @@ exten => s,1,Set(T=${IF($["${DID_${NUM}}" != ""]?${DID_${NUM}}:${NUM})})
 		w(`
 [from-carrier-%[1]s]
 exten => _[+0-9].,1,Set(CARRIER=%[1]s)
+ same => n,Set(CDR(carrier)=%[1]s)
  same => n,Gosub(easyims-norm,s,1(${EXTEN}))
  same => n,Set(NUM=${GOSUB_RETVAL})
  same => n,Goto(easyims-inbound,s,1)`, c.ID)
@@ -802,9 +813,11 @@ syslog.local0 => notice,warning,error
 `
 
 func asteriskCDR(s Site) string {
-	return generatedBy + fmt.Sprintf(`
+	// CDRs are always on while the gateway runs: EasyIMS's call records
+	// read the internal file below. PSTN.CDR only loads the CSV backend.
+	return generatedBy + `
 [general]
-enable=%s
+enable=yes
 unanswered=yes
 congestion=yes
 
@@ -813,8 +826,20 @@ usegmtime=yes
 loguniqueid=yes
 loguserfield=yes
 accountlogs=no
-`, yesNo(s.PSTN.CDR))
+`
 }
+
+// CDRSpoolName is the internal CDR file's name under Asterisk's
+// cdr-custom directory; easyims-agent hands it to the API (call records).
+const CDRSpoolName = "easyims-cdr.csv"
+
+// asteriskCDRCustom is the internal CDR backend: one CSV line per call with
+// epoch times (the u option), the carrier the call used and the Call-ID of
+// the IMS leg (ims_callid), which ties it to the S-CSCF's accounting.
+const asteriskCDRCustom = generatedBy + `
+[mappings]
+` + CDRSpoolName + ` => "${CDR(start,u)}","${CDR(answer,u)}","${CDR(end,u)}","${CDR(billsec)}","${CDR(disposition)}","${CSV_QUOTE(${CDR(src)})}","${CSV_QUOTE(${CDR(dst)})}","${CDR(carrier)}","${CSV_QUOTE(${CDR(ims_callid)})}","${CDR(uniqueid)}"
+`
 
 // asteriskManager keeps AMI off: EasyIMS reads the gateway's state with
 // the asterisk CLI through its agent.

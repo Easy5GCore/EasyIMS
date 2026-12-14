@@ -25,6 +25,8 @@ var ChargingSpools = map[string]string{
 	"scscf": SCSCFRecordSpool,
 	"smsc":  SMSCRecordSpool,
 	"chfgw": CHFGWRecordSpool,
+	// The PSTN gateway's CDR file (call records, ADR-0036).
+	"pstncdr": GatewayCDRSpool,
 }
 
 // ChargingRecordsRequest takes a page of a spool's records, or

@@ -19,6 +19,7 @@ import {
   UserCircle,
   Users,
   Phone,
+  PhoneCall,
   PhoneForwarded,
   PhoneOutgoing,
   Database,
@@ -325,6 +326,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Wi-Fi Calling",
       icon: <Wifi className="size-4" />,
       perm: "config.read",
+    },
+    {
+      to: "/calls",
+      label: "Call records",
+      icon: <PhoneCall className="size-4" />,
+      perm: "cdr.read",
     },
     {
       to: "/charging",

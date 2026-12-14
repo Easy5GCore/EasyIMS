@@ -217,6 +217,15 @@ export const scscfRoutes: RouteDoc[] = [
   },
   {
     component: "scscf",
+    kind: "onreply_route",
+    name: "term_reply",
+    title: "Replies to the terminating INVITE",
+    purpose:
+      "Armed in `FINAL_TERM` for an INVITE (under `WITH_CDR`). For a 2xx answer it saves the answering side's `P-Access-Network-Info` (`$avp(s:cdr_pani_b)`) and whether the answer accepts video (`cdr_video_a`), for acc's `db_extra` to write into the call's acc row. `orig_reply` and `pstn_reply` do the same, so the originating pass also has them (ADR-0036).",
+    related: ["FINAL_TERM", "orig_reply", "pstn_reply"],
+  },
+  {
+    component: "scscf",
     kind: "route",
     name: "orig",
     title: "Calls and requests from our subscriber (originating)",

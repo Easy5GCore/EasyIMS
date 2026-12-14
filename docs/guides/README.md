@@ -13,6 +13,7 @@ these guides mention is also documented inside the GUI.
 | [Online charging](charging.md) | Ro to an external OCS such as SigScale, or to a 5G CHF through EasyIMS's Ro→Nchf gateway; failure and out-of-credit policies; Gy and the IMS APN. |
 | [Sending SMS](sending-sms.md) | Messaging subscribers from the SMS page or an API token: numbers, saved lists or everyone, senders, limits, part counter, per-recipient delivery results, cancel and audit. |
 | [Backup and restore](backup-and-restore.md) | Encrypted full backups and subscriber backups, restoring onto the same or a new host, `easyimsctl backup`, importing subscribers from an Open5GS dump. |
+| [Call records](call-records.md) | The Call records page: every call with its result, access and carrier, filters, CSV export, retention and usage reports. |
 
 More reading:
 
