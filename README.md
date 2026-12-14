@@ -56,12 +56,17 @@ the core.
 |---|---|
 | **Voice over LTE, 5G and Wi-Fi** | IMS-AKA registration with IPsec (AKAv1-MD5, plus AKAv2-MD5 for phones that ask for it). Dedicated voice bearers through Rx to the PCRF on LTE (QCI 1) and N5 to the PCF on 5G (5QI 1). Wi-Fi calling through an external ePDG. |
 | **Supplementary services (MMTel)** | Built-in telephony application server: call forwarding, barring, caller ID, Do Not Disturb and anonymous call rejection. Phones change them over Ut/XCAP, or by dialling star codes that answer with a spoken confirmation. Network conferencing too. |
-| **SMS over IMS** | Built-in SMSC: SIP MESSAGE between phones, a queue, retries and test messages from the GUI. |
-| **PSTN** | Asterisk 22 gateway to your SIP carrier: carriers, DIDs mapped to subscribers, number plans and routes, caller ID. AMR and AMR-WB on the phone side. |
+| **Voicemail** | Built-in mailboxes for busy, no answer and unreachable, with a pilot number, PINs, and the message-waiting indicator both by SIP NOTIFY and by SMS. Messages can be played in the GUI. |
+| **Video calls** | ViLTE and ViNR through the same path as voice, with video QoS requested over Rx and N5. PSTN, conference and voicemail legs fall back to audio. |
+| **SMS over IMS** | Built-in SMSC: SIP MESSAGE between phones, a queue and retries. Send messages to one number, a saved list or every subscriber from the GUI or the API. |
+| **MMS** | Picture and group messages through a VectorCore MMSC behind EasyIMS's own MM1 front, which identifies the sender. Phone settings per subscriber, with an iPhone profile and a QR code. |
+| **PSTN** | Asterisk 22 gateway to your SIP carriers: DIDs mapped to subscribers, number plans, routing rules with least-cost routing and failover, PBX links with extension dialling, caller ID. AMR and AMR-WB on the phone side. |
+| **Call records** | A record of every call (result, timings, access network, carrier, forwarding, voicemail, video), searchable and exportable, with usage reports. |
 | **Online charging** | Ro to an external OCS, or EasyIMS's own Ro→Nchf gateway to a 5G CHF. |
 | **Subscribers** | Full HSS management in the GUI: import from Open5GS, multiple numbers per subscriber, per-subscriber services, live registration state. |
 | **Call trace** | One-click SIP (and Diameter) capture from every CSCF and the PSTN gateway, shown as a ladder diagram. Every message is explained, and you can export a pcap. |
-| **Observability** | Central live logs with secret masking and shipping to your own servers over SSH. Prometheus and Grafana dashboards. A Health page. An interactive map of each Kamailio routing script. |
+| **Observability** | Central live logs with secret masking and shipping to your own servers over SSH. Prometheus and Grafana dashboards. A Health page. An interactive map of each Kamailio routing script. A built-in test phone that registers and places a test call every few minutes. |
+| **Backups** | Encrypted full and subscriber-only backups, scheduled and copied off the host to SFTP, S3 or a mounted path. Import subscribers from an Open5GS MongoDB dump. |
 | **Networking** | Interfaces, addresses, static routes, OSPF and BGP (FRR) with an import guard, an nftables firewall, and BIND DNS for the IMS names. Changes are reviewed, confirmed and rolled back if you don't confirm. |
 | **Security** | Roles and permissions, two-factor sign-in, API tokens, an audit log of every change, an encrypted secret store, and secrets masked everywhere. |
 
@@ -193,7 +198,7 @@ What has been verified, as of December 2026:
 | Wi-Fi calling (VectorCore and osmo-epdg ePDGs) | ✅ Verified in the lab with simulated phones |
 | PSTN in and out, conference, online charging, Ut/XCAP | ✅ Verified in the lab with simulated phones |
 | Emergency calling | ❌ Not supported by design: emergency numbers are refused with 380 Alternative Service; 999 is a local test number |
-| MMS | ❌ Out of scope |
+| Voicemail, video calls, MMS, sending SMS, PSTN routing rules and PBX links, call records, test phone, scheduled backups | ✅ Verified in the lab with simulated phones; real-phone tests in progress |
 
 These results come from the project's own lab (Open5GS 2.8 with a real eNodeB and gNodeB, and simulated
 phones); the lab itself is not part of this repository.
@@ -205,8 +210,9 @@ phones); the lab itself is not part of this repository.
 | [Kamailio](https://www.kamailio.org/) | P-CSCF, I-CSCF, S-CSCF, TAS front end | 6.0, with EasyIMS patches ([packaging/kamailio](packaging/kamailio/README.md)) |
 | [pyHSS](https://github.com/pyhss/pyhss) | HSS (Cx, Sh) | 2.0.2, with EasyIMS patches ([packaging/pyhss](packaging/pyhss/patches)) |
 | [rtpengine](https://github.com/sipwise/rtpengine) | Media relay and anchoring | Ubuntu 26.04 package |
-| [Asterisk](https://www.asterisk.org/) | PSTN gateway; conference focus and announcements | 22 |
+| [Asterisk](https://www.asterisk.org/) | PSTN gateway; conference focus and announcements; voicemail | 22 |
 | [VectorCore SMSC](https://github.com/vectorcore-mobile/vectorcore-smsc) | SMS over IMS | built with EasyIMS patches ([packaging/vectorcore-smsc](packaging/vectorcore-smsc)) |
+| [VectorCore MMSC](https://github.com/vectorcore-mobile/vectorcore-mmsc) | MMS | built with EasyIMS patches ([packaging/vectorcore-mmsc](packaging/vectorcore-mmsc)) |
 | MariaDB, Redis, BIND, FRR, chrony, nftables | Databases, DNS, dynamic routing, time, firewall | Ubuntu 26.04 packages |
 | Prometheus, Grafana | Metrics and dashboards | installed and set up by EasyIMS ([packaging/observability](packaging/observability)) |
 | EasyIMS | Go API and privileged agent; React/TypeScript GUI | this repository |

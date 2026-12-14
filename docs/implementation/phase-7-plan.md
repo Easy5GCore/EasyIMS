@@ -1,6 +1,6 @@
 # Phase 7 plan: voicemail, scheduled backups, PSTN routing, call records, test phone, video, operator SMS, MMS
 
-Status: in progress (2026-12-14). Owner-selected batch; each feature gets its own ADR.
+Status: built and verified in the dev lab with simulated phones (2026-12-14); real-phone tests by the owner follow. Owner-selected batch; each feature gets its own ADR.
 
 ## Goals and order of delivery
 
@@ -17,7 +17,7 @@ Status: in progress (2026-12-14). Owner-selected batch; each feature gets its ow
 
 The tracks are independent enough to build in parallel. Each lands on the integration branch after rebasing; whichever lands later integrates with what landed before (for example, call records learn the test phone's synthetic flag and the voicemail flag once those exist).
 
-Everything is tested on the dev host with simulated phones first, then with real phones by the owner, and only then pushed for CI.
+Everything is tested on the dev host with simulated phones first, then pushed for CI; real-phone tests by the owner follow, and their fixes land as normal changes.
 
 ## Rules every track follows
 
