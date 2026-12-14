@@ -69,7 +69,11 @@ type MMSState struct {
 	Address string `json:"address" doc:"The MM1 address in force (ip:port)"`
 	// SMSBuiltin says whether the built-in SMSC is on (needed).
 	SMSBuiltin bool     `json:"sms_builtin" doc:"SMS over IMS runs on the built-in SMSC, which carries MMS notifications"`
-	UEPools    []string `json:"ue_pools" doc:"Declared UE pools: the firewall opens MM1 to these only"`
+	UEPools    []string `json:"ue_pools" doc:"Declared UE pools (UE pool routes and the firewall's list): EasyIMS routes replies to the routed ones"`
+	// FirewallMode and FirewallUEPools say who MM1's firewall rule admits:
+	// the firewall's UE pools set, any address when that is empty.
+	FirewallMode    string   `json:"firewall_mode" doc:"The firewall's mode (appliance, scoped or off)"`
+	FirewallUEPools []string `json:"firewall_ue_pools" doc:"The firewall's UE pools, the only sources MM1's rule admits; empty means any address"`
 }
 
 func (s *Server) mmsState(ctx context.Context) (*MMSState, error) {
@@ -82,7 +86,7 @@ func (s *Server) mmsState(ctx context.Context) (*MMSState, error) {
 	live := st.Live()
 	live.Normalize()
 	out := &MMSState{MMS: eff.MMS, Deployed: st.Deployed, Live: st.Deployed && live.MMS.Enabled, Problems: []string{}, Domain: eff.Domain,
-		URL: ims.MMSBaseURL(eff), Address: joinHostPort(ims.MM1Address(eff), eff.MMS.Port), SMSBuiltin: eff.SMSC.Builtin(), UEPools: []string{}}
+		URL: ims.MMSBaseURL(eff), Address: joinHostPort(ims.MM1Address(eff), eff.MMS.Port), SMSBuiltin: eff.SMSC.Builtin(), UEPools: []string{}, FirewallUEPools: []string{}}
 	out.Applied = st.Deployed && mmsEqual(live.MMS, eff.MMS) && live.SMSC.Builtin() == eff.SMSC.Builtin()
 	for _, p := range eff.Problems() {
 		if strings.HasPrefix(p, "MMS: ") {
@@ -90,8 +94,12 @@ func (s *Server) mmsState(ctx context.Context) (*MMSState, error) {
 		}
 	}
 	if s.d.Network != nil {
-		if pools, err := s.d.Network.UEPools(ctx); err == nil && pools != nil {
-			out.UEPools = pools
+		if m, err := s.d.Network.Current(ctx); err == nil {
+			out.UEPools = m.UEPools()
+			if m.Firewall != nil {
+				out.FirewallMode = m.Firewall.Mode
+				out.FirewallUEPools = append(out.FirewallUEPools, m.Firewall.UEPools...)
+			}
 		}
 	}
 	return out, nil

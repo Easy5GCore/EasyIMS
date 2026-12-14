@@ -9793,6 +9793,17 @@
           "domain": {
             "type": "string"
           },
+          "firewall_mode": {
+            "description": "The firewall's mode (appliance, scoped or off)",
+            "type": "string"
+          },
+          "firewall_ue_pools": {
+            "description": "The firewall's UE pools, the only sources MM1's rule admits; empty means any address",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "live": {
             "description": "MMS is on in the deployed configuration",
             "type": "boolean"
@@ -9811,7 +9822,7 @@
             "type": "boolean"
           },
           "ue_pools": {
-            "description": "Declared UE pools: the firewall opens MM1 to these only",
+            "description": "Declared UE pools (UE pool routes and the firewall's list): EasyIMS routes replies to the routed ones",
             "items": {
               "type": "string"
             },
@@ -9832,7 +9843,9 @@
           "url",
           "address",
           "sms_builtin",
-          "ue_pools"
+          "ue_pools",
+          "firewall_mode",
+          "firewall_ue_pools"
         ],
         "type": "object"
       },

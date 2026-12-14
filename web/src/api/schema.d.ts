@@ -7943,13 +7943,17 @@ export interface components {
             applied: boolean;
             deployed: boolean;
             domain: string;
+            /** @description The firewall's mode (appliance, scoped or off) */
+            firewall_mode: string;
+            /** @description The firewall's UE pools, the only sources MM1's rule admits; empty means any address */
+            firewall_ue_pools: string[];
             /** @description MMS is on in the deployed configuration */
             live: boolean;
             mms: components["schemas"]["MMS"];
             problems: string[];
             /** @description SMS over IMS runs on the built-in SMSC, which carries MMS notifications */
             sms_builtin: boolean;
-            /** @description Declared UE pools: the firewall opens MM1 to these only */
+            /** @description Declared UE pools (UE pool routes and the firewall's list): EasyIMS routes replies to the routed ones */
             ue_pools: string[];
             /** @description The MMSC URL phones get; in token mode each phone's own token follows it */
             url: string;

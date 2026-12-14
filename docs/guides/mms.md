@@ -6,9 +6,10 @@ EasyIMS runs the MMSC, VectorCore MMSC with EasyIMS's patches, behind its own MM
 core only has to carry the phones' HTTP traffic to the MM1 address. All settings are on the **MMS**
 page of the GUI. The design is [ADR-0030](../decisions/0030-mms.md).
 
-**Status (December 2026):** built; tested in the dev lab with a simulated phone on a data session
-and simulated IMS phones (see [What has been tested](#what-has-been-tested)). Real iPhones and
-Android phones are still to be tested.
+**Status (December 2026):** built; tested end to end in the dev lab with simulated phones: sending
+from the `internet` data session, the notification as SMS over IMS, fetching, a group message (see
+[What has been tested](#what-has-been-tested)). Real iPhones and Android phones are still to be
+tested.
 
 ## Contents
 
@@ -61,8 +62,10 @@ permissions, is the only way to it.
 
 - **SMS over IMS on the built-in SMSC.** The notification is an SMS. A phone that can't receive SMS
   over IMS can't receive MMS either.
-- **The UE pool of the data APN declared** under **Network → Routes → UE pool routing**. The
-  firewall opens MM1 to declared pools only; with none, no phone reaches it.
+- **The UE pool of the data APN declared** under **Network → Routes → UE pool routing** (EasyIMS
+  routes the replies through the core) and listed under **Network → Firewall → UE pools**. MM1's
+  firewall rule admits that list, like the P-CSCF's; an empty list admits any address, and the MMS
+  page warns about it.
 - **Subscribers with an MSISDN.** The front accepts senders and recipients from the subscriber
   list; it refreshes that list from the HSS every minute.
 
@@ -123,8 +126,8 @@ The **Packet core → Requirements** sheet has an **MMS** section. For Open5GS:
    iptables -t nat -I POSTROUTING -s 10.45.0.0/16 -d <MM1 address>/32 -j ACCEPT
    ```
 
-   With NAT, MM1 sees the UPF's address: EasyIMS's firewall drops it (it isn't a UE pool), and the
-   fixed-address mode can't work.
+   With NAT, MM1 sees the core's address: once the firewall's UE pools list is filled in, EasyIMS's
+   firewall drops it (it isn't a UE pool), and the fixed-address mode can't work in any case.
 
 3. **Replies:** declaring the pool under UE pool routing makes EasyIMS route the replies back through
    the core.
@@ -178,13 +181,38 @@ answer and links to the message, where you can follow the notification.
 
 ## What has been tested
 
-In the dev lab (December 2026):
+In the dev lab (2026-12-14), with two simulated phones: UERANSIM UEs with an `internet` and an
+`ims` session each, and a SIPp IMS client with IPsec on each UE's `ims` session. EasyIMS had MMS
+turned on from the MMS page's API; turning it on reloaded BIND and started the MMSC and the front,
+and restarted no CSCF.
 
-- a simulated phone (UERANSIM) on the `internet` data session posting an `m-send-req` with its
-  token URL to MM1, through the packet core with no NAT toward MM1;
-- the WAP Push notification arriving at a simulated IMS phone as an SMS over IMS;
-- the recipient fetching the content (`m-retrieve-conf`), and a group message to several phones;
-- refusals: no token, a wrong token, a recipient that isn't a subscriber, too large.
+- **Sending:** the first phone posted an `m-send-req` (text and a PNG) to its token URL from its
+  `internet` session and got `m-send-conf` OK. A sender header naming the other phone, added to
+  the request, was removed: the front took the sender from the token. Sending over the `ims`
+  session works the same way.
+- **Notification:** the MMSC bound to the built-in SMSC as `mmsc` within a minute of the deployment
+  and submitted the WAP Push in two segments. The second phone received both as SMS over IMS
+  through the S-CSCF and P-CSCF (8-bit data, class 1, port 2948, concatenated), and they decode to an
+  `m-notification-ind` with the subject, size and the MM1 Content-Location. The SMS page lists them
+  as "MMS notification". A phone that registers later gets its waiting notifications.
+- **Fetching:** the second phone fetched the Content-Location from its `internet` session and got
+  the `m-retrieve-conf` with the text and the PNG intact. Its `m-notifyresp-ind` set the message to
+  delivered, and the sender received an `m-delivery-ind` by WAP Push.
+- **Group message:** To the second phone and Cc the first; both got the notification and fetched the
+  message with the whole group listed (in token mode the fetching phone also sees its own number).
+- **Refusals,** each an `m-send-conf` the phone shows: no token, a wrong token, a forged sender
+  header without a token (sending address unresolved); a recipient that isn't a subscriber
+  (address unresolved, with the number); 1100 KB against the 1024 KB limit (content not accepted).
+  Not an MMS PDU: HTTP 415; other methods: 405.
+- **The MMS page's actions** through the API: the test MMS, the audited content reveal, requeue,
+  delete (refused for a delivered message), phones' links. Prometheus scrapes both daemons.
+
+What the dev lab's packet core does differently from the recommended set-up: it masquerades the
+`internet` pool toward the IMS host and routes it over its management link, so MM1 saw the core's
+address, not the phone's. Token mode doesn't need the phone's address, so the tests passed, but
+the fixed-address mode can't work that way, and once the firewall's UE pools list is filled in the
+core's address is refused. The core needs the NAT exception and route of
+[The packet core](#the-packet-core-a-route-without-nat).
 
 Still to test with real phones: an iPhone with the profile and by hand, an Android phone with the
 APN edits, sending and receiving one to one and in groups, PNG, JPEG and video, a phone that is off

@@ -461,11 +461,21 @@ function OverviewSection({
         </Callout>
       )}
       {state.mms.enabled && state.ue_pools.length === 0 && (
-        <Callout tone="warn" title="No UE pool is declared: MM1 is closed to every phone">
-          EasyIMS's firewall opens MM1 only to the declared UE pools. Declare the pool of the{" "}
+        <Callout tone="warn" title="No UE pool is declared">
+          EasyIMS routes MM1's replies to the phones through the core only for declared pools. Declare the pool of the{" "}
           <span className="mono">{state.mms.dnn}</span> APN under{" "}
           <Link to="/network" search={{ tab: "routes" }} className="text-accent hover:underline">
             Network → Routes → UE pool routing
+          </Link>
+          .
+        </Callout>
+      )}
+      {state.mms.enabled && state.firewall_mode !== "off" && state.firewall_ue_pools.length === 0 && (
+        <Callout tone="warn" title="MM1 is open to any address">
+          The firewall's UE pools list is empty, so MM1's rule (like the P-CSCF's) admits every source. List the pools of
+          the <span className="mono">{state.mms.dnn}</span> and IMS APNs under{" "}
+          <Link to="/network" search={{ tab: "firewall" }} className="text-accent hover:underline">
+            Network → Firewall → UE pools
           </Link>
           .
         </Callout>

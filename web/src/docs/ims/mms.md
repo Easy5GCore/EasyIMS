@@ -46,7 +46,8 @@ packet core (a header added by a proxy, or the phone's address). EasyIMS support
 | The built-in SMSC | Carries the notifications. The MMSC binds to it over SMPP (account `mmsc`, password in the secret store) and the SMSC delivers each WAP Push as SMS over IMS. |
 
 The MM1 front listens on the **MM1 address** (default: the P-CSCF address, port 8002). EasyIMS's
-firewall opens it only to the declared UE pools. Once MMS is deployed, the address changes on
+firewall admits the sources in **Network → Firewall → UE pools**, like the P-CSCF's rule; an empty
+list admits any address, so fill it in. Once MMS is deployed, the address changes on
 **Network → Service addresses**, where the change is confirmed or rolled back like the others.
 
 The front refuses, with an `m-send-conf` the phone understands:
@@ -70,9 +71,8 @@ MMSC's SMPP link to the SMSC at the same time.
 
 Tokens are stored hashed: EasyIMS shows a link once, when it is issued. Issuing a new link replaces
 the old one at once. Fetching a message needs no token: the notification's URL names the message by a
-random identifier.
-
-<!-- verify: in token mode the fetched message lists the recipient's own number among the group's members; the other modes leave it out. -->
+random identifier. So in token mode a fetched group message lists the phone's own number among the
+members; the fixed-address and trusted-header modes leave it out.
 
 ### Privacy
 
@@ -117,8 +117,9 @@ EasyIMS never changes the core. The **Packet core** page lists, with snippets fo
 - the data APN's pool must reach the MM1 address **without address translation**: the front and the
   firewall need the phone's own address. Open5GS installs masquerade the UE pools toward the internet,
   so add an exception for the MM1 address before that rule;
-- the pool must be declared in EasyIMS under **Network → Routes → UE pool routing**, which opens MM1
-  to it and routes the replies back through the core;
+- the pool must be declared in EasyIMS under **Network → Routes → UE pool routing**, which routes
+  the replies back through the core, and listed under **Network → Firewall → UE pools**, which lets
+  it reach MM1 (and only it, once the list is filled in);
 - SMS over IMS must work for the recipients, since notifications are SMS.
 
 ## The MMS page
