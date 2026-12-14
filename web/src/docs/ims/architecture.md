@@ -97,6 +97,7 @@ and HSS listen on loopback addresses inside the host.
 | `asterisk-conference` | Conference focus (when conferencing is on) | `127.0.1.7`: SIP 5060; ARI on `127.0.0.1:8089` |
 | `vectorcore-smsc` | Built-in SMSC (when SMS over IMS uses it; on by default) | `127.0.1.5`: SIP 5060, Diameter 3868; API and SMPP on `127.0.0.1` |
 | `easyims-chfgw` | Ro-to-Nchf charging gateway (when charging uses a CHF) | `127.0.1.8`: Diameter 3868; status on `127.0.0.1:9167` |
+| `asterisk-voicemail` | Voicemail (when voicemail is on) | `127.0.1.9`: SIP 5060; easyims-mmtel's message-waiting listener on `127.0.1.9:5062` |
 | `named` | DNS | `127.0.0.1:53`, plus any address you add |
 | `mariadb`, `redis-server` | State | Local only |
 

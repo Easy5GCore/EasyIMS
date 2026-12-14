@@ -58,6 +58,7 @@ These are the defaults. The firewall rules are generated from this list (see [Fi
 | TAS (when MMTel is on) | `127.0.1.6` | 5060 | Host only | |
 | Conference focus (when conferences or spoken confirmations are on) | `127.0.1.7` | 5060 SIP, 5062 conference events (conferences on); media 31000–31999 UDP on the media address | Host only | |
 | Charging gateway (when charging uses a CHF) | `127.0.1.8` | 3868 Diameter | Host only | |
+| Voicemail (when voicemail is on) | `127.0.1.9` | 5060 SIP (the voicemail Asterisk), 5062 message-waiting subscriptions (easyims-mmtel); media 36000–36999 UDP on the media address | Host only | |
 | Trace collector (HEP) | `127.0.10.80` | 9060 UDP | Host only | |
 | Monitoring (Prometheus, exporters) | `127.0.0.1` | 9090 and others | Host only | |
 

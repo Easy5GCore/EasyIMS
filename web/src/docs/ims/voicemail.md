@@ -74,7 +74,7 @@ carriers and is not offered.
 ### The voicemail instance
 
 Voicemail runs in its own Asterisk, `asterisk-voicemail.service`, with app_voicemail. It listens on a
-loopback address (`127.0.1.8:5060` by default) and accepts SIP only from the TAS. Its configuration
+loopback address (`127.0.1.9:5060` by default) and accepts SIP only from the TAS. Its configuration
 is in `/etc/asterisk-voicemail/` (Configuration → voicemail); messages and greetings are in
 `/var/lib/asterisk-voicemail/spool/voicemail/easyims/<mailbox>/`.
 
@@ -100,7 +100,7 @@ not in DNS).
 | `VM_URI` | Where deposits and retrievals go: the voicemail instance. |
 | `WITH_VM_DECLINE_BUSY` | A declined call (603) counts as busy when the busy target is voicemail. |
 | `WITH_MWI` | Message waiting by SIP is on. |
-| `MWI_EVENTS` | easyims-mmtel's message-waiting listener (`127.0.1.8:5062` by default). |
+| `MWI_EVENTS` | easyims-mmtel's message-waiting listener (`127.0.1.9:5062` by default). |
 | `WITH_LOCAL_UA` | The conference focus or voicemail runs, so the TAS removes the internal headers. |
 
 ### Retrieval
@@ -137,7 +137,7 @@ retention sweep report theirs too.
 | By SIP | on | Message waiting by `message-summary` subscriptions. |
 | By SMS | on | The special message indication. Works only while the built-in SMSC runs. |
 | SMS only to phones without a SIP subscription | off | Off sends both; on sends the SMS only when no phone of the subscriber has subscribed. |
-| Addresses and media ports | `127.0.1.8`, 5060, 5062, 36000–36999 | Loopback only; the media range must not overlap rtpengine's, the PSTN gateway's or the conference focus's. |
+| Addresses and media ports | `127.0.1.9`, 5060, 5062, 36000–36999 | Loopback only; the media range must not overlap rtpengine's, the PSTN gateway's or the conference focus's. |
 
 ## A subscriber's Voicemail tab
 
