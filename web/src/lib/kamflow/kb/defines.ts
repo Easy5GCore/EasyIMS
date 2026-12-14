@@ -37,6 +37,18 @@ export const defines: DefineDoc[] = [
       SETUP + " → Packet core → N5 to the PCF (5G) → Signalling session at registration (site `n5.registration_session`, on by default; needs N5 on)",
   },
   {
+    name: "VIDEO_BLOCK",
+    summary:
+      "P-CSCF, video calls (ADR-0038): defined, every rtpengine offer, answer and in-dialog call carries `sdp-media-remove=video` (routes RTPE_VIDEO_FLAGS and RTPE_INDIALOG), so video streams are refused (port 0) and calls are audio only; the N5 and Rx media components then have no video flow. Not defined (the default): video passes as the phones negotiate it.",
+    setting: SETUP + " → Services → Video calls → Allow video calls (site `video.block`; off defines it)",
+  },
+  {
+    name: "VIDEO_MAX_KBPS",
+    summary:
+      "P-CSCF, video calls (ADR-0038): defined, the bandwidth in kbit/s asked of the 5G core for one video stream in the N5 media component (`marBwDl`, `marBwUl`) is the phone's `b=AS` or this value, whichever is lower (a video SDP without `b=AS` asks for this value). Rx is not capped. Not defined (the default): the phones' own `b=AS`.",
+    setting: SETUP + " → Services → Video calls → Video bandwidth cap (site `video.max_kbps`; 0 leaves it undefined)",
+  },
+  {
     name: "WITH_WIFI_QOS",
     summary:
       "P-CSCF, Wi-Fi calling (ADR-0028): a UE on Wi-Fi (an ePDG's tunnel) gets per-call QoS like a cellular UE: Rx to the PCRF, then N5, from MO_reply, MT_reply and their in-dialog routes. Without it (the default) route WIFI_CALL_QOS sets `$var(wifi_noqos)` for a UE on Wi-Fi, so those routes skip Rx and N5 for its calls and its media stays on the default bearer of the ePDG's session: an open ePDG carries no dedicated bearer, the request would fail, and a failed bearer can end the call. Registration-time Rx (`Rx_AAR_Register`) is sent either way.",

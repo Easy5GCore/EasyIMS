@@ -821,6 +821,12 @@ export const pcscfNames: NameDoc[] = [
   /* ---------------------------------------------------------------- */
   {
     type: "regex",
+    name: "sdp-media-remove=video",
+    component: "pcscf",
+    summary: "Matches the rtpengine flag that removes video streams from the SDP when it is already in the flags, so RTPE_VIDEO_FLAGS adds it only once.",
+  },
+  {
+    type: "regex",
     name: "sip:mo@.*",
     component: "pcscf",
     summary: "Matches a Route URI containing `sip:mo@` (any case): the P-CSCF's own `mo` Record-Route, i.e. the originating leg. Used only in the inactive WITH_SBC code.",
