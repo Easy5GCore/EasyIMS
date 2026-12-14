@@ -1,0 +1,19 @@
+# EasyIMS guides
+
+Step-by-step guides for installing EasyIMS and connecting it to the networks around it. Start with
+the installation guide, then the Open5GS guide; the others are optional features. Every setting
+these guides mention is also documented inside the GUI.
+
+| Guide | What it covers |
+|---|---|
+| [Installation](installation.md) | Requirements, building the release, `install.sh` and its options, what gets installed and built, first login, the setup wizard, upgrades, ports, file locations, backups and install troubleshooting. |
+| [Open5GS integration](open5gs-integration.md) | Connecting EasyIMS to Open5GS for VoLTE and VoNR: the `ims` APN and its QoS, the P-CSCF in the SMF, UE pool routing, Rx to the PCRF, N5 to the PCF through the SCP, subscriber import, end-to-end verification and troubleshooting. |
+| [PSTN integration](pstn-integration.md) | SIP trunk carriers, numbering and routes, DIDs mapped to subscribers, caller ID, test short codes, how emergency numbers are refused, toll-fraud protection. |
+| [Wi-Fi calling](wifi-calling.md) | VoWiFi through an external ePDG (vectorcore-ePDG or osmo-epdg) and Open5GS, on the same `ims` APN and pool as LTE. |
+| [Online charging](charging.md) | Ro to an external OCS such as SigScale, or to a 5G CHF through EasyIMS's Ro→Nchf gateway; failure and out-of-credit policies; Gy and the IMS APN. |
+
+More reading:
+
+- The in-app guides, also readable here: [web/src/docs/](../../web/src/docs/getting-started/overview.md)
+- The architecture: [docs/architecture/](../architecture/)
+- The decision records: [docs/decisions/](../decisions/)
