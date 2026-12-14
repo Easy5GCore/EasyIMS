@@ -426,7 +426,8 @@ timer gives it back as soon as the contact has left the expiry states. A
 contact registered again while the timer is collecting it is no longer
 deleted. Not seen in the logs of the stress test (no error is logged on that
 path), so the cause is from reading the code and the pattern of the leaked
-contacts, confirmed by the soak with the patch (no unlinked contacts left).
+contacts, not from a log; the stress test run with the patch is the check
+(results: see docs/implementation/test-strategy.md when recorded).
 
 ## Build and install (on the target, at install time)
 
