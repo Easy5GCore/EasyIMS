@@ -157,17 +157,17 @@ func (s *Service) resolve(ctx context.Context, r SendRequest) (*resolved, error)
 		out.problems = append(out.problems, "there are no recipients")
 	}
 	if len(out.numbers) > set.MaxRecipients {
-		out.problems = append(out.problems, fmt.Sprintf("%d recipients is more than the limit of %d (SendRecord settings)", len(out.numbers), set.MaxRecipients))
+		out.problems = append(out.problems, fmt.Sprintf("%d recipients is more than the limit of %d (Send settings)", len(out.numbers), set.MaxRecipients))
 	}
 	out.plan = sms.PlanFor(r.Text)
 	if strings.TrimSpace(r.Text) == "" {
 		out.problems = append(out.problems, "the message is empty")
 	}
 	if out.plan.Parts > set.MaxParts {
-		out.problems = append(out.problems, fmt.Sprintf("the text takes %d parts; at most %d (SendRecord settings)", out.plan.Parts, set.MaxParts))
+		out.problems = append(out.problems, fmt.Sprintf("the text takes %d parts; at most %d (Send settings)", out.plan.Parts, set.MaxParts))
 	}
 	if r.Flash && !set.AllowFlash {
-		out.problems = append(out.problems, "flash messages are not allowed (SendRecord settings)")
+		out.problems = append(out.problems, "flash messages are not allowed (Send settings)")
 	}
 	out.sender = strings.TrimSpace(r.Sender)
 	if out.sender == "" {
@@ -181,7 +181,7 @@ func (s *Service) resolve(ctx context.Context, r SendRequest) (*resolved, error)
 	} else {
 		out.sender = n
 		if !set.SenderAllowed(n, out.sc) {
-			out.problems = append(out.problems, fmt.Sprintf("%s is not an allowed sender (SendRecord settings)", n))
+			out.problems = append(out.problems, fmt.Sprintf("%s is not an allowed sender (Send settings)", n))
 		}
 	}
 	return out, nil
@@ -511,6 +511,10 @@ func (s *Service) refresh(ctx context.Context, id uint64) (int, error) {
 	if err != nil {
 		return len(rows), err
 	}
+	send, err := s.store.GetSend(ctx, id, false)
+	if err != nil {
+		return len(rows), err
+	}
 	n := 0
 	for _, r := range rows {
 		n += max(len(r.smppIDs), 1)
@@ -525,7 +529,8 @@ func (s *Service) refresh(ctx context.Context, id uint64) (int, error) {
 		delivered, known := 0, 0
 		for _, pid := range r.smppIDs {
 			m, ok := byID[pid]
-			if !ok {
+			// An id the SMSC reused for an older message is not ours.
+			if !ok || m.SubmittedAt.Before(send.CreatedAt.Add(-time.Minute)) {
 				continue
 			}
 			known++

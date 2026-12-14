@@ -342,7 +342,9 @@ func (c *Client) ByPartIDs(ctx context.Context, limit int) (map[string]SMSMessag
 	}
 	out := make(map[string]SMSMessage, len(raw))
 	for _, r := range raw {
-		if r.SMPPMsgID != "" && r.Kind != "status_report" {
+		// The SMSC's SMPP ids restart from 1 with it, so an id can repeat:
+		// the list is newest first and the newest record wins.
+		if _, dup := out[r.SMPPMsgID]; r.SMPPMsgID != "" && r.Kind != "status_report" && !dup {
 			out[r.SMPPMsgID] = r.message(false)
 		}
 	}
