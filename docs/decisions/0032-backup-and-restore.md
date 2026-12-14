@@ -1,6 +1,6 @@
 # ADR-0032: Backup and restore: passphrase-encrypted age archives made by the agent, subscriber backups with keys, and Open5GS dump import
 
-- **Status:** Accepted (owner directive, 2026-12-14). Built, with unit tests; tested live on the dev VM (see the amendment).
+- **Status:** Accepted (owner directive, 2026-12-14). Built, with unit tests; tested live on the dev VM, including a full restore (see the amendments).
 - **Date:** 2026-12-14
 - **Deciders:** project owner, architect
 - **Relates to:** ADR-0012 (privileged agent), ADR-0014 (configuration engine), ADR-0015 (systemd-creds KEK; its "recovery key" is replaced, for backups, by the KEK travelling inside the passphrase-encrypted backup), ADR-0018 (backup-first upgrades), ADR-0026 (confirm-or-rollback network changes, version history), architecture [§6 Backups and restore](../architecture/14-installation-and-upgrades.md#6-backups-and-restore)
@@ -95,3 +95,24 @@ Deviations from the original brief, all to reduce risk:
   the agent.
 - `easyimsctl backup` goes through the agent, so the CLI and the GUI share one implementation and
   one lock.
+- A verified backup whose preview is closed is dropped at once (`DELETE /backups/full/inspect/{stage}`),
+  and the agent sweeps expired stages and unused uploads every minute.
+
+## Amendment (2026-12-14): live tests on the dev VM
+
+On the dev VM (10 subscribers, real phones registered through the lab core):
+
+- Subscriber backup made and downloaded (SHA-256 matches the listing); restored in add-missing
+  mode: 10 identical, 10 skipped, no warnings.
+- The lab's full Open5GS `mongodump --archive --gzip` (17 MB, every collection) was read as an
+  archive: 11 subscribers in `open5gs` (the same 11 as a separate export), 6 already in the HSS, 5
+  blocked (3 without an MSISDN, 2 without the `ims` APN). Not imported; the dump was dropped.
+- Full backup with defaults: 33 MB in 14 s (the `easyims` dump is 245 MB, mostly configuration
+  history); downloaded, verified with `easyimsctl backup inspect` (281 files, every checksum).
+  Neither the passphrase nor a key appears in the job, its events, the audit log or the journals.
+- Full restore of a same-host backup through the GUI: 50 s from confirmation to "Restore complete",
+  including the safety copy and the redeploy (render, 8 checks, no file changes). Afterwards sign-in
+  works, all 10 health cards are healthy, the subscriber count is unchanged and the site preview is
+  ready. Restarting the P-CSCF dropped the phones' IPsec contacts after ten failed keepalives (as
+  after any deploy that restarts it); three phones re-registered within 15 minutes and the P-CSCF
+  was back to its 4 registered contacts 18 minutes after the restore.
