@@ -163,7 +163,7 @@ const failoverContext = `
 ; Between two carriers of a rule: return 1 to try the next one. ARG1 is the
 ; rule's number. LIMIT is set by a carrier subroutine that is at its channel
 ; limit. The SIP response of the failed carrier is the technology cause of
-; its channel.
+; its channel (the text "SIP 503 Service Unavailable").
 [easyims-failover]
 exten => s,1,GotoIf($["${LIMIT}" = "1"]?limit)
  same => n,GotoIf($["${FOU_${ARG1}}" = "1" & ("${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION")]?yes)
@@ -172,7 +172,7 @@ exten => s,1,GotoIf($["${LIMIT}" = "1"]?limit)
  same => n,GotoIf($["${K}" = ""]?no)
  same => n,Set(SC=${HANGUPCAUSE(${CUT(K,\,,1)},tech)})
  same => n,Log(NOTICE,Carrier answered ${SC} (dial status ${DIALSTATUS}): failover codes ${FOC_${ARG1}})
- same => n,GotoIf($["${SC}" != "" & ${REGEX("^(${FOC_${ARG1}})$" ${SC})} = 1]?yes)
+ same => n,GotoIf($["${SC}" != "" & ${REGEX("^SIP (${FOC_${ARG1}})( .*)?$" ${SC})} = 1]?yes)
  same => n(no),Return(0)
  same => n(yes),Return(1)
  same => n(limit),Return(${FOL_${ARG1}})
