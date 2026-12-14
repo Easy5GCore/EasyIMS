@@ -54,7 +54,7 @@ configured another name on the phone.
 
 ## How EasyIMS does it
 
-![MMTel in EasyIMS](img/ims-mmtel.svg "The S-CSCF sends registrations and calls to the TAS over ISC; easyims-mmtel decides per call and serves Ut to phones; settings are in its database.")
+![MMTel in EasyIMS](img/ims-mmtel.svg "The S-CSCF sends registrations and calls to the TAS over ISC; easyims-mmtel decides per call and serves Ut to phones; conferences and spoken confirmations go to the Asterisk conference focus, PSTN numbers to the PSTN gateway; settings are in the mmtel database.")
 
 Two services run on the appliance when MMTel is on:
 

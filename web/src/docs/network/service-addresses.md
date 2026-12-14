@@ -9,7 +9,7 @@ tags: [binding, listen address, loopback, P-CSCF address, media address, IPsec p
 
 Every IMS component listens on an address and port. Which address it uses decides who can reach it. EasyIMS keeps everything that only talks to other components on loopback, and gives a routable address only to what phones, the packet core, carriers or administrators must reach.
 
-![Network zones and service addresses](img/network-zones.svg "Who faces whom: management, phones (through the UPF), the packet core and carriers, with the firewall set guarding each")
+![Network zones and service addresses](img/network-zones.svg "Who faces whom: management, phones (through the UPF, or the ePDG on Wi-Fi), the packet core, carriers and the charging system, with the firewall set guarding each")
 
 ## Concepts
 
