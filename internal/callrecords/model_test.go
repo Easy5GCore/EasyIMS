@@ -122,6 +122,12 @@ func TestDirections(t *testing.T) {
 	if r := derive(t, Lines{Acc: []agentapi.AccountingRow{inv(1, t0+3, "200")}}); r.Direction != DirOnNet {
 		t.Fatalf("%+v", r)
 	}
+	// The HSS's 604 sends a call to the gateway from a failure route: the
+	// accounting has no direction, the gateway's CDR names the call.
+	lost := inv(1, t0+3, "200")
+	if r := derive(t, Lines{Acc: []agentapi.AccountingRow{lost}, CDR: []GatewayCDR{{Carrier: "acme", UniqueID: "u1", Start: float64(t0 + 3)}}}); r.Direction != DirPSTNOut || r.Carrier != "acme" {
+		t.Fatalf("%+v", r)
+	}
 	// A PBX link is a gateway call whose CDR carrier is "pbx:<id>".
 	for dir, want := range map[string]string{"gw_out": DirPBXOut, "gw_in": DirPBXIn} {
 		pbx := inv(1, t0+3, "200")

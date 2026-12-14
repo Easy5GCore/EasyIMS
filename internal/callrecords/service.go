@@ -479,6 +479,22 @@ func (s *Service) matchCarriers(ctx context.Context) error {
 		cands = append(cands, c)
 	}
 	rows.Close()
+	// Outgoing calls logged as on-net whose Call-ID the gateway's CDR has.
+	orows, err := s.db.QueryContext(ctx, `SELECT c.call_id FROM call_records c JOIN call_gateway_cdr g ON g.ims_callid = c.call_id
+		WHERE c.direction = 'onnet' AND c.carrier = '' AND g.carrier <> '' AND c.started_at > ? LIMIT 200`,
+		time.Now().UTC().Add(-matchWindow))
+	if err != nil {
+		return err
+	}
+	for orows.Next() {
+		var id string
+		if err := orows.Scan(&id); err != nil {
+			orows.Close()
+			return err
+		}
+		cands = append(cands, cand{callID: id, dir: DirPSTNOut})
+	}
+	orows.Close()
 	for _, c := range cands {
 		var cdr *GatewayCDR
 		if c.dir == DirPSTNOut {

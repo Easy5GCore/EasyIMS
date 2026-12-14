@@ -292,6 +292,15 @@ func Derive(callID string, l Lines, opt Options) (r CallRecord, ok bool) {
 			break
 		}
 	}
+	// A call the S-CSCF logged as on-net but the gateway's CDR claims by
+	// Call-ID went out through the gateway (the HSS's 604 sent it there
+	// from a failure route, where the accounting's direction is lost).
+	if r.Direction == DirOnNet && r.Carrier != "" {
+		r.Direction = DirPSTNOut
+		if strings.HasPrefix(r.To, "*") || strings.HasPrefix(r.To, "#") || strings.HasPrefix(r.To, "%23") {
+			r.Direction = DirService
+		}
+	}
 	// The gateway names a PBX link "pbx:<id>" in its CDR: not a carrier.
 	if id, ok := strings.CutPrefix(r.Carrier, "pbx:"); ok {
 		r.Carrier = id
