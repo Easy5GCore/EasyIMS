@@ -87,3 +87,7 @@ Results so far, from the working baseline (2026-12-13/14; – = not tested yet):
 - **S4 (real phones):** the voicemail button with the number set on the phone and on the SIM; which
   message-waiting method each phone honours (recorded in the voicemail guide); Live Voicemail on an
   iPhone with *Leave no-answer to the phone*.
+
+## Video calls (ADR-0038)
+
+Dev host, simulated phones sending audio plus H.264 video: a call both ways; a re-INVITE adding and removing video; call forwarding; the PSTN leg and the conference focus answering video with port 0 and audio continuing; video RTP relayed both ways; N5 video media components created; "Allow video calls" off refuses video (port 0, no video component) and audio goes on. Not verified: Rx video components against a real core, the bandwidth cap value live, QCI 2 / 5QI 2 bearers and video on real phones.

@@ -37,3 +37,8 @@ gateway, the conference focus) had no stated behaviour for an offer with video.
 - The cap is a request to the core, not enforcement: the core's PCC rule decides.
 - Blocking needs the TAS and costs a TAS restart to apply; a cap change restarts the P-CSCF.
 - Real-phone video is not covered by the lab (UERANSIM cannot modify PDU sessions, and the lab has no video UE).
+
+## Amendment: dev-lab results
+
+- Blocking through rtpengine (`sdp-media-remove`) was tried and dropped: the Kamailio module cannot pass the flag and rtpengine removes the m-line rather than refusing it. The TAS now sets video m-line ports to 0 (INVITE and UPDATE, before `record_route()`).
+- A refused video stream made rtpengine write `c=IN IP4 0.0.0.0`, which broke the audio flow address in N5; the P-CSCF now takes the address from the audio stream.
