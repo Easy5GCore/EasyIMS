@@ -31,7 +31,8 @@ const (
 	DirOnNet   = "onnet"
 	DirPSTNOut = "pstn_out"
 	DirPSTNIn  = "pstn_in"
-	DirPBX     = "pbx"
+	DirPBXOut  = "pbx_out" // a subscriber called a linked PBX
+	DirPBXIn   = "pbx_in"  // a linked PBX called a subscriber
 	DirService = "service" // a test or service short code answered by the gateway
 )
 
@@ -282,8 +283,6 @@ func Derive(callID string, l Lines, opt Options) (r CallRecord, ok bool) {
 		}
 	case "gw_in":
 		r.Direction = DirPSTNIn
-	case "pbx_out", "pbx_in":
-		r.Direction = DirPBX
 	default:
 		r.Direction = DirOnNet
 	}
@@ -291,6 +290,16 @@ func Derive(callID string, l Lines, opt Options) (r CallRecord, ok bool) {
 		if c.Carrier != "" {
 			r.Carrier = c.Carrier
 			break
+		}
+	}
+	// The gateway names a PBX link "pbx:<id>" in its CDR: not a carrier.
+	if id, ok := strings.CutPrefix(r.Carrier, "pbx:"); ok {
+		r.Carrier = id
+		switch r.Direction {
+		case DirPSTNOut:
+			r.Direction = DirPBXOut
+		case DirPSTNIn:
+			r.Direction = DirPBXIn
 		}
 	}
 	if opt.Synthetic != nil {

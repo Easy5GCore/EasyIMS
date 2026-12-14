@@ -199,7 +199,7 @@ func TestRulesDialplan(t *testing.T) {
 		"[easyims-failover]", "Gosub(easyims-failover,s,1(2))",
 		// The carrier's answer is the channel's tech cause: "SIP 503 Service Unavailable".
 		`REGEX("^SIP (${FOC_${ARG1}})( .*)?$" ${SC})`,
-		"[easyims-out-pbx1]", "Set(CDR(carrier)=pbx1)", "Set(CDR(carrier)=acme)", "Dial(PJSIP/${DN}@carrier-pbx1,180)", "[from-carrier-pbx1]", "Set(T=${EXT_${EXTEN}})",
+		"[easyims-out-pbx1]", "Set(CDR(carrier)=pbx:pbx1)", "Set(CDR(carrier)=acme)", "Dial(PJSIP/${DN}@carrier-pbx1,180)", "[from-carrier-pbx1]", "Set(T=${EXT_${EXTEN}})",
 		// The prefix routes still follow the rules.
 		`REGEX("^1[0-9]{10,10}$" ${NUM})`,
 	} {

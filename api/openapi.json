@@ -25220,7 +25220,8 @@
                 "onnet",
                 "pstn_out",
                 "pstn_in",
-                "pbx",
+                "pbx_out",
+                "pbx_in",
                 "service",
                 ""
               ],
@@ -25399,7 +25400,8 @@
                 "onnet",
                 "pstn_out",
                 "pstn_in",
-                "pbx",
+                "pbx_out",
+                "pbx_in",
                 "service",
                 ""
               ],

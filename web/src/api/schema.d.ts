@@ -14501,7 +14501,7 @@ export interface operations {
                 /** @description How the call ended */
                 result?: "answered" | "busy" | "no_answer" | "cancelled" | "declined" | "unreachable" | "failed" | "";
                 /** @description Between subscribers, to or from the PSTN, a PBX, or a gateway service code */
-                direction?: "onnet" | "pstn_out" | "pstn_in" | "pbx" | "service" | "";
+                direction?: "onnet" | "pstn_out" | "pstn_in" | "pbx_out" | "pbx_in" | "service" | "";
                 /** @description Either side's access */
                 access?: "lte" | "nr" | "wifi" | "";
                 /** @description The PSTN carrier */
@@ -14574,7 +14574,7 @@ export interface operations {
                 /** @description How the call ended */
                 result?: "answered" | "busy" | "no_answer" | "cancelled" | "declined" | "unreachable" | "failed" | "";
                 /** @description Between subscribers, to or from the PSTN, a PBX, or a gateway service code */
-                direction?: "onnet" | "pstn_out" | "pstn_in" | "pbx" | "service" | "";
+                direction?: "onnet" | "pstn_out" | "pstn_in" | "pbx_out" | "pbx_in" | "service" | "";
                 /** @description Either side's access */
                 access?: "lte" | "nr" | "wifi" | "";
                 /** @description The PSTN carrier */

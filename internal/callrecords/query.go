@@ -330,7 +330,7 @@ func (s *Service) Usage(ctx context.Context, from, to time.Time) (*CallUsage, er
 	// was dialled (not a PSTN or PBX number).
 	perSub := `SELECT n, SUM(oc), SUM(ic), SUM(ans), SUM(so), SUM(si) FROM (
 		SELECT from_number n, 1 oc, 0 ic, (result='answered') ans, IFNULL(duration_s,0) so, 0 si FROM call_records` + where +
-		andIn(where, `from_number <> '' AND direction IN ('onnet','pstn_out','pbx','service')`) + `
+		andIn(where, `from_number <> '' AND direction IN ('onnet','pstn_out','pbx_out','service')`) + `
 		UNION ALL
 		SELECT to_number, 0, 1, (result='answered'), 0, IFNULL(duration_s,0) FROM call_records` + where +
 		andIn(where, `to_number <> '' AND direction IN ('onnet','pstn_in')`) + `
@@ -350,7 +350,7 @@ func (s *Service) Usage(ctx context.Context, from, to time.Time) (*CallUsage, er
 	rows.Close()
 
 	rows, err = s.db.QueryContext(ctx, `SELECT from_number, COUNT(*), 0, IFNULL(SUM(result='answered'),0), IFNULL(SUM(IFNULL(duration_s,0)),0), 0
-		FROM call_records`+where+andIn(where, `from_number <> '' AND direction IN ('onnet','pstn_out','pbx','service')`)+
+		FROM call_records`+where+andIn(where, `from_number <> '' AND direction IN ('onnet','pstn_out','pbx_out','service')`)+
 		` GROUP BY from_number ORDER BY COUNT(*) DESC, SUM(IFNULL(duration_s,0)) DESC LIMIT 10`, args...)
 	if err != nil {
 		return nil, err

@@ -621,7 +621,7 @@ exten => s,1,NoOp(EasyIMS: routing ${NUM} for ${MSISDN} (caller ID ${CLI}))`)
 		w(`
 [easyims-out-%[1]s]
 exten => s,1,Set(GROUP(pstn)=%[1]s)
- same => n,Set(CDR(carrier)=%[1]s)`, c.ID)
+ same => n,Set(CDR(carrier)=`+cdrCarrier(c)+`)`, c.ID)
 		if c.MaxChannels > 0 {
 			w(` same => n,GotoIf($[${GROUP_COUNT(%s@pstn)} > %d]?full)`, c.ID, c.MaxChannels)
 		}
@@ -657,7 +657,7 @@ exten => s,1,Set(T=${IF($["${DID_${NUM}}" != ""]?${DID_${NUM}}:${NUM})})
 		w(`
 [from-carrier-%[1]s]
 exten => _[+0-9].,1,Set(CARRIER=%[1]s)
- same => n,Set(CDR(carrier)=%[1]s)
+ same => n,Set(CDR(carrier)=`+cdrCarrier(c)+`)
  same => n,Gosub(easyims-norm,s,1(${EXTEN}))
  same => n,Set(NUM=${GOSUB_RETVAL})
  same => n,Goto(easyims-inbound,s,1)`, c.ID)

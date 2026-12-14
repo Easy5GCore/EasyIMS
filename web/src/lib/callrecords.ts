@@ -87,7 +87,8 @@ export const DIRECTIONS: Record<string, { label: string; text: string }> = {
   onnet: { label: "On-net", text: "Between two subscribers of this IMS." },
   pstn_out: { label: "PSTN out", text: "A subscriber called a number on the telephone network through the PSTN gateway and a carrier." },
   pstn_in: { label: "PSTN in", text: "Someone on the telephone network called a subscriber through a carrier and the PSTN gateway." },
-  pbx: { label: "PBX", text: "Between a subscriber and a linked PBX." },
+  pbx_out: { label: "PBX out", text: "A subscriber called a linked PBX's extension." },
+  pbx_in: { label: "PBX in", text: "A linked PBX's phone called a subscriber." },
   service: { label: "Service", text: "A short code the PSTN gateway answers itself (test services)." },
 };
 

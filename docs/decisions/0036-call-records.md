@@ -43,7 +43,7 @@ report existed.
 3. **Results.** `answered`; `busy` (486, 600); `no_answer` (408); `cancelled` (487); `declined`
    (603); `unreachable` (480: no registered phone); `failed` (anything else). When a call fails after
    another try, as when the HSS's 604 sends it to the PSTN gateway, the last failure is the result.
-4. **Direction.** `onnet`, `pstn_out`, `pstn_in`, `pbx` (reserved for PBX links), `service` (a short
+4. **Direction.** `onnet`, `pstn_out`, `pstn_in`, `pbx_out` and `pbx_in` (a linked PBX: the gateway CDR names the link `pbx:<id>`), `service` (a short
    code the gateway answers).
 5. **Carrier (3b).** The gateway always writes an internal CDR (Asterisk `cdr_custom`, a file of its
    own; the user-visible **PSTN, Call detail records** setting keeps its meaning and only controls

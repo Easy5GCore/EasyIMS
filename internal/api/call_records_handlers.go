@@ -25,7 +25,7 @@ type CallRecordFilter struct {
 	From      string `query:"from" doc:"Started at or after (RFC 3339, or YYYY-MM-DD for midnight UTC)"`
 	To        string `query:"to" doc:"Started before (RFC 3339, or YYYY-MM-DD for midnight UTC)"`
 	Result    string `query:"result" enum:"answered,busy,no_answer,cancelled,declined,unreachable,failed," doc:"How the call ended"`
-	Direction string `query:"direction" enum:"onnet,pstn_out,pstn_in,pbx,service," doc:"Between subscribers, to or from the PSTN, a PBX, or a gateway service code"`
+	Direction string `query:"direction" enum:"onnet,pstn_out,pstn_in,pbx_out,pbx_in,service," doc:"Between subscribers, to or from the PSTN, a PBX, or a gateway service code"`
 	Access    string `query:"access" enum:"lte,nr,wifi," doc:"Either side's access"`
 	Carrier   string `query:"carrier" maxLength:"64" doc:"The PSTN carrier"`
 }

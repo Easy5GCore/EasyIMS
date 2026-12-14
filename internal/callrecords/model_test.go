@@ -122,10 +122,14 @@ func TestDirections(t *testing.T) {
 	if r := derive(t, Lines{Acc: []agentapi.AccountingRow{inv(1, t0+3, "200")}}); r.Direction != DirOnNet {
 		t.Fatalf("%+v", r)
 	}
-	pbx := inv(1, t0+3, "200")
-	pbx.Dir = "pbx_out"
-	if r := derive(t, Lines{Acc: []agentapi.AccountingRow{pbx}}); r.Direction != DirPBX {
-		t.Fatalf("%+v", r)
+	// A PBX link is a gateway call whose CDR carrier is "pbx:<id>".
+	for dir, want := range map[string]string{"gw_out": DirPBXOut, "gw_in": DirPBXIn} {
+		pbx := inv(1, t0+3, "200")
+		pbx.Dir = dir
+		cdr := GatewayCDR{Carrier: "pbx:site2", UniqueID: "u1", Start: float64(t0 + 3)}
+		if r := derive(t, Lines{Acc: []agentapi.AccountingRow{pbx}, CDR: []GatewayCDR{cdr}}); r.Direction != want || r.Carrier != "site2" {
+			t.Fatalf("%s: %+v", dir, r)
+		}
 	}
 }
 
