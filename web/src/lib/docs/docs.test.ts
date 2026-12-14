@@ -237,6 +237,22 @@ test("docs: every section has metadata and a known icon", () => {
   }
 });
 
+test("docs: sections and the pages in each have unique orders", () => {
+  const dup = <T>(items: T[], key: (x: T) => number, name: (x: T) => string) => {
+    const seen = new Map<number, string>();
+    const out: string[] = [];
+    for (const x of items) {
+      const prev = seen.get(key(x));
+      if (prev !== undefined) out.push(`${prev} and ${name(x)}: order ${key(x)}`);
+      else seen.set(key(x), name(x));
+    }
+    return out;
+  };
+  const problems = dup(site.sections, (s) => s.order, (s) => s.id);
+  for (const s of site.sections) problems.push(...dup(s.pages, (p) => p.order, (p) => p.path));
+  assert.deepEqual(problems, []);
+});
+
 test("docs: every page has a title and a summary", () => {
   for (const p of site.pages) {
     assert.ok(p.title.trim(), `${p.path}: no title`);

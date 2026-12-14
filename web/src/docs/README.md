@@ -40,7 +40,7 @@ A YAML subset: `key: value` lines, lists as `[a, b]` (or `- item` lines), quotes
 |---|---|---|
 | `title` | yes | The page title. |
 | `summary` | yes (checked) | One sentence, shown in lists and search results. |
-| `order` | | Position within the section. |
+| `order` | | Position within the section; unique within it (checked). A section's `order` in `_section.md` is unique among sections. |
 | `settings` | | Setting keys or key prefixes this page explains, as the Configuration views name them (`define:WITH_IPSEC`, `ini:rtpengine.*`, `modparam:ims_qos`). `*` matches anything; a key without `*` also matches longer keys after a separator (`:`, `.`, `/`, `_`, `-`). The settings info panel shows a **Learn more** link to the most specific match. |
 | `routes` | | App routes this page explains (`/pstn`, `/subscribers/$imsi`). A book icon beside that page's title links here; several matching pages show as a menu. Routes must exist in `web/src/router.tsx`. |
 | `tags` | | Extra search terms. |

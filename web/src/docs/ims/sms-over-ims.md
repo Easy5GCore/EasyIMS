@@ -1,7 +1,7 @@
 ---
 title: SMS over IMS
 summary: How phones send and receive SMS as SIP MESSAGE through the built-in SMSC, and every part of the SMS page, from the queue to test messages.
-order: 8
+order: 9
 routes: [/sms]
 settings: ["yaml:smsc.*", "yaml:smpp.*", "yaml:sip.isc.*", "yaml:numbering.*"]
 tags: [sms, smsc, sms over ip, message, vnd.3gpp.sms, rp-data, rp-ack, rp-smma, tpdu, sms-submit, sms-deliver, status report, smpp, store and forward, queue, vectorcore, ts 24.341, ts 24.011, ts 23.040]

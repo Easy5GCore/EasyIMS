@@ -1,7 +1,7 @@
 ---
 title: Wi-Fi Calling
 summary: How phones call over Wi-Fi through an ePDG in your packet core, what the core, the ePDG and the Wi-Fi network need, the Wi-Fi Calling page, how EasyIMS treats phones on Wi-Fi, and how to troubleshoot it.
-order: 9
+order: 10
 routes: [/wifi, /packet-core, /health, /subscribers/$imsi]
 settings: ["wifi.*", "define:WITH_WIFI_QOS", "define:WITH_WIFI_POOL_CHECK", "define:UE_POOLS", "modparam:ipops"]
 tags: [vowifi, wi-fi calling, wifi, wlan, epdg, ikev2, ipsec, eap-aka, swu, s2b, s6b, swm, swx, 3gpp aaa, apco, ims apn, ue pool, p-access-network-info, cellular-network-info, i-wlan-node-id, ieee-802.11, rat-type, ip-can-type, an-trusted, non-3gpp, ratType, wlan, vectorcore, vectorcore-epdg, vectorcore-aaa, osmo-epdg, strongswan, iphone, pixel, coims, samsung, "403", warning 399, wrong apn, registered location, emergency]

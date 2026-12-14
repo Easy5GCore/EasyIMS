@@ -1,7 +1,7 @@
 ---
 title: Charging (Ro)
 summary: Online charging of calls and SMS by the operator's OCS over Diameter Ro, or by a 5G CHF through EasyIMS's gateway; what is charged, what happens when credit runs out or the charging system is down, and how to troubleshoot it.
-order: 10
+order: 11
 routes: [/charging]
 settings: ["define:WITH_RO", "define:WITH_RO_TERM", "define:RO_*", "modparam:ims_charging"]
 tags: [charging, online charging, prepaid, ocs, chf, ro, gy, nchf, nchf_convergedcharging, easyims-chfgw, free5gc, dialect, ccr, cca, credit-control, iec, sigscale, cgrates, cdr, charging records, charged calls, csv, retention, "4010", "4011", "4012", "5030", "5031", "402", outofcredit, rating group, service-context-id, msisdn, out of credit, announcement, warning tone]
