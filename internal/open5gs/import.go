@@ -1,6 +1,6 @@
-// Package open5gs reads subscribers from an Open5GS MongoDB so they can be
-// created in the IMS HSS. It only ever reads: EasyIMS never writes to the
-// packet core.
+// Package open5gs reads subscribers from an Open5GS MongoDB, live or from
+// a mongodump, so they can be created in the IMS HSS. It only ever reads:
+// EasyIMS never writes to the packet core.
 package open5gs
 
 import (
@@ -19,6 +19,12 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/subscribers"
 )
+
+// HSS is what the import needs from the subscriber service.
+type HSS interface {
+	Get(ctx context.Context, imsi string) (*subscribers.Subscriber, error)
+	Create(ctx context.Context, in subscribers.Input) (*subscribers.Subscriber, error)
+}
 
 // SecretURI is the secret-store name of the saved MongoDB URI.
 const SecretURI = "open5gs.mongodb_uri"
@@ -135,7 +141,7 @@ func (d subDoc) candidate() Candidate {
 }
 
 // ScanSubscribers lists Open5GS subscribers and marks those already in the HSS.
-func ScanSubscribers(ctx context.Context, uri string, hss *subscribers.Service) (*Scan, error) {
+func ScanSubscribers(ctx context.Context, uri string, hss HSS) (*Scan, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	c, db, err := connect(ctx, uri)
@@ -144,28 +150,40 @@ func ScanSubscribers(ctx context.Context, uri string, hss *subscribers.Service) 
 	}
 	defer func() { _ = c.Disconnect(context.WithoutCancel(ctx)) }()
 	cur, err := c.Database(db).Collection("subscribers").Find(ctx, bson.D{},
-		options.Find().SetProjection(bson.D{{Key: "imsi", Value: 1}, {Key: "msisdn", Value: 1}, {Key: "security", Value: 1}, {Key: "slice.session.name", Value: 1}}).SetLimit(100000))
+		options.Find().SetProjection(bson.D{{Key: "imsi", Value: 1}, {Key: "msisdn", Value: 1}, {Key: "security", Value: 1}, {Key: "slice.session.name", Value: 1}}).SetLimit(maxSubscribers))
 	if err != nil {
 		return nil, fmt.Errorf("read subscribers: %w", err)
 	}
 	defer cur.Close(ctx)
-	out := &Scan{Database: db, Candidates: []Candidate{}}
+	var cands []Candidate
 	for cur.Next(ctx) {
 		var d subDoc
 		if err := cur.Decode(&d); err != nil {
 			continue
 		}
-		cand := d.candidate()
+		cands = append(cands, d.candidate())
 		d.Security.K, d.Security.OPc, d.Security.OP = "", "", ""
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+	return markInHSS(ctx, db, cands, hss)
+}
+
+// maxSubscribers bounds what one scan or dump reads.
+const maxSubscribers = 100000
+
+// markInHSS builds the scan of the candidates (from MongoDB or a dump),
+// marking the subscribers already in the HSS. Candidates never carry keys.
+func markInHSS(ctx context.Context, db string, cands []Candidate, hss HSS) (*Scan, error) {
+	out := &Scan{Database: db, Candidates: []Candidate{}}
+	for _, cand := range cands {
 		if _, err := hss.Get(ctx, cand.IMSI); err == nil {
 			cand.InHSS = true
 		} else if !errors.Is(err, subscribers.ErrNotFound) {
 			return nil, err
 		}
 		out.Candidates = append(out.Candidates, cand)
-	}
-	if err := cur.Err(); err != nil {
-		return nil, err
 	}
 	sort.Slice(out.Candidates, func(i, j int) bool { return out.Candidates[i].IMSI < out.Candidates[j].IMSI })
 	return out, nil
@@ -178,9 +196,12 @@ type Result struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// errNotInSource reports an IMSI the source doesn't have.
+var errNotInSource = errors.New("not in Open5GS")
+
 // Import creates the chosen Open5GS subscribers in the HSS. Keys are read
 // from MongoDB and handed straight to the HSS.
-func Import(ctx context.Context, uri string, imsis []string, hss *subscribers.Service) ([]Result, error) {
+func Import(ctx context.Context, uri string, imsis []string, hss HSS) ([]Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	c, db, err := connect(ctx, uri)
@@ -189,11 +210,24 @@ func Import(ctx context.Context, uri string, imsis []string, hss *subscribers.Se
 	}
 	defer func() { _ = c.Disconnect(context.WithoutCancel(ctx)) }()
 	coll := c.Database(db).Collection("subscribers")
-	out := make([]Result, 0, len(imsis))
-	for _, imsi := range imsis {
+	return importDocs(ctx, imsis, func(imsi string) (subDoc, error) {
 		var d subDoc
 		err := coll.FindOne(ctx, bson.D{{Key: "imsi", Value: imsi}}).Decode(&d)
 		if errors.Is(err, mongo.ErrNoDocuments) {
+			return d, errNotInSource
+		}
+		return d, err
+	}, hss), nil
+}
+
+// importDocs creates the chosen subscribers in the HSS, reading each one's
+// document (with its keys) from lookup. Keys go from the document straight
+// to the HSS and are dropped right after.
+func importDocs(ctx context.Context, imsis []string, lookup func(imsi string) (subDoc, error), hss HSS) []Result {
+	out := make([]Result, 0, len(imsis))
+	for _, imsi := range imsis {
+		d, err := lookup(imsi)
+		if errors.Is(err, errNotInSource) {
 			out = append(out, Result{IMSI: imsi, Status: "failed", Detail: "not in Open5GS"})
 			continue
 		}
@@ -223,5 +257,5 @@ func Import(ctx context.Context, uri string, imsis []string, hss *subscribers.Se
 			out = append(out, Result{IMSI: imsi, Status: "created"})
 		}
 	}
-	return out, nil
+	return out
 }
