@@ -755,6 +755,30 @@ export const tasNames: NameDoc[] = [
     ref: "RFC 3261 27.5; TS 29.228 B.2.2",
   },
   {
+    type: "iterator",
+    name: "vidit",
+    component: T,
+    summary: "Walks the lines of the SDP in route VIDEO_POLICY; `$sdpitval(vidit)` is the current line. A video m-line is replaced by the same line with port 0.",
+  },
+  {
+    type: "var",
+    name: "vline",
+    component: T,
+    summary: "A video m-line of the SDP with its port set to 0, without the line ending: the line that replaces the original.",
+  },
+  {
+    type: "regex",
+    name: "^m=video [1-9]",
+    component: T,
+    summary: "Matches an SDP video m-line whose port is not 0, that is, a video stream that is offered or accepted.",
+  },
+  {
+    type: "regex",
+    name: "/^m=video [0-9]+ /m=video 0 /",
+    component: T,
+    summary: "Substitution: replaces the port of a `m=video <port> ` line with 0.",
+  },
+  {
     type: "regex",
     name: ";[ ]*sescase=orig",
     component: T,

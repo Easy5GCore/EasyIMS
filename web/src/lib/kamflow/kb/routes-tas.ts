@@ -68,6 +68,20 @@ export const tasRoutes: RouteDoc[] = [
   {
     component: "tas",
     kind: "route",
+    name: "VIDEO_POLICY",
+    title: "Refuse video streams (when video is blocked)",
+    purpose:
+      "With `VIDEO_BLOCK` (IMS setup, Services, Video calls, Allow video calls off) this sets the port of every video m-line in the SDP of an INVITE or UPDATE to 0, the way a phone refuses a stream, so the call (or the re-INVITE) goes on as audio only. Nothing is removed, so the answer keeps the offer's stream count (RFC 3264). Without `VIDEO_BLOCK` it does nothing.",
+    steps:
+      "1. No SDP, or no video stream in it: nothing to do.\n" +
+      "2. Walk the SDP lines; each `m=video <port> ...` line is replaced by the same line with port 0.\n" +
+      "3. `msg_apply_changes()` makes the changed SDP the one that is sent on.",
+    ims: "RFC 3264 §8.2 (a stream is refused with port zero); the P-CSCFs, which see the refusal, ask the packet core for no video bearer.",
+    related: ["MMTEL", "WITHINDLG"],
+  },
+  {
+    component: "tas",
+    kind: "route",
     name: "MMTEL",
     title: "The subscriber's services for this call",
     purpose:

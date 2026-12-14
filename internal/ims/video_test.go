@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestVideoRendersIntoPCSCF(t *testing.T) {
+func TestVideoRenders(t *testing.T) {
 	cfg := func(s Site) string {
 		files, err := Render(s)
 		if err != nil {
@@ -19,15 +19,24 @@ func TestVideoRendersIntoPCSCF(t *testing.T) {
 		t.Fatal("no pcscf.cfg")
 		return ""
 	}
+	tas := func(s Site) string {
+		m := mmtelSite()
+		m.Video = s.Video
+		if f, ok := renderMap(t, m)["/etc/kamailio_tas/tas.cfg"]; ok {
+			return f.Content
+		}
+		t.Fatal("no tas.cfg")
+		return ""
+	}
 	s := testSite()
-	c := cfg(s)
-	if !strings.Contains(c, "##!define VIDEO_BLOCK") || !strings.Contains(c, "##!define VIDEO_MAX_KBPS 0") {
+	c, tc := cfg(s), tas(s)
+	if !strings.Contains(tc, "##!define VIDEO_BLOCK") || !strings.Contains(c, "##!define VIDEO_MAX_KBPS 0") {
 		t.Fatalf("default site must pass video untouched:\n%s", c)
 	}
 	s.Video = Video{Block: true, MaxKbps: 512}
-	c = cfg(s)
-	if !strings.Contains(c, "\n#!define VIDEO_BLOCK\n") || !strings.Contains(c, "\n#!define VIDEO_MAX_KBPS 512\n") {
-		t.Fatalf("block and cap not rendered:\n%s", c)
+	c, tc = cfg(s), tas(s)
+	if !strings.Contains(tc, "\n#!define VIDEO_BLOCK\n") || !strings.Contains(c, "\n#!define VIDEO_MAX_KBPS 512\n") {
+		t.Fatalf("block and cap not rendered:\n%s\n%s", tc, c)
 	}
 }
 

@@ -1082,24 +1082,6 @@ export const pcscfRoutes: RouteDoc[] = [
   {
     component: "pcscf",
     kind: "route",
-    name: "RTPE_VIDEO_FLAGS",
-    title: "Refuse video in the rtpengine flags (when video is blocked)",
-    purpose:
-      "With `VIDEO_BLOCK` (IMS setup, Services, Video calls, Allow video calls off) adds `sdp-media-remove=video` to the rtpengine offer and answer flags, once, so rtpengine takes the video stream out of the SDP (the m-line stays with port 0) and the call goes on as audio only. Without `VIDEO_BLOCK` it changes nothing.",
-    related: ["NATMANAGE", "RTPE_INDIALOG"],
-  },
-  {
-    component: "pcscf",
-    kind: "route",
-    name: "RTPE_INDIALOG",
-    title: "rtpengine for in-dialog messages (re-INVITE, UPDATE)",
-    purpose:
-      "Calls `rtpengine_manage()` with no flags, as before; with `VIDEO_BLOCK` it passes `sdp-media-remove=video`, so a re-INVITE cannot add video while video is blocked.",
-    related: ["NATMANAGE", "RTPE_VIDEO_FLAGS"],
-  },
-  {
-    component: "pcscf",
-    kind: "route",
     name: "REMOVE_BITALIGNED",
     title: "Remove AMR payload types with mode-change-capability (inactive)",
     purpose:

@@ -1259,7 +1259,7 @@ function ServicesStep({ site, set }: StepProps) {
         <div className="grid gap-4 p-4 sm:grid-cols-2">
           <Field
             label="Allow video calls"
-            hint="Off: the media relay takes every video stream out of the SDP, in offers, answers and re-INVITEs, so every call is audio only (the phone sees the video stream refused) and the core is asked for no video bearer. Applies to the P-CSCF; it restarts on deploy, so deploy off-peak."
+            hint="Off: the MMTel application server sets the port of every video stream in new calls and re-INVITEs to 0, so every call is audio only (the phone sees the video stream refused) and the core is asked for no video bearer. Needs MMTel on (Services). The TAS restarts on deploy."
           >
             <Switch
               checked={!site.video.block}

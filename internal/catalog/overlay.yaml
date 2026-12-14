@@ -77,7 +77,6 @@ managed:
     - "define:WITH_N5"
     - "define:WITH_N5_REG"
     - "define:WITH_WIFI_QOS"
-    - "define:VIDEO_BLOCK"
     - "define:VIDEO_MAX_KBPS"
     - "define:WITH_WIFI_POOL_CHECK"
     - "define:UE_POOLS"
@@ -182,6 +181,7 @@ managed:
     - "define:SCSCF_ORIG"
     - "define:MMTEL_URL"
     - "define:DECISION_TIMEOUT_MS"
+    - "define:VIDEO_BLOCK"
   pyhss:
     - "yaml:hss.bind_ip"
     - "yaml:hss.bind_port"
@@ -574,9 +574,9 @@ entries:
       group: "Script switches"
       type: "flag"
       default_text: "not defined (off)"
-      shipped: "wizard (IMS setup → Video calls → Block video calls)"
-      roles: ["pcscf"]
-      description: "Video calls (ADR-0038). Defined: every rtpengine call from route RTPE_VIDEO_FLAGS and RTPE_INDIALOG carries sdp-media-remove=video, so a video stream in an offer, an answer or a re-INVITE comes out of the SDP (the m-line stays with port 0) and the call goes on as audio only; the N5 and Rx media components ask for no video flow. Not defined (the default): video passes as the phones negotiate it."
+      shipped: "wizard (IMS setup → Services → Video calls → Allow video calls)"
+      roles: ["tas"]
+      description: "Video calls (ADR-0038). Defined: route VIDEO_POLICY sets the port of every video m-line of an INVITE or UPDATE that passes the TAS (new calls and re-INVITEs, in both directions of the served user's calls) to 0, so the video stream is refused and the call goes on as audio only; the P-CSCFs then ask the packet core for no video bearer. Not defined (the default): video passes as the phones negotiate it."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:VIDEO_MAX_KBPS"

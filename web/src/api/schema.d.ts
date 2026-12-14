@@ -12516,7 +12516,7 @@ export interface components {
             source: string;
         };
         Video: {
-            /** @description Refuse video calls: every video stream in an offer is declined (port 0) and the call continues as audio only. Off by default (video passes as the phones negotiate it) */
+            /** @description Refuse video calls: every video stream in an offer is declined (port 0) by the MMTel application server and the call continues as audio only; needs MMTel on. Off by default (video passes as the phones negotiate it) */
             block?: boolean;
             /**
              * Format: int64

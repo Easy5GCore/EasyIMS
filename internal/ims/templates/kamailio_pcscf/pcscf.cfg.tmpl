@@ -38,9 +38,8 @@ listen=tcp:[[sipHost .PCSCF.IP]]:[[.PCSCF.Port]]
 #!substdef "/SCP_BIND_PORT/[[.N5.SCPPort]]/g"
 #!substdef "/N5_QOS_REF_AUDIO/[[.N5.QoSRefAudio]]/g"
 #!substdef "/N5_QOS_REF_VIDEO/[[.N5.QoSRefVideo]]/g"
-// Video calls (ADR-0038): VIDEO_BLOCK refuses every video stream (audio
-// goes on); VIDEO_MAX_KBPS caps the bandwidth asked of the core per stream.
-[[if .Video.Block]]#!define VIDEO_BLOCK[[else]]##!define VIDEO_BLOCK[[end]]
+// Video calls (ADR-0038): VIDEO_MAX_KBPS caps the bandwidth asked of the
+// core per video stream (N5).
 [[if gt .Video.MaxKbps 0]]#!define VIDEO_MAX_KBPS [[.Video.MaxKbps]][[else]]##!define VIDEO_MAX_KBPS 0[[end]]
 
 alias=pcscf.[[.Domain]]

@@ -39,7 +39,7 @@ export const defines: DefineDoc[] = [
   {
     name: "VIDEO_BLOCK",
     summary:
-      "P-CSCF, video calls (ADR-0038): defined, every rtpengine offer, answer and in-dialog call carries `sdp-media-remove=video` (routes RTPE_VIDEO_FLAGS and RTPE_INDIALOG), so video streams are refused (port 0) and calls are audio only; the N5 and Rx media components then have no video flow. Not defined (the default): video passes as the phones negotiate it.",
+      "TAS, video calls (ADR-0038): defined, route VIDEO_POLICY sets the port of every video m-line of an INVITE or UPDATE that passes the TAS to 0 (new calls and re-INVITEs), so video streams are refused and calls are audio only; the P-CSCFs then ask the packet core for no video bearer. Not defined (the default): video passes as the phones negotiate it. Needs the MMTel application server.",
     setting: SETUP + " → Services → Video calls → Allow video calls (site `video.block`; off defines it)",
   },
   {

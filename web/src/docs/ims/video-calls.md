@@ -4,6 +4,7 @@ summary: How video calls (ViLTE and ViNR) travel through EasyIMS, what falls bac
 order: 12
 routes: [/ims]
 settings: ["define:VIDEO_BLOCK", "define:VIDEO_MAX_KBPS"]
+
 tags: [video, vilte, vinr, qci2, 5qi2, sdp, bandwidth, h264]
 ---
 
@@ -25,12 +26,13 @@ bearer (QCI 2 on 4G, 5QI 2 on 5G) for it, next to the voice bearer.
 
 IMS setup, Services, **Video calls**:
 
-- **Allow video calls.** Off makes the media relay remove every video stream, in offers, answers and
-  re-INVITEs; callers see the stream refused and talk audio only.
+- **Allow video calls.** Off makes the MMTel application server refuse every video stream (port 0)
+  in new calls and re-INVITEs; callers see the stream refused and talk audio only. It needs MMTel
+  on, because the application server is where it is done.
 - **Video bandwidth cap.** The most the P-CSCF asks the 5G core to reserve for one video stream: the
   phone's own `b=AS` or this value, whichever is lower. The core's PCC rule still decides.
 
-Changing either restarts the P-CSCF when deployed.
+Changing the cap restarts the P-CSCF when deployed; blocking restarts the application server.
 
 ## What the packet core needs
 
