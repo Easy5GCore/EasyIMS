@@ -1,7 +1,7 @@
 # ADR-0014: Cockpit-style configuration: live files are the source of truth, every setting in the GUI, Advanced mode for raw editing
 
 - **Amended by [ADR-0026](0026-confirm-or-rollback-and-version-history.md)** (revisions grouped into component versions, recorded deletions, previewed rollbacks of a file or a whole component).
-- **Status:** Accepted (revised 2026-12-10 after owner direction). Built (`internal/configengine`, `internal/catalog`): the settings catalog, the GUI and Advanced (Monaco) views of one draft, review, native validation, apply with automatic restore, revisions and rollback. Unverified until Phase 8
+- **Status:** Accepted (revised 2026-12-10 after owner direction). Built (`internal/configengine`, `internal/catalog`): the settings catalog, the GUI and Advanced (Monaco) views of one draft, review, native validation, apply with automatic restore, revisions and rollback, with unit tests (catalog, masking, settings, rollback). Used throughout the dev-lab work on the EasyIMS VM (2026-12-11 to 12-13): component drafts applied and rolled back, edits made outside EasyIMS flagged as drift, and IMS deployments that failed restored automatically; the configuration the real phones used on 2026-12-13/14 (real eNodeB and gNodeB, Open5GS 2.8.0) was deployed through it. Not verified: a structured run of the configuration cases CFG-01 to CFG-11 of the [final acceptance test](../testing/final-acceptance-test.md), and the UI e2e suite
 - **Date:** 2026-12-10
 - **Architecture:** [12-management-plane.md](../architecture/12-management-plane.md) §4 and §8
 
