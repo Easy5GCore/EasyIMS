@@ -167,20 +167,20 @@ func (s *Server) registerBackup() {
 			return list(ctx, backupfmt.KindFull)
 		})
 
-	type createInput struct {
+	type fullBackupCreateInput struct {
 		Body struct {
 			Passphrase     string `json:"passphrase" minLength:"12" maxLength:"1024" doc:"Encrypts the backup; it can't be opened without it"`
 			IncludeHistory bool   `json:"include_history,omitempty" doc:"Include call traces and job history (larger)"`
 		}
 	}
-	type jobOutput struct {
+	type backupJobOutput struct {
 		Body struct {
 			JobID uint64 `json:"job_id"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "createFullBackup", Method: http.MethodPost, Path: "/backups/full",
 		Summary: "Make a full backup of EasyIMS (a job)", Tags: tags},
-		func(ctx context.Context, in *createInput) (*jobOutput, error) {
+		func(ctx context.Context, in *fullBackupCreateInput) (*backupJobOutput, error) {
 			p, err := require(ctx, auth.PermBackupFull)
 			if err != nil {
 				return nil, err
@@ -221,7 +221,7 @@ func (s *Server) registerBackup() {
 			if err != nil {
 				return nil, s.internal(err)
 			}
-			out := &jobOutput{}
+			out := &backupJobOutput{}
 			out.Body.JobID = id
 			return out, nil
 		})
@@ -285,7 +285,7 @@ func (s *Server) registerBackup() {
 			return &struct{ Body agentapi.BackupUpload }{Body: *up}, nil
 		})
 
-	type inspectInput struct {
+	type fullBackupInspectInput struct {
 		Body struct {
 			Upload     string `json:"upload,omitempty" maxLength:"64" doc:"An uploaded file's id"`
 			Name       string `json:"name,omitempty" maxLength:"200" doc:"Or a backup stored on this host"`
@@ -294,7 +294,7 @@ func (s *Server) registerBackup() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "inspectFullBackup", Method: http.MethodPost, Path: "/backups/full/inspect",
 		Summary: "Decrypt a full backup and verify every checksum; nothing changes. Returns what it holds, to review before restoring.", Tags: tags},
-		func(ctx context.Context, in *inspectInput) (*struct{ Body agentapi.BackupInspection }, error) {
+		func(ctx context.Context, in *fullBackupInspectInput) (*struct{ Body agentapi.BackupInspection }, error) {
 			if _, err := require(ctx, auth.PermBackupFull); err != nil {
 				return nil, err
 			}
@@ -311,7 +311,7 @@ func (s *Server) registerBackup() {
 			return &struct{ Body agentapi.BackupInspection }{Body: *res}, nil
 		})
 
-	type restoreInput struct {
+	type fullRestoreInput struct {
 		Body struct {
 			Stage           string `json:"stage" maxLength:"64" doc:"From the inspection"`
 			Passphrase      string `json:"passphrase" minLength:"12" maxLength:"1024" doc:"The backup's passphrase; the safety copy made first is encrypted with it too"`
@@ -320,7 +320,7 @@ func (s *Server) registerBackup() {
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "restoreFullBackup", Method: http.MethodPost, Path: "/backups/full/restore",
 		Summary: "Restore a verified full backup onto this host (replaces its databases, configuration and key; signs everyone out)", Tags: tags},
-		func(ctx context.Context, in *restoreInput) (*struct{ Body agentapi.RestoreStarted }, error) {
+		func(ctx context.Context, in *fullRestoreInput) (*struct{ Body agentapi.RestoreStarted }, error) {
 			p, err := require(ctx, auth.PermBackupFull)
 			if err != nil {
 				return nil, err
@@ -337,12 +337,12 @@ func (s *Server) registerBackup() {
 			return &struct{ Body agentapi.RestoreStarted }{Body: *res}, nil
 		})
 
-	type statusInput struct {
+	type restoreStatusInput struct {
 		Token string `header:"X-Restore-Token" maxLength:"128" doc:"The token the restore returned"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getRestoreStatus", Method: http.MethodGet, Path: "/backups/restore/status",
 		Summary: "A full restore's progress, for the page that started it (no sign-in: the restore signs everyone out; the token it returned is the key)", Tags: tags},
-		func(ctx context.Context, in *statusInput) (*struct{ Body agentapi.RestoreStatus }, error) {
+		func(ctx context.Context, in *restoreStatusInput) (*struct{ Body agentapi.RestoreStatus }, error) {
 			st, err := s.d.Agent.RestoreStatus(ctx)
 			if err != nil {
 				return nil, s.backupErr(err)
@@ -353,14 +353,14 @@ func (s *Server) registerBackup() {
 			return &struct{ Body agentapi.RestoreStatus }{Body: *restoreView(st)}, nil
 		})
 
-	type lastOutput struct {
+	type lastRestoreOutput struct {
 		Body struct {
 			Restore *agentapi.RestoreStatus `json:"restore,omitempty" required:"false" doc:"Absent when this host was never restored"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getLastRestore", Method: http.MethodGet, Path: "/backups/full/restore/last",
 		Summary: "The last full restore on this host", Tags: tags},
-		func(ctx context.Context, _ *struct{}) (*lastOutput, error) {
+		func(ctx context.Context, _ *struct{}) (*lastRestoreOutput, error) {
 			if _, err := require(ctx, auth.PermBackupFull); err != nil {
 				return nil, err
 			}
@@ -368,7 +368,7 @@ func (s *Server) registerBackup() {
 			if err != nil {
 				return nil, s.backupErr(err)
 			}
-			out := &lastOutput{}
+			out := &lastRestoreOutput{}
 			out.Body.Restore = restoreView(st)
 			return out, nil
 		})

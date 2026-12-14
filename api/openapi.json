@@ -1023,6 +1023,29 @@
         ],
         "type": "object"
       },
+      "BackupJobOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupJobOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
       "BackupManifest": {
         "additionalProperties": false,
         "properties": {
@@ -4391,58 +4414,6 @@
         ],
         "type": "object"
       },
-      "CreateInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/CreateInputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "include_history": {
-            "description": "Include call traces and job history (larger)",
-            "type": "boolean"
-          },
-          "passphrase": {
-            "description": "Encrypts the backup; it can't be opened without it",
-            "maxLength": 1024,
-            "minLength": 12,
-            "type": "string"
-          }
-        },
-        "required": [
-          "passphrase"
-        ],
-        "type": "object"
-      },
-      "CreateInputBody1": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/CreateInputBody1.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "passphrase": {
-            "description": "Encrypts the backup; it can't be opened without it",
-            "maxLength": 1024,
-            "minLength": 12,
-            "type": "string"
-          }
-        },
-        "required": [
-          "passphrase"
-        ],
-        "type": "object"
-      },
       "CreateTokenInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5932,6 +5903,103 @@
         ],
         "type": "object"
       },
+      "FullBackupCreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FullBackupCreateInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "include_history": {
+            "description": "Include call traces and job history (larger)",
+            "type": "boolean"
+          },
+          "passphrase": {
+            "description": "Encrypts the backup; it can't be opened without it",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
+      "FullBackupInspectInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FullBackupInspectInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "Or a backup stored on this host",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "passphrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "upload": {
+            "description": "An uploaded file's id",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
+      "FullRestoreInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FullRestoreInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm_hostname": {
+            "description": "This host's name, typed to confirm",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "The backup's passphrase; the safety copy made first is encrypted with it too",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          },
+          "stage": {
+            "description": "From the inspection",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "passphrase",
+          "confirm_hostname"
+        ],
+        "type": "object"
+      },
       "GrafanaStatus": {
         "additionalProperties": false,
         "properties": {
@@ -7013,39 +7081,6 @@
         ],
         "type": "object"
       },
-      "InspectInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/InspectInputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "name": {
-            "description": "Or a backup stored on this host",
-            "maxLength": 200,
-            "type": "string"
-          },
-          "passphrase": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "type": "string"
-          },
-          "upload": {
-            "description": "An uploaded file's id",
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
-        "required": [
-          "passphrase"
-        ],
-        "type": "object"
-      },
       "Issue": {
         "additionalProperties": false,
         "properties": {
@@ -7190,29 +7225,6 @@
         ],
         "type": "object"
       },
-      "JobOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/JobOutputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "job_id": {
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "job_id"
-        ],
-        "type": "object"
-      },
       "JobStep": {
         "additionalProperties": false,
         "properties": {
@@ -7319,13 +7331,13 @@
         ],
         "type": "object"
       },
-      "LastOutputBody": {
+      "LastRestoreOutputBody": {
         "additionalProperties": false,
         "properties": {
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "/api/v1/schemas/LastOutputBody.json"
+              "/api/v1/schemas/LastRestoreOutputBody.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -11270,39 +11282,6 @@
         ],
         "type": "object"
       },
-      "OpenInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/OpenInputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "name": {
-            "description": "Or a subscriber backup stored on this host",
-            "maxLength": 200,
-            "type": "string"
-          },
-          "passphrase": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "type": "string"
-          },
-          "upload": {
-            "description": "An uploaded file's id",
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
-        "required": [
-          "passphrase"
-        ],
-        "type": "object"
-      },
       "OutOfCredit": {
         "additionalProperties": false,
         "properties": {
@@ -12515,103 +12494,6 @@
         },
         "required": [
           "name"
-        ],
-        "type": "object"
-      },
-      "RestoreInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/RestoreInputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "confirm_hostname": {
-            "description": "This host's name, typed to confirm",
-            "maxLength": 255,
-            "type": "string"
-          },
-          "passphrase": {
-            "description": "The backup's passphrase; the safety copy made first is encrypted with it too",
-            "maxLength": 1024,
-            "minLength": 12,
-            "type": "string"
-          },
-          "stage": {
-            "description": "From the inspection",
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
-        "required": [
-          "stage",
-          "passphrase",
-          "confirm_hostname"
-        ],
-        "type": "object"
-      },
-      "RestoreInputBody1": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/RestoreInputBody1.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "confirm": {
-            "description": "For replace: the word REPLACE",
-            "maxLength": 32,
-            "type": "string"
-          },
-          "mode": {
-            "description": "add_missing: only subscribers this host lacks; add_update: also update the ones that differ; replace: make this host's subscribers exactly the backup's (deletes the others)",
-            "enum": [
-              "add_missing",
-              "add_update",
-              "replace"
-            ],
-            "type": "string"
-          },
-          "session": {
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
-        "required": [
-          "session",
-          "mode"
-        ],
-        "type": "object"
-      },
-      "RestoreOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/RestoreOutputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/SubscriberBackupResult"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "results"
         ],
         "type": "object"
       },
@@ -15617,6 +15499,63 @@
         ],
         "type": "object"
       },
+      "SubscriberBackupCreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberBackupCreateInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "Encrypts the backup; it can't be opened without it",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
+      "SubscriberBackupOpenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberBackupOpenInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "Or a subscriber backup stored on this host",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "passphrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "upload": {
+            "description": "An uploaded file's id",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
       "SubscriberBackupOpened": {
         "additionalProperties": false,
         "properties": {
@@ -16135,6 +16074,67 @@
           "last_seen_mnc",
           "last_location_update_timestamp",
           "last_modified"
+        ],
+        "type": "object"
+      },
+      "SubscriberRestoreInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberRestoreInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "For replace: the word REPLACE",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "mode": {
+            "description": "add_missing: only subscribers this host lacks; add_update: also update the ones that differ; replace: make this host's subscribers exactly the backup's (deletes the others)",
+            "enum": [
+              "add_missing",
+              "add_update",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "session": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "SubscriberRestoreOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberRestoreOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriberBackupResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
         ],
         "type": "object"
       },
@@ -19632,7 +19632,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInputBody"
+                "$ref": "#/components/schemas/FullBackupCreateInputBody"
               }
             }
           },
@@ -19643,7 +19643,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JobOutputBody"
+                  "$ref": "#/components/schemas/BackupJobOutputBody"
                 }
               }
             },
@@ -19674,7 +19674,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InspectInputBody"
+                "$ref": "#/components/schemas/FullBackupInspectInputBody"
               }
             }
           },
@@ -19716,7 +19716,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RestoreInputBody"
+                "$ref": "#/components/schemas/FullRestoreInputBody"
               }
             }
           },
@@ -19759,7 +19759,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LastOutputBody"
+                  "$ref": "#/components/schemas/LastRestoreOutputBody"
                 }
               }
             },
@@ -19998,7 +19998,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInputBody1"
+                "$ref": "#/components/schemas/SubscriberBackupCreateInputBody"
               }
             }
           },
@@ -20040,7 +20040,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OpenInputBody"
+                "$ref": "#/components/schemas/SubscriberBackupOpenInputBody"
               }
             }
           },
@@ -20118,7 +20118,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RestoreInputBody1"
+                "$ref": "#/components/schemas/SubscriberRestoreInputBody"
               }
             }
           },
@@ -20129,7 +20129,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RestoreOutputBody"
+                  "$ref": "#/components/schemas/SubscriberRestoreOutputBody"
                 }
               }
             },

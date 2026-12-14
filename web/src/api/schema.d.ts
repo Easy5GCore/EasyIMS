@@ -3745,6 +3745,16 @@ export interface components {
             schema_only?: string[];
             type: string;
         };
+        BackupJobOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupJobOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id: number;
+        };
         BackupManifest: {
             contents: components["schemas"]["BackupItem"][];
             counts: {
@@ -4957,28 +4967,6 @@ export interface components {
             /** @description Services with crashes nobody acknowledged yet */
             units: string[];
         };
-        CreateInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/CreateInputBody.json
-             */
-            readonly $schema?: string;
-            /** @description Include call traces and job history (larger) */
-            include_history?: boolean;
-            /** @description Encrypts the backup; it can't be opened without it */
-            passphrase: string;
-        };
-        CreateInputBody1: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/CreateInputBody1.json
-             */
-            readonly $schema?: string;
-            /** @description Encrypts the backup; it can't be opened without it */
-            passphrase: string;
-        };
         CreateTokenInputBody: {
             /**
              * Format: uri
@@ -5541,6 +5529,45 @@ export interface components {
             /** @description Forward-to number or SIP/tel URI; blank when none is registered */
             target: string;
         };
+        FullBackupCreateInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FullBackupCreateInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Include call traces and job history (larger) */
+            include_history?: boolean;
+            /** @description Encrypts the backup; it can't be opened without it */
+            passphrase: string;
+        };
+        FullBackupInspectInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FullBackupInspectInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Or a backup stored on this host */
+            name?: string;
+            passphrase: string;
+            /** @description An uploaded file's id */
+            upload?: string;
+        };
+        FullRestoreInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FullRestoreInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description This host's name, typed to confirm */
+            confirm_hostname: string;
+            /** @description The backup's passphrase; the safety copy made first is encrypted with it too */
+            passphrase: string;
+            /** @description From the inspection */
+            stage: string;
+        };
         GrafanaStatus: {
             database?: string;
             error?: string;
@@ -5877,19 +5904,6 @@ export interface components {
              */
             sqn?: number;
         };
-        InspectInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/InspectInputBody.json
-             */
-            readonly $schema?: string;
-            /** @description Or a backup stored on this host */
-            name?: string;
-            passphrase: string;
-            /** @description An uploaded file's id */
-            upload?: string;
-        };
         Issue: {
             /** Format: int64 */
             column?: number;
@@ -5941,16 +5955,6 @@ export interface components {
             title: string;
             trigger?: string;
         };
-        JobOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/JobOutputBody.json
-             */
-            readonly $schema?: string;
-            /** Format: int64 */
-            job_id: number;
-        };
         JobStep: {
             detail?: string;
             error?: string;
@@ -5994,11 +5998,11 @@ export interface components {
              */
             sqn?: number;
         };
-        LastOutputBody: {
+        LastRestoreOutputBody: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/LastOutputBody.json
+             * @example /api/v1/schemas/LastRestoreOutputBody.json
              */
             readonly $schema?: string;
             /** @description Absent when this host was never restored */
@@ -7434,19 +7438,6 @@ export interface components {
             /** Format: int64 */
             subscribers: number;
         };
-        OpenInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/OpenInputBody.json
-             */
-            readonly $schema?: string;
-            /** @description Or a subscriber backup stored on this host */
-            name?: string;
-            passphrase: string;
-            /** @description An uploaded file's id */
-            upload?: string;
-        };
         OutOfCredit: {
             /** @description Play an announcement before refusing a call for lack of credit (needs the PSTN gateway, which plays it) */
             announce: boolean;
@@ -7902,45 +7893,6 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
-        };
-        RestoreInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/RestoreInputBody.json
-             */
-            readonly $schema?: string;
-            /** @description This host's name, typed to confirm */
-            confirm_hostname: string;
-            /** @description The backup's passphrase; the safety copy made first is encrypted with it too */
-            passphrase: string;
-            /** @description From the inspection */
-            stage: string;
-        };
-        RestoreInputBody1: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/RestoreInputBody1.json
-             */
-            readonly $schema?: string;
-            /** @description For replace: the word REPLACE */
-            confirm?: string;
-            /**
-             * @description add_missing: only subscribers this host lacks; add_update: also update the ones that differ; replace: make this host's subscribers exactly the backup's (deletes the others)
-             * @enum {string}
-             */
-            mode: "add_missing" | "add_update" | "replace";
-            session: string;
-        };
-        RestoreOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/RestoreOutputBody.json
-             */
-            readonly $schema?: string;
-            results: components["schemas"]["SubscriberBackupResult"][];
         };
         RestorePhase: {
             detail?: string;
@@ -8989,6 +8941,29 @@ export interface components {
             /** Format: date-time */
             scscf_at?: string;
         };
+        SubscriberBackupCreateInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberBackupCreateInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Encrypts the backup; it can't be opened without it */
+            passphrase: string;
+        };
+        SubscriberBackupOpenInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberBackupOpenInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Or a subscriber backup stored on this host */
+            name?: string;
+            passphrase: string;
+            /** @description An uploaded file's id */
+            upload?: string;
+        };
         SubscriberBackupOpened: {
             /**
              * Format: uri
@@ -9121,6 +9096,31 @@ export interface components {
             ue_ambr_dl: number | null;
             /** Format: int64 */
             ue_ambr_ul: number | null;
+        };
+        SubscriberRestoreInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberRestoreInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description For replace: the word REPLACE */
+            confirm?: string;
+            /**
+             * @description add_missing: only subscribers this host lacks; add_update: also update the ones that differ; replace: make this host's subscribers exactly the backup's (deletes the others)
+             * @enum {string}
+             */
+            mode: "add_missing" | "add_update" | "replace";
+            session: string;
+        };
+        SubscriberRestoreOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberRestoreOutputBody.json
+             */
+            readonly $schema?: string;
+            results: components["schemas"]["SubscriberBackupResult"][];
         };
         SubscriberServices: {
             /**
@@ -10816,7 +10816,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateInputBody"];
+                "application/json": components["schemas"]["FullBackupCreateInputBody"];
             };
         };
         responses: {
@@ -10826,7 +10826,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobOutputBody"];
+                    "application/json": components["schemas"]["BackupJobOutputBody"];
                 };
             };
             /** @description Error */
@@ -10849,7 +10849,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["InspectInputBody"];
+                "application/json": components["schemas"]["FullBackupInspectInputBody"];
             };
         };
         responses: {
@@ -10882,7 +10882,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RestoreInputBody"];
+                "application/json": components["schemas"]["FullRestoreInputBody"];
             };
         };
         responses: {
@@ -10921,7 +10921,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LastOutputBody"];
+                    "application/json": components["schemas"]["LastRestoreOutputBody"];
                 };
             };
             /** @description Error */
@@ -11100,7 +11100,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateInputBody1"];
+                "application/json": components["schemas"]["SubscriberBackupCreateInputBody"];
             };
         };
         responses: {
@@ -11133,7 +11133,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OpenInputBody"];
+                "application/json": components["schemas"]["SubscriberBackupOpenInputBody"];
             };
         };
         responses: {
@@ -11195,7 +11195,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RestoreInputBody1"];
+                "application/json": components["schemas"]["SubscriberRestoreInputBody"];
             };
         };
         responses: {
@@ -11205,7 +11205,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RestoreOutputBody"];
+                    "application/json": components["schemas"]["SubscriberRestoreOutputBody"];
                 };
             };
             /** @description Error */

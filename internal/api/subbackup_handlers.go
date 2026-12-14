@@ -67,14 +67,14 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 			return list(ctx, backupfmt.KindSubscribers)
 		})
 
-	type createInput struct {
+	type subscriberBackupCreateInput struct {
 		Body struct {
 			Passphrase string `json:"passphrase" minLength:"12" maxLength:"1024" doc:"Encrypts the backup; it can't be opened without it"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "createSubscriberBackup", Method: http.MethodPost, Path: "/backups/subscribers",
 		Summary: "Back up every subscriber with its keys (encrypted) and store it on this host", Tags: tags},
-		func(ctx context.Context, in *createInput) (*struct{ Body agentapi.BackupInfo }, error) {
+		func(ctx context.Context, in *subscriberBackupCreateInput) (*struct{ Body agentapi.BackupInfo }, error) {
 			p, err := require(ctx, auth.PermBackupSubscribers)
 			if err != nil {
 				return nil, err
@@ -149,7 +149,7 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 			return &struct{ Body agentapi.BackupUpload }{Body: *up}, nil
 		})
 
-	type openInput struct {
+	type subscriberBackupOpenInput struct {
 		Body struct {
 			Upload     string `json:"upload,omitempty" maxLength:"64" doc:"An uploaded file's id"`
 			Name       string `json:"name,omitempty" maxLength:"200" doc:"Or a subscriber backup stored on this host"`
@@ -158,7 +158,7 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "openSubscriberBackup", Method: http.MethodPost, Path: "/backups/subscribers/open",
 		Summary: "Decrypt a subscriber backup and compare it with this host's subscribers; nothing changes (keys stay on the server)", Tags: tags},
-		func(ctx context.Context, in *openInput) (*struct{ Body SubscriberBackupOpened }, error) {
+		func(ctx context.Context, in *subscriberBackupOpenInput) (*struct{ Body SubscriberBackupOpened }, error) {
 			p, err := require(ctx, auth.PermBackupSubscribers)
 			if err != nil {
 				return nil, err
@@ -214,21 +214,21 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 			return &struct{ Body SubscriberBackupOpened }{Body: SubscriberBackupOpened{Session: id, Expires: exp, Manifest: m, Rows: rows, Summary: sum, Warnings: warnings}}, nil
 		})
 
-	type restoreInput struct {
+	type subscriberRestoreInput struct {
 		Body struct {
 			Session string `json:"session" maxLength:"64"`
 			Mode    string `json:"mode" enum:"add_missing,add_update,replace" doc:"add_missing: only subscribers this host lacks; add_update: also update the ones that differ; replace: make this host's subscribers exactly the backup's (deletes the others)"`
 			Confirm string `json:"confirm,omitempty" maxLength:"32" doc:"For replace: the word REPLACE"`
 		}
 	}
-	type restoreOutput struct {
+	type subscriberRestoreOutput struct {
 		Body struct {
 			Results []subbackup.Result `json:"results"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "restoreSubscriberBackup", Method: http.MethodPost, Path: "/backups/subscribers/restore",
 		Summary: "Restore subscribers from an opened subscriber backup", Tags: tags},
-		func(ctx context.Context, in *restoreInput) (*restoreOutput, error) {
+		func(ctx context.Context, in *subscriberRestoreInput) (*subscriberRestoreOutput, error) {
 			p, err := require(ctx, auth.PermBackupSubscribers)
 			if err != nil {
 				return nil, err
@@ -287,7 +287,7 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 			s.auditWrite(ctx, audit.Entry{Action: "backup.subscribers.restore", TargetType: "backup", TargetID: op.source, Result: result,
 				Details: map[string]any{"mode": in.Body.Mode, "backup_host": op.manifest.Hostname, "backup_created": op.manifest.Created,
 					"counts": counts, "created": changed["created"], "updated": changed["updated"], "deleted": changed["deleted"]}})
-			out := &restoreOutput{}
+			out := &subscriberRestoreOutput{}
 			out.Body.Results = res
 			if out.Body.Results == nil {
 				out.Body.Results = []subbackup.Result{}
