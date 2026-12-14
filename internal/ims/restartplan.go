@@ -572,11 +572,12 @@ func planUnits(s Site) []string {
 }
 
 // onlyChargingNames reports whether a zone or hosts file changed only in
-// the records of the charging peers (marked chargingMark) and the zone's
-// serial (and the markers of EasyIMS's block in /etc/hosts, which come
-// and go with its lines). Only the S-CSCF's Diameter stack looks those
-// names up, when it connects, and every charging change restarts it
-// anyway: the other services keep running.
+// the records of the charging peers (marked chargingMark), of MMS (marked
+// mmsMark) and the zone's serial (and the markers of EasyIMS's block in
+// /etc/hosts, which come and go with its lines). Only the S-CSCF's
+// Diameter stack looks the charging names up, when it connects, and every
+// charging change restarts it anyway; only phones look the MMS name up:
+// the other services keep running.
 // pjsipTransportsChanged reports whether the type=transport sections of two
 // pjsip.conf versions differ (one added, removed or with other settings).
 // Asterisk creates transports at start; a reload neither closes a removed
@@ -645,6 +646,7 @@ func onlyChargingNames(old, cur string) bool {
 		for _, l := range strings.Split(c, "\n") {
 			t := strings.TrimSpace(l)
 			if strings.HasSuffix(t, serialMarker) || strings.HasSuffix(t, "; "+chargingMark) || strings.HasSuffix(t, "# "+chargingMark) ||
+				strings.HasSuffix(t, "; "+mmsMark) || strings.HasSuffix(t, "# "+mmsMark) ||
 				t == HostsBegin || t == HostsEnd || t == "" {
 				continue
 			}

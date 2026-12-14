@@ -97,6 +97,22 @@ func isChargingName(s Site, fqdn string) bool {
 	return slices.ContainsFunc(chargingHostNames(s), func(h hostName) bool { return h.fqdn == fqdn })
 }
 
+// mmsMark ends the zone and hosts lines of mmsHostNames: only phones look
+// mms.<domain> up (in the MMSC URL), so a change to it restarts nothing.
+const mmsMark = "mms"
+
+// nameMark is the mark a name's zone and hosts lines end with: the names
+// no CSCF, gateway or TAS resolves (chargingMark, mmsMark), "" otherwise.
+func nameMark(s Site, fqdn string) string {
+	switch {
+	case isChargingName(s, fqdn):
+		return chargingMark
+	case slices.ContainsFunc(mmsHostNames(s), func(h hostName) bool { return h.fqdn == fqdn }):
+		return mmsMark
+	}
+	return ""
+}
+
 // inZone returns the owner name of fqdn relative to zone ("@" for the apex).
 func inZone(fqdn, zone string) (string, bool) {
 	if fqdn == zone {
@@ -212,8 +228,8 @@ func renderZone(s Site, zone string) string {
 	for _, h := range names {
 		owner, _ := inZone(h.fqdn, zone)
 		data := h.ip
-		if isChargingName(s, h.fqdn) {
-			data += " ; " + chargingMark
+		if m := nameMark(s, h.fqdn); m != "" {
+			data += " ; " + m
 		}
 		rr(owner, addrType(h.ip), data)
 	}

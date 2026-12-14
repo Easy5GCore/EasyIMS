@@ -186,3 +186,37 @@ func TestMMSBindingsFirewallDNS(t *testing.T) {
 		t.Errorf("start order lacks the MMSC")
 	}
 }
+
+// Turning MMS on adds mms.<domain> to the zone: BIND reloads and the MMS
+// services start, but no CSCF, gateway or TAS restarts for a name only
+// phones look up. Moving another name still restarts them.
+func TestMMSOnRestartsNoCSCF(t *testing.T) {
+	off := ocsSite()
+	off.SMSC.Enabled = true
+	on := off
+	on.MMS.Enabled = true
+	on.Normalize()
+	plan := chargingPlan(t, off, on)
+	if a := plan["named.service"].Action; a != actReload {
+		t.Errorf("BIND: %q, want reload", a)
+	}
+	for _, u := range []string{"kamailio-pcscf.service", "kamailio-icscf.service", "kamailio-scscf.service", TASUnit, AsteriskUnit} {
+		if a := plan[u].Action; a != actNone {
+			t.Errorf("%s: %q (%s), want none", u, a, plan[u].Reason)
+		}
+	}
+	for _, u := range []string{MMSCUnit, MM1Unit} {
+		if a := plan[u].Action; a != actStart {
+			t.Errorf("%s: %q, want start", u, a)
+		}
+	}
+	zone := renderMap(t, on)["/etc/bind/zones/db."+on.Domain].Content
+	if !strings.Contains(zone, "; "+mmsMark) {
+		t.Errorf("the zone's mms record is not marked:\n%s", zone)
+	}
+	moved := on
+	moved.SMSC.IP = "127.0.1.9"
+	if a := chargingPlan(t, off, moved)["kamailio-pcscf.service"].Action; a != actRestart {
+		t.Errorf("another name moved too: P-CSCF %q, want restart", a)
+	}
+}

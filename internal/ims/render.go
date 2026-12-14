@@ -208,8 +208,8 @@ func HostsBlock(s Site) string {
 	for _, h := range names {
 		if h.ip != "" {
 			line := fmt.Sprintf("%-15s %s", h.ip, h.fqdn)
-			if isChargingName(s, h.fqdn) {
-				line += " # " + chargingMark
+			if m := nameMark(s, h.fqdn); m != "" {
+				line += " # " + m
 			}
 			lines = append(lines, line)
 		}
