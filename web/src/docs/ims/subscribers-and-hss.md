@@ -63,7 +63,9 @@ a call comes in (LIR); the S-CSCF records itself with SAR.
   return keys through its API either.
 - **Identities are fixed by the IMSI and MSISDN.** The private identity is `<IMSI>@<IMS domain>`.
   The public identities are `sip:<MSISDN>@<IMS domain>`, `tel:<MSISDN>` and
-  `sip:<IMSI>@<IMS domain>`, plus the same for every additional MSISDN.
+  `sip:<IMSI>@<IMS domain>`, then the number in global form, `sip:+<MSISDN>@<IMS domain>` and
+  `tel:+<MSISDN>`, for phones that register with the `+` (some Samsung phones do). The first,
+  `sip:<MSISDN>@<IMS domain>`, is the default public identity.
 - **One S-CSCF.** pyHSS's S-CSCF pool holds the single S-CSCF, `sip:scscf.<IMS domain>:6060`.
 - **The default service profile's filter criteria** depend on what is turned on; with nothing on
   it has none. With MMTel on, three send REGISTERs (priority 30) and originating and terminating

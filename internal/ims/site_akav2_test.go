@@ -91,3 +91,36 @@ func TestAllowAKAv2Renders(t *testing.T) {
 		}
 	}
 }
+
+// The HSS profile lists the number in global form too, after the default
+// public identity, so a phone that registers as sip:+<MSISDN> is filed.
+func TestProfileListsGlobalNumberForms(t *testing.T) {
+	s := Defaults()
+	s.PCSCF.IP, s.Rx.PeerIP = "203.0.113.20", "192.0.2.30"
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if f.Path != "/opt/pyhss/default_ifc.xml" {
+			continue
+		}
+		var got []string
+		for _, l := range strings.Split(f.Content, "\n") {
+			l = strings.TrimSpace(l)
+			if strings.HasPrefix(l, "<Identity>") {
+				got = append(got, strings.TrimSuffix(strings.TrimPrefix(l, "<Identity>"), "</Identity>"))
+			}
+		}
+		d := "ims.mnc001.mcc001.3gppnetwork.org" // the default site (MCC 001, MNC 01)
+		want := []string{
+			"sip:{{ iFC_vars.msisdn }}@" + d, "tel:{{ iFC_vars.msisdn }}", "sip:{{ iFC_vars.imsi }}@" + d,
+			"sip:+{{ iFC_vars.msisdn }}@" + d, "tel:+{{ iFC_vars.msisdn }}",
+		}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("public identities\n got %q\nwant %q", got, want)
+		}
+		return
+	}
+	t.Fatal("default_ifc.xml not rendered")
+}

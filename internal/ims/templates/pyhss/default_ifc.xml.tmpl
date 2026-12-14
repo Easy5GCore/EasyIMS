@@ -14,6 +14,18 @@
       <BarringIndication>0</BarringIndication>
       <Identity>sip:{{ iFC_vars.imsi }}@[[.Domain]]</Identity>
     </PublicIdentity>
+    <!-- The same number in global form (TS 23.003 13.4B, RFC 3966): some
+         phones register as sip:+<MSISDN>@<domain>, and the S-CSCF files a
+         registration only under an identity the profile lists. Listed after
+         the others, so the default public identity stays sip:<MSISDN>. -->
+    <PublicIdentity>
+      <BarringIndication>0</BarringIndication>
+      <Identity>sip:+{{ iFC_vars.msisdn }}@[[.Domain]]</Identity>
+    </PublicIdentity>
+    <PublicIdentity>
+      <BarringIndication>0</BarringIndication>
+      <Identity>tel:+{{ iFC_vars.msisdn }}</Identity>
+    </PublicIdentity>
 
 [[- if .SMSC.Enabled]]
     <!-- SMS over IMS: originating MESSAGEs that carry SMS go to the SMSC
