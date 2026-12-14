@@ -91,3 +91,9 @@ Results so far, from the working baseline (2026-12-13/14; – = not tested yet):
 ## Video calls (ADR-0038)
 
 Dev host, simulated phones sending audio plus H.264 video: a call both ways; a re-INVITE adding and removing video; call forwarding; the PSTN leg and the conference focus answering video with port 0 and audio continuing; video RTP relayed both ways; N5 video media components created; "Allow video calls" off refuses video (port 0, no video component) and audio goes on. Not verified: Rx video components against a real core, the bandwidth cap value live, QCI 2 / 5QI 2 bearers and video on real phones.
+
+## Call records (ADR-0036)
+
+Unit tests: the correlator's derivation (every result, direction, forwarded-to, voicemail, video, carrier matching, open and final state, repeated rows), the CSV export (formula defusing), the usage reports, the Asterisk internal CDR template and the S-CSCF script tokens' explanations.
+
+Dev host, simulated phones: an answered call both ways, busy (486), declined (603), no answer (408) and a call to a missing party recorded with the right result, setup time, duration, access type and video flag; the records page, filters, detail and usage reports read the same rows. Found and fixed in the lab: a cancelled call was recorded as no answer (the 408 rows of the torn-down branches won over the 487), the PSTN direction was lost (an AVP set in a failure route does not reach the accounting; it is set in the gateway reply route now), and the gateway CDR file had doubled quotes, so its rows were skipped. Those three fixes are unit-tested but were not re-run live (see the call-records report). Not verified: the carrier name and PSTN direction on a record (needs the fixes deployed), access type of the called party (needs a phone that sends P-Access-Network-Info on the 200), voicemail marking, incoming PSTN calls, the CSV export and usage reports against a long history, and retention pruning on a real clock.
