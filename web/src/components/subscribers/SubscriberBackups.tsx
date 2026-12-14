@@ -204,7 +204,7 @@ function BackupPane({ onRestore }: { onRestore?: (name: string) => void }) {
                   <Td className="text-[12.5px]">
                     {fmtCounts(b.counts, ["subscribers", "mmtel_services"])}
                   </Td>
-                  <Td className="text-right text-[12.5px] tabular-nums">
+                  <Td className="text-right text-[12.5px] whitespace-nowrap tabular-nums">
                     {fmtBytes(b.size)}
                   </Td>
                   <Td className="text-right whitespace-nowrap">

@@ -46,14 +46,15 @@ type BackupInfo = Schemas["BackupInfo"];
 type Inspection = Schemas["BackupInspection"];
 type Settings = Schemas["BackupSettings"];
 
-const countLabels: Record<string, string> = {
-  subscribers: "subscribers",
-  users: "users",
-  mmtel_services: "MMTel service sets",
-  databases: "databases",
-  files: "files",
-  ims_records: "IMS records",
-  msisdns: "MSISDNs",
+// Singular and plural of each count a manifest has.
+const countLabels: Record<string, [string, string]> = {
+  subscribers: ["subscriber", "subscribers"],
+  users: ["user", "users"],
+  mmtel_services: ["MMTel service set", "MMTel service sets"],
+  databases: ["database", "databases"],
+  files: ["file", "files"],
+  ims_records: ["IMS record", "IMS records"],
+  msisdns: ["MSISDN", "MSISDNs"],
 };
 
 /** fmtCounts shows a backup's counts in words. */
@@ -62,7 +63,7 @@ export function fmtCounts(c: Record<string, number> | undefined, keys: string[])
   return (
     keys
       .filter((k) => c[k] !== undefined)
-      .map((k) => `${c[k]} ${countLabels[k] ?? k}`)
+      .map((k) => `${c[k]} ${countLabels[k]?.[c[k] === 1 ? 0 : 1] ?? k}`)
       .join(" · ") || "—"
   );
 }
@@ -320,7 +321,7 @@ function BackupRow({
       <Td className="text-[13px]">
         {fmtCounts(b.counts, ["subscribers", "users", "databases", "files"])}
       </Td>
-      <Td className="text-right text-[13px] tabular-nums">
+      <Td className="text-right text-[13px] whitespace-nowrap tabular-nums">
         {fmtBytes(b.size)}
       </Td>
       <Td className="text-right whitespace-nowrap">
@@ -523,10 +524,19 @@ function RestoreDialog({
     },
   });
   const m = ins?.manifest;
+  // A verified backup is held by the agent (staged, encrypted) until it is
+  // restored or expires; closing the preview drops it at once.
+  const close = () => {
+    if (ins && !start.isPending && !start.isSuccess)
+      void api.DELETE("/backups/full/inspect/{stage}", {
+        params: { path: { stage: ins.stage } },
+      });
+    onClose();
+  };
   return (
     <Dialog
       open
-      onOpenChange={(v) => !v && !start.isPending && onClose()}
+      onOpenChange={(v) => !v && !start.isPending && close()}
       title="Restore a full backup"
       description={
         ins
@@ -536,7 +546,7 @@ function RestoreDialog({
       wide
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={start.isPending} onClick={close}>
             Cancel
           </Button>
           {!ins ? (
@@ -669,7 +679,7 @@ function RestoreDialog({
                             ` · without rows: ${it.schema_only.join(", ")}`}
                         </div>
                       </Td>
-                      <Td className="text-right text-[12.5px] tabular-nums">
+                      <Td className="text-right text-[12.5px] whitespace-nowrap tabular-nums">
                         {fmtBytes(it.bytes)}
                       </Td>
                       <Td>

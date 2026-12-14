@@ -147,7 +147,11 @@ export function RestorePage() {
   return (
     <AuthFrame
       title={title}
-      subtitle={`On ${ticket.host}. Keep this page open; EasyIMS restarts during the restore.`}
+      subtitle={
+        ended(status)
+          ? `On ${ticket.host}.`
+          : `On ${ticket.host}. Keep this page open; EasyIMS restarts during the restore.`
+      }
     >
       {offline && !ended(status) && (
         <p className="mb-3 flex items-center gap-2 text-[13px] text-fg-muted">
