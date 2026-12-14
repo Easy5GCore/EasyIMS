@@ -26,6 +26,30 @@
       <BarringIndication>0</BarringIndication>
       <Identity>tel:+{{ iFC_vars.msisdn }}</Identity>
     </PublicIdentity>
+    <!-- Additional MSISDNs (msisdn_list holds the primary too, without +):
+         each in the same four forms, in the same implicit set, so calls to
+         any of the subscriber's numbers reach the phone. -->
+{%- for listed in (iFC_vars.msisdn_list or '').split(',') %}
+{%- set extra = listed.strip().lstrip('+') %}
+{%- if extra and extra != iFC_vars.msisdn %}
+    <PublicIdentity>
+      <BarringIndication>0</BarringIndication>
+      <Identity>sip:{{ extra }}@[[.Domain]]</Identity>
+    </PublicIdentity>
+    <PublicIdentity>
+      <BarringIndication>0</BarringIndication>
+      <Identity>tel:{{ extra }}</Identity>
+    </PublicIdentity>
+    <PublicIdentity>
+      <BarringIndication>0</BarringIndication>
+      <Identity>sip:+{{ extra }}@[[.Domain]]</Identity>
+    </PublicIdentity>
+    <PublicIdentity>
+      <BarringIndication>0</BarringIndication>
+      <Identity>tel:+{{ extra }}</Identity>
+    </PublicIdentity>
+{%- endif %}
+{%- endfor %}
 
 [[- if .SMSC.Enabled]]
     <!-- SMS over IMS: originating MESSAGEs that carry SMS go to the SMSC

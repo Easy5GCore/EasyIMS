@@ -64,8 +64,11 @@ a call comes in (LIR); the S-CSCF records itself with SAR.
 - **Identities are fixed by the IMSI and MSISDN.** The private identity is `<IMSI>@<IMS domain>`.
   The public identities are `sip:<MSISDN>@<IMS domain>`, `tel:<MSISDN>` and
   `sip:<IMSI>@<IMS domain>`, then the number in global form, `sip:+<MSISDN>@<IMS domain>` and
-  `tel:+<MSISDN>`, for phones that register with the `+` (some Samsung phones do). The first,
-  `sip:<MSISDN>@<IMS domain>`, is the default public identity.
+  `tel:+<MSISDN>`, for phones that register with the `+` (some Samsung phones do). Each additional
+  MSISDN follows in the same four forms (`sip:`, `tel:`, each with and without `+`), in the same
+  implicit registration set, so a call to any of the subscriber's numbers reaches the phone. The
+  first, `sip:<MSISDN>@<IMS domain>`, is the default public identity.
+  <!-- verify: internal/ims/templates/pyhss/default_ifc.xml.tmpl loops over msisdn_list; pyHSS patch 0008 finds a subscriber by an additional MSISDN (LIR, SAR, Sh, REST) -->
 - **One S-CSCF.** pyHSS's S-CSCF pool holds the single S-CSCF, `sip:scscf.<IMS domain>:6060`.
 - **The default service profile's filter criteria** depend on what is turned on; with nothing on
   it has none. With MMTel on, three send REGISTERs (priority 30) and originating and terminating
@@ -93,7 +96,7 @@ A three-step dialog.
 |---|---|---|
 | IMSI | 15 digits | Should start with your network's MCC and MNC; the dialog warns if it doesn't. |
 | MSISDN | 1 to 14 digits, international format | A leading `+` is removed. This becomes the main phone number. |
-| Additional MSISDNs | optional, comma-separated | Extra numbers that also reach this subscriber. |
+| Additional MSISDNs | optional, comma-separated | Extra numbers that also reach this subscriber: they're public identities in the same implicit set, and the HSS finds the subscriber by any of them. A phone that is registered when you add a number answers on it from its next registration. |
 | ICCID | optional, 18 to 20 digits, optional trailing `F` | The SIM card's serial number. |
 
 **SIM keys**

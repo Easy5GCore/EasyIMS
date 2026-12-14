@@ -116,9 +116,21 @@ func TestProfileListsGlobalNumberForms(t *testing.T) {
 		want := []string{
 			"sip:{{ iFC_vars.msisdn }}@" + d, "tel:{{ iFC_vars.msisdn }}", "sip:{{ iFC_vars.imsi }}@" + d,
 			"sip:+{{ iFC_vars.msisdn }}@" + d, "tel:+{{ iFC_vars.msisdn }}",
+			"sip:{{ extra }}@" + d, "tel:{{ extra }}", "sip:+{{ extra }}@" + d, "tel:+{{ extra }}",
 		}
 		if strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Errorf("public identities\n got %q\nwant %q", got, want)
+		}
+		// Additional MSISDNs: pyHSS renders the loop (Jinja) over msisdn_list.
+		for _, w := range []string{
+			"{%- for listed in (iFC_vars.msisdn_list or '').split(',') %}",
+			"{%- if extra and extra != iFC_vars.msisdn %}",
+			"<Identity>sip:{{ extra }}@" + d + "</Identity>", "<Identity>tel:{{ extra }}</Identity>",
+			"<Identity>sip:+{{ extra }}@" + d + "</Identity>", "<Identity>tel:+{{ extra }}</Identity>",
+		} {
+			if !strings.Contains(f.Content, w) {
+				t.Errorf("default_ifc.xml lacks %q", w)
+			}
 		}
 		return
 	}
