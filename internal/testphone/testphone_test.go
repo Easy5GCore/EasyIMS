@@ -278,6 +278,20 @@ func TestRegisterAndResync(t *testing.T) {
 	}
 }
 
+func TestBareNumber(t *testing.T) {
+	for in, want := range map[string]string{
+		"sip:+99900000001@ims.example;user=phone": "99900000001",
+		"tel:+99900000002":                        "99900000002",
+		"sip:001019999999901@ims.example":         "001019999999901",
+		"99900000001":                             "99900000001",
+		"":                                        "",
+	} {
+		if got := bareNumber(in); got != want {
+			t.Errorf("bareNumber(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestRegisterRefused(t *testing.T) {
 	// A phone with another key: the AUTN does not verify.
 	f := newFakeIMS(t, 100)

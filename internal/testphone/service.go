@@ -144,6 +144,7 @@ type Service struct {
 	startAt time.Time
 
 	synth atomic.Pointer[[]string]
+	nums  *synthSet // cache of IsSyntheticNumber, guarded by synthMu
 
 	okRuns, failedRuns atomic.Int64
 }

@@ -264,6 +264,8 @@ func run(cfgPath string) error {
 	}, log)
 	subs.SetSynthetic(testPhone.Synthetic)
 	callRecs := callrecords.New(database, agent, log)
+	// Calls to or from a test line are flagged synthetic and left out of usage reports.
+	callRecs.Synthetic = testPhone.IsSyntheticNumber
 	apiServer := api.NewServer(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
