@@ -134,3 +134,105 @@ func TestFeatureConfig(t *testing.T) {
 		t.Fatalf("engine config: %+v", e)
 	}
 }
+
+// Spoken confirmations: every change code's decision carries what the
+// conference focus says (the feature's message, the forwarding number read
+// back digit by digit), every refusal why; per-call codes say nothing.
+func TestFeatureAnnouncements(t *testing.T) {
+	cfg := testConfig()
+	cfg.Engine.FeatureCodes = engine.DefaultFeatureCodes
+	cfg.Engine.Forbidden = []string{"911"}
+	prompts := map[string]string{
+		engine.FeatureCFUOn: "call-fwd-unconditional&activated", engine.FeatureCFUOff: "call-fwd-unconditional&de-activated",
+		engine.FeatureCFBOn: "call-fwd-on-busy&activated", engine.FeatureCFNROn: "call-fwd-no-ans&activated",
+		engine.FeatureDNDOn: "do-not-disturb&activated", engine.FeatureDNDOff: "do-not-disturb&de-activated",
+		engine.FeatureACROn: "activated", engine.PromptNumber: "telephone-number",
+		engine.PromptNotAvailable: "feature-not-avail-line", engine.PromptNotAllowed: "privacy-incorrect",
+		engine.PromptBadNumber: "privacy-incorrect&check-number-dial-again", engine.PromptDialNumber: "check-number-dial-again",
+		engine.PromptDialCodeAlone: "cannot-complete-as-dialed", engine.PromptTryLater: "im-sorry&please-try-call-later",
+	}
+	cfg.Announce = Announce{Enabled: true, ReadBack: true, Prompts: prompts}
+	s, be := newTestServer(t, cfg)
+	me := "sip:+" + msisdn + "@" + domain
+	dial := func(user string) engine.Decision {
+		t.Helper()
+		q := url.Values{"case": {"orig"}, "reg": {"reg"}, "served": {me}, "ruri": {"sip:" + user + "@" + domain + ";user=phone"},
+			"from": {me}, "pai": {"<" + me + ">"}, "cid": {"an-" + user}}
+		r := do(t, s.Control(), "GET", "/v1/decide?"+q.Encode(), "127.0.0.1", "")
+		var d engine.Decision
+		if err := json.Unmarshal(r.Body.Bytes(), &d); r.Code != 200 || err != nil {
+			t.Fatalf("decide %s: %d %s", user, r.Code, r.Body)
+		}
+		return d
+	}
+	digits := "&digits/1&digits/5&digits/5&digits/5&digits/7&digits/6&digits/5&digits/4&digits/3&digits/2&digits/1"
+	for _, c := range []struct{ dial, prompt string }{
+		{"*72", "check-number-dial-again"}, // no target yet
+		{"*7215557654321", "call-fwd-unconditional&activated&telephone-number" + digits},
+		{"*7215557654321", "call-fwd-unconditional&activated&telephone-number" + digits}, // already so
+		{"*73", "call-fwd-unconditional&de-activated"},
+		{"*72", "call-fwd-unconditional&activated&telephone-number" + digits}, // the last target again
+		{"*92911", "privacy-incorrect"},
+		{"*92abc", "privacy-incorrect&check-number-dial-again"},
+		{"*7815551234", "cannot-complete-as-dialed"},
+		{"*67", "check-number-dial-again"},
+		{"*78", "do-not-disturb&activated"},
+		{"*77", "activated"},
+	} {
+		d := dial(c.dial)
+		if d.Action != "feature" || d.Prompt != c.prompt {
+			t.Errorf("%s: %q (code %d %q), want %q", c.dial, d.Prompt, d.Code, d.Reason, c.prompt)
+		}
+	}
+	// A per-call code just places the call.
+	if d := dial("*6715550001"); d.Action == "feature" || d.Prompt != "" {
+		t.Errorf("*67 and a number: %+v", d)
+	}
+	// Read-back off: the message alone.
+	s.cfg.Announce.ReadBack = false
+	if d := dial("*72"); d.Prompt != "call-fwd-unconditional&activated" {
+		t.Errorf("read-back off: %q", d.Prompt)
+	}
+	// A message left blank: the call ends with its SIP answer.
+	s.cfg.Announce.Prompts = map[string]string{}
+	if d := dial("*73"); d.Prompt != "" || d.Code != 603 {
+		t.Errorf("blank message: %+v", d)
+	}
+	// A service the subscriber does not have.
+	s.cfg.Announce.Prompts = prompts
+	rec, _ := be.Get(t.Context(), imsi)
+	p := cfg.ProvisionOf()
+	p.CDIV = false
+	rec.Doc = ProvisionedDocument(p)
+	be.recs[imsi] = rec
+	if d := dial("*90"); d.Prompt != "feature-not-avail-line" {
+		t.Errorf("*90 without CDIV: %+v", d)
+	}
+	// Off: no prompt at all.
+	s.cfg.Announce.Enabled = false
+	if d := dial("*78"); d.Prompt != "" || d.Code != 603 {
+		t.Errorf("announcements off: %+v", d)
+	}
+}
+
+func TestRefusalPrompt(t *testing.T) {
+	for _, c := range []struct {
+		code int
+		why  string
+		want string
+	}{
+		{484, engine.WhyDialNumber, engine.PromptDialNumber},
+		{484, whyDialTarget, engine.PromptDialNumber},
+		{484, engine.WhyDialCodeAlone, engine.PromptDialCodeAlone},
+		{484, engine.WhyNotANumber, engine.PromptBadNumber},
+		{403, "Call forwarding is not available", engine.PromptNotAvailable},
+		{403, "Anonymous call rejection is not provided", engine.PromptNotAvailable},
+		{404, "No service settings for this subscriber", engine.PromptNotAvailable},
+		{480, "Try again later", engine.PromptTryLater},
+		{403, "Calls cannot be forwarded to an emergency number", engine.PromptNotAllowed},
+	} {
+		if got := refusalPrompt(c.code, c.why); got != c.want {
+			t.Errorf("%d %q: %s, want %s", c.code, c.why, got, c.want)
+		}
+	}
+}

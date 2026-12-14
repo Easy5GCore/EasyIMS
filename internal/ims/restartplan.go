@@ -329,7 +329,7 @@ func planServices(in planInput) []ServiceAction {
 	if !s.MMTel.Enabled {
 		off = append(off, MMTelUnits...)
 	}
-	if !conferenceOn(s) {
+	if !focusOn(s) {
 		off = append(off, ConferenceUnit)
 	}
 	if !s.CHFGateway() {
@@ -532,7 +532,7 @@ func planUnits(s Site) []string {
 	if !s.MMTel.Enabled {
 		us = append(us, MMTelUnits...)
 	}
-	if !conferenceOn(s) {
+	if !focusOn(s) {
 		us = append(us, ConferenceUnit)
 	}
 	if !s.CHFGateway() {

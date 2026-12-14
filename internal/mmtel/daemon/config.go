@@ -9,10 +9,12 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -24,6 +26,9 @@ import (
 
 // DefaultPath is where the deployment writes the configuration.
 const DefaultPath = "/etc/easyims-mmtel/mmtel.yaml"
+
+// soundsRe is Asterisk sound names joined with & (Playback's argument).
+var soundsRe = regexp.MustCompile(`^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*(&[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)*$`)
 
 // Config is the daemon's configuration file.
 type Config struct {
@@ -40,6 +45,8 @@ type Config struct {
 	Engine  Engine `yaml:"engine"`
 	// Conference is the conference focus easyims-mmtel runs over ARI.
 	Conference Conference `yaml:"conference"`
+	// Announce is the spoken confirmation of dialled change codes.
+	Announce Announce `yaml:"announce"`
 	// Provision is what a new subscriber document carries.
 	Provision Provision `yaml:"provision"`
 	Log       struct {
@@ -110,6 +117,18 @@ type Engine struct {
 	FeatureCodes map[string]string `yaml:"feature_codes,omitempty"`
 	// FeatureAnswer ends the call of a change code (603 by default).
 	FeatureAnswer int `yaml:"feature_answer,omitempty"`
+}
+
+// Announce: a change code's call is answered by the conference focus,
+// which plays what the change (or the refusal) says and hangs up. The
+// decision carries the recordings; the TAS sends the call to the focus.
+type Announce struct {
+	Enabled bool `yaml:"enabled"`
+	// ReadBack says the forwarding number after Prompts["number"].
+	ReadBack bool `yaml:"read_back"`
+	// Prompts are Asterisk sound names (joined with &) by message: the
+	// change code features (engine.Features) and engine.Prompt* names.
+	Prompts map[string]string `yaml:"prompts,omitempty"`
 }
 
 // Conference is the ad-hoc conference focus (TS 24.147, TS 24.605): a
@@ -293,6 +312,13 @@ func (c Config) Validate() error {
 	}
 	if !slices.Contains(engine.FeatureAnswers, c.Engine.FeatureAnswer) {
 		bad("engine: feature_answer must be one of %v", engine.FeatureAnswers)
+	}
+	// The prompts travel in a SIP header to the focus's Playback: sound
+	// names only.
+	for _, k := range slices.Sorted(maps.Keys(c.Announce.Prompts)) {
+		if p := c.Announce.Prompts[k]; p != "" && !soundsRe.MatchString(p) {
+			bad("announce: prompts: %s: %q must be Asterisk sound names (letters, digits, _ - /) joined with &", k, p)
+		}
 	}
 	for _, d := range c.Engine.Disable {
 		switch d {

@@ -11,7 +11,9 @@ import (
 // directory, unit, SIP address and RTP ports. It answers the conference
 // calls the TAS sends it and hands every one to easyims-mmtel over ARI,
 // which mixes them in one bridge per conference and dials the participants
-// a phone REFERs to it. Only the modules it needs are loaded.
+// a phone REFERs to it. It also speaks the confirmations of dialled feature
+// codes: the TAS sends those calls to its "announce" extension with the
+// recordings to play. Only the modules it needs are loaded.
 
 const (
 	// ConferenceComponent is the focus's configuration component.
@@ -28,6 +30,8 @@ const (
 	// conferenceRoomPrefix starts every conference's user part
 	// (easyims-mmtel's conf package names the rooms).
 	conferenceRoomPrefix = "conf-"
+	// announceExten is the focus's extension for spoken confirmations.
+	announceExten = "announce"
 )
 
 // ConferenceARISecret is the secret-store name of the focus's ARI password
@@ -36,12 +40,16 @@ func ConferenceARISecret() string {
 	return configengine.SecretName(ConferenceComponent, conferenceDir+"ari.conf", "password")
 }
 
-// conferenceOn says whether the focus runs.
-func conferenceOn(s Site) bool { return s.MMTel.Enabled && s.MMTel.Conference.Enabled }
+// focusOn says whether the focus runs: for conferences, and to speak the
+// confirmations of dialled feature codes (the TAS sends those calls to its
+// "announce" extension).
+func focusOn(s Site) bool {
+	return s.MMTel.Enabled && (s.MMTel.Conference.Enabled || announceOn(s))
+}
 
 // conferenceFiles renders the focus's files; none while it is off.
 func conferenceFiles(s Site) []File {
-	if !conferenceOn(s) {
+	if !focusOn(s) {
 		return nil
 	}
 	f := func(name, content string) File {
@@ -151,6 +159,9 @@ load => codec_a_mu.so
 load => codec_resample.so
 load => format_wav.so
 load => format_pcm.so
+; Spoken confirmations of feature codes (Playback; .sln16 recordings too).
+load => app_playback.so
+load => format_sln.so
 
 ; ARI: easyims-mmtel runs every conference (Stasis application easyims-conf).
 ; res_websocket_client, res_stasis_recording and res_stasis_snoop are
@@ -247,10 +258,14 @@ match=%[5]s
 `, firstNonEmpty(s.Media.IP, c.IP), c.IP, c.Port, conferenceEndpoint, s.MMTel.IP, s.MMTel.Port, s.Domain)
 }
 
-// conferenceDialplan hands every call to easyims-mmtel. The Request-URI
-// user is the conference (conf-…); the TAS marks the calls that create one.
-// REFERs on these calls become ARI events (ari-only), never Asterisk's own
-// transfers.
+// conferenceDialplan hands every conference call to easyims-mmtel. The
+// Request-URI user is the conference (conf-…); the TAS marks the calls that
+// create one. REFERs on these calls become ARI events (ari-only), never
+// Asterisk's own transfers. The TAS sends a feature code's call to
+// "announce" (an exact extension: Asterisk matches it before any pattern)
+// with the recordings in X-EasyIMS-Prompt, which easyims-mmtel chose: the
+// call is answered, they play, and it ends. The pause lets the phone's
+// media start (a VoLTE phone sets up its voice bearer on the answer).
 const conferenceDialplan = conferenceGenerated + `
 [general]
 static=yes
@@ -258,6 +273,12 @@ writeprotect=yes
 clearglobalvars=no
 
 [conference]
+exten => ` + announceExten + `,1,Answer()
+ same => n,Wait(1)
+ same => n,Playback(${PJSIP_HEADER(read,X-EasyIMS-Prompt)})
+ same => n,Wait(0.5)
+ same => n,Hangup(16)
+
 exten => _[a-zA-Z0-9].,1,Set(PJSIP_TRANSFER_HANDLING()=ari-only)
  same => n,Stasis(` + conferenceApp + `,${EXTEN},${PJSIP_HEADER(read,X-EasyIMS-Conf)})
  same => n,Hangup()

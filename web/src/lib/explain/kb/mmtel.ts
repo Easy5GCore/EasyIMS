@@ -273,6 +273,17 @@ const logs: Entry[] = [
     where: "TAS route[CONF_OUT_OF_DIALOG]",
   },
   {
+    id: "log.tas.feature-code-spoken",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: feature code (?<svc>\S+) for (?<who>\S+): (?<code>\d{3}) (?<reason>.*), spoken by the focus$/,
+    title: "TAS: a dialled feature code, confirmed by voice",
+    text: '{who} dialled a {svc} change code. easyims-mmtel made the change (or refused it: {code} "{reason}") and, with spoken confirmations on, chose what the caller hears. The call goes to the conference focus\'s announce extension, which answers, plays it (the change and the forwarding number, or the reason for a refusal) and hangs up.',
+    source: "ADR-0029 Q5; " + CFG + " route[ANNOUNCE]",
+    where: "TAS route[MMTEL], route[ANNOUNCE]",
+  },
+  {
     id: "log.tas.feature-code",
     kind: "log",
     scope: script,

@@ -94,6 +94,26 @@ export const mmtelDefines: DefineDoc[] = [
       MMTEL + " → Conferences switch (site `mmtel.conference.enabled`, off)",
   },
   {
+    name: "WITH_ANNOUNCE",
+    summary:
+      "TAS: spoken confirmations of dialled feature codes. When easyims-mmtel's decision for a change code carries `prompt`, the call goes to the conference focus's announce extension (route ANNOUNCE), which answers, plays those recordings and hangs up, instead of ending with the decision's response code.",
+    setting:
+      MMTEL + " → Feature codes → Spoken confirmation (site `mmtel.feature_codes.announce`, on for new sites)",
+  },
+  {
+    name: "WITH_FOCUS",
+    summary:
+      "TAS: the conference focus (Asterisk) runs, for conferences or for spoken confirmations, so route CONF_CLEAN, which strips the IMS headers it would refuse, is compiled in.",
+    setting:
+      MMTEL + " → Conferences, or Feature codes → Spoken confirmation",
+  },
+  {
+    name: "ANN_URI",
+    summary:
+      "TAS: the conference focus's announce extension (`sip:announce@<focus address>:<port>`), the Request-URI and next hop of a feature code's call with a spoken confirmation (route ANNOUNCE).",
+    setting: MMTEL + " → Conferences → Focus addresses",
+  },
+  {
     name: "MMTEL_URL",
     summary:
       "TAS: the http_client connection `mmtel`, easyims-mmtel's loopback control API that makes the per-call decisions.",

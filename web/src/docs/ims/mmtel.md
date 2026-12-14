@@ -3,8 +3,8 @@ title: MMTel supplementary services and Ut
 summary: Call forwarding, barring, caller ID and Do Not Disturb through the built-in telephony application server, and the Ut (XCAP) interface phones use to change them.
 order: 8
 routes: [/mmtel, /subscribers/$imsi]
-settings: ["define:MMTEL_URL", "define:DECISION_TIMEOUT_MS", "define:WITH_CONFERENCE", "define:CONF_DOMAIN", "define:CONF_FOCUS", "define:CONF_IP", "define:CONF_EVENTS", "define:SCSCF_URI", "define:SCSCF_ORIG"]
-tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info, conference, three-way calling, conf, isfocus, refer, replaces, conference factory, asterisk-conference, ari, feature codes, star codes, vertical service codes, "*72", "*73", "*67", "*82", "*78", "*77"]
+settings: ["define:MMTEL_URL", "define:DECISION_TIMEOUT_MS", "define:WITH_CONFERENCE", "define:CONF_DOMAIN", "define:CONF_FOCUS", "define:CONF_IP", "define:CONF_EVENTS", "define:SCSCF_URI", "define:SCSCF_ORIG", "define:ANN_URI"]
+tags: [mmtel, tas, application server, isc, ifc, supplementary services, call forwarding, cdiv, cfu, cfb, cfnr, cfnrc, cfnl, barring, icb, ocb, baic, baoc, boic, acr, oip, oir, clir, clip, tip, tir, colr, call waiting, dnd, do not disturb, ut, xcap, simservs, easyims-mmtel, kamailio-tas, history-info, conference, three-way calling, conf, isfocus, refer, replaces, conference factory, asterisk-conference, ari, feature codes, star codes, vertical service codes, "*72", "*73", "*67", "*82", "*78", "*77", announcement, spoken confirmation, prompts, recordings, X-EasyIMS-Prompt]
 ---
 
 VoLTE phones expect the network to provide the services a mobile network always had: call
@@ -215,7 +215,7 @@ AMR codec module transcodes between them. Media goes through rtpengine as for an
 
 | Option | Default | What it does |
 |---|---|---|
-| Conferences | off | Turns the focus on: renders and starts `asterisk-conference`, adds an iFC sending SUBSCRIBE and REFER for conference URIs to the TAS, and DNS for `conf.<IMS domain>`. Off, a call to the factory URI gets 403 and phones merge calls themselves if they can. |
+| Conferences | off | Turns conferences on: renders and starts the focus, `asterisk-conference`, adds an iFC sending SUBSCRIBE and REFER for conference URIs to the TAS, and DNS for `conf.<IMS domain>`. Off, a call to the factory URI gets 403 and phones merge calls themselves if they can. The focus also runs for the spoken confirmations of dialled codes, conferences or not. |
 | Most participants | 6 (3 to 32) | A conference that is full answers 486 to someone dialling in and refuses further REFERs. |
 | Media ports | 31000–31999 | The focus's RTP ports. Must not overlap rtpengine's or the PSTN gateway's, and need four per participant. |
 | Extra factory URIs | none | More URIs that create a conference, for phones configured with another one. |
@@ -253,17 +253,90 @@ which also overrides the phone's own setting). The TAS takes the code off and th
 the number dialled; outgoing barring applies to that number.
 
 The number may follow the code directly or after a `*`, and may end in `#`
-(`*72*5125550100#`). There is no announcement: the call ends at once with the response chosen
-under **After a change** (603 by default; phones show a declined or ended call) and a reason
-phrase that says what changed, such as `Call forwarding on`. A code that cannot be carried out
-ends with 484 (the number is missing or is not a number) or 403 (the service is not provided, or
-the target is not allowed), with the reason.
+(`*72*5125550100#`).
+
+#### Spoken confirmations
+
+With **Spoken confirmation** on (the default for new sites), every change code is confirmed by
+voice: the call is answered, the subscriber hears what changed, and the call ends. *72 and a number
+says "Call-Forward Unconditional. Activated. Telephone number. 5 1 2 5 5 5 0 1 0 0."; `*79` says
+"Do not disturb. De-activated.". A code that cannot be carried out says why: "That feature is not
+available on this line." (the service is off or not provided), "I'm sorry, that number is not
+valid." (an emergency or forbidden forwarding number), "Please check the number and dial again."
+(the number is missing or is not a number). The two per-call codes (`*67`, `*82`) never play
+anything: the call goes on to the number dialled.
+
+How it works: `easyims-mmtel` makes the change and picks the recordings; the TAS sends the call
+to the **conference focus** (the second Asterisk, described under Conferences), whose `announce`
+extension answers, plays them and hangs up. The focus runs whenever spoken confirmations or
+conferences are on, with the addresses and media ports set under Conferences. The call never goes
+back to the S-CSCF, so it is not routed on and online charging does not charge it. Media goes
+through rtpengine like any call; the focus speaks AMR-WB, AMR, G.722 or G.711, whichever the phone
+offers first. A VoLTE phone that asked for preconditions gets an answer without them, which phones
+accept, and sets up its voice bearer on the answer: the focus waits one second before it speaks so
+the first word is not lost.
+
+With **Spoken confirmation** off, the call ends at once with the response chosen under **After a
+change** (603 by default; phones show a declined or ended call) and a reason phrase that says what
+changed, such as `Call forwarding on`. A code that cannot be carried out ends with 484 (the number
+is missing or is not a number), 404 (the subscriber has no service settings) or 403 (the service is
+not provided, or the target is not allowed), with the reason.
 
 | Option | Default | What it does |
 |---|---|---|
 | Feature codes | off | Turns dialled codes on. |
 | The codes | as above | Each is `*` or `#` and 1–4 digits; blank turns that one off. No code may start another or one of the PSTN gateway's short codes (`*99` would clash with `*999`). |
-| Response that ends the call | 603 | 603, 487, 486, 480, 404 or 403. 603 is never retried on another route; pick another if your phones show it badly. |
+| Spoken confirmation | on (new sites) | Answer the call, say what changed or why the code was refused, and hang up. Runs the conference focus even with conferences off. |
+| Read the forwarding number back | on (new sites) | After a forwarding code, the "before the forwarding number" recording, then the number calls now go to, digit by digit (Asterisk's `digits/0` to `digits/9`, and `letters/plus` for `+`). |
+| Response that ends the call | 603 | Without a spoken confirmation: 603, 487, 486, 480, 404 or 403. 603 is never retried on another route; pick another if your phones show it badly. |
+| Recordings | Asterisk's English prompts | What each message plays, as below. |
+
+The recordings, by message (Asterisk sound names; several joined with `&` play in order):
+
+| Message | Stock recordings | What they say |
+|---|---|---|
+| Forward all calls on / off | `call-fwd-unconditional&activated` / `…&de-activated` | "Call-Forward Unconditional. Activated." / "… De-activated." |
+| Forward when busy on / off | `call-fwd-on-busy&activated` / `…&de-activated` | "Call-Forward on Busy. Activated." / "… De-activated." |
+| Forward calls not answered on / off | `call-fwd-no-ans&activated` / `…&de-activated` | "Call-Forward on No Answer. Activated." / "… De-activated." |
+| Do Not Disturb on / off | `do-not-disturb&activated` / `…&de-activated` | "Do not disturb. Activated." / "… De-activated." |
+| Reject hidden numbers on / off | `activated` / `de-activated` | "Activated." / "De-activated." Asterisk has no prompt about hidden or anonymous callers: record your own if you want one. |
+| Before the forwarding number | `telephone-number` | "Telephone number." |
+| Service not available | `feature-not-avail-line` | "That feature is not available on this line." |
+| Forwarding number not allowed | `privacy-incorrect` | "I'm sorry, that number is not valid." |
+| Not a telephone number | `privacy-incorrect&check-number-dial-again` | "I'm sorry, that number is not valid. Please check the number and dial again." |
+| Number missing after the code | `check-number-dial-again` | "Please check the number and dial again." |
+| Number after a code that takes none | `cannot-complete-as-dialed&check-number-dial-again` | "Your call cannot be completed as dialed. Please check the number and dial again." |
+| Change failed | `im-sorry&please-try-call-later` | "I'm sorry. Please try your call again later." |
+
+The stock recordings are Asterisk's own English prompts, in Allison Smith's voice, from the
+`asterisk-core-sounds-en-wav` package EasyIMS installs with Asterisk (licence CC BY-SA 3.0; see
+`THIRD_PARTY_NOTICES.md`). EasyIMS ships no audio of its own.
+
+#### Replacing the recordings
+
+1. Record each message. WAV at 8 kHz, 16-bit, mono is safe; for wideband phones, 16 kHz raw
+   signed linear (`.sln16`) sounds better (Asterisk picks the best format it finds).
+2. Put them on the host under your own names, never over the stock files, for example
+   `/usr/share/asterisk/sounds/en/custom/cfu-on.wav`, readable by Asterisk (`chmod 644`).
+3. On the MMTel page, **Dialled codes** → **Recordings**, name them without the extension,
+   relative to `/usr/share/asterisk/sounds/en`: `custom/cfu-on`. Join several with `&`
+   (`custom/cfu-on&custom/goodbye`).
+4. Save and deploy. Later, a new recording under the same name needs no deploy: it plays from
+   the next call. Clearing a message's field puts the stock recordings back.
+
+Only letters, digits, `_`, `-` and `/` are accepted in a name: the list travels to the focus in a
+SIP header (`X-EasyIMS-Prompt`, which the TAS removes from any request a phone sends) and becomes
+the argument of Asterisk's `Playback`.
+
+#### On real phones
+
+The confirmation is an ordinary answered call to the phone: its call log shows a call of a few
+seconds to the code dialled. Over VoLTE and VoNR it uses the phone's IMS signalling (IPsec) and an
+AMR or AMR-WB voice stream through rtpengine, like a call to another subscriber; over Wi-Fi it goes
+through the ePDG the same way. The phone needs nothing set up. If a phone shows the call failing
+before anything is heard, check that it reaches the focus (`asterisk-conference` running, the SIP
+trace showing the INVITE to `sip:announce@…` and its 200 OK) and that its media flows (the call's
+rtpengine session on the Calls card).
 
 ### Advanced
 

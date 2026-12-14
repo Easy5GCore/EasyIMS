@@ -61,6 +61,25 @@ func FeatureTakesNumber(f string) bool {
 // than changing the subscriber's settings.
 func PerCall(f string) bool { return f == FeatureHideOnce || f == FeatureShowOnce }
 
+// The spoken confirmations' messages besides the features' own (a change
+// code's feature name names what is said after it).
+const (
+	PromptNumber        = "number"          // before the forwarding number, read digit by digit
+	PromptNotAvailable  = "not_available"   // the service is off or not provided
+	PromptNotAllowed    = "not_allowed"     // the forwarding target is refused
+	PromptBadNumber     = "bad_number"      // not a telephone number
+	PromptDialNumber    = "dial_number"     // the number is missing
+	PromptDialCodeAlone = "dial_code_alone" // the code takes no number
+	PromptTryLater      = "try_later"       // the change could not be stored
+)
+
+// Refusal reasons the engine gives (reason phrases of the answer).
+const (
+	WhyDialNumber    = "Dial the number after the code"
+	WhyDialCodeAlone = "Dial the code alone"
+	WhyNotANumber    = "Not a telephone number"
+)
+
 // FeatureCodeRe is the form of a code: * or # and one to four digits.
 var FeatureCodeRe = regexp.MustCompile(`^[*#][0-9]{1,4}$`)
 
@@ -150,12 +169,12 @@ func matchFeature(cfg Config, ruri string) (featureHit, bool) {
 		}, arg)
 		switch {
 		case arg == "" && PerCall(c.feature):
-			h.Refuse, h.Why = 484, "Dial the number after the code"
+			h.Refuse, h.Why = 484, WhyDialNumber
 		case arg == "":
 		case !FeatureTakesNumber(c.feature):
-			h.Refuse, h.Why = 484, "Dial the code alone"
+			h.Refuse, h.Why = 484, WhyDialCodeAlone
 		case !dialledNumberRe.MatchString(arg):
-			h.Refuse, h.Why = 484, "Not a telephone number"
+			h.Refuse, h.Why = 484, WhyNotANumber
 		default:
 			h.Number = arg
 		}

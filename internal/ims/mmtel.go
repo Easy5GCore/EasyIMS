@@ -2,6 +2,7 @@ package ims
 
 import (
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -55,8 +56,83 @@ type FeatureCodes struct {
 	ACROff   string `json:"acr_off" doc:"Accept calls from hidden numbers again"`
 	HideOnce string `json:"hide_once" doc:"Hide my number on this call: the code, then the number to call"`
 	ShowOnce string `json:"show_once" doc:"Show my number on this call (when it is hidden by default): the code, then the number to call"`
-	// Answer ends the call after a change: there is no announcement.
-	Answer int `json:"answer" enum:"403,404,480,486,487,603" doc:"SIP response that ends the call after a change code (there is no announcement)"`
+	// Answer ends the call after a change when there is no spoken
+	// confirmation.
+	Answer int `json:"answer" enum:"403,404,480,486,487,603" doc:"SIP response that ends the call after a change code when there is no spoken confirmation"`
+	// Announce answers a change code's call, says what changed (or why
+	// nothing did) and hangs up. The conference focus's Asterisk plays the
+	// recordings; it runs while this is on, conferences or not.
+	Announce bool `json:"announce" doc:"Answer the call of a change code, say what changed (or why it was refused) and hang up"`
+	// ReadBack says the number calls are now forwarded to.
+	ReadBack bool `json:"read_back" doc:"After a forwarding code, also say the number calls are forwarded to"`
+	// Prompts are what each confirmation plays.
+	Prompts FeaturePrompts `json:"prompts"`
+}
+
+// FeaturePrompts are the recordings of the spoken confirmations: Asterisk
+// sound names (relative to its sounds directory, without the extension),
+// several joined with &. The stock ones are Asterisk's own English prompts
+// (asterisk-core-sounds-en-wav); your own recordings go beside them under
+// your own names.
+type FeaturePrompts struct {
+	CFUOn   string `json:"cfu_on" doc:"Played after forward all calls is turned on"`
+	CFUOff  string `json:"cfu_off" doc:"Played after forward all calls is turned off"`
+	CFBOn   string `json:"cfb_on" doc:"Played after forward when busy is turned on"`
+	CFBOff  string `json:"cfb_off" doc:"Played after forward when busy is turned off"`
+	CFNROn  string `json:"cfnr_on" doc:"Played after forward calls not answered is turned on"`
+	CFNROff string `json:"cfnr_off" doc:"Played after forward calls not answered is turned off"`
+	DNDOn   string `json:"dnd_on" doc:"Played after Do Not Disturb is turned on"`
+	DNDOff  string `json:"dnd_off" doc:"Played after Do Not Disturb is turned off"`
+	ACROn   string `json:"acr_on" doc:"Played after calls from hidden numbers are rejected"`
+	ACROff  string `json:"acr_off" doc:"Played after calls from hidden numbers are accepted again"`
+	// Number comes before the forwarding number read back digit by digit.
+	Number string `json:"number" doc:"Played before the forwarding number, which is then read digit by digit"`
+	// The refusals.
+	NotAvailable  string `json:"not_available" doc:"Played when the service is off network-wide or not provided to the subscriber"`
+	NotAllowed    string `json:"not_allowed" doc:"Played when the forwarding number is not allowed (an emergency or forbidden number, or not a number when only numbers are allowed)"`
+	BadNumber     string `json:"bad_number" doc:"Played when what follows the code is not a telephone number"`
+	DialNumber    string `json:"dial_number" doc:"Played when the code needs a number after it and none was dialled"`
+	DialCodeAlone string `json:"dial_code_alone" doc:"Played when a code that takes no number was dialled with one"`
+	TryLater      string `json:"try_later" doc:"Played when the change could not be made (the database didn't answer)"`
+}
+
+// Map is the prompts by easyims-mmtel's message names.
+func (p FeaturePrompts) Map() map[string]string {
+	return map[string]string{
+		engine.FeatureCFUOn: p.CFUOn, engine.FeatureCFUOff: p.CFUOff, engine.FeatureCFBOn: p.CFBOn,
+		engine.FeatureCFBOff: p.CFBOff, engine.FeatureCFNROn: p.CFNROn, engine.FeatureCFNROff: p.CFNROff,
+		engine.FeatureDNDOn: p.DNDOn, engine.FeatureDNDOff: p.DNDOff, engine.FeatureACROn: p.ACROn,
+		engine.FeatureACROff: p.ACROff, engine.PromptNumber: p.Number, engine.PromptNotAvailable: p.NotAvailable,
+		engine.PromptNotAllowed: p.NotAllowed, engine.PromptBadNumber: p.BadNumber, engine.PromptDialNumber: p.DialNumber,
+		engine.PromptDialCodeAlone: p.DialCodeAlone, engine.PromptTryLater: p.TryLater,
+	}
+}
+
+func (p *FeaturePrompts) fields() []*string {
+	return []*string{&p.CFUOn, &p.CFUOff, &p.CFBOn, &p.CFBOff, &p.CFNROn, &p.CFNROff, &p.DNDOn, &p.DNDOff,
+		&p.ACROn, &p.ACROff, &p.Number, &p.NotAvailable, &p.NotAllowed, &p.BadNumber, &p.DialNumber,
+		&p.DialCodeAlone, &p.TryLater}
+}
+
+// DefaultFeaturePrompts are Asterisk's stock English prompts (Allison
+// Smith's voice): "Call-Forward Unconditional. Activated.", "That feature
+// is not available on this line." and so on. Asterisk has no prompt about
+// anonymous calls: those say "Activated." or "De-activated." alone.
+func DefaultFeaturePrompts() FeaturePrompts {
+	return FeaturePrompts{
+		CFUOn: "call-fwd-unconditional&activated", CFUOff: "call-fwd-unconditional&de-activated",
+		CFBOn: "call-fwd-on-busy&activated", CFBOff: "call-fwd-on-busy&de-activated",
+		CFNROn: "call-fwd-no-ans&activated", CFNROff: "call-fwd-no-ans&de-activated",
+		DNDOn: "do-not-disturb&activated", DNDOff: "do-not-disturb&de-activated",
+		ACROn: "activated", ACROff: "de-activated",
+		Number:        "telephone-number",
+		NotAvailable:  "feature-not-avail-line",
+		NotAllowed:    "privacy-incorrect",
+		BadNumber:     "privacy-incorrect&check-number-dial-again",
+		DialNumber:    "check-number-dial-again",
+		DialCodeAlone: "cannot-complete-as-dialed&check-number-dial-again",
+		TryLater:      "im-sorry&please-try-call-later",
+	}
 }
 
 // Codes maps engine feature names to the codes set.
@@ -82,7 +158,7 @@ func DefaultFeatureCodes() FeatureCodes {
 		CFBOff: d[engine.FeatureCFBOff], CFNROn: d[engine.FeatureCFNROn], CFNROff: d[engine.FeatureCFNROff],
 		DNDOn: d[engine.FeatureDNDOn], DNDOff: d[engine.FeatureDNDOff], ACROn: d[engine.FeatureACROn],
 		ACROff: d[engine.FeatureACROff], HideOnce: d[engine.FeatureHideOnce], ShowOnce: d[engine.FeatureShowOnce],
-		Answer: 603}
+		Answer: 603, Announce: true, ReadBack: true, Prompts: DefaultFeaturePrompts()}
 }
 
 // MMTelServices are the network-wide service switches and rules.
@@ -287,6 +363,15 @@ func (m *MMTel) normalize(s *Site) {
 		fc.Enabled = on
 	}
 	fillI(&fc.Answer, d.FeatureCodes.Answer)
+	dp := d.FeatureCodes.Prompts
+	for i, p := range fc.Prompts.fields() {
+		fillS(p, *dp.fields()[i])
+	}
+}
+
+// announceOn says whether change codes get a spoken confirmation.
+func announceOn(s Site) bool {
+	return s.MMTel.Enabled && s.MMTel.FeatureCodes.Enabled && s.MMTel.FeatureCodes.Announce
 }
 
 // utIP is the address Ut listens on.
@@ -379,7 +464,9 @@ func (m MMTel) validate(s Site) []error {
 			bad("the Ut rate limit must be 10–10000 requests a minute")
 		}
 	}
-	if c := m.Conference; c.Enabled {
+	// The focus's addresses and ports, whenever it runs (conferences, or
+	// the spoken confirmations of feature codes).
+	if c := m.Conference; focusOn(s) {
 		loop("conference focus", c.IP)
 		port("conference focus", c.Port)
 		port("conference events", c.EventsPort)
@@ -430,6 +517,12 @@ func (m MMTel) validate(s Site) []error {
 		if !slices.Contains(engine.FeatureAnswers, fc.Answer) {
 			bad("the answer after a feature code must be one of %v", engine.FeatureAnswers)
 		}
+		names := fc.Prompts.Map()
+		for _, k := range slices.Sorted(maps.Keys(names)) {
+			if !promptRe.MatchString(names[k]) {
+				bad("feature codes: the %s recording %q must be Asterisk sound names (letters, digits, _ - /) joined with &", k, names[k])
+			}
+		}
 		if s.PSTN.Enabled {
 			for _, f := range engine.Features {
 				c := codes[f]
@@ -457,7 +550,7 @@ func tasEndpoint(s Site) string {
 
 // confEndpoint is the conference focus's SIP listener, when it runs.
 func confEndpoint(s Site) string {
-	if !s.MMTel.Enabled || !s.MMTel.Conference.Enabled {
+	if !focusOn(s) {
 		return ""
 	}
 	return fmt.Sprintf("%s:%d", s.MMTel.Conference.IP, s.MMTel.Conference.Port)
@@ -562,13 +655,15 @@ func mmtelSlots(s Site) []BindingSlot {
 			Note: "Phones reach this over their IMS, internet or xcap APN; the packet core must route that APN's UE pool here. " +
 				"Names: " + strings.Join(XCAPNames(s), ", ") + "."})
 	}
-	if m.Conference.Enabled {
+	if focusOn(s) {
 		out = append(out, BindingSlot{ID: "conf", Component: "Conference focus (Asterisk)", Purpose: "SIP from the TAS", Face: FaceInternal,
 			Address: m.Conference.IP, Port: m.Conference.Port, Ports: strconv.Itoa(m.Conference.Port), Proto: "udp+tcp", Active: true},
 			BindingSlot{ID: "conf.media", Component: "Conference focus (Asterisk)", Purpose: "Media towards rtpengine", Face: FaceInternal,
-				Address: s.Media.IP, Inherited: true, Inherit: "media", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), Proto: "udp", Active: true},
-			BindingSlot{ID: "conf.events", Component: "Conference events (easyims-mmtel)", Purpose: "Conference subscriptions and REFERs from the TAS", Face: FaceInternal,
-				Address: m.Conference.IP, Port: m.Conference.EventsPort, Ports: strconv.Itoa(m.Conference.EventsPort), Proto: "udp", Active: true},
+				Address: s.Media.IP, Inherited: true, Inherit: "media", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), Proto: "udp", Active: true})
+	}
+	if m.Conference.Enabled {
+		out = append(out, BindingSlot{ID: "conf.events", Component: "Conference events (easyims-mmtel)", Purpose: "Conference subscriptions and REFERs from the TAS", Face: FaceInternal,
+			Address: m.Conference.IP, Port: m.Conference.EventsPort, Ports: strconv.Itoa(m.Conference.EventsPort), Proto: "udp", Active: true},
 			BindingSlot{ID: "conf.ari", Component: "Conference focus (Asterisk)", Purpose: "ARI for easyims-mmtel (loopback)", Face: FaceInternal,
 				Address: "127.0.0.1", Port: m.Conference.ARIPort, Ports: strconv.Itoa(m.Conference.ARIPort), Proto: "tcp", Active: true})
 	}
@@ -607,10 +702,13 @@ func mmtelFirewall(s Site) []network.Binding {
 		}
 		out = append(out, network.Binding{Address: utIP(s), UsedBy: "Ut (XCAP) for phones", Proto: "tcp", Ports: ports, From: network.FromUE})
 	}
-	if m.Conference.Enabled {
+	if focusOn(s) {
 		out = append(out,
 			network.Binding{Address: m.Conference.IP, UsedBy: "The conference focus", Proto: "tcp+udp", Ports: strconv.Itoa(m.Conference.Port), From: network.FromLocal},
-			network.Binding{Address: s.Media.IP, UsedBy: "The conference focus (media)", Proto: "udp", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), From: network.FromLocal},
+			network.Binding{Address: s.Media.IP, UsedBy: "The conference focus (media)", Proto: "udp", Ports: portRange(m.Conference.RTPMin, m.Conference.RTPMax), From: network.FromLocal})
+	}
+	if m.Conference.Enabled {
+		out = append(out,
 			network.Binding{Address: m.Conference.IP, UsedBy: "Conference events (easyims-mmtel)", Proto: "udp", Ports: strconv.Itoa(m.Conference.EventsPort), From: network.FromLocal})
 	}
 	return out
@@ -671,6 +769,9 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	if m.FeatureCodes.Enabled {
 		e.FeatureCodes = m.FeatureCodes.Codes()
 		e.FeatureAnswer = m.FeatureCodes.Answer
+		if announceOn(s) {
+			c.Announce = daemon.Announce{Enabled: true, ReadBack: m.FeatureCodes.ReadBack, Prompts: m.FeatureCodes.Prompts.Map()}
+		}
 	}
 	for svc, on := range map[string]bool{"cdiv": sv.CDIV, "icb": sv.ICB, "ocb": sv.OCB, "oir": sv.OIR, "oip": sv.OIP, "tir": sv.TIR} {
 		if !on {

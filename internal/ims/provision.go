@@ -125,7 +125,7 @@ func startOrder(s Site) []string {
 	if s.MMTel.Enabled {
 		out = append(out, MMTelUnits...)
 	}
-	if conferenceOn(s) {
+	if focusOn(s) {
 		// After easyims-mmtel, which then finds ARI at its first try.
 		out = append(out, ConferenceUnit)
 	}

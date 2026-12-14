@@ -14,11 +14,19 @@ import (
 
 // feature carries out a dialled change code (ADR-0029 Q5): it changes the
 // caller's services as a Ut request would (same checks, recorded in the
-// history as a dialled code) and sets the answer that ends the call. The
-// engine has already refused malformed codes (d.Code set).
+// history as a dialled code) and sets the answer that ends the call, or,
+// with spoken confirmations on, the recordings the conference focus plays
+// (d.Prompt). The engine has already refused malformed codes (d.Code set).
 func (s *Server) feature(ctx context.Context, req engine.Request, d *engine.Decision) {
 	result := "refused"
+	// target is the forwarding number to read back after a change.
+	var target string
 	defer func() { s.m.inc("easyims_mmtel_feature_codes_total", "feature", d.Feature, "result", result) }()
+	defer func() {
+		if s.cfg.Announce.Enabled {
+			d.Prompt = s.cfg.Announce.prompt(d, result, target)
+		}
+	}()
 	if d.Code != 0 {
 		return
 	}
@@ -72,6 +80,7 @@ func (s *Server) feature(ctx context.Context, req engine.Request, d *engine.Deci
 		}
 		xcap.Indent(nd)
 		out := xcap.MarshalDocument(nd)
+		target = forwardTarget(f, d.Feature)
 		if bytes.Equal(out, rec.Doc) && dnd == rec.DND {
 			d.Code, d.Reason = s.ecfg.FeatureAnswer, featureDone(d.Feature)
 			result = "unchanged"
@@ -130,7 +139,7 @@ func changeFor(f simservs.Form, dnd bool, feature, number string) (simservs.Form
 			fw.Target = number
 		}
 		if strings.TrimSpace(fw.Target) == "" {
-			return "Dial the number to forward to after the code"
+			return whyDialTarget
 		}
 		fw.Active, f.CDIVActive = true, true
 		return ""
@@ -159,6 +168,23 @@ func changeFor(f simservs.Form, dnd bool, feature, number string) (simservs.Form
 		why = "Not a change code"
 	}
 	return f, dnd, why
+}
+
+// whyDialTarget refuses a forwarding code without a number when there is
+// no earlier target to turn on again.
+const whyDialTarget = "Dial the number to forward to after the code"
+
+// forwardTarget is the target of the forwarding a change code turned on.
+func forwardTarget(f simservs.Form, feature string) string {
+	switch feature {
+	case engine.FeatureCFUOn:
+		return f.CFU.Target
+	case engine.FeatureCFBOn:
+		return f.CFB.Target
+	case engine.FeatureCFNROn:
+		return f.CFNR.Target
+	}
+	return ""
 }
 
 // featureDone is the reason phrase of a change code's answer.

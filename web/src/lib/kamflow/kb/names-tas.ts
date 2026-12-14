@@ -36,6 +36,13 @@ export const tasNames: NameDoc[] = [
   },
   {
     type: "var",
+    name: "prompt",
+    component: T,
+    summary:
+      "The recordings easyims-mmtel chose for a dialled change code's spoken confirmation (the decision's `prompt`); sent to the conference focus in X-EasyIMS-Prompt.",
+  },
+  {
+    type: "var",
     name: "served",
     component: T,
     summary:
@@ -379,6 +386,12 @@ export const tasNames: NameDoc[] = [
   },
   {
     type: "json",
+    name: "prompt",
+    component: T,
+    summary: `${DECIDE}: with spoken confirmations on, what the conference focus plays to a dialled change code's caller: Asterisk sound names joined with \`&\` (the change, the forwarding number digit by digit, or why it was refused). Empty: the call ends with \`code\` and \`reason\`.`,
+  },
+  {
+    type: "json",
     name: "service",
     component: T,
     summary: `${DECIDE}: the service behind the action (OCB, ICB, ACR, DND, CFU, CFNL, OIR, CDIV...).`,
@@ -538,6 +551,13 @@ export const tasNames: NameDoc[] = [
     summary:
       "Added by the S-CSCF on ISC: the user whose services apply, with `sescase` (orig or term) and `regstate` (reg or unreg).",
     ref: "RFC 5502; TS 24.229 5.4.3.2",
+  },
+  {
+    type: "header",
+    name: "X-EasyIMS-Prompt",
+    component: T,
+    summary:
+      "EasyIMS's own header to the conference focus: the Asterisk sounds its announce extension plays (`Playback`), joined with `&`. Added by route ANNOUNCE; one that comes with a caller's INVITE is removed first, so only easyims-mmtel chooses what is played.",
   },
   {
     type: "header",

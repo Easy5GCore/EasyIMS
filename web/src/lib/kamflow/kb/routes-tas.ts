@@ -130,6 +130,16 @@ export const tasRoutes: RouteDoc[] = [
   },
   {
     component: "tas",
+    kind: "route",
+    name: "ANNOUNCE",
+    title: "Speak a feature code's confirmation (compiled in with WITH_ANNOUNCE)",
+    purpose:
+      "A dialled change code (`*72` and a number, `*78`...) whose decision carries `prompt`: easyims-mmtel made the change, or refused it, and chose what the caller hears. The request is cleaned (route CONF_CLEAN), `X-EasyIMS-Prompt` added with the recordings, and sent to the conference focus's announce extension (`$ru` and `$du` = ANN_URI). The focus answers, plays them and hangs up; the replies and the BYE follow this TAS's Record-Route. The call never goes back to the S-CSCF: nothing routes it on or charges it.",
+    ims: "TS 24.229 §5.7.3: the AS answers the request itself, as a terminating UA. A phone that asked for preconditions gets an answer without them (RFC 3312 §11) and sets up its voice bearer on the answer.",
+    related: ["CONF_CLEAN", "MMTEL"],
+  },
+  {
+    component: "tas",
     kind: "onreply_route",
     name: "CONF_REPLY",
     title: "Mark the conference (isfocus)",

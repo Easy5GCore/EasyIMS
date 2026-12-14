@@ -4972,8 +4972,12 @@
             "description": "Reject calls from hidden numbers",
             "type": "string"
           },
+          "announce": {
+            "description": "Answer the call of a change code, say what changed (or why it was refused) and hang up",
+            "type": "boolean"
+          },
           "answer": {
-            "description": "SIP response that ends the call after a change code (there is no announcement)",
+            "description": "SIP response that ends the call after a change code when there is no spoken confirmation",
             "enum": [
               403,
               404,
@@ -5025,6 +5029,13 @@
             "description": "Hide my number on this call: the code, then the number to call",
             "type": "string"
           },
+          "prompts": {
+            "$ref": "#/components/schemas/FeaturePrompts"
+          },
+          "read_back": {
+            "description": "After a forwarding code, also say the number calls are forwarded to",
+            "type": "boolean"
+          },
           "show_once": {
             "description": "Show my number on this call (when it is hidden by default): the code, then the number to call",
             "type": "string"
@@ -5044,7 +5055,103 @@
           "acr_off",
           "hide_once",
           "show_once",
-          "answer"
+          "answer",
+          "announce",
+          "read_back",
+          "prompts"
+        ],
+        "type": "object"
+      },
+      "FeaturePrompts": {
+        "additionalProperties": false,
+        "properties": {
+          "acr_off": {
+            "description": "Played after calls from hidden numbers are accepted again",
+            "type": "string"
+          },
+          "acr_on": {
+            "description": "Played after calls from hidden numbers are rejected",
+            "type": "string"
+          },
+          "bad_number": {
+            "description": "Played when what follows the code is not a telephone number",
+            "type": "string"
+          },
+          "cfb_off": {
+            "description": "Played after forward when busy is turned off",
+            "type": "string"
+          },
+          "cfb_on": {
+            "description": "Played after forward when busy is turned on",
+            "type": "string"
+          },
+          "cfnr_off": {
+            "description": "Played after forward calls not answered is turned off",
+            "type": "string"
+          },
+          "cfnr_on": {
+            "description": "Played after forward calls not answered is turned on",
+            "type": "string"
+          },
+          "cfu_off": {
+            "description": "Played after forward all calls is turned off",
+            "type": "string"
+          },
+          "cfu_on": {
+            "description": "Played after forward all calls is turned on",
+            "type": "string"
+          },
+          "dial_code_alone": {
+            "description": "Played when a code that takes no number was dialled with one",
+            "type": "string"
+          },
+          "dial_number": {
+            "description": "Played when the code needs a number after it and none was dialled",
+            "type": "string"
+          },
+          "dnd_off": {
+            "description": "Played after Do Not Disturb is turned off",
+            "type": "string"
+          },
+          "dnd_on": {
+            "description": "Played after Do Not Disturb is turned on",
+            "type": "string"
+          },
+          "not_allowed": {
+            "description": "Played when the forwarding number is not allowed (an emergency or forbidden number, or not a number when only numbers are allowed)",
+            "type": "string"
+          },
+          "not_available": {
+            "description": "Played when the service is off network-wide or not provided to the subscriber",
+            "type": "string"
+          },
+          "number": {
+            "description": "Played before the forwarding number, which is then read digit by digit",
+            "type": "string"
+          },
+          "try_later": {
+            "description": "Played when the change could not be made (the database didn't answer)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cfu_on",
+          "cfu_off",
+          "cfb_on",
+          "cfb_off",
+          "cfnr_on",
+          "cfnr_off",
+          "dnd_on",
+          "dnd_off",
+          "acr_on",
+          "acr_off",
+          "number",
+          "not_available",
+          "not_allowed",
+          "bad_number",
+          "dial_number",
+          "dial_code_alone",
+          "try_later"
         ],
         "type": "object"
       },

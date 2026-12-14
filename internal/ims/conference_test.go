@@ -154,3 +154,90 @@ func TestConferenceValidate(t *testing.T) {
 		}
 	}
 }
+
+// Spoken confirmations of feature codes run the focus without conferences:
+// its announce extension plays what the TAS's X-EasyIMS-Prompt says, the
+// TAS knows where it is, easyims-mmtel knows the recordings.
+func TestAnnounceRender(t *testing.T) {
+	s := mmtelSite()
+	s.MMTel.FeatureCodes.Enabled = true
+	s.Normalize()
+	if !s.MMTel.FeatureCodes.Announce || !s.MMTel.FeatureCodes.ReadBack || s.MMTel.Conference.Enabled {
+		t.Fatalf("defaults: %+v", s.MMTel.FeatureCodes)
+	}
+	if err := s.Validate(); err != nil {
+		t.Fatalf("valid site refused: %v", err)
+	}
+	cf := s.MMTel.Conference
+	got := renderMap(t, s)
+	ext := got[conferenceDir+"extensions.conf"].Content
+	for _, want := range []string{"exten => " + announceExten + ",1,Answer()", "Playback(${PJSIP_HEADER(read,X-EasyIMS-Prompt)})", "Hangup(16)"} {
+		if !strings.Contains(ext, want) {
+			t.Errorf("extensions.conf lacks %q:\n%s", want, ext)
+		}
+	}
+	if m := got[conferenceDir+"modules.conf"].Content; !strings.Contains(m, "load => app_playback.so") || !strings.Contains(m, "load => format_wav.so") {
+		t.Errorf("modules.conf:\n%s", m)
+	}
+	tas := got["/etc/kamailio_tas/tas.cfg"].Content
+	for _, want := range []string{"\n#!define WITH_ANNOUNCE", `#!define ANN_URI "sip:` + announceExten + `@` + cf.IP + ":" + strconv.Itoa(cf.Port) + `"`,
+		"\n#!define WITH_FOCUS", "##!define WITH_CONFERENCE"} {
+		if !strings.Contains(tas, want) {
+			t.Errorf("tas.cfg lacks %q:\n%s", want, tas)
+		}
+	}
+	main := got["/etc/kamailio_tas/kamailio_tas.cfg"].Content
+	for _, want := range []string{"route[ANNOUNCE]", `append_hf("X-EasyIMS-Prompt: $var(prompt)\r\n")`, `remove_hf("X-EasyIMS-Prompt")`} {
+		if !strings.Contains(main, want) {
+			t.Errorf("kamailio_tas.cfg lacks %q", want)
+		}
+	}
+	cfg, err := daemon.Parse([]byte(placeholderRe.ReplaceAllString(got[mmtelConfig].Content, "x")))
+	if err != nil {
+		t.Fatalf("mmtel.yaml: %v", err)
+	}
+	if a := cfg.Announce; !a.Enabled || !a.ReadBack || a.Prompts["cfu_on"] != "call-fwd-unconditional&activated" ||
+		a.Prompts["number"] != "telephone-number" || len(a.Prompts) != 17 || cfg.Conference.Enabled {
+		t.Errorf("daemon announce config: %+v / conference %+v", a, cfg.Conference)
+	}
+	if !slices.Contains(startOrder(s), ConferenceUnit) {
+		t.Errorf("the focus does not start: %v", startOrder(s))
+	}
+	slots := map[string]BindingSlot{}
+	for _, b := range Bindings(s) {
+		slots[b.ID] = b
+	}
+	if _, ok := slots["conf"]; !ok {
+		t.Error("no slot for the focus")
+	}
+	if _, ok := slots["conf.events"]; ok {
+		t.Error("conference events slot without conferences")
+	}
+	if strings.Contains(got[zonePath(s.Domain)].Content, "_sip._udp.conf") {
+		t.Error("conference SRV without conferences")
+	}
+
+	// Off: no focus, nothing for the TAS to send there.
+	s.MMTel.FeatureCodes.Announce = false
+	got = renderMap(t, s)
+	for p, f := range got {
+		if f.Component == ConferenceComponent {
+			t.Errorf("%s rendered with spoken confirmations and conferences off", p)
+		}
+	}
+	if tas := got["/etc/kamailio_tas/tas.cfg"].Content; !strings.Contains(tas, "##!define WITH_ANNOUNCE") || !strings.Contains(tas, "##!define WITH_FOCUS") {
+		t.Errorf("tas.cfg with spoken confirmations off:\n%s", tas)
+	}
+	cfg, _ = daemon.Parse([]byte(placeholderRe.ReplaceAllString(got[mmtelConfig].Content, "x")))
+	if cfg.Announce.Enabled {
+		t.Error("easyims-mmtel announces with spoken confirmations off")
+	}
+
+	// Recordings are Asterisk sound names: nothing that could break the
+	// SIP header or Playback's arguments.
+	s.MMTel.FeatureCodes.Announce = true
+	s.MMTel.FeatureCodes.Prompts.CFUOn = "call-fwd-unconditional,activated"
+	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "cfu_on recording") {
+		t.Errorf("bad recording accepted: %v", err)
+	}
+}

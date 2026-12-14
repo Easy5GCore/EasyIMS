@@ -59,7 +59,7 @@ flowchart LR
    - **HTTP Digest** with Ut-specific credentials.
 
    GBA is out of scope: there is no open-source BSF, and pyHSS has no Zh.
-5. **Announcements:** RTPengine's play-media feature, using prompt files the operator can replace. No separate media server is needed.
+5. **Announcements:** planned as RTPengine's play-media feature, using prompt files the operator can replace. As built (ADR-0029 item 6), the spoken confirmations of dialled feature codes are played by the conference focus (Asterisk), which answers the call itself and already speaks AMR-WB and AMR; the prompts are Asterisk sound names the operator can replace.
 6. **Conference focus (3-way and N-way):** built behind a `ConferenceFocus` adapter against the **provisional choice, SylkServer**. The comparison below runs in roadmap Phase 8 (build first, test after), and FreeSWITCH is the fallback adapter. The candidates:
    - **FreeSWITCH `mod_conference`:** strong mixer. It is not in the Ubuntu archive, so EasyIMS would build its own `.deb`, and AMR support needs patches or transcoding.
    - **SylkServer:** packaged for 26.04 and Python-based, with rtpengine transcoding in front of it.

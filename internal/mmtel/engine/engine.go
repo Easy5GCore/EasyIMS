@@ -128,6 +128,10 @@ type Decision struct {
 	Feature string `json:"feature,omitempty"`
 	Number  string `json:"number,omitempty"`
 	RURI    string `json:"ruri,omitempty"`
+	// Prompt: a change code's spoken confirmation is on; the TAS sends the
+	// call to the conference focus, which plays these Asterisk sounds
+	// (joined with &) instead of ending the call with Code.
+	Prompt string `json:"prompt,omitempty"`
 }
 
 // Lookup finds a subscriber by an identity (IMPU, MSISDN or IMSI form).

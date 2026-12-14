@@ -149,7 +149,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.MMTel.Enabled {
 		units = append(units, MMTelUnits...)
 	}
-	if conferenceOn(s) {
+	if focusOn(s) {
 		units = append(units, ConferenceUnit)
 	}
 	// Charging is read as deployed: its card follows the live site.
@@ -205,7 +205,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		fns = append(fns, chargingFn)
 	}
 	mmtelUnits := MMTelUnits
-	if conferenceOn(s) {
+	if focusOn(s) {
 		mmtelUnits = append(append([]string{}, MMTelUnits...), ConferenceUnit)
 	}
 	unitsOf := map[string][]string{

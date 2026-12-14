@@ -1177,7 +1177,33 @@ function ConferenceSection({
 /* ---------- Dialled feature codes ---------- */
 
 type FeatureCodes = MMTel["feature_codes"];
-type CodeKey = Exclude<keyof FeatureCodes, "enabled" | "answer">;
+type CodeKey = Exclude<
+  keyof FeatureCodes,
+  "enabled" | "answer" | "announce" | "read_back" | "prompts"
+>;
+type PromptKey = keyof FeatureCodes["prompts"];
+
+// The spoken confirmations' messages, with what the stock (Asterisk's own)
+// recording says.
+const promptRows: { k: PromptKey; label: string; says: string }[] = [
+  { k: "cfu_on", label: "Forward all calls on", says: "“Call-Forward Unconditional. Activated.”" },
+  { k: "cfu_off", label: "Forward all calls off", says: "“Call-Forward Unconditional. De-activated.”" },
+  { k: "cfb_on", label: "Forward when busy on", says: "“Call-Forward on Busy. Activated.”" },
+  { k: "cfb_off", label: "Forward when busy off", says: "“Call-Forward on Busy. De-activated.”" },
+  { k: "cfnr_on", label: "Forward calls not answered on", says: "“Call-Forward on No Answer. Activated.”" },
+  { k: "cfnr_off", label: "Forward calls not answered off", says: "“Call-Forward on No Answer. De-activated.”" },
+  { k: "dnd_on", label: "Do Not Disturb on", says: "“Do not disturb. Activated.”" },
+  { k: "dnd_off", label: "Do Not Disturb off", says: "“Do not disturb. De-activated.”" },
+  { k: "acr_on", label: "Reject hidden numbers on", says: "“Activated.” (Asterisk has no prompt about hidden numbers)" },
+  { k: "acr_off", label: "Reject hidden numbers off", says: "“De-activated.”" },
+  { k: "number", label: "Before the forwarding number", says: "“Telephone number.”, then the number digit by digit" },
+  { k: "not_available", label: "Service not available", says: "“That feature is not available on this line.”" },
+  { k: "not_allowed", label: "Forwarding number not allowed", says: "“I'm sorry, that number is not valid.”" },
+  { k: "bad_number", label: "Not a telephone number", says: "“I'm sorry, that number is not valid. Please check the number and dial again.”" },
+  { k: "dial_number", label: "Number missing after the code", says: "“Please check the number and dial again.”" },
+  { k: "dial_code_alone", label: "Number after a code that takes none", says: "“Your call cannot be completed as dialed. Please check the number and dial again.”" },
+  { k: "try_later", label: "Change failed", says: "“I'm sorry. Please try your call again later.”" },
+];
 
 const changeCodes: {
   label: string;
@@ -1314,8 +1340,31 @@ function FeatureCodesSection({ m, set }: SectionProps) {
       <Card>
         <CardHeader title="After a change" />
         <Row
+          label="Spoken confirmation"
+          hint="The call is answered, a recording says what changed (or why the code was refused) and the call ends. The conference focus's Asterisk plays it: it runs while this is on, even with conferences off. The call is not routed on or charged. Per-call codes (hide or show the number) never play anything."
+        >
+          <Switch
+            checked={fc.announce}
+            onCheckedChange={(v) =>
+              set((x) => void (x.feature_codes.announce = v))
+            }
+          />
+        </Row>
+        <Row
+          label="Read the forwarding number back"
+          hint="After a forwarding code: the “before the forwarding number” recording, then the number calls now go to, digit by digit"
+        >
+          <Switch
+            checked={fc.read_back}
+            disabled={!fc.announce}
+            onCheckedChange={(v) =>
+              set((x) => void (x.feature_codes.read_back = v))
+            }
+          />
+        </Row>
+        <Row
           label="Response that ends the call"
-          hint="There is no announcement: the phone shows the call as ended with this response, whose text says what changed. A refused code gets 403 or 484 with the reason."
+          hint="Without a spoken confirmation: the phone shows the call as ended with this response, whose text says what changed. A refused code gets 403, 404 or 484 with the reason."
         >
           <Select
             value={String(fc.answer)}
@@ -1337,6 +1386,60 @@ function FeatureCodesSection({ m, set }: SectionProps) {
           </Select>
         </Row>
       </Card>
+      {fc.announce && (
+        <Card>
+          <CardHeader
+            title="Recordings"
+            description="What each confirmation plays: Asterisk sound names without the extension, relative to /usr/share/asterisk/sounds/en; several play in order when joined with &. The stock ones are Asterisk's own English prompts (Allison Smith's voice). To use your own, put them beside these under your own names and name them here: see Replacing the recordings in the MMTel documentation."
+          />
+          <div className="overflow-x-auto px-4 py-3">
+            <table className="w-full text-[13px]">
+              <thead className="text-left text-fg-muted">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Message</th>
+                  <th className="py-1 pr-3 font-medium">Recordings</th>
+                </tr>
+              </thead>
+              <tbody>
+                {promptRows.map((r) => (
+                  <tr key={r.k} className="border-t border-border align-top">
+                    <td className="py-2 pr-3">
+                      <div>{r.label}</div>
+                      <div className="text-[12px] text-fg-muted">
+                        Stock: {r.says}
+                      </div>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <Input
+                        value={fc.prompts[r.k]}
+                        aria-label={`Recordings: ${r.label}`}
+                        onChange={(e) =>
+                          set(
+                            (x) =>
+                              void (x.feature_codes.prompts[r.k] =
+                                e.target.value.trim()),
+                          )
+                        }
+                        className="mono w-full min-w-64"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 pb-3 text-[12px] text-fg-muted">
+            <Link
+              to="/docs/$section/$slug"
+              params={{ section: "ims", slug: "mmtel" }}
+              hash="spoken-confirmations"
+              className="text-accent hover:underline"
+            >
+              Spoken confirmations in the MMTel documentation
+            </Link>
+          </div>
+        </Card>
+      )}
     </>
   );
 }

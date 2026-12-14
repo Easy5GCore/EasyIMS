@@ -4859,9 +4859,11 @@ export interface components {
             acr_off: string;
             /** @description Reject calls from hidden numbers */
             acr_on: string;
+            /** @description Answer the call of a change code, say what changed (or why it was refused) and hang up */
+            announce: boolean;
             /**
              * Format: int64
-             * @description SIP response that ends the call after a change code (there is no announcement)
+             * @description SIP response that ends the call after a change code when there is no spoken confirmation
              * @enum {integer}
              */
             answer: 403 | 404 | 480 | 486 | 487 | 603;
@@ -4885,8 +4887,47 @@ export interface components {
             enabled: boolean;
             /** @description Hide my number on this call: the code, then the number to call */
             hide_once: string;
+            prompts: components["schemas"]["FeaturePrompts"];
+            /** @description After a forwarding code, also say the number calls are forwarded to */
+            read_back: boolean;
             /** @description Show my number on this call (when it is hidden by default): the code, then the number to call */
             show_once: string;
+        };
+        FeaturePrompts: {
+            /** @description Played after calls from hidden numbers are accepted again */
+            acr_off: string;
+            /** @description Played after calls from hidden numbers are rejected */
+            acr_on: string;
+            /** @description Played when what follows the code is not a telephone number */
+            bad_number: string;
+            /** @description Played after forward when busy is turned off */
+            cfb_off: string;
+            /** @description Played after forward when busy is turned on */
+            cfb_on: string;
+            /** @description Played after forward calls not answered is turned off */
+            cfnr_off: string;
+            /** @description Played after forward calls not answered is turned on */
+            cfnr_on: string;
+            /** @description Played after forward all calls is turned off */
+            cfu_off: string;
+            /** @description Played after forward all calls is turned on */
+            cfu_on: string;
+            /** @description Played when a code that takes no number was dialled with one */
+            dial_code_alone: string;
+            /** @description Played when the code needs a number after it and none was dialled */
+            dial_number: string;
+            /** @description Played after Do Not Disturb is turned off */
+            dnd_off: string;
+            /** @description Played after Do Not Disturb is turned on */
+            dnd_on: string;
+            /** @description Played when the forwarding number is not allowed (an emergency or forbidden number, or not a number when only numbers are allowed) */
+            not_allowed: string;
+            /** @description Played when the service is off network-wide or not provided to the subscriber */
+            not_available: string;
+            /** @description Played before the forwarding number, which is then read digit by digit */
+            number: string;
+            /** @description Played when the change could not be made (the database didn't answer) */
+            try_later: string;
         };
         FileCatalog: {
             home: boolean;

@@ -26,6 +26,20 @@ alias=tas.[[.Domain]]
 [[- else]]
 ##!define WITH_CONFERENCE
 [[- end]]
+[[- if and .MMTel.FeatureCodes.Enabled .MMTel.FeatureCodes.Announce]]
+// Spoken confirmations of feature codes: the focus's "announce" extension
+// answers the call, plays what easyims-mmtel chose and hangs up.
+#!define WITH_ANNOUNCE
+#!define ANN_URI "sip:announce@[[.MMTel.Conference.IP]]:[[.MMTel.Conference.Port]]"
+[[- else]]
+##!define WITH_ANNOUNCE
+[[- end]]
+[[- if or .MMTel.Conference.Enabled (and .MMTel.FeatureCodes.Enabled .MMTel.FeatureCodes.Announce)]]
+// The conference focus (Asterisk) runs: conferences or spoken confirmations.
+#!define WITH_FOCUS
+[[- else]]
+##!define WITH_FOCUS
+[[- end]]
 // easyims-mmtel: the per-call decisions (loopback HTTP) and how long to
 // wait for one before the call continues without services.
 #!define MMTEL_URL "mmtel=>http://127.0.0.1:[[.MMTel.ControlPort]]"
