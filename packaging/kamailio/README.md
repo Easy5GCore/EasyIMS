@@ -427,7 +427,7 @@ contact registered again while the timer is collecting it is no longer
 deleted. Not seen in the logs of the stress test (no error is logged on that
 path), so the cause is from reading the code and the pattern of the leaked
 contacts, not from a log; the stress test run with the patch is the check
-(results: see docs/implementation/test-strategy.md when recorded).
+(no unlinked contacts remained after the soak with the patch; see docs/implementation/test-strategy.md).
 
 ## Build and install (on the target, at install time)
 

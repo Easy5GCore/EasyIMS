@@ -117,3 +117,19 @@ Dev host, simulated phones sending audio plus H.264 video: a call both ways; a r
 Unit tests: the correlator's derivation (every result, direction, forwarded-to, voicemail, video, carrier matching, open and final state, repeated rows), the CSV export (formula defusing), the usage reports, the Asterisk internal CDR template and the S-CSCF script tokens' explanations.
 
 Dev host, simulated phones: an answered call both ways, busy (486), declined (603), no answer (408) and a call to a missing party recorded with the right result, setup time, duration, access type and video flag; the records page, filters, detail and usage reports read the same rows. Found and fixed in the lab: a cancelled call was recorded as no answer (the 408 rows of the torn-down branches won over the 487; re-verified live, now "cancelled"), the gateway CDR file had doubled quotes, so its rows were skipped (re-verified live: the row arrives with the carrier and the IMS Call-ID), and the PSTN direction was lost (an AVP set in the S-CSCF's failure route or in the reply route of a branch made there does not reach the accounting; the correlator now takes the direction from the gateway CDR that claims the call's Call-ID, and a PBX link, named `pbx:<id>` in the CDR, gives `pbx_out` and `pbx_in`). The direction fix and the PBX directions are unit-tested and still need the final integration deploy to be seen live. Voicemail was verified live: a call to an unregistered, mailbox-holding subscriber is answered by voicemail and its record has the voicemail flag, from the `vm` direction marker. Not verified: access type of the called party (needs a phone that sends P-Access-Network-Info on the 200), incoming PSTN calls, forwarded-to live, the CSV export and usage reports against a long history, and retention pruning on a real clock.
+
+## Registration stress fixes (Kamailio 0041/0042, pyHSS 0009)
+
+Dev host, 2026-12-14, after deploying all three:
+
+- 150 EasyIMS de-registrations (RTR, reregister mode), 0 failures; the HSS
+  database connection count stayed flat. 40 create/delete cycles of an IMS
+  subscriber through pyHSS while another 150 de-registrations ran: all
+  under 0.1 s, no 20 s timeouts.
+- 11-minute soak (two simulated phones, 10 s expiries, de-registration at
+  random moments, RTRs from the API every 15-35 s): no crash, no 500; one
+  re-REGISTER lost its IMPU between SAR and SAA and was answered 503 (with
+  Retry-After); no contact left unlinked from an IMPU afterwards (the same
+  scenario left 5 of about 300 before patch 0042).
+- pyHSS regression test (`tests/test_database_session_release.py`) fails
+  without patch 0009 and passes with it.
