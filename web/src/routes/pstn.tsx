@@ -10,9 +10,11 @@ import {
   Gauge,
   Grid3x3,
   Hash,
+  ListOrdered,
   KeyRound,
   Pencil,
   PhoneOutgoing,
+  Network,
   Play,
   Plus,
   Route as RouteIcon,
@@ -73,6 +75,7 @@ import {
   ShortCodesSection,
 } from "@/components/pstn/sections";
 import { SetupWizard } from "@/components/pstn/wizard";
+import { PBXSection, RulesSection } from "@/components/pstn/rules";
 
 type PSTNStatus = Schemas["PSTNStatus"];
 type CarrierStatus = Schemas["CarrierStatus"];
@@ -82,6 +85,8 @@ const sections = [
   { key: "overview", title: "Overview", icon: Gauge },
   { key: "carriers", title: "Carriers", icon: Server },
   { key: "routes", title: "Routes", icon: RouteIcon },
+  { key: "rules", title: "Rules", icon: ListOrdered },
+  { key: "pbx", title: "PBX", icon: Network },
   { key: "numbers", title: "Numbers", icon: Hash },
   { key: "short-codes", title: "Short codes", icon: Grid3x3 },
   { key: "emergency", title: "Emergency", icon: Siren },
@@ -95,6 +100,8 @@ const areaSection: Record<Area, SectionKey> = {
   gateway: "gateway",
   carriers: "carriers",
   routes: "routes",
+  rules: "rules",
+  pbx: "pbx",
   numbering: "numbers",
   dids: "numbers",
   "short-codes": "short-codes",
@@ -229,6 +236,8 @@ export function PSTNPage() {
   const counts: Partial<Record<SectionKey, number>> = {
     carriers: work.carriers.length,
     routes: work.routes.length,
+    rules: (work.rules ?? []).length,
+    pbx: work.carriers.filter((c) => c.role === "pbx").length,
     numbers: work.dids.length,
     "short-codes": work.short_codes.length,
   };
@@ -418,6 +427,8 @@ export function PSTNPage() {
                     />
                   )}
                   {section === "routes" && <RoutesSection p={work} set={set} />}
+                  {section === "rules" && <RulesSection p={work} set={set} />}
+                  {section === "pbx" && <PBXSection p={work} set={set} />}
                   {section === "numbers" && (
                     <NumbersSection p={work} set={set} />
                   )}
@@ -436,7 +447,9 @@ export function PSTNPage() {
                   )}
                 </fieldset>
               )}
-              {section === "routes" && (
+              {(section === "routes" ||
+                section === "rules" ||
+                section === "pbx") && (
                 <div className="mt-4">
                   <TestNumber dirty={dirty} />
                 </div>
@@ -577,7 +590,11 @@ function OverviewSection({
   const gw = !status
     ? { tone: "neutral" as const, value: "—", detail: undefined }
     : !status.enabled
-      ? { tone: "neutral" as const, value: "Off", detail: "turned off in Gateway" }
+      ? {
+          tone: "neutral" as const,
+          value: "Off",
+          detail: "turned off in Gateway",
+        }
       : status.running
         ? { tone: "ok" as const, value: "Running", detail: status.version }
         : {
@@ -602,8 +619,8 @@ function OverviewSection({
       )}
       {saved.enabled && saved.carriers.length === 0 && (
         <Callout tone="info" title="No carriers yet">
-          Until a carrier is added, the gateway only answers the short codes
-          and every other number outside the IMS is refused.{" "}
+          Until a carrier is added, the gateway only answers the short codes and
+          every other number outside the IMS is refused.{" "}
           {onWizard ? (
             <button
               type="button"
@@ -776,7 +793,6 @@ function OverviewSection({
     </div>
   );
 }
-
 
 /* ---------- Carriers ---------- */
 
@@ -996,7 +1012,8 @@ function CarriersSection({
           const id = removing?.id;
           set((s) => {
             s.carriers.splice(remove!, 1);
-            for (const r of s.routes) r.carriers = r.carriers.filter((x) => x !== id);
+            for (const r of s.routes)
+              r.carriers = r.carriers.filter((x) => x !== id);
           });
           setRemove(null);
         }}
@@ -1016,7 +1033,6 @@ function CarriersSection({
     </>
   );
 }
-
 
 /* ---------- Review and deploy ---------- */
 
@@ -1041,7 +1057,9 @@ function ReviewSection({
   });
   const site = useMemo<Site | undefined>(() => {
     if (!q.data) return undefined;
-    const { $schema: _schema, ...rest } = q.data.site as Site & { $schema?: string };
+    const { $schema: _schema, ...rest } = q.data.site as Site & {
+      $schema?: string;
+    };
     return rest;
   }, [q.data]);
 

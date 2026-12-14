@@ -172,7 +172,15 @@ export function slug(name: string) {
 export function fromServer(p: PSTN): PSTN {
   const { $schema: _schema, ...rest } = p as PSTN & { $schema?: string };
   const out = structuredClone(rest) as PSTN;
-  out.carriers = out.carriers.map(({ password: _pw, ...c }) => c);
+  out.carriers = out.carriers.map(({ password: _pw, ...c }) => ({
+    ...c,
+    role: c.role ?? "carrier",
+    extensions: c.extensions ?? [],
+    rates: c.rates ?? [],
+  }));
+  out.rules ??= [];
+  out.caller_groups ??= [];
+  out.extensions ??= [];
   return out;
 }
 
@@ -193,6 +201,8 @@ export type Area =
   | "gateway"
   | "carriers"
   | "routes"
+  | "rules"
+  | "pbx"
   | "numbering"
   | "dids"
   | "short-codes"
@@ -203,6 +213,14 @@ export function problemArea(problem: string): Area {
   const s = problem.toLowerCase();
   if (s.startsWith("carrier")) return "carriers";
   if (s.startsWith("route") || s.startsWith("every route")) return "routes";
+  if (
+    s.startsWith("rule") ||
+    s.startsWith("every rule") ||
+    s.startsWith("caller group")
+  )
+    return "rules";
+  if (s.startsWith("subscriber extension") || s.startsWith("extension range"))
+    return "pbx";
   if (s.startsWith("short code")) return "short-codes";
   if (s.startsWith("emergency")) return "emergency";
   if (s.startsWith("did") || s.startsWith("subscriber")) return "dids";
@@ -290,7 +308,10 @@ export function ListEditor({
   const [draft, setDraft] = useState("");
   const [err, setErr] = useState<string>();
   const add = () => {
-    const items = draft.split(/[\s,]+/).map(clean).filter(Boolean);
+    const items = draft
+      .split(/[\s,]+/)
+      .map(clean)
+      .filter(Boolean);
     if (!items.length) return;
     for (const v of items) {
       const e = check?.(v);
@@ -404,18 +425,33 @@ const resultInfo: Record<RouteFor["result"], { tone: Tone; label: string }> = {
   short_code: { tone: "info", label: "Short code: answered by the gateway" },
   emergency: { tone: "err", label: "Emergency number: refused" },
   route: { tone: "ok", label: "Routed to a carrier" },
+  rule: { tone: "ok", label: "Routed by a rule" },
+  pbx: { tone: "ok", label: "Routed to a PBX" },
+  blocked: { tone: "err", label: "Blocked by a rule" },
   unrouted: { tone: "warn", label: "Refused: no route" },
 };
 
 export function TestNumber({ dirty }: { dirty: boolean }) {
   const [number, setNumber] = useState("");
+  const [caller, setCaller] = useState("");
+  const [at, setAt] = useState("");
+  const [minutes, setMinutes] = useState("1");
   const test = useMutation({
     mutationFn: (n: string) =>
-      unwrap(api.POST("/pstn/test", { body: { number: n } })),
+      unwrap(
+        api.POST("/pstn/test", {
+          body: {
+            number: n,
+            caller: caller.trim() || undefined,
+            at: at ? new Date(at).toISOString() : undefined,
+            minutes: Number(minutes) > 0 ? Number(minutes) : undefined,
+          },
+        }),
+      ),
   });
   const r = test.data;
   const info = r
-    ? r.result === "route" && r.carriers.length === 0
+    ? (r.result === "route" || r.result === "rule") && r.carriers.length === 0
       ? {
           tone: "warn" as Tone,
           label: "Route matches, but no carrier is enabled",
@@ -426,7 +462,7 @@ export function TestNumber({ dirty }: { dirty: boolean }) {
     <Card>
       <CardHeader
         title="Test a number"
-        description="What the saved settings do with a number as a subscriber would dial it: short code, emergency, a route and its carriers, or refused."
+        description="What the saved settings do with a number as a subscriber would dial it: short code, emergency, a rule or route, the carriers in the order they are tried with an estimated price, the number and caller ID sent, or refused."
       />
       <div className="space-y-3 p-4">
         <form
@@ -453,6 +489,37 @@ export function TestNumber({ dirty }: { dirty: boolean }) {
             <Search className="size-3.5" /> Test
           </Button>
         </form>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-fg-muted">
+            Calling subscriber (MSISDN, optional)
+            <Input
+              className="mono mt-1 w-48"
+              value={caller}
+              maxLength={20}
+              placeholder="15550001234"
+              onChange={(e) => setCaller(digits(e.target.value))}
+            />
+          </label>
+          <label className="text-xs text-fg-muted">
+            When (optional)
+            <Input
+              type="datetime-local"
+              className="mt-1 w-52"
+              value={at}
+              onChange={(e) => setAt(e.target.value)}
+            />
+          </label>
+          <label className="text-xs text-fg-muted">
+            Minutes (for the estimate)
+            <Input
+              type="number"
+              min={0}
+              className="mt-1 w-28"
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+            />
+          </label>
+        </div>
         {dirty && (
           <p className="text-xs text-warn">
             Tests the saved settings: save to include your unsaved changes.
@@ -468,6 +535,11 @@ export function TestNumber({ dirty }: { dirty: boolean }) {
                 <span className="mono text-fg">{r.normalised || "—"}</span>
               </span>
             </div>
+            {r.rule && (
+              <p>
+                Rule: <span className="font-medium">{r.rule}</span>
+              </p>
+            )}
             {r.route && (
               <p>
                 Route: <span className="font-medium">{r.route}</span>
@@ -478,7 +550,51 @@ export function TestNumber({ dirty }: { dirty: boolean }) {
                 Short code: <span className="mono">{r.short_code}</span>
               </p>
             )}
-            {r.carriers.length > 0 && (
+            {(r.plan ?? []).length > 0 && (
+              <div className="space-y-1">
+                <ol className="list-decimal space-y-0.5 pl-5">
+                  {(r.plan ?? []).map((st) => (
+                    <li key={st.id} className="text-[12.5px]">
+                      <span className="font-medium">{st.name || st.id}</span>
+                      {st.role === "pbx" ? " (PBX)" : ""} gets{" "}
+                      <span className="mono">{st.number}</span>
+                      {st.cli ? (
+                        <>
+                          {" "}
+                          from <span className="mono">{st.cli}</span>
+                        </>
+                      ) : null}
+                      {st.estimate != null ? (
+                        <span className="text-fg-muted">
+                          {" "}
+                          · about {st.estimate.toFixed(4)} {r.currency} (
+                          {st.per_minute?.toFixed(4)}/min
+                          {st.rate_prefix
+                            ? `, rate for ${st.rate_prefix}`
+                            : ", default rate"}
+                          )
+                        </span>
+                      ) : (
+                        <span className="text-fg-subtle"> · no rate</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+                {r.final_number && (
+                  <p className="text-xs text-fg-muted">
+                    Number after strip and prepend:{" "}
+                    <span className="mono">{r.final_number}</span>
+                    {r.cli ? (
+                      <>
+                        {" "}
+                        · caller ID <span className="mono">{r.cli}</span>
+                      </>
+                    ) : null}
+                  </p>
+                )}
+              </div>
+            )}
+            {(r.plan ?? []).length === 0 && r.carriers.length > 0 && (
               <ol className="list-decimal space-y-0.5 pl-5">
                 {r.carriers.map((c) => (
                   <li key={c} className="mono text-[12.5px]">

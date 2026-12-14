@@ -452,6 +452,9 @@ DOMAIN=%s`, s.Domain)
 			w("CLI_%s=%s", d.MSISDN, d.Number)
 		}
 	}
+	if p.usesRules() {
+		b.WriteString(rulesGlobals(p))
+	}
 
 	// Number normalisation: international digits without "+".
 	w(`
@@ -559,6 +562,9 @@ exten => s,1,System(rm -f ${ARG1})
 ; Outbound routes, tried in order on the normalised number.
 [easyims-routes]
 exten => s,1,NoOp(EasyIMS: routing ${NUM} for ${MSISDN} (caller ID ${CLI}))`)
+	if p.usesRules() {
+		b.WriteString(rulesHead(p))
+	}
 	carriers := map[string]Carrier{}
 	for _, c := range p.Carriers {
 		carriers[c.ID] = c
@@ -571,6 +577,9 @@ exten => s,1,NoOp(EasyIMS: routing ${NUM} for ${MSISDN} (caller ID ${CLI}))`)
 	}
 	w(` same => n,Log(NOTICE,No route for ${NUM} from ${MSISDN}: refused as unallocated)
  same => n,Hangup(1)`)
+	if p.usesRules() {
+		b.WriteString(rulesExtens(p))
+	}
 	for i, r := range p.Routes {
 		if !r.Enabled {
 			continue
@@ -596,10 +605,17 @@ exten => s,1,NoOp(EasyIMS: routing ${NUM} for ${MSISDN} (caller ID ${CLI}))`)
 		w(` same => n(done),Hangup(${IF($[0${HANGUPCAUSE} > 0]?${HANGUPCAUSE}:34)})`)
 	}
 
+	if p.usesRules() {
+		b.WriteString(failoverContext)
+	}
 	// One subroutine per carrier: channel limit, number and caller ID
 	// formats, then Dial.
 	for _, c := range p.Carriers {
 		if !c.Enabled {
+			continue
+		}
+		if p.usesRules() {
+			b.WriteString(carrierSubRules(n, c))
 			continue
 		}
 		w(`
@@ -632,6 +648,10 @@ exten => s,1,Set(T=${IF($["${DID_${NUM}}" != ""]?${DID_${NUM}}:${NUM})})
  same => n,Hangup(${IF($[0${HANGUPCAUSE} > 0]?${HANGUPCAUSE}:34)})`)
 	for _, c := range p.Carriers {
 		if !c.Enabled {
+			continue
+		}
+		if c.isPBX() {
+			b.WriteString(pbxInbound(p, c))
 			continue
 		}
 		w(`

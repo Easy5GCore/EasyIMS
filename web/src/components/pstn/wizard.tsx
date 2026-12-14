@@ -79,6 +79,8 @@ const areaStep: Record<Area, Step> = {
   carriers: "carrier",
   numbering: "numbering",
   routes: "routes",
+  rules: "routes",
+  pbx: "carrier",
   dids: "numbers",
   "short-codes": "services",
   emergency: "services",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/paulmataruso/easyims/internal/audit"
@@ -95,7 +96,7 @@ func (s *Server) registerPSTN() {
 				return nil, s.imsErr(err)
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "pstn.save", TargetType: "pstn", Result: audit.ResultSuccess,
-				Details: map[string]any{"carriers": len(in.Body.Carriers), "routes": len(in.Body.Routes), "dids": len(in.Body.DIDs),
+				Details: map[string]any{"carriers": len(in.Body.Carriers), "routes": len(in.Body.Routes), "rules": len(in.Body.Rules), "dids": len(in.Body.DIDs),
 					"short_codes": len(in.Body.ShortCodes), "enabled": in.Body.Enabled, "passwords_set_for": changedPW}})
 			out, err := s.pstnState(ctx)
 			if err != nil {
@@ -143,7 +144,10 @@ func (s *Server) registerPSTN() {
 
 	type testIn struct {
 		Body struct {
-			Number string `json:"number" maxLength:"64" doc:"A number as a subscriber would dial it"`
+			Number  string  `json:"number" maxLength:"64" doc:"A number as a subscriber would dial it"`
+			Caller  string  `json:"caller,omitempty" required:"false" maxLength:"20" doc:"The calling subscriber's MSISDN, for rules that depend on the caller and for the caller ID"`
+			At      string  `json:"at,omitempty" required:"false" doc:"The time of the call as RFC 3339, for rules with a time window; now by default"`
+			Minutes float64 `json:"minutes,omitempty" required:"false" minimum:"0" maximum:"1440" doc:"Call length for the cost estimate; 1 by default"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "testPSTNNumber", Method: http.MethodPost, Path: "/pstn/test",
@@ -156,6 +160,14 @@ func (s *Server) registerPSTN() {
 			if err != nil {
 				return nil, err
 			}
-			return &struct{ Body ims.RouteFor }{Body: st.Site.PSTN.Test(in.Body.Number)}, nil
+			at := time.Now()
+			if in.Body.At != "" {
+				t, err := time.Parse(time.RFC3339, in.Body.At)
+				if err != nil {
+					return nil, huma.Error422UnprocessableEntity("at must be an RFC 3339 time such as 2026-12-14T10:00:00Z")
+				}
+				at = t
+			}
+			return &struct{ Body ims.RouteFor }{Body: st.Site.PSTN.TestWith(ims.TestInput{Number: in.Body.Number, Caller: in.Body.Caller, At: at, Minutes: in.Body.Minutes})}, nil
 		})
 }

@@ -44,6 +44,13 @@ type PSTN struct {
 	Routes     []PSTNRoute `json:"routes"`
 	DIDs       []DID       `json:"dids"`
 	ShortCodes []ShortCode `json:"short_codes"`
+	// Rules are tried before Routes (ADR-0035). CallerGroups name subscribers
+	// rules can be limited to, Extensions are the short extensions a PBX uses
+	// for subscribers, and Currency labels the carriers' rates.
+	Rules        []PSTNRule            `json:"rules" required:"false" doc:"Ordered routing rules, tried before the prefix routes"`
+	CallerGroups []CallerGroup         `json:"caller_groups" required:"false"`
+	Extensions   []SubscriberExtension `json:"extensions" required:"false" doc:"Short extensions PBX users dial and see for subscribers"`
+	Currency     string                `json:"currency" required:"false" doc:"Label for the carriers' rates, such as USD"`
 }
 
 // NumberingPlan turns what subscribers and carriers send into one form:
@@ -111,6 +118,12 @@ type Carrier struct {
 	TrustedIdentity bool `json:"trusted_identity" doc:"Send the caller's identity, marked private, on calls that withhold it"`
 	MaxChannels     int  `json:"max_channels" doc:"Simultaneous calls; 0 means no limit"`
 	Qualify         int  `json:"qualify" doc:"Seconds between OPTIONS keepalives; 0 turns them off"`
+	// Role is carrier (a PSTN trunk) or pbx (a customer's PBX: phones dial
+	// its Extensions, and it reaches phones by MSISDN or short extension).
+	Role       string   `json:"role" required:"false" enum:"carrier,pbx" doc:"carrier is a PSTN trunk; pbx links a PBX with an extension range"`
+	Extensions []string `json:"extensions" required:"false" doc:"PBX only: the extension ranges phones may dial, such as 2xxx (x is any digit)"`
+	// Rates are what the carrier charges, for least-cost routing.
+	Rates []Rate `json:"rates" required:"false" doc:"Prices by number prefix; rules ordered by cost use them"`
 }
 
 // PSTNRoute sends matching numbers to carriers, in order.
@@ -279,6 +292,7 @@ func (p *PSTN) normalize() {
 			p.Routes[i].Carriers = []string{}
 		}
 	}
+	p.normalizeRules()
 }
 
 // digitsOnly drops "+", spaces and visual separators from a number.
@@ -359,18 +373,38 @@ func (r PSTNRoute) regex() string {
 type RouteFor struct {
 	Input      string   `json:"input"`
 	Normalised string   `json:"normalised"`
-	Result     string   `json:"result" enum:"short_code,emergency,route,unrouted"`
+	Result     string   `json:"result" enum:"short_code,emergency,route,rule,pbx,blocked,unrouted"`
 	ShortCode  string   `json:"short_code,omitempty" required:"false"`
 	Route      string   `json:"route,omitempty" required:"false"`
 	Carriers   []string `json:"carriers" doc:"Carriers in the order they are tried, with the number each one is sent"`
 	Detail     string   `json:"detail"`
+	// Rule is the rule (or PBX link) that matched; Plan has the carriers in
+	// order with their estimated cost; FinalNumber is the number after strip
+	// and prepend, before each carrier's format; CLI is the caller ID.
+	Rule        string        `json:"rule,omitempty" required:"false"`
+	Plan        []CarrierStep `json:"plan" required:"false"`
+	FinalNumber string        `json:"final_number,omitempty" required:"false"`
+	CLI         string        `json:"cli,omitempty" required:"false"`
+	Currency    string        `json:"currency,omitempty" required:"false"`
 }
 
 // Test explains what the gateway does with a number a subscriber dials.
 func (p PSTN) Test(input string) RouteFor {
+	return p.TestWith(TestInput{Number: input, At: time.Now()})
+}
+
+// TestWith is Test for a given caller and time: which rule matches, the
+// carriers in the order they are tried with their estimated price, and the
+// number and caller ID each is sent.
+func (p PSTN) TestWith(in TestInput) RouteFor {
 	p.normalize()
+	input := in.Number
+	in.Caller = digitsOnly(in.Caller)
+	if in.At.IsZero() {
+		in.At = time.Now()
+	}
 	num := p.Numbering.Normalise(input)
-	out := RouteFor{Input: input, Normalised: num, Carriers: []string{}}
+	out := RouteFor{Input: input, Normalised: num, Carriers: []string{}, Plan: []CarrierStep{}, Currency: p.Currency}
 	for _, e := range p.Emergency.Numbers {
 		if num == e || digitsOnly(input) == e && !strings.HasPrefix(input, "+") {
 			out.Result = "emergency"
@@ -384,6 +418,9 @@ func (p PSTN) Test(input string) RouteFor {
 			out.Detail = fmt.Sprintf("Short code %s (%s): %s", sc.Code, sc.Name, ShortCodeActions[sc.Action])
 			return out
 		}
+	}
+	if p.testRules(&out, in, num) {
+		return out
 	}
 	for _, r := range p.Routes {
 		if !r.Match(num) {
@@ -736,5 +773,6 @@ func (p PSTN) validate(s Site) []error {
 			bad("DID %s: the note can't contain line breaks", d.Number)
 		}
 	}
+	p.validateRules(emergency, codes, ids, dids, bad)
 	return errs
 }

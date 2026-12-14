@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import {
   carrierIdRe,
+  digits,
   format,
   hostPortRe,
   IconButton,
@@ -73,13 +74,16 @@ export type CarrierField =
   | "srtp"
   | "tech_prefix"
   | "max_channels"
-  | "qualify";
+  | "qualify"
+  | "extensions"
+  | "rates";
 
-type CarrierTab = "trunk" | "servers" | "calls";
+type CarrierTab = "trunk" | "servers" | "calls" | "role";
 const carrierTabs: { key: CarrierTab; title: string }[] = [
   { key: "trunk", title: "1. Trunk" },
   { key: "servers", title: "2. Servers and sign-in" },
   { key: "calls", title: "3. Calls and media" },
+  { key: "role", title: "4. Role and rates" },
 ];
 const fieldTab: Record<CarrierField, CarrierTab> = {
   id: "trunk",
@@ -100,6 +104,8 @@ const fieldTab: Record<CarrierField, CarrierTab> = {
   srtp: "calls",
   tech_prefix: "calls",
   max_channels: "calls",
+  extensions: "role",
+  rates: "role",
 };
 
 /** carrierErrors mirrors the carrier checks in PSTN.validate. */
@@ -146,6 +152,27 @@ export function carrierErrors(c: Carrier, otherIds: string[]) {
     e.tech_prefix = "Up to 8 digits, * or #";
   if (c.max_channels < 0 || c.max_channels > 10000) e.max_channels = "0–10000";
   if (c.qualify < 0 || c.qualify > 3600) e.qualify = "0–3600 seconds";
+  if (c.role === "pbx") {
+    if ((c.extensions ?? []).length === 0)
+      e.extensions = "A PBX needs at least one extension range, such as 2xxx";
+    else if ((c.extensions ?? []).some((x) => !extRe.test(x)))
+      e.extensions = "Ranges are 1–8 digits, with x for any digit";
+  }
+  const seen = new Set<string>();
+  for (const r of c.rates ?? []) {
+    if (
+      digits(r.prefix ?? "") !== (r.prefix ?? "") ||
+      (r.prefix ?? "").length > 15
+    )
+      e.rates = "Rate prefixes are digits (15 at most)";
+    else if (seen.has(r.prefix ?? "")) e.rates = "Two rates for one prefix";
+    else if (
+      !(r.per_minute >= 0 && r.per_minute <= 1000) ||
+      !(r.connection >= 0 && r.connection <= 1000)
+    )
+      e.rates = "Prices are between 0 and 1000";
+    seen.add(r.prefix ?? "");
+  }
   return e;
 }
 
@@ -156,6 +183,8 @@ export function usableAddresses(addresses: AddressOption[]) {
       !isLoopback(a.address) && !a.address.toLowerCase().startsWith("fe80"),
   );
 }
+
+const extRe = /^[0-9xX]{1,8}$/;
 
 export function newCarrier(addresses: AddressOption[]): Carrier {
   return {
@@ -185,6 +214,9 @@ export function newCarrier(addresses: AddressOption[]): Carrier {
     trusted_identity: false,
     max_channels: 0,
     qualify: 60,
+    role: "carrier",
+    extensions: [],
+    rates: [],
   };
 }
 
@@ -246,9 +278,11 @@ export function CarrierAuthField({
     <Field
       label="How the carrier recognises the gateway"
       hint={
-        explain ? undefined : reg
-          ? "The gateway registers with the carrier using a username and password."
-          : "The carrier recognises the gateway by its address; nothing is registered."
+        explain
+          ? undefined
+          : reg
+            ? "The gateway registers with the carrier using a username and password."
+            : "The carrier recognises the gateway by its address; nothing is registered."
       }
     >
       <Segmented
@@ -261,7 +295,10 @@ export function CarrierAuthField({
             label: (
               <>
                 Registration
-                <span className="hidden sm:inline"> (username and password)</span>
+                <span className="hidden sm:inline">
+                  {" "}
+                  (username and password)
+                </span>
               </>
             ),
           },
@@ -271,14 +308,14 @@ export function CarrierAuthField({
       {explain && (
         <div className="mt-2 grid gap-2 text-xs text-fg-muted sm:grid-cols-2">
           <p className={reg ? "text-fg" : undefined}>
-            <span className="font-medium">Registration</span>: the carrier
-            gave you a username, a password and a server (registrar) to sign in
-            to. Most retail SIP trunk accounts work this way.
+            <span className="font-medium">Registration</span>: the carrier gave
+            you a username, a password and a server (registrar) to sign in to.
+            Most retail SIP trunk accounts work this way.
           </p>
           <p className={!reg ? "text-fg" : undefined}>
-            <span className="font-medium">IP authentication</span>: the
-            carrier accepts calls from your public address and gave you the
-            addresses of its servers. Nothing is signed in.
+            <span className="font-medium">IP authentication</span>: the carrier
+            accepts calls from your public address and gave you the addresses of
+            its servers. Nothing is signed in.
           </p>
         </div>
       )}
@@ -750,13 +787,14 @@ export function CarrierCallFields({
             <option value="info">SIP INFO</option>
           </Select>
         </Field>
-        <Field label="Number format" hint="How numbers are sent to this carrier.">
+        <Field
+          label="Number format"
+          hint="How numbers are sent to this carrier."
+        >
           <Select
             value={c.egress}
             onChange={(e) =>
-              upd(
-                (x) => void (x.egress = e.target.value as Carrier["egress"]),
-              )
+              upd((x) => void (x.egress = e.target.value as Carrier["egress"]))
             }
           >
             <option value="e164">
@@ -819,6 +857,159 @@ export function CarrierCallFields({
           title="Trusted identity"
           hint="Send the caller's identity, marked private, on calls that withhold it. Only for carriers that honour privacy."
         />
+      </div>
+    </div>
+  );
+}
+
+/** CarrierRoleFields: the trunk's role (carrier or PBX) and, for a carrier, its rate table. */
+export function CarrierRoleFields({ ed }: { ed: CarrierEditor }) {
+  const { c, upd, err } = ed;
+  const rates = c.rates ?? [];
+  return (
+    <div className="space-y-4">
+      <Field
+        label="Role"
+        hint="A carrier takes calls to the public phone network. A PBX is a customer's phone system: phones dial its extension range, and it reaches phones by MSISDN, DID or short extension."
+      >
+        <Select
+          value={c.role ?? "carrier"}
+          onChange={(e) =>
+            upd((x) => void (x.role = e.target.value as Carrier["role"]))
+          }
+        >
+          <option value="carrier">Carrier (PSTN trunk)</option>
+          <option value="pbx">PBX (extension range)</option>
+        </Select>
+      </Field>
+      {c.role === "pbx" && (
+        <Field
+          label="Extension ranges"
+          error={err("extensions")}
+          hint="Numbers phones may dial to reach the PBX. x is any digit: 2xxx is 2000–2999, 30xx is 3000–3099. They must not overlap a short code, an emergency number, a DID or another PBX."
+        >
+          <ListEditor
+            values={c.extensions ?? []}
+            placeholder="2xxx"
+            clean={(v) => v.trim().toLowerCase()}
+            check={(v) =>
+              extRe.test(v) ? undefined : "1–8 digits, with x for any digit"
+            }
+            onChange={(v) => upd((x) => void (x.extensions = v))}
+          />
+        </Field>
+      )}
+      <div>
+        <div className="mb-1.5 flex items-center gap-2">
+          <p className="label-caps">Rates (for least-cost routing)</p>
+          <span className="flex-1" />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              upd(
+                (x) =>
+                  void (x.rates ??= []).push({
+                    prefix: "",
+                    per_minute: 0,
+                    connection: 0,
+                    note: "",
+                  }),
+              )
+            }
+          >
+            <Plus className="size-3.5" /> Add rate
+          </Button>
+        </div>
+        <p className="mb-2 text-xs text-fg-subtle">
+          Price per minute and per call for numbers starting with a prefix; the
+          longest prefix wins and a blank prefix is the default rate. A rule
+          ordered by cost tries the cheapest carrier first. Rates only order
+          carriers and estimate the cost; they are not a billing record.
+        </p>
+        {rates.length === 0 ? (
+          <p className="text-[13px] text-fg-muted">No rates.</p>
+        ) : (
+          <ul className="space-y-2">
+            {rates.map((r, i) => (
+              <li key={i} className="flex flex-wrap items-end gap-2">
+                <Field label={i === 0 ? "Prefix" : ""}>
+                  <Input
+                    className="mono w-32"
+                    value={r.prefix ?? ""}
+                    placeholder="default"
+                    aria-label="Rate prefix"
+                    onChange={(e) =>
+                      upd(
+                        (x) =>
+                          void ((x.rates ??= [])[i].prefix = digits(
+                            e.target.value,
+                          )),
+                      )
+                    }
+                  />
+                </Field>
+                <Field label={i === 0 ? "Per minute" : ""}>
+                  <Input
+                    type="number"
+                    step="0.0001"
+                    min={0}
+                    className="w-28"
+                    value={r.per_minute}
+                    aria-label="Price per minute"
+                    onChange={(e) =>
+                      upd(
+                        (x) =>
+                          void ((x.rates ??= [])[i].per_minute =
+                            parseFloat(e.target.value) || 0),
+                      )
+                    }
+                  />
+                </Field>
+                <Field label={i === 0 ? "Per call" : ""}>
+                  <Input
+                    type="number"
+                    step="0.0001"
+                    min={0}
+                    className="w-28"
+                    value={r.connection}
+                    aria-label="Price per call"
+                    onChange={(e) =>
+                      upd(
+                        (x) =>
+                          void ((x.rates ??= [])[i].connection =
+                            parseFloat(e.target.value) || 0),
+                      )
+                    }
+                  />
+                </Field>
+                <Field label={i === 0 ? "Note" : ""}>
+                  <Input
+                    className="w-44"
+                    value={r.note ?? ""}
+                    aria-label="Rate note"
+                    onChange={(e) =>
+                      upd(
+                        (x) => void ((x.rates ??= [])[i].note = e.target.value),
+                      )
+                    }
+                  />
+                </Field>
+                <IconButton
+                  label="Remove rate"
+                  danger
+                  onClick={() => upd((x) => void (x.rates ??= []).splice(i, 1))}
+                >
+                  <X className="size-4" />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        {err("rates") && (
+          <p className="mt-1 text-xs text-err">{err("rates")}</p>
+        )}
       </div>
     </div>
   );
@@ -935,9 +1126,8 @@ export function CarrierDialog({
           </div>
         )}
         {tab === "servers" && <CarrierServerFields ed={ed} />}
-        {tab === "calls" && (
-          <CarrierCallFields ed={ed} numbering={numbering} />
-        )}
+        {tab === "calls" && <CarrierCallFields ed={ed} numbering={numbering} />}
+        {tab === "role" && <CarrierRoleFields ed={ed} />}
       </fieldset>
     </Dialog>
   );

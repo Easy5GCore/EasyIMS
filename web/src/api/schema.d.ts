@@ -4412,6 +4412,13 @@ export interface components {
             /** Format: int64 */
             voicemail: number;
         };
+        CallerGroup: {
+            /** @description MSISDNs */
+            members?: string[];
+            name: string;
+            /** @description Every MSISDN starting with one of these digits */
+            prefixes?: string[];
+        };
         Candidate: {
             ims: boolean;
             imsi: string;
@@ -4473,6 +4480,8 @@ export interface components {
              * @description Registration expiry in seconds
              */
             expiry: number;
+            /** @description PBX only: the extension ranges phones may dial, such as 2xxx (x is any digit) */
+            extensions?: string[];
             /** @description Public address when the trunk address is behind NAT */
             external_ip?: string;
             has_password?: boolean;
@@ -4497,9 +4506,16 @@ export interface components {
              * @description Seconds between OPTIONS keepalives; 0 turns them off
              */
             qualify: number;
+            /** @description Prices by number prefix; rules ordered by cost use them */
+            rates?: components["schemas"]["Rate"][];
             realm?: string;
             /** @description Registrar URI when it differs from the first host, such as sip:reg.example.com */
             registrar?: string;
+            /**
+             * @description carrier is a PSTN trunk; pbx links a PBX with an extension range
+             * @enum {string}
+             */
+            role?: "carrier" | "pbx";
             /** @description Encrypt media (SDES); needs TLS */
             srtp: boolean;
             /** @description Digits put in front of every number sent to this carrier */
@@ -4527,6 +4543,26 @@ export interface components {
              * @enum {string}
              */
             state: "ok" | "warn" | "down" | "off";
+        };
+        CarrierStep: {
+            /** @description The caller ID the carrier is sent */
+            cli?: string;
+            /** Format: double */
+            connection?: number | null;
+            /**
+             * Format: double
+             * @description Estimated price of the call for the minutes asked
+             */
+            estimate?: number | null;
+            id: string;
+            name: string;
+            /** @description The number the carrier is sent, in its format and with its tech prefix */
+            number: string;
+            /** Format: double */
+            per_minute?: number | null;
+            /** @description The prefix of the rate that applies; blank is the default rate */
+            rate_prefix?: string | null;
+            role: string;
         };
         CatalogDocs: {
             /**
@@ -5855,6 +5891,14 @@ export interface components {
              */
             last: number;
             more: boolean;
+        };
+        Failover: {
+            /** @description A carrier that is at its channel limit */
+            channel_limit: boolean;
+            /** @description Final SIP responses from a carrier that make the next one be tried, such as 503 */
+            sip_codes: number[];
+            /** @description A carrier that can't be reached: no answer, failed keepalive (qualify), or congestion */
+            unavailable: boolean;
         };
         FeatureCodes: {
             /** @description Accept calls from hidden numbers again */
@@ -8019,13 +8063,18 @@ export interface components {
              * @example /api/v1/schemas/PSTN.json
              */
             readonly $schema?: string;
+            caller_groups?: components["schemas"]["CallerGroup"][];
             carriers: components["schemas"]["Carrier"][];
             /** @description Write a call detail record per call */
             cdr: boolean;
+            /** @description Label for the carriers' rates, such as USD */
+            currency?: string;
             dids: components["schemas"]["DID"][];
             emergency: components["schemas"]["Emergency"];
             /** @description Run the PSTN gateway; it also answers the test short codes, so it is useful without carriers */
             enabled: boolean;
+            /** @description Short extensions PBX users dial and see for subscribers */
+            extensions?: components["schemas"]["SubscriberExtension"][];
             /** @description Gateway SIP address on the IMS side (loopback) */
             ip: string;
             /** @enum {string} */
@@ -8043,6 +8092,8 @@ export interface components {
              * @description Gateway RTP ports; must not overlap the rtpengine range
              */
             rtp_port_min: number;
+            /** @description Ordered routing rules, tried before the prefix routes */
+            rules?: components["schemas"]["PSTNRule"][];
             short_codes: components["schemas"]["ShortCode"][];
             /** @description Country tone set (ringback, busy) as in Asterisk indications.conf, such as us, uk, de */
             tone_zone: string;
@@ -8059,6 +8110,53 @@ export interface components {
             name: string;
             /** @description International digits the number starts with, such as 1 for NANP */
             prefix?: string;
+        };
+        PSTNRule: {
+            /** @enum {string} */
+            action: "route" | "block";
+            /**
+             * Format: int64
+             * @description Q.850 cause for a blocked call; 21 (call rejected) by default
+             */
+            block_cause: number;
+            /** @description Names of caller groups (PSTN settings) */
+            caller_groups?: string[];
+            /** @description Calling subscribers' MSISDNs */
+            callers?: string[];
+            carriers: string[];
+            enabled: boolean;
+            failover: components["schemas"]["Failover"];
+            /**
+             * Format: int64
+             * @description Most digits (with a prefix; 0 means 18)
+             */
+            max_len: number;
+            /**
+             * Format: int64
+             * @description Fewest digits (with a prefix; 0 means 1)
+             */
+            min_len: number;
+            name: string;
+            /**
+             * @description listed tries carriers in the order given; cost tries the cheapest first
+             * @enum {string}
+             */
+            order: "listed" | "cost";
+            /** @description Instead of a prefix: digits with X (0-9), Z (1-9), N (2-9), [a-b] classes and a trailing . for more digits, such as 1NXXNXXXXXX */
+            pattern?: string;
+            /** @description International digits the number starts with, such as 1 for NANP; blank matches by length alone */
+            prefix?: string;
+            /** @description Digits put in front of the number after stripping */
+            prepend?: string;
+            /** @description Caller ID to send instead of the subscriber's own, in international digits */
+            set_cli?: string;
+            /**
+             * Format: int64
+             * @description Digits removed from the front of the normalised number before sending
+             */
+            strip_digits: number;
+            /** @description Only at these times; leave empty for always */
+            time: components["schemas"]["TimeWindow"];
         };
         PSTNState: {
             /**
@@ -8325,6 +8423,21 @@ export interface components {
             readonly $schema?: string;
             current_password: string;
             new_password: string;
+        };
+        Rate: {
+            /**
+             * Format: double
+             * @description Price per call
+             */
+            connection: number;
+            note?: string;
+            /**
+             * Format: double
+             * @description Price per minute in the site currency
+             */
+            per_minute: number;
+            /** @description International digits; blank is the carrier's default rate */
+            prefix?: string;
         };
         RecipientList: {
             /**
@@ -8699,12 +8812,17 @@ export interface components {
             readonly $schema?: string;
             /** @description Carriers in the order they are tried, with the number each one is sent */
             carriers: string[];
+            cli?: string;
+            currency?: string;
             detail: string;
+            final_number?: string;
             input: string;
             normalised: string;
+            plan?: components["schemas"]["CarrierStep"][];
             /** @enum {string} */
-            result: "short_code" | "emergency" | "route" | "unrouted";
+            result: "short_code" | "emergency" | "route" | "rule" | "pbx" | "blocked" | "unrouted";
             route?: string;
+            rule?: string;
             short_code?: string;
         };
         RoutingIssue: {
@@ -9806,6 +9924,11 @@ export interface components {
             static_ips: components["schemas"]["StaticIP"][];
             subscriber: components["schemas"]["SubscriberRecord"];
         };
+        SubscriberExtension: {
+            /** @description Digits the PBX dials, and the caller ID the PBX sees for the subscriber */
+            extension: string;
+            msisdn: string;
+        };
         SubscriberOptions: {
             /**
              * Format: uri
@@ -9971,6 +10094,15 @@ export interface components {
              * @example /api/v1/schemas/TestInBody.json
              */
             readonly $schema?: string;
+            /** @description The time of the call as RFC 3339, for rules with a time window; now by default */
+            at?: string;
+            /** @description The calling subscriber's MSISDN, for rules that depend on the caller and for the caller ID */
+            caller?: string;
+            /**
+             * Format: double
+             * @description Call length for the cost estimate; 1 by default
+             */
+            minutes?: number;
             /** @description A number as a subscriber would dial it */
             number: string;
         };
@@ -10079,6 +10211,15 @@ export interface components {
             stratum: number;
             /** Format: double */
             update_interval: number;
+        };
+        TimeWindow: {
+            days?: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
+            /** @description HH:MM; a later From than To runs over midnight */
+            from?: string;
+            /** @description IANA zone such as America/Chicago; blank uses the host's */
+            timezone?: string;
+            /** @description HH:MM, inclusive */
+            to?: string;
         };
         TotpConfirmInputBody: {
             /**

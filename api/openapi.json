@@ -1964,6 +1964,32 @@
         ],
         "type": "object"
       },
+      "CallerGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "members": {
+            "description": "MSISDNs",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefixes": {
+            "description": "Every MSISDN starting with one of these digits",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Candidate": {
         "additionalProperties": false,
         "properties": {
@@ -2154,6 +2180,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "extensions": {
+            "description": "PBX only: the extension ranges phones may dial, such as 2xxx (x is any digit)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "external_ip": {
             "description": "Public address when the trunk address is behind NAT",
             "type": "string"
@@ -2203,11 +2236,26 @@
             "format": "int64",
             "type": "integer"
           },
+          "rates": {
+            "description": "Prices by number prefix; rules ordered by cost use them",
+            "items": {
+              "$ref": "#/components/schemas/Rate"
+            },
+            "type": "array"
+          },
           "realm": {
             "type": "string"
           },
           "registrar": {
             "description": "Registrar URI when it differs from the first host, such as sip:reg.example.com",
+            "type": "string"
+          },
+          "role": {
+            "description": "carrier is a PSTN trunk; pbx links a PBX with an extension range",
+            "enum": [
+              "carrier",
+              "pbx"
+            ],
             "type": "string"
           },
           "srtp": {
@@ -2305,6 +2353,64 @@
           "channels",
           "state",
           "detail"
+        ],
+        "type": "object"
+      },
+      "CarrierStep": {
+        "additionalProperties": false,
+        "properties": {
+          "cli": {
+            "description": "The caller ID the carrier is sent",
+            "type": "string"
+          },
+          "connection": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "estimate": {
+            "description": "Estimated price of the call for the minutes asked",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "description": "The number the carrier is sent, in its format and with its tech prefix",
+            "type": "string"
+          },
+          "per_minute": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rate_prefix": {
+            "description": "The prefix of the rate that applies; blank is the default rate",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "number"
         ],
         "type": "object"
       },
@@ -5840,6 +5946,33 @@
           "events",
           "more",
           "last"
+        ],
+        "type": "object"
+      },
+      "Failover": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_limit": {
+            "description": "A carrier that is at its channel limit",
+            "type": "boolean"
+          },
+          "sip_codes": {
+            "description": "Final SIP responses from a carrier that make the next one be tried, such as 503",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "unavailable": {
+            "description": "A carrier that can't be reached: no answer, failed keepalive (qualify), or congestion",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sip_codes",
+          "unavailable",
+          "channel_limit"
         ],
         "type": "object"
       },
@@ -11935,6 +12068,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "caller_groups": {
+            "items": {
+              "$ref": "#/components/schemas/CallerGroup"
+            },
+            "type": "array"
+          },
           "carriers": {
             "items": {
               "$ref": "#/components/schemas/Carrier"
@@ -11944,6 +12083,10 @@
           "cdr": {
             "description": "Write a call detail record per call",
             "type": "boolean"
+          },
+          "currency": {
+            "description": "Label for the carriers' rates, such as USD",
+            "type": "string"
           },
           "dids": {
             "items": {
@@ -11957,6 +12100,13 @@
           "enabled": {
             "description": "Run the PSTN gateway; it also answers the test short codes, so it is useful without carriers",
             "type": "boolean"
+          },
+          "extensions": {
+            "description": "Short extensions PBX users dial and see for subscribers",
+            "items": {
+              "$ref": "#/components/schemas/SubscriberExtension"
+            },
+            "type": "array"
           },
           "ip": {
             "description": "Gateway SIP address on the IMS side (loopback)",
@@ -11993,6 +12143,13 @@
             "description": "Gateway RTP ports; must not overlap the rtpengine range",
             "format": "int64",
             "type": "integer"
+          },
+          "rules": {
+            "description": "Ordered routing rules, tried before the prefix routes",
+            "items": {
+              "$ref": "#/components/schemas/PSTNRule"
+            },
+            "type": "array"
           },
           "short_codes": {
             "items": {
@@ -12062,6 +12219,109 @@
           "min_len",
           "max_len",
           "carriers"
+        ],
+        "type": "object"
+      },
+      "PSTNRule": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "route",
+              "block"
+            ],
+            "type": "string"
+          },
+          "block_cause": {
+            "description": "Q.850 cause for a blocked call; 21 (call rejected) by default",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caller_groups": {
+            "description": "Names of caller groups (PSTN settings)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "callers": {
+            "description": "Calling subscribers' MSISDNs",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "carriers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "failover": {
+            "$ref": "#/components/schemas/Failover"
+          },
+          "max_len": {
+            "description": "Most digits (with a prefix; 0 means 18)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "min_len": {
+            "description": "Fewest digits (with a prefix; 0 means 1)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "listed tries carriers in the order given; cost tries the cheapest first",
+            "enum": [
+              "listed",
+              "cost"
+            ],
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Instead of a prefix: digits with X (0-9), Z (1-9), N (2-9), [a-b] classes and a trailing . for more digits, such as 1NXXNXXXXXX",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "International digits the number starts with, such as 1 for NANP; blank matches by length alone",
+            "type": "string"
+          },
+          "prepend": {
+            "description": "Digits put in front of the number after stripping",
+            "type": "string"
+          },
+          "set_cli": {
+            "description": "Caller ID to send instead of the subscriber's own, in international digits",
+            "type": "string"
+          },
+          "strip_digits": {
+            "description": "Digits removed from the front of the normalised number before sending",
+            "format": "int64",
+            "type": "integer"
+          },
+          "time": {
+            "$ref": "#/components/schemas/TimeWindow",
+            "description": "Only at these times; leave empty for always"
+          }
+        },
+        "required": [
+          "name",
+          "enabled",
+          "min_len",
+          "max_len",
+          "time",
+          "action",
+          "block_cause",
+          "strip_digits",
+          "carriers",
+          "order",
+          "failover"
         ],
         "type": "object"
       },
@@ -12758,6 +13018,33 @@
         "required": [
           "current_password",
           "new_password"
+        ],
+        "type": "object"
+      },
+      "Rate": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "description": "Price per call",
+            "format": "double",
+            "type": "number"
+          },
+          "note": {
+            "type": "string"
+          },
+          "per_minute": {
+            "description": "Price per minute in the site currency",
+            "format": "double",
+            "type": "number"
+          },
+          "prefix": {
+            "description": "International digits; blank is the carrier's default rate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "per_minute",
+          "connection"
         ],
         "type": "object"
       },
@@ -13870,7 +14157,16 @@
             },
             "type": "array"
           },
+          "cli": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
           "detail": {
+            "type": "string"
+          },
+          "final_number": {
             "type": "string"
           },
           "input": {
@@ -13879,16 +14175,28 @@
           "normalised": {
             "type": "string"
           },
+          "plan": {
+            "items": {
+              "$ref": "#/components/schemas/CarrierStep"
+            },
+            "type": "array"
+          },
           "result": {
             "enum": [
               "short_code",
               "emergency",
               "route",
+              "rule",
+              "pbx",
+              "blocked",
               "unrouted"
             ],
             "type": "string"
           },
           "route": {
+            "type": "string"
+          },
+          "rule": {
             "type": "string"
           },
           "short_code": {
@@ -16876,6 +17184,23 @@
         ],
         "type": "object"
       },
+      "SubscriberExtension": {
+        "additionalProperties": false,
+        "properties": {
+          "extension": {
+            "description": "Digits the PBX dials, and the caller ID the PBX sees for the subscriber",
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "extension",
+          "msisdn"
+        ],
+        "type": "object"
+      },
       "SubscriberOptions": {
         "additionalProperties": false,
         "properties": {
@@ -17425,6 +17750,22 @@
             "readOnly": true,
             "type": "string"
           },
+          "at": {
+            "description": "The time of the call as RFC 3339, for rules with a time window; now by default",
+            "type": "string"
+          },
+          "caller": {
+            "description": "The calling subscriber's MSISDN, for rules that depend on the caller and for the caller ID",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Call length for the cost estimate; 1 by default",
+            "format": "double",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "number"
+          },
           "number": {
             "description": "A number as a subscriber would dial it",
             "maxLength": 64,
@@ -17737,6 +18078,39 @@
           "update_interval",
           "leap"
         ],
+        "type": "object"
+      },
+      "TimeWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "items": {
+              "enum": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "HH:MM; a later From than To runs over midnight",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone such as America/Chicago; blank uses the host's",
+            "type": "string"
+          },
+          "to": {
+            "description": "HH:MM, inclusive",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "TotpConfirmInputBody": {
