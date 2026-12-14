@@ -55,6 +55,8 @@ type Config struct {
 	FeatureCodes map[string]string
 	// FeatureAnswer is the response that ends a change code's call.
 	FeatureAnswer int
+	// Voicemail: deposits and the pilot number (voicemail.go).
+	Voicemail Voicemail
 }
 
 // Request is what kamailio-tas tells the engine about an initial request.
@@ -77,13 +79,15 @@ type Subscriber struct {
 	MSISDN string
 	Doc    simservs.Services
 	DND    bool
+	// Mailbox is the subscriber's voicemail box (ADR-0033).
+	Mailbox Mailbox
 }
 
 // Decision is the flat JSON the Kamailio script reads with jansson.
 type Decision struct {
 	V      int    `json:"v"`
 	Known  bool   `json:"known"`  // the served user has service data
-	Action string `json:"action"` // continue, reject, divert, conference, feature
+	Action string `json:"action"` // continue, reject, divert, conference, feature, voicemail
 	Code   int    `json:"code,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	// Service names the service behind the action, for logs and metrics.
@@ -132,6 +136,12 @@ type Decision struct {
 	// call to the conference focus, which plays these Asterisk sounds
 	// (joined with &) instead of ending the call with Code.
 	Prompt string `json:"prompt,omitempty"`
+
+	// Voicemail retrieval (action "voicemail"): main plays the mailbox
+	// VMBox without a PIN (the caller's own); login asks for a mailbox
+	// number and PIN.
+	VMBox  string `json:"vm_box,omitempty"`
+	VMMode string `json:"vm_mode,omitempty"`
 }
 
 // Lookup finds a subscriber by an identity (IMPU, MSISDN or IMSI form).
@@ -168,6 +178,11 @@ func Decide(cfg Config, req Request, lookup Lookup) (Decision, error) {
 				return d, nil
 			}
 			req.RURI, d.RURI, once = h.URI, h.URI, h.Feature
+		}
+		if once == "" && !isEmergency(cfg, req.RURI) {
+			if v, hit := voicemailAccess(cfg, req, sub, ok, d); hit {
+				return v, nil
+			}
 		}
 		if !ok {
 			return callerID(cfg, req, simservs.Services{}, d, once), nil
@@ -253,6 +268,15 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 			return d
 		}
 	}
+	if sub.DND && cfg.Voicemail.Enabled && sub.Mailbox.on() && sub.Mailbox.Busy {
+		// Do Not Disturb sends callers to voicemail when the mailbox takes
+		// busy calls.
+		if hist := parseHistory(req.History); diversions(hist) < maxDiv(cfg) {
+			d = voicemailNow(cfg, sub.Mailbox.Box, d, hist, servedURI(req.Served, req.RURI), 486)
+			d.Service = "DND"
+			return d
+		}
+	}
 	if sub.DND {
 		code := cfg.DNDCode
 		if code == 0 {
@@ -267,7 +291,8 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	if !cfg.DisableTIR && s.TIR.Present && s.TIR.Active {
 		d.TIR = 1
 	}
-	if cfg.DisableCDIV || !s.CDIV.Present || !s.CDIV.Active {
+	cdivOn := !cfg.DisableCDIV && s.CDIV.Present && s.CDIV.Active
+	if !cdivOn && !(cfg.Voicemail.Enabled && sub.Mailbox.on()) {
 		return d
 	}
 	hist := parseHistory(req.History)
@@ -276,6 +301,13 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	}
 	served := servedURI(req.Served, req.RURI)
 	unreg := req.RegState == "unreg"
+	if !cdivOn {
+		// Voicemail only.
+		if unreg {
+			return voicemailDivert(cfg, sub, d, hist, served)
+		}
+		return voicemailEvents(cfg, sub, d, hist, served)
+	}
 	// Setup-time rules: unconditional ones, and not-registered ones when
 	// the user is not registered. A not-reachable rule then covers an
 	// unregistered user when the network says so and nothing else
@@ -314,7 +346,7 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 		}
 	}
 	if unreg {
-		return d
+		return voicemailDivert(cfg, sub, d, hist, served)
 	}
 	event := func(pick func(simservs.Conditions) bool, cause int) (string, string, string, bool) {
 		r, ok := firstForward(s.CDIV.Rules, in, func(c simservs.Conditions) bool {
@@ -356,7 +388,7 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	if d.Busy != "" || d.NoAnswer != "" || d.Unreach != "" {
 		d.Service = "CDIV"
 	}
-	return d
+	return voicemailEvents(cfg, sub, d, hist, served)
 }
 
 // isEmergency: the Request-URI is an emergency service URN or one of the
@@ -594,6 +626,9 @@ func servedURI(psu, ruri string) string {
 // number normalisation and on-net/PSTN routing apply.
 func targetURI(cfg Config, t string, sub Subscriber, served string) (string, bool) {
 	t = strings.TrimSpace(t)
+	if u, ok, hit := vmTarget(cfg, t, sub); hit {
+		return u, ok
+	}
 	if n := simservs.TargetNumber(t); n != "" {
 		if sameIdentity(n, sub.MSISDN) || sameIdentity(n, served) {
 			return "", false

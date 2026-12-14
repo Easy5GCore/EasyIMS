@@ -22,6 +22,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/mmtel/engine"
 	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
 	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/paulmataruso/easyims/internal/mmtel/vm"
 	"github.com/paulmataruso/easyims/internal/mmtel/xcap"
 )
 
@@ -61,7 +62,13 @@ type Server struct {
 	calls  *conf.Calls
 	conf   *conf.Controller
 	events *conf.Events
+	// vm is voicemail (nil while it is off); vmb its database side.
+	vm  *vm.Service
+	vmb vm.Backend
 }
+
+// engineMailbox is the engine's view of a mailbox.
+type engineMailbox = engine.Mailbox
 
 type stats struct {
 	bindings  int
@@ -576,6 +583,7 @@ func (s *Server) Control() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/decide", s.serveDecide)
 	mux.HandleFunc("POST /v1/register", s.serveRegister)
+	s.registerVoicemail(mux)
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		s.m.write(w)
@@ -608,6 +616,15 @@ type MMTelStatus struct {
 	Errors    float64        `json:"decide_errors"`
 	// Conference is the focus's state; absent while conferences are off.
 	Conference *ConferenceStatus `json:"conference,omitempty"`
+	// Voicemail is the voicemail side's state; absent while it is off.
+	Voicemail *VoicemailStatus `json:"voicemail,omitempty"`
+}
+
+// VoicemailStatus is the voicemail side's state.
+type VoicemailStatus struct {
+	Mailboxes     int `json:"mailboxes" doc:"Mailboxes turned on"`
+	Waiting       int `json:"waiting" doc:"Mailboxes with new messages"`
+	Subscriptions int `json:"subscriptions" doc:"Phones subscribed to the message-waiting indication (SIP)"`
 }
 
 // ConferenceStatus is the conference focus's state.
@@ -642,6 +659,23 @@ func (s *Server) Status(ctx context.Context) MMTelStatus {
 		st.Conference = &ConferenceStatus{Connected: cs.Up, Conferences: cs.Conferences, Participants: cs.Participants,
 			Subscriptions: s.events.Subscriptions()}
 	}
+	if s.vm != nil {
+		vs := &VoicemailStatus{}
+		if all, err := s.vmb.Mailboxes(cctx); err == nil {
+			for _, mb := range all {
+				if mb.Enabled {
+					vs.Mailboxes++
+					if mb.New+mb.Urgent > 0 {
+						vs.Waiting++
+					}
+				}
+			}
+		}
+		if s.vm.Notifier != nil {
+			vs.Subscriptions = s.vm.Notifier.Subscriptions("")
+		}
+		st.Voicemail = vs
+	}
 	return st
 }
 
@@ -649,6 +683,13 @@ func (s *Server) subscriberLookup(ctx context.Context) engine.Lookup {
 	return func(id string) (engine.Subscriber, bool, error) {
 		rec, err := s.be.Find(ctx, id)
 		if errors.Is(err, store.ErrNotFound) {
+			// No services document, but perhaps a mailbox.
+			if s.vmb != nil && s.cfg.Voicemail.Enabled {
+				if mb, err := s.vmb.FindMailbox(ctx, id); err == nil {
+					m, _ := s.mailboxOf(ctx, mb.IMSI)
+					return engine.Subscriber{IMSI: mb.IMSI, MSISDN: mb.MSISDN, Mailbox: m}, true, nil
+				}
+			}
 			return engine.Subscriber{}, false, nil
 		}
 		if err != nil {
@@ -658,7 +699,8 @@ func (s *Server) subscriberLookup(ctx context.Context) engine.Lookup {
 		if err != nil {
 			return engine.Subscriber{}, false, fmt.Errorf("document of %s: %w", rec.IMSI, err)
 		}
-		return engine.Subscriber{IMSI: rec.IMSI, MSISDN: rec.MSISDN, Doc: simservs.Read(doc), DND: rec.DND}, true, nil
+		m, _ := s.mailboxOf(ctx, rec.IMSI)
+		return engine.Subscriber{IMSI: rec.IMSI, MSISDN: rec.MSISDN, Doc: simservs.Read(doc), DND: rec.DND, Mailbox: m}, true, nil
 	}
 }
 
@@ -687,7 +729,7 @@ func (s *Server) serveDecide(w http.ResponseWriter, r *http.Request) {
 	s.calls.Record(req.CallID, req.Case, req.Served, req.RURI, req.From, req.PAI)
 	if d.Action != "continue" || d.Service != "" {
 		s.log.Info("decide", "case", req.Case, "served", req.Served, "callid", req.CallID, "action", d.Action,
-			"service", d.Service, "code", d.Code, "target", d.Target, "feature", d.Feature, "ruri", d.RURI)
+			"service", d.Service, "code", d.Code, "target", d.Target, "feature", d.Feature, "ruri", d.RURI, "vm", d.VMMode)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(d)

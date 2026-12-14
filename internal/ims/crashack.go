@@ -54,7 +54,7 @@ func crashUnits() []string {
 	u := append([]string{}, StartOrder...)
 	u = append(u, "kamailio-pcscf.service", "kamailio-icscf.service", "kamailio-scscf.service",
 		"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service", "rtpengine-daemon.service", "named.service",
-		AsteriskUnit, SMSCUnit, ConferenceUnit, CHFGWUnit)
+		AsteriskUnit, SMSCUnit, ConferenceUnit, VoicemailUnit, CHFGWUnit)
 	u = append(u, MonitoringUnits...)
 	u = append(u, MMSUnits...)
 	return append(u, MMTelUnits...)

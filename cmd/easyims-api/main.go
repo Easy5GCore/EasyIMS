@@ -266,12 +266,13 @@ func run(cfgPath string) error {
 	callRecs := callrecords.New(database, agent, log)
 	// Calls to or from a test line are flagged synthetic and left out of usage reports.
 	callRecs.Synthetic = testPhone.IsSyntheticNumber
-	apiServer := api.NewServer(api.Deps{
+	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
-	})
+	}
+	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
@@ -280,10 +281,12 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(9)
+	bg.Add(10)
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
 	go func() { defer bg.Done(); testPhone.Loop(ctx) }()
+	// Voicemail: heard messages past the site's retention, hourly.
+	go func() { defer bg.Done(); api.VoicemailRetention(ctx, deps) }()
 	// Its Prometheus metrics, on loopback, for the site's monitoring port.
 	{
 		port := ims.DefaultMetrics().Ports.TestPhone

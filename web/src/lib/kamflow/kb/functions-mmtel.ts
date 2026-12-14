@@ -101,11 +101,46 @@ export const mmtelDefines: DefineDoc[] = [
       MMTEL + " → Feature codes → Spoken confirmation (site `mmtel.feature_codes.announce`, on for new sites)",
   },
   {
-    name: "WITH_FOCUS",
+    name: "WITH_LOCAL_UA",
     summary:
-      "TAS: the conference focus (Asterisk) runs, for conferences or for spoken confirmations, so route CONF_CLEAN, which strips the IMS headers it would refuse, is compiled in.",
+      "TAS: one of its Asterisk user agents runs (the conference focus, for conferences or spoken confirmations, or voicemail), so route CONF_CLEAN, which strips the IMS headers they would refuse, is compiled in.",
     setting:
-      MMTEL + " → Conferences, or Feature codes → Spoken confirmation",
+      MMTEL + " → Conferences, Feature codes → Spoken confirmation, or Voicemail",
+  },
+  {
+    name: "WITH_VOICEMAIL",
+    summary:
+      "TAS: built-in voicemail (ADR-0033). A forwarding target on the voicemail domain goes straight to the voicemail instance (route VM_DEPOSIT) instead of back to the S-CSCF, a call to the voicemail number goes there too (route VOICEMAIL), and any request sent to the voicemail domain from outside gets 404.",
+    setting: MMTEL + " → Voicemail switch (site `mmtel.voicemail.enabled`, off)",
+  },
+  {
+    name: "VM_DOMAIN",
+    summary:
+      "TAS: the voicemail domain (`vm.<domain>`), the host of the deposit URIs easyims-mmtel puts in its decisions (`sip:<mailbox>@vm.<domain>`). It is not in DNS: only this TAS's own decisions reach voicemail.",
+  },
+  {
+    name: "VM_URI",
+    summary:
+      "TAS: the voicemail instance's entry point (`sip:vm@<voicemail address>:<port>`), the Request-URI and next hop of every call to voicemail; X-EasyIMS-VM says what to do.",
+    setting: MMTEL + " → Voicemail → Addresses",
+  },
+  {
+    name: "WITH_VM_DECLINE_BUSY",
+    summary:
+      "TAS: a call the subscriber declines (603) counts as busy when the busy target is voicemail, so the caller can leave a message (failure_route MMTEL_FAILURE).",
+    setting: MMTEL + " → Voicemail → Declined calls go to voicemail (on)",
+  },
+  {
+    name: "WITH_MWI",
+    summary:
+      "TAS: message waiting by SIP. A phone's originating SUBSCRIBE with `Event: message-summary` (iFC priority 47) goes to easyims-mmtel (route MWI), which NOTIFYs the mailbox's counts.",
+    setting: MMTEL + " → Voicemail → Message waiting by SIP (on)",
+  },
+  {
+    name: "MWI_EVENTS",
+    summary:
+      "TAS: easyims-mmtel's message-waiting listener (voicemail address, MWI port), the next hop (`$du`) of message-summary subscriptions.",
+    setting: MMTEL + " → Voicemail → MWI port",
   },
   {
     name: "ANN_URI",

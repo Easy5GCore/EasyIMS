@@ -51,6 +51,9 @@ const (
 	// manual runs and the reset of its test lines.
 	PermTestPhoneRead   Permission = "testphone.read"
 	PermTestPhoneManage Permission = "testphone.manage"
+	// PermVoicemailContent plays, downloads and deletes voicemail messages
+	// and shows who left them (ADR-0033).
+	PermVoicemailContent Permission = "voicemail.content"
 )
 
 // AllPermissions lists every permission with a description.
@@ -88,6 +91,7 @@ var AllPermissions = []struct {
 	{PermCDRExport, "Download call records as CSV (every download is audited)"},
 	{PermTestPhoneRead, "View the built-in test phone's results and the SIP messages of its test calls"},
 	{PermTestPhoneManage, "Change the built-in test phone's settings, run it now, and reset its test lines"},
+	{PermVoicemailContent, "Play, download and delete voicemail messages and see who left them (every access is audited)"},
 }
 
 // BuiltinRole describes a role created at first start.

@@ -356,6 +356,17 @@ export const coreFunctions: FnDoc[] = [
     docUrl: MOD + "textops.html#textops.f.remove_hf",
   },
   {
+    name: "remove_hf_re",
+    module: "textops",
+    summary: "Removes every header whose name matches a regular expression.",
+    details:
+      "TAS: `remove_hf_re(\"^X-EasyIMS-VM\")` removes X-EasyIMS-VM, X-EasyIMS-VM-Box and X-EasyIMS-VM-Why from every incoming INVITE, so only the TAS's own voicemail routes say which mailbox a call reaches.",
+    params: [{ name: "re", doc: "Regular expression matched against header names.", as: "regex" }],
+    returns: "Number of removed headers (true) or -1 if none matched.",
+    pitfalls: "Like remove_hf(), the removal is only visible to readers after msg_apply_changes().",
+    docUrl: MOD + "textops.html#textops.f.remove_hf_re",
+  },
+  {
     name: "subst_hf",
     module: "textops",
     summary: "Applies a sed-style substitution to the value of a named header.",

@@ -56,6 +56,7 @@ var allowedPathPrefixes = []string{
 	"/etc/vectorcore-mmsc/",
 	// The MMTel conference focus (ADR-0029).
 	"/etc/asterisk-conference/",
+	"/etc/asterisk-voicemail/",
 }
 
 // allowedSystemdUnitFile restricts /etc/systemd/system to EasyIMS-related
@@ -84,6 +85,7 @@ var allowedUnitPatterns = []string{
 	"vectorcore-smsc.service",
 	"vectorcore-mmsc.service",
 	"asterisk-conference.service",
+	"asterisk-voicemail.service",
 }
 
 var errForbidden = errors.New("path is not on the agent allow-list")

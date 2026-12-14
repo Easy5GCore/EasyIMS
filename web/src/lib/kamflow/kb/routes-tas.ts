@@ -140,6 +140,34 @@ export const tasRoutes: RouteDoc[] = [
   },
   {
     component: "tas",
+    kind: "route",
+    name: "VM_DEPOSIT",
+    title: "Send a call to a mailbox (compiled in with WITH_VOICEMAIL)",
+    purpose:
+      "A forwarding target on the voicemail domain (`sip:<mailbox>@vm.<domain>`, chosen by easyims-mmtel for the called subscriber: busy, no answer, not reachable, not registered, Do Not Disturb, or a forward to the voicemail number) goes straight to the voicemail instance (`$ru` and `$du` = VM_URI), never back to the S-CSCF. The request is cleaned (route CONF_CLEAN), the charging header removed (voicemail is not charged), and `X-EasyIMS-VM: deposit`, `X-EasyIMS-VM-Box: <mailbox>` and `X-EasyIMS-VM-Why: busy|unavail` (which greeting plays) added. The mailbox is the user part of `$var(vmt)`, so it always comes from the decision for the served user, never from the caller.",
+    ims: "TS 24.604 (call forwarding) with a network voicemail server as the target.",
+    related: ["CONF_CLEAN", "MMTEL", "MMTEL_FAILURE"],
+  },
+  {
+    component: "tas",
+    kind: "route",
+    name: "VOICEMAIL",
+    title: "The voicemail number (compiled in with WITH_VOICEMAIL)",
+    purpose:
+      "A call to the voicemail number (or, when allowed, to the caller's own number): easyims-mmtel answers `action: voicemail`. With `vm_mode` main (the caller's own phone, by the P-Served-User the S-CSCF set) the call opens the caller's mailbox (`vm_box`) without a PIN; otherwise (login) the caller types a mailbox number and PIN, which easyims-mmtel checks. The call goes straight to the voicemail instance (`$ru` and `$du` = VM_URI) with X-EasyIMS-VM.",
+    related: ["CONF_CLEAN", "MMTEL"],
+  },
+  {
+    component: "tas",
+    kind: "route",
+    name: "MWI",
+    title: "Message-waiting subscription (compiled in with WITH_MWI)",
+    purpose:
+      "A phone's originating SUBSCRIBE with `Event: message-summary`, sent here by the iFC (priority 47): record-routed and sent to easyims-mmtel (`$du` = MWI_EVENTS). easyims-mmtel accepts it only for the served user's own identities, answers 200 and NOTIFYs the counts at once and after every change; the NOTIFYs come back through this TAS, and refreshes follow the dialog's route set.",
+    ims: "TS 24.606 (message waiting indication), RFC 3842, RFC 6665.",
+  },
+  {
+    component: "tas",
     kind: "onreply_route",
     name: "CONF_REPLY",
     title: "Mark the conference (isfocus)",

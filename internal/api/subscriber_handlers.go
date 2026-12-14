@@ -123,7 +123,9 @@ func (s *Server) registerSubscribers() {
 			}
 			if len(fields) > 0 {
 				s.auditWrite(ctx, audit.Entry{Action: "subscriber.update", TargetType: "subscriber", TargetID: in.IMSI, Details: map[string]any{"fields": fields}})
-				s.mmtelHook(ctx, "update", in.IMSI, func(mmadmin.Settings) error { return s.d.MMTel.SyncMSISDN(ctx, in.IMSI, x.MSISDN) })
+				s.mmtelHook(ctx, "update", in.IMSI, func(mmadmin.Settings) error {
+					return s.voicemailRenumber(ctx, in.IMSI, x.MSISDN, func() error { return s.d.MMTel.SyncMSISDN(ctx, in.IMSI, x.MSISDN) })
+				})
 			}
 			return &struct{ Body subscribers.SubscriberDetail }{Body: *x}, nil
 		})
@@ -240,7 +242,9 @@ func (s *Server) registerSubscribers() {
 				return nil, subErr(err)
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "subscriber.delete", TargetType: "subscriber", TargetID: in.IMSI})
-			s.mmtelHook(ctx, "delete", in.IMSI, func(mmadmin.Settings) error { return s.d.MMTel.Delete(ctx, in.IMSI) })
+			s.mmtelHook(ctx, "delete", in.IMSI, func(mmadmin.Settings) error {
+				return s.voicemailDelete(ctx, in.IMSI, func() error { return s.d.MMTel.Delete(ctx, in.IMSI) })
+			})
 			return nil, nil
 		})
 }

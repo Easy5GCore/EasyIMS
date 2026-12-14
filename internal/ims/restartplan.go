@@ -57,6 +57,7 @@ var unitNames = map[string]string{
 	TASUnit:                              "TAS (MMTel)",
 	MMTelUnit:                            "MMTel services (easyims-mmtel)",
 	ConferenceUnit:                       "Conference focus (Asterisk)",
+	VoicemailUnit:                        "Voicemail (Asterisk)",
 	CHFGWUnit:                            "Charging gateway (easyims-chfgw)",
 	MMSCUnit:                             "MMSC (VectorCore MMSC)",
 	MM1Unit:                              "MM1 front (easyims-mm1)",
@@ -241,6 +242,9 @@ func planServices(in planInput) []ServiceAction {
 		case ConferenceComponent:
 			// Conferences in progress end; calls and other services don't.
 			need(ConferenceUnit).add(true, "its configuration changed", path)
+		case VoicemailComponent:
+			// Callers leaving or hearing messages are cut off; calls don't.
+			need(VoicemailUnit).add(true, "its configuration changed", path)
 		case chfgwComponent:
 			// New calls and SMS meet the charging failure policy for the
 			// few seconds it takes.
@@ -340,6 +344,9 @@ func planServices(in planInput) []ServiceAction {
 	if !focusOn(s) {
 		off = append(off, ConferenceUnit)
 	}
+	if !VoicemailOn(s) {
+		off = append(off, VoicemailUnit)
+	}
 	if !s.CHFGateway() {
 		off = append(off, CHFGWUnit)
 	}
@@ -364,6 +371,10 @@ func planServices(in planInput) []ServiceAction {
 		case u == ConferenceUnit && s.MMTel.Enabled:
 			reason = "conferences are off"
 		case u == ConferenceUnit:
+			reason = "MMTel is off"
+		case u == VoicemailUnit && s.MMTel.Enabled:
+			reason = "voicemail is off"
+		case u == VoicemailUnit:
 			reason = "MMTel is off"
 		case u == CHFGWUnit && s.Charging.Enabled:
 			reason = "charging uses a Diameter OCS, not a CHF"
@@ -547,6 +558,9 @@ func planUnits(s Site) []string {
 	}
 	if !focusOn(s) {
 		us = append(us, ConferenceUnit)
+	}
+	if !VoicemailOn(s) {
+		us = append(us, VoicemailUnit)
 	}
 	if !s.CHFGateway() {
 		us = append(us, CHFGWUnit)

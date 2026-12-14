@@ -43,6 +43,47 @@ export const tasNames: NameDoc[] = [
   },
   {
     type: "var",
+    name: "vmt",
+    component: T,
+    summary:
+      "A voicemail deposit URI (`sip:<mailbox>@vm.<domain>`) from easyims-mmtel's decision: route VM_DEPOSIT takes the mailbox from its user part.",
+  },
+  {
+    type: "var",
+    name: "why",
+    component: T,
+    summary:
+      "Why a call goes to voicemail, for the greeting it hears: `busy` (busy, declined, Do Not Disturb) or `unavail` (no answer, not reachable).",
+    values: { busy: "the busy greeting", unavail: "the unavailable greeting" },
+  },
+  {
+    type: "var",
+    name: "box",
+    component: T,
+    summary:
+      "A mailbox number (the subscriber's MSISDN digits), sent to voicemail in X-EasyIMS-VM-Box.",
+  },
+  {
+    type: "var",
+    name: "mode",
+    component: T,
+    summary:
+      "How a call to the voicemail number opens a mailbox (the decision's `vm_mode`).",
+    values: {
+      main: "the caller's own mailbox, without a PIN",
+      login: "the caller types a mailbox number and PIN",
+    },
+  },
+  {
+    type: "var",
+    name: "busy",
+    component: T,
+    summary:
+      "`1`: the branch failed as busy (486 or 600, or a declined 603 when the busy target is voicemail) and the busy forward applies.",
+    values: { "0": "not busy", "1": "busy" },
+  },
+  {
+    type: "var",
     name: "served",
     component: T,
     summary:
@@ -143,6 +184,8 @@ export const tasNames: NameDoc[] = [
       conference: "the call is to the conference factory",
       feature:
         "the caller dialled a change code (*72 and a number, *78…): easyims-mmtel has made the change, or refused it, and the call ends with the code and reason it gives",
+      voicemail:
+        "the caller dialled the voicemail number (or their own number): the call goes to voicemail (route VOICEMAIL)",
     },
   },
   {
@@ -303,6 +346,14 @@ export const tasNames: NameDoc[] = [
   },
   {
     type: "avp",
+    name: "cfb_vm",
+    component: T,
+    summary:
+      "`1`: the armed busy target is voicemail, so with WITH_VM_DECLINE_BUSY a declined call (603) goes there too.",
+    values: { "0": "the busy target is not voicemail", "1": "the busy target is voicemail" },
+  },
+  {
+    type: "avp",
     name: "cf_notify",
     component: T,
     summary:
@@ -382,7 +433,19 @@ export const tasNames: NameDoc[] = [
     type: "json",
     name: "action",
     component: T,
-    summary: `${DECIDE}: continue, reject, divert, conference or feature (a dialled change code).`,
+    summary: `${DECIDE}: continue, reject, divert, conference, feature (a dialled change code) or voicemail (the voicemail number).`,
+  },
+  {
+    type: "json",
+    name: "vm_box",
+    component: T,
+    summary: `${DECIDE}: with action voicemail and vm_mode main, the caller's own mailbox.`,
+  },
+  {
+    type: "json",
+    name: "vm_mode",
+    component: T,
+    summary: `${DECIDE}: with action voicemail, main (the caller's own mailbox, no PIN) or login (mailbox number and PIN).`,
   },
   {
     type: "json",
@@ -561,6 +624,20 @@ export const tasNames: NameDoc[] = [
   },
   {
     type: "header",
+    name: "X-EasyIMS-VM",
+    component: T,
+    summary:
+      "EasyIMS's own headers to the voicemail instance (removed from every incoming INVITE by the `^X-EasyIMS-VM` match, so a caller cannot choose a mailbox): `X-EasyIMS-VM` says deposit, main or login, `X-EasyIMS-VM-Box` the mailbox, `X-EasyIMS-VM-Why` busy or unavail. Added by routes VM_DEPOSIT and VOICEMAIL.",
+  },
+  {
+    type: "header",
+    name: "Event",
+    component: T,
+    summary:
+      "The event package of a SUBSCRIBE; `message-summary` (RFC 3842) is the message-waiting indication.",
+  },
+  {
+    type: "header",
     name: "History-Info",
     component: T,
     summary:
@@ -673,6 +750,20 @@ export const tasNames: NameDoc[] = [
     component: T,
     summary:
       "P-Served-User says the originating case: the served user is the caller.",
+  },
+  {
+    type: "regex",
+    name: "^[ ]*message-summary",
+    component: T,
+    summary:
+      "The Event header names the message-summary package: a phone's message-waiting subscription.",
+  },
+  {
+    type: "regex",
+    name: "^X-EasyIMS-VM",
+    component: T,
+    summary:
+      "Every header whose name starts with X-EasyIMS-VM (remove_hf_re): the voicemail instructions only this TAS may add.",
   },
   {
     type: "regex",

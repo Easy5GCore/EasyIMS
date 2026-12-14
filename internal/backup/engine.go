@@ -139,6 +139,7 @@ var dirSources = []dirSource{
 	{Path: "/var/lib/easyims-mmtel", Description: "MMTel TAS state (the Ut server's certificate)"},
 	{Path: "/var/lib/easyims-chfgw", Description: "Charging gateway state and its record spool"},
 	{Path: "/var/lib/vectorcore-mmsc/store", MMSContent: true, Description: "MMS content: the pictures, videos and text of stored picture messages"},
+	{Path: "/var/lib/asterisk-voicemail/spool", Description: "Voicemail messages and greetings"},
 }
 
 var keepHostWhy = map[string]string{
@@ -172,7 +173,7 @@ func (e *Engine) sqliteSources() []sqliteSource {
 // that uses a restored database or file. MariaDB, the network, DNS and
 // the firewall keep running.
 var stopPatterns = []string{"easyims-api.service", "easyims-mmtel.service", "easyims-chfgw.service", "kamailio*.service", "pyhss*.service",
-	"vectorcore-smsc.service", "vectorcore-mmsc.service", "easyims-mm1.service", "asterisk.service", "asterisk-conference.service", "grafana-server.service"}
+	"vectorcore-smsc.service", "vectorcore-mmsc.service", "easyims-mm1.service", "asterisk.service", "asterisk-conference.service", "asterisk-voicemail.service", "grafana-server.service"}
 
 const kekEntry = "kek/easyims-kek"
 

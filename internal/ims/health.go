@@ -155,6 +155,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if s.MMS.Enabled {
 		units = append(units, MMSUnits...)
 	}
+	if VoicemailOn(s) {
+		units = append(units, VoicemailUnit)
+	}
 	// Charging is read as deployed: its card follows the live site.
 	live := st.Live()
 	live.Normalize()
@@ -212,9 +215,12 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		}
 		fns = append(fns, chargingFn)
 	}
-	mmtelUnits := MMTelUnits
+	mmtelUnits := append([]string{}, MMTelUnits...)
 	if focusOn(s) {
-		mmtelUnits = append(append([]string{}, MMTelUnits...), ConferenceUnit)
+		mmtelUnits = append(mmtelUnits, ConferenceUnit)
+	}
+	if VoicemailOn(s) {
+		mmtelUnits = append(mmtelUnits, VoicemailUnit)
 	}
 	unitsOf := map[string][]string{
 		"mmtel": mmtelUnits,

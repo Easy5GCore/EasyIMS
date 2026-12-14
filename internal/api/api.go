@@ -287,6 +287,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSMSSend()
 		s.registerMMTel()
 		s.registerMMS()
+		s.registerVoicemail()
 		s.registerWiFi()
 		s.registerCharging()
 		s.registerChargingRecords()

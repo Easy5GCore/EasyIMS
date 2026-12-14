@@ -133,6 +133,9 @@ func startOrder(s Site) []string {
 		// After the SMSC, which carries the MMSC's notifications.
 		out = append(out, MMSUnits...)
 	}
+	if VoicemailOn(s) {
+		out = append(out, VoicemailUnit)
+	}
 	if s.Metrics.Enabled {
 		out = append(out, MonitoringUnits...)
 	}

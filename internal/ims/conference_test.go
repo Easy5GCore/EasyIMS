@@ -181,7 +181,7 @@ func TestAnnounceRender(t *testing.T) {
 	}
 	tas := got["/etc/kamailio_tas/tas.cfg"].Content
 	for _, want := range []string{"\n#!define WITH_ANNOUNCE", `#!define ANN_URI "sip:` + announceExten + `@` + cf.IP + ":" + strconv.Itoa(cf.Port) + `"`,
-		"\n#!define WITH_FOCUS", "##!define WITH_CONFERENCE"} {
+		"\n#!define WITH_LOCAL_UA", "##!define WITH_CONFERENCE"} {
 		if !strings.Contains(tas, want) {
 			t.Errorf("tas.cfg lacks %q:\n%s", want, tas)
 		}
@@ -225,7 +225,7 @@ func TestAnnounceRender(t *testing.T) {
 			t.Errorf("%s rendered with spoken confirmations and conferences off", p)
 		}
 	}
-	if tas := got["/etc/kamailio_tas/tas.cfg"].Content; !strings.Contains(tas, "##!define WITH_ANNOUNCE") || !strings.Contains(tas, "##!define WITH_FOCUS") {
+	if tas := got["/etc/kamailio_tas/tas.cfg"].Content; !strings.Contains(tas, "##!define WITH_ANNOUNCE") || !strings.Contains(tas, "##!define WITH_LOCAL_UA") {
 		t.Errorf("tas.cfg with spoken confirmations off:\n%s", tas)
 	}
 	cfg, _ = daemon.Parse([]byte(placeholderRe.ReplaceAllString(got[mmtelConfig].Content, "x")))

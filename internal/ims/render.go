@@ -154,6 +154,7 @@ func Render(s Site) ([]File, error) {
 		return nil, err
 	}
 	out = append(out, ms...)
+	out = append(out, voicemailFiles(s)...)
 	cg, err := chargingFiles(s)
 	if err != nil {
 		return nil, err

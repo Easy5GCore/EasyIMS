@@ -206,7 +206,7 @@ func DefaultComponents() []Component {
 			Apply:      "restart",
 			Disruptive: "Phones cannot read or change their supplementary services for a few seconds; calls continue without services until it is back.",
 			Validator:  "easyims-mmtel", Entry: "mmtel.yaml",
-			SecretKeys: []string{"password", "db_password", "ari_password", "hss_provisioning_key", "hss_key"},
+			SecretKeys: []string{"password", "db_password", "ari_password", "hss_provisioning_key", "hss_key", "hook_token", "smpp_password"},
 		},
 		{
 			Name: "chfgw", Title: "Charging gateway (easyims-chfgw)", Group: "charging",
@@ -246,6 +246,15 @@ func DefaultComponents() []Component {
 			Apply:      "restart",
 			Disruptive: "Conferences in progress end; ordinary calls are not affected.",
 			SecretKeys: []string{"password", "secret"},
+		},
+		{
+			Name: "voicemail", Title: "Voicemail (Asterisk)", Group: "mmtel",
+			Root:       "/etc/asterisk-voicemail",
+			Files:      []string{"/etc/systemd/system/asterisk-voicemail.service"},
+			Units:      []string{"asterisk-voicemail.service"},
+			Apply:      "restart",
+			Disruptive: "Callers leaving or hearing messages are cut off; ordinary calls are not affected.",
+			SecretKeys: []string{"password", "secret", "token"},
 		},
 		{
 			Name: "grafana", Title: "Dashboards (Grafana)", Group: "monitoring",

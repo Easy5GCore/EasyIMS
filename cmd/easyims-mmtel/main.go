@@ -19,7 +19,11 @@ func main() {
 	cfgPath := flag.String("config", daemon.DefaultPath, "configuration file")
 	check := flag.Bool("check", false, "validate the configuration and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	hook := flag.String("vm-hook", "", "run a voicemail hook for the voicemail Asterisk with this hook configuration (easyims-hook.conf): notify, pin-check, pin-valid or pin-set and their arguments")
 	flag.Parse()
+	if *hook != "" {
+		os.Exit(daemon.Hook(*hook, flag.Args(), os.Stdout))
+	}
 	if *showVersion {
 		fmt.Println(version.Version, version.Commit)
 		return

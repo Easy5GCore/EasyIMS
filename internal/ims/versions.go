@@ -99,7 +99,7 @@ type SiteVersion struct {
 func managedUnits(s Site) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, u := range append(append(append(append(startOrder(s), "named.service", AsteriskUnit, SMSCUnit), MonitoringUnits...), StartOrder...), slices.Concat(MMTelUnits, []string{ConferenceUnit, CHFGWUnit}, MMSUnits)...) {
+	for _, u := range append(append(append(append(startOrder(s), "named.service", AsteriskUnit, SMSCUnit), MonitoringUnits...), StartOrder...), slices.Concat(MMTelUnits, []string{ConferenceUnit, VoicemailUnit, CHFGWUnit}, MMSUnits)...) {
 		if !seen[u] {
 			seen[u] = true
 			out = append(out, u)

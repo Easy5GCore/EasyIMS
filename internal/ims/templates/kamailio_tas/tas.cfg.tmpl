@@ -34,11 +34,33 @@ alias=tas.[[.Domain]]
 [[- else]]
 ##!define WITH_ANNOUNCE
 [[- end]]
-[[- if or .MMTel.Conference.Enabled (and .MMTel.FeatureCodes.Enabled .MMTel.FeatureCodes.Announce)]]
-// The conference focus (Asterisk) runs: conferences or spoken confirmations.
-#!define WITH_FOCUS
+[[- if .MMTel.Voicemail.Enabled]]
+// Voicemail (ADR-0033): deposits (targets on vm.<domain>, which is not in
+// DNS) and the voicemail number go straight to the voicemail instance.
+#!define WITH_VOICEMAIL
+#!define VM_DOMAIN "vm.[[.Domain]]"
+#!define VM_URI "sip:vm@[[.MMTel.Voicemail.IP]]:[[.MMTel.Voicemail.Port]]"
+[[- if .MMTel.Voicemail.DeclineIsBusy]]
+#!define WITH_VM_DECLINE_BUSY
 [[- else]]
-##!define WITH_FOCUS
+##!define WITH_VM_DECLINE_BUSY
+[[- end]]
+[[- if .MMTel.Voicemail.MWISIP]]
+// Message-waiting subscriptions go to easyims-mmtel.
+#!define WITH_MWI
+#!define MWI_EVENTS "sip:[[.MMTel.Voicemail.IP]]:[[.MMTel.Voicemail.MWIPort]]"
+[[- else]]
+##!define WITH_MWI
+[[- end]]
+[[- else]]
+##!define WITH_VOICEMAIL
+[[- end]]
+[[- if or .MMTel.Conference.Enabled (and .MMTel.FeatureCodes.Enabled .MMTel.FeatureCodes.Announce) .MMTel.Voicemail.Enabled]]
+// An Asterisk user agent of the TAS runs (the conference focus or
+// voicemail): requests to it lose the IMS extensions it does not know.
+#!define WITH_LOCAL_UA
+[[- else]]
+##!define WITH_LOCAL_UA
 [[- end]]
 // easyims-mmtel: the per-call decisions (loopback HTTP) and how long to
 // wait for one before the call continues without services.

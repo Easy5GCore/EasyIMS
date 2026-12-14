@@ -134,6 +134,23 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		}()
 		log.Info("conference focus", "ari", cfg.Conference.ARI, "events", ev.Addr())
 	}
+	if cfg.Voicemail.Enabled {
+		svc, err := srv.Voicemail(st)
+		if err != nil {
+			return err
+		}
+		if n := svc.Notifier; n != nil {
+			if err := n.Load(ctx); err != nil {
+				log.Warn("voicemail: stored MWI subscriptions not loaded", "err", err)
+			}
+			go func() {
+				if err := n.Serve(ctx); err != nil {
+					errc <- fmt.Errorf("MWI listener: %w", err)
+				}
+			}()
+		}
+		log.Info("voicemail", "pilot", cfg.Voicemail.Pilot, "mwi_sip", cfg.Voicemail.MWI.SIP, "mwi_sms", cfg.Voicemail.MWI.SMS)
+	}
 	serve(cfg.Control, srv.Control(), nil)
 	if cfg.Ut.Enabled {
 		for _, l := range cfg.Ut.Listen {

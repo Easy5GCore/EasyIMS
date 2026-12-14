@@ -196,6 +196,41 @@
     </InitialFilterCriteria>
 [[- end]]
 
+[[- if and .MMTel.Voicemail.Enabled .MMTel.Voicemail.MWISIP]]
+
+    <!-- Voicemail (ADR-0033): the phone's message-waiting subscription (TS 24.606) -->
+    <InitialFilterCriteria>
+      <Priority>47</Priority>
+      <TriggerPoint>
+        <ConditionTypeCNF>1</ConditionTypeCNF>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>0</Group>
+          <Method>SUBSCRIBE</Method>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>1</Group>
+          <SessionCase>0</SessionCase>
+          <Extension></Extension>
+        </SPT>
+        <SPT>
+          <ConditionNegated>0</ConditionNegated>
+          <Group>2</Group>
+          <SIPHeader>
+            <Header>Event</Header>
+            <Content>message-summary</Content>
+          </SIPHeader>
+        </SPT>
+      </TriggerPoint>
+      <ApplicationServer>
+        <ServerName>sip:tas.[[.Domain]]:[[.MMTel.Port]]</ServerName>
+        <DefaultHandling>0</DefaultHandling>
+      </ApplicationServer>
+    </InitialFilterCriteria>
+[[- end]]
+
     <!-- MMTel TAS: the called party's services (forwarding, barring, caller ID), registered or not -->
     <InitialFilterCriteria>
       <Priority>50</Priority>

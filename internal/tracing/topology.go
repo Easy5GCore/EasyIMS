@@ -38,7 +38,7 @@ var roleUnits = map[string][]string{
 	RoleSCSCF: {"kamailio-scscf.service"},
 	RoleHSS:   {"pyhss-diameter.service", "pyhss-hss.service"},
 	RolePSTN:  {"asterisk.service"},
-	RoleTAS:   {"kamailio-tas.service", "easyims-mmtel.service", "asterisk-conference.service"},
+	RoleTAS:   {"kamailio-tas.service", "easyims-mmtel.service", "asterisk-conference.service", "asterisk-voicemail.service"},
 }
 
 // nodeRoles maps siptrace HEP capture ids / node names to roles.

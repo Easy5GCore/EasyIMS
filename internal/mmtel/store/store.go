@@ -294,7 +294,12 @@ func trunc(s string, n int) string {
 
 // SetMSISDN keeps the lookup number in step with the HSS.
 func (s *Store) SetMSISDN(ctx context.Context, imsi, msisdn string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE services SET msisdn = ? WHERE imsi = ?`, msisdn, imsi)
+	if _, err := s.db.ExecContext(ctx, `UPDATE services SET msisdn = ? WHERE imsi = ?`, msisdn, imsi); err != nil {
+		return err
+	}
+	// The mailbox follows the number (ADR-0033); its messages are moved by
+	// the caller.
+	_, err := s.db.ExecContext(ctx, `UPDATE voicemail_boxes SET msisdn = ? WHERE imsi = ? AND ? <> ''`, msisdn, imsi, msisdn)
 	return err
 }
 
@@ -325,6 +330,9 @@ func (s *Store) TouchUt(ctx context.Context, imsi, ip, agent string) error {
 // Delete removes a subscriber's data and history.
 func (s *Store) Delete(ctx context.Context, imsi string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM services_history WHERE imsi = ?`, imsi); err != nil {
+		return err
+	}
+	if err := s.DeleteMailbox(ctx, imsi); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM services WHERE imsi = ?`, imsi)

@@ -27,6 +27,12 @@ import (
 // DefaultPath is where the deployment writes the configuration.
 const DefaultPath = "/etc/easyims-mmtel/mmtel.yaml"
 
+// pilotRe is a voicemail number: digits, optionally after * or #.
+var pilotRe = regexp.MustCompile(`^[*#]?[0-9]{2,15}$`)
+
+// contextRe is an Asterisk context name.
+var contextRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+
 // soundsRe is Asterisk sound names joined with & (Playback's argument).
 var soundsRe = regexp.MustCompile(`^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*(&[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)*$`)
 
@@ -47,6 +53,8 @@ type Config struct {
 	Conference Conference `yaml:"conference"`
 	// Announce is the spoken confirmation of dialled change codes.
 	Announce Announce `yaml:"announce"`
+	// Voicemail is the voicemail side (ADR-0033).
+	Voicemail Voicemail `yaml:"voicemail"`
 	// Provision is what a new subscriber document carries.
 	Provision Provision `yaml:"provision"`
 	Log       struct {
@@ -158,6 +166,52 @@ type Conference struct {
 	JoinTones bool `yaml:"join_tones"`
 }
 
+// Voicemail (ADR-0033): mailboxes live in the mmtel database; the voicemail
+// Asterisk looks them up over the control port (res_config_curl), its
+// dialplan and app_voicemail report counts and check PINs through
+// "easyims-mmtel -vm-hook", and easyims-mmtel sends the message-waiting
+// indications.
+type Voicemail struct {
+	Enabled bool `yaml:"enabled"`
+	// Host is the voicemail domain (vm.<domain>) the TAS sends deposits to.
+	Host string `yaml:"host"`
+	// Pilot is the number subscribers dial for their mailbox.
+	Pilot string `yaml:"pilot"`
+	// OwnNumber: calling your own number reaches your mailbox.
+	OwnNumber bool `yaml:"own_number"`
+	// Context is app_voicemail's mailbox context.
+	Context string `yaml:"context"`
+	// HookToken authorises the hooks (the voicemail instance's copy is in
+	// its easyims-hook.conf).
+	HookToken string `yaml:"hook_token"`
+	// PINMin and PINMax bound a PIN's length; LockAfter wrong PINs in a
+	// row lock the mailbox's PIN entry for LockMinutes.
+	PINMin      int `yaml:"pin_min"`
+	PINMax      int `yaml:"pin_max"`
+	LockAfter   int `yaml:"lock_after"`
+	LockMinutes int `yaml:"lock_minutes"`
+	MWI         MWI `yaml:"mwi"`
+}
+
+// MWI is how phones learn that messages are waiting.
+type MWI struct {
+	// SIP: NOTIFY message-summary subscriptions the TAS hands to Listen
+	// (UDP host:port on loopback).
+	SIP    bool   `yaml:"sip"`
+	Listen string `yaml:"listen"`
+	// Account is the Message-Account URI in each NOTIFY.
+	Account string `yaml:"account"`
+	// SMS: the special SMS message indication through the SMSC's SMPP
+	// server (SMPP host:port) as SMPPSystemID, whose account easyims-mmtel
+	// sets through the SMSC's API (SMSCAPI port) when it is refused.
+	SMS                 bool   `yaml:"sms"`
+	SMSOnlyUnsubscribed bool   `yaml:"sms_only_unsubscribed"`
+	SMPP                string `yaml:"smpp"`
+	SMPPSystemID        string `yaml:"smpp_system_id"`
+	SMPPPassword        string `yaml:"smpp_password"`
+	SMSCAPIPort         int    `yaml:"smsc_api_port"`
+}
+
 // Provision mirrors simservs.Provision.
 type Provision struct {
 	Services      []string `yaml:"services"`
@@ -230,6 +284,22 @@ func (c *Config) defaults() {
 	}
 	if c.Conference.MaxParticipants == 0 {
 		c.Conference.MaxParticipants = 6
+	}
+	v := &c.Voicemail
+	if v.Context == "" {
+		v.Context = "easyims"
+	}
+	if v.PINMin == 0 {
+		v.PINMin = 4
+	}
+	if v.PINMax == 0 {
+		v.PINMax = 10
+	}
+	if v.LockAfter == 0 {
+		v.LockAfter = 5
+	}
+	if v.LockMinutes == 0 {
+		v.LockMinutes = 15
 	}
 }
 
@@ -307,6 +377,42 @@ func (c Config) Validate() error {
 			bad("conference: max_participants must be 3–32")
 		}
 	}
+	if v := c.Voicemail; v.Enabled {
+		if v.Host == "" || strings.ContainsAny(v.Host, ":;@/ ") {
+			bad("voicemail: host must be a domain name, got %q", v.Host)
+		}
+		if !pilotRe.MatchString(v.Pilot) {
+			bad("voicemail: pilot must be 2–15 digits, optionally starting with * or #, got %q", v.Pilot)
+		}
+		if len(v.HookToken) < 16 {
+			bad("voicemail: hook_token must be at least 16 characters")
+		}
+		if !contextRe.MatchString(v.Context) {
+			bad("voicemail: context %q must be letters, digits, _ or -", v.Context)
+		}
+		if v.PINMin < 4 || v.PINMax > 16 || v.PINMin > v.PINMax {
+			bad("voicemail: PIN length must be within 4–16 digits (pin_min ≤ pin_max)")
+		}
+		if v.LockAfter < 1 || v.LockAfter > 100 || v.LockMinutes < 1 || v.LockMinutes > 1440 {
+			bad("voicemail: lock_after must be 1–100 and lock_minutes 1–1440")
+		}
+		if v.MWI.SIP {
+			if ap, err := netip.ParseAddrPort(v.MWI.Listen); err != nil || !ap.Addr().IsLoopback() || ap.Port() == 0 {
+				bad("voicemail: mwi.listen must be a loopback address:port, got %q", v.MWI.Listen)
+			}
+		}
+		if v.MWI.SMS {
+			if ap, err := netip.ParseAddrPort(v.MWI.SMPP); err != nil || !ap.Addr().IsLoopback() || ap.Port() == 0 {
+				bad("voicemail: mwi.smpp must be a loopback address:port, got %q", v.MWI.SMPP)
+			}
+			if v.MWI.SMPPSystemID == "" || v.MWI.SMPPPassword == "" {
+				bad("voicemail: the SMS indication needs smpp_system_id and smpp_password")
+			}
+			if v.MWI.SMSCAPIPort < 1 || v.MWI.SMSCAPIPort > 65535 {
+				bad("voicemail: smsc_api_port is out of range")
+			}
+		}
+	}
 	for _, e := range engine.CheckFeatureCodes(c.Engine.FeatureCodes) {
 		bad("engine: feature_codes: %v", e)
 	}
@@ -355,6 +461,8 @@ func (c Config) EngineConfig() engine.Config {
 		DisableCDIV: contains(e.Disable, "cdiv"), DisableICB: contains(e.Disable, "icb"), DisableOCB: contains(e.Disable, "ocb"),
 		DisableOIR: contains(e.Disable, "oir"), DisableOIP: contains(e.Disable, "oip"), DisableTIR: contains(e.Disable, "tir"),
 		Emergency: e.Emergency, FeatureCodes: e.FeatureCodes, FeatureAnswer: e.FeatureAnswer,
+		Voicemail: engine.Voicemail{Enabled: c.Voicemail.Enabled, Host: c.Voicemail.Host, Pilot: c.Voicemail.Pilot,
+			OwnNumber: c.Voicemail.OwnNumber},
 	}
 }
 

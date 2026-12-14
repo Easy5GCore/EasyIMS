@@ -34,6 +34,8 @@ type MMTel struct {
 	Defaults    MMTelDefaults `json:"defaults"`
 	Ut          Ut            `json:"ut"`
 	Conference  Conference    `json:"conference"`
+	// Voicemail is built-in voicemail with message waiting (ADR-0033).
+	Voicemail Voicemail `json:"voicemail"`
 	// FeatureCodes are the codes phones without Ut dial (ADR-0029 Q5).
 	FeatureCodes FeatureCodes `json:"feature_codes"`
 }
@@ -286,6 +288,7 @@ func secretCopies() map[string]string {
 	return map[string]string{
 		mmtelARISecret():    ConferenceARISecret(),
 		mmtelHSSKeySecret(): configengine.SecretName("pyhss", "/etc/pyhss/config.yaml", "provisioning_key"),
+		MMTelHookSecret():   VoicemailHookSecret(),
 	}
 }
 
@@ -300,6 +303,7 @@ func DefaultMMTel() MMTel {
 			AutoCreate: true, RateLimit: 120},
 		Conference: Conference{IP: "127.0.1.7", Port: 5060, ARIPort: 8089, RTPMin: 31000, RTPMax: 31999,
 			FactoryURIs: []string{}, MaxParticipants: 6, EventsPort: 5062},
+		Voicemail:    DefaultVoicemail(),
 		FeatureCodes: DefaultFeatureCodes(),
 	}
 }
@@ -339,6 +343,7 @@ func (m *MMTel) normalize(s *Site) {
 	fillI(&m.Conference.RTPMax, d.Conference.RTPMax)
 	fillI(&m.Conference.MaxParticipants, d.Conference.MaxParticipants)
 	fillI(&m.Conference.EventsPort, d.Conference.EventsPort)
+	m.Voicemail.normalize()
 	if m.Services.ForbiddenTargets == nil {
 		m.Services.ForbiddenTargets = []string{}
 	}
@@ -509,6 +514,9 @@ func (m MMTel) validate(s Site) []error {
 			}
 		}
 	}
+	if m.Voicemail.Enabled {
+		m.Voicemail.validate(s, bad)
+	}
 	if fc := m.FeatureCodes; fc.Enabled {
 		codes := fc.Codes()
 		for _, err := range engine.CheckFeatureCodes(codes) {
@@ -667,7 +675,7 @@ func mmtelSlots(s Site) []BindingSlot {
 			BindingSlot{ID: "conf.ari", Component: "Conference focus (Asterisk)", Purpose: "ARI for easyims-mmtel (loopback)", Face: FaceInternal,
 				Address: "127.0.0.1", Port: m.Conference.ARIPort, Ports: strconv.Itoa(m.Conference.ARIPort), Proto: "tcp", Active: true})
 	}
-	return out
+	return append(out, voicemailSlots(s)...)
 }
 
 // applyMMTelBinding handles the "ut" slot in ApplyBindings.
@@ -711,7 +719,7 @@ func mmtelFirewall(s Site) []network.Binding {
 		out = append(out,
 			network.Binding{Address: m.Conference.IP, UsedBy: "Conference events (easyims-mmtel)", Proto: "udp", Ports: strconv.Itoa(m.Conference.EventsPort), From: network.FromLocal})
 	}
-	return out
+	return append(out, voicemailFirewall(s)...)
 }
 
 // mmtelDaemonConfig is easyims-mmtel's configuration for the site.
@@ -785,6 +793,7 @@ func mmtelDaemonConfig(s Site) daemon.Config {
 	c.Provision.TIP = m.Defaults.TIP
 	c.Provision.OIRRestricted = m.Defaults.OIR == "restricted"
 	c.Provision.NoReplyTimer = m.Defaults.NoReplyTimer
+	c.Voicemail = voicemailDaemon(s)
 	c.Log.Level = "info"
 	return c
 }

@@ -472,6 +472,7 @@ func (s Site) ASPortsClash() bool {
 		pstnEndpoint(s),
 		tasEndpoint(s),
 		confEndpoint(s),
+		voicemailSIP(s),
 		asEndpoint(s),
 	}, append(smscEndpoints(s), chargingEndpoints(s)...)...) {
 		if ep == "" {
