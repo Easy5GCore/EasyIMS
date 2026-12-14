@@ -245,6 +245,15 @@ func response(req *sipMsg, code int, reason, toTag string, extra []sipHeader, ct
 		to += ";tag=" + toTag
 	}
 	fmt.Fprintf(&b, "To: %s\r\nCall-ID: %s\r\nCSeq: %s\r\n", to, req.get("call-id"), req.get("cseq"))
+	if code >= 200 && code < 300 {
+		// RFC 3261 12.1.1: the route set the subscriber uses for its
+		// refreshes and its unsubscribe (through the P-CSCF, S-CSCF and TAS).
+		for _, h := range req.headers {
+			if h.name == "record-route" {
+				fmt.Fprintf(&b, "Record-Route: %s\r\n", h.value)
+			}
+		}
+	}
 	for _, h := range extra {
 		fmt.Fprintf(&b, "%s: %s\r\n", h.name, h.value)
 	}

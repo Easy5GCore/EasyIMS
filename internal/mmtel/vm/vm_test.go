@@ -376,8 +376,8 @@ func TestNotifierSubscribeNotifyAndRefuse(t *testing.T) {
 	p.send(n.Addr(), subscribe(p, me, me, "", 3600))
 	r := p.read()
 	tag := headerParam(r.get("to"), "tag")
-	if r.status != 200 || tag == "" || r.get("expires") != "3600" {
-		t.Fatalf("%d %q", r.status, r.get("to"))
+	if r.status != 200 || tag == "" || r.get("expires") != "3600" || r.get("record-route") != "<sip:127.0.0.1:"+p.port()+";lr>" {
+		t.Fatalf("%d %q %q", r.status, r.get("to"), r.get("record-route"))
 	}
 	nt := p.read()
 	if !nt.request || nt.method != "NOTIFY" || nt.ruri != "sip:ue@10.45.0.2:5060" || nt.get("event") != "message-summary" ||
