@@ -239,9 +239,10 @@ kamailio version and the same inputs keeps the installed build. Why each patch e
 
 1. clones pyHSS **2.0.2** from `github.com/pyhss/pyhss` and checks that the tag resolves to the
    pinned commit;
-2. applies EasyIMS's patches (`packaging/pyhss/patches/`, 8 patches: stability fixes, no SQL
+2. applies EasyIMS's patches (`packaging/pyhss/patches/`, 9 patches: stability fixes, no SQL
    parameters in logs, metric queues, no requests before the capabilities exchange, de-registration
-   that tells the phone, and AKAv2-MD5 vectors, among others);
+   that tells the phone, AKAv2-MD5 vectors, and closing database sessions on lookups that find
+   nothing, among others);
 3. creates a Python virtualenv in `/opt/pyhss/.venv` with pyHSS's requirements and `mysqlclient`;
 4. installs it to `/opt/pyhss`, creates the unprivileged `pyhss` account and `/etc/pyhss`.
 

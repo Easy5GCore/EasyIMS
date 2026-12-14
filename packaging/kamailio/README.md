@@ -397,6 +397,37 @@ SMS to it), so Health said "2 registered IMPUs" with nobody registered. Two
 new statistics walk the location domain: `registered_impus` (state
 registered) and `unregistered_impus` (state unregistered). Health shows both.
 
+## Also: re-registrations that race an RTR or an expiry
+
+`patches/0041` (EasyIMS's own) is about `ims_registrar_scscf`'s
+`update_contacts()`, in the answer to a Server-Assignment-Request. A
+re-REGISTER whose IMPU is deleted between the SAR and its answer (an RTR
+from the HSS, or the last contact expiring) found no IMPU record and was
+answered 500 "SAR failed", which the I-CSCF relayed to the UE as "500 Server
+error on UAR select next S-CSCF". A re-registration's SAR carries no user
+data (`user_data_always` is 0), so the record cannot be recreated there: the
+answer is now 503 with `Retry-After` (5 s unless the registrar's
+`retry_after` is set), which the CSCFs already pass to the UE (see the
+refused-REGISTER handling in the CSCF configs), and the UE registers afresh.
+The same patch frees the list of explicitly de-registered contacts on the
+error paths after it was allocated (a small shared-memory leak per failure).
+
+`patches/0042` (EasyIMS's own) fixes contacts that stayed in the S-CSCF's
+memory and in the `contact` table for ever, linked to no IMPU (about 1.5% of
+the contacts of a stress test that registers with a 10 s expiry and
+de-registers, re-registers and sends RTRs at random moments). When a
+contact's time is up, the usrloc timer moves it to
+`CONTACT_EXPIRE_PENDING_NOTIFY` and takes a reference on it; the reference
+was given back only when the timer itself deleted the contact. A REGISTER,
+an explicit de-registration or an RTR in between overwrote the state, the
+timer never saw the contact in the expiry states again, and the reference
+stayed. The contact now records that it holds the timer's reference, and the
+timer gives it back as soon as the contact has left the expiry states. A
+contact registered again while the timer is collecting it is no longer
+deleted. Not seen in the logs of the stress test (no error is logged on that
+path), so the cause is from reading the code and the pattern of the leaked
+contacts, confirmed by the soak with the patch (no unlinked contacts left).
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -430,7 +461,7 @@ load. The agent's prerequisites list shows which build is loaded.
 On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
 minutes. The real-radio baseline of 2026-12-13 (VoLTE and 4G↔5G calls on real
 phones) ran on the build with patches
-0001–0034 and 0040; patch 0035 came the next day.
+0001–0034 and 0040; patches 0035, 0041 and 0042 came after it.
 
 ## Restarts
 
