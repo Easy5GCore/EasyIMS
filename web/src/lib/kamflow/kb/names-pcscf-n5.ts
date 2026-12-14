@@ -671,6 +671,20 @@ export const pcscfN5Names: NameDoc[] = [
   },
   {
     type: "var",
+    name: "rep_audio_ip",
+    component: P,
+    summary: "The address on the audio stream's own `c=` line of the reply SDP; empty when that stream has none. rtpengine writes a `c=` line per stream, and a refused video stream ends the SDP with `0.0.0.0`, so `$sdp(c:ip)` cannot be trusted for the audio flow.",
+    phrase: "the reply's audio address",
+  },
+  {
+    type: "var",
+    name: "rep_session_ip",
+    component: P,
+    summary: "The address on the session-level `c=` line of the reply SDP (before any `m=` line); empty when there is none. Used when the audio stream has no `c=` of its own.",
+    phrase: "the reply's session address",
+  },
+  {
+    type: "var",
     name: "rep_audio_rtcp_port",
     component: P,
     summary: "The audio RTCP port of the reply SDP: from its `a=rtcp:` line, else the RTP port + 1.",
@@ -1211,6 +1225,12 @@ export const pcscfN5Names: NameDoc[] = [
     component: P,
     summary:
       "Replaces a `registration ...` tag (to the end of its line) with the value of its `aor=\"...\"` attribute: the registration's public identity (then trimmed).",
+  },
+  {
+    type: "regex",
+    name: "^c=IN ",
+    component: P,
+    summary: "Matches an SDP connection line (`c=IN IP4 <address>`): the session's, before any m= line, or one stream's own.",
   },
   {
     type: "regex",
