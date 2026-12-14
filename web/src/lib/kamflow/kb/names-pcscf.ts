@@ -377,10 +377,10 @@ export const pcscfNames: NameDoc[] = [
   },
   {
     type: "sql",
-    name: "select aor, received, received_port, received_proto from pcscf_location;",
+    name: "select aor, received, received_port, received_proto from pcscf_location where reg_state = 2;",
     component: "pcscf",
     summary:
-      "Reads every stored P-CSCF contact (its Contact URI and the address, port and transport it registered from) to rebuild the NAT-ping table after a restart.",
+      "Reads the registered P-CSCF contacts (`reg_state` 2, PCONTACT_REGISTERED: their Contact URI and the address, port and transport they registered from) to rebuild the NAT-ping table after a restart. EasyIMS: the records the table keeps of de-registered UEs (until their registration would have expired) are left out; pinging them only logged failed TCP connects and de-registered them again.",
     details: "Run once per start by route preload_pcscf into result `resultset`.",
     setting: NATPING,
   },
