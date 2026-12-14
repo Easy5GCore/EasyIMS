@@ -172,3 +172,20 @@ func (p *Provisioner) RotateSecret(ctx context.Context, name string, actorID uin
 		Source: VersionIMSDeploy, Title: "Rotate «secret:" + name + "»", Trigger: "Rotate on the Secrets page",
 		rotate: []string{name}, keepDraft: true})
 }
+
+// RedeployRestored deploys the site in force after a full restore: the
+// restored configuration goes through the normal render, validate and
+// apply path, which also recreates the database accounts and starts the
+// services. It returns the deployment's job, or 0 when no site was ever
+// deployed.
+func (p *Provisioner) RedeployRestored(ctx context.Context, actorName, actorIP string) (uint64, error) {
+	st, err := p.Load(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !st.Deployed {
+		return 0, nil
+	}
+	return p.Deploy(ctx, DeployRequest{Site: st.Live(), ActorName: actorName, ActorIP: actorIP, Source: VersionIMSDeploy,
+		Title: "Deploy the restored IMS configuration", Trigger: "Full restore (System, Backup & restore)", keepDraft: true, restored: true})
+}

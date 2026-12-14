@@ -31,6 +31,10 @@ const (
 	PermSMSRead    Permission = "sms.read"
 	PermSMSManage  Permission = "sms.manage"
 	PermSMSContent Permission = "sms.content"
+	// Backups (ADR-0032): full backups hold every secret, the encryption
+	// key included; subscriber backups hold subscribers' keys.
+	PermBackupFull        Permission = "backup.full"
+	PermBackupSubscribers Permission = "backup.subscribers"
 )
 
 // AllPermissions lists every permission with a description.
@@ -58,6 +62,8 @@ var AllPermissions = []struct {
 	{PermSMSRead, "View the SMS log, queue and status (without message text)"},
 	{PermSMSManage, "Retry and cancel waiting SMS, and send test messages"},
 	{PermSMSContent, "Read the text of SMS messages (every reveal is audited)"},
+	{PermBackupFull, "Create, download and restore full EasyIMS backups (they hold every secret, including the encryption key)"},
+	{PermBackupSubscribers, "Create and download subscriber backups (they hold subscriber keys); restoring one also needs subscribers.write"},
 }
 
 // BuiltinRole describes a role created at first start.

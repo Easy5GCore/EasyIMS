@@ -101,6 +101,9 @@ type State struct {
 	// Dynamic routing (FRR).
 	RoutingService RoutingService `json:"routing_service"`
 	RoutingDrift   RoutingDrift   `json:"routing_drift"`
+	// Restored is a restored backup's network configuration that differs
+	// from this host's: offered as a change, never applied by itself.
+	Restored *RestoredModel `json:"restored,omitempty" required:"false"`
 }
 
 // Tx is a network transaction as the UI sees it.
@@ -293,6 +296,7 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 		ls = append(ls, Listener{Proto: l.Proto, Address: l.Address, Port: l.Port, Process: l.Process})
 	}
 	out.Exposure = Audit(m, svc.Bindings, s.auto(svc), ls)
+	out.Restored = s.restoredFor(ctx, m)
 	return out, nil
 }
 

@@ -655,7 +655,7 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwr
 	for _, x := range overwrite {
 		ow[x] = true
 	}
-	edits, err := p.mergeEdits(ctx, files, ow)
+	edits, err := p.mergeEdits(ctx, files, ow, false)
 	if err != nil {
 		return nil, err
 	}
@@ -750,7 +750,14 @@ type editOutcome struct {
 // merged into the new rendering. Files whose rendering didn't change keep
 // the admin's version as is. Overlapping changes are conflicts unless the
 // path is in overwrite. f.Content is replaced by the outcome.
-func (p *Provisioner) mergeEdits(ctx context.Context, files []File, overwrite map[string]bool) (map[string]editOutcome, error) {
+//
+// After a full restore (restored), the configuration history is the
+// backup's. A live file that history doesn't know (changed on this host
+// after the backup was made, or a new host's own) is not taken as the
+// admin's edits: the file as the backup's host last had it stands in for
+// it, so the backup's own edits are kept, and a file the history never
+// recorded is replaced by the rendering.
+func (p *Provisioner) mergeEdits(ctx context.Context, files []File, overwrite map[string]bool, restored bool) (map[string]editOutcome, error) {
 	out := map[string]editOutcome{}
 	for i := range files {
 		f := &files[i]
@@ -768,6 +775,22 @@ func (p *Provisioner) mergeEdits(ctx context.Context, files []File, overwrite ma
 			continue
 		}
 		masked, _ := configengine.Mask(f.Component, f.Path, live.Content)
+		if restored {
+			known, err := p.engine.LiveRecorded(ctx, f.Component, f.Path, live.SHA256)
+			if err != nil {
+				return nil, err
+			}
+			if !known {
+				rev, err := p.engine.LatestState(ctx, f.Component, f.Path)
+				if err != nil {
+					return nil, err
+				}
+				if rev == nil || rev.Deleted {
+					continue // the rendering replaces the file
+				}
+				masked = rev.Content
+			}
+		}
 		if masked == f.Content {
 			continue
 		}
@@ -852,6 +875,8 @@ type DeployRequest struct {
 	// keepDraft deploys the site in force again without touching the saved
 	// draft (or the carrier passwords it holds).
 	keepDraft bool
+	// restored deploys after a full restore (see mergeEdits).
+	restored bool
 	// Setup marks a deployment from the IMS setup wizard: it needs the
 	// acknowledgement that there is no emergency calling (ADR-0020), as
 	// does the first deployment of a site from anywhere.
@@ -1009,7 +1034,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			for _, x := range req.Overwrite {
 				ow[x] = true
 			}
-			edits, err := p.mergeEdits(sc, files, ow)
+			edits, err := p.mergeEdits(sc, files, ow, req.restored)
 			if err != nil {
 				return err
 			}

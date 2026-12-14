@@ -262,7 +262,19 @@ func run(cfgPath string) error {
 	var bg sync.WaitGroup
 	bg.Add(7)
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
-	go func() { defer bg.Done(); engine.Watch(ctx, 20*time.Second) }()
+	// After a full restore the restored IMS configuration is deployed
+	// first; the watcher starts once that is done (it would record this
+	// host's old files as changes made outside EasyIMS).
+	restored := api.FinishRestore(ctx, agent, provisioner, runner, auditLog, log)
+	go func() {
+		defer bg.Done()
+		select {
+		case <-restored:
+		case <-ctx.Done():
+			return
+		}
+		engine.Watch(ctx, 20*time.Second)
+	}()
 	// Routing neighbor states, for the events list and the pending
 	// change's job log.
 	go func() { defer bg.Done(); netSvc.WatchRouting(ctx) }()

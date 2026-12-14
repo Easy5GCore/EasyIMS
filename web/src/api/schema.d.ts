@@ -365,6 +365,281 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backup/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup settings */
+        get: operations["getBackupSettings"];
+        /** Change the backup settings */
+        put: operations["putBackupSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Full backups stored on this host, newest first */
+        get: operations["listFullBackups"];
+        put?: never;
+        /** Make a full backup of EasyIMS (a job) */
+        post: operations["createFullBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decrypt a full backup and verify every checksum; nothing changes. Returns what it holds, to review before restoring. */
+        post: operations["inspectFullBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a verified full backup onto this host (replaces its databases, configuration and key; signs everyone out) */
+        post: operations["restoreFullBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/restore/last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last full restore on this host */
+        get: operations["getLastRestore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a full backup file to restore (stored encrypted, as uploaded, until it is restored or for a day) */
+        post: operations["uploadFullBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a stored full backup */
+        delete: operations["deleteFullBackup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/full/{name}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a full backup (encrypted, as stored) */
+        get: operations["downloadFullBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/restore/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A full restore's progress, for the page that started it (no sign-in: the restore signs everyone out; the token it returned is the key) */
+        get: operations["getRestoreStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/subscribers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subscriber backups stored on this host, newest first */
+        get: operations["listSubscriberBackups"];
+        put?: never;
+        /** Back up every subscriber with its keys (encrypted) and store it on this host */
+        post: operations["createSubscriberBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/subscribers/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decrypt a subscriber backup and compare it with this host's subscribers; nothing changes (keys stay on the server) */
+        post: operations["openSubscriberBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/subscribers/open/{session}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget an opened subscriber backup */
+        delete: operations["closeSubscriberBackup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/subscribers/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore subscribers from an opened subscriber backup */
+        post: operations["restoreSubscriberBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/subscribers/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a subscriber backup file to restore (kept encrypted, as uploaded, until it is opened) */
+        post: operations["uploadSubscriberBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/subscribers/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a stored subscriber backup */
+        delete: operations["deleteSubscriberBackup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/subscribers/{name}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a subscriber backup (encrypted, as stored) */
+        get: operations["downloadSubscriberBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/charging": {
         parameters: {
             query?: never;
@@ -1553,6 +1828,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network/restored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget a restored backup's network settings (this host keeps its own) */
+        delete: operations["dismissRestoredNetwork"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network/routing/bgp/neighbors/{address}/refresh": {
         parameters: {
             query?: never;
@@ -1785,6 +2077,57 @@ export interface paths {
         get: operations["getOpen5GSConnection"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/open5gs/dumps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload an Open5GS MongoDB dump (mongodump --archive, a subscribers.bson, or a tar/zip of a dump directory; gzip or not). It is read in memory and kept there only, for 30 minutes or until an import. */
+        post: operations["uploadOpen5GSDump"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/open5gs/dumps/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget an uploaded dump */
+        delete: operations["deleteOpen5GSDump"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/open5gs/dumps/{id}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the subscribers in an uploaded dump and compare them with the HSS (keys stay on the server) */
+        post: operations["scanOpen5GSDump"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3326,6 +3669,138 @@ export interface components {
             /** Format: int64 */
             job_id: number;
         };
+        BackupHostCheck: {
+            /** @description This host's name */
+            hostname: string;
+            missing_addresses: string[];
+            /** @description The backup's host had the same interface addresses */
+            same_addresses: boolean;
+            same_hostname: boolean;
+            /** @description The backup was made on this machine (same machine-id) */
+            same_machine: boolean;
+        };
+        BackupHostFacts: {
+            hostname: string;
+            interfaces: components["schemas"]["BackupInterface"][];
+            listen?: string;
+            machine_id?: string;
+        };
+        BackupInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupInfo.json
+             */
+            readonly $schema?: string;
+            counts: {
+                [key: string]: number;
+            };
+            /** Format: date-time */
+            created: string;
+            created_by: string;
+            easyims_version: string;
+            hostname: string;
+            include_history: boolean;
+            /** @enum {string} */
+            kind: "full" | "subscribers";
+            /** @description pre-restore: the safety copy made before a restore */
+            label?: string;
+            name: string;
+            /** @description SHA-256 of the encrypted file, to check a downloaded copy */
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+        };
+        BackupInspection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupInspection.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            expires: string;
+            host: components["schemas"]["BackupHostCheck"];
+            manifest: components["schemas"]["BackupManifest"];
+            /** @description Pass to the restore */
+            stage: string;
+            /** @description This EasyIMS's version */
+            version: string;
+            warnings: string[];
+        };
+        BackupInterface: {
+            addresses: string[];
+            mac?: string;
+            name: string;
+        };
+        BackupItem: {
+            /** Format: int64 */
+            bytes: number;
+            description: string;
+            /** Format: int64 */
+            files?: number;
+            name: string;
+            path: string;
+            restore?: string;
+            schema_only?: string[];
+            type: string;
+        };
+        BackupManifest: {
+            contents: components["schemas"]["BackupItem"][];
+            counts: {
+                [key: string]: number;
+            };
+            /** Format: date-time */
+            created: string;
+            created_by?: string;
+            easyims_version: string;
+            format: string;
+            /** Format: int64 */
+            format_version: number;
+            host?: components["schemas"]["BackupHostFacts"];
+            hostname: string;
+            kind: string;
+            label?: string;
+            notes?: string[];
+            options: components["schemas"]["BackupOptions"];
+        };
+        BackupOptions: {
+            include_history: boolean;
+        };
+        BackupSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Full backups kept on this host; older ones are deleted when a new one is made (0 keeps all). Safety copies made before a restore are kept apart: the last two.
+             */
+            keep_full: number;
+            /**
+             * Format: int64
+             * @description Subscriber backups kept on this host (0 keeps all)
+             */
+            keep_subscribers: number;
+            /**
+             * Format: int64
+             * @description Largest backup file that may be uploaded for a restore, in MB
+             */
+            upload_limit_mb: number;
+        };
+        BackupUpload: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupUpload.json
+             */
+            readonly $schema?: string;
+            id: string;
+            /** Format: int64 */
+            size: number;
+        };
         BeginPasskeyInputBody: {
             /**
              * Format: uri
@@ -4482,6 +4957,28 @@ export interface components {
             /** @description Services with crashes nobody acknowledged yet */
             units: string[];
         };
+        CreateInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CreateInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Include call traces and job history (larger) */
+            include_history?: boolean;
+            /** @description Encrypts the backup; it can't be opened without it */
+            passphrase: string;
+        };
+        CreateInputBody1: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CreateInputBody1.json
+             */
+            readonly $schema?: string;
+            /** @description Encrypts the backup; it can't be opened without it */
+            passphrase: string;
+        };
         CreateTokenInputBody: {
             /**
              * Format: uri
@@ -4654,6 +5151,16 @@ export interface components {
             base_raw_sha: string;
             content: string;
             delete?: boolean;
+        };
+        DumpScanInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DumpScanInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The database to read (default: the dump's open5gs one) */
+            database?: string;
         };
         EPDGDNS: {
             addresses: string[];
@@ -5326,6 +5833,10 @@ export interface components {
              * @example /api/v1/schemas/ImportInputBody.json
              */
             readonly $schema?: string;
+            /** @description The dump's database to read (default: its open5gs one) */
+            database?: string;
+            /** @description An uploaded dump's id, instead of the MongoDB connection */
+            dump?: string;
             imsis: string[];
             uri?: string;
         };
@@ -5365,6 +5876,19 @@ export interface components {
              * @description Initial sequence number; default 1
              */
             sqn?: number;
+        };
+        InspectInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/InspectInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Or a backup stored on this host */
+            name?: string;
+            passphrase: string;
+            /** @description An uploaded file's id */
+            upload?: string;
         };
         Issue: {
             /** Format: int64 */
@@ -5417,6 +5941,16 @@ export interface components {
             title: string;
             trigger?: string;
         };
+        JobOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/JobOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id: number;
+        };
         JobStep: {
             detail?: string;
             error?: string;
@@ -5459,6 +5993,16 @@ export interface components {
              * @description Initial sequence number; default 1
              */
             sqn?: number;
+        };
+        LastOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LastOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Absent when this host was never restored */
+            restore?: components["schemas"]["RestoreStatus"];
         };
         ListOutBody: {
             /**
@@ -6512,6 +7056,16 @@ export interface components {
             add: string[];
             delete: string[];
         };
+        NetworkRestoredModel: {
+            /**
+             * Format: date-time
+             * @description When the backup was made
+             */
+            created: string;
+            /** @description The host the backup was made on */
+            hostname: string;
+            model: components["schemas"]["NetworkModel"];
+        };
         NetworkRoute: {
             description?: string;
             /** @description CIDR; 0.0.0.0/0 or ::/0 (or 'default') for a default route */
@@ -6741,6 +7295,7 @@ export interface components {
             /** @description EasyIMS has taken over the network configuration */
             owned: boolean;
             pending?: components["schemas"]["NetworkTx"];
+            restored?: components["schemas"]["NetworkRestoredModel"];
             routes: components["schemas"]["NetRoute"][];
             routing_drift: components["schemas"]["NetworkRoutingDrift"];
             routing_service: components["schemas"]["NetworkRoutingService"];
@@ -6847,6 +7402,50 @@ export interface components {
             readonly $schema?: string;
             saved: boolean;
             uri?: string;
+        };
+        Open5GSDump: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Open5GSDump.json
+             */
+            readonly $schema?: string;
+            databases: components["schemas"]["Open5GSDumpDB"][];
+            /** @description The database to read: open5gs when the dump has it */
+            default: string;
+            /**
+             * Format: date-time
+             * @description It is forgotten then, or after an import
+             */
+            expires: string;
+            /** @description What the file was read as */
+            format: string;
+            id: string;
+            /** @description The uploaded file's name */
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes uploaded
+             */
+            size: number;
+        };
+        Open5GSDumpDB: {
+            name: string;
+            /** Format: int64 */
+            subscribers: number;
+        };
+        OpenInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OpenInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Or a subscriber backup stored on this host */
+            name?: string;
+            passphrase: string;
+            /** @description An uploaded file's id */
+            upload?: string;
         };
         OutOfCredit: {
             /** @description Play an announcement before refusing a call for lack of credit (needs the PSTN gateway, which plays it) */
@@ -7303,6 +7902,99 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
+        };
+        RestoreInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RestoreInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description This host's name, typed to confirm */
+            confirm_hostname: string;
+            /** @description The backup's passphrase; the safety copy made first is encrypted with it too */
+            passphrase: string;
+            /** @description From the inspection */
+            stage: string;
+        };
+        RestoreInputBody1: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RestoreInputBody1.json
+             */
+            readonly $schema?: string;
+            /** @description For replace: the word REPLACE */
+            confirm?: string;
+            /**
+             * @description add_missing: only subscribers this host lacks; add_update: also update the ones that differ; replace: make this host's subscribers exactly the backup's (deletes the others)
+             * @enum {string}
+             */
+            mode: "add_missing" | "add_update" | "replace";
+            session: string;
+        };
+        RestoreOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RestoreOutputBody.json
+             */
+            readonly $schema?: string;
+            results: components["schemas"]["SubscriberBackupResult"][];
+        };
+        RestorePhase: {
+            detail?: string;
+            /** Format: date-time */
+            finished?: string;
+            name: string;
+            /** Format: date-time */
+            started?: string;
+            /** @enum {string} */
+            state: "pending" | "running" | "done" | "failed" | "skipped";
+            title: string;
+        };
+        RestoreSource: {
+            /** Format: date-time */
+            created: string;
+            created_by: string;
+            easyims_version: string;
+            hostname: string;
+            name: string;
+        };
+        RestoreStarted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RestoreStarted.json
+             */
+            readonly $schema?: string;
+            id: string;
+            token: string;
+        };
+        RestoreStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RestoreStatus.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            actor_ip?: string;
+            /** Format: int64 */
+            deploy_job_id?: number;
+            error?: string;
+            /** Format: date-time */
+            finished?: string;
+            id: string;
+            network_pending: boolean;
+            phases: components["schemas"]["RestorePhase"][];
+            safety_copy?: string;
+            source: components["schemas"]["RestoreSource"];
+            /** Format: date-time */
+            started: string;
+            /** @enum {string} */
+            state: "running" | "awaiting_deploy" | "deploying" | "done" | "failed" | "deploy_failed";
+            warnings: string[];
         };
         Result: {
             detail?: string;
@@ -8045,7 +8737,7 @@ export interface components {
             created_at: string;
             dnd: boolean;
             /** @enum {string} */
-            source: "ut" | "gui" | "provision" | "rollback" | "code";
+            source: "ut" | "gui" | "provision" | "rollback" | "code" | "restore";
             summary: string;
             /** Format: int64 */
             version: number;
@@ -8296,6 +8988,49 @@ export interface components {
             scscf?: string;
             /** Format: date-time */
             scscf_at?: string;
+        };
+        SubscriberBackupOpened: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberBackupOpened.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            expires: string;
+            manifest: components["schemas"]["BackupManifest"];
+            rows: components["schemas"]["SubscriberBackupRow"][];
+            /** @description Pass to the restore */
+            session: string;
+            summary: components["schemas"]["SubscriberBackupSummary"];
+            warnings: string[];
+        };
+        SubscriberBackupResult: {
+            detail?: string;
+            imsi: string;
+            /** @enum {string} */
+            status: "created" | "updated" | "unchanged" | "deleted" | "skipped" | "failed";
+            warnings: string[];
+        };
+        SubscriberBackupRow: {
+            fields: string[];
+            imsi: string;
+            msisdn: string;
+            /**
+             * @description new: only in the backup; identical; different: in both with differences; only_here: on this host but not in the backup
+             * @enum {string}
+             */
+            status: "new" | "identical" | "different" | "only_here";
+        };
+        SubscriberBackupSummary: {
+            /** Format: int64 */
+            different: number;
+            /** Format: int64 */
+            identical: number;
+            /** Format: int64 */
+            new: number;
+            /** Format: int64 */
+            only_here: number;
         };
         SubscriberDetail: {
             /**
@@ -9965,6 +10700,604 @@ export interface operations {
         responses: {
             /** @description No Content */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBackupSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putBackupSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listFullBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupInfo"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createFullBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    inspectFullBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupInspection"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    restoreFullBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLastRestore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    uploadFullBackup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The uploaded file's name (to recognise its format) */
+                "X-Filename"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The file */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupUpload"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteFullBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    downloadFullBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRestoreStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token the restore returned */
+                "X-Restore-Token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSubscriberBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupInfo"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createSubscriberBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInputBody1"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    openSubscriberBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberBackupOpened"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    closeSubscriberBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    restoreSubscriberBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreInputBody1"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    uploadSubscriberBackup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The uploaded file's name (to recognise its format) */
+                "X-Filename"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The file */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupUpload"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteSubscriberBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    downloadSubscriberBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12519,6 +13852,33 @@ export interface operations {
             };
         };
     };
+    dismissRestoredNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     refreshBGPNeighbor: {
         parameters: {
             query?: never;
@@ -12934,6 +14294,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Open5GSConnection"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    uploadOpen5GSDump: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The uploaded file's name (to recognise its format) */
+                "X-Filename"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The file */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Open5GSDump"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteOpen5GSDump: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    scanOpen5GSDump: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DumpScanInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scan"];
                 };
             };
             /** @description Error */

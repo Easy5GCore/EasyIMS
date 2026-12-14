@@ -237,6 +237,16 @@ func (e *Engine) LastBase(ctx context.Context, component, path string) (string, 
 	return r.Content, true, nil
 }
 
+// LatestState returns the newest recorded state of a live file with its
+// content (secrets as placeholders), or nil when the history has none.
+func (e *Engine) LatestState(ctx context.Context, component, path string) (*Revision, error) {
+	m, err := e.latestRevision(ctx, component, path)
+	if err != nil || m == nil {
+		return nil, err
+	}
+	return e.GetRevision(ctx, m.ID)
+}
+
 // LiveRecorded reports whether a live file's state (its raw sha256, "" when
 // the file is missing) is the newest one the history has, that is, the
 // file wasn't changed outside EasyIMS since. A file the history doesn't

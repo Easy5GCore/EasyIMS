@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/network"
 )
@@ -106,6 +107,19 @@ func (s *Server) registerNetwork() {
 				return nil, netErr(err)
 			}
 			return &struct{ Body network.Tx }{Body: *t}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "dismissRestoredNetwork", Method: http.MethodDelete, Path: "/network/restored",
+		Summary: "Forget a restored backup's network settings (this host keeps its own)", Tags: tags, DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
+				return nil, err
+			}
+			if err := svc.DismissRestored(ctx); err != nil {
+				return nil, s.internal(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "network.restored.dismiss", TargetType: "network", TargetID: "restored"})
+			return nil, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "confirmNetwork", Method: http.MethodPost, Path: "/network/transactions/{id}/confirm", Summary: "Keep a pending network change", Tags: tags},

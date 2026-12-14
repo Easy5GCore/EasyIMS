@@ -47,6 +47,13 @@ Commands:
                                   saved network settings: the recovery when a routing
                                   change went wrong and the web UI can't be reached
   kek generate                    print a new random key-encryption key (hex)
+  backup create [--include-history] [--passphrase-file FILE]
+                                  make a full backup (stored in /var/lib/easyims-backups)
+  backup inspect [--passphrase-file FILE] FILE
+                                  decrypt a backup, verify every checksum, show what it holds
+  backup restore [--passphrase-file FILE] [--confirm-hostname NAME] FILE
+                                  restore a full backup (a file, or a stored backup's name)
+                                  onto this host, after a safety copy; works on a fresh install
 `
 
 func main() {
@@ -79,6 +86,8 @@ func run(cfgPath string, args []string) error {
 		}
 		fmt.Println(k)
 		return nil
+	case "backup":
+		return backupCmd(cfgPath, args[1:])
 	}
 
 	cfg, err := appconfig.Load(cfgPath)

@@ -781,6 +781,395 @@
         ],
         "type": "object"
       },
+      "BackupHostCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "description": "This host's name",
+            "type": "string"
+          },
+          "missing_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "same_addresses": {
+            "description": "The backup's host had the same interface addresses",
+            "type": "boolean"
+          },
+          "same_hostname": {
+            "type": "boolean"
+          },
+          "same_machine": {
+            "description": "The backup was made on this machine (same machine-id)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hostname",
+          "same_hostname",
+          "same_machine",
+          "same_addresses",
+          "missing_addresses"
+        ],
+        "type": "object"
+      },
+      "BackupHostFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/BackupInterface"
+            },
+            "type": "array"
+          },
+          "listen": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "interfaces"
+        ],
+        "type": "object"
+      },
+      "BackupInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "easyims_version": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "include_history": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "full",
+              "subscribers"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "pre-restore: the safety copy made before a restore",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA-256 of the encrypted file, to check a downloaded copy",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "size",
+          "created",
+          "created_by",
+          "hostname",
+          "easyims_version",
+          "counts",
+          "include_history",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "BackupInspection": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupInspection.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "$ref": "#/components/schemas/BackupHostCheck"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/BackupManifest"
+          },
+          "stage": {
+            "description": "Pass to the restore",
+            "type": "string"
+          },
+          "version": {
+            "description": "This EasyIMS's version",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "stage",
+          "expires",
+          "manifest",
+          "host",
+          "version",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "BackupInterface": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "addresses"
+        ],
+        "type": "object"
+      },
+      "BackupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "restore": {
+            "type": "string"
+          },
+          "schema_only": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "path",
+          "description",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "BackupManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "contents": {
+            "items": {
+              "$ref": "#/components/schemas/BackupItem"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "easyims_version": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "format_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "$ref": "#/components/schemas/BackupHostFacts"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/BackupOptions"
+          }
+        },
+        "required": [
+          "format",
+          "format_version",
+          "kind",
+          "created",
+          "easyims_version",
+          "hostname",
+          "contents",
+          "counts",
+          "options"
+        ],
+        "type": "object"
+      },
+      "BackupOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "include_history": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "include_history"
+        ],
+        "type": "object"
+      },
+      "BackupSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "keep_full": {
+            "description": "Full backups kept on this host; older ones are deleted when a new one is made (0 keeps all). Safety copies made before a restore are kept apart: the last two.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "keep_subscribers": {
+            "description": "Subscriber backups kept on this host (0 keeps all)",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upload_limit_mb": {
+            "description": "Largest backup file that may be uploaded for a restore, in MB",
+            "format": "int64",
+            "maximum": 262144,
+            "minimum": 16,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keep_full",
+          "keep_subscribers",
+          "upload_limit_mb"
+        ],
+        "type": "object"
+      },
+      "BackupUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupUpload.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "size"
+        ],
+        "type": "object"
+      },
       "BeginPasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4002,6 +4391,58 @@
         ],
         "type": "object"
       },
+      "CreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CreateInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "include_history": {
+            "description": "Include call traces and job history (larger)",
+            "type": "boolean"
+          },
+          "passphrase": {
+            "description": "Encrypts the backup; it can't be opened without it",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
+      "CreateInputBody1": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CreateInputBody1.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "Encrypts the backup; it can't be opened without it",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
       "CreateTokenInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4460,6 +4901,26 @@
           "content",
           "base_raw_sha"
         ],
+        "type": "object"
+      },
+      "DumpScanInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DumpScanInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "database": {
+            "description": "The database to read (default: the dump's open5gs one)",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "EPDGDNS": {
@@ -6439,6 +6900,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "database": {
+            "description": "The dump's database to read (default: its open5gs one)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dump": {
+            "description": "An uploaded dump's id, instead of the MongoDB connection",
+            "maxLength": 32,
+            "type": "string"
+          },
           "imsis": {
             "items": {
               "type": "string"
@@ -6539,6 +7010,39 @@
           "imsi",
           "msisdn",
           "ki"
+        ],
+        "type": "object"
+      },
+      "InspectInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/InspectInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "Or a backup stored on this host",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "passphrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "upload": {
+            "description": "An uploaded file's id",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
         ],
         "type": "object"
       },
@@ -6686,6 +7190,29 @@
         ],
         "type": "object"
       },
+      "JobOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/JobOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
       "JobStep": {
         "additionalProperties": false,
         "properties": {
@@ -6790,6 +7317,25 @@
         "required": [
           "ki"
         ],
+        "type": "object"
+      },
+      "LastOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LastOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "restore": {
+            "$ref": "#/components/schemas/RestoreStatus",
+            "description": "Absent when this host was never restored"
+          }
+        },
         "type": "object"
       },
       "ListOutBody": {
@@ -9640,6 +10186,29 @@
         ],
         "type": "object"
       },
+      "NetworkRestoredModel": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "description": "When the backup was made",
+            "format": "date-time",
+            "type": "string"
+          },
+          "hostname": {
+            "description": "The host the backup was made on",
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/NetworkModel"
+          }
+        },
+        "required": [
+          "model",
+          "hostname",
+          "created"
+        ],
+        "type": "object"
+      },
       "NetworkRoute": {
         "additionalProperties": false,
         "properties": {
@@ -10316,6 +10885,9 @@
           "pending": {
             "$ref": "#/components/schemas/NetworkTx"
           },
+          "restored": {
+            "$ref": "#/components/schemas/NetworkRestoredModel"
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/NetRoute"
@@ -10623,6 +11195,111 @@
         },
         "required": [
           "saved"
+        ],
+        "type": "object"
+      },
+      "Open5GSDump": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Open5GSDump.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "databases": {
+            "items": {
+              "$ref": "#/components/schemas/Open5GSDumpDB"
+            },
+            "type": "array"
+          },
+          "default": {
+            "description": "The database to read: open5gs when the dump has it",
+            "type": "string"
+          },
+          "expires": {
+            "description": "It is forgotten then, or after an import",
+            "format": "date-time",
+            "type": "string"
+          },
+          "format": {
+            "description": "What the file was read as",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The uploaded file's name",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes uploaded",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "expires",
+          "name",
+          "format",
+          "size",
+          "databases",
+          "default"
+        ],
+        "type": "object"
+      },
+      "Open5GSDumpDB": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "subscribers": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "subscribers"
+        ],
+        "type": "object"
+      },
+      "OpenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OpenInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "Or a subscriber backup stored on this host",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "passphrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "upload": {
+            "description": "An uploaded file's id",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
         ],
         "type": "object"
       },
@@ -11838,6 +12515,277 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "RestoreInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RestoreInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm_hostname": {
+            "description": "This host's name, typed to confirm",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "The backup's passphrase; the safety copy made first is encrypted with it too",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          },
+          "stage": {
+            "description": "From the inspection",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "passphrase",
+          "confirm_hostname"
+        ],
+        "type": "object"
+      },
+      "RestoreInputBody1": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RestoreInputBody1.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "For replace: the word REPLACE",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "mode": {
+            "description": "add_missing: only subscribers this host lacks; add_update: also update the ones that differ; replace: make this host's subscribers exactly the backup's (deletes the others)",
+            "enum": [
+              "add_missing",
+              "add_update",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "session": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "RestoreOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RestoreOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriberBackupResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "RestorePhase": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "state"
+        ],
+        "type": "object"
+      },
+      "RestoreSource": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "easyims_version": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "hostname",
+          "created",
+          "created_by",
+          "easyims_version"
+        ],
+        "type": "object"
+      },
+      "RestoreStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RestoreStarted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token"
+        ],
+        "type": "object"
+      },
+      "RestoreStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RestoreStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "actor_ip": {
+            "type": "string"
+          },
+          "deploy_job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "network_pending": {
+            "type": "boolean"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/RestorePhase"
+            },
+            "type": "array"
+          },
+          "safety_copy": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RestoreSource"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "awaiting_deploy",
+              "deploying",
+              "done",
+              "failed",
+              "deploy_failed"
+            ],
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "phases",
+          "source",
+          "actor",
+          "started",
+          "warnings",
+          "network_pending"
         ],
         "type": "object"
       },
@@ -13887,7 +14835,8 @@
               "gui",
               "provision",
               "rollback",
-              "code"
+              "code",
+              "restore"
             ],
             "type": "string"
           },
@@ -14665,6 +15614,151 @@
           "amf",
           "ifc_path",
           "registered"
+        ],
+        "type": "object"
+      },
+      "SubscriberBackupOpened": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SubscriberBackupOpened.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/BackupManifest"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriberBackupRow"
+            },
+            "type": "array"
+          },
+          "session": {
+            "description": "Pass to the restore",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SubscriberBackupSummary"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "session",
+          "expires",
+          "manifest",
+          "rows",
+          "summary",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "SubscriberBackupResult": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "updated",
+              "unchanged",
+              "deleted",
+              "skipped",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "imsi",
+          "status",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "SubscriberBackupRow": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "status": {
+            "description": "new: only in the backup; identical; different: in both with differences; only_here: on this host but not in the backup",
+            "enum": [
+              "new",
+              "identical",
+              "different",
+              "only_here"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "status",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "SubscriberBackupSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "different": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "identical": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "new": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "only_here": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new",
+          "identical",
+          "different",
+          "only_here"
         ],
         "type": "object"
       },
@@ -18424,6 +19518,770 @@
           "auth"
         ],
         "x-permission": ""
+      }
+    },
+    "/backup/settings": {
+      "get": {
+        "operationId": "getBackupSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Backup settings",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      },
+      "put": {
+        "operationId": "putBackupSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change the backup settings",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full": {
+      "get": {
+        "operationId": "listFullBackups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Full backups stored on this host, newest first",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      },
+      "post": {
+        "operationId": "createFullBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a full backup of EasyIMS (a job)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/inspect": {
+      "post": {
+        "operationId": "inspectFullBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupInspection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Decrypt a full backup and verify every checksum; nothing changes. Returns what it holds, to review before restoring.",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/restore": {
+      "post": {
+        "operationId": "restoreFullBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStarted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore a verified full backup onto this host (replaces its databases, configuration and key; signs everyone out)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/restore/last": {
+      "get": {
+        "operationId": "getLastRestore",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The last full restore on this host",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/upload": {
+      "post": {
+        "operationId": "uploadFullBackup",
+        "parameters": [
+          {
+            "description": "The uploaded file's name (to recognise its format)",
+            "in": "header",
+            "name": "X-Filename",
+            "schema": {
+              "description": "The uploaded file's name (to recognise its format)",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The file",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload a full backup file to restore (stored encrypted, as uploaded, until it is restored or for a day)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/{name}": {
+      "delete": {
+        "operationId": "deleteFullBackup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "pattern": "^easyims-[A-Za-z0-9-]+\\.easyims-(backup|subscribers)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a stored full backup",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/full/{name}/download": {
+      "get": {
+        "operationId": "downloadFullBackup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "pattern": "^easyims-[A-Za-z0-9-]+\\.easyims-(backup|subscribers)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a full backup (encrypted, as stored)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/restore/status": {
+      "get": {
+        "operationId": "getRestoreStatus",
+        "parameters": [
+          {
+            "description": "The token the restore returned",
+            "in": "header",
+            "name": "X-Restore-Token",
+            "schema": {
+              "description": "The token the restore returned",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A full restore's progress, for the page that started it (no sign-in: the restore signs everyone out; the token it returned is the key)",
+        "tags": [
+          "backup"
+        ],
+        "x-public": true
+      }
+    },
+    "/backups/subscribers": {
+      "get": {
+        "operationId": "listSubscriberBackups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Subscriber backups stored on this host, newest first",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers"
+      },
+      "post": {
+        "operationId": "createSubscriberBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInputBody1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Back up every subscriber with its keys (encrypted) and store it on this host",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers"
+      }
+    },
+    "/backups/subscribers/open": {
+      "post": {
+        "operationId": "openSubscriberBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriberBackupOpened"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Decrypt a subscriber backup and compare it with this host's subscribers; nothing changes (keys stay on the server)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers subscribers.write"
+      }
+    },
+    "/backups/subscribers/open/{session}": {
+      "delete": {
+        "operationId": "closeSubscriberBackup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget an opened subscriber backup",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers"
+      }
+    },
+    "/backups/subscribers/restore": {
+      "post": {
+        "operationId": "restoreSubscriberBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreInputBody1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore subscribers from an opened subscriber backup",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers subscribers.write"
+      }
+    },
+    "/backups/subscribers/upload": {
+      "post": {
+        "operationId": "uploadSubscriberBackup",
+        "parameters": [
+          {
+            "description": "The uploaded file's name (to recognise its format)",
+            "in": "header",
+            "name": "X-Filename",
+            "schema": {
+              "description": "The uploaded file's name (to recognise its format)",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The file",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload a subscriber backup file to restore (kept encrypted, as uploaded, until it is opened)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers subscribers.write"
+      }
+    },
+    "/backups/subscribers/{name}": {
+      "delete": {
+        "operationId": "deleteSubscriberBackup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "pattern": "^easyims-[A-Za-z0-9-]+\\.easyims-(backup|subscribers)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a stored subscriber backup",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers"
+      }
+    },
+    "/backups/subscribers/{name}/download": {
+      "get": {
+        "operationId": "downloadSubscriberBackup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "pattern": "^easyims-[A-Za-z0-9-]+\\.easyims-(backup|subscribers)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a subscriber backup (encrypted, as stored)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.subscribers"
       }
     },
     "/charging": {
@@ -22316,6 +24174,31 @@
         "x-permission": "network.read"
       }
     },
+    "/network/restored": {
+      "delete": {
+        "operationId": "dismissRestoredNetwork",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget a restored backup's network settings (this host keeps its own)",
+        "tags": [
+          "network"
+        ],
+        "x-permission": "network.write"
+      }
+    },
     "/network/routing/bgp/neighbors/{address}/refresh": {
       "post": {
         "operationId": "refreshBGPNeighbor",
@@ -22884,6 +24767,152 @@
           "open5gs"
         ],
         "x-permission": "subscribers.read"
+      }
+    },
+    "/open5gs/dumps": {
+      "post": {
+        "operationId": "uploadOpen5GSDump",
+        "parameters": [
+          {
+            "description": "The uploaded file's name (to recognise its format)",
+            "in": "header",
+            "name": "X-Filename",
+            "schema": {
+              "description": "The uploaded file's name (to recognise its format)",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The file",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Open5GSDump"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload an Open5GS MongoDB dump (mongodump --archive, a subscribers.bson, or a tar/zip of a dump directory; gzip or not). It is read in memory and kept there only, for 30 minutes or until an import.",
+        "tags": [
+          "open5gs"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/open5gs/dumps/{id}": {
+      "delete": {
+        "operationId": "deleteOpen5GSDump",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget an uploaded dump",
+        "tags": [
+          "open5gs"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/open5gs/dumps/{id}/scan": {
+      "post": {
+        "operationId": "scanOpen5GSDump",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DumpScanInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the subscribers in an uploaded dump and compare them with the HSS (keys stay on the server)",
+        "tags": [
+          "open5gs"
+        ],
+        "x-permission": "subscribers.write"
       }
     },
     "/open5gs/import": {

@@ -32,6 +32,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/subbackup"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 	"github.com/paulmataruso/easyims/internal/tracing"
@@ -77,6 +78,10 @@ type Server struct {
 	api huma.API
 	// overview caches the Overview page's figures.
 	overview overviewCache
+	// Opened subscriber backups and uploaded Open5GS dumps: they hold SIM
+	// keys, so they stay in memory only, for a while.
+	subOpen *held[*subOpened]
+	dumps   *held[*heldDump]
 }
 
 func init() {
@@ -168,10 +173,19 @@ func OpenAPISpec() ([]byte, error) {
 // New builds the HTTP handler.
 func New(d Deps) http.Handler {
 	s := &Server{d: d}
-	return s.handler()
+	h := s.handler()
+	go func() {
+		for range time.Tick(time.Minute) {
+			s.subOpen.sweep()
+			s.dumps.sweep()
+		}
+	}()
+	return h
 }
 
 func (s *Server) handler() http.Handler {
+	s.subOpen = newHeld(func(o *subOpened) { subbackup.Wipe(o.records) }, 3)
+	s.dumps = newHeld(func(d *heldDump) { d.dump.Clear() }, 3)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(s.securityHeaders)
@@ -224,6 +238,12 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/tracing") {
 				return "Trace" + name
 			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/subbackup") {
+				return "SubscriberBackup" + name
+			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/backupfmt") && !strings.HasPrefix(name, "Backup") {
+				return "Backup" + name
+			}
 			return name
 		})
 		s.api = humachi.New(ar, cfg)
@@ -248,6 +268,7 @@ func (s *Server) handler() http.Handler {
 		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()
+		s.registerBackup()
 		s.registerNetwork()
 		s.registerRouting()
 		s.registerPacketCore()

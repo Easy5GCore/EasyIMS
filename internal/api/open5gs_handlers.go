@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -35,8 +36,38 @@ func (s *Server) open5gsURI(ctx context.Context, given string, save bool) (strin
 	return uri, err
 }
 
+// heldDump is an uploaded mongodump, held in memory (it holds SIM keys).
+type heldDump struct {
+	dump *open5gs.Dump
+	name string
+}
+
+// Open5GSDump is an uploaded Open5GS MongoDB dump.
+type Open5GSDump struct {
+	ID        string          `json:"id"`
+	Expires   time.Time       `json:"expires" doc:"It is forgotten then, or after an import"`
+	Name      string          `json:"name" doc:"The uploaded file's name"`
+	Format    string          `json:"format" doc:"What the file was read as"`
+	Size      int64           `json:"size" doc:"Bytes uploaded"`
+	Databases []Open5GSDumpDB `json:"databases"`
+	Default   string          `json:"default" doc:"The database to read: open5gs when the dump has it"`
+}
+
+// Open5GSDumpDB is a database in a dump.
+type Open5GSDumpDB struct {
+	Name        string `json:"name"`
+	Subscribers int    `json:"subscribers"`
+}
+
+// maxDump bounds an uploaded dump (read into memory).
+const maxDump = 512 << 20
+
+type dumpPath struct {
+	ID string `path:"id" pattern:"^[0-9a-f]{32}$"`
+}
+
 func importErr(err error) error {
-	if errors.Is(err, open5gs.ErrURI) {
+	if errors.Is(err, open5gs.ErrURI) || errors.Is(err, open5gs.ErrDump) {
 		return huma.Error422UnprocessableEntity(err.Error())
 	}
 	var he huma.StatusError
@@ -89,10 +120,75 @@ func (s *Server) registerOpen5GS() {
 			return &struct{ Body open5gs.Scan }{Body: *res}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "uploadOpen5GSDump", Method: http.MethodPost, Path: "/open5gs/dumps",
+		Summary: "Upload an Open5GS MongoDB dump (mongodump --archive, a subscribers.bson, or a tar/zip of a dump directory; gzip or not). It is read in memory and kept there only, for 30 minutes or until an import.",
+		Tags:    tags, RequestBody: binaryBody},
+		func(ctx context.Context, in *rawUpload) (*struct{ Body Open5GSDump }, error) {
+			p, err := require(ctx, auth.PermSubscribersWrite)
+			if err != nil {
+				return nil, err
+			}
+			d, err := open5gs.ParseDump(in.body, in.Filename, min(s.uploadLimit(ctx), maxDump))
+			if err != nil {
+				return nil, importErr(err)
+			}
+			name := in.Filename
+			if name == "" {
+				name = "uploaded dump"
+			}
+			id, exp := s.dumps.put(p.UserID, &heldDump{dump: d, name: name})
+			out := Open5GSDump{ID: id, Expires: exp, Name: name, Format: d.Format, Size: d.Size, Default: d.Default(), Databases: []Open5GSDumpDB{}}
+			for _, db := range d.Databases() {
+				out.Databases = append(out.Databases, Open5GSDumpDB{Name: db, Subscribers: d.Count(db)})
+			}
+			return &struct{ Body Open5GSDump }{Body: out}, nil
+		})
+
+	type dumpScanInput struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{32}$"`
+		Body struct {
+			Database string `json:"database,omitempty" maxLength:"64" doc:"The database to read (default: the dump's open5gs one)"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "scanOpen5GSDump", Method: http.MethodPost, Path: "/open5gs/dumps/{id}/scan",
+		Summary: "Read the subscribers in an uploaded dump and compare them with the HSS (keys stay on the server)", Tags: tags},
+		func(ctx context.Context, in *dumpScanInput) (*struct{ Body open5gs.Scan }, error) {
+			p, err := require(ctx, auth.PermSubscribersWrite)
+			if err != nil {
+				return nil, err
+			}
+			h, ok := s.dumps.get(p.UserID, in.ID)
+			if !ok {
+				return nil, huma.Error404NotFound("the uploaded dump expired; upload it again")
+			}
+			db := in.Body.Database
+			if db == "" {
+				db = h.dump.Default()
+			}
+			res, err := h.dump.Scan(ctx, db, s.d.Subscribers)
+			if err != nil {
+				return nil, importErr(err)
+			}
+			return &struct{ Body open5gs.Scan }{Body: *res}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "deleteOpen5GSDump", Method: http.MethodDelete, Path: "/open5gs/dumps/{id}",
+		Summary: "Forget an uploaded dump", Tags: tags, DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *dumpPath) (*struct{}, error) {
+			p, err := require(ctx, auth.PermSubscribersWrite)
+			if err != nil {
+				return nil, err
+			}
+			s.dumps.remove(p.UserID, in.ID)
+			return nil, nil
+		})
+
 	type importInput struct {
 		Body struct {
-			URI   string   `json:"uri,omitempty" maxLength:"1024"`
-			IMSIs []string `json:"imsis" minItems:"1" maxItems:"5000"`
+			URI      string   `json:"uri,omitempty" maxLength:"1024"`
+			Dump     string   `json:"dump,omitempty" maxLength:"32" doc:"An uploaded dump's id, instead of the MongoDB connection"`
+			Database string   `json:"database,omitempty" maxLength:"64" doc:"The dump's database to read (default: its open5gs one)"`
+			IMSIs    []string `json:"imsis" minItems:"1" maxItems:"5000"`
 		}
 	}
 	type importOutput struct {
@@ -103,16 +199,37 @@ func (s *Server) registerOpen5GS() {
 	huma.Register(s.api, huma.Operation{OperationID: "importOpen5GS", Method: http.MethodPost, Path: "/open5gs/import",
 		Summary: "Create the chosen Open5GS subscribers in the HSS; keys go from Open5GS straight to the HSS", Tags: tags},
 		func(ctx context.Context, in *importInput) (*importOutput, error) {
-			if _, err := require(ctx, auth.PermSubscribersWrite); err != nil {
+			p, err := require(ctx, auth.PermSubscribersWrite)
+			if err != nil {
 				return nil, err
 			}
-			uri, err := s.open5gsURI(ctx, in.Body.URI, false)
-			if err != nil {
-				return nil, importErr(err)
+			var res []open5gs.Result
+			targetType, target := "open5gs", ""
+			if in.Body.Dump != "" {
+				h, ok := s.dumps.get(p.UserID, in.Body.Dump)
+				if !ok {
+					return nil, huma.Error404NotFound("the uploaded dump expired; upload it again")
+				}
+				db := in.Body.Database
+				if db == "" {
+					db = h.dump.Default()
+				}
+				targetType, target = "open5gs-dump", h.name+" ("+db+")"
+				res, err = h.dump.Import(ctx, db, in.Body.IMSIs, s.d.Subscribers)
+				if err == nil {
+					// Imported: the keys don't stay in memory any longer.
+					s.dumps.remove(p.UserID, in.Body.Dump)
+				}
+			} else {
+				uri, uerr := s.open5gsURI(ctx, in.Body.URI, false)
+				if uerr != nil {
+					return nil, importErr(uerr)
+				}
+				target = open5gs.RedactURI(uri)
+				res, err = open5gs.Import(ctx, uri, in.Body.IMSIs, s.d.Subscribers)
 			}
-			res, err := open5gs.Import(ctx, uri, in.Body.IMSIs, s.d.Subscribers)
 			if err != nil {
-				s.auditWrite(ctx, audit.Entry{Action: "subscriber.import", TargetType: "open5gs", TargetID: open5gs.RedactURI(uri), Result: audit.ResultFailure, Error: err.Error()})
+				s.auditWrite(ctx, audit.Entry{Action: "subscriber.import", TargetType: targetType, TargetID: target, Result: audit.ResultFailure, Error: err.Error()})
 				return nil, importErr(err)
 			}
 			counts := map[string]int{}
@@ -123,7 +240,7 @@ func (s *Server) registerOpen5GS() {
 					created = append(created, r.IMSI)
 				}
 			}
-			s.auditWrite(ctx, audit.Entry{Action: "subscriber.import", TargetType: "open5gs", TargetID: open5gs.RedactURI(uri),
+			s.auditWrite(ctx, audit.Entry{Action: "subscriber.import", TargetType: targetType, TargetID: target,
 				Details: map[string]any{"created": counts["created"], "skipped": counts["skipped"], "failed": counts["failed"], "imsis": created}})
 			out := &importOutput{}
 			out.Body.Results = res
