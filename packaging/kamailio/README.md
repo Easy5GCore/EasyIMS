@@ -388,6 +388,14 @@ path counted as registered until its registration would have expired, and
 registrations, de-registered contacts kept until they expire). Health and the
 Grafana dashboards read these.
 
+`patches/0035` (EasyIMS's own) does the same for the S-CSCF's IMPUs.
+`ims_usrloc_scscf`'s `active_impus` counts every IMPU record, and the S-CSCF
+also keeps one for an identity that is not registered (state unregistered:
+its profile is downloaded with a SAR `UNREGISTERED_USER` after a call or an
+SMS to it), so Health said "2 registered IMPUs" with nobody registered. Two
+new statistics walk the location domain: `registered_impus` (state
+registered) and `unregistered_impus` (state unregistered). Health shows both.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and

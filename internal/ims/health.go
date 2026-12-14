@@ -593,7 +593,17 @@ func (p *Provisioner) kamailioHealth(ctx context.Context, ag HealthAgent, f *NFH
 		add("UAR timeouts", num("ims_icscf.uar_timeouts"), warnIf(num("ims_icscf.uar_timeouts")))
 		add("LIR timeouts", num("ims_icscf.lir_timeouts"), warnIf(num("ims_icscf.lir_timeouts")))
 	case "scscf":
-		add("Registered IMPUs", num("ims_usrloc_scscf.active_impus"), "")
+		// Registered state only (patch 0035). active_impus counts every
+		// IMPU record, the ones the S-CSCF keeps unregistered too (it
+		// downloads the profile of an unregistered identity for a call or
+		// an SMS to it and keeps it). Without the patch's statistics only
+		// the record count can be shown, under its real name.
+		if _, ok := stats["ims_usrloc_scscf.registered_impus"]; ok {
+			add("Registered IMPUs", num("ims_usrloc_scscf.registered_impus"), "")
+			add("IMPUs kept unregistered", num("ims_usrloc_scscf.unregistered_impus"), "")
+		} else {
+			add("IMPU records", num("ims_usrloc_scscf.active_impus"), "")
+		}
 		add("Contacts", num("ims_usrloc_scscf.active_contacts"), "")
 		add("Active calls", num("dialog_ng.active"), "")
 		add("Registrations accepted", num("ims_registrar_scscf.accepted_regs"), "")

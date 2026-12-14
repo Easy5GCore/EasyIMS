@@ -587,7 +587,7 @@
     {
       "type": "stat",
       "title": "Registered IMPUs",
-      "description": "Public user identities registered at the S-CSCF (ims_usrloc_scscf active_impus).",
+      "description": "Public user identities registered at the S-CSCF (ims_usrloc_scscf registered_impus, EasyIMS patch 0035). Identities the S-CSCF keeps unregistered (after a call or an SMS to an unregistered user) are not counted.",
       "id": 9,
       "datasource": {
         "type": "prometheus",
@@ -642,7 +642,7 @@
             "type": "prometheus",
             "uid": "easyims-prometheus"
           },
-          "expr": "sum(kamailio_ims_usrloc_scscf_active_impus)",
+          "expr": "sum(kamailio_ims_usrloc_scscf_registered_impus)",
           "legendFormat": "__auto",
           "range": false,
           "instant": true,
@@ -1073,7 +1073,7 @@
             "type": "prometheus",
             "uid": "easyims-prometheus"
           },
-          "expr": "sum(kamailio_ims_usrloc_scscf_active_impus)",
+          "expr": "sum(kamailio_ims_usrloc_scscf_registered_impus)",
           "legendFormat": "S-CSCF IMPUs",
           "range": true,
           "instant": false,
