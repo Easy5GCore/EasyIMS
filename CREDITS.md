@@ -12,6 +12,7 @@ Licences and the exact terms for material EasyIMS installs or ships are in
 |---|---|
 | [Open5GS](https://open5gs.org/) ([GitHub](https://github.com/open5gs/open5gs)) | The 4G/5G packet core EasyIMS is built for and tested against: Rx to its PCRF, N5 to its PCF, and the subscriber import from its database. Every real-radio call so far went through Open5GS. |
 | [VectorCore SMSC](https://github.com/vectorcore-mobile/vectorcore-smsc) | The SMSC behind SMS over IMS, built from source with EasyIMS's patches. |
+| [VectorCore MMSC](https://github.com/vectorcore-mobile/vectorcore-mmsc) | The MMSC behind picture and group messages, built from source with EasyIMS's patches, including the group-messaging and SMPP fixes from [Beamlink's fork](https://github.com/Beamlink/vectorcore-mmsc). |
 | [VectorCore ePDG](https://github.com/vectorcore-mobile/vectorcore-ePDG) and [VectorCore AAA](https://github.com/vectorcore-mobile/vectorcore-aaa) | A reference ePDG and AAA for Wi-Fi calling. |
 | [osmo-epdg](https://github.com/herlesupreeth/osmo-epdg) and [strongswan-epdg](https://github.com/herlesupreeth/strongswan-epdg) | The second reference ePDG for Wi-Fi calling (Osmocom's ePDG with the community branches maintained by Supreeth Herle). |
 
@@ -62,8 +63,9 @@ Licences and the exact terms for material EasyIMS installs or ships are in
   [go-yaml](https://github.com/goccy/go-yaml), [netlink](https://github.com/vishvananda/netlink),
   [sftp](https://github.com/pkg/sftp), [minio-go](https://github.com/minio/minio-go) (S3 backup targets, Apache-2.0), [go-udiff](https://github.com/aymanbagabas/go-udiff), the
   [MongoDB Go driver](https://github.com/mongodb/mongo-go-driver),
-  [age](https://github.com/FiloSottile/age) by Filippo Valsorda (backup encryption) and the Go `x/`
-  libraries.
+  [age](https://github.com/FiloSottile/age) by Filippo Valsorda (backup encryption),
+  [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) (the pure-Go SQLite in the SMSC and MMSC builds)
+  and the Go `x/` libraries.
 - **Web:** [React](https://react.dev/), [TanStack Router and Query](https://tanstack.com/),
   [Radix UI](https://www.radix-ui.com/), [Tailwind CSS](https://tailwindcss.com/),
   [Monaco Editor](https://microsoft.github.io/monaco-editor/), [React Flow](https://reactflow.dev/),

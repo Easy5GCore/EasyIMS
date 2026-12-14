@@ -1,0 +1,142 @@
+From: EasyIMS
+Subject: api: GET /api/v1/messages/{id}/content reads the stored PDU
+
+EasyIMS's MMS page shows a message's content to users allowed to see it
+(each view is audited), and must not disturb delivery while it does. An
+MM1 retrieval (GET ?id=) would set the message to "delivering". The new
+admin endpoint returns the stored PDU as the content store holds it (for
+local recipients the m-retrieve-conf phones fetch, otherwise the
+submitted PDU), as application/vnd.wap.mms-message, and changes nothing;
+404 when the message or its content is gone. The admin API stays on
+loopback (EasyIMS proxies it with its own permissions). EasyIMS
+(ADR-0030 decision 7).
+---
+--- /dev/null
++++ b/api/rest/content.go
+@@ -0,0 +1,51 @@
++package rest
++
++import (
++	"context"
++	"errors"
++	"io"
++	"io/fs"
++
++	"github.com/danielgtaylor/huma/v2"
++)
++
++// maxContentBytes bounds what GET /api/v1/messages/{id}/content reads.
++const maxContentBytes = 64 << 20
++
++type messageContentOutput struct {
++	ContentType string `header:"Content-Type"`
++	Body        []byte
++}
++
++// getMessageContent returns the stored message PDU as the content store
++// holds it (EasyIMS): for local recipients the m-retrieve-conf the phones
++// fetch, otherwise the submitted PDU. Unlike an MM1 retrieval it changes
++// nothing: the message status and its events stay as they are.
++func (r *Router) getMessageContent(ctx context.Context, input *messageInput) (*messageContentOutput, error) {
++	msg, err := r.repo.GetMessage(ctx, input.ID)
++	if err != nil {
++		return nil, huma.Error404NotFound("message not found", err)
++	}
++	if r.store == nil || msg.ContentPath == "" {
++		return nil, huma.Error404NotFound("message content is not stored")
++	}
++	reader, _, err := r.store.Get(ctx, msg.ContentPath)
++	if err != nil {
++		if errors.Is(err, fs.ErrNotExist) {
++			return nil, huma.Error404NotFound("message content is gone", err)
++		}
++		if ok, xerr := r.store.Exists(ctx, msg.ContentPath); xerr == nil && !ok {
++			return nil, huma.Error404NotFound("message content is gone", err)
++		}
++		return nil, huma.Error500InternalServerError("failed to read message content", err)
++	}
++	defer reader.Close()
++	data, err := io.ReadAll(io.LimitReader(reader, maxContentBytes+1))
++	if err != nil {
++		return nil, huma.Error500InternalServerError("failed to read message content", err)
++	}
++	if len(data) > maxContentBytes {
++		return nil, huma.Error500InternalServerError("message content is too large to return")
++	}
++	return &messageContentOutput{ContentType: "application/vnd.wap.mms-message", Body: data}, nil
++}
+--- /dev/null
++++ b/api/rest/content_test.go
+@@ -0,0 +1,62 @@
++package rest
++
++import (
++	"bytes"
++	"context"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++	"time"
++
++	"github.com/vectorcore/vectorcore-mmsc/internal/config"
++	"github.com/vectorcore/vectorcore-mmsc/internal/message"
++	"github.com/vectorcore/vectorcore-mmsc/internal/smpp"
++	"github.com/vectorcore/vectorcore-mmsc/internal/store"
++)
++
++// EasyIMS: the stored PDU can be read without changing the message.
++func TestRouterReturnsMessageContentReadOnly(t *testing.T) {
++	t.Parallel()
++	ctx := context.Background()
++	repo := newTestRepo(t)
++	st, err := store.NewFilesystem(config.FilesystemConfig{Root: t.TempDir()})
++	if err != nil {
++		t.Fatal(err)
++	}
++	pdu := []byte{0x8c, 0x84, 0x98, 'T', 0x00}
++	path, err := st.Put(ctx, "mid-content", bytes.NewReader(pdu), int64(len(pdu)), "application/vnd.wap.mms-message")
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, m := range []*message.Message{
++		{ID: "mid-content", TransactionID: "T", Status: message.StatusQueued, Direction: message.DirectionMO,
++			Origin: message.InterfaceMM1, From: "+12025550100", To: []string{"+12025550101"}, ContentPath: path},
++		{ID: "mid-gone", TransactionID: "G", Status: message.StatusQueued, Direction: message.DirectionMO,
++			Origin: message.InterfaceMM1, From: "+12025550100", To: []string{"+12025550101"}, ContentPath: "gone/none.mms"},
++	} {
++		if err := repo.CreateMessage(ctx, m); err != nil {
++			t.Fatal(err)
++		}
++	}
++	handler := NewRouter(config.Default(), repo, config.NewRuntimeStore(), smpp.NewManager(), st, "0.0.1d", time.Unix(0, 0))
++
++	rec := httptest.NewRecorder()
++	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/messages/mid-content/content", nil))
++	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), pdu) {
++		t.Fatalf("content: %d % x", rec.Code, rec.Body.Bytes())
++	}
++	if ct := rec.Header().Get("Content-Type"); ct != "application/vnd.wap.mms-message" {
++		t.Fatalf("Content-Type %q", ct)
++	}
++	got, err := repo.GetMessage(ctx, "mid-content")
++	if err != nil || got.Status != message.StatusQueued {
++		t.Fatalf("status after reading content: %v, %v; want queued", got.Status, err)
++	}
++	for _, id := range []string{"mid-gone", "no-such-message"} {
++		rec = httptest.NewRecorder()
++		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/messages/"+id+"/content", nil))
++		if rec.Code != http.StatusNotFound {
++			t.Fatalf("%s: %d, want 404", id, rec.Code)
++		}
++	}
++}
+--- a/api/rest/router.go
++++ b/api/rest/router.go
+@@ -53,6 +53,7 @@ func NewRouter(cfg *config.Config, repo db.Repository, runtimeStore *config.Runt
+ 	huma.Get(api, "/api/v1/messages/{id}", r.getMessage)
+ 	huma.Get(api, "/api/v1/messages/{id}/events", r.listMessageEvents)
+ 	huma.Get(api, "/api/v1/messages/{id}/smpp-submissions", r.listMessageSMPPSubmissions)
++	huma.Get(api, "/api/v1/messages/{id}/content", r.getMessageContent)
+ 	huma.Delete(api, "/api/v1/messages/{id}", r.deleteMessage)
+ 	huma.Patch(api, "/api/v1/messages/{id}/status", r.patchMessageStatus)
+ 	huma.Post(api, "/api/v1/messages/{id}/actions", r.postMessageAction)

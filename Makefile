@@ -2,13 +2,13 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X github.com/paulmataruso/easyims/internal/version.Version=$(VERSION) -X github.com/paulmataruso/easyims/internal/version.Commit=$(COMMIT)
 GOFLAGS := -trimpath
-BINS    := easyims-api easyims-agent easyimsctl easyims-mmtel easyims-chfgw
+BINS    := easyims-api easyims-agent easyimsctl easyims-mmtel easyims-chfgw easyims-mm1
 
-.PHONY: all build web go smsc smsc-test vet lint clean dist
+.PHONY: all build web go smsc smsc-test mmsc mmsc-test vet lint clean dist
 
 all: build
 
-build: web go smsc
+build: web go smsc mmsc
 
 go:
 	@mkdir -p bin
@@ -24,6 +24,13 @@ smsc:
 smsc-test:
 	@packaging/vectorcore-smsc/build.sh bin/vectorcore-smsc --test
 
+# The built-in MMSC: VectorCore MMSC with EasyIMS's patches (ADR-0030).
+mmsc:
+	@packaging/vectorcore-mmsc/build.sh bin/vectorcore-mmsc
+
+mmsc-test:
+	@packaging/vectorcore-mmsc/build.sh bin/vectorcore-mmsc --test
+
 vet:
 	go vet ./...
 
@@ -36,15 +43,16 @@ DIST := dist/easyims-$(VERSION)-linux-amd64
 dist: build
 	rm -rf $(DIST) $(DIST).tar.gz
 	mkdir -p $(DIST)/bin $(DIST)/packaging
-	cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/easyims-mmtel bin/easyims-chfgw $(DIST)/bin/
+	cp bin/easyims-api bin/easyims-agent bin/easyimsctl bin/vectorcore-smsc bin/vectorcore-mmsc bin/easyims-mmtel bin/easyims-chfgw bin/easyims-mm1 $(DIST)/bin/
 	cp -r packaging/systemd packaging/etc packaging/sql packaging/pyhss $(DIST)/packaging/
 	[ ! -d packaging/observability ] || cp -r packaging/observability $(DIST)/packaging/
 	mkdir -p $(DIST)/kamailio
 	cp -r packaging/kamailio/build-pcscf-modules.sh packaging/kamailio/pcscf-location-reset packaging/kamailio/scscf-profile-reset packaging/kamailio/upstream packaging/kamailio/patches $(DIST)/kamailio/
-	mkdir -p $(DIST)/packaging/vectorcore-smsc $(DIST)/packaging/frr $(DIST)/packaging/coredump
+	mkdir -p $(DIST)/packaging/vectorcore-smsc $(DIST)/packaging/vectorcore-mmsc $(DIST)/packaging/frr $(DIST)/packaging/coredump
 	install -m 0755 packaging/frr/install-frr.sh $(DIST)/packaging/frr/
 	install -m 0755 packaging/coredump/setup-coredump.sh $(DIST)/packaging/coredump/
 	cp packaging/vectorcore-smsc/install-smsc.sh $(DIST)/packaging/vectorcore-smsc/
+	cp packaging/vectorcore-mmsc/install-mmsc.sh $(DIST)/packaging/vectorcore-mmsc/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
 	tar -C dist -czf $(DIST).tar.gz $(notdir $(DIST))

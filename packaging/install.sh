@@ -76,7 +76,7 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel bin/easyims-chfgw packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh packaging/coredump/setup-coredump.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel bin/easyims-chfgw bin/easyims-mm1 packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh packaging/coredump/setup-coredump.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
 
@@ -138,7 +138,7 @@ note "web UI: $url"
 
 if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	echo
-	echo "This installs Kamailio, rtpengine, pyHSS, the SMSC, MariaDB, Redis, BIND, chrony and nftables"
+	echo "This installs Kamailio, rtpengine, pyHSS, the SMSC, the MMSC, MariaDB, Redis, BIND, chrony and nftables"
 	[ "$OBSERVABILITY" -eq 1 ] && echo "plus Prometheus and Grafana,"
 	echo "and EasyIMS, which then manages this host's network, firewall and services."
 	read -r -p "Continue? [y/N] " ok
@@ -225,13 +225,18 @@ run bash "$HERE/packaging/pyhss/install-pyhss.sh"
 step "Installing the SMSC"
 run bash "$HERE/packaging/vectorcore-smsc/install-smsc.sh" "$HERE/bin/vectorcore-smsc"
 
+# The MMSC, built with EasyIMS (VectorCore MMSC with EasyIMS's patches,
+# ADR-0030); EasyIMS configures and starts it when MMS is deployed.
+step "Installing the MMSC"
+run bash "$HERE/packaging/vectorcore-mmsc/install-mmsc.sh" "$HERE/bin/vectorcore-mmsc"
+
 # ------------------------------------------------------------------- EasyIMS
 
 step "Installing EasyIMS $(cat "$HERE/VERSION" 2>/dev/null || true)"
 getent group easyims >/dev/null || run groupadd --system easyims
 getent passwd easyims >/dev/null ||
 	run useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims
-run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl "$HERE"/bin/easyims-mmtel "$HERE"/bin/easyims-chfgw /usr/bin/
+run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl "$HERE"/bin/easyims-mmtel "$HERE"/bin/easyims-chfgw "$HERE"/bin/easyims-mm1 /usr/bin/
 run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
 run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials

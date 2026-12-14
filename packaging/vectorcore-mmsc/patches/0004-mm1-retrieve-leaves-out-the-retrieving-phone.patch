@@ -1,0 +1,166 @@
+From: EasyIMS
+Subject: mm1: m-retrieve-conf leaves the retrieving handset out of To/Cc
+
+Ported from Beamlink/vectorcore-mmsc ce17a8c (Apache-2.0).
+
+With every To/Cc listed (patch 0002), a phone that does not recognise its
+own number in To shows a one-to-one message as a group "with you and
+<own number>" (seen with Google Messages). When mm1.trust_msisdn_header is
+on and the retrieval carries the proxy's MSISDN header, that number is
+left out of To and Cc (digits compared, tolerant of a country-code
+prefix). Without the header nothing changes. EasyIMS (ADR-0030).
+---
+--- a/internal/mm1/group_test.go
++++ b/internal/mm1/group_test.go
+@@ -131,3 +131,88 @@ func TestTrustedMSISDNHeaderOverridesPDUFrom(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestRetrieveOmitsRetrievingHandset(t *testing.T) {
++	cfg := config.Default()
++	cfg.MM1.TrustMSISDNHeader = true
++	cfg.Database.Driver = "sqlite"
++	cfg.Database.DSN = t.TempDir() + "/mm1-self.db"
++	cfg.Store.Backend = "filesystem"
++	cfg.Store.Filesystem.Root = t.TempDir()
++
++	ctx := context.Background()
++	repo, err := db.Open(ctx, db.OpenOptions{Driver: cfg.Database.Driver, DSN: cfg.Database.DSN})
++	if err != nil {
++		t.Fatalf("open repo: %v", err)
++	}
++	defer repo.Close()
++	runMM1TestMigrations(t, repo)
++	contentStore, err := store.New(ctx, cfg.Store)
++	if err != nil {
++		t.Fatalf("new store: %v", err)
++	}
++	defer contentStore.Close()
++	server := NewServer(cfg, repo, contentStore, routing.NewEngine(repo), nil, nil, nil, nil)
++
++	raw, err := mmspdu.Encode(mmspdu.NewRetrieveConf("txn-self", []mmspdu.Part{{ContentType: "text/plain", Data: []byte("hi")}}))
++	if err != nil {
++		t.Fatalf("encode content: %v", err)
++	}
++	path, err := contentStore.Put(ctx, "mid-self", bytes.NewReader(raw), int64(len(raw)), "application/vnd.wap.mms-message")
++	if err != nil {
++		t.Fatalf("store content: %v", err)
++	}
++	for _, msg := range []*message.Message{
++		{ID: "mid-self", TransactionID: "txn-self", From: "9016399992", To: []string{"9820288882"},
++			ContentPath: path, StoreID: path, Parts: []message.Part{{ContentType: "text/plain", Data: []byte("hi")}}},
++		{ID: "mid-group", TransactionID: "txn-group", From: "9016399992", To: []string{"9820288882", "9910199993"},
++			CC: []string{"9910199996"}, ContentPath: path, StoreID: path, Parts: []message.Part{{ContentType: "text/plain", Data: []byte("hi")}}},
++	} {
++		if err := repo.CreateMessage(ctx, msg); err != nil {
++			t.Fatalf("create %s: %v", msg.ID, err)
++		}
++	}
++
++	retrieve := func(id, self string) *mmspdu.PDU {
++		req := httptest.NewRequest(http.MethodGet, "/mms/retrieve?id="+id, nil)
++		req.Header.Set("X-MSISDN", self)
++		rec := httptest.NewRecorder()
++		server.ServeHTTP(rec, req)
++		if rec.Code != http.StatusOK {
++			t.Fatalf("retrieve %s: %d %s", id, rec.Code, rec.Body.String())
++		}
++		pdu, err := mmspdu.Decode(rec.Body.Bytes())
++		if err != nil {
++			t.Fatalf("decode %s: %v", id, err)
++		}
++		return pdu
++	}
++
++	if n := len(retrieve("mid-self", "9820288882").AddressValues(mmspdu.FieldTo)); n != 0 {
++		t.Fatalf("1:1 retrieve listed %d To addresses, want 0 (self omitted)", n)
++	}
++	group := retrieve("mid-group", "+19820288882")
++	if n := len(group.AddressValues(mmspdu.FieldTo)); n != 1 {
++		t.Fatalf("group retrieve To count %d, want 1", n)
++	}
++	if n := len(group.AddressValues(mmspdu.FieldCC)); n != 1 {
++		t.Fatalf("group retrieve Cc count %d, want 1", n)
++	}
++}
++
++func TestSameNumber(t *testing.T) {
++	for _, tc := range []struct {
++		a, b string
++		want bool
++	}{
++		{"9820288882", "9820288882", true},
++		{"+19820288882/TYPE=PLMN", "9820288882", true},
++		{"9820288882", "9820288883", false},
++		{"123", "0123", false},
++		{"9820288882", "", false},
++	} {
++		if got := sameNumber(tc.a, tc.b); got != tc.want {
++			t.Errorf("sameNumber(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
++		}
++	}
++}
+--- a/internal/mm1/handler_mt.go
++++ b/internal/mm1/handler_mt.go
+@@ -6,6 +6,7 @@ import (
+ 	"errors"
+ 	"io"
+ 	"net/http"
++	"strings"
+ 
+ 	"go.uber.org/zap"
+ 
+@@ -80,11 +81,21 @@ func (h *MTHandler) HandleRetrieve(w http.ResponseWriter, r *http.Request) {
+ 	}
+ 	pdu.Headers[mmspdu.FieldFrom] = mmspdu.NewFromValue(from)
+ 	// List To and Cc so handsets thread group messages; Bcc stays hidden.
++	// The retrieving handset itself is left out: phones that don't recognize
++	// their own number would otherwise show a 1:1 message as a group.
++	self := ""
++	if h.cfg != nil && h.cfg.MM1.TrustMSISDNHeader {
++		self = msisdnFromHTTPHeaders(r)
++	}
+ 	for _, addr := range msg.To {
+-		pdu.AddAddress(mmspdu.FieldTo, addr)
++		if !sameNumber(addr, self) {
++			pdu.AddAddress(mmspdu.FieldTo, addr)
++		}
+ 	}
+ 	for _, addr := range msg.CC {
+-		pdu.AddAddress(mmspdu.FieldCC, addr)
++		if !sameNumber(addr, self) {
++			pdu.AddAddress(mmspdu.FieldCC, addr)
++		}
+ 	}
+ 	if !msg.ReceivedAt.IsZero() {
+ 		pdu.Headers[mmspdu.FieldDate] = mmspdu.NewDateValue(mmspdu.FieldDate, msg.ReceivedAt)
+@@ -279,3 +290,28 @@ func partsToPDU(parts []message.Part) []mmspdu.Part {
+ 	}
+ 	return out
+ }
++
++// sameNumber reports whether two addresses are the same phone number, ignoring
++// formatting and a country-code prefix on one side.
++func sameNumber(a, b string) bool {
++	digits := func(s string) string {
++		var out []byte
++		for i := 0; i < len(s); i++ {
++			if s[i] >= '0' && s[i] <= '9' {
++				out = append(out, s[i])
++			}
++		}
++		return string(out)
++	}
++	da, db := digits(stripTypeSuffix(a)), digits(stripTypeSuffix(b))
++	if da == "" || db == "" {
++		return false
++	}
++	if da == db {
++		return true
++	}
++	if len(da) < 7 || len(db) < 7 {
++		return false
++	}
++	return strings.HasSuffix(da, db) || strings.HasSuffix(db, da)
++}

@@ -1,0 +1,87 @@
+From: EasyIMS
+Subject: mm1: compare the request Content-Type as a media type
+
+MM1 compared the whole Content-Type header with
+application/vnd.wap.mms-message, so a phone that adds a parameter
+(Android does, "; charset=utf-8", when its carrier config sets
+supportHttpCharsetHeader) got 501 Not Implemented for every MMS. The
+header is parsed as a media type now and its parameters are ignored.
+EasyIMS (ADR-0030).
+---
+--- /dev/null
++++ b/internal/mm1/content_type_test.go
+@@ -0,0 +1,39 @@
++package mm1
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/vectorcore/vectorcore-mmsc/internal/config"
++)
++
++// EasyIMS: the MM1 Content-Type is compared as a media type.
++func TestIsMMSMessage(t *testing.T) {
++	for ct, want := range map[string]bool{
++		"application/vnd.wap.mms-message":                 true,
++		"Application/VND.WAP.MMS-Message":                 true,
++		"application/vnd.wap.mms-message; charset=utf-8":  true,
++		"application/vnd.wap.mms-message;charset=\"utf-8": true,
++		"application/vnd.wap.mms-messages":                false,
++		"text/plain":                                      false,
++		"":                                                false,
++	} {
++		if got := isMMSMessage(ct); got != want {
++			t.Errorf("isMMSMessage(%q) = %v, want %v", ct, got, want)
++		}
++	}
++}
++
++func TestServeHTTPAcceptsCharsetParameter(t *testing.T) {
++	s := &Server{cfg: config.Default()}
++	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("not a pdu"))
++	req.Header.Set("Content-Type", "application/vnd.wap.mms-message; charset=utf-8")
++	rec := httptest.NewRecorder()
++	s.ServeHTTP(rec, req)
++	// The body is decoded (and refused as a PDU), not refused for its type.
++	if rec.Code != http.StatusBadRequest {
++		t.Fatalf("status %d, want 400 (the PDU was decoded)", rec.Code)
++	}
++}
+--- a/internal/mm1/server.go
++++ b/internal/mm1/server.go
+@@ -3,6 +3,7 @@ package mm1
+ import (
+ 	"bytes"
+ 	"io"
++	"mime"
+ 	"net/http"
+ 	"strings"
+ 
+@@ -55,7 +56,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
+-	if r.Method == http.MethodPost && strings.EqualFold(r.Header.Get("Content-Type"), "application/vnd.wap.mms-message") {
++	if r.Method == http.MethodPost && isMMSMessage(r.Header.Get("Content-Type")) {
+ 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.cfg.MM1.MaxBodySizeBytes))
+ 		if err != nil {
+ 			log.Debug("mm1 request body rejected", zap.Error(err))
+@@ -94,3 +95,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 	log.Debug("mm1 request rejected", zap.String("content_type", r.Header.Get("Content-Type")))
+ 	http.Error(w, "not implemented", http.StatusNotImplemented)
+ }
++
++// isMMSMessage reports whether a Content-Type is application/vnd.wap.mms-message,
++// with or without parameters: Android adds "; charset=utf-8" when the carrier
++// config sets supportHttpCharsetHeader. EasyIMS.
++func isMMSMessage(contentType string) bool {
++	mediaType, _, err := mime.ParseMediaType(contentType)
++	if err != nil {
++		// A malformed parameter list still names the media type first.
++		mediaType = strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0])
++	}
++	return strings.EqualFold(mediaType, "application/vnd.wap.mms-message")
++}

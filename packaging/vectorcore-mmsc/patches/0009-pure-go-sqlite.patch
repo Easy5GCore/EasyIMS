@@ -1,0 +1,290 @@
+From: EasyIMS
+Subject: db: pure-Go SQLite (modernc.org/sqlite)
+
+mattn/go-sqlite3 needs CGO, so the MMSC could not be built into one
+static binary in EasyIMS's release build (CGO_ENABLED=0), as the SMSC is.
+modernc.org/sqlite (BSD-3-Clause, v1.29.0, the version the SMSC uses) is
+a pure-Go SQLite. sqliteDSN turns mattn-style DSN parameters into
+modernc's _pragma form (_busy_timeout, _foreign_keys, _journal_mode,
+_synchronous), defaults the busy timeout to 5 s, and has times written in
+SQLite's text format, the form mattn wrote and the repository parses
+(modernc's default is Go's time.String form). The schema and the SQL are
+unchanged. EasyIMS (ADR-0030 decision 1).
+---
+--- a/go.mod
++++ b/go.mod
+@@ -11,10 +11,11 @@ require (
+ 	github.com/danielgtaylor/huma/v2 v2.33.0
+ 	github.com/google/uuid v1.6.0
+ 	github.com/jackc/pgx/v5 v5.7.4
+-	github.com/mattn/go-sqlite3 v1.14.28
+ 	github.com/prometheus/client_golang v1.23.2
++	github.com/prometheus/client_model v0.6.2
+ 	go.uber.org/zap v1.27.0
+ 	gopkg.in/yaml.v3 v3.0.1
++	modernc.org/sqlite v1.29.0
+ )
+ 
+ require (
+@@ -35,13 +36,18 @@ require (
+ 	github.com/aws/smithy-go v1.22.2 // indirect
+ 	github.com/beorn7/perks v1.0.1 // indirect
+ 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
++	github.com/dustin/go-humanize v1.0.1 // indirect
++	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
+ 	github.com/jackc/pgpassfile v1.0.0 // indirect
+ 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+ 	github.com/jackc/puddle/v2 v2.2.2 // indirect
++	github.com/mattn/go-isatty v0.0.20 // indirect
++	github.com/mattn/go-sqlite3 v1.14.28 // indirect
+ 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
+-	github.com/prometheus/client_model v0.6.2 // indirect
++	github.com/ncruces/go-strftime v0.1.9 // indirect
+ 	github.com/prometheus/common v0.66.1 // indirect
+ 	github.com/prometheus/procfs v0.16.1 // indirect
++	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+ 	go.uber.org/multierr v1.10.0 // indirect
+ 	go.yaml.in/yaml/v2 v2.4.2 // indirect
+ 	golang.org/x/crypto v0.38.0 // indirect
+@@ -49,4 +55,10 @@ require (
+ 	golang.org/x/sys v0.35.0 // indirect
+ 	golang.org/x/text v0.28.0 // indirect
+ 	google.golang.org/protobuf v1.36.8 // indirect
++	modernc.org/gc/v3 v3.0.0-20240107210532-573471604cb6 // indirect
++	modernc.org/libc v1.41.0 // indirect
++	modernc.org/mathutil v1.6.0 // indirect
++	modernc.org/memory v1.7.2 // indirect
++	modernc.org/strutil v1.2.0 // indirect
++	modernc.org/token v1.1.0 // indirect
+ )
+--- a/go.sum
++++ b/go.sum
+@@ -43,10 +43,16 @@ github.com/danielgtaylor/huma/v2 v2.33.0/go.mod h1:ynwJgLk8iGVgoaipi5tgwIQ5yoFNm
+ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
+ github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
++github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
++github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
+ github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
+ github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
++github.com/google/pprof v0.0.0-20221118152302-e6195bd50e26 h1:Xim43kblpZXfIBQsbuBVKCudVG457BR2GZFIz3uw3hQ=
++github.com/google/pprof v0.0.0-20221118152302-e6195bd50e26/go.mod h1:dDKJzRmX4S37WGHujM7tX//fmj1uioxKzKxz3lo4HJo=
+ github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
+ github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
++github.com/hashicorp/golang-lru/v2 v2.0.7 h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs4luLUK2k=
++github.com/hashicorp/golang-lru/v2 v2.0.7/go.mod h1:QeFd9opnmA6QUJc5vARoKUSoFhyfM2/ZepoAG6RGpeM=
+ github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
+ github.com/jackc/pgpassfile v1.0.0/go.mod h1:CEx0iS5ambNFdcRtxPj5JhEz+xB6uRky5eyVu/W2HEg=
+ github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=
+@@ -63,10 +69,14 @@ github.com/kr/text v0.2.0 h1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=
+ github.com/kr/text v0.2.0/go.mod h1:eLer722TekiGuMkidMxC/pM04lWEeraHUUmBw8l2grE=
+ github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0SNc=
+ github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
++github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY=
++github.com/mattn/go-isatty v0.0.20/go.mod h1:W+V8PltTTMOvKvAeJH7IuucS94S2C6jfK/D7dTCTo3Y=
+ github.com/mattn/go-sqlite3 v1.14.28 h1:ThEiQrnbtumT+QMknw63Befp/ce/nUPgBPMlRFEum7A=
+ github.com/mattn/go-sqlite3 v1.14.28/go.mod h1:Uh1q+B4BYcTPb+yiD3kU8Ct7aC0hY9fxUwlHK0RXw+Y=
+ github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
+ github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
++github.com/ncruces/go-strftime v0.1.9 h1:bY0MQC28UADQmHmaF5dgpLmImcShSi2kHU9XLdhx/f4=
++github.com/ncruces/go-strftime v0.1.9/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
+ github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
+ github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+ github.com/prometheus/client_golang v1.23.2 h1:Je96obch5RDVy3FDMndoUsjAhG5Edi49h0RJWRi/o0o=
+@@ -77,6 +87,8 @@ github.com/prometheus/common v0.66.1 h1:h5E0h5/Y8niHc5DlaLlWLArTQI7tMrsfQjHV+d9Z
+ github.com/prometheus/common v0.66.1/go.mod h1:gcaUsgf3KfRSwHY4dIMXLPV0K/Wg1oZ8+SbZk/HH/dA=
+ github.com/prometheus/procfs v0.16.1 h1:hZ15bTNuirocR6u0JZ6BAHHmwS1p8B4P6MRqxtzMyRg=
+ github.com/prometheus/procfs v0.16.1/go.mod h1:teAbpZRB1iIAJYREa1LsoWUXykVXA1KlTmWl8x/U+Is=
++github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
++github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
+ github.com/rogpeppe/go-internal v1.10.0 h1:TMyTOH3F/DB16zRVcYyreMH6GnZZrwQVAoYjRBZyWFQ=
+ github.com/rogpeppe/go-internal v1.10.0/go.mod h1:UQnix2H7Ngw/k4C5ijL5+65zddjncjaFoBhdsK/akog=
+ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+@@ -94,12 +106,17 @@ go.yaml.in/yaml/v2 v2.4.2 h1:DzmwEr2rDGHl7lsFgAHxmNz/1NlQ7xLIrlN2h5d1eGI=
+ go.yaml.in/yaml/v2 v2.4.2/go.mod h1:081UH+NErpNdqlCXm3TtEran0rJZGxAYx9hb/ELlsPU=
+ golang.org/x/crypto v0.38.0 h1:jt+WWG8IZlBnVbomuhg2Mdq0+BBQaHbtqHEFEigjUV8=
+ golang.org/x/crypto v0.38.0/go.mod h1:MvrbAqul58NNYPKnOra203SB9vpuZW0e+RRZV+Ggqjw=
++golang.org/x/mod v0.26.0 h1:EGMPT//Ezu+ylkCijjPc+f4Aih7sZvaAr+O3EHBxvZg=
++golang.org/x/mod v0.26.0/go.mod h1:/j6NAhSk8iQ723BGAUyoAcn7SlD7s15Dp9Nd/SfeaFQ=
+ golang.org/x/sync v0.16.0 h1:ycBJEhp9p4vXvUZNszeOq0kGTPghopOL8q0fq3vstxw=
+ golang.org/x/sync v0.16.0/go.mod h1:1dzgHSNfp02xaA81J2MS99Qcpr2w7fw1gpm99rleRqA=
++golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/sys v0.35.0 h1:vz1N37gP5bs89s7He8XuIYXpyY0+QlsKmzipCbUtyxI=
+ golang.org/x/sys v0.35.0/go.mod h1:BJP2sWEmIv4KK5OTEluFJCKSidICx8ciO85XgH3Ak8k=
+ golang.org/x/text v0.28.0 h1:rhazDwis8INMIwQ4tpjLDzUhx6RlXqZNPEM0huQojng=
+ golang.org/x/text v0.28.0/go.mod h1:U8nCwOR8jO/marOQ0QbDiOngZVEBB7MAiitBuMjXiNU=
++golang.org/x/tools v0.35.0 h1:mBffYraMEf7aa0sB+NuKnuCy8qI/9Bughn8dC2Gu5r0=
++golang.org/x/tools v0.35.0/go.mod h1:NKdj5HkL/73byiZSJjqJgKn3ep7KjFkBOkR/Hps3VPw=
+ google.golang.org/protobuf v1.36.8 h1:xHScyCOEuuwZEc6UtSOvPbAT4zRh0xcNRYekJwfqyMc=
+ google.golang.org/protobuf v1.36.8/go.mod h1:fuxRtAxBytpl4zzqUh6/eyUujkJdNiuEkXntxiD/uRU=
+ gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
+@@ -108,3 +125,17 @@ gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c/go.mod h1:JHkPIbrfpd72SG/EV
+ gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+ gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
++modernc.org/gc/v3 v3.0.0-20240107210532-573471604cb6 h1:5D53IMaUuA5InSeMu9eJtlQXS2NxAhyWQvkKEgXZhHI=
++modernc.org/gc/v3 v3.0.0-20240107210532-573471604cb6/go.mod h1:Qz0X07sNOR1jWYCrJMEnbW/X55x206Q7Vt4mz6/wHp4=
++modernc.org/libc v1.41.0 h1:g9YAc6BkKlgORsUWj+JwqoB1wU3o4DE3bM3yvA3k+Gk=
++modernc.org/libc v1.41.0/go.mod h1:w0eszPsiXoOnoMJgrXjglgLuDy/bt5RR4y3QzUUeodY=
++modernc.org/mathutil v1.6.0 h1:fRe9+AmYlaej+64JsEEhoWuAYBkOtQiMEU7n/XgfYi4=
++modernc.org/mathutil v1.6.0/go.mod h1:Ui5Q9q1TR2gFm0AQRqQUaBWFLAhQpCwNcuhBOSedWPo=
++modernc.org/memory v1.7.2 h1:Klh90S215mmH8c9gO98QxQFsY+W451E8AnzjoE2ee1E=
++modernc.org/memory v1.7.2/go.mod h1:NO4NVCQy0N7ln+T9ngWqOQfi7ley4vpwvARR+Hjw95E=
++modernc.org/sqlite v1.29.0 h1:lQVw+ZsFM3aRG5m4myG70tbXpr3S/J1ej0KHIP4EvjM=
++modernc.org/sqlite v1.29.0/go.mod h1:hG41jCYxOAOoO6BRK66AdRlmOcDzXf7qnwlwjUIOqa0=
++modernc.org/strutil v1.2.0 h1:agBi9dp1I+eOnxXeiZawM8F4LawKv4NzGWSaLfyeNZA=
++modernc.org/strutil v1.2.0/go.mod h1:/mdcBmfOibveCTBxUl5B5l6W+TTH1FXPLHZE6bTosX0=
++modernc.org/token v1.1.0 h1:Xl7Ap9dKaEs5kLoOQeQmPWevfnk/DM5qcLcYlA8ys6Y=
++modernc.org/token v1.1.0/go.mod h1:UGzOrNV1mAFSEB63lOFHIpNRUVMvYTc6yu1SMY/XTDM=
+--- a/internal/db/sqlite.go
++++ b/internal/db/sqlite.go
+@@ -4,12 +4,17 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"fmt"
++	"net/url"
++	"sort"
++	"strings"
+ 
+-	_ "github.com/mattn/go-sqlite3"
++	// Pure-Go SQLite (EasyIMS): the MMSC builds with CGO_ENABLED=0 into one
++	// static binary, as the SMSC does.
++	_ "modernc.org/sqlite"
+ )
+ 
+ func openSQLite(ctx context.Context, cfg OpenOptions) (Repository, error) {
+-	db, err := sql.Open("sqlite3", cfg.DSN)
++	db, err := sql.Open("sqlite", sqliteDSN(cfg.DSN))
+ 	if err != nil {
+ 		return nil, fmt.Errorf("open sqlite: %w", err)
+ 	}
+@@ -24,3 +29,76 @@ func openSQLite(ctx context.Context, cfg OpenOptions) (Repository, error) {
+ 	}
+ 	return repo, nil
+ }
++
++// sqliteDSN turns a DSN written for mattn/go-sqlite3 into one for
++// modernc.org/sqlite. mattn's connection parameters become _pragma
++// statements (_busy_timeout/_timeout, _foreign_keys/_fk,
++// _journal_mode/_journal, _synchronous/_sync); its other underscore
++// parameters have no modernc equivalent and are dropped. Times are written
++// in SQLite's text format, as mattn wrote them and as the repository parses
++// them (modernc's default is Go's time.String form). Without a busy timeout
++// in the DSN, 5 s is used. Plain SQLite URI parameters (cache=, mode=)
++// pass through. EasyIMS.
++func sqliteDSN(dsn string) string {
++	base, rawQuery, _ := strings.Cut(dsn, "?")
++	in, err := url.ParseQuery(rawQuery)
++	if err != nil {
++		in = url.Values{}
++	}
++	pragmas := []string{}
++	out := url.Values{}
++	busy := ""
++	keys := make([]string, 0, len(in))
++	for key := range in {
++		keys = append(keys, key)
++	}
++	sort.Strings(keys)
++	for _, key := range keys {
++		values := in[key]
++		if len(values) == 0 {
++			continue
++		}
++		v := values[len(values)-1]
++		switch strings.ToLower(key) {
++		case "_busy_timeout", "_timeout":
++			busy = v
++		case "_foreign_keys", "_fk":
++			pragmas = append(pragmas, "foreign_keys("+boolPragma(v)+")")
++		case "_journal_mode", "_journal":
++			pragmas = append(pragmas, "journal_mode("+v+")")
++		case "_synchronous", "_sync":
++			pragmas = append(pragmas, "synchronous("+v+")")
++		case "_pragma":
++			pragmas = append(pragmas, values...)
++		case "_time_format", "_txlock":
++			out[key] = values
++		default:
++			if !strings.HasPrefix(key, "_") {
++				out[key] = values
++			}
++		}
++	}
++	if busy == "" {
++		busy = "5000"
++	}
++	var q []string
++	q = append(q, "_pragma="+url.QueryEscape("busy_timeout("+busy+")"))
++	for _, p := range pragmas {
++		q = append(q, "_pragma="+url.QueryEscape(p))
++	}
++	if out.Get("_time_format") == "" {
++		out.Set("_time_format", "sqlite")
++	}
++	if rest := out.Encode(); rest != "" {
++		q = append(q, rest)
++	}
++	return base + "?" + strings.Join(q, "&")
++}
++
++func boolPragma(v string) string {
++	switch strings.ToLower(strings.TrimSpace(v)) {
++	case "1", "true", "yes", "on":
++		return "1"
++	}
++	return "0"
++}
+--- /dev/null
++++ b/internal/db/sqlite_dsn_test.go
+@@ -0,0 +1,50 @@
++package db
++
++import (
++	"context"
++	"path/filepath"
++	"testing"
++	"time"
++)
++
++// EasyIMS: mattn-style DSNs keep working with modernc.org/sqlite.
++func TestSQLiteDSN(t *testing.T) {
++	for in, want := range map[string]string{
++		"/var/lib/mmsc.db": "/var/lib/mmsc.db?_pragma=busy_timeout%285000%29&_time_format=sqlite",
++		"file:runtime/mmsc.db?cache=shared&_busy_timeout=2000": "file:runtime/mmsc.db?_pragma=busy_timeout%282000%29&_time_format=sqlite&cache=shared",
++		"a.db?_fk=1&_journal_mode=WAL&_loc=auto":               "a.db?_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_pragma=journal_mode%28WAL%29&_time_format=sqlite",
++		":memory:":                                             ":memory:?_pragma=busy_timeout%285000%29&_time_format=sqlite",
++	} {
++		if got := sqliteDSN(in); got != want {
++			t.Errorf("sqliteDSN(%q)\n got %q\nwant %q", in, got, want)
++		}
++	}
++}
++
++func TestSQLiteOpenMigrateAndTimes(t *testing.T) {
++	ctx := context.Background()
++	repo, err := Open(ctx, OpenOptions{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "m.db") + "?_busy_timeout=1000"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer repo.Close()
++	var mode string
++	if err := repo.DB().QueryRowContext(ctx, "pragma busy_timeout").Scan(&mode); err != nil || mode != "1000" {
++		t.Fatalf("busy_timeout = %q, %v; want 1000", mode, err)
++	}
++	// Times written by the driver parse back with the repository's layouts.
++	if _, err := repo.DB().ExecContext(ctx, "create table t (v text)"); err != nil {
++		t.Fatal(err)
++	}
++	now := time.Date(2026, 12, 14, 10, 11, 12, 0, time.UTC)
++	if _, err := repo.DB().ExecContext(ctx, "insert into t (v) values (?)", now); err != nil {
++		t.Fatal(err)
++	}
++	var s string
++	if err := repo.DB().QueryRowContext(ctx, "select v from t").Scan(&s); err != nil {
++		t.Fatal(err)
++	}
++	if got := parseTimeString(s); got == nil || !got.Equal(now) {
++		t.Fatalf("stored %q parses to %v, want %v", s, got, now)
++	}
++}

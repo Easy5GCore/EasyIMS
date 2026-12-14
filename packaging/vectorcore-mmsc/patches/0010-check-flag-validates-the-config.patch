@@ -1,0 +1,258 @@
+From: EasyIMS
+Subject: config: -check validates a config file and exits
+
+EasyIMS validates a configuration before it applies it, and the unit
+runs the same check before every start. -check parses the file strictly
+(an unknown key is an error, as is a value of the wrong type), runs
+Validate and adaptation's environment check, and checks what a running
+MMSC needs: every listen value is host:port with a port 1-65535 and no
+two share a port, retrieve_base_url is an absolute http(s) URL without a
+query, the SQLite database and the content store are absolute paths,
+expiry and retention are positive with the default no longer than the
+ceiling, and the log level and format are known. It prints "config OK:
+<file>" and exits 0, or "config error: ..." and exits 1. EasyIMS.
+---
+--- a/cmd/mmsc/main.go
++++ b/cmd/mmsc/main.go
+@@ -45,6 +45,9 @@ func main() {
+ 		fmt.Fprintln(os.Stdout, appVersion)
+ 		return
+ 	}
++	if opts.check {
++		os.Exit(checkConfig(opts.configPath))
++	}
+ 
+ 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+ 	defer cancel()
+@@ -186,6 +189,23 @@ type cliOptions struct {
+ 	configPath string
+ 	debug      bool
+ 	version    bool
++	check      bool
++}
++
++// checkConfig is -check (EasyIMS): it validates the configuration file
++// strictly and exits, before EasyIMS applies the file and before every
++// start (the unit's ExecStartPre).
++func checkConfig(path string) int {
++	cfg, err := config.Check(path)
++	if err == nil {
++		_, err = adapt.ValidateEnvironment(cfg.Adapt)
++	}
++	if err != nil {
++		fmt.Fprintln(os.Stderr, "config error:", err)
++		return 1
++	}
++	fmt.Println("config OK:", path)
++	return 0
+ }
+ 
+ func parseFlags(args []string) cliOptions {
+@@ -195,6 +215,7 @@ func parseFlags(args []string) cliOptions {
+ 	fs.StringVar(&opts.configPath, "config-file", "config.yaml", "path to config file")
+ 	fs.BoolVar(&opts.debug, "d", false, "enable console logging at debug level")
+ 	fs.BoolVar(&opts.version, "v", false, "display version and exit")
++	fs.BoolVar(&opts.check, "check", false, "check the config file and exit (EasyIMS)")
+ 	fs.Parse(args)
+ 	return opts
+ }
+--- /dev/null
++++ b/internal/config/check.go
+@@ -0,0 +1,134 @@
++package config
++
++import (
++	"bytes"
++	"errors"
++	"fmt"
++	"io"
++	"net"
++	"net/url"
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++
++	"gopkg.in/yaml.v3"
++)
++
++// Check reads a configuration file the way -check does (EasyIMS): strictly,
++// so an unknown key or a value of the wrong type is an error, then with
++// Validate and the checks below. It returns the configuration as Load
++// would.
++func Check(path string) (*Config, error) {
++	absPath, err := filepath.Abs(path)
++	if err != nil {
++		return nil, fmt.Errorf("resolve config path: %w", err)
++	}
++	data, err := os.ReadFile(absPath)
++	if err != nil {
++		return nil, fmt.Errorf("read config: %w", err)
++	}
++	cfg := Default()
++	dec := yaml.NewDecoder(bytes.NewReader(data))
++	dec.KnownFields(true)
++	if err := dec.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
++		return nil, fmt.Errorf("parse config: %w", err)
++	}
++	// Paths are checked as written: relative ones would be taken from the
++	// configuration's directory, which the service can't write.
++	if err := cfg.checkPaths(); err != nil {
++		return nil, err
++	}
++	cfg.resolvePaths(filepath.Dir(absPath))
++	if err := cfg.Validate(); err != nil {
++		return nil, err
++	}
++	if err := cfg.checkValues(); err != nil {
++		return nil, err
++	}
++	return cfg, nil
++}
++
++func (c *Config) checkPaths() error {
++	switch strings.ToLower(c.Database.Driver) {
++	case "sqlite":
++		dsn := strings.TrimPrefix(c.Database.DSN, "file:")
++		name, _, _ := strings.Cut(dsn, "?")
++		if name != ":memory:" && !strings.HasPrefix(name, ":memory:") && !filepath.IsAbs(name) {
++			return fmt.Errorf("database.dsn %q must be an absolute path", c.Database.DSN)
++		}
++	case "postgres":
++	default:
++		return fmt.Errorf("database.driver %q must be sqlite or postgres", c.Database.Driver)
++	}
++	if c.Store.Backend == "filesystem" || c.Store.Backend == "tiered" {
++		if root := c.Store.Filesystem.Root; root != "" && !filepath.IsAbs(root) {
++			return fmt.Errorf("store.filesystem.root %q must be an absolute path", root)
++		}
++	}
++	return nil
++}
++
++func (c *Config) checkValues() error {
++	listens := []struct{ key, value string }{
++		{"mm1.listen", c.MM1.Listen},
++		{"mm3.inbound_listen", c.MM3.InboundListen},
++		{"mm4.inbound_listen", c.MM4.InboundListen},
++		{"mm7.listen", c.MM7.Listen},
++		{"api.listen", c.API.Listen},
++	}
++	seen := map[string]string{}
++	for _, l := range listens {
++		host, port, err := net.SplitHostPort(l.value)
++		if err != nil {
++			return fmt.Errorf("%s %q must be host:port: %v", l.key, l.value, err)
++		}
++		if strings.ContainsAny(host, " \t") {
++			return fmt.Errorf("%s %q has a bad host", l.key, l.value)
++		}
++		n, err := strconv.Atoi(port)
++		if err != nil || n < 1 || n > 65535 {
++			return fmt.Errorf("%s %q needs a port 1-65535", l.key, l.value)
++		}
++		if other, dup := seen[port]; dup {
++			return fmt.Errorf("%s and %s both use port %s", other, l.key, port)
++		}
++		seen[port] = l.key
++	}
++	u, err := url.Parse(c.MM1.RetrieveBaseURL)
++	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
++		return fmt.Errorf("mm1.retrieve_base_url %q must be an absolute http or https URL (phones fetch messages from it)", c.MM1.RetrieveBaseURL)
++	}
++	if u.RawQuery != "" || u.Fragment != "" {
++		return fmt.Errorf("mm1.retrieve_base_url %q must have no query or fragment (?id= is added)", c.MM1.RetrieveBaseURL)
++	}
++	if c.MM1.MaxBodySizeBytes <= 0 {
++		return errors.New("mm1.max_body_size_bytes must be positive")
++	}
++	if c.Limits.MaxMessageSizeBytes < 0 {
++		return errors.New("limits.max_message_size_bytes can't be negative")
++	}
++	if c.Limits.DefaultMessageExpiry <= 0 || c.Limits.MaxMessageRetention <= 0 {
++		return errors.New("limits.default_message_expiry and limits.max_message_retention must be positive")
++	}
++	if c.Limits.DefaultMessageExpiry > c.Limits.MaxMessageRetention {
++		return fmt.Errorf("limits.default_message_expiry %s is longer than limits.max_message_retention %s", c.Limits.DefaultMessageExpiry, c.Limits.MaxMessageRetention)
++	}
++	if c.Database.RuntimeReloadInterval <= 0 {
++		return errors.New("database.runtime_reload_interval must be positive")
++	}
++	switch strings.ToLower(c.Log.Level) {
++	case "debug", "info", "warn", "error":
++	default:
++		return fmt.Errorf("log.level %q must be debug, info, warn or error", c.Log.Level)
++	}
++	switch c.Log.Format {
++	case "json", "console":
++	default:
++		return fmt.Errorf("log.format %q must be json or console", c.Log.Format)
++	}
++	if c.Billing.Enabled && c.Billing.Interval <= 0 {
++		return errors.New("billing.interval must be positive")
++	}
++	return nil
++}
+--- /dev/null
++++ b/internal/config/check_test.go
+@@ -0,0 +1,59 @@
++package config
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++const checkGood = `database: {driver: sqlite, dsn: "/var/lib/vectorcore-mmsc/mmsc.db", max_open_conns: 4, max_idle_conns: 2, runtime_reload_interval: 5s}
++mm1: {listen: "127.0.0.1:18002", retrieve_base_url: "http://192.0.2.1:8002/mms/retrieve", max_body_size_bytes: 1048576, delivery_report_policy: requested_only}
++mm3: {inbound_listen: "127.0.0.1:2026", max_message_size_bytes: 1048576}
++mm4: {inbound_listen: "127.0.0.1:2025", hostname: "mms.ims.example.org", max_message_size_bytes: 1048576}
++mm7: {listen: "127.0.0.1:8007", path: /mm7, eaif_path: /eaif}
++api: {listen: "127.0.0.1:8093"}
++store: {backend: filesystem, filesystem: {root: "/var/lib/vectorcore-mmsc/store"}}
++adapt: {enabled: false}
++limits: {max_message_size_bytes: 1048576, default_message_expiry: 168h, max_message_retention: 168h}
++billing: {enabled: false}
++log: {level: info, format: json, file: "/var/log/vectorcore-mmsc/mmsc.log"}
++`
++
++func writeCheck(t *testing.T, body string) string {
++	t.Helper()
++	p := filepath.Join(t.TempDir(), "mmsc.yaml")
++	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	return p
++}
++
++// EasyIMS: -check is strict and checks what EasyIMS renders.
++func TestCheck(t *testing.T) {
++	if _, err := Check(writeCheck(t, checkGood)); err != nil {
++		t.Fatalf("good config: %v", err)
++	}
++	for name, c := range map[string]struct{ old, new, want string }{
++		"unknown key":     {"adapt: {enabled: false}", "adapt: {enabled: false, colour: red}", "field colour not found"},
++		"wrong type":      {"max_open_conns: 4", "max_open_conns: four", "cannot unmarshal"},
++		"bad port":        {`"127.0.0.1:8093"`, `"127.0.0.1:80930"`, "api.listen"},
++		"no port":         {`"127.0.0.1:8093"`, `"127.0.0.1"`, "api.listen"},
++		"port clash":      {`"127.0.0.1:8093"`, `"127.0.0.1:18002"`, "both use port 18002"},
++		"relative store":  {`"/var/lib/vectorcore-mmsc/store"`, `"store"`, "store.filesystem.root"},
++		"relative db":     {`"/var/lib/vectorcore-mmsc/mmsc.db"`, `"mmsc.db"`, "database.dsn"},
++		"relative url":    {`"http://192.0.2.1:8002/mms/retrieve"`, `"/mms/retrieve"`, "retrieve_base_url"},
++		"expiry > max":    {"default_message_expiry: 168h", "default_message_expiry: 200h", "longer than"},
++		"bad log level":   {"level: info", "level: loud", "log.level"},
++		"bad report pol.": {"delivery_report_policy: requested_only", "delivery_report_policy: sometimes", "delivery_report_policy"},
++	} {
++		body := strings.Replace(checkGood, c.old, c.new, 1)
++		if body == checkGood {
++			t.Fatalf("%s: substitution did not apply", name)
++		}
++		_, err := Check(writeCheck(t, body))
++		if err == nil || !strings.Contains(err.Error(), c.want) {
++			t.Errorf("%s: err %v, want one containing %q", name, err, c.want)
++		}
++	}
++}
+Binary files /dev/null and b/mmsc differ

@@ -1,0 +1,431 @@
+From: EasyIMS
+Subject: mm3, mm4: relay to Cc and Bcc recipients, keep Bcc hidden
+
+Ported from Beamlink/vectorcore-mmsc 7da6091 (Apache-2.0).
+
+With To, Cc and Bcc kept apart (patch 0002), the MM3 and MM4 senders still
+built their SMTP recipients and headers from To alone, so Cc/Bcc members
+of a relayed message never got it and a Bcc-only message was refused.
+Both relays now use every recipient for the envelope; the visible headers
+list To and Cc only. MM4 inbound reads X-Mms-Cc and treats envelope-only
+recipients as blind copies. EasyIMS keeps MM3 and MM4 on loopback and
+unconfigured for now (ADR-0030 decision 2); the patch keeps them
+consistent with MM1 for later.
+---
+--- /dev/null
++++ b/internal/mm3/group_relay_test.go
+@@ -0,0 +1,116 @@
++package mm3
++
++import (
++	"bufio"
++	"context"
++	"net"
++	"net/textproto"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/vectorcore/vectorcore-mmsc/internal/config"
++	"github.com/vectorcore/vectorcore-mmsc/internal/db"
++	"github.com/vectorcore/vectorcore-mmsc/internal/message"
++)
++
++// fakeSMTP accepts one message and reports its envelope recipients and body.
++func fakeSMTP(t *testing.T, conn net.Conn, onData func(to []string, data string)) {
++	defer conn.Close()
++	reader := textproto.NewReader(bufio.NewReader(conn))
++	say := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) }
++	say("220 smtp.relay.example.net ESMTP")
++	var to []string
++	var data string
++	for {
++		line, err := reader.ReadLine()
++		if err != nil {
++			return
++		}
++		switch {
++		case strings.HasPrefix(line, "EHLO "):
++			say("250 smtp.relay.example.net")
++		case strings.HasPrefix(line, "RCPT TO:"):
++			to = append(to, strings.Trim(strings.TrimPrefix(line, "RCPT TO:"), "<>"))
++			say("250 OK")
++		case line == "DATA":
++			say("354 go")
++			block, err := reader.ReadDotBytes()
++			if err != nil {
++				return
++			}
++			data = string(block)
++			say("250 OK")
++		case line == "QUIT":
++			say("221 Bye")
++			onData(to, data)
++			return
++		default:
++			say("250 OK")
++		}
++	}
++}
++
++func TestEncodeEnvelopeListsToAndCcButNeverBcc(t *testing.T) {
++	t.Parallel()
++
++	body, _, err := EncodeEnvelope(&message.Message{
++		ID: "mid", From: "+12025550100",
++		To:    []string{"to@example.net"},
++		CC:    []string{"cc@example.net"},
++		BCC:   []string{"bcc@example.net"},
++		Parts: []message.Part{{ContentType: "text/plain", Data: []byte("hi")}},
++	}, db.MM3Relay{DefaultSenderDomain: "mmsc.example.net"}, "mmsc.example.net")
++	if err != nil {
++		t.Fatalf("encode: %v", err)
++	}
++	text := string(body)
++	if !strings.Contains(text, "To: to@example.net\r\n") || !strings.Contains(text, "Cc: cc@example.net\r\n") {
++		t.Fatalf("missing To/Cc headers:\n%s", text)
++	}
++	if strings.Contains(text, "bcc@example.net") {
++		t.Fatalf("Bcc leaked into the message:\n%s", text)
++	}
++}
++
++func TestOutboundRelaysToCcAndBccRecipients(t *testing.T) {
++	t.Parallel()
++
++	runtime := config.NewRuntimeStore()
++	runtime.Replace(config.RuntimeSnapshot{MM3Relay: &db.MM3Relay{
++		Enabled: true, SMTPHost: "smtp.relay.example.net", SMTPPort: 25, DefaultSenderDomain: "mmsc.example.net",
++	}})
++	sender := NewOutbound(runtime, "mmsc.example.net")
++	serverConn, clientConn := net.Pipe()
++	defer clientConn.Close()
++	sender.dialFn = func(context.Context, string, string) (net.Conn, error) { return clientConn, nil }
++
++	type result struct {
++		to   []string
++		data string
++	}
++	got := make(chan result, 1)
++	go fakeSMTP(t, serverConn, func(to []string, data string) { got <- result{to, data} })
++
++	err := sender.Send(context.Background(), &message.Message{
++		ID: "mid-group", From: "+12025550100",
++		To:    []string{"to@example.net"},
++		CC:    []string{"cc@example.net"},
++		BCC:   []string{"bcc@example.net"},
++		Parts: []message.Part{{ContentType: "text/plain", Data: []byte("hi")}},
++	})
++	if err != nil {
++		t.Fatalf("send: %v", err)
++	}
++	select {
++	case r := <-got:
++		if strings.Join(r.to, ",") != "to@example.net,cc@example.net,bcc@example.net" {
++			t.Fatalf("SMTP recipients = %v, want To, Cc and Bcc", r.to)
++		}
++		if strings.Contains(r.data, "bcc@example.net") {
++			t.Fatalf("Bcc leaked into the message:\n%s", r.data)
++		}
++	case <-time.After(2 * time.Second):
++		t.Fatal("timed out waiting for the relay")
++	}
++}
+--- a/internal/mm3/outbound.go
++++ b/internal/mm3/outbound.go
+@@ -42,7 +42,7 @@ func NewOutbound(runtime *config.RuntimeStore, hostname string) *Outbound {
+ }
+ 
+ func (o *Outbound) Send(ctx context.Context, msg *message.Message) error {
+-	if msg == nil || len(msg.To) == 0 {
++	if msg == nil || len(msg.Recipients()) == 0 {
+ 		return fmt.Errorf("mm3: missing recipients")
+ 	}
+ 	if o.runtime == nil {
+@@ -60,7 +60,8 @@ func (o *Outbound) Send(ctx context.Context, msg *message.Message) error {
+ 	if err != nil {
+ 		return err
+ 	}
+-	return o.sendOnce(ctx, relay, mailFrom, msg.To, envelope)
++	// SMTP recipients include Cc and Bcc; Bcc never appears in the headers.
++	return o.sendOnce(ctx, relay, mailFrom, msg.Recipients(), envelope)
+ }
+ 
+ func EncodeEnvelope(msg *message.Message, relay db.MM3Relay, hostname string) ([]byte, string, error) {
+@@ -97,7 +98,12 @@ func EncodeEnvelope(msg *message.Message, relay db.MM3Relay, hostname string) ([
+ 
+ 	var out bytes.Buffer
+ 	fmt.Fprintf(&out, "From: %s\r\n", mailFrom)
+-	fmt.Fprintf(&out, "To: %s\r\n", strings.Join(msg.To, ","))
++	if len(msg.To) > 0 {
++		fmt.Fprintf(&out, "To: %s\r\n", strings.Join(msg.To, ","))
++	}
++	if len(msg.CC) > 0 {
++		fmt.Fprintf(&out, "Cc: %s\r\n", strings.Join(msg.CC, ","))
++	}
+ 	if msg.Subject != "" {
+ 		fmt.Fprintf(&out, "Subject: %s\r\n", msg.Subject)
+ 	}
+--- a/internal/mm4/envelope.go
++++ b/internal/mm4/envelope.go
+@@ -72,7 +72,12 @@ func EncodeEnvelopeWithOptions(msg *message.Message, originHost string, opts Env
+ 
+ 	header := textproto.MIMEHeader{}
+ 	header.Set("From", msg.From)
+-	header.Set("To", strings.Join(msg.To, ","))
++	if len(msg.To) > 0 {
++		header.Set("To", strings.Join(msg.To, ","))
++	}
++	if len(msg.CC) > 0 {
++		header.Set("Cc", strings.Join(msg.CC, ","))
++	}
+ 	header.Set("MIME-Version", "1.0")
+ 	header.Set("Content-Type", "multipart/related; boundary="+writer.Boundary())
+ 	header.Set("X-Mms-3GPP-MMS-Version", mm4Version)
+@@ -81,7 +86,12 @@ func EncodeEnvelopeWithOptions(msg *message.Message, originHost string, opts Env
+ 	header.Set("X-Mms-Message-ID", msg.ID)
+ 	header.Set("X-Mms-Originator-System", fmt.Sprintf("system=%s;party=%s", originHost, msg.From))
+ 	header.Set("X-Mms-Sender-Address", withPLMN(msg.From))
+-	header.Set("X-Mms-To", joinedRecipientsWithPLMN(msg.To))
++	if len(msg.To) > 0 {
++		header.Set("X-Mms-To", joinedRecipientsWithPLMN(msg.To))
++	}
++	if len(msg.CC) > 0 {
++		header.Set("X-Mms-Cc", joinedRecipientsWithPLMN(msg.CC))
++	}
+ 	if msg.Subject != "" {
+ 		header.Set("Subject", msg.Subject)
+ 	}
+@@ -182,6 +192,7 @@ func DecodeEnvelopeWithMeta(data []byte) (*message.Message, *EnvelopeMeta, error
+ 		TransactionID:  msg.Header.Get("X-Mms-Transaction-ID"),
+ 		From:           stripType(msg.Header.Get("X-Mms-Sender-Address")),
+ 		To:             splitRecipients(msg.Header.Get("X-Mms-To")),
++		CC:             splitRecipients(msg.Header.Get("X-Mms-Cc")),
+ 		Subject:        msg.Header.Get("Subject"),
+ 		ContentType:    mediaType,
+ 		MMSVersion:     "1.3",
+--- /dev/null
++++ b/internal/mm4/group_relay_test.go
+@@ -0,0 +1,114 @@
++package mm4
++
++import (
++	"context"
++	"net"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/vectorcore/vectorcore-mmsc/internal/db"
++	"github.com/vectorcore/vectorcore-mmsc/internal/message"
++)
++
++func relayGroupMessage(t *testing.T, msg *message.Message) (gotTo []string, gotMsg string) {
++	t.Helper()
++
++	repo := newMM4Repo(t)
++	if err := repo.UpsertMM4Peer(context.Background(), db.MM4Peer{
++		Domain: "peer.example.net", SMTPHost: "smtp.peer.example.net", SMTPPort: 2525, Active: true,
++	}); err != nil {
++		t.Fatalf("upsert peer: %v", err)
++	}
++	outbound := NewOutbound(NewPeerRouter(repo), "mmsc.example.net")
++	serverConn, clientConn := net.Pipe()
++	defer clientConn.Close()
++	outbound.dialFn = func(context.Context, string, string) (net.Conn, error) { return clientConn, nil }
++	outbound.sleepFn = func(time.Duration) {}
++	done := make(chan struct{})
++	go fakeMM4SMTPServer(t, serverConn, false, "", "", func(_ string, to []string, data []byte) {
++		gotTo = append([]string(nil), to...)
++		gotMsg = string(data)
++		close(done)
++	})
++	if err := outbound.Send(context.Background(), msg); err != nil {
++		t.Fatalf("send: %v", err)
++	}
++	select {
++	case <-done:
++	case <-time.After(2 * time.Second):
++		t.Fatal("timed out waiting for the relay")
++	}
++	return gotTo, gotMsg
++}
++
++func TestOutboundRelaysCcAndBccWithoutRevealingBcc(t *testing.T) {
++	t.Parallel()
++
++	gotTo, data := relayGroupMessage(t, &message.Message{
++		ID: "mid-group", TransactionID: "txn-group", From: "+12025550100",
++		To:    []string{"to@peer.example.net"},
++		CC:    []string{"cc@peer.example.net"},
++		BCC:   []string{"bcc@peer.example.net"},
++		Parts: []message.Part{{ContentType: "text/plain", Data: []byte("body")}},
++	})
++	if strings.Join(gotTo, ",") != "to@peer.example.net,cc@peer.example.net,bcc@peer.example.net" {
++		t.Fatalf("SMTP recipients = %v, want To, Cc and Bcc", gotTo)
++	}
++	if !strings.Contains(data, "cc@peer.example.net") || !strings.Contains(strings.ToLower(data), "x-mms-cc:") {
++		t.Fatalf("Cc missing from the visible headers:\n%s", data)
++	}
++	if strings.Contains(data, "bcc@peer.example.net") {
++		t.Fatalf("Bcc leaked into the message:\n%s", data)
++	}
++}
++
++func TestOutboundRelaysBccOnlyMessage(t *testing.T) {
++	t.Parallel()
++
++	gotTo, data := relayGroupMessage(t, &message.Message{
++		ID: "mid-bcc", TransactionID: "txn-bcc", From: "+12025550100",
++		BCC:   []string{"bcc@peer.example.net"},
++		Parts: []message.Part{{ContentType: "text/plain", Data: []byte("body")}},
++	})
++	if strings.Join(gotTo, ",") != "bcc@peer.example.net" {
++		t.Fatalf("SMTP recipients = %v", gotTo)
++	}
++	if strings.Contains(data, "bcc@peer.example.net") {
++		t.Fatalf("Bcc leaked into the message:\n%s", data)
++	}
++}
++
++func TestEnvelopeRoundTripKeepsCc(t *testing.T) {
++	t.Parallel()
++
++	raw, err := EncodeEnvelope(&message.Message{
++		ID: "mid", TransactionID: "txn", From: "+12025550100",
++		To: []string{"+12025550101"}, CC: []string{"+12025550102"}, BCC: []string{"+12025550103"},
++		Parts: []message.Part{{ContentType: "text/plain", Data: []byte("body")}},
++	}, "mmsc.example.net")
++	if err != nil {
++		t.Fatalf("encode: %v", err)
++	}
++	if strings.Contains(string(raw), "12025550103") {
++		t.Fatalf("Bcc leaked into the envelope:\n%s", raw)
++	}
++	decoded, _, err := DecodeEnvelopeWithMeta(raw)
++	if err != nil {
++		t.Fatalf("decode: %v", err)
++	}
++	if strings.Join(decoded.To, ",") != "+12025550101" || strings.Join(decoded.CC, ",") != "+12025550102" {
++		t.Fatalf("decoded To=%v Cc=%v", decoded.To, decoded.CC)
++	}
++}
++
++func TestEnvelopeOnlyRecipientsAreBcc(t *testing.T) {
++	t.Parallel()
++
++	got := envelopeOnlyRecipients(
++		[]string{"+12025550101/TYPE=PLMN", "+12025550102", "+12025550103"},
++		[]string{"+12025550101"}, []string{"+12025550102"})
++	if strings.Join(got, ",") != "+12025550103" {
++		t.Fatalf("envelopeOnlyRecipients = %v", got)
++	}
++}
+--- a/internal/mm4/inbound.go
++++ b/internal/mm4/inbound.go
+@@ -253,8 +253,11 @@ func (s *InboundServer) handleDATA(ctx context.Context, conn net.Conn, mailFrom
+ 	if msg.From == "" {
+ 		msg.From = stripType(mailFrom)
+ 	}
+-	if len(msg.To) == 0 {
++	if len(msg.To) == 0 && len(msg.CC) == 0 {
+ 		msg.To = normalizeRecipients(rcpts)
++	} else {
++		// Envelope recipients named in no header were blind-copied.
++		msg.BCC = envelopeOnlyRecipients(rcpts, msg.To, msg.CC)
+ 	}
+ 	if msg.ID == "" {
+ 		msg.ID = routing.NewMessageID()
+@@ -454,7 +457,7 @@ func (s *InboundServer) authenticateSMTPPlain(cmd string) (*db.MM4Peer, error) {
+ }
+ 
+ func (s *InboundServer) dispatchLocalNotification(ctx context.Context, msg *message.Message, result *routing.Result) error {
+-	if s.push == nil || len(msg.To) == 0 {
++	if s.push == nil || len(msg.Recipients()) == 0 {
+ 		return nil
+ 	}
+ 	if result == nil || result.Destination != routing.DestinationLocal {
+@@ -483,7 +486,7 @@ func (s *InboundServer) dispatchLocalNotification(ctx context.Context, msg *mess
+ 		return err
+ 	}
+ 	push := mmspdu.WrapWAPPush(encoded)
+-	for _, recipient := range msg.To {
++	for _, recipient := range msg.Recipients() {
+ 		if tracked, ok := s.push.(trackedPushSender); ok {
+ 			if err := tracked.SubmitWAPPushForMessage(ctx, msg.ID, msg.From, recipient, push); err != nil {
+ 				return err
+@@ -522,10 +525,29 @@ func mm4NotificationExpirySeconds(expiry *time.Time) uint64 {
+ }
+ 
+ func (s *InboundServer) resolveRoute(ctx context.Context, msg *message.Message) (*routing.Result, error) {
+-	if len(msg.To) == 0 {
++	recipients := msg.Recipients()
++	if len(recipients) == 0 {
+ 		return nil, nil
+ 	}
+-	return s.router.ResolveRecipients(ctx, msg.To)
++	return s.router.ResolveRecipients(ctx, recipients)
++}
++
++// envelopeOnlyRecipients returns the SMTP recipients absent from the To and Cc headers.
++func envelopeOnlyRecipients(rcpts, to, cc []string) []string {
++	seen := make(map[string]struct{}, len(to)+len(cc))
++	for _, list := range [][]string{to, cc} {
++		for _, addr := range list {
++			seen[addr] = struct{}{}
++		}
++	}
++	var out []string
++	for _, addr := range normalizeRecipients(rcpts) {
++		if _, ok := seen[addr]; !ok {
++			seen[addr] = struct{}{}
++			out = append(out, addr)
++		}
++	}
++	return out
+ }
+ 
+ func (s *InboundServer) applyAdaptation(ctx context.Context, msg *message.Message, result *routing.Result) error {
+--- a/internal/mm4/outbound.go
++++ b/internal/mm4/outbound.go
+@@ -52,21 +52,23 @@ func (o *Outbound) SetEnvelopeOptions(from string, recipientDomain string, reque
+ }
+ 
+ func (o *Outbound) Send(ctx context.Context, msg *message.Message) error {
+-	if msg == nil || len(msg.To) == 0 {
++	if msg == nil || len(msg.Recipients()) == 0 {
+ 		return fmt.Errorf("mm4: missing recipients")
+ 	}
++	// Relay to To, Cc and Bcc alike; all of them share one peer (checked at routing).
++	recipients := msg.Recipients()
+ 
+ 	envelope, err := EncodeEnvelopeWithOptions(msg, o.hostname, EnvelopeOptions{AckRequest: o.requestForwardAck})
+ 	if err != nil {
+ 		return err
+ 	}
+ 
+-	peer, configured, err := o.router.ResolvePeer(ctx, msg.To[0])
++	peer, configured, err := o.router.ResolvePeer(ctx, recipients[0])
+ 	if err != nil {
+ 		return err
+ 	}
+ 	if !configured {
+-		host, port, err := o.router.Resolve(ctx, msg.To[0])
++		host, port, err := o.router.Resolve(ctx, recipients[0])
+ 		if err != nil {
+ 			return err
+ 		}
+@@ -82,11 +84,11 @@ func (o *Outbound) Send(ctx context.Context, msg *message.Message) error {
+ 			Source:    "mm4",
+ 			Type:      "relay-attempt",
+ 			Summary:   "MM4 relay queued",
+-			Detail:    fmt.Sprintf("peer=%s:%d recipient=%s", peer.SMTPHost, peer.SMTPPort, msg.To[0]),
++			Detail:    fmt.Sprintf("peer=%s:%d recipient=%s", peer.SMTPHost, peer.SMTPPort, recipients[0]),
+ 		})
+ 	}
+ 
+-	return o.SendEnvelope(ctx, peer, envelope, o.smtpEnvelopeFrom(msg.From), o.smtpEnvelopeRecipients(msg.To))
++	return o.SendEnvelope(ctx, peer, envelope, o.smtpEnvelopeFrom(msg.From), o.smtpEnvelopeRecipients(recipients))
+ }
+ 
+ func (o *Outbound) SendForwardResponse(ctx context.Context, msg *message.Message, statusCode string) error {

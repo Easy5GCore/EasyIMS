@@ -1,0 +1,68 @@
+From: EasyIMS
+Subject: mmspdu: image/png is WSP well-known media 0x20 (0xA0)
+
+The well-known media table mapped image/png to 0xA9, which is WSP
+assigned number 0x29, application/vnd.wap.wbxml (WAP-230 Table 40). A PNG
+part sent by a phone with the standard token 0xA0 was refused as an
+unknown content-type token, and PNGs the MMSC encoded carried the wbxml
+token, so phones could not show them. 0xA0 is image/png both ways now;
+0xA9 decodes as wbxml, and image/tiff (0x9F) and image/vnd.wap.wbmp (0xA1)
+are added beside them. The owner's open5gs-nms needed the same fix with a
+real phone. EasyIMS (ADR-0030).
+---
+--- a/internal/mmspdu/content_type.go
++++ b/internal/mmspdu/content_type.go
+@@ -27,8 +27,13 @@ var wellKnownMediaTypesByToken = map[byte]string{
+ 	0x8E: "multipart/byteranges",
+ 	0x9D: "image/gif",
+ 	0x9E: "image/jpeg",
++	0x9F: "image/tiff",
++	// WSP assigned number 0x20 (WAP-230 Table 40); 0x29 (0xA9) is
++	// application/vnd.wap.wbxml. EasyIMS.
++	0xA0: "image/png",
++	0xA1: "image/vnd.wap.wbmp",
+ 	0xA3: "application/vnd.wap.multipart.mixed",
+-	0xA9: "image/png",
++	0xA9: "application/vnd.wap.wbxml",
+ 	0xB3: "multipart/related",
+ 	0xB4: "application/vnd.wap.multipart.related",
+ 	0xB8: "application/smil",
+@@ -46,8 +51,11 @@ var wellKnownMediaTypeTokens = map[string]byte{
+ 	"multipart/byteranges":                  0x8E,
+ 	"image/gif":                             0x9D,
+ 	"image/jpeg":                            0x9E,
++	"image/tiff":                            0x9F,
++	"image/png":                             0xA0,
++	"image/vnd.wap.wbmp":                    0xA1,
+ 	"application/vnd.wap.multipart.mixed":   0xA3,
+-	"image/png":                             0xA9,
++	"application/vnd.wap.wbxml":             0xA9,
+ 	"multipart/related":                     0xB3,
+ 	"application/vnd.wap.multipart.related": 0xB4,
+ 	"application/smil":                      0xB8,
+--- /dev/null
++++ b/internal/mmspdu/png_token_test.go
+@@ -0,0 +1,23 @@
++package mmspdu
++
++import "testing"
++
++// EasyIMS: image/png is WSP well-known media 0x20 (0xA0); 0xA9 is wbxml.
++func TestPNGWellKnownToken(t *testing.T) {
++	if got := encodeContentTypeValue(ContentTypeValue{MediaType: "image/png"}); len(got) != 1 || got[0] != 0xA0 {
++		t.Fatalf("encode image/png = % x, want a0", got)
++	}
++	v, err := decodeContentTypeValue([]byte{0xA0})
++	if err != nil || v.MediaType != "image/png" {
++		t.Fatalf("decode a0 = %q, %v; want image/png", v.MediaType, err)
++	}
++	withName := encodeContentTypeValue(ContentTypeValue{MediaType: "image/png", Params: map[string]string{"name": "a.png"}})
++	v, err = decodeContentTypeValue(withName)
++	if err != nil || v.MediaType != "image/png" || v.Params["name"] != "a.png" {
++		t.Fatalf("round trip with params = %+v, %v", v, err)
++	}
++	v, err = decodeContentTypeValue([]byte{0xA9})
++	if err != nil || v.MediaType != "application/vnd.wap.wbxml" {
++		t.Fatalf("decode a9 = %q, %v; want application/vnd.wap.wbxml", v.MediaType, err)
++	}
++}

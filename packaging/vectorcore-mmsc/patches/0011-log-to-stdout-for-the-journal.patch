@@ -1,0 +1,117 @@
+From: EasyIMS
+Subject: log: log.file empty or "-" logs to stdout
+
+The MMSC could only log to a file, which systemd's sandbox and
+EasyIMS's log viewer don't see. With log.file empty or "-" it writes to
+stdout, which systemd sends to the journal, and log.file is no longer
+required; -d then only raises the level. A file still works as before.
+EasyIMS.
+---
+--- a/cmd/mmsc/main.go
++++ b/cmd/mmsc/main.go
+@@ -226,12 +226,21 @@ func newLogger(cfg config.LogConfig, debug bool) (*zap.Logger, func(), error) {
+ 		level = zap.DebugLevel
+ 	}
+ 
+-	if err := os.MkdirAll(filepath.Dir(cfg.File), 0o755); err != nil {
+-		return nil, nil, fmt.Errorf("create log directory: %w", err)
+-	}
+-	file, err := os.OpenFile(cfg.File, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+-	if err != nil {
+-		return nil, nil, fmt.Errorf("open log file: %w", err)
++	// log.file "" or "-" writes to stdout, which systemd sends to the
++	// journal (EasyIMS); -d then only raises the level.
++	toStdout := cfg.File == "" || cfg.File == "-"
++	var file *os.File
++	if toStdout {
++		file = os.Stdout
++	} else {
++		if err := os.MkdirAll(filepath.Dir(cfg.File), 0o755); err != nil {
++			return nil, nil, fmt.Errorf("create log directory: %w", err)
++		}
++		f, err := os.OpenFile(cfg.File, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
++		if err != nil {
++			return nil, nil, fmt.Errorf("open log file: %w", err)
++		}
++		file = f
+ 	}
+ 
+ 	encoderCfg := zap.NewProductionEncoderConfig()
+@@ -249,7 +258,7 @@ func newLogger(cfg config.LogConfig, debug bool) (*zap.Logger, func(), error) {
+ 	cores := []zapcore.Core{
+ 		zapcore.NewCore(encoder, zapcore.AddSync(file), level),
+ 	}
+-	if debug {
++	if debug && !toStdout {
+ 		consoleCfg := zap.NewDevelopmentEncoderConfig()
+ 		consoleCfg.EncodeTime = zapcore.ISO8601TimeEncoder
+ 		cores = append(cores, zapcore.NewCore(zapcore.NewConsoleEncoder(consoleCfg), zapcore.AddSync(os.Stdout), zap.DebugLevel))
+@@ -258,7 +267,9 @@ func newLogger(cfg config.LogConfig, debug bool) (*zap.Logger, func(), error) {
+ 	logger := zap.New(zapcore.NewTee(cores...), zap.AddCaller())
+ 	cleanup := func() {
+ 		_ = logger.Sync()
+-		_ = file.Close()
++		if !toStdout {
++			_ = file.Close()
++		}
+ 	}
+ 	return logger, cleanup, nil
+ }
+--- a/cmd/mmsc/main_test.go
++++ b/cmd/mmsc/main_test.go
+@@ -114,15 +114,24 @@ func TestNewLoggerWritesFile(t *testing.T) {
+ 	}
+ }
+ 
+-func TestConfigValidateRequiresLogFile(t *testing.T) {
++// EasyIMS: without log.file the MMSC logs to stdout (the journal).
++func TestConfigValidateAllowsStdoutLogging(t *testing.T) {
+ 	t.Parallel()
+ 
+-	cfg := config.Default()
+-	cfg.Database.DSN = filepath.Join(t.TempDir(), "cfg.db")
+-	cfg.Store.Filesystem.Root = t.TempDir()
+-	cfg.Log.File = ""
+-	if err := cfg.Validate(); err == nil {
+-		t.Fatal("expected log.file validation failure")
++	for _, file := range []string{"", "-"} {
++		cfg := config.Default()
++		cfg.Database.DSN = filepath.Join(t.TempDir(), "cfg.db")
++		cfg.Store.Filesystem.Root = t.TempDir()
++		cfg.Log.File = file
++		if err := cfg.Validate(); err != nil {
++			t.Fatalf("log.file %q: %v", file, err)
++		}
++		logger, cleanup, err := newLogger(cfg.Log, true)
++		if err != nil {
++			t.Fatalf("log.file %q: new logger: %v", file, err)
++		}
++		logger.Debug("stdout-entry")
++		cleanup()
+ 	}
+ }
+ 
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -230,9 +230,6 @@ func (c *Config) Validate() error {
+ 	if c.Store.Backend == "" {
+ 		return errors.New("store.backend is required")
+ 	}
+-	if c.Log.File == "" {
+-		return errors.New("log.file is required")
+-	}
+ 	switch c.Store.Backend {
+ 	case "filesystem":
+ 		if c.Store.Filesystem.Root == "" {
+@@ -266,7 +263,10 @@ func (c *Config) resolvePaths(baseDir string) {
+ 	c.MM4.TLSKeyFile = resolvePath(baseDir, c.MM4.TLSKeyFile)
+ 	c.Adapt.LibvipsPath = resolvePath(baseDir, c.Adapt.LibvipsPath)
+ 	c.Adapt.FFmpegPath = resolvePath(baseDir, c.Adapt.FFmpegPath)
+-	c.Log.File = resolvePath(baseDir, c.Log.File)
++	// "" and "-" log to stdout (the journal under systemd; EasyIMS).
++	if c.Log.File != "-" {
++		c.Log.File = resolvePath(baseDir, c.Log.File)
++	}
+ }
+ 
+ func resolvePath(baseDir, value string) string {

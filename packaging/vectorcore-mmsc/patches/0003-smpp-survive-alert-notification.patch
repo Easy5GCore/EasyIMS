@@ -1,0 +1,185 @@
+From: EasyIMS
+Subject: smpp: survive alert_notification; nack other unknown requests
+
+Ported from Beamlink/vectorcore-mmsc 870acac (Apache-2.0).
+
+The SMPP decoder refused command ids it did not know and the session
+ended, so an SMSC sending alert_notification (0x102, when a subscriber
+becomes reachable) dropped the MMSC's bind, and notifications submitted
+before the reconnect failed. Unknown bodies are kept raw,
+alert_notification is ignored (SMPP 3.4 defines no response to it) and
+other unknown requests get generic_nack ESME_RINVCMDID. EasyIMS
+(ADR-0030).
+---
+--- /dev/null
++++ b/internal/smpp/alert_test.go
+@@ -0,0 +1,78 @@
++package smpp
++
++import (
++	"context"
++	"encoding/binary"
++	"net"
++	"testing"
++	"time"
++
++	"github.com/vectorcore/vectorcore-mmsc/internal/wappush"
++)
++
++func rawPDU(commandID, sequence uint32, body []byte) []byte {
++	out := make([]byte, 16, 16+len(body))
++	binary.BigEndian.PutUint32(out[0:], uint32(16+len(body)))
++	binary.BigEndian.PutUint32(out[4:], commandID)
++	binary.BigEndian.PutUint32(out[12:], sequence)
++	return append(out, body...)
++}
++
++// OsmoMSC sends alert_notification when a subscriber becomes reachable; it must
++// not end the session, and other unknown requests get a generic_nack.
++func TestClientSurvivesAlertNotificationAndNacksUnknownRequests(t *testing.T) {
++	t.Parallel()
++
++	nacks := make(chan *PDU, 4)
++	submits := make(chan *PDU, 1)
++	serverConn, clientConn := net.Pipe()
++	go func() {
++		defer serverConn.Close()
++		wrapped := NewConn(serverConn)
++		for {
++			pdu, err := wrapped.ReadPDU()
++			if err != nil {
++				return
++			}
++			switch pdu.CommandID {
++			case CmdBindTransceiver:
++				_ = wrapped.WritePDU(&PDU{CommandID: CmdBindTransceiverResp, SequenceNumber: pdu.SequenceNumber, SystemID: "smsc"})
++				// alert_notification: source ton/npi/addr, esme ton/npi/addr.
++				_, _ = serverConn.Write(rawPDU(CmdAlertNotification, 200, []byte("\x01\x01+12025550100\x00\x00\x00\x00")))
++				// data_sm, which the client does not implement.
++				_, _ = serverConn.Write(rawPDU(0x00000103, 201, []byte("\x00\x00\x00\x00\x00\x00\x00")))
++			case CmdGenericNack:
++				nacks <- pdu
++			case CmdSubmitSM:
++				submits <- pdu
++				_ = wrapped.WritePDU(&PDU{CommandID: CmdSubmitSMResp, SequenceNumber: pdu.SequenceNumber, MessageID: "mid-1"})
++			}
++		}
++	}()
++
++	client := NewClient(Config{Host: "127.0.0.1", Port: 2775, SystemID: "mmsc", Password: "secret", BindMode: "transceiver"})
++	client.SetDialFunc(func(context.Context, string, string) (net.Conn, error) { return clientConn, nil })
++	defer client.Close()
++
++	if err := client.SubmitWAPPush(context.Background(), "+12025550199", "+12025550100", wappush.WrapMMSPDU(make([]byte, 32))); err != nil {
++		t.Fatalf("submit after alert_notification: %v", err)
++	}
++	select {
++	case <-submits:
++	case <-time.After(2 * time.Second):
++		t.Fatal("no submit_sm reached the SMSC")
++	}
++	select {
++	case nack := <-nacks:
++		if nack.SequenceNumber != 201 || nack.CommandStatus != ESMERINVCMDID {
++			t.Fatalf("unexpected nack: seq=%d status=%#x", nack.SequenceNumber, nack.CommandStatus)
++		}
++	case <-time.After(2 * time.Second):
++		t.Fatal("unknown request was not nacked")
++	}
++	select {
++	case nack := <-nacks:
++		t.Fatalf("alert_notification must not be answered, got nack seq=%d", nack.SequenceNumber)
++	default:
++	}
++}
+--- a/internal/smpp/codec.go
++++ b/internal/smpp/codec.go
+@@ -103,7 +103,10 @@ func encodeBody(pdu *PDU) ([]byte, error) {
+ 		writeCString(&buf, pdu.MessageID)
+ 	case CmdEnquireLink, CmdEnquireLinkResp, CmdUnbind, CmdUnbindResp, CmdGenericNack:
+ 	default:
+-		return nil, fmt.Errorf("smpp: unsupported command id 0x%08x", pdu.CommandID)
++		if pdu.RawBody == nil {
++			return nil, fmt.Errorf("smpp: unsupported command id 0x%08x", pdu.CommandID)
++		}
++		buf.Write(pdu.RawBody)
+ 	}
+ 
+ 	return buf.Bytes(), nil
+@@ -202,7 +205,8 @@ func decodeBody(pdu *PDU, body []byte) error {
+ 		}
+ 	case CmdEnquireLink, CmdEnquireLinkResp, CmdUnbind, CmdUnbindResp, CmdGenericNack:
+ 	default:
+-		return fmt.Errorf("smpp: unsupported command id 0x%08x", pdu.CommandID)
++		// Keep other bodies raw; the session answers or ignores the command.
++		pdu.RawBody = append([]byte{}, body...)
+ 	}
+ 
+ 	return nil
+--- a/internal/smpp/fuzz_test.go
++++ b/internal/smpp/fuzz_test.go
+@@ -33,6 +33,7 @@ func FuzzDecode(f *testing.F) {
+ 		f.Add(data)
+ 	}
+ 	f.Add([]byte{})
++	f.Add(rawPDU(CmdAlertNotification, 4, []byte("\x01\x01+12025550100\x00\x00\x00\x00")))
+ 	oversized := make([]byte, headerLen)
+ 	binary.BigEndian.PutUint32(oversized[:4], maxCommandLength+1)
+ 	f.Add(oversized)
+--- a/internal/smpp/pdu.go
++++ b/internal/smpp/pdu.go
+@@ -16,10 +16,12 @@ const (
+ 	CmdEnquireLinkResp     uint32 = 0x80000015
+ 	CmdUnbindResp          uint32 = 0x80000006
+ 	CmdGenericNack         uint32 = 0x80000000
++	CmdAlertNotification   uint32 = 0x00000102
+ )
+ 
+ const (
+ 	ESMEROK        uint32 = 0x00000000
++	ESMERINVCMDID  uint32 = 0x00000003
+ 	ESMERINVBNDSTS uint32 = 0x00000004
+ 	ESMERSYSERR    uint32 = 0x00000008
+ 	ESMERINVDSTADR uint32 = 0x0000000B
+@@ -36,6 +38,8 @@ type PDU struct {
+ 	CommandID      uint32
+ 	CommandStatus  uint32
+ 	SequenceNumber uint32
++	// RawBody holds the undecoded body of a command this package does not parse.
++	RawBody []byte
+ 
+ 	SystemID         string
+ 	Password         string
+--- a/internal/smpp/session.go
++++ b/internal/smpp/session.go
+@@ -267,6 +267,10 @@ func (s *Session) readLoop(conn *Conn) {
+ func (s *Session) handleIncoming(conn *Conn, pdu *PDU) bool {
+ 	log := zap.L().With(zap.String("interface", "smpp"), zap.String("host", s.cfg.Host), zap.Int("port", s.cfg.Port), zap.String("system_id", s.cfg.SystemID))
+ 	switch pdu.CommandID {
++	case CmdAlertNotification:
++		// SMSC says a subscriber is reachable again; it has no response PDU.
++		log.Debug("smpp alert_notification ignored", zap.Uint32("sequence_number", pdu.SequenceNumber))
++		return true
+ 	case CmdEnquireLink:
+ 		log.Debug("smpp enquire_link received", zap.Uint32("sequence_number", pdu.SequenceNumber))
+ 		go func() {
+@@ -313,7 +317,18 @@ func (s *Session) handleIncoming(conn *Conn, pdu *PDU) bool {
+ 		}()
+ 		return true
+ 	default:
+-		return false
++		if pdu.CommandID&CmdGenericNack != 0 {
++			return false // a response: matched to its pending request
++		}
++		log.Debug("smpp unsupported request nacked", zap.Uint32("command_id", pdu.CommandID), zap.Uint32("sequence_number", pdu.SequenceNumber))
++		go func() {
++			_ = conn.WritePDU(&PDU{
++				CommandID:      CmdGenericNack,
++				CommandStatus:  ESMERINVCMDID,
++				SequenceNumber: pdu.SequenceNumber,
++			})
++		}()
++		return true
+ 	}
+ }
+ 

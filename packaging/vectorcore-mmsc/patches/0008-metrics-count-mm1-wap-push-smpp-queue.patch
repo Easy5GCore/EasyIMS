@@ -1,0 +1,277 @@
+From: EasyIMS
+Subject: metrics: count MM1, WAP Push, SMPP and the queue
+
+The Prometheus series in internal/metrics were registered but never
+updated: /metrics always read zero. These are counted now, with the names
+upstream declared:
+- vectorcore_mmsc_mm1_mo_total{status}: each MM1 submission or refused
+  POST, by result (accepted, invalid, too_large, rejected,
+  adaptation_failed, error);
+- vectorcore_mmsc_mm1_mt_total{status}: each retrieval (retrieved,
+  not_found, invalid, error);
+- vectorcore_mmsc_wap_push_total{status}: each notification to one
+  recipient (submitted, failed);
+- vectorcore_mmsc_smpp_submit_total{status}: each submit_sm segment
+  (submitted, failed);
+- vectorcore_mmsc_message_size_bytes: the size of each accepted message;
+- vectorcore_mmsc_queue_depth: messages waiting for a notification retry,
+  as the dispatcher sees them each pass (at most 100).
+MM4, MM7, store and adaptation series stay at zero (those interfaces are
+off in EasyIMS). EasyIMS (ADR-0030).
+---
+--- a/internal/mm1/handler_mo.go
++++ b/internal/mm1/handler_mo.go
+@@ -17,6 +17,7 @@ import (
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/config"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/db"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/message"
++	"github.com/vectorcore/vectorcore-mmsc/internal/metrics"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/mmspdu"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/routing"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/store"
+@@ -70,8 +71,12 @@ func NewMOHandler(cfg *config.Config, repo db.Repository, contentStore store.Sto
+ 
+ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("remote", r.RemoteAddr))
++	// One count per submission, by result (EasyIMS).
++	result := "error"
++	defer func() { metrics.MM1MOTotal.WithLabelValues(result).Inc() }()
+ 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.cfg.MM1.MaxBodySizeBytes))
+ 	if err != nil {
++		result = "invalid"
+ 		log.Warn("mm1 mo read failed", zap.Error(err))
+ 		http.Error(w, "invalid body", http.StatusBadRequest)
+ 		return
+@@ -79,17 +84,20 @@ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 
+ 	pdu, err := mmspdu.Decode(data)
+ 	if err != nil {
++		result = "invalid"
+ 		log.Warn("mm1 mo decode failed", zap.Error(err), zap.Int("payload_bytes", len(data)))
+ 		http.Error(w, "invalid mms pdu", http.StatusBadRequest)
+ 		return
+ 	}
+ 	if pdu.MessageType != mmspdu.MsgTypeSendReq && pdu.MessageType != mmspdu.MsgTypeForwardReq {
++		result = "invalid"
+ 		log.Warn("mm1 mo unsupported message type", zap.Uint8("message_type", pdu.MessageType))
+ 		http.Error(w, "unsupported message type", http.StatusBadRequest)
+ 		return
+ 	}
+ 
+ 	if limit := h.cfg.Limits.MaxMessageSizeBytes; limit > 0 && int64(len(data)) > limit {
++		result = "too_large"
+ 		log.Warn("mm1 mo message too large", zap.Int("payload_bytes", len(data)), zap.Int64("limit_bytes", limit))
+ 		conf := mmspdu.NewSendConf(pdu.TransactionID, "", mmspdu.ResponseStatusErrorMessageSizeExceeded)
+ 		if resp, err := mmspdu.Encode(conf); err == nil {
+@@ -105,6 +113,7 @@ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 
+ 	msg, routeResult, err := h.toMessage(r.Context(), r, pdu, data)
+ 	if err != nil {
++		result = "rejected"
+ 		log.Warn("mm1 mo message conversion failed", zap.Error(err))
+ 		http.Error(w, err.Error(), http.StatusBadRequest)
+ 		return
+@@ -114,6 +123,7 @@ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 		log.Debug("mm1 mo route resolved", zap.String("destination", routeResult.Destination.String()), zap.Strings("recipients", msg.Recipients()))
+ 	}
+ 	if err := h.applyAdaptation(r.Context(), msg, routeResult); err != nil {
++		result = "adaptation_failed"
+ 		log.Warn("mm1 mo adaptation failed", zap.Error(err))
+ 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+ 		return
+@@ -143,6 +153,8 @@ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
++	result = "accepted"
++	metrics.MessageSizeBytes.Observe(float64(len(data)))
+ 	log.Debug("mm1 mo accepted", zap.Int16("status", int16(msg.Status)), zap.Int("response_bytes", len(resp)))
+ 	w.Header().Set("Content-Type", "application/vnd.wap.mms-message")
+ 	w.WriteHeader(http.StatusOK)
+--- a/internal/mm1/handler_mt.go
++++ b/internal/mm1/handler_mt.go
+@@ -13,6 +13,7 @@ import (
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/config"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/db"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/message"
++	"github.com/vectorcore/vectorcore-mmsc/internal/metrics"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/mmspdu"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/store"
+ )
+@@ -41,7 +42,11 @@ func NewMTHandler(cfg *config.Config, repo db.Repository, contentStore store.Sto
+ func (h *MTHandler) HandleRetrieve(w http.ResponseWriter, r *http.Request) {
+ 	messageID := r.URL.Query().Get("id")
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("message_id", messageID), zap.String("remote", r.RemoteAddr))
++	// One count per retrieval, by result (EasyIMS).
++	result := "error"
++	defer func() { metrics.MM1MTTotal.WithLabelValues(result).Inc() }()
+ 	if messageID == "" {
++		result = "invalid"
+ 		log.Warn("mm1 retrieve missing id")
+ 		http.Error(w, "missing id", http.StatusBadRequest)
+ 		return
+@@ -52,6 +57,7 @@ func (h *MTHandler) HandleRetrieve(w http.ResponseWriter, r *http.Request) {
+ 		status := http.StatusInternalServerError
+ 		if errors.Is(err, sql.ErrNoRows) {
+ 			status = http.StatusNotFound
++			result = "not_found"
+ 		}
+ 		log.Warn("mm1 retrieve lookup failed", zap.Error(err), zap.Int("status", status))
+ 		http.Error(w, "message not found", status)
+@@ -117,6 +123,7 @@ func (h *MTHandler) HandleRetrieve(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
++	result = "retrieved"
+ 	log.Debug("mm1 retrieve served", zap.String("transaction_id", msg.TransactionID), zap.Int("response_bytes", len(resp)))
+ 	w.Header().Set("Content-Type", "application/vnd.wap.mms-message")
+ 	w.WriteHeader(http.StatusOK)
+--- /dev/null
++++ b/internal/mm1/metrics_test.go
+@@ -0,0 +1,45 @@
++package mm1
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/prometheus/client_golang/prometheus"
++	dto "github.com/prometheus/client_model/go"
++
++	"github.com/vectorcore/vectorcore-mmsc/internal/config"
++	"github.com/vectorcore/vectorcore-mmsc/internal/metrics"
++)
++
++func counterValue(t *testing.T, c prometheus.Counter) float64 {
++	t.Helper()
++	var m dto.Metric
++	if err := c.Write(&m); err != nil {
++		t.Fatal(err)
++	}
++	return m.GetCounter().GetValue()
++}
++
++// EasyIMS: the declared MM1 series are counted.
++func TestMM1RejectionsAreCounted(t *testing.T) {
++	cfg := config.Default()
++	s := &Server{cfg: cfg, mt: NewMTHandler(cfg, nil, nil, nil)}
++
++	mo := metrics.MM1MOTotal.WithLabelValues("invalid")
++	before := counterValue(t, mo)
++	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("x"))
++	req.Header.Set("Content-Type", "text/plain")
++	s.ServeHTTP(httptest.NewRecorder(), req)
++	if got := counterValue(t, mo) - before; got != 1 {
++		t.Fatalf("mm1_mo_total{status=invalid} rose by %v, want 1", got)
++	}
++
++	mt := metrics.MM1MTTotal.WithLabelValues("invalid")
++	before = counterValue(t, mt)
++	s.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/mms/retrieve", nil))
++	if got := counterValue(t, mt) - before; got != 1 {
++		t.Fatalf("mm1_mt_total{status=invalid} rose by %v, want 1", got)
++	}
++}
+--- a/internal/mm1/server.go
++++ b/internal/mm1/server.go
+@@ -12,6 +12,7 @@ import (
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/adapt"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/config"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/db"
++	"github.com/vectorcore/vectorcore-mmsc/internal/metrics"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/mm3"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/mm4"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/mmspdu"
+@@ -59,12 +60,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 	if r.Method == http.MethodPost && isMMSMessage(r.Header.Get("Content-Type")) {
+ 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.cfg.MM1.MaxBodySizeBytes))
+ 		if err != nil {
++			metrics.MM1MOTotal.WithLabelValues("invalid").Inc()
+ 			log.Warn("mm1 request body rejected", zap.Error(err))
+ 			http.Error(w, "invalid body", http.StatusBadRequest)
+ 			return
+ 		}
+ 		pdu, err := mmspdu.Decode(data)
+ 		if err != nil {
++			metrics.MM1MOTotal.WithLabelValues("invalid").Inc()
+ 			log.Warn("mm1 pdu decode failed", zap.Error(err), zap.Int("payload_bytes", len(data)))
+ 			http.Error(w, "invalid mms pdu", http.StatusBadRequest)
+ 			return
+@@ -86,12 +89,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 		case mmspdu.MsgTypeReadRecInd, mmspdu.MsgTypeReadOrigInd:
+ 			s.mt.HandleReadReport(w, r, pdu)
+ 		default:
++			metrics.MM1MOTotal.WithLabelValues("invalid").Inc()
+ 			log.Warn("mm1 unsupported pdu type", zap.Uint8("message_type", pdu.MessageType))
+ 			http.Error(w, "unsupported message type", http.StatusBadRequest)
+ 		}
+ 		return
+ 	}
+ 
++	if r.Method == http.MethodPost {
++		metrics.MM1MOTotal.WithLabelValues("invalid").Inc()
++	}
+ 	log.Warn("mm1 request rejected", zap.String("content_type", r.Header.Get("Content-Type")))
+ 	http.Error(w, "not implemented", http.StatusNotImplemented)
+ }
+--- a/internal/queue/dispatcher.go
++++ b/internal/queue/dispatcher.go
+@@ -10,6 +10,7 @@ import (
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/config"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/db"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/message"
++	"github.com/vectorcore/vectorcore-mmsc/internal/metrics"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/mmspdu"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/smpp"
+ )
+@@ -66,6 +67,8 @@ func (d *Dispatcher) dispatchQueued(ctx context.Context) {
+ 		d.log.Warn("queue dispatch: list queued messages failed", zap.Error(err))
+ 		return
+ 	}
++	// Up to the 100 the dispatcher handles per pass (EasyIMS).
++	metrics.QueueDepth.Set(float64(len(items)))
+ 	for i := range items {
+ 		msg := items[i]
+ 		if msg.Expiry != nil && time.Now().UTC().After(msg.Expiry.UTC()) {
+--- a/internal/smpp/submit.go
++++ b/internal/smpp/submit.go
+@@ -9,6 +9,7 @@ import (
+ 
+ 	"go.uber.org/zap"
+ 
++	"github.com/vectorcore/vectorcore-mmsc/internal/metrics"
+ 	"github.com/vectorcore/vectorcore-mmsc/internal/wappush"
+ )
+ 
+@@ -25,6 +26,7 @@ func (c *Client) SubmitWAPPushTracked(ctx context.Context, sourceAddr string, ms
+ 	}
+ 	segments, err := wappush.SegmentBinarySMS(pushPDU, ref[0])
+ 	if err != nil {
++		metrics.WAPPushTotal.WithLabelValues("failed").Inc()
+ 		return err
+ 	}
+ 	log := zap.L().With(
+@@ -42,16 +44,21 @@ func (c *Client) SubmitWAPPushTracked(ctx context.Context, sourceAddr string, ms
+ 	for index, segment := range segments {
+ 		remoteID, err := c.submitSegment(ctx, sourceAddr, msisdn, segment)
+ 		if err != nil {
++			metrics.SMPPSubmitTotal.WithLabelValues("failed").Inc()
++			metrics.WAPPushTotal.WithLabelValues("failed").Inc()
+ 			log.Warn("smpp segment submit failed", zap.Error(err), zap.Int("segment_index", index))
+ 			return err
+ 		}
++		metrics.SMPPSubmitTotal.WithLabelValues("submitted").Inc()
+ 		log.Debug("smpp segment submitted", zap.Int("segment_index", index), zap.Int("segment_bytes", len(segment)), zap.String("remote_message_id", remoteID))
+ 		if tracker != nil {
+ 			if err := tracker(index, len(segments), remoteID); err != nil {
++				metrics.WAPPushTotal.WithLabelValues("failed").Inc()
+ 				return err
+ 			}
+ 		}
+ 	}
++	metrics.WAPPushTotal.WithLabelValues("submitted").Inc()
+ 	return nil
+ }
+ 

@@ -8,6 +8,12 @@ EasyIMS vendors or builds from source are recorded with that code:
   ([packaging/kamailio/README.md](packaging/kamailio/README.md));
 - VectorCore SMSC in `packaging/vectorcore-smsc/upstream/` (pin in `UPSTREAM`, licence in its
   `LICENSE`), built into the release with `packaging/vectorcore-smsc/patches/`;
+- VectorCore MMSC in `packaging/vectorcore-mmsc/upstream/` (Apache-2.0; pin in `UPSTREAM`, licence
+  in its `LICENSE`), built into the release with `packaging/vectorcore-mmsc/patches/`. Patches 0002
+  to 0005 are ported from Beamlink's fork, `https://github.com/Beamlink/vectorcore-mmsc` (Apache-2.0,
+  commits `fe669ac`, `870acac`, `ce17a8c` and `7da6091`). Patch 0009 builds it with
+  `modernc.org/sqlite` v1.29.0 (BSD-3-Clause, Copyright The Sqlite Authors) and the `modernc.org`
+  libraries it brings (BSD-3-Clause), pinned in the patched `go.mod` and `go.sum`;
 - pyHSS, fetched at install time at a pinned release from `https://github.com/pyhss/pyhss` and
   patched with `packaging/pyhss/patches/` (`packaging/pyhss/install-pyhss.sh`);
 - the Kamailio routing scripts and other template material: `internal/ims/templates/NOTICE.md`.

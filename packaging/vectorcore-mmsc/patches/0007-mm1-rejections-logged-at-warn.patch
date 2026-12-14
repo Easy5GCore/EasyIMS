@@ -1,0 +1,158 @@
+From: EasyIMS
+Subject: mm1: log refused requests at Warn
+
+Every MM1 refusal (unreadable body, undecodable PDU, unsupported
+message type or Content-Type, message too large, missing sender or
+recipients, routing errors, unknown message ids on retrieval and reports)
+was logged at Debug only, so an operator saw nothing when a phone's MMS
+failed; the owner's open5gs-nms had to run the MMSC at debug level to find
+its problems. They are logged at Warn with the reason now. EasyIMS
+(ADR-0030).
+---
+--- a/internal/mm1/handler_mo.go
++++ b/internal/mm1/handler_mo.go
+@@ -72,25 +72,25 @@ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("remote", r.RemoteAddr))
+ 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.cfg.MM1.MaxBodySizeBytes))
+ 	if err != nil {
+-		log.Debug("mm1 mo read failed", zap.Error(err))
++		log.Warn("mm1 mo read failed", zap.Error(err))
+ 		http.Error(w, "invalid body", http.StatusBadRequest)
+ 		return
+ 	}
+ 
+ 	pdu, err := mmspdu.Decode(data)
+ 	if err != nil {
+-		log.Debug("mm1 mo decode failed", zap.Error(err), zap.Int("payload_bytes", len(data)))
++		log.Warn("mm1 mo decode failed", zap.Error(err), zap.Int("payload_bytes", len(data)))
+ 		http.Error(w, "invalid mms pdu", http.StatusBadRequest)
+ 		return
+ 	}
+ 	if pdu.MessageType != mmspdu.MsgTypeSendReq && pdu.MessageType != mmspdu.MsgTypeForwardReq {
+-		log.Debug("mm1 mo unsupported message type", zap.Uint8("message_type", pdu.MessageType))
++		log.Warn("mm1 mo unsupported message type", zap.Uint8("message_type", pdu.MessageType))
+ 		http.Error(w, "unsupported message type", http.StatusBadRequest)
+ 		return
+ 	}
+ 
+ 	if limit := h.cfg.Limits.MaxMessageSizeBytes; limit > 0 && int64(len(data)) > limit {
+-		log.Debug("mm1 mo message too large", zap.Int("payload_bytes", len(data)), zap.Int64("limit_bytes", limit))
++		log.Warn("mm1 mo message too large", zap.Int("payload_bytes", len(data)), zap.Int64("limit_bytes", limit))
+ 		conf := mmspdu.NewSendConf(pdu.TransactionID, "", mmspdu.ResponseStatusErrorMessageSizeExceeded)
+ 		if resp, err := mmspdu.Encode(conf); err == nil {
+ 			w.Header().Set("Content-Type", "application/vnd.wap.mms-message")
+@@ -105,7 +105,7 @@ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 
+ 	msg, routeResult, err := h.toMessage(r.Context(), r, pdu, data)
+ 	if err != nil {
+-		log.Debug("mm1 mo message conversion failed", zap.Error(err))
++		log.Warn("mm1 mo message conversion failed", zap.Error(err))
+ 		http.Error(w, err.Error(), http.StatusBadRequest)
+ 		return
+ 	}
+@@ -114,7 +114,7 @@ func (h *MOHandler) Handle(w http.ResponseWriter, r *http.Request) {
+ 		log.Debug("mm1 mo route resolved", zap.String("destination", routeResult.Destination.String()), zap.Strings("recipients", msg.Recipients()))
+ 	}
+ 	if err := h.applyAdaptation(r.Context(), msg, routeResult); err != nil {
+-		log.Debug("mm1 mo adaptation failed", zap.Error(err))
++		log.Warn("mm1 mo adaptation failed", zap.Error(err))
+ 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+ 		return
+ 	}
+--- a/internal/mm1/handler_mt.go
++++ b/internal/mm1/handler_mt.go
+@@ -42,7 +42,7 @@ func (h *MTHandler) HandleRetrieve(w http.ResponseWriter, r *http.Request) {
+ 	messageID := r.URL.Query().Get("id")
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("message_id", messageID), zap.String("remote", r.RemoteAddr))
+ 	if messageID == "" {
+-		log.Debug("mm1 retrieve missing id")
++		log.Warn("mm1 retrieve missing id")
+ 		http.Error(w, "missing id", http.StatusBadRequest)
+ 		return
+ 	}
+@@ -53,7 +53,7 @@ func (h *MTHandler) HandleRetrieve(w http.ResponseWriter, r *http.Request) {
+ 		if errors.Is(err, sql.ErrNoRows) {
+ 			status = http.StatusNotFound
+ 		}
+-		log.Debug("mm1 retrieve lookup failed", zap.Error(err), zap.Int("status", status))
++		log.Warn("mm1 retrieve lookup failed", zap.Error(err), zap.Int("status", status))
+ 		http.Error(w, "message not found", status)
+ 		return
+ 	}
+@@ -128,7 +128,7 @@ func (h *MTHandler) HandleNotifyResp(w http.ResponseWriter, r *http.Request, pdu
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("transaction_id", transactionID), zap.String("remote", r.RemoteAddr))
+ 	msg, err := h.repo.GetMessageByTransactionID(r.Context(), transactionID)
+ 	if err != nil {
+-		log.Debug("mm1 notify-resp message lookup failed", zap.Error(err))
++		log.Warn("mm1 notify-resp message lookup failed", zap.Error(err))
+ 		http.Error(w, "message not found", http.StatusNotFound)
+ 		return
+ 	}
+@@ -160,7 +160,7 @@ func (h *MTHandler) HandleAcknowledge(w http.ResponseWriter, r *http.Request, pd
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("transaction_id", transactionID), zap.String("remote", r.RemoteAddr))
+ 	msg, err := h.repo.GetMessageByTransactionID(r.Context(), transactionID)
+ 	if err != nil {
+-		log.Debug("mm1 acknowledge message lookup failed", zap.Error(err))
++		log.Warn("mm1 acknowledge message lookup failed", zap.Error(err))
+ 		http.Error(w, "message not found", http.StatusNotFound)
+ 		return
+ 	}
+@@ -183,13 +183,13 @@ func (h *MTHandler) HandleDeliveryReport(w http.ResponseWriter, r *http.Request,
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("transaction_id", pdu.TransactionID), zap.String("remote", r.RemoteAddr))
+ 	delivery, err := mmspdu.ParseDeliveryInd(pdu)
+ 	if err != nil {
+-		log.Debug("mm1 delivery-report parse failed", zap.Error(err))
++		log.Warn("mm1 delivery-report parse failed", zap.Error(err))
+ 		http.Error(w, "invalid delivery indication", http.StatusBadRequest)
+ 		return
+ 	}
+ 	msg, err := h.repo.GetMessage(r.Context(), delivery.MessageID)
+ 	if err != nil {
+-		log.Debug("mm1 delivery-report message lookup failed", zap.Error(err), zap.String("message_id", delivery.MessageID))
++		log.Warn("mm1 delivery-report message lookup failed", zap.Error(err), zap.String("message_id", delivery.MessageID))
+ 		http.Error(w, "message not found", http.StatusNotFound)
+ 		return
+ 	}
+@@ -212,7 +212,7 @@ func (h *MTHandler) HandleReadReport(w http.ResponseWriter, r *http.Request, pdu
+ 	log := zap.L().With(zap.String("interface", "mm1"), zap.String("transaction_id", transactionID), zap.String("remote", r.RemoteAddr))
+ 	msg, err := h.repo.GetMessageByTransactionID(r.Context(), transactionID)
+ 	if err != nil {
+-		log.Debug("mm1 read-report message lookup failed", zap.Error(err))
++		log.Warn("mm1 read-report message lookup failed", zap.Error(err))
+ 		http.Error(w, "message not found", http.StatusNotFound)
+ 		return
+ 	}
+--- a/internal/mm1/server.go
++++ b/internal/mm1/server.go
+@@ -59,13 +59,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 	if r.Method == http.MethodPost && isMMSMessage(r.Header.Get("Content-Type")) {
+ 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.cfg.MM1.MaxBodySizeBytes))
+ 		if err != nil {
+-			log.Debug("mm1 request body rejected", zap.Error(err))
++			log.Warn("mm1 request body rejected", zap.Error(err))
+ 			http.Error(w, "invalid body", http.StatusBadRequest)
+ 			return
+ 		}
+ 		pdu, err := mmspdu.Decode(data)
+ 		if err != nil {
+-			log.Debug("mm1 pdu decode failed", zap.Error(err), zap.Int("payload_bytes", len(data)))
++			log.Warn("mm1 pdu decode failed", zap.Error(err), zap.Int("payload_bytes", len(data)))
+ 			http.Error(w, "invalid mms pdu", http.StatusBadRequest)
+ 			return
+ 		}
+@@ -86,13 +86,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 		case mmspdu.MsgTypeReadRecInd, mmspdu.MsgTypeReadOrigInd:
+ 			s.mt.HandleReadReport(w, r, pdu)
+ 		default:
+-			log.Debug("mm1 unsupported pdu type", zap.Uint8("message_type", pdu.MessageType))
++			log.Warn("mm1 unsupported pdu type", zap.Uint8("message_type", pdu.MessageType))
+ 			http.Error(w, "unsupported message type", http.StatusBadRequest)
+ 		}
+ 		return
+ 	}
+ 
+-	log.Debug("mm1 request rejected", zap.String("content_type", r.Header.Get("Content-Type")))
++	log.Warn("mm1 request rejected", zap.String("content_type", r.Header.Get("Content-Type")))
+ 	http.Error(w, "not implemented", http.StatusNotImplemented)
+ }
+ 
