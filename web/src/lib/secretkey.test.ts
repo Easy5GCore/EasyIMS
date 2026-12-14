@@ -12,6 +12,6 @@ test("secret names are secrets", () => {
 test("other names are not", () => {
   for (const k of ["keepalive", "bypass", "dtls-passive", "password_format", "password_column", "secret_file", "token_expiry",
     "max-password-errors", "connect-expired-password", "old-passwords", "key", "primary_key", "public_key", "ari_port", "username",
-    "auth_type", "LoadCredential"])
+    "auth_type", "LoadCredential", "minpassword", "externpass"])
     assert.equal(isSecretKey(k), false, k);
 });

@@ -1,6 +1,7 @@
 package ims
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"regexp"
@@ -53,6 +54,10 @@ type Voicemail struct {
 	// SayCallerID and Envelope: what is said before each message.
 	SayCallerID bool `json:"say_caller_id" doc:"Say the caller's number before each message"`
 	Envelope    bool `json:"envelope" doc:"Say when each message was left before playing it"`
+
+	// present is set when a saved site has a voicemail section, so a site
+	// from before voicemail gets the defaults.
+	present bool
 }
 
 const (
@@ -108,8 +113,25 @@ func vmHost(s Site) string { return "vm." + s.Domain }
 // SMSC).
 func vmSMS(s Site) bool { return s.MMTel.Voicemail.MWISMS && s.SMSC.Builtin() }
 
+// UnmarshalJSON records that the voicemail section was there.
+func (v *Voicemail) UnmarshalJSON(b []byte) error {
+	type plain Voicemail
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*v = Voicemail(p)
+	v.present = true
+	return nil
+}
+
 func (v *Voicemail) normalize() {
 	d := DefaultVoicemail()
+	// A site saved before voicemail existed gets the defaults (its switches
+	// would otherwise all read off).
+	if !v.present && *v == (Voicemail{}) {
+		*v = d
+	}
 	v.IP = strings.TrimSpace(v.IP)
 	if v.IP == "" {
 		v.IP = d.IP

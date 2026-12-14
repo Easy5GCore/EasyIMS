@@ -26,7 +26,7 @@ func TestClassify(t *testing.T) {
 		"disconnect-on-expired-password", "strict-password-validation", "old-passwords", "password_file",
 		"key", "keys", "primary_key", "public_key", "key_id", "key_type", "keyfile", "ari_port", "ari_user",
 		"ari_app", "username", "user", "auth", "auth_type", "type", "secret_name", "token_endpoint", "password_min_length",
-		"tokens_per_second", "rotation_interval", "ssh_host_key", "cert_key", "LoadCredential", "ImportCredential",
+		"tokens_per_second", "rotation_interval", "ssh_host_key", "cert_key", "LoadCredential", "ImportCredential", "minpassword", "externpass", "externpassnotify",
 	}
 	for _, k := range plain {
 		if Is(k) {

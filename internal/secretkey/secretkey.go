@@ -86,9 +86,12 @@ var keyWords = map[string]bool{"privatekey": true, "secretkey": true, "authkey":
 	"sharedkey": true, "apikey": true, "hsskey": true, "presharedkey": true, "encryptionkey": true, "signingkey": true}
 
 // notSecretKeys are whole names (words joined) that read like secrets
-// but aren't: systemd's credential directives name files and sources.
+// but aren't: systemd's credential directives name files and sources;
+// app_voicemail's minpassword is a length and its externpass and
+// externpassnotify are programs.
 var notSecretKeys = map[string]bool{"loadcredential": true, "loadcredentialencrypted": true,
-	"importcredential": true, "setcredentialencrypted": true}
+	"importcredential": true, "setcredentialencrypted": true,
+	"minpassword": true, "externpass": true, "externpassnotify": true}
 
 // Words splits a key into lower-case words at punctuation and at
 // lower-to-upper case changes: "tls-key-file-pass" → tls key file pass,

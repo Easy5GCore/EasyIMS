@@ -28,7 +28,7 @@ const notKeyQualifier = new Set(
   "primary foreign sort partition unique index cache map hash lookup group public pub table row column shard routing hot kv dict json match search join composite natural surrogate idempotency dedup cert certificate host".split(" "),
 );
 const keyWords = new Set(["privatekey", "secretkey", "authkey", "accesskey", "sharedkey", "apikey", "hsskey", "presharedkey", "encryptionkey", "signingkey"]);
-const notSecretKeys = new Set(["loadcredential", "loadcredentialencrypted", "importcredential", "setcredentialencrypted"]);
+const notSecretKeys = new Set(["loadcredential", "loadcredentialencrypted", "importcredential", "setcredentialencrypted", "minpassword", "externpass", "externpassnotify"]);
 
 /** Splits a key into lower-case words at punctuation and lower-to-upper case changes. */
 export function keyWordsOf(key: string): string[] {

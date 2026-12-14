@@ -1,6 +1,7 @@
 package ims
 
 import (
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,8 +26,26 @@ func TestVoicemailDefaults(t *testing.T) {
 	s := mmtelSite()
 	s.MMTel.Voicemail = Voicemail{}
 	s.Normalize()
-	if s.MMTel.Voicemail.Enabled || s.MMTel.Voicemail.Pilot != "1234" || s.MMTel.Voicemail.Port != 5060 {
+	if v := s.MMTel.Voicemail; v.Enabled || v.Pilot != "1234" || v.Port != 5060 || !v.MWISIP || !v.MWISMS || v.MinMessageSecs != 2 || v.RetentionDays != 30 {
 		t.Fatalf("%+v", s.MMTel.Voicemail)
+	}
+	// Saved without a voicemail section (JSON from before voicemail): the
+	// defaults; with one, its switches as saved.
+	var m MMTel
+	if err := json.Unmarshal([]byte(`{"enabled":true}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Voicemail.normalize()
+	if !m.Voicemail.MWISIP || !m.Voicemail.Envelope {
+		t.Errorf("old site: %+v", m.Voicemail)
+	}
+	m = MMTel{}
+	if err := json.Unmarshal([]byte(`{"voicemail":{"enabled":true,"mwi_sip":false}}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Voicemail.normalize()
+	if !m.Voicemail.Enabled || m.Voicemail.MWISIP || m.Voicemail.Pilot != "1234" {
+		t.Errorf("saved section: %+v", m.Voicemail)
 	}
 }
 
