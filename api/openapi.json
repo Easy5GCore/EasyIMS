@@ -15846,6 +15846,9 @@
           "smsc": {
             "$ref": "#/components/schemas/SMSC"
           },
+          "video": {
+            "$ref": "#/components/schemas/Video"
+          },
           "wifi": {
             "$ref": "#/components/schemas/WiFi"
           }
@@ -17643,6 +17646,10 @@
           },
           "to": {
             "type": "string"
+          },
+          "video": {
+            "description": "The call carried video: a video stream was offered and accepted in the SDP. A video stream that was refused (port 0) leaves it false",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17664,7 +17671,8 @@
           "duration_ms",
           "access",
           "access_mo",
-          "access_mt"
+          "access_mt",
+          "video"
         ],
         "type": "object"
       },
@@ -19096,6 +19104,21 @@
           "revision_id",
           "source"
         ],
+        "type": "object"
+      },
+      "Video": {
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "description": "Refuse video calls: every video stream in an offer is declined (port 0) and the call continues as audio only. Off by default (video passes as the phones negotiate it)",
+            "type": "boolean"
+          },
+          "max_kbps": {
+            "description": "Most bandwidth, in kbit/s, the P-CSCF asks the 5G core to reserve for one video stream (5QI 2, N5 only). 0 means the phones' own request (b=AS) is used",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "WiFi": {

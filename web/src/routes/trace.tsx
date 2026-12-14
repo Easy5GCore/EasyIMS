@@ -281,7 +281,10 @@ export function TracePage() {
             <Spinner />
           </div>
         ) : list.length === 0 && filtered ? (
-          <Empty icon={<Waypoints className="size-6" />} title="Nothing matches">
+          <Empty
+            icon={<Waypoints className="size-6" />}
+            title="Nothing matches"
+          >
             No stored dialog matches these filters.
             {access.length > 0 &&
               " The access filter needs a UE that said its access (P-Access-Network-Info): dialogs between network functions match none."}
@@ -312,7 +315,9 @@ export function TracePage() {
                 </Th>
                 <Th className="w-48 xl:w-56 2xl:w-72">Result</Th>
                 <Th className="hidden w-16 text-right 2xl:table-cell">Msgs</Th>
-                <Th className="hidden w-24 text-right xl:table-cell">Duration</Th>
+                <Th className="hidden w-24 text-right xl:table-cell">
+                  Duration
+                </Th>
               </tr>
             </thead>
             <tbody>
@@ -344,20 +349,23 @@ export function TracePage() {
                   </Td>
                   <Td className="truncate" title={kindLabel[d.kind] ?? d.kind}>
                     <span className="font-medium">{d.method}</span>{" "}
+                    {d.video && (
+                      <Badge
+                        tone="info"
+                        className="mr-1"
+                        title="A video stream was offered and accepted in this call's SDP"
+                      >
+                        Video
+                      </Badge>
+                    )}
                     <span className="hidden text-[12px] text-fg-subtle 2xl:inline">
                       {kindLabel[d.kind] ?? d.kind}
                     </span>
                   </Td>
-                  <Td
-                    className="mono truncate text-[12px]"
-                    title={d.from}
-                  >
+                  <Td className="mono truncate text-[12px]" title={d.from}>
                     {d.from}
                   </Td>
-                  <Td
-                    className="mono truncate text-[12px]"
-                    title={d.to}
-                  >
+                  <Td className="mono truncate text-[12px]" title={d.to}>
                     {d.to}
                   </Td>
                   <Td>

@@ -50,6 +50,9 @@ type msgRow struct {
 	// dialog's two sides apart (access.go).
 	access, fromTag, toTag string
 	sipFacts               bool // the three above are set
+	// sdpVideo: the message's SDP has a video stream that is not refused
+	// (an m=video line with a port other than 0).
+	sdpVideo bool
 }
 
 // userPart reduces a SIP/tel URI or NAI to the part people search for.
@@ -135,6 +138,7 @@ func decodeSIP(b []byte) (*msgRow, *wire.SIPMessage, error) {
 	r.fromTag, r.toTag = from.Params["tag"], to.Params["tag"]
 	r.access, _, _ = ims.ParsePANI(m.Header("P-Access-Network-Info"))
 	r.sipFacts = true
+	r.sdpVideo = sdpHasVideo(m.Body)
 	r.Idents = addIdent(r.Idents, from.URI)
 	r.Idents = addIdent(r.Idents, to.URI)
 	for _, h := range []string{"P-Asserted-Identity", "P-Preferred-Identity"} {
@@ -260,14 +264,49 @@ type dialogRow struct {
 	// accessKnown false, for a dialog stored before they were recorded).
 	AccessMO, AccessMT string
 	accessKnown        bool
+	// VideoMask records the video in the dialog's SDP (the video column):
+	// videoOffered when a request offers a video stream, videoAnswered when
+	// a response accepts one. A call that had both carried video.
+	VideoMask uint8
 
 	finalCSeq int
 	acc       *dialogAccess
 }
 
+// VideoMask bits.
+const (
+	videoOffered  = 1
+	videoAnswered = 2
+)
+
+// sdpHasVideo reports whether an SDP body has a video stream that is not
+// refused (ADR-0038).
+func sdpHasVideo(body []byte) bool {
+	if len(body) == 0 {
+		return false
+	}
+	sdp := wire.ParseSDP(body)
+	if sdp == nil {
+		return false
+	}
+	for _, md := range sdp.Media {
+		if md.Type == "video" && md.Port != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // apply updates the dialog with one of its messages.
 func (d *dialogRow) apply(m *msgRow) {
 	d.MsgCount++
+	if m.sdpVideo && m.Proto == "sip" {
+		if m.IsRequest {
+			d.VideoMask |= videoOffered
+		} else {
+			d.VideoMask |= videoAnswered
+		}
+	}
 	if d.FirstTS.IsZero() || m.TS.Before(d.FirstTS) {
 		d.FirstTS = m.TS
 	}

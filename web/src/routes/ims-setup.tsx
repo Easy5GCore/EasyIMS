@@ -53,7 +53,10 @@ import { wifiBody, type WiFiSettings } from "@/lib/wifipage";
 
 type ApiSite = Schemas["Site"];
 /** Site is the wizard's working copy: optional API fields are always present. */
-type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi"> & {
+type Site = Omit<
+  ApiSite,
+  "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi" | "video"
+> & {
   domain: string;
   epc_realm: string;
   domain_5gc: string;
@@ -64,6 +67,7 @@ type Site = Omit<ApiSite, "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi"> & {
   metrics: Metrics;
   // Edited on the Wi-Fi Calling page; the wizard carries it through.
   wifi: WiFiSettings;
+  video: { block: boolean; max_kbps: number };
 };
 type Metrics = Schemas["Metrics"];
 type AddressOption = Schemas["AddressOption"];
@@ -114,6 +118,10 @@ function strip(s: ApiSite): Site {
     rx: { ...rest.rx, realm: rest.rx.realm ?? "" },
     metrics: rest.metrics ?? defaultMetrics,
     wifi: wifiBody(rest.wifi ?? {}),
+    video: {
+      block: rest.video?.block ?? false,
+      max_kbps: rest.video?.max_kbps ?? 0,
+    },
   };
 }
 
@@ -1245,6 +1253,37 @@ function ServicesStep({ site, set }: StepProps) {
       </Card>
       <Card>
         <CardHeader
+          title="Video calls"
+          description="A video call (ViLTE/ViNR) adds a video stream to the call's SDP; the media relay passes it both ways and the packet core is asked for a QCI 2 / 5QI 2 bearer for it. Where the far side can't do video (the PSTN gateway, the conference focus, voicemail) it declines the stream and the call goes on as audio."
+        />
+        <div className="grid gap-4 p-4 sm:grid-cols-2">
+          <Field
+            label="Allow video calls"
+            hint="Off: the media relay takes every video stream out of the SDP, in offers, answers and re-INVITEs, so every call is audio only (the phone sees the video stream refused) and the core is asked for no video bearer. Applies to the P-CSCF; it restarts on deploy, so deploy off-peak."
+          >
+            <Switch
+              checked={!site.video.block}
+              onCheckedChange={(v) => set((s) => void (s.video.block = !v))}
+            />
+          </Field>
+          <Field
+            label="Video bandwidth cap (kbit/s)"
+            hint="Most the P-CSCF asks the 5G core to reserve for one video stream (N5, 5QI 2): the phone's own request (b=AS) or this value, whichever is lower. 0 means no cap. 64 to 20000. Make the packet core's QCI 2 / 5QI 2 PCC rule at least this large. The 4G Rx request takes its bandwidth from the SDP and is not capped."
+          >
+            <Input
+              type="number"
+              min={0}
+              disabled={site.video.block}
+              value={site.video.max_kbps}
+              onChange={(e) =>
+                set((s) => void (s.video.max_kbps = num(e.target.value)))
+              }
+            />
+          </Field>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader
           title="Application server"
           description="Published in DNS as tas.<domain> (A and SIP SRV records) and named in the SIP trace. The S-CSCF sends a request there only when a subscriber's iFC names sip:tas.<domain>; EasyIMS's default iFCs don't. Leave the address empty until you run one."
         />
@@ -1274,9 +1313,9 @@ function ServicesStep({ site, set }: StepProps) {
           title="SMS over IMS"
           description={
             <>
-              The S-CSCF relays SMS (SIP MESSAGE) to the SMSC: the built-in
-              one on this host, or an external SMSC. The built-in SMSC's
-              settings, messages and queue are on the{" "}
+              The S-CSCF relays SMS (SIP MESSAGE) to the SMSC: the built-in one
+              on this host, or an external SMSC. The built-in SMSC's settings,
+              messages and queue are on the{" "}
               <Link to="/sms" className="text-accent hover:underline">
                 SMS page
               </Link>
@@ -1331,7 +1370,11 @@ function ServicesStep({ site, set }: StepProps) {
               {site.smsc.ip}:{site.smsc.port}
             </span>{" "}
             (loopback). Its other settings are on the{" "}
-            <Link to="/sms" search={{ section: "settings" }} className="text-accent hover:underline">
+            <Link
+              to="/sms"
+              search={{ section: "settings" }}
+              className="text-accent hover:underline"
+            >
               SMS page
             </Link>
             .

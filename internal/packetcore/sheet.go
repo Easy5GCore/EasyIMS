@@ -196,6 +196,24 @@ Slice 1: SST 1, default S-NSSAI
 
 	add(Requirement{Title: "The RAN supports a QCI 1 / 5QI 1 voice bearer", NeededFor: both + " QoS", Why: "Voice runs on a dedicated QCI 1 bearer."})
 
+	if !s.Video.Block {
+		r = Requirement{Title: "A QCI 2 / 5QI 2 PCC rule in every video subscriber's ims session, and RAN support for a QCI 2 / 5QI 2 bearer", NeededFor: both + " video calls",
+			Why: "A video call's video stream (ViLTE/ViNR) runs on a dedicated QCI 2 / 5QI 2 bearer, requested like the QCI 1 voice bearer. Without the rule the PCRF/PCF rejects the video flow's QoS request: the call is set up all the same, with its video on the default bearer or refused, depending on the core. Skip this when Video calls is set to block video."}
+		if o5 {
+			r.Snippets = append(r.Snippets, Snippet{Title: "PCC rule 2 of the ims session (Open5GS WebUI)", Language: "text", Text: strings.TrimSpace(`
+Session: ims
+  PCC rule 2 (video): QCI 2, ARP priority 4, capability Enabled, vulnerability Enabled,
+    MBR = GBR = the video bitrate you allow (for example 384 Kbps) downlink and uplink, no flows`)})
+			r.Notes = append(r.Notes,
+				"As for the voice rule, a rule with flows would be installed at attach as an always-on bearer: leave the flows empty.",
+				"Open5GS matches the PCC rule by media type (AUDIO is 5QI 1, VIDEO is 5QI 2). If you set N5 QoS references in EasyIMS, they must exist in the PCF's qos_profiles or it answers 403.")
+		}
+		if s.Video.MaxKbps > 0 {
+			r.Notes = append(r.Notes, fmt.Sprintf("EasyIMS asks for at most %d Kbps per video stream on N5 (Video calls → Bandwidth cap): make the rule's GBR/MBR at least that.", s.Video.MaxKbps))
+		}
+		add(r)
+	}
+
 	if p.VoLTE {
 		r = Requirement{Title: "A PCRF with Rx that accepts the EasyIMS P-CSCF as a Diameter peer", NeededFor: "VoLTE QoS (recommended)",
 			Why: "Without it calls connect on QCI 5 only, and some handsets drop calls after about 8 seconds."}

@@ -9305,6 +9305,7 @@ export interface components {
             rx: components["schemas"]["Rx"];
             scscf: components["schemas"]["SCSCF"];
             smsc: components["schemas"]["SMSC"];
+            video?: components["schemas"]["Video"];
             wifi?: components["schemas"]["WiFi"];
         };
         SiteVersionMeta: {
@@ -9894,6 +9895,8 @@ export interface components {
             src: string;
             state: string;
             to: string;
+            /** @description The call carried video: a video stream was offered and accepted in the SDP. A video stream that was refused (port 0) leaves it false */
+            video: boolean;
         };
         TraceField: {
             name: string;
@@ -10427,6 +10430,15 @@ export interface components {
             /** Format: int64 */
             revision_id: number;
             source: string;
+        };
+        Video: {
+            /** @description Refuse video calls: every video stream in an offer is declined (port 0) and the call continues as audio only. Off by default (video passes as the phones negotiate it) */
+            block?: boolean;
+            /**
+             * Format: int64
+             * @description Most bandwidth, in kbit/s, the P-CSCF asks the 5G core to reserve for one video stream (5QI 2, N5 only). 0 means the phones' own request (b=AS) is used
+             */
+            max_kbps?: number;
         };
         WiFi: {
             /**

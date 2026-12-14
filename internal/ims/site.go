@@ -49,6 +49,9 @@ type Site struct {
 	// WiFi is how UEs on Wi-Fi calling are treated; omitted, the defaults
 	// apply (no per-call QoS on Wi-Fi, no ePDG check).
 	WiFi WiFi `json:"wifi" required:"false"`
+	// Video is how video calls are treated (ADR-0038); omitted, video calls
+	// pass as the phones negotiate them.
+	Video Video `json:"video" required:"false"`
 
 	// uePools are the UE pools declared under Network, set for rendering
 	// only (WithUEPools); never saved with the site.
@@ -275,6 +278,7 @@ func (s *Site) Normalize() {
 	s.SMSC.normalize(s.PSTN.Numbering.CountryCode)
 	s.MMTel.normalize(s)
 	s.WiFi.normalize()
+	s.Video.normalize()
 	s.Charging.normalize(*s)
 }
 
@@ -433,6 +437,7 @@ func (s Site) Validate() error {
 	errs = append(errs, s.PSTN.validate(s)...)
 	errs = append(errs, s.SMSC.validate(s)...)
 	errs = append(errs, s.MMTel.validate(s)...)
+	errs = append(errs, s.Video.validate()...)
 	errs = append(errs, s.WiFi.validate()...)
 	errs = append(errs, s.Charging.validate(s)...)
 	if err := validatePools(s.uePools); err != nil {

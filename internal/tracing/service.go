@@ -887,15 +887,15 @@ func (s *Service) store(ctx context.Context, batch []*msgRow) error {
 		s.noteUE(m, t)
 		res, err := tx.ExecContext(ctx, `INSERT INTO trace_dialogs
 			(dkey, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state, final_status, final_reason, msg_count, failed, search,
-			 access_mo, access_mt)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 access_mo, access_mt, video)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), kind = VALUES(kind), method = VALUES(method),
 			first_ts = VALUES(first_ts), last_ts = VALUES(last_ts), from_uri = VALUES(from_uri), to_uri = VALUES(to_uri),
 			src_addr = VALUES(src_addr), dst_addr = VALUES(dst_addr), state = VALUES(state), final_status = VALUES(final_status),
 			final_reason = VALUES(final_reason), msg_count = VALUES(msg_count), failed = VALUES(failed), search = VALUES(search),
-			access_mo = VALUES(access_mo), access_mt = VALUES(access_mt)`,
+			access_mo = VALUES(access_mo), access_mt = VALUES(access_mt), video = VALUES(video)`,
 			d.DKey, d.Kind, d.Method, d.FirstTS, d.LastTS, d.From, d.To, d.SrcAddr, d.DstAddr, d.State, d.FinalStatus,
-			d.FinalReason, d.MsgCount, d.Failed, d.Search, d.AccessMO, d.AccessMT)
+			d.FinalReason, d.MsgCount, d.Failed, d.Search, d.AccessMO, d.AccessMT, d.VideoMask)
 		if err != nil {
 			return err
 		}
@@ -941,9 +941,9 @@ func (s *Service) dialogFor(ctx context.Context, tx *sql.Tx, key string, t *topo
 	d := &dialogRow{DKey: key}
 	var mo, mt sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT id, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state,
-		final_status, final_reason, msg_count, failed, search, access_mo, access_mt FROM trace_dialogs WHERE dkey = ?`, key).Scan(
+		final_status, final_reason, msg_count, failed, search, access_mo, access_mt, video FROM trace_dialogs WHERE dkey = ?`, key).Scan(
 		&d.ID, &d.Kind, &d.Method, &d.FirstTS, &d.LastTS, &d.From, &d.To, &d.SrcAddr, &d.DstAddr, &d.State,
-		&d.FinalStatus, &d.FinalReason, &d.MsgCount, &d.Failed, &d.Search, &mo, &mt)
+		&d.FinalStatus, &d.FinalReason, &d.MsgCount, &d.Failed, &d.Search, &mo, &mt, &d.VideoMask)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		d.acc, d.accessKnown = newDialogAccess(), true

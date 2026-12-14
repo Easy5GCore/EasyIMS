@@ -153,6 +153,9 @@ type Dialog struct {
 	Access   []string `json:"access" enum:"lte,nr,wifi" doc:"Every access the dialog's UEs are on (lte VoLTE, nr VoNR, wifi VoWiFi: Wi-Fi or another non-3GPP access), the originating side's first, from their P-Access-Network-Info; empty when no UE in it said"`
 	AccessMO []string `json:"access_mo" enum:"lte,nr,wifi" doc:"The originating (MO) side's access: the caller, the sender of the SMS, the registering or subscribing UE"`
 	AccessMT []string `json:"access_mt" enum:"lte,nr,wifi" doc:"The terminating (MT) side's access: from its own P-Access-Network-Info, else from what its UE sent before (its REGISTER)"`
+	// Video: a video stream was offered and accepted (an m=video line with
+	// a port other than 0 in a request and in a response).
+	Video bool `json:"video" doc:"The call carried video: a video stream was offered and accepted in the SDP. A video stream that was refused (port 0) leaves it false"`
 }
 
 // ListQuery filters the call list.
@@ -168,15 +171,17 @@ type ListQuery struct {
 }
 
 const dialogCols = `id, dkey, kind, method, first_ts, last_ts, from_uri, to_uri, src_addr, dst_addr, state, final_status, final_reason, msg_count, failed,
-	access_mo, access_mt`
+	access_mo, access_mt, video`
 
 func scanDialog(sc interface{ Scan(...any) error }) (*Dialog, error) {
 	var d Dialog
 	var mo, mt sql.NullString
+	var video uint8
 	if err := sc.Scan(&d.ID, &d.Key, &d.Kind, &d.Method, &d.FirstTS, &d.LastTS, &d.From, &d.To, &d.Src, &d.Dst,
-		&d.State, &d.FinalStatus, &d.FinalReason, &d.Messages, &d.Failed, &mo, &mt); err != nil {
+		&d.State, &d.FinalStatus, &d.FinalReason, &d.Messages, &d.Failed, &mo, &mt, &video); err != nil {
 		return nil, err
 	}
+	d.Video = video&videoOffered != 0 && video&videoAnswered != 0
 	d.Key = strings.TrimPrefix(d.Key, "diam:")
 	d.DurationMS = d.LastTS.Sub(d.FirstTS).Milliseconds()
 	d.AccessMO, d.AccessMT = splitAccess(mo.String), splitAccess(mt.String)
