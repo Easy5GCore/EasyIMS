@@ -20,7 +20,7 @@ the rules below.
   - `getting-started`: overview, first-setup, lab
   - `ims`: architecture, registration-and-security, calls-and-media, qos-and-policy,
     subscribers-and-hss, packet-core-integration, dns-and-naming, mmtel, sms-over-ims, wifi-calling,
-    charging, sending-sms
+    charging, sending-sms, mms
   - `pstn`: overview, carriers, numbering-and-routes, dids, short-codes, emergency, rules-and-pbx
   - `network`: interfaces-and-addresses, service-addresses, firewall, changes-and-rollback, routing,
     dynamic-routing

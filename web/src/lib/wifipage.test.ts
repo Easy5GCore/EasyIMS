@@ -32,7 +32,7 @@ const props = (schema: string) =>
 
 /* ---------- nav entry and route ---------- */
 
-test("nav: Wi-Fi Calling sits with the PSTN, SMS and MMTel pages, for config.read", () => {
+test("nav: Wi-Fi Calling sits with the PSTN, SMS, MMS and MMTel pages, for config.read", () => {
   const shell = read("components/layout/AppShell.tsx");
   const nav = [...shell.matchAll(/to: "(\/[^"]*)",\s*label: "([^"]+)",[\s\S]*?(?:perm: "([^"]+)")?,?\s*}/g)].map(
     (m) => ({ to: m[1], label: m[2], perm: m[3] }),
@@ -44,7 +44,7 @@ test("nav: Wi-Fi Calling sits with the PSTN, SMS and MMTel pages, for config.rea
   assert.equal(wifi.perm, "config.read");
   assert.deepEqual(
     nav.slice(at("/pstn"), at("/wifi") + 1).map((n) => n.to),
-    ["/pstn", "/sms", "/mmtel", "/wifi"],
+    ["/pstn", "/sms", "/mms", "/mmtel", "/wifi"],
   );
 });
 

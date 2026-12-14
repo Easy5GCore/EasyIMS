@@ -26,6 +26,7 @@ import {
   Radio,
   Network,
   HeartPulse,
+  Images,
   LineChart,
   MessageSquareText,
   RadioTower,
@@ -56,6 +57,7 @@ const groupIcon: Record<string, ReactNode> = {
   media: <Radio className="size-3.5" />,
   pstn: <PhoneOutgoing className="size-3.5" />,
   sms: <MessageSquareText className="size-3.5" />,
+  mms: <Images className="size-3.5" />,
   mmtel: <PhoneForwarded className="size-3.5" />,
   charging: <CircleDollarSign className="size-3.5" />,
   data: <Database className="size-3.5" />,
@@ -320,6 +322,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "SMS",
       icon: <MessageSquareText className="size-4" />,
       perm: "sms.read",
+    },
+    {
+      to: "/mms",
+      label: "MMS",
+      icon: <Images className="size-4" />,
+      perm: "mms.read",
     },
     {
       to: "/mmtel",

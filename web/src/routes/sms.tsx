@@ -651,7 +651,7 @@ function MessageTable({ rows, onOpen, queue }: { rows: Message[]; onOpen: (m: Me
                 ? m.reason || "—"
                 : m.kind === "status_report"
                   ? "—"
-                  : `${m.length} ${m.encoding === "binary" ? "bytes" : "chars"}${m.segment ? ` · part ${m.segment}` : ""}`}
+                  : `${m.label ? `${m.label} · ` : ""}${m.length} ${m.encoding === "binary" ? "bytes" : "chars"}${m.segment ? ` · part ${m.segment}` : ""}`}
             </Td>
           </tr>
         ))}
@@ -692,6 +692,9 @@ function MessageDialog({ m: initial, onClose }: { m: Message; onClose: () => voi
         ] as [string, ReactNode][])
       : []),
     ...(m.reason ? ([["Why", m.reason]] as [string, ReactNode][]) : []),
+    ...(m.label
+      ? ([["Kind", `${m.label} (WAP Push to port ${m.port}): the MMSC telling the phone a picture message waits`]] as [string, ReactNode][])
+      : []),
     ["Size", `${m.length} ${m.encoding === "binary" ? "bytes" : "characters"} (${m.encoding})${m.segment ? `, part ${m.segment}` : ""}`],
     ["Status report", m.report_wanted ? "asked for" : "not asked for"],
   ];
