@@ -33,6 +33,8 @@ const (
 	SourceRollback  = "rollback"
 	// SourceCode is a feature code the subscriber dialled (*72 …).
 	SourceCode = "code"
+	// SourceRestore is a subscriber backup being restored.
+	SourceRestore = "restore"
 )
 
 // Names of the database and its account.

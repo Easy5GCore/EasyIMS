@@ -143,6 +143,7 @@ const sourceLabel: Record<
   provision: { label: "Provisioned", tone: "neutral" },
   rollback: { label: "Rollback", tone: "info" },
   code: { label: "Dialled code", tone: "ok" },
+  restore: { label: "Restored from backup", tone: "info" },
 };
 
 const keyOf = (f: Form) => JSON.stringify(f);

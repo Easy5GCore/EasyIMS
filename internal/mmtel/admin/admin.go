@@ -292,7 +292,7 @@ func (s *Service) SetDND(ctx context.Context, imsi, msisdn string, on bool, expe
 // Version is one entry of a subscriber's history.
 type ServicesVersion struct {
 	Version   int       `json:"version"`
-	Source    string    `json:"source" enum:"ut,gui,provision,rollback,code"`
+	Source    string    `json:"source" enum:"ut,gui,provision,rollback,code,restore"`
 	Actor     string    `json:"actor"`
 	Summary   string    `json:"summary"`
 	DND       bool      `json:"dnd"`
@@ -402,6 +402,89 @@ func (s *Service) Provision(ctx context.Context, subs map[string]string, actor s
 		}
 	}
 	return n, nil
+}
+
+// ServicesBackup is one subscriber's MMTel data as a subscriber backup
+// holds it. UtHA1 is password-equivalent: it exists only inside encrypted
+// backups and in memory.
+type ServicesBackup struct {
+	Doc     string `json:"doc"`
+	DND     bool   `json:"dnd"`
+	UtHA1   string `json:"ut_ha1,omitempty"`
+	UtRealm string `json:"ut_realm,omitempty"`
+}
+
+// Export reads every stored subscriber's services, by IMSI.
+func (s *Service) Export(ctx context.Context) (map[string]ServicesBackup, error) {
+	st, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, ok := st.(interface {
+		All(ctx context.Context, fn func(store.Record) error) error
+	})
+	if !ok {
+		return nil, errors.New("the MMTel store can't list its records")
+	}
+	out := map[string]ServicesBackup{}
+	err = all.All(ctx, func(r store.Record) error {
+		b := ServicesBackup{Doc: string(r.Doc), DND: r.DND}
+		if h := r.HA1(); h != "" {
+			b.UtHA1, b.UtRealm = h, r.UtRealm
+		}
+		out[r.IMSI] = b
+		return nil
+	})
+	return out, err
+}
+
+// RestoreServices makes a subscriber's services those of b (from a
+// subscriber backup). The document is checked against the same rules as
+// any other change; it reports whether anything changed.
+func (s *Service) RestoreServices(ctx context.Context, imsi, msisdn string, b ServicesBackup, actor string, set Settings) (bool, error) {
+	st, err := s.open(ctx)
+	if err != nil {
+		return false, err
+	}
+	doc, err := simservs.ParseDocument([]byte(b.Doc))
+	if err != nil {
+		return false, invalid(err)
+	}
+	own := []string{imsi}
+	if m := digits(msisdn); m != "" {
+		own = append(own, m, "+"+m)
+	}
+	if err := simservs.Check(doc, nil, set.policy(own...)); err != nil {
+		return false, invalid(err)
+	}
+	cur, err := st.Get(ctx, imsi)
+	changed := false
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		if _, err := st.Put(ctx, store.Change{IMSI: imsi, MSISDN: digits(msisdn), Doc: []byte(b.Doc), DND: b.DND, Source: store.SourceRestore,
+			Actor: actor, Summary: "Restored from a subscriber backup"}); err != nil {
+			return false, err
+		}
+		changed = true
+	case err != nil:
+		return false, err
+	case string(cur.Doc) != b.Doc || cur.DND != b.DND:
+		if _, err := st.Put(ctx, store.Change{IMSI: imsi, MSISDN: digits(msisdn), Doc: []byte(b.Doc), DND: b.DND, Expect: cur.Version,
+			Source: store.SourceRestore, Actor: actor, Summary: "Restored from a subscriber backup"}); err != nil {
+			if errors.Is(err, store.ErrConflict) {
+				return false, ErrConflict
+			}
+			return false, err
+		}
+		changed = true
+	}
+	if cur.HA1() != b.UtHA1 || (b.UtHA1 != "" && cur.UtRealm != b.UtRealm) {
+		if err := st.SetUtPassword(ctx, imsi, b.UtHA1, b.UtRealm); err != nil {
+			return changed, err
+		}
+		changed = true
+	}
+	return changed, nil
 }
 
 // Delete removes a subscriber's services (the subscriber was deleted).
