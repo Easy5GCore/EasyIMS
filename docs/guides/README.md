@@ -11,6 +11,7 @@ these guides mention is also documented inside the GUI.
 | [PSTN integration](pstn-integration.md) | SIP trunk carriers, numbering and routes, DIDs mapped to subscribers, caller ID, test short codes, how emergency numbers are refused, toll-fraud protection. |
 | [Wi-Fi calling](wifi-calling.md) | VoWiFi through an external ePDG (vectorcore-ePDG or osmo-epdg) and Open5GS, on the same `ims` APN and pool as LTE. |
 | [Online charging](charging.md) | Ro to an external OCS such as SigScale, or to a 5G CHF through EasyIMS's Ro→Nchf gateway; failure and out-of-credit policies; Gy and the IMS APN. |
+| [Sending SMS](sending-sms.md) | Messaging subscribers from the SMS page or an API token: numbers, saved lists or everyone, senders, limits, part counter, per-recipient delivery results, cancel and audit. |
 | [Backup and restore](backup-and-restore.md) | Encrypted full backups and subscriber backups, restoring onto the same or a new host, `easyimsctl backup`, importing subscribers from an Open5GS dump. |
 
 More reading:

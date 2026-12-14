@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf16"
 )
 
 // A minimal SMPP 3.4 ESME: bind as a transmitter, submit_sm, unbind. It
@@ -68,46 +67,13 @@ type Submission struct {
 	From string // international digits, or blank for the SC address
 	To   string // as a subscriber would dial it; "+" for international
 	Text string
+	// Flash asks the handset to show the message without storing it.
+	Flash bool
 }
 
 // Part is one submit_sm and the message id the SMSC gave it.
 type Part struct {
 	MessageID string `json:"message_id"`
-}
-
-// Encode chooses the encoding: GSM 7-bit (unpacked, data_coding 0) for
-// up to 160 characters, else UCS-2 (data_coding 8), split into parts of
-// 67 characters with a concatenation header when it is longer than 70.
-// It returns the data coding and the short_message of each part.
-func Encode(text string, ref byte) (dataCoding byte, parts [][]byte, udhi bool) {
-	if sept, ok := GSM7Septets(text); ok && len(sept) <= 160 {
-		return 0x00, [][]byte{sept}, false
-	}
-	u := utf16.Encode([]rune(text))
-	if len(u) <= 70 {
-		return 0x08, [][]byte{UCS2(text)}, false
-	}
-	var chunks [][]uint16
-	for len(u) > 0 {
-		n := 67
-		if n > len(u) {
-			n = len(u)
-		}
-		// Don't split a surrogate pair.
-		if n < len(u) && utf16.IsSurrogate(rune(u[n-1])) && u[n-1] < 0xDC00 {
-			n--
-		}
-		chunks = append(chunks, u[:n])
-		u = u[n:]
-	}
-	for i, c := range chunks {
-		p := []byte{0x05, 0x00, 0x03, ref, byte(len(chunks)), byte(i + 1)}
-		for _, x := range c {
-			p = append(p, byte(x>>8), byte(x))
-		}
-		parts = append(parts, p)
-	}
-	return 0x08, parts, true
 }
 
 // address gives an SMPP address's TON, NPI and digits: "+" and digits is
@@ -135,6 +101,58 @@ var smppRef atomic.Uint32
 // SendSMPP binds to the SMSC's SMPP server at addr, submits s and
 // unbinds. It returns the SMSC's message id for each part.
 func SendSMPP(ctx context.Context, addr, systemID, password string, s Submission) ([]Part, error) {
+	ss, err := OpenSession(ctx, addr, systemID, password)
+	if err != nil {
+		return nil, err
+	}
+	defer ss.Close()
+	return ss.Submit(s)
+}
+
+// Session is a bound SMPP transmitter session that submits many messages.
+type Session struct {
+	conn net.Conn
+	c    *smppConn
+}
+
+// OpenSession binds to the SMSC's SMPP server at addr.
+func OpenSession(ctx context.Context, addr, systemID, password string) (*Session, error) {
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("the SMSC's SMPP server is not answering: %w", err)
+	}
+	ss := &Session{conn: conn, c: &smppConn{rw: bufio.NewReadWriter(bufio.NewReader(conn), bufio.NewWriter(conn))}}
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	} else {
+		_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+	}
+	var b bytes.Buffer
+	w := cstr{&b}
+	w.s(systemID)
+	w.s(password)
+	w.s("EASYIMS")
+	w.u8(0x34) // interface_version 3.4
+	w.u8(0)
+	w.u8(0)
+	w.s("")
+	if _, err := ss.c.call("bind_transmitter", cmdBindTransmitter, cmdBindTransmitterR, b.Bytes()); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return ss, nil
+}
+
+// Close unbinds and closes the session.
+func (ss *Session) Close() {
+	_ = ss.conn.SetDeadline(time.Now().Add(3 * time.Second))
+	_, _ = ss.c.call("unbind", cmdUnbind, cmdUnbindResp, nil)
+	_ = ss.conn.Close()
+}
+
+// Submit submits s as one submit_sm per part.
+func (ss *Session) Submit(s Submission) ([]Part, error) {
 	sTon, sNpi, src, err := address(s.From)
 	if err != nil {
 		return nil, fmt.Errorf("sender: %w", err)
@@ -146,33 +164,11 @@ func SendSMPP(ctx context.Context, addr, systemID, password string, s Submission
 	if strings.TrimSpace(s.Text) == "" {
 		return nil, errors.New("the message is empty")
 	}
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "tcp", addr)
-	if err != nil {
-		return nil, fmt.Errorf("the SMSC's SMPP server is not answering: %w", err)
-	}
-	defer conn.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl)
-	} else {
-		_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
-	}
-	c := &smppConn{rw: bufio.NewReadWriter(bufio.NewReader(conn), bufio.NewWriter(conn))}
-
+	_ = ss.conn.SetDeadline(time.Now().Add(15 * time.Second))
+	dc, parts, udhi := EncodeText(s.Text, byte(smppRef.Add(1)), s.Flash)
+	var out []Part
 	var b bytes.Buffer
 	w := cstr{&b}
-	w.s(systemID)
-	w.s(password)
-	w.s("EASYIMS")
-	w.u8(0x34) // interface_version 3.4
-	w.u8(0)
-	w.u8(0)
-	w.s("")
-	if _, err := c.call("bind_transmitter", cmdBindTransmitter, cmdBindTransmitterR, b.Bytes()); err != nil {
-		return nil, err
-	}
-	dc, parts, udhi := Encode(s.Text, byte(smppRef.Add(1)))
-	var out []Part
 	for _, sm := range parts {
 		b.Reset()
 		w.s("") // service_type
@@ -197,14 +193,13 @@ func SendSMPP(ctx context.Context, addr, systemID, password string, s Submission
 		w.u8(0)  // sm_default_msg_id
 		w.u8(byte(len(sm)))
 		b.Write(sm)
-		resp, err := c.call("submit_sm", cmdSubmitSM, cmdSubmitSMResp, b.Bytes())
+		resp, err := ss.c.call("submit_sm", cmdSubmitSM, cmdSubmitSMResp, b.Bytes())
 		if err != nil {
 			return out, err
 		}
 		id, _, _ := bytes.Cut(resp.body, []byte{0})
 		out = append(out, Part{MessageID: string(id)})
 	}
-	_, _ = c.call("unbind", cmdUnbind, cmdUnbindResp, nil)
 	return out, nil
 }
 

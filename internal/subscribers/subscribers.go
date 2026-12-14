@@ -471,3 +471,30 @@ func (s *Service) Delete(ctx context.Context, imsi string) error {
 	}
 	return s.hss.del(ctx, "/auc/"+strconv.Itoa(cur.AucID))
 }
+
+// Numbers are the primary MSISDNs of the enabled subscribers that have
+// one, in international digits without "+" (what an SMS to every
+// subscriber goes to). Extra numbers are not included: a subscriber is
+// one recipient.
+func (s *Service) Numbers(ctx context.Context) ([]string, error) {
+	db, err := s.conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT COALESCE(NULLIF(i.msisdn,''), s.msisdn, '') FROM subscriber s LEFT JOIN ims_subscriber i ON i.imsi = s.imsi WHERE s.enabled = 1 ORDER BY s.imsi`)
+	if err != nil {
+		return nil, fmt.Errorf("HSS database: %w", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, err
+		}
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, m)
+		}
+	}
+	return out, rows.Err()
+}

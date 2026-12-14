@@ -32,6 +32,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/smssend"
 	"github.com/paulmataruso/easyims/internal/subbackup"
 	"github.com/paulmataruso/easyims/internal/subscribers"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
@@ -74,8 +75,9 @@ type Deps struct {
 
 // Server holds the router and dependencies.
 type Server struct {
-	d   Deps
-	api huma.API
+	smsSend *smssend.Service
+	d       Deps
+	api     huma.API
 	// overview caches the Overview page's figures.
 	overview overviewCache
 	// Opened subscriber backups and uploaded Open5GS dumps: they hold SIM
@@ -261,6 +263,7 @@ func (s *Server) handler() http.Handler {
 		s.registerIMS()
 		s.registerPSTN()
 		s.registerSMS()
+		s.registerSMSSend()
 		s.registerMMTel()
 		s.registerWiFi()
 		s.registerCharging()

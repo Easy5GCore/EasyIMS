@@ -8,14 +8,17 @@ import {
   FileCog,
   FileDiff,
   Gauge,
+  History,
   Inbox,
   ListOrdered,
+  ListPlus,
   MessageSquareText,
   Play,
   RefreshCw,
   Save,
   Send,
   Settings2,
+  SlidersHorizontal,
   ShieldAlert,
   Trash2,
   Undo2,
@@ -53,6 +56,7 @@ import {
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
+import { ListsSection, SendHistorySection, SendLimitsSection, SendSection } from "@/routes/sms-send";
 
 type SMSC = Schemas["SMSC"];
 type SMSState = Schemas["SMSState"];
@@ -67,6 +71,10 @@ const sections = [
   { key: "messages", title: "Messages", icon: Inbox },
   { key: "queue", title: "Queue", icon: ListOrdered },
   { key: "registrations", title: "Registered phones", icon: Users },
+  { key: "send", title: "Send SMS", icon: Send },
+  { key: "sends", title: "Send history", icon: History },
+  { key: "lists", title: "Recipient lists", icon: ListPlus },
+  { key: "limits", title: "Send limits", icon: SlidersHorizontal },
   { key: "test", title: "Send a test SMS", icon: Send },
   { key: "settings", title: "Settings", icon: Settings2 },
   { key: "review", title: "Review", icon: FileDiff },
@@ -293,7 +301,7 @@ export function SMSPage() {
                 onClick={() => (s.key === "review" ? void review() : setSection(s.key))}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors disabled:opacity-40",
-                  s.key === "settings" && "mt-3",
+                  (s.key === "settings" || s.key === "send") && "mt-3",
                   section === s.key ? "bg-surface-3 font-medium text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
                 )}
               >
@@ -312,12 +320,16 @@ export function SMSPage() {
           {section === "overview" && (
             <OverviewSection state={state} status={status.data} fetching={status.isFetching} goto={setSection} />
           )}
-          {["messages", "queue", "registrations", "test"].includes(section) && !live && (
+          {["messages", "queue", "registrations", "send", "sends", "lists", "limits", "test"].includes(section) && !live && (
             <NotRunning state={state} goto={setSection} />
           )}
           {section === "messages" && live && <MessagesSection />}
           {section === "queue" && live && <QueueSection />}
           {section === "registrations" && live && <RegistrationsSection />}
+          {section === "send" && live && <SendSection />}
+          {section === "sends" && live && <SendHistorySection />}
+          {section === "lists" && live && <ListsSection />}
+          {section === "limits" && live && <SendLimitsSection />}
           {section === "test" && live && <TestSection smsc={saved} />}
           {section === "settings" && (
             <fieldset disabled={!writable} className="min-w-0 space-y-4">

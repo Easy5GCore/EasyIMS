@@ -318,6 +318,22 @@ func (c *Client) BySMPPID(ctx context.Context, smppID string) (*SMSMessage, erro
 	return nil, ErrNotFound
 }
 
+// ByPartIDs maps the SMPP message ids of the newest messages (at most
+// limit) to their records, for following the delivery of many messages.
+func (c *Client) ByPartIDs(ctx context.Context, limit int) (map[string]SMSMessage, error) {
+	var raw []rawMessage
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/v1/messages?limit=%d", limit), nil, &raw); err != nil {
+		return nil, err
+	}
+	out := make(map[string]SMSMessage, len(raw))
+	for _, r := range raw {
+		if r.SMPPMsgID != "" && r.Kind != "status_report" {
+			out[r.SMPPMsgID] = r.message(false)
+		}
+	}
+	return out, nil
+}
+
 // Message returns one message; with withText, its text too.
 func (c *Client) Message(ctx context.Context, id string, withText bool) (*SMSMessage, error) {
 	var r rawMessage
@@ -454,6 +470,30 @@ func (c *Client) SendTest(ctx context.Context, smppAddr, systemID, password stri
 		parts, err = SendSMPP(ctx, smppAddr, systemID, password, s)
 		if !bindRefused(err) || time.Now().After(deadline) {
 			return parts, err
+		}
+	}
+}
+
+// OpenSession binds as systemID like SendTest does, making the account
+// first when the SMSC refuses the bind.
+func (c *Client) OpenSession(ctx context.Context, smppAddr, systemID, password string) (*Session, error) {
+	ss, err := OpenSession(ctx, smppAddr, systemID, password)
+	if !bindRefused(err) {
+		return ss, err
+	}
+	if err := c.EnsureAccount(ctx, systemID, password); err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+		ss, err = OpenSession(ctx, smppAddr, systemID, password)
+		if !bindRefused(err) || time.Now().After(deadline) {
+			return ss, err
 		}
 	}
 }

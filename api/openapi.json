@@ -12311,6 +12311,62 @@
         ],
         "type": "object"
       },
+      "RecipientList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RecipientList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "size",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "Record": {
         "additionalProperties": false,
         "properties": {
@@ -13842,6 +13898,42 @@
         ],
         "type": "object"
       },
+      "SMSListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SMSListBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "numbers": {
+            "description": "One number each; \"+\" and digits is international. Repeats are dropped",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100000,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "numbers"
+        ],
+        "type": "object"
+      },
       "SMSMessage": {
         "additionalProperties": false,
         "properties": {
@@ -13964,6 +14056,35 @@
         ],
         "type": "object"
       },
+      "SMSRecipients": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SMSRecipients.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SendRecipient"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "SMSRegistration": {
         "additionalProperties": false,
         "properties": {
@@ -13996,6 +14117,94 @@
           "scscf",
           "expires",
           "current"
+        ],
+        "type": "object"
+      },
+      "SMSSendSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SMSSendSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allow_flash": {
+            "description": "Allow flash messages (shown on the screen, not stored by the phone)",
+            "type": "boolean"
+          },
+          "allowed_senders": {
+            "description": "Numbers or short codes a send may show as the sender, besides the service centre address",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default_sender": {
+            "description": "Sender used when a send names none; blank: the service centre address",
+            "type": "string"
+          },
+          "follow_minutes": {
+            "description": "How long a send job follows delivery before it finishes (the history keeps following)",
+            "format": "int64",
+            "maximum": 240,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "history_days": {
+            "description": "Days finished sends stay in the history; 0 keeps them",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_parts": {
+            "description": "Most concatenated parts one text may take",
+            "format": "int64",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_recipients": {
+            "description": "Most recipients in one send",
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "rate_per_minute": {
+            "description": "Messages handed to the SMSC per minute (each part counts)",
+            "format": "int64",
+            "maximum": 6000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sc_address": {
+            "description": "The service centre address: always an allowed sender, the default when none is set",
+            "type": "string"
+          },
+          "text_days": {
+            "description": "Days a finished send keeps its text; 0 keeps it",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sc_address",
+          "allowed_senders",
+          "default_sender",
+          "rate_per_minute",
+          "max_recipients",
+          "max_parts",
+          "allow_flash",
+          "follow_minutes",
+          "text_days",
+          "history_days"
         ],
         "type": "object"
       },
@@ -14469,6 +14678,422 @@
           "totp_enabled",
           "passkeys",
           "policy"
+        ],
+        "type": "object"
+      },
+      "SendCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "delivered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "submitted": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending",
+          "submitted",
+          "delivered",
+          "failed",
+          "cancelled"
+        ],
+        "type": "object"
+      },
+      "SendPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SendPreview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "duplicates": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "invalid": {
+            "description": "Entries that are not numbers",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "list_name": {
+            "type": "string"
+          },
+          "messages": {
+            "description": "Messages handed to the SMSC (recipients times parts)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/TextPlan"
+          },
+          "problems": {
+            "description": "Why the send would be refused",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "recipients": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sample": {
+            "description": "The first recipients",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seconds": {
+            "description": "How long handing them over takes at the rate limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "recipients",
+          "sample",
+          "invalid",
+          "duplicates",
+          "messages",
+          "seconds",
+          "sender",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "SendRecipient": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it failed or is still waiting",
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "submitted",
+              "delivered",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "number",
+          "state",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SendRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SendRecord.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "characters": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/SendCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "encoding": {
+            "enum": [
+              "gsm7",
+              "ucs2"
+            ],
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "flash": {
+            "type": "boolean"
+          },
+          "has_text": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "list_name": {
+            "type": "string"
+          },
+          "parts": {
+            "description": "Messages one recipient receives (concatenated parts)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rate_per_minute": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recipients": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "numbers",
+              "all",
+              "list"
+            ],
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "following",
+              "done",
+              "cancelled",
+              "failed",
+              "interrupted"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "session",
+              "token"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "sender",
+          "source",
+          "recipients",
+          "parts",
+          "encoding",
+          "characters",
+          "flash",
+          "rate_per_minute",
+          "created_by",
+          "via",
+          "created_at",
+          "counts",
+          "has_text"
+        ],
+        "type": "object"
+      },
+      "SendRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SendRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm_recipients": {
+            "description": "For source all: the recipient count from the preview; the send is refused if the audience changed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "flash": {
+            "description": "Flash message: shown on the screen, not stored (needs the setting)",
+            "type": "boolean"
+          },
+          "list_id": {
+            "description": "For source list: the recipient list",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "numbers": {
+            "description": "For source numbers: one number each; \"+\" and digits is international, plain digits go through the numbering plan",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100000,
+            "type": "array"
+          },
+          "sender": {
+            "description": "Number or short code shown to the recipient; blank uses the default sender. It must be an allowed sender",
+            "maxLength": 24,
+            "type": "string"
+          },
+          "source": {
+            "description": "numbers: the numbers given; all: every enabled subscriber with a number; list: a saved recipient list",
+            "enum": [
+              "numbers",
+              "all",
+              "list"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "description": "The message text; GSM 7-bit (160, or 153 per part) or UCS-2 (70, or 67 per part), up to the most parts the settings allow",
+            "maxLength": 1600,
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SendSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SendSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allow_flash": {
+            "description": "Allow flash messages (shown on the screen, not stored by the phone)",
+            "type": "boolean"
+          },
+          "allowed_senders": {
+            "description": "Numbers or short codes a send may show as the sender, besides the service centre address",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default_sender": {
+            "description": "Sender used when a send names none; blank: the service centre address",
+            "type": "string"
+          },
+          "follow_minutes": {
+            "description": "How long a send job follows delivery before it finishes (the history keeps following)",
+            "format": "int64",
+            "maximum": 240,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "history_days": {
+            "description": "Days finished sends stay in the history; 0 keeps them",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_parts": {
+            "description": "Most concatenated parts one text may take",
+            "format": "int64",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_recipients": {
+            "description": "Most recipients in one send",
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "rate_per_minute": {
+            "description": "Messages handed to the SMSC per minute (each part counts)",
+            "format": "int64",
+            "maximum": 6000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "text_days": {
+            "description": "Days a finished send keeps its text; 0 keeps it",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allowed_senders",
+          "default_sender",
+          "rate_per_minute",
+          "max_recipients",
+          "max_parts",
+          "allow_flash",
+          "follow_minutes",
+          "text_days",
+          "history_days"
         ],
         "type": "object"
       },
@@ -16355,6 +16980,47 @@
         },
         "required": [
           "number"
+        ],
+        "type": "object"
+      },
+      "TextPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "characters": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "encoding": {
+            "enum": [
+              "gsm7",
+              "ucs2"
+            ],
+            "type": "string"
+          },
+          "parts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "per_part": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "remaining": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "units": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "encoding",
+          "parts",
+          "units",
+          "per_part",
+          "remaining",
+          "characters"
         ],
         "type": "object"
       },
@@ -26166,6 +26832,212 @@
         "x-permission": "config.write"
       }
     },
+    "/sms/lists": {
+      "get": {
+        "operationId": "listSMSLists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecipientList"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Saved recipient lists",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.read"
+      },
+      "post": {
+        "operationId": "createSMSList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SMSListBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientList"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save a recipient list",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.send"
+      }
+    },
+    "/sms/lists/{id}": {
+      "delete": {
+        "operationId": "deleteSMSList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a recipient list",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.send"
+      },
+      "get": {
+        "operationId": "getSMSList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A recipient list with its numbers",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.read"
+      },
+      "put": {
+        "operationId": "updateSMSList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SMSListBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace a recipient list",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.send"
+      }
+    },
     "/sms/messages": {
       "get": {
         "operationId": "listSMSMessages",
@@ -26486,6 +27358,426 @@
           "sms"
         ],
         "x-permission": "sms.read"
+      }
+    },
+    "/sms/send": {
+      "post": {
+        "operationId": "sendSMS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendRecord"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send an SMS to numbers, every subscriber or a saved list, as a job with per-recipient results",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.send"
+      }
+    },
+    "/sms/send/preview": {
+      "post": {
+        "operationId": "previewSMSSend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What a send would do (part count, recipients, problems), without sending anything",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.send"
+      }
+    },
+    "/sms/send/settings": {
+      "get": {
+        "operationId": "getSMSSendSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SMSSendSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sending settings: allowed senders, rate limit and the other limits",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.read"
+      },
+      "put": {
+        "operationId": "saveSMSSendSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the sending settings (they apply to the next send)",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.send"
+      }
+    },
+    "/sms/sends": {
+      "get": {
+        "operationId": "listSMSSends",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SendRecord"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The send history, newest first, without message text",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.read"
+      }
+    },
+    "/sms/sends/{id}": {
+      "get": {
+        "operationId": "getSMSSend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One send with its counts; delivery is brought up to date from the SMSC's records first",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.read"
+      }
+    },
+    "/sms/sends/{id}/cancel": {
+      "post": {
+        "operationId": "cancelSMSSend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop a running send: nothing more is handed over and messages still waiting in the SMSC's queue are withdrawn",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.send"
+      }
+    },
+    "/sms/sends/{id}/recipients": {
+      "get": {
+        "operationId": "listSMSSendRecipients",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "enum": [
+                "pending",
+                "submitted",
+                "delivered",
+                "failed",
+                "cancelled",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SMSRecipients"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A send's recipients and what became of each",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.read"
+      }
+    },
+    "/sms/sends/{id}/reveal": {
+      "post": {
+        "operationId": "revealSMSSend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A send with its text. Every reveal is written to the audit log (without the text)",
+        "tags": [
+          "sms"
+        ],
+        "x-permission": "sms.content"
       }
     },
     "/sms/status": {

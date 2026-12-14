@@ -2581,6 +2581,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sms/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved recipient lists */
+        get: operations["listSMSLists"];
+        put?: never;
+        /** Save a recipient list */
+        post: operations["createSMSList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A recipient list with its numbers */
+        get: operations["getSMSList"];
+        /** Replace a recipient list */
+        put: operations["updateSMSList"];
+        post?: never;
+        /** Delete a recipient list */
+        delete: operations["deleteSMSList"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sms/messages": {
         parameters: {
             query?: never;
@@ -2694,6 +2731,143 @@ export interface paths {
         get: operations["listSMSRegistrations"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send an SMS to numbers, every subscriber or a saved list, as a job with per-recipient results */
+        post: operations["sendSMS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/send/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a send would do (part count, recipients, problems), without sending anything */
+        post: operations["previewSMSSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/send/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sending settings: allowed senders, rate limit and the other limits */
+        get: operations["getSMSSendSettings"];
+        /** Save the sending settings (they apply to the next send) */
+        put: operations["saveSMSSendSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/sends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The send history, newest first, without message text */
+        get: operations["listSMSSends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/sends/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One send with its counts; delivery is brought up to date from the SMSC's records first */
+        get: operations["getSMSSend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/sends/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a running send: nothing more is handed over and messages still waiting in the SMSC's queue are withdrawn */
+        post: operations["cancelSMSSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/sends/{id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A send's recipients and what became of each */
+        get: operations["listSMSSendRecipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/sends/{id}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A send with its text. Every reveal is written to the audit log (without the text) */
+        post: operations["revealSMSSend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7836,6 +8010,26 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        RecipientList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RecipientList.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            description: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            numbers?: string[];
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
         Record: {
             action: string;
             /** Format: int64 */
@@ -8389,6 +8583,18 @@ export interface components {
             raw?: string;
             value: string;
         };
+        SMSListBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSListBody.json
+             */
+            readonly $schema?: string;
+            description?: string;
+            name: string;
+            /** @description One number each; "+" and digits is international. Repeats are dropped */
+            numbers: string[];
+        };
         SMSMessage: {
             /**
              * Format: uri
@@ -8439,6 +8645,17 @@ export interface components {
             /** @description Recipient's number (international digits) */
             to: string;
         };
+        SMSRecipients: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSRecipients.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["SendRecipient"][];
+            /** Format: int64 */
+            total: number;
+        };
         SMSRegistration: {
             /** @description The public identity MT messages are addressed to */
             aor: string;
@@ -8449,6 +8666,52 @@ export interface components {
             msisdn: string;
             /** @description The S-CSCF that registered it (MT messages are routed through it) */
             scscf: string;
+        };
+        SMSSendSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SMSSendSettings.json
+             */
+            readonly $schema?: string;
+            /** @description Allow flash messages (shown on the screen, not stored by the phone) */
+            allow_flash: boolean;
+            /** @description Numbers or short codes a send may show as the sender, besides the service centre address */
+            allowed_senders: string[];
+            /** @description Sender used when a send names none; blank: the service centre address */
+            default_sender: string;
+            /**
+             * Format: int64
+             * @description How long a send job follows delivery before it finishes (the history keeps following)
+             */
+            follow_minutes: number;
+            /**
+             * Format: int64
+             * @description Days finished sends stay in the history; 0 keeps them
+             */
+            history_days: number;
+            /**
+             * Format: int64
+             * @description Most concatenated parts one text may take
+             */
+            max_parts: number;
+            /**
+             * Format: int64
+             * @description Most recipients in one send
+             */
+            max_recipients: number;
+            /**
+             * Format: int64
+             * @description Messages handed to the SMSC per minute (each part counts)
+             */
+            rate_per_minute: number;
+            /** @description The service centre address: always an allowed sender, the default when none is set */
+            sc_address: string;
+            /**
+             * Format: int64
+             * @description Days a finished send keeps its text; 0 keeps it
+             */
+            text_days: number;
         };
         SMSState: {
             /**
@@ -8623,6 +8886,180 @@ export interface components {
             /** @description The policy requires two-factor sign-in and this session has none yet */
             setup_required: boolean;
             totp_enabled: boolean;
+        };
+        SendCounts: {
+            /** Format: int64 */
+            cancelled: number;
+            /** Format: int64 */
+            delivered: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            submitted: number;
+        };
+        SendPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SendPreview.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            duplicates: number;
+            /** @description Entries that are not numbers */
+            invalid: string[];
+            list_name?: string;
+            /**
+             * Format: int64
+             * @description Messages handed to the SMSC (recipients times parts)
+             */
+            messages: number;
+            plan: components["schemas"]["TextPlan"];
+            /** @description Why the send would be refused */
+            problems: string[];
+            /** Format: int64 */
+            recipients: number;
+            /** @description The first recipients */
+            sample: string[];
+            /**
+             * Format: int64
+             * @description How long handing them over takes at the rate limit
+             */
+            seconds: number;
+            sender: string;
+        };
+        SendRecipient: {
+            number: string;
+            /** @description Why it failed or is still waiting */
+            reason?: string;
+            /** Format: int64 */
+            seq: number;
+            /** @enum {string} */
+            state: "pending" | "submitted" | "delivered" | "failed" | "cancelled";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SendRecord: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SendRecord.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            characters: number;
+            counts: components["schemas"]["SendCounts"];
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** @enum {string} */
+            encoding: "gsm7" | "ucs2";
+            error?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            flash: boolean;
+            has_text: boolean;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            job_id?: number;
+            list_name?: string;
+            /**
+             * Format: int64
+             * @description Messages one recipient receives (concatenated parts)
+             */
+            parts: number;
+            /** Format: int64 */
+            rate_per_minute: number;
+            /** Format: int64 */
+            recipients: number;
+            sender: string;
+            /** @enum {string} */
+            source: "numbers" | "all" | "list";
+            /** Format: date-time */
+            started_at?: string;
+            /** @enum {string} */
+            state: "running" | "following" | "done" | "cancelled" | "failed" | "interrupted";
+            text?: string;
+            /** @enum {string} */
+            via: "session" | "token";
+        };
+        SendRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SendRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description For source all: the recipient count from the preview; the send is refused if the audience changed
+             */
+            confirm_recipients?: number;
+            /** @description Flash message: shown on the screen, not stored (needs the setting) */
+            flash?: boolean;
+            /**
+             * Format: int64
+             * @description For source list: the recipient list
+             */
+            list_id?: number;
+            /** @description For source numbers: one number each; "+" and digits is international, plain digits go through the numbering plan */
+            numbers?: string[];
+            /** @description Number or short code shown to the recipient; blank uses the default sender. It must be an allowed sender */
+            sender?: string;
+            /**
+             * @description numbers: the numbers given; all: every enabled subscriber with a number; list: a saved recipient list
+             * @enum {string}
+             */
+            source: "numbers" | "all" | "list";
+            /** @description The message text; GSM 7-bit (160, or 153 per part) or UCS-2 (70, or 67 per part), up to the most parts the settings allow */
+            text: string;
+        };
+        SendSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SendSettings.json
+             */
+            readonly $schema?: string;
+            /** @description Allow flash messages (shown on the screen, not stored by the phone) */
+            allow_flash: boolean;
+            /** @description Numbers or short codes a send may show as the sender, besides the service centre address */
+            allowed_senders: string[];
+            /** @description Sender used when a send names none; blank: the service centre address */
+            default_sender: string;
+            /**
+             * Format: int64
+             * @description How long a send job follows delivery before it finishes (the history keeps following)
+             */
+            follow_minutes: number;
+            /**
+             * Format: int64
+             * @description Days finished sends stay in the history; 0 keeps them
+             */
+            history_days: number;
+            /**
+             * Format: int64
+             * @description Most concatenated parts one text may take
+             */
+            max_parts: number;
+            /**
+             * Format: int64
+             * @description Most recipients in one send
+             */
+            max_recipients: number;
+            /**
+             * Format: int64
+             * @description Messages handed to the SMSC per minute (each part counts)
+             */
+            rate_per_minute: number;
+            /**
+             * Format: int64
+             * @description Days a finished send keeps its text; 0 keeps it
+             */
+            text_days: number;
         };
         ServiceAction: {
             /** @enum {string} */
@@ -9219,6 +9656,20 @@ export interface components {
             readonly $schema?: string;
             /** @description A number as a subscriber would dial it */
             number: string;
+        };
+        TextPlan: {
+            /** Format: int64 */
+            characters: number;
+            /** @enum {string} */
+            encoding: "gsm7" | "ucs2";
+            /** Format: int64 */
+            parts: number;
+            /** Format: int64 */
+            per_part: number;
+            /** Format: int64 */
+            remaining: number;
+            /** Format: int64 */
+            units: number;
         };
         TicketInputBody: {
             /**
@@ -15392,6 +15843,163 @@ export interface operations {
             };
         };
     };
+    listSMSLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientList"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createSMSList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SMSListBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSMSList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateSMSList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SMSListBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteSMSList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listSMSMessages: {
         parameters: {
             query?: {
@@ -15594,6 +16202,293 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SMSRegistration"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    sendSMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendRecord"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewSMSSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSMSSendSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSSendSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveSMSSendSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSMSSends: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendRecord"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSMSSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendRecord"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelSMSSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendRecord"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSMSSendRecipients: {
+        parameters: {
+            query?: {
+                state?: "pending" | "submitted" | "delivered" | "failed" | "cancelled" | "";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SMSRecipients"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revealSMSSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendRecord"];
                 };
             };
             /** @description Error */

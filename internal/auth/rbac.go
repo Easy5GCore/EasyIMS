@@ -31,6 +31,9 @@ const (
 	PermSMSRead    Permission = "sms.read"
 	PermSMSManage  Permission = "sms.manage"
 	PermSMSContent Permission = "sms.content"
+	// PermSMSSend sends SMS from EasyIMS (ADR-0039) and manages the
+	// recipient lists and the sending settings.
+	PermSMSSend Permission = "sms.send"
 	// Backups (ADR-0032): full backups hold every secret, the encryption
 	// key included; subscriber backups hold subscribers' keys.
 	PermBackupFull        Permission = "backup.full"
@@ -62,6 +65,7 @@ var AllPermissions = []struct {
 	{PermSMSRead, "View the SMS log, queue and status (without message text)"},
 	{PermSMSManage, "Retry and cancel waiting SMS, and send test messages"},
 	{PermSMSContent, "Read the text of SMS messages (every reveal is audited)"},
+	{PermSMSSend, "Send SMS from EasyIMS to subscribers (one number, a list or everyone), and manage recipient lists and the sending limits; every send is audited"},
 	{PermBackupFull, "Create, download and restore full EasyIMS backups (they hold every secret, including the encryption key)"},
 	{PermBackupSubscribers, "Create and download subscriber backups (they hold subscriber keys); restoring one also needs subscribers.write"},
 }
