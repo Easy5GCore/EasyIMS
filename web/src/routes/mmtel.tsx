@@ -1396,7 +1396,7 @@ function FeatureCodesSection({ m, set }: SectionProps) {
             <table className="w-full text-[13px]">
               <thead className="text-left text-fg-muted">
                 <tr>
-                  <th className="py-1 pr-3 font-medium">Message</th>
+                  <th className="w-[42%] py-1 pr-3 font-medium">Message</th>
                   <th className="py-1 pr-3 font-medium">Recordings</th>
                 </tr>
               </thead>
