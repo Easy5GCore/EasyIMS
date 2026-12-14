@@ -1,6 +1,6 @@
 # ADR-0033: Voicemail with message waiting: a third Asterisk instance running app_voicemail, mailboxes and PINs kept by easyims-mmtel, MWI by SIP NOTIFY and by SMS
 
-- **Status:** Accepted (owner-selected phase 7 batch, 2026-12-14; owner additions the same day: per-subscriber conditions, both MWI methods on by default, a digits-only pilot). Built. Verified in the dev lab with simulated phones (see Verification); not yet verified on real phones.
+- **Status:** Accepted (owner-selected phase 7 batch, 2026-12-14; owner additions the same day: per-subscriber conditions, both MWI methods on by default, a digits-only pilot). Built. Verified in the dev lab with simulated phones on 2026-12-14 (see Verification); not yet verified on real phones.
 - **Date:** 2026-12-14
 - **Deciders:** project owner, architect
 - **Relates to:** [ADR-0029](0029-mmtel-tas-ut-own-xcap.md) (TAS, easyims-mmtel, the conference focus this copies), [ADR-0025](0025-pstn-asterisk-gateway.md) (Asterisk from the Ubuntu archive), [ADR-0027](0027-smsc-vectorcore.md) (the SMSC the SMS indication goes through), [ADR-0032](0032-backup-and-restore.md) (full backups)

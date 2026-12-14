@@ -83,7 +83,26 @@ Results so far, from the working baseline (2026-12-13/14; – = not tested yet):
   `internal/ims` (rendered files, validation, the TAS defines, the iFC).
 - **S2 (dev lab, sipp_ipsec):** deposit on busy, no answer and not reachable; retrieval from the own
   phone and by mailbox and PIN; a NOTIFY after a deposit and after the messages are heard; the SMS
-  indication set and cleared through the built-in SMSC. Results: see below.
+  indication set and cleared through the built-in SMSC. Results (2026-12-14, two simulated phones):
+  - Deposits: callee not registered (not reachable: the unavailable greeting), callee answers 486
+    (busy), callee answers 603 (decline counts as busy), callee rings until the no-reply timer (no
+    answer). With *Leave no-answer to the phone* the call rang for 40 s without being diverted, and a
+    call to the unregistered phone still reached the mailbox.
+  - Retrieval: from the own phone by the pilot without a PIN (the message heard moves to Old); from
+    another phone by mailbox number and PIN.
+  - SIP NOTIFY: on subscribing (1/0), after a busy deposit (2/0), after a message was deleted in the
+    GUI (1/0), after a message was heard (1/2), after the last new one was heard from another phone
+    (`Messages-Waiting: no`, 0/3); the unsubscribe through the dialog's route set ends with a
+    terminated NOTIFY.
+  - SMS indication: SMS-DELIVER with TP-DCS 0xC8 and header element 01 (voicemail, count), sent on
+    every change of the new count, count 0 to clear; one sent while the phone was not registered was
+    delivered when it registered.
+  - GUI/API: counts, message list, download (WAV) and delete; download and delete are audited.
+  - Found and fixed: a site saved before voicemail got every voicemail switch off; the secret
+    classifier took app_voicemail's `minpassword` and `externpass` for passwords; the 200 OK to a
+    SUBSCRIBE carried no Record-Route, so refreshes and unsubscribes failed with 481.
+  - Not run live (unit tests only): an explicit forward winning over voicemail, the PIN lockout,
+    greeting recording and a PIN change from the phone's menu, the retention sweep.
 - **S4 (real phones):** the voicemail button with the number set on the phone and on the SIM; which
   message-waiting method each phone honours (recorded in the voicemail guide); Live Voicemail on an
   iPhone with *Leave no-answer to the phone*.
