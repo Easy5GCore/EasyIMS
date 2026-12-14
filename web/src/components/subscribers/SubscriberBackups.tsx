@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArchiveRestore,
@@ -288,6 +288,17 @@ function RestorePane({ name }: { name?: string }) {
     },
   });
   const o = open.data;
+  // An opened backup is held on the server until it is restored; leaving
+  // the pane (another backup, the other tab, closing the dialog) forgets it.
+  const session = results ? undefined : o?.session;
+  useEffect(() => {
+    if (!session) return;
+    return () => {
+      void api.DELETE("/backups/subscribers/open/{session}", {
+        params: { path: { session } },
+      });
+    };
+  }, [session]);
   const rows = useMemo(
     () =>
       (o?.rows ?? []).filter((r) => filter === "all" || r.status === filter),
