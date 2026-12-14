@@ -438,6 +438,17 @@ export const scscfScriptEntries: Entry[] = [
     where: "S-CSCF route[REGISTER] (kamailio_scscf.cfg)",
   },
   {
+    id: "log.scscf.register.dereg-unknown",
+    kind: "log",
+    scope,
+    match: /^De-REGISTER for (?<impu>\S+) from (?<src>\S+), which is not registered here/,
+    title: "De-REGISTER for a registration that already ended: 481",
+    text: "The phone de-registers {impu}, but this S-CSCF holds no registration for it: the network ended it before (the subscriber page's De-register, an RTR from the HSS, or the registration expired) and the phone missed or ignored the NOTIFY. The S-CSCF answers 481 Call/Transaction Does Not Exist, as TS 24.229 says, instead of treating it as a new registration that then failed (the I-CSCF used to answer 500). Nothing is wrong: the phone registers again when it wants service.",
+    severity: "info",
+    source: `TS 24.229 §5.4.1.4.1; ${CFG} route[REGISTER], route[DEREGISTRATION]`,
+    where: "S-CSCF route[REGISTER] (kamailio_scscf.cfg)",
+  },
+  {
     id: "log.scscf.register.not-registered",
     kind: "log",
     scope,
