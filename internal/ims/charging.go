@@ -738,7 +738,7 @@ func (s Site) ChargingPeers() []ChargingPeer {
 	}
 	var out []ChargingPeer
 	for _, p := range c.OCS.Peers {
-		out = append(out, ChargingPeer{Host: p.Host, IP: p.IP, Port: p.Port, Transport: p.Transport, Metric: p.Metric})
+		out = append(out, ChargingPeer(p))
 	}
 	return out
 }

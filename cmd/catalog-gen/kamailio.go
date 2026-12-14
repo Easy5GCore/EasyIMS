@@ -529,7 +529,7 @@ func mdPlain(s string) string {
 	s = mdEmphRe.ReplaceAllString(s, "$1$2")
 	s = mdCodeRe.ReplaceAllString(s, "$1")
 	s = mdEscRe.ReplaceAllString(s, "$1")
-	s = strings.ReplaceAll(s, "​", "")
+	s = strings.ReplaceAll(s, "\u200b", "")
 	return s
 }
 

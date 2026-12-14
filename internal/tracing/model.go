@@ -154,13 +154,13 @@ func decodeSIP(b []byte) (*msgRow, *wire.SIPMessage, error) {
 	}
 	if m.Request {
 		for _, c := range m.HeaderValues("Contact") {
-			for _, e := range wire.SplitList(c) {
-				if h := wire.URIHost(wire.ParseNameAddr(e).URI); h != "" {
+			// Only the first contact of each header names the UE.
+			if l := wire.SplitList(c); len(l) > 0 {
+				if h := wire.URIHost(wire.ParseNameAddr(l[0]).URI); h != "" {
 					if a, err := netip.ParseAddr(strings.Trim(h, "[]")); err == nil {
 						r.UEIP = a.Unmap().String()
 					}
 				}
-				break
 			}
 		}
 	}

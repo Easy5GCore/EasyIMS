@@ -225,7 +225,7 @@ Content-Length: 0
 	// Unsubscribe: 200 and a terminating NOTIFY.
 	sub("s2", "conf-e", "conference", "0", tag, 2)
 	p.next("200 unsubscribe", isResponse(200, "SUBSCRIBE"))
-	n = p.next("final NOTIFY", func(m *sipMsg) bool {
+	p.next("final NOTIFY", func(m *sipMsg) bool {
 		return isNotify("conference")(m) && strings.HasPrefix(m.get("subscription-state"), "terminated")
 	})
 	time.Sleep(50 * time.Millisecond)

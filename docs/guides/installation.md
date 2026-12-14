@@ -91,7 +91,7 @@ dummy interfaces from **Network → Interfaces**. See
 
 - Linux on amd64 (the Makefile builds for the machine it runs on and names the tarball
   `linux-amd64`);
-- Go 1.27 or later (`go.mod` asks for 1.27.3);
+- Go 1.27 or later (`go.mod` asks for 1.27.5);
 - Node.js 22 or later, with npm;
 - `git`, `make`, `patch` and `tar`;
 - internet access: npm fetches the GUI's packages and the Go toolchain fetches Go modules.

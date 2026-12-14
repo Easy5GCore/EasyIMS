@@ -23,7 +23,6 @@ const (
 )
 
 func u32p(v uint32) *uint32 { return &v }
-func u64p(v uint64) *uint64 { return &v }
 
 func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
