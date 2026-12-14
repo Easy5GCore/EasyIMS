@@ -1,13 +1,16 @@
 package testphone
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -78,6 +81,7 @@ type UA struct {
 
 	rec   *Recorder
 	conn  *net.UDPConn
+	tcp   net.Listener // large requests arrive over TCP (the P-CSCF's udp_mtu_try_proto)
 	proxy *net.UDPAddr
 	ip    string
 	port  int
@@ -103,12 +107,67 @@ func NewUA(name, imsi, msisdn, domain string, cred Credentials, sqn uint64, srcI
 	u := &UA{Name: name, IMSI: imsi, MSISDN: msisdn, Domain: domain, Cred: cred, SQN: sqn, rec: rec, conn: c, proxy: proxy,
 		ip: srcIP, port: c.LocalAddr().(*net.UDPAddr).Port, waiters: map[string]chan *Msg{}, inbox: make(chan *Msg, 32),
 		instance: "urn:uuid:" + token(4) + "-" + token(2) + "-" + token(2) + "-" + token(2) + "-" + token(6)}
+	// The P-CSCF sends a request too large for UDP over TCP to the contact's
+	// port, as it does to a phone; listen there too (best effort).
+	if l, err := net.Listen("tcp", net.JoinHostPort(srcIP, strconv.Itoa(u.port))); err == nil {
+		u.tcp = l
+		go u.acceptLoop()
+	}
 	go u.readLoop()
 	return u, nil
 }
 
 // Close closes the socket.
-func (u *UA) Close() { _ = u.conn.Close() }
+func (u *UA) Close() {
+	_ = u.conn.Close()
+	if u.tcp != nil {
+		_ = u.tcp.Close()
+	}
+}
+
+func (u *UA) acceptLoop() {
+	for {
+		c, err := u.tcp.Accept()
+		if err != nil {
+			return
+		}
+		go u.tcpRead(c)
+	}
+}
+
+// tcpRead reads SIP messages from a stream, framed by Content-Length.
+func (u *UA) tcpRead(c net.Conn) {
+	defer c.Close()
+	r := bufio.NewReader(c)
+	for {
+		_ = c.SetReadDeadline(time.Now().Add(60 * time.Second))
+		var head []byte
+		clen := 0
+		for {
+			line, err := r.ReadBytes('\n')
+			if err != nil {
+				return
+			}
+			if t := strings.TrimRight(string(line), "\r\n"); t == "" {
+				if len(head) == 0 {
+					continue // keep-alive CRLF
+				}
+				head = append(head, line...)
+				break
+			} else if k, v, ok := strings.Cut(t, ":"); ok {
+				if kk := strings.ToLower(strings.TrimSpace(k)); kk == "content-length" || kk == "l" {
+					clen, _ = strconv.Atoi(strings.TrimSpace(v))
+				}
+			}
+			head = append(head, line...)
+		}
+		body := make([]byte, clen)
+		if _, err := io.ReadFull(r, body); err != nil {
+			return
+		}
+		u.handle(append(head, body...))
+	}
+}
 
 // Addr is the line's SIP address, host:port.
 func (u *UA) Addr() string { return fmt.Sprintf("%s:%d", u.ip, u.port) }
@@ -123,34 +182,38 @@ func (u *UA) readLoop() {
 		if err != nil {
 			return
 		}
-		raw := append([]byte{}, buf[:n]...)
-		m, err := ParseMsg(raw)
-		if err != nil {
-			continue
-		}
-		u.rec.add(u.Name, "recv", raw)
-		if m.Method == "" {
-			_, meth := m.CSeq()
-			u.mu.Lock()
-			ch := u.waiters[m.Get("Call-ID")+"|"+meth]
-			u.mu.Unlock()
-			if ch != nil {
-				select {
-				case ch <- m:
-				default:
-				}
-			}
-			continue
-		}
-		switch m.Method {
-		case "INVITE", "ACK", "BYE", "CANCEL", "MESSAGE":
+		u.handle(append([]byte{}, buf[:n]...))
+	}
+}
+
+// handle dispatches one received message.
+func (u *UA) handle(raw []byte) {
+	m, err := ParseMsg(raw)
+	if err != nil {
+		return
+	}
+	u.rec.add(u.Name, "recv", raw)
+	if m.Method == "" {
+		_, meth := m.CSeq()
+		u.mu.Lock()
+		ch := u.waiters[m.Get("Call-ID")+"|"+meth]
+		u.mu.Unlock()
+		if ch != nil {
 			select {
-			case u.inbox <- m:
+			case ch <- m:
 			default:
 			}
-		default: // NOTIFY, OPTIONS, UPDATE, INFO: politely accepted
-			u.reply(m, 200, "OK", "", nil)
 		}
+		return
+	}
+	switch m.Method {
+	case "INVITE", "ACK", "BYE", "CANCEL", "MESSAGE":
+		select {
+		case u.inbox <- m:
+		default:
+		}
+	default: // NOTIFY, OPTIONS, UPDATE, INFO: politely accepted
+		u.reply(m, 200, "OK", "", nil)
 	}
 }
 
