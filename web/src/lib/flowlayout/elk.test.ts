@@ -179,7 +179,8 @@ test("elk: the CSCF templates lay out without overlaps or lines through nodes", 
       if (name.includes("overview")) crossings[name] = m.crossings;
     }
   }
-  // dagre with the old router crossed 420 times on the P-CSCF overview, 24 on the S-CSCF's and 17 on the TAS's.
+  // dagre with the old router crossed 420 times on the P-CSCF overview, 24 on the S-CSCF's and 17 on the TAS's
+  // (before voicemail; route VOICEMAIL, called from the request and failure routes, took the TAS's from at most 8 to 15).
   assert.ok(crossings["pcscf overview LR"] < 200 && crossings["pcscf overview TB"] < 200, JSON.stringify(crossings));
-  assert.ok(crossings["scscf overview LR"] <= 6 && crossings["tas overview LR"] <= 8 && crossings["icscf overview LR"] === 0, JSON.stringify(crossings));
+  assert.ok(crossings["scscf overview LR"] <= 6 && crossings["tas overview LR"] <= 16 && crossings["icscf overview LR"] === 0, JSON.stringify(crossings));
 });

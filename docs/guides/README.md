@@ -17,6 +17,7 @@ these guides mention is also documented inside the GUI.
 | [Call records](call-records.md) | The Call records page: every call with its result, access and carrier, filters, CSV export, retention and usage reports. |
 | [MMS](mms.md) | Picture and group messages: the VectorCore MMSC behind EasyIMS's MM1 front, notifications over SMS over IMS, phones' settings, what the packet core must route. |
 | [Test phone](test-phone.md) | The built-in synthetic phone pair that registers, calls, exchanges audio, hangs up and reports the failed step every few minutes; settings, results, what it does not prove. |
+| [Voicemail](voicemail.md) | Built-in voicemail and message waiting: mailboxes and which calls they take, PINs, the voicemail number on Android, iPhone and the SIM (EF.MBDN/EF.MBI with pySim), MWI by SIP NOTIFY and by SMS, listening in the GUI. |
 
 More reading:
 

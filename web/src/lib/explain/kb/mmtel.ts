@@ -32,6 +32,14 @@ const headers: Entry[] = [
     source: "RFC 4488",
   },
   {
+    id: "sip.hdr.x-easyims-vm",
+    kind: "sip-header",
+    match: ["X-EasyIMS-VM", "X-EasyIMS-VM-Box", "X-EasyIMS-VM-Why"],
+    title: "X-EasyIMS-VM: what voicemail does with the call",
+    text: "EasyIMS-internal, from the TAS to the voicemail instance: X-EasyIMS-VM is deposit (leave a message), main (open the caller's own mailbox without a PIN) or login (ask for a mailbox number and PIN); X-EasyIMS-VM-Box is the mailbox and X-EasyIMS-VM-Why busy or unavail (which greeting plays). The TAS removes any that come with a caller's INVITE, so only easyims-mmtel's decision chooses the mailbox.",
+    source: "ADR-0033; " + CFG + " route[VOICEMAIL]",
+  },
+  {
     id: "sip.hdr.x-easyims-conf",
     kind: "sip-header",
     match: "X-EasyIMS-Conf",
@@ -304,6 +312,27 @@ const logs: Entry[] = [
     text: "{who} dialled a per-call code (*67 hides the number, *82 shows it) before the number. The TAS takes the code off and the call goes on to {ruri} with the Privacy header set accordingly.",
     source: "TS 24.607 §4.5.2.4; ADR-0029 Q5; " + CFG + " route[MMTEL]",
     where: "TAS route[MMTEL]",
+  },
+  {
+    id: "log.tas.vm-deposit",
+    kind: "log",
+    scope: script,
+    match:
+      /^MMTel: voicemail deposit \((?<why>busy|unavail)\) in mailbox (?<box>\d+)/,
+    title: "TAS: a call goes to voicemail",
+    text: "The call goes straight to the voicemail instance to leave a message in mailbox {box}, with the {why} greeting (busy: busy, declined or Do Not Disturb; unavail: no answer, not reachable or not registered). The mailbox comes from easyims-mmtel's decision for the called subscriber, never from the caller.",
+    source: "ADR-0033; " + CFG + " route[VOICEMAIL]",
+    where: "TAS route[VOICEMAIL], from route[MMTEL] or failure_route[MMTEL_FAILURE]",
+  },
+  {
+    id: "log.tas.vm-access",
+    kind: "log",
+    scope: script,
+    match: /^MMTel: voicemail \((?<mode>main|login)\) for (?<who>\S+)/,
+    title: "TAS: a call to the voicemail number",
+    text: "{who} called the voicemail number (or their own number). main: from the subscriber's own phone, the mailbox opens without a PIN; login: the caller types a mailbox number and PIN, which easyims-mmtel checks.",
+    source: "ADR-0033; " + CFG + " route[VOICEMAIL]",
+    where: "TAS route[VOICEMAIL]",
   },
   {
     id: "log.tas.replaces",

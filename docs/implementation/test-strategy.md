@@ -70,3 +70,18 @@ Results so far, from the working baseline (2026-12-13/14; – = not tested yet):
 | PSTN | S1 carrier scenarios, plus a real trunk if available |
 | Diagnostics | The health check runs in S0, plus injected-fault tests (stopped NF, broken binding, missing Rx peer) asserting the explanation output |
 | No shell needed | The UI e2e flows cover every admin task in the brief, and a checklist in the release process |
+
+## Voicemail and MWI (ADR-0033)
+
+- **Unit:** `internal/mmtel/engine` (voicemail targets per condition, an explicit forward wins, a
+  forward to the voicemail number becomes the own mailbox, access by the pilot and the own number),
+  `internal/mmtel/vm` (PIN rules, argon2id, lockout, realtime answers, message-summary bodies, the
+  SUBSCRIBE/NOTIFY sequence and refusals, SMS only on a change), `internal/sms` (the special message
+  indication's UDH and DCS), `internal/agent` (spool listing, delete, rename, sweep),
+  `internal/ims` (rendered files, validation, the TAS defines, the iFC).
+- **S2 (dev lab, sipp_ipsec):** deposit on busy, no answer and not reachable; retrieval from the own
+  phone and by mailbox and PIN; a NOTIFY after a deposit and after the messages are heard; the SMS
+  indication set and cleared through the built-in SMSC. Results: see below.
+- **S4 (real phones):** the voicemail button with the number set on the phone and on the SIM; which
+  message-waiting method each phone honours (recorded in the voicemail guide); Live Voicemail on an
+  iPhone with *Leave no-answer to the phone*.

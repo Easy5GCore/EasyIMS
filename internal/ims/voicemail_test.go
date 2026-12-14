@@ -103,7 +103,7 @@ func TestVoicemailRender(t *testing.T) {
 		}
 	}
 	main := got["/etc/kamailio_tas/kamailio_tas.cfg"].Content
-	for _, want := range []string{"route[VM_DEPOSIT]", "route[VOICEMAIL]", "route[MWI]", `remove_hf_re("^X-EasyIMS-VM")`} {
+	for _, want := range []string{"route[VOICEMAIL]", "$du = MWI_EVENTS;", `remove_hf_re("^X-EasyIMS-VM")`} {
 		if !strings.Contains(main, want) {
 			t.Errorf("kamailio_tas.cfg lacks %q", want)
 		}

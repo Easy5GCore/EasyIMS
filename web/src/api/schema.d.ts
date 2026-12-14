@@ -3649,6 +3649,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscribers/{imsi}/voicemail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A subscriber's voicemail: the mailbox's settings and counts, its PIN state and the phones subscribed to message waiting */
+        get: operations["getMailbox"];
+        /** Turn a subscriber's mailbox on or off and choose which unanswered calls go to it */
+        put: operations["putMailbox"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/voicemail/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A mailbox's messages (who left them only with voicemail.content) */
+        get: operations["listMailboxMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/voicemail/messages/{folder}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a voicemail message (audited); the phone's message-waiting indication follows */
+        delete: operations["deleteMailboxMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/voicemail/messages/{folder}/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Play or download a voicemail message (WAV; audited) */
+        get: operations["getMailboxMessageAudio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/voicemail/mwi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the message-waiting indication again: a NOTIFY to every subscribed phone and an SMS indication */
+        post: operations["resendMailboxMWI"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscribers/{imsi}/voicemail/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set, generate or clear a mailbox's PIN (kept only as a hash; a generated one is shown once) */
+        post: operations["setMailboxPIN"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system": {
         parameters: {
             query?: never;
@@ -4164,6 +4267,23 @@ export interface paths {
         put?: never;
         /** Set a user's password (ends their sessions) */
         post: operations["setUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/voicemail/mailboxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every mailbox with its counts (for the Subscribers list) */
+        get: operations["listMailboxes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7068,6 +7188,19 @@ export interface components {
             source: string;
             summary: string;
         };
+        HookResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HookResult.json
+             */
+            readonly $schema?: string;
+            error?: string;
+            /** Format: int64 */
+            notified?: number;
+            ok: boolean;
+            sms?: boolean;
+        };
         HostInBody: {
             /**
              * Format: uri
@@ -7903,6 +8036,7 @@ export interface components {
             port: number;
             services: components["schemas"]["MMTelServices"];
             ut: components["schemas"]["Ut"];
+            voicemail: components["schemas"]["Voicemail"];
         };
         MMTelDefaults: {
             /** @description Call waiting on (the phone enforces it) */
@@ -8004,6 +8138,119 @@ export interface components {
             ut_denied: number;
             /** Format: double */
             ut_requests: number;
+            voicemail?: components["schemas"]["VoicemailStatus"];
+        };
+        MWISub: {
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            expires: string;
+            /** @description Who subscribed (the phone's public identity) */
+            identity: string;
+            imsi: string;
+            user_agent: string;
+        };
+        Mailbox: {
+            /** Format: date-time */
+            counts_at?: string;
+            enabled: boolean;
+            has_pin: boolean;
+            imsi: string;
+            /** Format: date-time */
+            locked_until?: string;
+            /** @description The mailbox number (the subscriber's MSISDN) */
+            msisdn: string;
+            /** Format: int64 */
+            new: number;
+            /** Format: int64 */
+            old: number;
+            on_busy: boolean;
+            on_no_answer: boolean;
+            on_unreachable: boolean;
+            /** Format: int64 */
+            pin_failures: number;
+            /** Format: date-time */
+            pin_set_at?: string;
+            /** Format: date-time */
+            sms_at?: string;
+            /** Format: int64 */
+            sms_new?: number;
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string;
+            /** Format: int64 */
+            urgent: number;
+        };
+        MailboxInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MailboxInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Calls the subscriber does not take may go to voicemail, and the subscriber can listen to messages */
+            enabled: boolean;
+            /** @description Busy (and declined) calls go to voicemail */
+            on_busy: boolean;
+            /** @description Calls not answered go to voicemail (off: the phone handles them, e.g. iPhone Live Voicemail) */
+            on_no_answer: boolean;
+            /** @description Calls while the phone is off or out of coverage go to voicemail */
+            on_unreachable: boolean;
+        };
+        MailboxMessages: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MailboxMessages.json
+             */
+            readonly $schema?: string;
+            content_hidden: boolean;
+            counts: components["schemas"]["VoicemailCounts"];
+            messages: components["schemas"]["VoicemailMessage"][];
+        };
+        MailboxPINInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MailboxPINInputBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "set" | "generate" | "clear";
+            /** @description The new PIN (action set) */
+            pin?: string;
+        };
+        MailboxPINOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MailboxPINOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The generated PIN (action generate); shown only now */
+            pin?: string;
+        };
+        MailboxState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MailboxState.json
+             */
+            readonly $schema?: string;
+            exists: boolean;
+            /** @description Greetings the subscriber recorded: unavail, busy, greet (name), temp */
+            greetings: string[];
+            mailbox: components["schemas"]["Mailbox"];
+            /** @description Message waiting by SIP is on */
+            mwi_sip: boolean;
+            /** @description Message waiting by SMS is on (and the built-in SMSC runs) */
+            mwi_sms: boolean;
+            /** @description The voicemail number */
+            pilot: string;
+            /** Format: int64 */
+            pin_min: number;
+            site_enabled: boolean;
+            subscriptions: components["schemas"]["MWISub"][];
         };
         ManagedFile: {
             drift: boolean;
@@ -12276,6 +12523,121 @@ export interface components {
              * @description Most bandwidth, in kbit/s, the P-CSCF asks the 5G core to reserve for one video stream (5QI 2, N5 only). 0 means the phones' own request (b=AS) is used
              */
             max_kbps?: number;
+        };
+        Voicemail: {
+            /** @description A call the subscriber declines goes to voicemail like a busy one */
+            decline_is_busy: boolean;
+            /** @description Voicemail: calls a subscriber does not take are recorded, and phones show that messages are waiting */
+            enabled: boolean;
+            /** @description Say when each message was left before playing it */
+            envelope: boolean;
+            /** @description Voicemail SIP address (loopback) */
+            ip: string;
+            /**
+             * Format: int64
+             * @description Longest message, in seconds
+             */
+            max_message_secs: number;
+            /**
+             * Format: int64
+             * @description Most messages a mailbox keeps, new and heard; callers then hear that the mailbox is full
+             */
+            max_messages: number;
+            /**
+             * Format: int64
+             * @description Messages shorter than this many seconds are discarded
+             */
+            min_message_secs: number;
+            /**
+             * Format: int64
+             * @description easyims-mmtel's SIP port on the voicemail address, for message-waiting subscriptions
+             */
+            mwi_port: number;
+            /** @description Message waiting by SIP: phones that subscribe to message-summary get a NOTIFY at every change */
+            mwi_sip: boolean;
+            /** @description Message waiting by SMS: a special message indication (TS 23.040) through the built-in SMSC whenever the number of new messages changes; needs the built-in SMSC */
+            mwi_sms: boolean;
+            /** @description Calling your own number from your own phone also reaches your mailbox */
+            own_number: boolean;
+            /** @description The voicemail number subscribers dial to hear their messages: digits (a star code works too, but some phones keep star codes to themselves) */
+            pilot: string;
+            /**
+             * Format: int64
+             * @description Shortest PIN, in digits
+             */
+            pin_min: number;
+            /** Format: int64 */
+            port: number;
+            /**
+             * Format: int64
+             * @description Heard messages are deleted after this many days; 0 keeps them
+             */
+            retention_days: number;
+            /** Format: int64 */
+            rtp_port_max: number;
+            /**
+             * Format: int64
+             * @description Voicemail RTP ports; must not overlap other media ports
+             */
+            rtp_port_min: number;
+            /** @description Say the caller's number before each message */
+            say_caller_id: boolean;
+            /** @description Send the SMS indication only to phones without a SIP subscription */
+            sms_only_unsubscribed: boolean;
+        };
+        VoicemailCounts: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/VoicemailCounts.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            new: number;
+            /** Format: int64 */
+            old: number;
+            /** Format: int64 */
+            urgent: number;
+        };
+        VoicemailMessage: {
+            /** @description The caller, as app_voicemail recorded it */
+            caller_id?: string;
+            /**
+             * Format: int64
+             * @description Seconds
+             */
+            duration: number;
+            /** @description INBOX (new), Urgent, Old (heard), Work, Family or Friends */
+            folder: string;
+            /** @description The message's file name in its folder (msg0000) */
+            id: string;
+            /** @description app_voicemail's message id */
+            msg_id?: string;
+            /**
+             * Format: int64
+             * @description Bytes of the recording
+             */
+            size: number;
+            /** Format: int64 */
+            time: number;
+            urgent: boolean;
+        };
+        VoicemailStatus: {
+            /**
+             * Format: int64
+             * @description Mailboxes turned on
+             */
+            mailboxes: number;
+            /**
+             * Format: int64
+             * @description Phones subscribed to the message-waiting indication (SIP)
+             */
+            subscriptions: number;
+            /**
+             * Format: int64
+             * @description Mailboxes with new messages
+             */
+            waiting: number;
         };
         WiFi: {
             /**
@@ -20126,6 +20488,239 @@ export interface operations {
             };
         };
     };
+    getMailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putMailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailboxInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listMailboxMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxMessages"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteMailboxMessage: {
+        parameters: {
+            query?: {
+                /** @description Send as an attachment (audited as a download) */
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                imsi: string;
+                folder: "INBOX" | "Urgent" | "Old" | "Work" | "Family" | "Friends";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoicemailCounts"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMailboxMessageAudio: {
+        parameters: {
+            query?: {
+                /** @description Send as an attachment (audited as a download) */
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                imsi: string;
+                folder: "INBOX" | "Urgent" | "Old" | "Work" | "Family" | "Friends";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    resendMailboxMWI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setMailboxPIN: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailboxPINInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxPINOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getSystem: {
         parameters: {
             query?: never;
@@ -21288,6 +21883,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listMailboxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mailbox"][];
+                };
             };
             /** @description Error */
             default: {

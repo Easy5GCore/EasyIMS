@@ -19,6 +19,7 @@ import {
   Power,
   Trash2,
   UserRound,
+  Voicemail,
 } from "lucide-react";
 import { api, ApiError, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -33,6 +34,7 @@ import {
 } from "@/components/wifi/access";
 import { identityKeys } from "@/lib/wifi";
 import { ServicesTab } from "@/components/mmtel/services";
+import { VoicemailTab } from "@/components/mmtel/voicemail";
 import {
   emptyKeys,
   KeyFields,
@@ -89,6 +91,7 @@ const tabs = [
   { key: "packet", label: "Packet core", icon: Network },
   { key: "ims", label: "IMS", icon: Phone },
   { key: "services", label: "Supplementary services", icon: PhoneForwarded },
+  { key: "voicemail", label: "Voicemail", icon: Voicemail },
   { key: "advanced", label: "Advanced", icon: Braces },
 ] as const;
 type Tab = (typeof tabs)[number]["key"];
@@ -511,6 +514,9 @@ export function SubscriberDetailPage() {
         <IMSTab s={s} opts={opts} writable={writable} domain={domain} />
       )}
       {tab === "services" && <ServicesTab imsi={s.imsi} writable={writable} />}
+      {tab === "voicemail" && (
+        <VoicemailTab imsi={s.imsi} writable={writable} />
+      )}
       {tab === "advanced" && <AdvancedTab s={s} />}
 
       {keys && (

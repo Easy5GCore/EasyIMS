@@ -46,7 +46,17 @@ export const tasNames: NameDoc[] = [
     name: "vmt",
     component: T,
     summary:
-      "A voicemail deposit URI (`sip:<mailbox>@vm.<domain>`) from easyims-mmtel's decision: route VM_DEPOSIT takes the mailbox from its user part.",
+      "A voicemail deposit URI (`sip:<mailbox>@vm.<domain>`) from easyims-mmtel's decision: route VOICEMAIL takes the mailbox from its user part.",
+  },
+  {
+    type: "var",
+    name: "vmop",
+    component: T,
+    summary: "What route VOICEMAIL does with the call.",
+    values: {
+      deposit: "leave a message in the mailbox in `$var(vmt)`",
+      access: "a call to the voicemail number: open a mailbox",
+    },
   },
   {
     type: "var",

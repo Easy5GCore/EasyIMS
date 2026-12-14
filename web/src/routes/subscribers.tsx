@@ -15,7 +15,7 @@ import {
   Search,
   UserRound,
 } from "lucide-react";
-import { api, unwrap } from "@/lib/api";
+import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
@@ -48,6 +48,17 @@ import {
 
 const pageSize = 50;
 
+function MailboxCell({ b }: { b?: Schemas["Mailbox"] }) {
+  if (!b) return <span className="text-fg-subtle">—</span>;
+  if (!b.enabled) return <span className="text-fg-muted">off</span>;
+  const waiting = b.new + b.urgent;
+  return waiting > 0 ? (
+    <Badge tone="accent">{waiting} new</Badge>
+  ) : (
+    <span className="text-fg-muted">no new</span>
+  );
+}
+
 export function SubscribersPage() {
   const can = useCan();
   const navigate = useNavigate();
@@ -70,6 +81,15 @@ export function SubscribersPage() {
     refetchInterval: 15_000,
   });
   const total = data?.total ?? 0;
+  // Voicemail (ADR-0033): the column shows only when mailboxes exist.
+  const { data: boxes } = useQuery({
+    queryKey: ["voicemail", "mailboxes"],
+    queryFn: () => unwrap(api.GET("/voicemail/mailboxes")),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const mailbox = new Map((boxes ?? []).map((b) => [b.imsi, b]));
+  const vmCol = mailbox.size > 0;
 
   return (
     <Page>
@@ -141,6 +161,7 @@ export function SubscribersPage() {
                 <Th className="hidden md:table-cell">ICCID</Th>
                 <Th>Status</Th>
                 <Th>IMS registration</Th>
+                {vmCol && <Th>Voicemail</Th>}
               </tr>
             </thead>
             <tbody>
@@ -194,6 +215,11 @@ export function SubscribersPage() {
                       </span>
                     )}
                   </Td>
+                  {vmCol && (
+                    <Td className="text-[12.5px]">
+                      <MailboxCell b={mailbox.get(s.imsi)} />
+                    </Td>
+                  )}
                 </tr>
               ))}
             </tbody>

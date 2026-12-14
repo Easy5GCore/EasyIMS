@@ -1,6 +1,6 @@
 // MMTel settings (ADR-0029): the TAS, the supplementary services it
-// offers, what new subscribers start with, Ut for phones, conferences and
-// the codes phones without Ut dial.
+// offers, what new subscribers start with, Ut for phones, conferences,
+// voicemail (ADR-0033) and the codes phones without Ut dial.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ import {
   Undo2,
   Users,
   UsersRound,
+  Voicemail,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -55,6 +56,7 @@ const sections = [
   { key: "defaults", title: "New subscribers", icon: Users },
   { key: "ut", title: "Ut (phone settings)", icon: Smartphone },
   { key: "conference", title: "Conferences", icon: UsersRound },
+  { key: "voicemail", title: "Voicemail", icon: Voicemail },
   { key: "codes", title: "Dialled codes", icon: Asterisk },
   { key: "advanced", title: "Advanced", icon: SlidersHorizontal },
   { key: "review", title: "Review", icon: FileDiff },
@@ -298,6 +300,9 @@ export function MMTelPage() {
               )}
               {section === "conference" && (
                 <ConferenceSection m={work} set={set} state={state} />
+              )}
+              {section === "voicemail" && (
+                <VoicemailSection m={work} set={set} state={state} />
               )}
               {section === "codes" && (
                 <FeatureCodesSection m={work} set={set} />
@@ -1163,6 +1168,231 @@ function ConferenceSection({
               min={1024}
               max={65535}
               onChange={(v) => set((x) => void (x.conference.ari_port = v))}
+              className="w-full"
+            />
+          </Field>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+/* ---------- Voicemail ---------- */
+
+function VoicemailSection({
+  m,
+  set,
+  state,
+}: SectionProps & { state: MMTelState }) {
+  const v = m.voicemail;
+  const upd = (fn: (x: MMTel["voicemail"]) => void) =>
+    set((x) => void fn(x.voicemail));
+  return (
+    <>
+      <Card>
+        <CardHeader
+          title="Voicemail"
+          description="Calls a subscriber does not take are recorded by a voicemail Asterisk, and phones show that messages are waiting. Each subscriber's mailbox is turned on, and its conditions chosen, on the subscriber's Voicemail tab (ADR-0033)."
+          actions={
+            <Switch
+              checked={v.enabled}
+              onCheckedChange={(on) => upd((x) => void (x.enabled = on))}
+              label="Voicemail"
+            />
+          }
+        />
+        <div className="space-y-1 px-4 pt-3 text-[13px] text-fg-muted">
+          <p>
+            Turning voicemail on adds an iFC for message-waiting subscriptions,
+            so the deployment restarts the S-CSCF and phones register again.
+            Visual voicemail (the iPhone and Android voicemail lists) is
+            carrier-provisioned and not offered: subscribers call the
+            voicemail number.
+          </p>
+        </div>
+        <div className="grid gap-4 px-4 py-3 md:grid-cols-3">
+          <Field
+            label="Voicemail number"
+            hint="Digits (a star code works, but some phones keep star codes to themselves)"
+          >
+            <Input
+              value={v.pilot}
+              onChange={(e) => upd((x) => void (x.pilot = e.target.value))}
+              className="mono"
+            />
+          </Field>
+          <Field label="Longest message" hint="Seconds (10–3600)">
+            <Num
+              value={v.max_message_secs}
+              min={10}
+              max={3600}
+              onChange={(n) => upd((x) => void (x.max_message_secs = n))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="Shortest message kept" hint="Seconds (0–10)">
+            <Num
+              value={v.min_message_secs}
+              min={0}
+              max={10}
+              onChange={(n) => upd((x) => void (x.min_message_secs = n))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="Messages per mailbox" hint="New and heard (1–9999)">
+            <Num
+              value={v.max_messages}
+              min={1}
+              max={9999}
+              onChange={(n) => upd((x) => void (x.max_messages = n))}
+              className="w-full"
+            />
+          </Field>
+          <Field
+            label="Delete heard messages after"
+            hint="Days; 0 keeps them"
+          >
+            <Num
+              value={v.retention_days}
+              min={0}
+              max={3650}
+              onChange={(n) => upd((x) => void (x.retention_days = n))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="Shortest PIN" hint="Digits (4–10)">
+            <Num
+              value={v.pin_min}
+              min={4}
+              max={10}
+              onChange={(n) => upd((x) => void (x.pin_min = n))}
+              className="w-full"
+            />
+          </Field>
+        </div>
+        <div className="border-t border-line">
+          <Row
+            label="Calling your own number opens your mailbox"
+            hint="From your own phone, like the voicemail number"
+          >
+            <Switch
+              checked={v.own_number}
+              onCheckedChange={(on) => upd((x) => void (x.own_number = on))}
+              label="Calling your own number opens your mailbox"
+            />
+          </Row>
+          <Row
+            label="Declined calls go to voicemail"
+            hint="A call the subscriber rejects (603) is treated as busy"
+          >
+            <Switch
+              checked={v.decline_is_busy}
+              onCheckedChange={(on) => upd((x) => void (x.decline_is_busy = on))}
+              label="Declined calls go to voicemail"
+            />
+          </Row>
+          <Row
+            label="Say when each message was left"
+            hint="Before playing it"
+          >
+            <Switch
+              checked={v.envelope}
+              onCheckedChange={(on) => upd((x) => void (x.envelope = on))}
+              label="Say when each message was left"
+            />
+          </Row>
+          <Row label="Say the caller's number" hint="Before each message">
+            <Switch
+              checked={v.say_caller_id}
+              onCheckedChange={(on) => upd((x) => void (x.say_caller_id = on))}
+              label="Say the caller's number"
+            />
+          </Row>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Message waiting"
+          description="How phones learn that messages are waiting. Both are on by default: not every phone subscribes, and not every phone reads the SMS indication."
+        />
+        <div>
+          <Row
+            label="By SIP (message-summary subscriptions)"
+            hint="Phones that subscribe (TS 24.606) get a NOTIFY at once and after every change"
+          >
+            <Switch
+              checked={v.mwi_sip}
+              onCheckedChange={(on) => upd((x) => void (x.mwi_sip = on))}
+              label="By SIP"
+            />
+          </Row>
+          <Row
+            label="By SMS (special message indication)"
+            hint="TS 23.040 indication through the built-in SMSC whenever the number of new messages changes; needs the built-in SMSC"
+          >
+            <Switch
+              checked={v.mwi_sms}
+              onCheckedChange={(on) => upd((x) => void (x.mwi_sms = on))}
+              label="By SMS"
+            />
+          </Row>
+          <Row
+            label="SMS only to phones without a SIP subscription"
+            hint="Off: every phone gets both"
+          >
+            <Switch
+              checked={v.sms_only_unsubscribed}
+              disabled={!v.mwi_sms}
+              onCheckedChange={(on) =>
+                upd((x) => void (x.sms_only_unsubscribed = on))
+              }
+              label="SMS only to phones without a SIP subscription"
+            />
+          </Row>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader
+          title="Addresses"
+          description={`Voicemail and easyims-mmtel's message-waiting listener talk only to the TAS, on this host. Deposits go to sip:<mailbox>@vm.${state.domain}, a name that is not in DNS.`}
+        />
+        <div className="grid gap-4 px-4 py-3 md:grid-cols-5">
+          <Field label="SIP address" hint="Loopback">
+            <Input
+              value={v.ip}
+              onChange={(e) => upd((x) => void (x.ip = e.target.value))}
+              className="mono"
+            />
+          </Field>
+          <Field label="SIP port">
+            <Num
+              value={v.port}
+              min={1}
+              max={65535}
+              onChange={(n) => upd((x) => void (x.port = n))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="MWI port" hint="easyims-mmtel">
+            <Num
+              value={v.mwi_port}
+              min={1}
+              max={65535}
+              onChange={(n) => upd((x) => void (x.mwi_port = n))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="Media ports from">
+            <Num
+              value={v.rtp_port_min}
+              onChange={(n) => upd((x) => void (x.rtp_port_min = n))}
+              className="w-full"
+            />
+          </Field>
+          <Field label="to">
+            <Num
+              value={v.rtp_port_max}
+              onChange={(n) => upd((x) => void (x.rtp_port_max = n))}
               className="w-full"
             />
           </Field>

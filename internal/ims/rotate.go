@@ -50,6 +50,8 @@ var secretTitles = map[string][2]string{
 	"pcscf.pcscf.url_pcscf":         {"P-CSCF database password", "The P-CSCF's account on MariaDB (location, dialogs)."},
 	"icscf.icscf.url_icscf":         {"I-CSCF database password", "The I-CSCF's account on MariaDB."},
 	"scscf.scscf.url_scscf":         {"S-CSCF database password", "The S-CSCF's account on MariaDB (location, dialogs, accounting)."},
+	VoicemailHookSecret():           {"Voicemail hook token", "The voicemail instance reports message counts and checks PINs at easyims-mmtel with it."},
+	mmtelSMPPSecret():               {"Voicemail SMPP password", "easyims-mmtel's SMPP account on the built-in SMSC, for the SMS message-waiting indication."},
 }
 
 // RotatableSecrets lists the secrets EasyIMS generates for the deployed

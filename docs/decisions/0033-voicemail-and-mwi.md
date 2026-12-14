@@ -57,20 +57,22 @@ EF.MBDN/EF.MBI); star codes may be taken by the phone as MMI codes.
    CDIV rule always wins). An unregistered subscriber goes straight to voicemail (CFNL/CFNRc
    timing). kamailio-tas carries the call out as for any forward (History-Info, the no-reply timer,
    `failure_route`), but a target on `vm.<domain>` is sent **directly to the voicemail instance**
-   (`route[VM_DEPOSIT]`), never back to the S-CSCF, with `X-EasyIMS-VM: deposit;box=<mailbox>;why=busy|unavail`.
+   (`route[VOICEMAIL]`), never back to the S-CSCF, with `X-EasyIMS-VM: deposit;box=<mailbox>;why=busy|unavail`.
    The mailbox therefore always comes from the TAS's decision for the served (called) user, from
    P-Served-User as the S-CSCF set it, never from anything the caller sends: the TAS removes any
    incoming `X-EasyIMS-VM` header, refuses requests to `vm.<domain>` that did not come from its own
    decision (the name is not in DNS), and Asterisk accepts SIP only from the TAS's address. A
    declined call (603) counts as busy when the busy target is voicemail (setting, on by default),
-   because phones send 603 when the user rejects a call.
+   because phones send 603 when the user rejects a call. A forward the subscriber sets to the
+   voicemail number (or to a `vm.<domain>` URI) becomes their own mailbox, so a phone's "forward to
+   voicemail" works; with no mailbox such a forward is dropped.
 4. **Retrieval.** The pilot number (`1234` by default, digits only so no phone treats it as an MMI
    code; a star code is allowed) and, optionally, the subscriber's own number. The originating
    decision answers `action: voicemail`: from the subscriber's own phone (the S-CSCF's
    P-Served-User, i.e. the identity the P-CSCF asserted) with a mailbox, the call goes to
-   `VoiceMailMain(<mailbox>,s)` without a PIN; from a phone without a mailbox, or after `*`, the
-   caller enters a mailbox number and PIN, which the dialplan passes to easyims-mmtel
-   (`easyims-mmtel -vm-hook … pin-check`, an exit status, no PIN in any file or log). Five wrong
+   `VoiceMailMain(<mailbox>,s)` without a PIN; from any other phone the caller enters a mailbox
+   number and PIN, which the dialplan passes to easyims-mmtel (`easyims-mmtel -vm-hook … pin-check`,
+   read with `SHELL()`: it prints `ok`, `wrong` or `locked`; no PIN in any file or log). Five wrong
    PINs lock the mailbox for 15 minutes. A mailbox without a PIN can be reached only from its own
    phone. PINs are stored as argon2id hashes; an operator sets or resets one (shown once); the
    subscriber changes it in the mailbox menu (app_voicemail's `externpasscheck`/`externpass` call the
@@ -90,13 +92,14 @@ EF.MBDN/EF.MBI); star codes may be taken by the phone as MMI codes.
      created through the SMSC's API like EasyIMS's test account) from the pilot number to the
      subscriber: TP-UDHI with IEI 0x01 (octet 1 `0x00`: voice, discard after updating the indication;
      octet 2: the count) and TP-DCS `0xC8` (set) or `0xC0` (clear) for phones that read only the
-     coding group, no text. "Only to phones without a SIP subscription" is a setting (off). Needs
-     the SMSC on; otherwise the setting is refused.
+     coding group, no text. "Only to phones without a SIP subscription" is a setting (off). It
+     takes effect only while the built-in SMSC runs; with an external SMSC it does nothing and the
+     SIP method still works.
    Both methods are settings, both on by default.
 6. **GUI and API.** MMTel services → Voicemail: on/off, pilot number, own-number access, decline
    as busy, MWI methods, message limits (length, count per mailbox), retention of heard messages
-   (days; the agent sweeps hourly), PIN length, default greeting (the number read out, or a generic
-   one), the say-caller/envelope options; Advanced mode shows the rendered files. Subscriber →
+   (days; easyims-api asks the agent to sweep hourly), PIN length, the say-caller/envelope options,
+   addresses and media ports; Advanced mode shows the rendered files. Subscriber →
    Voicemail: on/off, conditions with the preset, counts, MWI state (subscriptions, last SMS
    indication), set/reset PIN, resend MWI, messages (date, length, folder; caller and audio need the
    new `voicemail.content` permission; play, download and delete are audited). The Subscribers list
@@ -116,7 +119,10 @@ EF.MBDN/EF.MBI); star codes may be taken by the phone as MMI codes.
 - Voicemail depends on easyims-mmtel (deposit decisions, mailbox lookups, PINs). If it is down,
   calls continue without services (ADR-0029's fail-open) and reach no voicemail.
 - A PIN passes through `/bin/sh -c` as an argument of the hook for the moment of the check (that is
-  how app_voicemail and `System()` call programs); it is digits only and never written down.
+  how app_voicemail's hooks and `SHELL()` call programs); it is digits only and never written down.
+- The stock prompts are Asterisk's: the login prompt says "Comedian Mail", and a mailbox without a
+  recorded greeting reads out its number. Subscribers record their own greetings in the mailbox
+  menu.
 - Phones: the voicemail button needs the pilot number on the phone (Android: dialer settings →
   Voicemail → Advanced → Setup → Voicemail number; iPhone: the carrier bundle or the SIM's EF.MBDN
   with EF.MBI and UST service 47); otherwise subscribers dial the pilot or call their own number.

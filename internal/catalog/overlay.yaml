@@ -2283,7 +2283,7 @@ entries:
       type: "string"
       shipped: "sip:vm@{MMTel.Voicemail.IP}:{MMTel.Voicemail.Port}"
       roles: ["tas"]
-      description: "The voicemail instance's entry point, the Request-URI and next hop of every call to voicemail (routes VM_DEPOSIT and VOICEMAIL); X-EasyIMS-VM says what to do."
+      description: "The voicemail instance's entry point, the Request-URI and next hop of every call to voicemail (route VOICEMAIL); X-EasyIMS-VM says what to do."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:MWI_EVENTS"
