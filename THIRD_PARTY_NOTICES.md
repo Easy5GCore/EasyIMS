@@ -25,6 +25,14 @@ EasyIMS vendors or builds from source are recorded with that code:
 `packaging/observability/install-observability.sh` adds Prometheus, promtool and the node, MariaDB
 and Redis exporters from Ubuntu, and Grafana OSS from Grafana Labs' APT repository.
 
+## Libraries compiled in
+
+The Go modules EasyIMS is built from are pinned in `go.mod` and `go.sum`; each carries its licence
+in its module source. Backups are encrypted with [age](https://age-encryption.org)
+(`filippo.io/age` v1.4.0, BSD-3-Clause, Copyright 2019 The age Authors, Google LLC and Filippo
+Valsorda), which brings `filippo.io/hpke` (BSD-3-Clause, Copyright The Go Authors). The backup
+files are standard age files: the `age` command-line tool decrypts them.
+
 ## Audio
 
 ### Asterisk core sounds, English (Allison Smith)

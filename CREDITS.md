@@ -61,7 +61,9 @@ Licences and the exact terms for material EasyIMS installs or ships are in
   [go-webauthn](https://github.com/go-webauthn/webauthn), [otp](https://github.com/pquerna/otp),
   [go-yaml](https://github.com/goccy/go-yaml), [netlink](https://github.com/vishvananda/netlink),
   [sftp](https://github.com/pkg/sftp), [go-udiff](https://github.com/aymanbagabas/go-udiff), the
-  [MongoDB Go driver](https://github.com/mongodb/mongo-go-driver) and the Go `x/` libraries.
+  [MongoDB Go driver](https://github.com/mongodb/mongo-go-driver),
+  [age](https://github.com/FiloSottile/age) by Filippo Valsorda (backup encryption) and the Go `x/`
+  libraries.
 - **Web:** [React](https://react.dev/), [TanStack Router and Query](https://tanstack.com/),
   [Radix UI](https://www.radix-ui.com/), [Tailwind CSS](https://tailwindcss.com/),
   [Monaco Editor](https://microsoft.github.io/monaco-editor/), [React Flow](https://reactflow.dev/),

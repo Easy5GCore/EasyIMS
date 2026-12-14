@@ -100,6 +100,12 @@ Database migrations run as an explicit `easyims-migrate` step (a goose oneshot u
 
 ## 6. Backups and restore
 
+> Built per [ADR-0032](../decisions/0032-backup-and-restore.md), which differs from this plan: a
+> passphrase (age, scrypt) instead of a recovery key, manual backups with a keep count rather than
+> schedules, downloads rather than SFTP/S3 targets, and the host's network kept on restore (the
+> backup's offered as a pending change) rather than re-mapped interactively. The rest of this
+> section is the original plan.
+
 - **Scheduled backups:** databases, configuration and audit-chain head, encrypted with the recovery key. Retention is configurable, and off-box targets can be SFTP or S3-compatible.
 - **Restore:** onto the same or a new host. A different host requires the recovery key. The restore re-renders and verifies, and the network model is re-mapped interactively if interface names differ.
 - **Auditing:** every backup and restore is audited.

@@ -195,6 +195,7 @@ EasyIMS is installed.
 |---|---|
 | `mariadb-server`, `redis-server` | State for the IMS and EasyIMS. EasyIMS's own database is `easyims`, with an `easyims` account that signs in over the Unix socket (no password). |
 | `chrony`, `nftables`, `iproute2`, `ca-certificates`, `curl`, `tcpdump` | Time, firewall, networking tools |
+| `sqlite3` | Consistent online copies of the SMSC's, Asterisk's and Grafana's databases in full backups |
 | `systemd-coredump` | Replaces apport as the crash handler, with caps: cores compressed, at most 1 GB in total, 4 GB kept free on `/var`. The Health page counts crashes per function. |
 | `kamailio` and `kamailio-ims-modules`, `-mysql-modules`, `-tls-modules`, `-xml-modules`, `-json-modules`, `-presence-modules`, `-utils-modules`, `-extra-modules`, `-sctp-modules` | The P-, I- and S-CSCF (Kamailio 6.0) |
 | `rtpengine-daemon`, `rtpengine-utils` | The media relay |
@@ -524,6 +525,7 @@ changes, so a rule that locks out your browser is undone at the deadline. See
 | `/etc/easyims/credentials/easyims-kek.cred` | The sealed key-encryption key |
 | `/etc/easyims/firewall.nft` | The generated firewall ruleset |
 | `/var/lib/easyims/` | The API's state: `setup-token` (until the first user exists), `tls/cert.pem` and `tls/key.pem`, pending network changes |
+| `/var/lib/easyims-backups/` | Full and subscriber backups, encrypted; root only (see [Backup and restore](backup-and-restore.md)) |
 | `/var/log/easyims-install.log` | The installer's log (root only) |
 | `/usr/bin/easyims-*`, `/usr/bin/easyimsctl` | EasyIMS binaries |
 | `/etc/systemd/system/easyims-*.service` | EasyIMS's units |
@@ -543,20 +545,22 @@ recorded, never silently reverted.
 
 ## Backups
 
-EasyIMS has **no built-in backup or restore yet**. Scheduled, encrypted backups are planned
-([architecture §6](../architecture/14-installation-and-upgrades.md)). Until then:
+EasyIMS makes encrypted full backups (every database, its configuration and state, and the key that
+encrypts its secrets) and subscriber-only backups, in the web UI (System, **Backup & restore**;
+Subscribers, **Backups**) or with `easyimsctl backup`. A full backup restores onto the same host or
+a new one. See the [backup and restore guide](backup-and-restore.md).
 
-- **Snapshot the virtual machine** before larger changes and upgrades, if EasyIMS runs in a VM. A
-  snapshot of the packet core's VM taken at the same time keeps the two sides consistent.
-- If you copy data yourself, the state that matters is the MariaDB databases (EasyIMS's own
-  `easyims`, the HSS's `ims_hss_db` and the IMS components' databases) and `/etc/easyims/`.
+- Back up before an upgrade and download the backup; keep the passphrase apart from it.
+- Moving to a new host: install EasyIMS there, then `sudo easyimsctl backup restore FILE` (no
+  administrator needed yet), or create an administrator and restore in the web UI.
+- A VM snapshot is still a good extra before larger changes. A snapshot of the packet core's VM
+  taken at the same time keeps the two sides consistent.
 
 > [!CAUTION]
-> The secrets in the database (carrier passwords, OSPF keys and BGP passwords, a remembered Open5GS
-> connection, OAuth2 client secrets) are encrypted with the key in `/etc/easyims/credentials/easyims-kek.cred`, which `systemd-creds` seals
-> to **this host** (and its TPM, if it has one). A database copy restored on another host can't
-> decrypt them, and there is no recovery-key export yet. The HSS database holds every subscriber's
-> SIM keys (K, OPc): protect any copy of it accordingly.
+> The secrets in the database are encrypted with the key in
+> `/etc/easyims/credentials/easyims-kek.cred`, which `systemd-creds` seals to **this host** (and its
+> TPM, if it has one). A database copied by hand can't be decrypted on another host: use a full
+> backup, which carries the key inside the encrypted archive.
 
 ## Removing EasyIMS
 

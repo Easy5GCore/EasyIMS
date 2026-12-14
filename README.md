@@ -175,6 +175,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 | [PSTN integration](docs/guides/pstn-integration.md) | SIP carriers, DIDs, number routing, caller ID, emergency-number handling |
 | [Wi-Fi calling](docs/guides/wifi-calling.md) | VoWiFi through an external ePDG (VectorCore, osmo-epdg) |
 | [Online charging](docs/guides/charging.md) | Ro to an OCS, or the Ro→Nchf gateway to a CHF |
+| [Backup and restore](docs/guides/backup-and-restore.md) | Encrypted full and subscriber backups, restore onto the same or a new host, Open5GS dump import |
 | [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: getting started, IMS, network, PSTN, operations |
 
 ## Project status

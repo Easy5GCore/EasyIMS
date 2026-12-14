@@ -596,6 +596,24 @@ APN for you.
 4. Import. The first MSISDN becomes the main number, the others additional numbers. SQN and ICCID
    are not imported. Existing subscribers are never overwritten. Open5GS is only read.
 
+If MongoDB should stay on loopback, or the core is elsewhere, import **from a dump file** instead
+(the same dialog): make a dump on the Open5GS side, copy it over like a secret (it holds every
+subscriber's keys), and upload it. EasyIMS reads it in memory only and forgets it after the import.
+
+```sh
+# on the Open5GS host (packages)
+mongodump --db open5gs --collection subscribers --archive=open5gs-subscribers.archive.gz --gzip
+# MongoDB in Docker
+docker exec <mongo container> mongodump --db open5gs --collection subscribers --archive --gzip > open5gs-subscribers.archive.gz
+# a remote MongoDB with a password (asked for, so it stays out of the shell history)
+mongodump --uri "mongodb://USER@MONGO-HOST:27017/open5gs?authSource=admin" --collection subscribers --archive=open5gs-subscribers.archive.gz --gzip
+# MongoDB in Kubernetes
+kubectl exec -n <namespace> <mongodb pod> -- mongodump --db open5gs --collection subscribers --archive --gzip > open5gs-subscribers.archive.gz
+```
+
+A `--out` dump directory works too: upload `dump/open5gs/subscribers.bson`, or a tar or zip of the
+directory.
+
 Subscriber operations need the IMS deployed first. To add a subscriber by hand instead: **Subscribers
 → Add subscriber** (IMSI, MSISDN, K, OPc or OP, AMF `8000` by default), and add the same subscriber,
 with the same keys and the `ims` APN, to Open5GS. See

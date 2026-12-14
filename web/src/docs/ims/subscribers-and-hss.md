@@ -4,7 +4,7 @@ summary: What the HSS stores for a subscriber, how identities and SIM keys are h
 order: 5
 routes: [/subscribers, /subscribers/$imsi]
 settings: ["yaml:hss.*", "yaml:database.*", "yaml:redis.*"]
-tags: [hss, pyhss, subscriber, imsi, msisdn, impi, impu, ki, opc, op, amf, sqn, milenage, ifc, sh, import, open5gs, iccid, sim, deregister, de-register, RTR, reg-event, deactivated, rejected]
+tags: [hss, pyhss, subscriber, imsi, msisdn, impi, impu, ki, opc, op, amf, sqn, milenage, ifc, sh, import, open5gs, mongodump, dump, bson, backup, iccid, sim, deregister, de-register, RTR, reg-event, deactivated, rejected]
 ---
 
 The HSS is the subscriber database of the IMS. Every registration and every call between your
@@ -114,13 +114,44 @@ same subscriber, with the same keys and the `ims` APN, to the packet core.
 ### Import from Open5GS
 
 **Import from Open5GS** reads the Open5GS subscriber database (MongoDB) and copies subscribers with
-their keys into the HSS. Nothing in Open5GS is changed, and the keys go straight from Open5GS to the
-HSS without being shown.
+their keys into the HSS. Nothing in Open5GS is changed, and the keys go from Open5GS to the HSS on
+the server without being shown. It reads either the live database or a dump file.
+
+**MongoDB connection**, when EasyIMS can reach Open5GS's MongoDB:
 
 | Field | Notes |
 |---|---|
 | MongoDB URI | As in Open5GS's `hss.yaml` `db_uri`, for example `mongodb://198.51.100.20/open5gs`. MongoDB must accept connections from EasyIMS. |
 | Remember this connection | Stores the URI encrypted, so the next import doesn't ask again. |
+
+**From a dump file**, when it can't (MongoDB listens on loopback only, or the core is elsewhere):
+make a dump on the Open5GS side and upload it. EasyIMS reads `mongodump --archive` files (gzipped
+or not), a `subscribers.bson` or `subscribers.bson.gz`, or a tar, tar.gz or zip of a dump
+directory. The file is read in memory on the server, never written to disk, and forgotten after the
+import, when the dialog closes, or after 30 minutes. If the dump holds several databases with a
+`subscribers` collection, pick Open5GS's (`open5gs` unless its `db_uri` names another). Each of
+these commands only reads:
+
+```sh
+# Open5GS installed from packages, on its host
+mongodump --db open5gs --collection subscribers --archive=open5gs-subscribers.archive.gz --gzip
+
+# MongoDB in Docker
+docker exec <mongo container> mongodump --db open5gs --collection subscribers --archive --gzip > open5gs-subscribers.archive.gz
+
+# a remote MongoDB with a password: mongodump asks for it, so it stays out of the shell history
+mongodump --uri "mongodb://USER@MONGO-HOST:27017/open5gs?authSource=admin" --collection subscribers --archive=open5gs-subscribers.archive.gz --gzip
+
+# MongoDB in Kubernetes
+kubectl exec -n <namespace> <mongodb pod> -- mongodump --db open5gs --collection subscribers --archive --gzip > open5gs-subscribers.archive.gz
+
+# a dump directory: upload dump/open5gs/subscribers.bson (or a tar or zip of ./dump)
+mongodump --db open5gs --collection subscribers --out ./dump
+```
+
+> [!WARNING]
+> A dump holds every subscriber's keys. Move it like a secret (`scp`, not e-mail or chat) and
+> delete it once imported.
 
 The scan lists each subscriber with its status:
 
@@ -131,6 +162,13 @@ The scan lists each subscriber with its status:
 
 The first MSISDN becomes the main number and the rest additional ones. SQN and ICCID are not
 imported. Existing subscribers are never overwritten.
+
+### Backups
+
+**Backups** makes and restores subscriber-only backups, with the keys, encrypted with a passphrase:
+to move subscribers between EasyIMS hosts or keep a copy before bulk changes. A restore compares the
+backup with this host and adds the missing subscribers, also updates the ones that differ, or
+replaces them all. See [Backup and restore](/docs/operations/backup-and-restore#subscriber-backups).
 
 ### The subscriber's page
 
@@ -211,3 +249,4 @@ choice, the S-CSCF the RTR went to, and the identities ended at the S-CSCF direc
 - [Packet core integration](/docs/ims/packet-core-integration)
 - [DIDs](/docs/pstn/dids)
 - [Users, roles and tokens](/docs/operations/users-roles-and-tokens)
+- [Backup and restore](/docs/operations/backup-and-restore)
