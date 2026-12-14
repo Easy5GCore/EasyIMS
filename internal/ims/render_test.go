@@ -3,6 +3,7 @@ package ims
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +117,48 @@ func TestHostsModes(t *testing.T) {
 	with := SpliceHosts(in, HostsBlock(s))
 	if got := SpliceHosts(with, ""); got != in {
 		t.Fatalf("removing the block left:\n%q", got)
+	}
+}
+
+// The P-CSCF's TCP source address (tcp_source_ipv4 or tcp_source_ipv6) and
+// its listen lines follow the P-CSCF address's family: the IPv6 one was
+// left out of the configuration. The site's validation still refuses an
+// IPv6 P-CSCF (its IPsec listener and Rx/N5 are IPv4 only), so this renders
+// the templates without it.
+func TestPCSCFTCPSourceFollowsFamily(t *testing.T) {
+	for _, tc := range []struct{ ip, source, other, host string }{
+		{"192.0.2.10", "tcp_source_ipv4=192.0.2.10\n", "tcp_source_ipv6", "192.0.2.10"},
+		{"2001:db8::10", "tcp_source_ipv6=2001:db8::10\n", "tcp_source_ipv4", "[2001:db8::10]"},
+	} {
+		s := testSite()
+		s.PCSCF.IP = tc.ip
+		s.Normalize()
+		files, err := renderMappings(layout(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg string
+		for _, f := range files {
+			if strings.HasSuffix(f.Path, "kamailio_pcscf/pcscf.cfg") {
+				cfg = f.Content
+			}
+		}
+		if cfg == "" {
+			t.Fatal("no pcscf.cfg")
+		}
+		if !strings.Contains(cfg, tc.source) || strings.Contains(cfg, tc.other) {
+			t.Errorf("%s: want %q and no %s:\n%s", tc.ip, tc.source, tc.other, cfg)
+		}
+		for _, proto := range []string{"udp", "tcp"} {
+			if want := "listen=" + proto + ":" + tc.host + ":" + strconv.Itoa(s.PCSCF.Port) + "\n"; !strings.Contains(cfg, want) {
+				t.Errorf("%s: no %q", tc.ip, want)
+			}
+		}
+	}
+	// And Render (with validation) still refuses the IPv6 P-CSCF.
+	s := testSite()
+	s.PCSCF.IP = "2001:db8::10"
+	if _, err := Render(s); err == nil || !strings.Contains(err.Error(), "IPv6") {
+		t.Errorf("IPv6 P-CSCF rendered through validation: %v", err)
 	}
 }

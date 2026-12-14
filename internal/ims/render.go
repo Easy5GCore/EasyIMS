@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"path"
 	"regexp"
 	"strings"
@@ -81,7 +82,25 @@ func funcs() template.FuncMap {
 		"regexQuote": regexp.QuoteMeta,
 		// sipReason is the standard reason phrase of a SIP response code.
 		"sipReason": sipReason,
+		// isIPv6 tells an IPv6 address from an IPv4 one (Kamailio has a
+		// parameter per family, e.g. tcp_source_ipv4 and tcp_source_ipv6).
+		"isIPv6": isIPv6,
+		// sipHost is an address as a Kamailio listen line or SIP URI takes
+		// it: an IPv6 one in brackets.
+		"sipHost": func(a string) string {
+			if isIPv6(a) {
+				return "[" + a + "]"
+			}
+			return a
+		},
 	}
+}
+
+// isIPv6 reports whether a is an IPv6 address (an IPv4-mapped one counts
+// as IPv4).
+func isIPv6(a string) bool {
+	ip, err := netip.ParseAddr(strings.TrimSpace(a))
+	return err == nil && ip.Is6() && !ip.Is4In6()
 }
 
 // sipReason is the RFC 3261 reason phrase of the response codes EasyIMS

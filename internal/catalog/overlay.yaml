@@ -61,6 +61,7 @@ managed:
   pcscf:
     - "core:listen"
     - "core:tcp_source_ipv4"
+    - "core:tcp_source_ipv6"
     - "core:alias"
     - "define:IPSEC_LISTEN_ADDR"
     - "define:IPSEC_CLIENT_PORT"
