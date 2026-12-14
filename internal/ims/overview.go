@@ -169,18 +169,31 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 		}()
 	}
 
-	// Registered: UEs bound at the S-CSCF, one contact per registered UE.
-	if r := down["scscf"]; r != "" {
+	// Registered: the UEs the P-CSCF holds a registered contact for (one per
+	// UE; patch 0034 counts the registered state only), so a UE the P-CSCF
+	// dropped (10 failed keepalives, the packet core ending its signalling
+	// path) leaves the figure at once. The S-CSCF isn't told of those: no
+	// procedure in TS 24.229 has the P-CSCF de-register a UE at the S-CSCF,
+	// which keeps the binding until it expires or the UE registers again.
+	// Its bindings are the "at the S-CSCF" figure; more there than here
+	// means UEs the network can no longer reach.
+	if r := down["pcscf"]; r != "" {
 		o.Registered.Reason = r
 	} else {
 		run(liveBudget, func(ctx context.Context) {
-			st, err := kamStats(ctx, ag, "scscf", "ims_usrloc_scscf:")
+			st, err := kamStats(ctx, ag, "pcscf", "ims_usrloc_pcscf:")
 			if err != nil {
-				o.Registered.Reason = "S-CSCF isn't answering"
+				o.Registered.Reason = "P-CSCF isn't answering"
 				return
 			}
-			o.Registered.Available, o.Registered.Value = true, st["ims_usrloc_scscf.active_contacts"]
-			o.Registered.Figures = append(o.Registered.Figures, OverviewFigure{Label: "IMPUs", Value: st["ims_usrloc_scscf.active_impus"]})
+			o.Registered.Available, o.Registered.Value = true, st["ims_usrloc_pcscf.registered_contacts"]
+			o.Registered.Figures = append(o.Registered.Figures, OverviewFigure{Label: "IMPUs", Value: st["ims_usrloc_pcscf.registered_impus"]})
+			if down["scscf"] != "" {
+				return
+			}
+			if sc, err := kamStats(ctx, ag, "scscf", "ims_usrloc_scscf:"); err == nil {
+				o.Registered.Figures = append(o.Registered.Figures, OverviewFigure{Label: "at the S-CSCF", Value: sc["ims_usrloc_scscf.active_contacts"]})
+			}
 		})
 	}
 
@@ -306,7 +319,7 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 			}
 		})
 	}
-	trend(&o.Registered, `sum(kamailio_ims_usrloc_scscf_active_contacts)`, gaugeStep)
+	trend(&o.Registered, `sum(kamailio_ims_usrloc_pcscf_registered_contacts)`, gaugeStep)
 	trend(&o.Media, `sum(rtpengine_sessions)`, gaugeStep)
 	if o.Charging != nil {
 		trend(o.Charging, `sum(kamailio_ims_charging_active_ro_sessions)`, gaugeStep)

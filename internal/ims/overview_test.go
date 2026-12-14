@@ -117,7 +117,9 @@ func (f *fakeOverviewAgent) KamailioRPC(_ context.Context, role, method string, 
 	}
 	switch role + " " + method {
 	case "scscf stats.fetch":
-		return json.RawMessage(`{"ims_usrloc_scscf.active_contacts":"2","ims_usrloc_scscf.active_impus":"6"}`), nil
+		return json.RawMessage(`{"ims_usrloc_scscf.active_contacts":"3","ims_usrloc_scscf.active_impus":"9"}`), nil
+	case "pcscf stats.fetch":
+		return json.RawMessage(`{"ims_usrloc_pcscf.registered_contacts":"2","ims_usrloc_pcscf.registered_impus":"6","ims_usrloc_pcscf.unregistered_contacts":"4"}`), nil
 	case "pcscf dlg2.list":
 		return json.RawMessage(dlgList), nil
 	}
@@ -173,7 +175,10 @@ func TestBuildOverview(t *testing.T) {
 	ag := &fakeOverviewAgent{ipsec: agentapi.IPsecCounts{UEs: 2, SAs: 8}}
 
 	o := BuildOverview(context.Background(), s, true, ag, fakeProm{}, now)
-	if !o.Registered.Available || o.Registered.Value != 2 || o.Registered.Figures[0] != (OverviewFigure{"IMPUs", 6}) {
+	// Registered follows the P-CSCF; the S-CSCF's bindings (one more: a UE
+	// the P-CSCF dropped after failed keepalives) are a figure.
+	if !o.Registered.Available || o.Registered.Value != 2 || len(o.Registered.Figures) != 2 ||
+		o.Registered.Figures[0] != (OverviewFigure{"IMPUs", 6}) || o.Registered.Figures[1] != (OverviewFigure{"at the S-CSCF", 3}) {
 		t.Errorf("registered: %+v", o.Registered)
 	}
 	// a@ue1 answered, b@ue2 setting up; d@ue2 has no media left.
@@ -218,7 +223,11 @@ func TestBuildOverview(t *testing.T) {
 	if o.Calls.Available || o.Calls.Reason != "P-CSCF is failed" || o.IPsec.Reason != "P-CSCF is failed" {
 		t.Errorf("pcscf down: %+v / %+v", o.Calls, o.IPsec)
 	}
-	if o.SIPErrors.Reason != "Prometheus is stopped" || !o.Registered.Available {
+	// Registered follows the P-CSCF: with it stopped no UE is reachable.
+	if o.Registered.Available || o.Registered.Reason != "P-CSCF is failed" {
+		t.Errorf("pcscf down, registered: %+v", o.Registered)
+	}
+	if o.SIPErrors.Reason != "Prometheus is stopped" || !o.Media.Available {
 		t.Errorf("prometheus stopped: %+v", o.SIPErrors)
 	}
 	for _, a := range ag.asked {
@@ -242,7 +251,7 @@ func TestBuildOverview(t *testing.T) {
 
 	// An agent that can't reach the CSCFs.
 	o = BuildOverview(context.Background(), Defaults(), true, &fakeOverviewAgent{failRPC: true}, nil, now)
-	if o.Registered.Available || o.Registered.Reason != "S-CSCF isn't answering" || o.Calls.Reason != "P-CSCF isn't answering" {
+	if o.Registered.Available || o.Registered.Reason != "P-CSCF isn't answering" || o.Calls.Reason != "P-CSCF isn't answering" {
 		t.Errorf("no replies: %+v / %+v", o.Registered, o.Calls)
 	}
 }

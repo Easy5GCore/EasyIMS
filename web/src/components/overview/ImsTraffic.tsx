@@ -303,9 +303,9 @@ export function ImsTraffic() {
       key: "registered",
       label: "Registered",
       icon: <UsersRound className="size-4" />,
-      hint: "UEs registered at the S-CSCF",
+      hint: "UEs the P-CSCF can reach",
       detail:
-        "UE contacts bound at the S-CSCF: one per registered UE. IMPUs counts every public identity they registered, implicit ones included. LTE, 5G NR and Wi-Fi split the UEs by the access the P-CSCF saw in their last REGISTER.",
+        "UE contacts the P-CSCF holds as registered: one per registered UE (two for a moment while a UE re-registers with new IPsec keys). IMPUs counts every public identity they registered, implicit ones included. \"At the S-CSCF\" counts the S-CSCF's bindings: the P-CSCF drops a UE after 10 failed keepalives or when the packet core ends its signalling path, but nothing in the IMS standards (TS 24.229) has it tell the S-CSCF, which keeps the binding until it expires or the UE registers again. More at the S-CSCF than here means UEs that calls can't reach. LTE, 5G NR and Wi-Fi split the UEs by the access the P-CSCF saw in their last REGISTER.",
       link: can("subscribers.read") ? (
         <Link className={drill} to="/subscribers">
           Subscribers
