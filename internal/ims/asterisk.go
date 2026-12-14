@@ -858,7 +858,7 @@ const CDRSpoolName = "easyims-cdr.csv"
 // the IMS leg (ims_callid), which ties it to the S-CSCF's accounting.
 const asteriskCDRCustom = generatedBy + `
 [mappings]
-` + CDRSpoolName + ` => "${CDR(start,u)}","${CDR(answer,u)}","${CDR(end,u)}","${CDR(billsec)}","${CDR(disposition)}","${CSV_QUOTE(${CDR(src)})}","${CSV_QUOTE(${CDR(dst)})}","${CDR(carrier)}","${CSV_QUOTE(${CDR(ims_callid)})}","${CDR(uniqueid)}"
+` + CDRSpoolName + ` => "${CDR(start,u)}","${CDR(answer,u)}","${CDR(end,u)}","${CDR(billsec)}","${CDR(disposition)}",${CSV_QUOTE(${CDR(src)})},${CSV_QUOTE(${CDR(dst)})},"${CDR(carrier)}",${CSV_QUOTE(${CDR(ims_callid)})},"${CDR(uniqueid)}"
 `
 
 // asteriskManager keeps AMI off: EasyIMS reads the gateway's state with
