@@ -2,7 +2,7 @@
 
 - **Status:** Proposed. Repository hosting is open (Q4)
 - **Date:** 2026-12-10
-- **Research:** [10-supporting-services.md](../research/10-supporting-services.md) §B6
+- **Research** (local notes, not published): `10-supporting-services.md` §B6
 - **Architecture:** [14-installation-and-upgrades.md](../architecture/14-installation-and-upgrades.md)
 
 ## Context

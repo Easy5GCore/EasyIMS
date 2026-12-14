@@ -1,25 +1,25 @@
 # HSS and Diameter architecture
 
 - **Status:** Phase 0 design, amended by [ADR-0022](../decisions/0022-align-with-reference-vm103.md): MariaDB and Redis instead of PostgreSQL and Valkey, and the HSS on `127.0.1.3`. Built:
-  - pyHSS 2.0.2, IMS-only, with EasyIMS's patches (`packaging/pyhss`), behind the HSS adapter;
-  - direct Diameter peering, CSCFs ↔ pyHSS and P-CSCF ↔ the core's PCRF;
+  - pyHSS 2.0.2, IMS-only, installed from its release tag into `/opt/pyhss` with EasyIMS's patches `0001`–`0008` (`packaging/pyhss`), behind the HSS adapter. Patch 0007 answers Digest-AKAv2-MD5; patch 0008 finds a subscriber by an additional MSISDN;
+  - direct Diameter peering, CSCFs ↔ pyHSS and P-CSCF ↔ the core's PCRF; with charging on, the S-CSCF and the SMSC peer with the operator's OCS or `easyims-chfgw` too ([ADR-0031](../decisions/0031-charging-ocs.md));
   - the CER probe;
   - Ubuntu's `cdp` with the peer-socket-race fix ([ADR-0024](../decisions/0024-pcscf-modules-from-upstream-master.md)).
 
-  Unverified until Phase 8
+  Verified on real phones in the dev lab on 2026-12-13 and 14 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): Cx registration with IMS AKA and AKAv2-MD5, and Rx to the Open5GS 2.8 PCRF
 - **Date:** 2026-12-10
-- **Evidence:** [research/02-hss-pyhss.md](../research/02-hss-pyhss.md), [research/03-diameter.md](../research/03-diameter.md)
+- **Evidence:** research notes 02-hss-pyhss.md and 03-diameter.md (local, not published)
 - **Decisions:** [ADR-0003](../decisions/0003-hss-pyhss.md), [ADR-0004](../decisions/0004-diameter-direct-peering.md)
 
 ## 1. pyHSS suitability assessment
 
-**Verdict:** pyHSS 2.0.2 is suitable as EasyIMS's IMS HSS for lab, private-network and small production deployments, on the conditions in §1.3. Nothing better and maintained exists. EasyIMS keeps pyHSS rather than replacing it, and sends fixes upstream.
+**Verdict:** pyHSS 2.0.2 is suitable as EasyIMS's IMS HSS for lab, private-network and small production deployments, on the conditions in §1.3. Nothing better and maintained exists. EasyIMS keeps pyHSS rather than replacing it, and carries its fixes as patches (`packaging/pyhss/patches`).
 
 ### 1.1 What is in its favour (verified)
 
 - **Maintained and moving.** It now lives at `github.com/pyhss/pyhss` (the old URL redirects). Release 2.0.2 came out on 2026-11-12. There were about 237 commits in 2025 and 137 so far in 2026, and sysmocom (Osmocom) now co-maintains it. Licence: AGPL-3.0.
 - **2.0.x suits bare metal.** It ships systemd units, a `.deb` for Ubuntu 26.04 and Debian 13, and `/etc/pyhss/config.yaml`. It supports SQLite, PostgreSQL and MySQL; CI tests schema upgrades on all three. It upgrades its schema automatically, binds to `127.0.0.1` by default, and fixes the Diameter TCP framing bug that 1.0.2 had. docker_open5gs still pins 1.0.2.
-- **Interfaces.** Cx answers UAR, SAR, LIR and MAR, and pyHSS can send RTR. Sh handles UDR and PUR. Authentication uses Digest-AKAv1-MD5 vectors (Milenage) with AUTS resync. iFC come from per-subscriber Jinja2 templates. There is a REST provisioning API and Prometheus metrics on `:9191`.
+- **Interfaces.** Cx answers UAR, SAR, LIR and MAR, and pyHSS can send RTR. Sh handles UDR and PUR. Authentication uses Digest-AKAv1-MD5 vectors (Milenage) with AUTS resync (*as built, also Digest-AKAv2-MD5 with patch 0007*). iFC come from per-subscriber Jinja2 templates. There is a REST provisioning API and Prometheus metrics on `:9191`.
 - **Runs IMS-only.** It can run beside the core's HSS (Open5GS or any other), which keeps S6a, with no change to the core. This is exactly the docker_open5gs topology.
 
 ### 1.2 Gaps and how EasyIMS contains them
@@ -31,19 +31,19 @@
 | MD5 "Digest" returns the stored Ki as the password | Key disclosure through the S-CSCF | Force AKAv1-MD5 on the S-CSCF. Reject MD5 subscriber profiles | Propose separate SIP-digest credentials |
 | Resync does not verify MAC-S | A weaker resync check | Accept and document; low risk on a private network | Report |
 | IMPI must be `<imsi>@<domain>` | Arbitrary IMPIs are not possible | The EasyIMS model derives the IMPI from the IMSI (TS 23.003), so the UI never offers a free-text IMPI for USIM subscribers | — |
-| Only the primary MSISDN is resolvable (#240) | No multiple numbers per user | One MSISDN per subscriber in v1. Additional IMPUs are tracked for later | Track #240 |
+| Only the primary MSISDN is resolvable (#240) | No multiple numbers per user | One MSISDN per subscriber in v1. Additional IMPUs are tracked for later. *As built: a subscriber can have additional MSISDNs; the default iFC's profile lists each number as `sip:`, `tel:` and their `+` forms, and patch 0008 finds the subscriber by any of them (LIR, SAR, Sh and the REST lookup)* | Track #240 |
 | A 15-character number is treated as an IMSI | 15-digit MSISDNs fail | The validator rejects MSISDNs that are 15 digits long and explains why | Report |
 | SQN advances +100 per vector (#266) while Open5GS advances +32 | AUTS resyncs when the USIM is shared between EPS AKA and IMS-AKA | Accept resyncs, which are functional, and monitor the resync rate per subscriber in diagnostics. Test in Phase 4 | Propose a configurable SQN step/IND |
 | Cx ignores `subscriber.enabled`. Deleting a subscriber sends no RTR | A disabled subscriber can still register | The disable/suspend workflow calls `GET /oam/deregister/{imsi}` (RTR) and then removes the IMS authorisation ([11](11-subscriber-provisioning.md)) | Propose an `enabled` check on Cx |
 | An IMS user still needs `auc`, `subscriber` and an `apn` row | Extra rows to keep in sync | The adapter creates an idempotent APN placeholder, then the AUC, subscriber and IMS subscriber rows | — |
 | Redis/Valkey is mandatory. `pysctp` is needed even for TCP | Extra dependencies | Valkey 9 from Ubuntu main on a Unix socket. `python3-sctp` as a dependency | — |
-| The deb's units run as root | Too much privilege | EasyIMS drop-ins set `User=pyhss`, `ProtectSystem=strict`, `IPAddressAllow=localhost` | Propose non-root units |
+| The deb's units run as root | Too much privilege | EasyIMS drop-ins set `User=pyhss`, `ProtectSystem=strict`, `IPAddressAllow=localhost`. *As built: EasyIMS's own `pyhss-*` units run as `pyhss` from `/opt/pyhss`* | Propose non-root units |
 | A 2–3 person maintainer base. Malformed-AVP crashes are only partly fixed (#308, PR #338) | Bus factor, robustness | Pin versions. A Phase 8 fuzz test feeds malformed AVPs. Restart on failure with a watchdog | Contribute fixes |
 
 ### 1.3 Conditions for "suitable"
 
 1. Pin pyHSS **2.0.2**; never use anything older than 2.0.1. Upgrade only through an EasyIMS release that has passed the e2e suite.
-2. Use the **PostgreSQL backend**, not SQLite, because separate processes write to the same database. The Debian package doesn't declare the `python3-psycopg2` dependency, so the EasyIMS metapackage adds it. **Fallback:** MariaDB, if Phase 3 finds PostgreSQL defects (risk R-05).
+2. Use the **PostgreSQL backend**, not SQLite, because separate processes write to the same database. The Debian package doesn't declare the `python3-psycopg2` dependency, so the EasyIMS metapackage adds it. **Fallback:** MariaDB, if Phase 3 finds PostgreSQL defects (risk R-05). *(As built: MariaDB, ADR-0022.)*
 3. Confirm it runs on Python 3.14 (Ubuntu 26.04) and on 3.12 (Ubuntu 24.04 secondary). This is verified in Phase 8; an EasyIMS-built venv package is the fallback (risk R-04).
 4. Only the EasyIMS HSS adapter talks to pyHSS. The admin never sees the pyHSS API.
 
@@ -60,10 +60,13 @@
 
 The Go `hss` package defines an interface: `EnsureSubscriber`, `UpdateAuth`, `SetIFCProfile`, `Deregister`, `Disable`, `Delete`, `Get`, `Health`. The pyHSS implementation of it:
 
+*As built: `internal/subscribers` writes through pyHSS's local REST API (`127.0.0.1:8080`) and reads pyHSS's MariaDB tables directly; there is no separate interface package. A create writes the `auc`, `subscriber` and `ims_subscriber` rows and deletes the ones already made if a later step fails.*
+
+
 - **Mapping.** It maps the EasyIMS subscriber model to pyHSS `apn`, `auc`, `subscriber` and `ims_subscriber` rows. Every write is idempotent, keyed on IMSI.
 - **Read-back.** It reads every write back and compares it, so a subscriber is never reported provisioned unless pyHSS has stored the expected rows.
 - **Keys.** It computes OPc from OP when the admin supplies OP, and stores only OPc in pyHSS.
-- **iFC.** It renders iFC templates into a pyHSS-readable directory, `/etc/easyims/generated/pyhss/ifc/<profile>.xml`. pyHSS resolves template paths relative to its working directory, so the unit sets `WorkingDirectory=`; this needs verifying (risk R-05).
+- **iFC.** It renders iFC templates into a pyHSS-readable directory, `/etc/easyims/generated/pyhss/ifc/<profile>.xml`. pyHSS resolves template paths relative to its working directory, so the unit sets `WorkingDirectory=`; this needs verifying (risk R-05). *As built: one site-wide template, `/opt/pyhss/default_ifc.xml` (`/opt/pyhss` is the units' `WorkingDirectory=`), rendered at each IMS deploy; there are no per-profile templates.*
 - **Errors.** It turns pyHSS HTTP errors into typed errors the provisioning saga can act on.
 
 ## 2. Diameter architecture
@@ -120,5 +123,5 @@ EasyIMS never reads or writes that file. Applying the line is the core operator'
 ### 2.5 Watchdog and failure behaviour (cdp, verified)
 
 - After `Tc` seconds of idle time (default 30) cdp sends a DWR. With no DWA by the next `Tc`, it closes the peer and redials every `Tc`.
-- EasyIMS defaults to `Tc=10` on loopback links and `Tc=30` toward the PCRF. Both can be changed in the UI.
+- EasyIMS defaults to `Tc=10` on loopback links and `Tc=30` toward the PCRF. Both can be changed in the UI. *(As built: `Tc=5` for the I- and S-CSCF towards the HSS, so a restarted pyHSS is back within seconds, and `Tc=30` towards the PCRF.)*
 - The UI raises an event when a peer leaves the Open state for longer than 2×Tc.

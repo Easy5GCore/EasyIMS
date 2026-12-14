@@ -308,7 +308,7 @@ The recordings, by message (Asterisk sound names; several joined with `&` play i
 | Number after a code that takes none | `cannot-complete-as-dialed&check-number-dial-again` | "Your call cannot be completed as dialed. Please check the number and dial again." |
 | Change failed | `im-sorry&please-try-call-later` | "I'm sorry. Please try your call again later." |
 
-The stock recordings are Asterisk's own English prompts, in Allison Smith's voice, from the
+The stock recordings are Asterisk's own English prompts, from the
 `asterisk-core-sounds-en-wav` package EasyIMS installs with Asterisk (licence CC BY-SA 3.0; see
 `THIRD_PARTY_NOTICES.md`). EasyIMS ships no audio of its own.
 
@@ -333,7 +333,8 @@ the argument of Asterisk's `Playback`.
 The confirmation is an ordinary answered call to the phone: its call log shows a call of a few
 seconds to the code dialled. Over VoLTE and VoNR it uses the phone's IMS signalling (IPsec) and an
 AMR or AMR-WB voice stream through rtpengine, like a call to another subscriber; over Wi-Fi it goes
-through the ePDG the same way. The phone needs nothing set up. If a phone shows the call failing
+through the ePDG the same way. The phone needs nothing set up. Spoken confirmations have been
+tested on real phones in the EasyIMS lab (Open5GS 2.8). If a phone shows the call failing
 before anything is heard, check that it reaches the focus (`asterisk-conference` running, the SIP
 trace showing the INVITE to `sip:announce@…` and its 200 OK) and that its media flows (the call's
 rtpengine session on the Calls card).

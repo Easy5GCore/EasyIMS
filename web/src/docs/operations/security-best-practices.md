@@ -46,7 +46,7 @@ Before any log line leaves the agent, and before any SIP or Diameter message is 
 
 ### Internal interfaces
 
-The I-CSCF, S-CSCF, HSS, PSTN gateway's IMS side, databases, metrics and the trace collector listen on loopback addresses and are unreachable from the network. Only the P-CSCF, media, Rx/N5, DNS, carrier trunks and the GUI face the outside, and the built-in firewall decides who may reach each. See [Service addresses](/docs/network/service-addresses) and [Firewall](/docs/network/firewall).
+The I-CSCF, S-CSCF, HSS, PSTN gateway's IMS side, SMSC, MMTel TAS, conference focus, charging gateway, databases, metrics and the trace collector listen on loopback addresses and are unreachable from the network. Only the P-CSCF, media, Rx/N5, Ut (XCAP, when on), DNS, carrier trunks and the GUI face the outside, and the built-in firewall decides who may reach each. See [Service addresses](/docs/network/service-addresses) and [Firewall](/docs/network/firewall).
 
 ### Accountability
 
@@ -54,11 +54,11 @@ Every change, sign-in and denied attempt is in the hash-chained [audit log](/doc
 
 ## The appliance owns its components
 
-EasyIMS installs, configures and tests a specific version of each component together: Kamailio (with P-CSCF modules built from source for this appliance), rtpengine, pyHSS, Asterisk, BIND, MariaDB, Redis, Prometheus and Grafana. Kamailio's packages are held and the monitoring packages pinned, so the operating system's updates don't replace them.
+EasyIMS installs, configures and tests a specific version of each component together: Kamailio (with its IMS modules built from source for this appliance, with EasyIMS's fixes), rtpengine, pyHSS, the SMSC (VectorCore SMSC, built with EasyIMS's patches), Asterisk, BIND, FRR, MariaDB, Redis, Prometheus and Grafana. Kamailio's packages are held and the monitoring packages pinned, so the operating system's updates don't replace them.
 
 > [!IMPORTANT]
-> Don't upgrade, rebuild or replace these components yourself (with `apt`, `pip` or a source build). A different version can change configuration syntax, module behaviour or database schemas that EasyIMS relies on. Component updates come with EasyIMS releases, tested together.
-<!-- verify: release update mechanism (signed APT repository per ADR-0018) and any upgrade page in the GUI -->
+> Don't upgrade, rebuild or replace these components yourself (with `apt`, `pip` or a source build). A different version can change configuration syntax, module behaviour or database schemas that EasyIMS relies on. Component updates come with EasyIMS releases, tested together: running a new release's `install.sh` upgrades in place and keeps the configuration and data.
+<!-- verify: no upgrade page in the GUI yet; the signed APT repository of ADR-0018 is still proposed, so a release is installed by rerunning its install.sh -->
 
 Keep the rest of the operating system patched according to your policy.
 

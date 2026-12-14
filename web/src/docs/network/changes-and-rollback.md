@@ -23,7 +23,7 @@ The important property is that the rollback is armed **before** anything changes
 
 ![A network change: review, apply, confirm or roll back](img/network-change-timeline.svg "The confirm window and its three possible endings")
 
-One transaction covers everything that shapes the host's network: the systemd-networkd files, the firewall ruleset and EasyIMS's sysctl settings. The privileged EasyIMS agent runs it:
+One transaction covers everything that shapes the host's network: the systemd-networkd files, the firewall ruleset, EasyIMS's sysctl settings and, with [dynamic routing](/docs/network/dynamic-routing), FRR's configuration. The privileged EasyIMS agent runs it:
 
 1. **Validate.** The whole model is checked: names, parents, VLAN IDs, bond members, addresses, gateways, MTUs, the firewall rules. Problems block the change.
 2. **Assess the risks** to your own session (below). Warnings must be acknowledged.
@@ -41,12 +41,12 @@ Every apply, confirm and revert is written to the [audit log](/docs/operations/a
 
 ### Review network changes
 
-Edits on the Interfaces, Routes, DNS and Firewall tabs collect in a draft. The **Service bindings** tab is not part of it: service addresses are IMS configuration, saved and applied from their own card (see [Service addresses](#service-addresses) below). **Review and apply** opens **Review network changes**:
+Edits on the Interfaces, Routes, Dynamic routing, DNS and Firewall tabs collect in a draft. The **Service bindings** tab is not part of it: service addresses are IMS configuration, saved and applied from their own card (see [Service addresses](#service-addresses) below). **Review and apply** opens **Review network changes**:
 
 - **Fix these first** lists problems. Apply stays disabled until they are fixed.
 - **Check before applying** lists risks to your session. Tick to acknowledge them.
 - The files that will change, with their differences.
-- **Revert unless confirmed within**: 1, 2, 5 or 10 minutes. The default is 2 minutes.
+- **Revert unless confirmed within**: 1, 2, 3, 5 or 10 minutes. The default is 3 minutes.
 
 The risks it checks:
 
@@ -79,7 +79,7 @@ Changing a service address (such as the P-CSCF or a trunk address) in the **Serv
 
 ### The API
 
-Clients of the API apply a change and confirm it with separate calls; the timeout can be 30 to 900 seconds (120 by default). See [the API reference](/docs/api).
+Clients of the API apply a change and confirm it with separate calls; the timeout can be 30 to 900 seconds (180 by default). See [the API reference](/docs/api).
 
 ## Best practices
 

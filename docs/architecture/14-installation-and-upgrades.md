@@ -1,8 +1,8 @@
 # Installation and upgrade architecture
 
-- **Status:** Proposed (Phase 0). Distribution, upgrades and backups (§2, §5, §6) are open: the repository hosting question (Q4, [ADR-0018](../decisions/0018-packaging-and-upgrades.md)) is unanswered, and none of them is built. What is built is `packaging/install.sh`. It runs from an extracted release directory on Ubuntu 26.04 only, installs from the Ubuntu archive per [ADR-0022](../decisions/0022-align-with-reference-vm103.md), builds the P-CSCF modules on the host ([ADR-0024](../decisions/0024-pcscf-modules-from-upstream-master.md)), and upgrades in place when run again
+- **Status:** Proposed (Phase 0). Distribution, upgrades and backups (§2, §5, §6) are open: the repository hosting question (Q4, [ADR-0018](../decisions/0018-packaging-and-upgrades.md)) is unanswered, and none of them is built. What is built is `packaging/install.sh`. It runs from an extracted release directory (`sudo ./install.sh [--listen ADDRESS] [--port PORT] [--no-observability] [--yes]`) on Ubuntu 26.04 amd64 only, installs from the Ubuntu archive per [ADR-0022](../decisions/0022-align-with-reference-vm103.md) (Kamailio, rtpengine, BIND, Asterisk 22, MariaDB, Redis, chrony, nftables, FRR, and Prometheus with Grafana unless `--no-observability`), builds the Kamailio modules on the host ([ADR-0024](../decisions/0024-pcscf-modules-from-upstream-master.md)), installs pyHSS 2.0.2 and the VectorCore SMSC with EasyIMS's patches, and upgrades in place when run again. It is how the dev lab's EasyIMS VM is installed
 - **Date:** 2026-12-10
-- **Evidence:** [research/09-host-os-networking.md](../research/09-host-os-networking.md) §A1, [research/10-supporting-services.md](../research/10-supporting-services.md) §B6
+- **Evidence:** research notes 09-host-os-networking.md §A1 and 10-supporting-services.md §B6 (local, not published)
 - **Decisions:** [ADR-0001](../decisions/0001-host-os.md), [ADR-0018](../decisions/0018-packaging-and-upgrades.md)
 
 ## 1. Supported platforms
@@ -15,6 +15,8 @@
 | amd64 | Primary | arm64 is a stretch goal: Kamailio and pyHSS have arm64 builds; rtpengine arm64 is to be verified. |
 
 **Minimum resources:** 4 vCPU, 8 GB RAM, 40 GB disk. Recommended: 8 vCPU, 16 GB. To be confirmed by Phase 8 performance testing.
+
+*As built: `install.sh` refuses anything but Ubuntu 26.04 on amd64 (`--force-os` tries another release, unsupported), and a host with less than 4 GB of memory or 8 GB free on `/`. Ubuntu 24.04 is not built for.*
 
 ## 2. Distribution
 
@@ -40,6 +42,8 @@ curl -fsSL https://<repo-host>/install.sh | sudo bash      # or: download, inspe
 
 `install.sh` is short and readable. It does no configuration of its own: everything beyond package installation happens in the setup wizard.
 
+*As built: there is no APT repository or `easyims` package yet. `install.sh` runs from the extracted release (`make dist` builds one), installs the archive packages and EasyIMS's binaries and units directly, keeps the stock Kamailio, BIND and Asterisk services stopped until the IMS is deployed, and prints the web UI's address (port 8443 by default, on the address given or that of the default route's interface) and a one-time setup token. The API runs the database migrations when it starts. The steps below are the Phase 0 design.*
+
 1. **Pre-flight**, printing a clear report and refusing on blockers:
    - OS and version, CPU architecture, RAM, disk, kernel version and headers available (for DKMS), Secure Boot state;
    - existing listeners on the default ports;
@@ -61,6 +65,8 @@ curl -fsSL https://<repo-host>/install.sh | sudo bash      # or: download, inspe
 Database migrations run as an explicit `easyims-migrate` step (a goose oneshot unit), not inside `postinst`, so a failed migration never leaves dpkg half-configured.
 
 ## 4. Setup wizard (first login)
+
+*As built: the first page creates the administrator with the setup token. The IMS is then set up on the **IMS setup** page (network identity, addresses, packet core, services, review, deploy), the host network on **Network**, and the core's side from the **Packet core** page's requirements sheet. There is no built-in test call; see [12 §7](12-management-plane.md#7-diagnostics-engine-and-run-ims-health-check).*
 
 1. **Admin account:** create it, with MFA enrolment recommended.
 2. **Network discovery:** shows the interfaces and addresses found and the netplan import preview. **Takeover** runs as the no-op transaction with confirm ([09 §4](09-network-management.md)).

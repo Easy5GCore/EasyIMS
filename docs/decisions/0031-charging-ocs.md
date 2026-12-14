@@ -3,7 +3,7 @@
 - **Status:** Accepted (owner, 2026-12-13). Built, with unit tests and lab checks; tested live on the dev VM in both modes (see the amendments); the known issue of the first live tests is fixed (patch 0032). The owner decisions below are built as picked.
 - **Date:** 2026-12-13
 - **Deciders:** project owner, architect
-- **Research:** [20-charging-ocs.md](../research/20-charging-ocs.md) (local), [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md) §B4
+- **Research** (local notes, not published): `20-charging-ocs.md`, `08-policy-charging-emergency.md` §B4
 - **Relates to:** ADR-0008 (packet-core boundary), ADR-0011 (exposure), ADR-0014 (every setting in the GUI), ADR-0019 (observability), ADR-0020 (emergency), ADR-0024 (components built from source), ADR-0025 (PSTN gateway), ADR-0027 (SMSC), ADR-0028 (VoWiFi, the same external-function pattern), ADR-0029 (TAS, conference)
 
 ## Context

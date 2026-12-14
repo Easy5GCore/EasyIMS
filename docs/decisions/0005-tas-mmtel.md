@@ -2,7 +2,7 @@
 
 - **Status:** Superseded by [ADR-0029](0029-mmtel-tas-ut-own-xcap.md) (2026-12-12): own Go XCAP server instead of patched OpenXCAP, an Asterisk/ARI conference focus instead of SylkServer, a Go decision engine instead of an htable projection
 - **Date:** 2026-12-10
-- **Research:** [04-tas-mmtel-xcap.md](../research/04-tas-mmtel-xcap.md)
+- **Research** (local notes, not published): `04-tas-mmtel-xcap.md`
 - **Architecture:** [05-tas-mmtel.md](../architecture/05-tas-mmtel.md)
 
 ## Context

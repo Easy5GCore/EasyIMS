@@ -54,7 +54,7 @@ Dropped-packet logs appear in the central logs under the **Firewall** function. 
 | Set | Who it is | Used for | Empty means |
 |---|---|---|---|
 | **Management sources** (`@mgmt`) | Administrators' networks, such as `192.0.2.0/24` | Web UI and SSH | Anywhere |
-| **UE pools** (`@ue`) | Phones' address pools, such as `10.45.0.0/16` | P-CSCF SIP, IPsec and media | Anywhere |
+| **UE pools** (`@ue`) | Phones' address pools, such as `10.45.0.0/16` | P-CSCF SIP, IPsec and media; Ut (XCAP) when MMTel's Ut is on | Anywhere |
 | **Core peers** (`@core`) | PCRF, SCP or PCF and other packet-core hosts | Rx and N5 | Anywhere. The Rx and N5 peers from IMS setup are added automatically (shown as "Added from IMS setup") |
 | **Carriers** (`@carriers`) | Filled from the PSTN carriers | Each trunk's SIP port | **Nobody**. A trunk port is never open to everyone |
 

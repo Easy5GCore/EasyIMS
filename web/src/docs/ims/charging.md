@@ -155,9 +155,9 @@ The SMSC always connects to the charging system over TCP.
 
 ## The Charging page
 
-`/charging` has four tabs: **Settings**, **Status**, **Charged calls** and **Requirements**.
-Settings are saved to the IMS site draft and deployed with **Review & deploy**, like the PSTN and
-MMTel settings.
+`/charging` has four tabs, **Settings**, **Status**, **Charged calls** and **Requirements**, then
+the **Review** and **Deploy** steps. Settings are saved to the IMS site draft and deployed with
+**Review & deploy**, like the PSTN and MMTel settings.
 
 ### Settings
 
@@ -259,7 +259,7 @@ API. EasyIMS only reads it, to tick off the requirements checklist. The password
 The S-CSCF's (and in CHF mode the gateway's, with SMS the SMSC's) connections to the charging
 peers, with their state and the Diameter applications agreed, and their counters since they
 started. Counters in amber mean calls or messages went uncharged or were refused for a reason worth
-a look. Links go to Health and, with monitoring on, to the *EasyIMS – Charging* Grafana dashboard.
+a look. Links go to Health and, with monitoring on, to the *IMS: Charging* Grafana dashboard.
 
 | Counter | What it counts |
 |---|---|

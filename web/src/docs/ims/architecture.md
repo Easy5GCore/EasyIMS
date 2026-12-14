@@ -73,8 +73,9 @@ gateway functions (IBCF, MGCF) toward SIP carriers (see the [PSTN overview](/doc
 | Cx | I-CSCF or S-CSCF and HSS | Diameter | `hss.<domain>`, port 3868, inside the host |
 | Rx | P-CSCF and PCRF | Diameter | From `pcscf.<domain>` port 3871 to the PCRF |
 | N5 | P-CSCF and PCF | HTTP/2 (Npcf_PolicyAuthorization) | Through the SCP, port 7777 |
-| ISC | S-CSCF and application server | SIP | Toward the MMTel TAS (`tas.<domain>`) when MMTel is on, and an external SMSC when SMS over IMS is on |
+| ISC | S-CSCF and application server | SIP | Toward the MMTel TAS (`tas.<domain>`) when MMTel is on, and the SMSC (`smsc.<domain>`, built-in or external) when SMS over IMS is on |
 | Sh | Application server and HSS | Diameter | Supported by pyHSS; nothing in EasyIMS uses it |
+| Ro | S-CSCF (and the built-in SMSC) and OCS | Diameter | Toward your OCS, or EasyIMS's Ro-to-Nchf gateway for a CHF, when online charging is on (see [Charging](/docs/ims/charging)) |
 | ng | P-CSCF and rtpengine | rtpengine control protocol | `127.0.0.1:2223` |
 
 ## How EasyIMS runs them
@@ -93,12 +94,16 @@ and HSS listen on loopback addresses inside the host.
 | `asterisk` | PSTN gateway | `127.0.1.4` toward the IMS; each carrier's own address and port |
 | `kamailio-tas` | MMTel TAS (when on) | `127.0.1.6`: SIP 5060 |
 | `easyims-mmtel` | MMTel service logic and Ut (when on) | `127.0.0.1:9166`; Ut on the P-CSCF address, HTTP 80 |
+| `asterisk-conference` | Conference focus (when conferencing is on) | `127.0.1.7`: SIP 5060; ARI on `127.0.0.1:8089` |
+| `vectorcore-smsc` | Built-in SMSC (when SMS over IMS uses it; on by default) | `127.0.1.5`: SIP 5060, Diameter 3868; API and SMPP on `127.0.0.1` |
+| `easyims-chfgw` | Ro-to-Nchf charging gateway (when charging uses a CHF) | `127.0.1.8`: Diameter 3868; status on `127.0.0.1:9167` |
 | `named` | DNS | `127.0.0.1:53`, plus any address you add |
 | `mariadb`, `redis-server` | State | Local only |
 
-The Kamailio instances (three, four with the MMTel TAS) are built from the same Kamailio packages
-with a configuration per role. The P-CSCF additionally loads IMS modules that EasyIMS compiles from upstream source at install
-time (see [Registration and security](/docs/ims/registration-and-security#why-easyims-builds-its-own-p-cscf-modules)).
+The Kamailio instances (three, four with the MMTel TAS) run from the same Kamailio packages with a
+configuration per role. The three CSCFs also load IMS modules that EasyIMS compiles at install time:
+the P-CSCF's from upstream source, and patched builds of some of the packaged ones (see
+[Registration and security](/docs/ims/registration-and-security#why-easyims-builds-its-own-p-cscf-modules)).
 
 **State.** MariaDB holds one database per CSCF (registrations, dialogs, the I-CSCF's S-CSCF list),
 the HSS database and EasyIMS's own database. Redis carries pyHSS's internal messages. Neither listens
@@ -161,8 +166,9 @@ exceeds the UDP size limit.
 | AS port | 5060 | Its SIP port. |
 
 > [!NOTE]
-> These fields only publish the DNS name of an external server; no filter criterion sends calls to
-> it. For supplementary services turn on the built-in TAS on the [MMTel services](/mmtel) page
+> These fields only publish the DNS name of an external server (and label it in the SIP trace).
+> EasyIMS's default filter criteria send nothing to it; only an iFC that names `sip:tas.<domain>`
+> would. For supplementary services turn on the built-in TAS on the [MMTel services](/mmtel) page
 > instead, which needs these fields empty.
 > <!-- verify: AS fields only create tas.<domain> (dns.go); MMTel validation refuses them when on -->
 

@@ -50,6 +50,8 @@ Who sent a failure response tells you where to look:
 | `403 Authentication scheme not supported` | S-CSCF | The phone asked for something other than IMS AKA (AKAv1-MD5 or AKAv2-MD5), such as digest. The S-CSCF logs `REGISTER from … with algorithm […] refused`. A phone asking for AKAv2-MD5 (some Samsung phones without IPsec) gets this only when **Accept AKAv2-MD5 phones** is off in IMS setup → Services |
 | `500 MAR failed`, `500 … UAR …` | S-CSCF, I-CSCF | The HSS didn't answer or answered with an error. See [A Diameter peer is down](#a-diameter-peer-is-down) |
 | `503 Service not available` | I-CSCF | No S-CSCF or no HSS connection available |
+| `503 Service Unavailable` with `Retry-After` | P-CSCF (passed on from the I-CSCF and S-CSCF) | The S-CSCF is restarting (a deployment, or a default iFC change). The phone registers again after the `Retry-After` seconds (5 by default); nothing to fix unless it persists |
+| `481 Call/Transaction Does Not Exist` to a de-REGISTER | S-CSCF | The network had already ended that registration (**De-register** on the subscriber page, an RTR from the HSS, or expiry) and the phone missed or ignored the NOTIFY. Harmless: the phone registers again when it wants service |
 | `503 Service Unavailable (Create ipsec failed)` | P-CSCF | The P-CSCF couldn't set up IPsec for the phone. Check the P-CSCF logs; that the protected ports (5100–5109, 6100–6109) and ESP are open to `@ue`; and that the phone's address isn't NATed |
 | `504 Server Time-Out` | P-CSCF | Nothing answered from the core in time: an IMS service is down or overloaded. Check Health |
 
@@ -62,7 +64,6 @@ A phone that keeps registering, failing, and trying again.
 - **`401`, `401`, `401`…** One `401` per registration is the normal IMS-AKA challenge (shown amber on the ladder). Repeated challenges with an AUTS in between are **SQN resynchronisation**: the SIM's sequence number was ahead of the HSS. One resync is normal after restoring an HSS or moving a SIM between networks; repeated resyncs mean the SIM and the HSS disagree on K or OPc, so every resync fails too.
 - **`403 Authentication Failed`** from the S-CSCF: the phone's answer to the challenge was wrong. Same causes: wrong K or OPc, or a SIM profile that computes the response differently (OP vs OPc).
 - **`403 Forbidden - You must register first with a S-CSCF`** from the P-CSCF on calls or SUBSCRIBEs: the P-CSCF has no registration for that phone. This is normal right after a P-CSCF restart, which loses registrations and IPsec associations; most phones re-register on their own, some need airplane mode on and off.
-- **`400 Bad Request - Not following indicated service routes`**: the phone sends requests without the Route the registration gave it, typically after a P-CSCF restart. Re-register the phone.
 - **Phones re-register every few seconds without errors**: check the registration expiry in the S-CSCF and P-CSCF settings and the phone's own timers.
 
 **Logs**: filter by the IMSI across P-CSCF, S-CSCF and HSS. **Dashboards**: the **IMS: HSS and Diameter** dashboard shows the rate of authentication (MAR) requests; a loop shows as a steady high rate.
@@ -132,7 +133,7 @@ Diameter connects the CSCFs to the HSS (Cx) and the P-CSCF to the PCRF (Rx, for 
 
 1. **Health → Diameter peers** shows each connection: who, where, and whether it is open.
 2. **Cx peers** (I-CSCF and S-CSCF to the HSS) are on loopback. If they are down, the HSS is usually not running: check its Health card and the **HSS** logs (database connection, configuration errors).
-3. **Rx peer** (P-CSCF and PCRF): the PCRF connects to the P-CSCF's Rx port (3871) on its UE-facing address, or the P-CSCF to the PCRF, depending on the packet core. Check:
+3. **Rx peer** (P-CSCF and PCRF): the PCRF connects to the P-CSCF's Rx port (3871) on its core-facing address (the UE-facing address unless you moved Rx, see [Service addresses](/docs/network/service-addresses)), or the P-CSCF to the PCRF, depending on the packet core. Check:
    - the PCRF's address and port in IMS setup;
    - that the PCRF is configured with the P-CSCF as a peer, with the same Diameter identity and realm on both sides;
    - that the PCRF's address is in the firewall's `@core` set (EasyIMS adds the configured peer automatically);

@@ -1,9 +1,9 @@
 # ADR-0028: VoWiFi (Wi-Fi Calling): the ePDG stays in the packet core; EasyIMS makes its IMS side Wi-Fi-ready
 
-- **Status:** Accepted (IMS side being built). Owner's picks 2026-12-12: target core Open5GS; reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg + strongswan-epdg (Supreeth Herle's branches), both first-class.
+- **Status:** Accepted; the IMS side is built (the Wi-Fi Calling page, the access-aware P-CSCF, the Wi-Fi QoS policy, the requirements-sheet section). Owner's picks 2026-12-12: target core Open5GS; reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg + strongswan-epdg (the community branches pinned in [`test/lab/vowifi`](../../test/lab/vowifi/README.md)), both first-class. Verified in the dev lab with the software SWu UE through both ePDGs (2026-12-13: attach, Wi-Fi REGISTER, a two-way call). Not verified yet: real phones on Wi-Fi and LTE↔Wi-Fi handover (final acceptance test).
 - **Date:** 2026-12-12
 - **Deciders:** project owner, architect
-- **Research:** [17-vowifi.md](../research/17-vowifi.md) (local), [07-open5gs-integration.md](../research/07-open5gs-integration.md), [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md), [02-hss-pyhss.md](../research/02-hss-pyhss.md)
+- **Research** (local notes, not published): `17-vowifi.md`, `07-open5gs-integration.md`, `08-policy-charging-emergency.md`, `02-hss-pyhss.md`
 - **Relates to:** ADR-0003 (pyHSS is IMS-only), ADR-0008 (packet-core boundary), ADR-0009 (Rx/N5), ADR-0011 (exposure), ADR-0017 (DNS), ADR-0020 (emergency), ADR-0024 (components built from source at install time)
 
 ## Context
@@ -93,7 +93,7 @@ The owner asked four things:
    A generic, standards-level variant covers other cores and commercial ePDGs.
 7. **Reference ePDGs for documentation and the lab** (owner's pick, 2026-12-12), both first-class with Open5GS ≥ 2.7.7, each with its own part of the requirements sheet (APN, P-CSCF through APCO or static, PGW address or discovery, AAA wiring):
     - **vectorcore-ePDG + vectorcore-aaa** (VectorCore Mobile), built from source;
-    - **osmo-epdg + strongswan-epdg** in the community-maintained build (Supreeth Herle's branches). Docs name its known limits: no handover, no separate voice bearer, no emergency, and the APN kept per IMSI until a restart, which EasyIMS refuses as a wrong APN when it isn't `ims` (decision 3).
+    - **osmo-epdg + strongswan-epdg** in the community-maintained build (the branches pinned in `test/lab/vowifi`). Docs name its known limits: no handover, no separate voice bearer, no emergency, and the APN kept per IMSI until a restart, which EasyIMS refuses as a wrong APN when it isn't `ims` (decision 3).
 
     Lab, 2026-12-12 (Open5GS 2.8.0, a software UE, the P-CSCF on VM 110): through both ePDGs the UE got an `ims`-pool address and the P-CSCF from APCO, registered, and called a cellular UE in both directions, ending cleanly. vectorcore-ePDG accepted each call's dedicated bearer.
 
@@ -116,7 +116,7 @@ The owner asked four things:
     - the owner wants it.
 
     If it goes ahead, the ePDG runs on its own host or network namespace, away from the P-CSCF's sec-agree SAs.
-12. **Scheduling.** Brought forward by the owner on 2026-12-12: the IMS side is being built now, with a lab of Open5GS plus both reference ePDGs. Each part is labelled "built, unverified" until it has run in that lab:
+12. **Scheduling.** Brought forward by the owner on 2026-12-12 and built since, with a lab of Open5GS plus both reference ePDGs. Each part is labelled "built, unverified" until it has run in that lab:
     - SWu-IKEv2 as the UE, with sipp_ipsec inside its tunnel namespace;
     - then an iPhone and a CoIMS-prepared Pixel on 001-01;
     - LTE↔Wi-Fi handover only with an LTE RAN (UERANSIM is 5G-only).
@@ -125,7 +125,7 @@ The owner asked four things:
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
-| W1 | Scope | (a) skip; (b) Wi-Fi-ready IMS + external ePDG; (c) own an ePDG now | (b). **Owner, 2026-12-12: (b), target core Open5GS, reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg (Herle's branches)** |
+| W1 | Scope | (a) skip; (b) Wi-Fi-ready IMS + external ePDG; (c) own an ePDG now | (b). **Owner, 2026-12-12: (b), target core Open5GS, reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg (community branches)** |
 | W2 | QoS for Wi-Fi UEs | (a) off (default bearer); (b) same as cellular | (a) as default, (b) selectable |
 | W3 | Registrations from a non-IMS pool used by the ePDG | Withdrawn: standard ePDGs use the IMS APN and its pool; a misbehaving ePDG gets a diagnostic, not a feature | n/a |
 | W4 | When | (a) before Phase 8; (b) after PSTN, open bugs and SMSC | (b). **Owner, 2026-12-12: now** |

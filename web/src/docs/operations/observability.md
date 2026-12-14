@@ -27,6 +27,10 @@ Prometheus pulls ("scrapes") each component's metrics endpoint at a fixed interv
 | Media (rtpengine) | Sessions, packets, MOS, jitter, packet loss, round-trip time | `9164` |
 | HSS (pyHSS) | Diameter requests and answers | `9191` |
 | PSTN gateway (Asterisk) | Calls, channels, endpoint and registration state (`res_prometheus`), when the gateway is on | `9188` |
+| TAS (Kamailio) and `easyims-mmtel` | The TAS's Kamailio statistics, and the MMTel service decisions, Ut requests and conferences, when MMTel is on | `9165`, `9166` |
+| SMSC | Messages, queue and delivery attempts, when the built-in SMSC is on | `8092` |
+| Charging gateway (`easyims-chfgw`) | Ro requests and CHF answers, when charging uses a CHF | `9167` |
+| FRR | Neighbours and routes (FRR exporter), when dynamic routing is on | `9342` |
 | Host | CPU, memory, disk, and the systemd state of the IMS units (node exporter) | `9100` |
 | MariaDB, Redis | Database and cache exporters | `9104`, `9121` |
 | Prometheus | Its own health | `9090` |
@@ -56,6 +60,10 @@ All in the Grafana folder **EasyIMS**, read-only, refreshing every 30 seconds, s
 | **IMS: Media (rtpengine)** | Sessions and packets; voice quality from RTCP (MOS, jitter, packet loss, round-trip time); control protocol and ports | Audio quality complaints; port exhaustion |
 | **IMS: Host and data stores** | Host resources, IMS units' systemd state, MariaDB, Redis, Prometheus | Capacity, restarts |
 | **IMS: PSTN breakout** | Gateway: metrics, service state, calls and channels now and over time, call rate, uptime. Carrier trunks: trunk state, trunk registration, channels per trunk, and the gateway's IMS side | Trunk outages, registration flaps, channel usage against your limits, unusual call rates (toll fraud) |
+| **IMS: SMS** | The SMSC: service state, messages in and out, the queue, delivery reports, expired messages, SMPP sessions | Messages that wait, expire or fail |
+| **IMS: MMTel services** | The TAS and `easyims-mmtel`: service decisions and their time, requests from the S-CSCF, dialled feature codes, Ut requests and changes, conferences and participants | Forwarding, barring, Ut and conference problems |
+| **IMS: Charging** | Ro at the S-CSCF (credit-control requests, decisions at setup, calls ended for credit, timeouts), SMS charging at the SMSC, and in CHF mode the gateway (Ro requests, Nchf outcomes and latency, failovers) | Charging outages, refusals and slow answers |
+| **IMS: Dynamic routing** | FRR: BGP sessions and prefixes, OSPF neighbours and LSAs, BFD peers, the route table | Flapping neighbours, routes lost |
 
 On the PSTN dashboard, trunks appear as the gateway's `carrier-<id>` endpoints and `ims` is the gateway's side toward the IMS. Its key metrics are `asterisk_calls_count`, `asterisk_channels_count`, `asterisk_endpoints_state`, `asterisk_endpoints_channels_count` and `asterisk_pjsip_outbound_registration_status`.
 
@@ -65,7 +73,7 @@ On the PSTN dashboard, trunks appear as the gateway's `carrier-<id>` endpoints a
 
 ## The Health page
 
-[/health](/health) reads each daemon directly every 10 seconds, independent of Prometheus. It has a card per service: P-CSCF, I-CSCF, S-CSCF, HSS, Media (rtpengine), DNS (BIND) (or **Names (/etc/hosts)**), Monitoring (with targets up) and PSTN gateway (with calls, channels and carriers up), each **Healthy**, **Needs attention**, **Down** or **Not running**. Below them, a **Diameter peers** table and a **DNS names** table show whether each Diameter connection is open and each IMS name resolves.
+[/health](/health) reads each daemon directly every 10 seconds, independent of Prometheus. It has a card per service: P-CSCF, I-CSCF, S-CSCF, HSS, Media (rtpengine), DNS (BIND) (or **Names (/etc/hosts)**), Monitoring (with targets up), and, when they are on, PSTN gateway (with calls, channels and carriers up), SMSC, MMTel services (the TAS, `easyims-mmtel` and the conference focus) and Online charging (Ro to the OCS, or to the CHF through `easyims-chfgw`), each **Healthy**, **Needs attention**, **Down** or **Not running**. Below them, a **Diameter peers** table and a **DNS names** table show whether each Diameter connection is open and each IMS name resolves.
 
 The P-CSCF card's **Registered contacts** and **Registered IMPUs** count the contacts the P-CSCF holds as registered, and their public identities. **Contacts not registered** counts the other records it keeps: a UE between its first REGISTER and the challenge's answer (at most 30 s), a UE that de-registered (kept for two minutes), and a UE the P-CSCF de-registered but keeps until its registration would have expired, after 10 failed keepalives or after the PCRF or PCF ended its signalling path (a UE that vanished). Those no longer count as registered. The S-CSCF is not told about those P-CSCF de-registrations: no procedure in the IMS standards (TS 24.229) has the P-CSCF end a registration at the S-CSCF, which keeps the binding until it expires or the UE registers again, and a call to such a UE fails at the P-CSCF. So the Overview's **Registered** figure follows the P-CSCF (the UEs it can reach), and its **at the S-CSCF** figure shows the S-CSCF's bindings: more there means UEs that calls can't reach until they register again. The subscriber list's **registered** follows the HSS (an S-CSCF is assigned) and keeps such a UE too.
 

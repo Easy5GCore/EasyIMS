@@ -37,7 +37,7 @@ Every initial INVITE goes through the S-CSCF's PSTN handling, in this order:
 
 1. **Emergency check.** Calls to `urn:service:sos` and to the emergency numbers are refused, by default with `380 Alternative Service`. They are never routed. See [Emergency calls](/docs/pstn/emergency).
 2. **Normalisation.** A `tel:` URI becomes `sip:`, the `phone-context` comes off, and the number becomes international digits without "+", which is the form MSISDNs are stored in. So `+15125550100`, `15125550100` and `5125550100` all reach the same subscriber or route. See [Numbering and routes](/docs/pstn/numbering-and-routes).
-3. **Short codes** (numbers starting with `*` or `#`) go straight to the gateway, which answers them itself. See [Short codes](/docs/pstn/short-codes).
+3. **Short codes** (numbers starting with `*` or `#`) go straight to the gateway, which answers them itself. See [Short codes](/docs/pstn/short-codes). (With MMTel feature codes on, the TAS has already taken its own codes, such as `*72`, before this point.)
 4. **On-net first.** A callee registered on this S-CSCF is called as usual. Anything else goes to the I-CSCF, which asks the HSS where the user is (a Location-Info-Request, LIR).
    - A subscriber the HSS knows but who is not registered gets `480 Temporarily Unavailable`.
    - A number the HSS doesn't know comes back as `604` "HSS User Unknown", and only then does the S-CSCF hand the call to the gateway.

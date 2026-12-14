@@ -3,7 +3,7 @@
 - **Status:** Proposed | Accepted | Superseded by ADR-XXXX | Rejected
 - **Date:** YYYY-MM-DD
 - **Deciders:** project owner, architect
-- **Research:** links to `docs/research/*` notes that back this decision
+- **Research** (local notes, not published): the `docs/research/*` notes that back this decision, named as plain text (the folder is not published, so a link would be dead)
 
 ## Context
 

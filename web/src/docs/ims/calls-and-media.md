@@ -59,14 +59,15 @@ and measure every stream.
 - It replaces any identity the phone claims with the asserted one (`P-Asserted-Identity`), so a
   phone can't present another subscriber's number.
 - It sends the INVITE along the phone's `Service-Route` to the S-CSCF.
-- The S-CSCF applies the caller's originating filter criteria. By default there are none.
+- The S-CSCF applies the caller's originating filter criteria. By default none of them match a
+  call; with [MMTel](/docs/ims/mmtel) on, the INVITE goes through the TAS first.
 - A number the HSS knows goes to the I-CSCF, which asks the HSS which S-CSCF serves the callee
   (LIR).
 
 **Terminating side.**
 
-- The S-CSCF applies the callee's terminating filter criteria and looks up where the callee is
-  registered.
+- The S-CSCF applies the callee's terminating filter criteria (with MMTel on, the TAS applies the
+  callee's forwarding, barring and Do Not Disturb) and looks up where the callee is registered.
 - If the callee isn't registered, the caller gets `480 Temporarily Unavailable`.
 - Otherwise the INVITE goes, along the stored `Path`, to the P-CSCF and through the callee's
   IPsec tunnel.

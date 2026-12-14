@@ -7,10 +7,10 @@
 > - **Lab:** reuse 172.16.0.0/24 (two reserved IPs, OSPF area 0.0.0.51, HMAC authentication).
 > - **Defaults kept:** FRR from the Ubuntu 26.04 archive; IPv6 in phase R3.
 
-- **Status:** Accepted (owner answers to §14, 2026-12-11). R0–R3 and the R4 tooling built 2026-12-12; §11.2 and most of §11.3 passed live on the dev VM the same day (§15 lists what is still unverified).
+- **Status:** Accepted (owner answers to §14, 2026-12-11). R0–R3 and the R4 tooling built 2026-12-12; §11.2 and most of §11.3 passed live on the dev VM the same day (§15 lists what is still unverified). The import reject list and "never learn the UE pools" (§4.3) were added on 2026-12-13.
 - **Date:** 2026-12-11
 - **Decision:** [ADR-0023](../decisions/0023-dynamic-routing-frr.md)
-- **Research:** [15-l3-routing-ospf-bgp.md](../research/15-l3-routing-ospf-bgp.md) (local)
+- **Research** (local notes, not published): `15-l3-routing-ospf-bgp.md`
 - **Builds on:**
   - [ADR-0010](../decisions/0010-network-backend-networkd.md): networkd and the transaction engine;
   - [ADR-0011](../decisions/0011-loopback-first-bindings.md): bindings and exposure classes;

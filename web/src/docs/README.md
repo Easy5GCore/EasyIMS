@@ -19,13 +19,13 @@ the rules below.
 - Sections, in order (directory = section id):
   - `getting-started`: overview, first-setup, lab
   - `ims`: architecture, registration-and-security, calls-and-media, qos-and-policy,
-    subscribers-and-hss, packet-core-integration, dns-and-naming, sms-over-ims, mmtel, wifi-calling,
+    subscribers-and-hss, packet-core-integration, dns-and-naming, mmtel, sms-over-ims, wifi-calling,
     charging
   - `pstn`: overview, carriers, numbering-and-routes, dids, short-codes, emergency
   - `network`: interfaces-and-addresses, service-addresses, firewall, changes-and-rollback, routing,
     dynamic-routing
-  - `operations`: configuration-and-deploy, call-trace, observability, logs,
-    users-roles-and-tokens, audit, security-best-practices, troubleshooting
+  - `operations`: configuration-and-deploy, routing-flow, call-trace, observability, logs,
+    users-roles-and-tokens, audit, security-best-practices, secret-rotation, troubleshooting
 - Section metadata: `web/src/docs/<section>/_section.md`, front matter only: `title`, `order`,
   `icon` (a lucide-react icon name from `web/src/lib/docs/icon-names.ts`; add new ones there and in
   `web/src/components/docs/icons.tsx`).

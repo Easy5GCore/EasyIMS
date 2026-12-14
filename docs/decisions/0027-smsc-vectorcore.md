@@ -1,9 +1,9 @@
 # ADR-0027: SMSC and SMS over IMS with VectorCore SMSC, pinned and patched
 
-- **Status:** Proposed (2026-12-12). The open owner decisions are listed below. The build follows the recommended pick for each, with the choice configurable in the GUI where that is reasonable.
+- **Status:** Proposed (2026-12-12). The open owner decisions are listed below. The build follows the recommended pick for each, with the choice configurable in the GUI where that is reasonable. Built (patches 0001–0017). Verified: the plan's tests T1–T12 on the dev VM (2026-12-12), MO and MT SMS in the dev lab's regression run (2026-12-13), and SMS over IMS on a real phone (2026-12-14, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
 - **Date:** 2026-12-12
 - **Deciders:** project owner, architect
-- **Research:** [16-smsc-sms-over-ims.md](../research/16-smsc-sms-over-ims.md) (local), [12-reference-vm103.md](../research/12-reference-vm103.md) §3.5–3.6 (local)
+- **Research** (local notes, not published): `16-smsc-sms-over-ims.md`, `12-reference-vm103.md` §3.5–3.6
 - **Plan:** [phase-6b-smsc.md](../implementation/phase-6b-smsc.md)
 - **Amends:** ADR-0022, its "SMS over IMS" row: EasyIMS now includes an SMSC; the external-SMSC setting stays as a mode.
 
@@ -48,7 +48,7 @@ Evidence (commits, files, a local build and run of VectorCore `55bb8b1`) is in n
    - The patches live in `packaging/vectorcore-smsc/patches/`.
    - `make smsc` applies them and builds a static binary (`CGO_ENABLED=0`, modules checked against `go.sum`) into the dist.
    - `install.sh` installs it as `/usr/lib/easyims/bin/vectorcore-smsc` and creates the `vectorcore-smsc` system user. Nothing is downloaded at install time.
-2. **The patch set.** Each patch states its reason and is offered upstream.
+2. **The patch set.** Each patch states its reason.
    - 0001–0007 are the open5gs-nms fixes:
      - keep the S-CSCF's Via port;
      - end on ISC transaction timeout;
@@ -61,6 +61,9 @@ Evidence (commits, files, a local build and run of VectorCore `55bb8b1`) is in n
    - 0011 is new: `-check` validates the config without starting, for the config engine's validator.
    - 0012 is new: every SMS MESSAGE is answered with 202 (Accepted), as TS 24.341 5.3.3.4.1 requires of an IP-SM-GW.
    - 0013 is new: `smsc_delivery_reports_total` counts the delivery reports; upstream registered it but never counted.
+   - 0014 (added later): tel URIs (RFC 3966) are kept as they are; the vendored SIP library wrote `tel:+1555…` back as `sip:tel:1555…`, so responses to a MESSAGE for a tel URI carried a different To.
+   - 0015 (added later): a failed SIP delivery records why (`sip_response:<code> <reason>`, `sip_timeout`, `sip_error`) instead of `route_lookup`.
+   - 0016 and 0017 (added later, [ADR-0031](0031-charging-ocs.md)): online charging of MO SMS over Ro (Immediate Event Charging), and its charging records.
 3. **Runtime.**
    - Unit `vectorcore-smsc.service`, rendered with hardening and `StateDirectory=vectorcore-smsc` (SQLite at `/var/lib/vectorcore-smsc/smsc.db`). Config `/etc/vectorcore-smsc/smsc.yaml`, rendered from the IMS site's `smsc` section. Config-engine component `smsc` (validator `yaml`, apply `restart`), with version history and Advanced mode like the other components.
    - **Addresses:**

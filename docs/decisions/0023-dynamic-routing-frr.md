@@ -10,7 +10,7 @@
 - **Status:** Accepted (owner answers, 2026-12-11). Built 2026-12-12 (R0–R3 and the R4 tooling; see the plan's §15 for what was checked and the deviations). The integration and lab runs on the dev VM passed the same day, except the cases the plan's §15 lists as unverified
 - **Date:** 2026-12-11
 - **Deciders:** project owner, architect
-- **Research:** [15-l3-routing-ospf-bgp.md](../research/15-l3-routing-ospf-bgp.md) (local), [09-host-os-networking.md](../research/09-host-os-networking.md) §A2/A4
+- **Research** (local notes, not published): `15-l3-routing-ospf-bgp.md`, `09-host-os-networking.md` §A2/A4
 - **Plan:** [l3-routing-plan.md](../implementation/l3-routing-plan.md)
 - **Amends:** ADR-0010 (FRR joins the transaction engine; networkd drop-in gains `ManageForeignNextHops=no`), ADR-0016 (generated routing-protocol rules)
 

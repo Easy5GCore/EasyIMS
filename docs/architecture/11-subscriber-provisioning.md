@@ -1,8 +1,8 @@
 # Subscriber provisioning workflow
 
-- **Status:** Phase 0 design (revised 2026-12-10 after owner clarification). Built in part: the Add subscriber wizard and the subscriber pages, which provision pyHSS through the HSS adapter and undo created records when a later step fails (`internal/subscribers`), plus the Open5GS import. Not built: bulk provisioning, and the TAS and XCAP steps (Phase 5). Unverified until Phase 8
+- **Status:** Phase 0 design (revised 2026-12-10 after owner clarification). Built in part: the Add subscriber wizard and the subscriber pages, which provision pyHSS through its REST API and undo created records when a later step fails (`internal/subscribers`), the Open5GS import, additional MSISDNs, de-registration from the GUI, and, with MMTel on, each new subscriber's simservs document ([ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md)). Not built: profiles, the saga with its reconciliation, bulk provisioning and export. In use with the dev lab's real phones since 2026-12-13
 - **Date:** 2026-12-10
-- **Evidence:** [research/02-hss-pyhss.md](../research/02-hss-pyhss.md), [research/04-tas-mmtel-xcap.md](../research/04-tas-mmtel-xcap.md)
+- **Evidence:** research notes 02-hss-pyhss.md and 04-tas-mmtel-xcap.md (local, not published)
 
 ## 1. Scope
 
@@ -14,6 +14,7 @@ Every subscriber operation is **wizard- or workflow-driven** in the EasyIMS UI, 
 | S-CSCF | Nothing per subscriber. It downloads the profile from the HSS at registration |
 | TAS | Supplementary-service settings (a projection of the EasyIMS model) |
 | XCAP (if Ut is enabled) | The subscriber's simservs document |
+| *As built* | *pyHSS's `auc`, `subscriber` and `ims_subscriber` rows, and with MMTel on the simservs document in `easyims-mmtel`'s database, which the TAS and Ut both use (no projection)* |
 
 The administrator never touches pyHSS, its API, its database or any config file.
 
@@ -29,6 +30,8 @@ The administrator never touches pyHSS, its API, its database or any config file.
    - IMPUs: `sip:<MSISDN>@<ims-domain>`, `tel:+<MSISDN>`, and the temporary `sip:<IMSI>@<ims-domain>` in the implicit registration set.
 
    They are shown read-only, and advanced users can add IMPUs.
+
+   *As built: one site-wide default iFC lists `sip:<MSISDN>@<ims-domain>`, `tel:<MSISDN>`, `sip:<IMSI>@<ims-domain>`, and the global forms `sip:+<MSISDN>@<ims-domain>` and `tel:+<MSISDN>`. A subscriber can have additional MSISDNs, listed in all four forms; pyHSS patch 0008 finds the subscriber by any of them.*
 5. **Supplementary services (optional):** override the profile defaults (call forwarding, CLIR/CLIP, barring, anonymous-call rejection, DND).
 6. **Review:** a per-component plan of exactly what will be written where. Secrets are shown only as "set".
 7. **Provision:** live per-component progress over WebSocket. Afterwards, the **"Core-side record must match"** panel lists:
@@ -40,7 +43,7 @@ The administrator never touches pyHSS, its API, its database or any config file.
 
    The panel can be copied or exported, and the bulk version is a CSV.
 
-**Built-in profiles** are editable, and can be cloned to make custom profiles.
+**Built-in profiles** are editable, and can be cloned to make custom profiles. *(Not built: every subscriber gets the site's default iFC, and MMTel defaults come from the MMTel page.)*
 
 ## 3. Model
 
@@ -54,6 +57,8 @@ The administrator never touches pyHSS, its API, its database or any config file.
 | `provisioning_job` / `provisioning_step` | The saga log: per-component status, attempts, last error, compensation status |
 
 ## 4. The provisioning saga
+
+*As built: no saga. EasyIMS keeps no subscriber table of its own and never stores SIM keys: a create writes pyHSS's `auc`, `subscriber` and `ims_subscriber` rows through pyHSS's REST API, deletes those already made if a later one fails, and then provisions the MMTel document when MMTel is on.*
 
 Each create, update or delete is a durable **job** in PostgreSQL (transactional outbox), run by a worker in `easyims-api`. Every step is idempotent, keyed on the IMSI and the job revision. Every step is **verified by reading it back** and has a compensation.
 
@@ -84,6 +89,7 @@ Each create, update or delete is a durable **job** in PostgreSQL (transactional 
 | **Create** | §4 | Projection, document | Ends with the core-match panel |
 | **Edit** (MSISDN, profile, services, keys) | Update rows; re-render iFC on a profile change | Re-project | Changing keys needs confirmation and re-entry. SQN is never touched. If the MSISDN or keys change, the core-match panel flags that the core record must be updated too |
 | **Disable** (administrative) | Network deregistration (`GET /oam/deregister/{imsi}` sends an RTR to the S-CSCF), then remove the IMS authorisation (delete `ims_subscriber`, keep the AUC). pyHSS Cx ignores `subscriber.enabled`, so this is how disabling actually takes effect | Projection marked barred | All data kept in EasyIMS |
+| *As built:* **De-register** | pyHSS's `/oam/deregister` sends the S-CSCF an RTR (pyHSS patches 0005 and 0006) that ends the whole implicit set: *re-register* (the phone registers again at once) or *block* (the subscriber is disabled first and stays off until enabled). When the HSS and the S-CSCF disagree, EasyIMS clears both | — | Only the IMS registration ends; nothing goes to the packet core |
 | **Enable** | Recreate `ims_subscriber` | Restore | — |
 | **Suspend** (temporary) | Same as Disable, plus a reason | Optional announcement | Shown separately from Disable |
 | **Reactivate** | Same as Enable | — | — |

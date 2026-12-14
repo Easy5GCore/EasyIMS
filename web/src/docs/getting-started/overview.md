@@ -39,10 +39,13 @@ the network for voice at all.
 | I-CSCF | Entry point of the home domain: asks the HSS which S-CSCF serves a user | Kamailio |
 | S-CSCF | Registrar and call router: authenticates, applies service profiles, routes calls | Kamailio |
 | HSS | Subscriber database: identities, SIM keys, service profiles | pyHSS |
-| TAS (MMTel) | Supplementary services: call forwarding, barring, caller ID, Do Not Disturb; Ut for phones' settings | Kamailio and `easyims-mmtel`, when turned on |
+| TAS (MMTel) | Supplementary services: call forwarding, barring, caller ID, Do Not Disturb, conferences; Ut for phones' settings | Kamailio, `easyims-mmtel` and a second Asterisk as the conference focus, when turned on |
 | Media relay | Anchors RTP for every call | rtpengine |
 | PSTN gateway | Calls to and from SIP carriers, short codes, transcoding | Asterisk |
+| SMSC | SMS over IMS: stores each message and delivers it when the phone can take it | VectorCore SMSC, built with EasyIMS's patches |
+| Charging gateway | Online charging (Ro) through a 5G CHF, when you charge through one | `easyims-chfgw` |
 | DNS | Authoritative names for the IMS, EPC and 5GC domains | BIND |
+| Dynamic routing | OSPF and BGP for the host's service addresses, when turned on | FRR |
 | Management | This web interface, the API, jobs, audit, metrics and logs | EasyIMS |
 
 Each CSCF runs as its own systemd service (`kamailio-pcscf`, `kamailio-icscf`, `kamailio-scscf`).
@@ -59,9 +62,9 @@ These are outside the current scope:
 
 - **Emergency calls.** Numbers such as 911 are refused, and a test code stands in for them. See
   [Emergency calls](/docs/pstn/emergency).
-- **Network conference calls.** The MMTel TAS provides forwarding, barring and caller ID (see
-  [MMTel supplementary services and Ut](/docs/ims/mmtel)), but there is no conference focus yet.
-- **Online charging (Ro).** The S-CSCF has a name for an OCS, but charging stays off.
+- **Rating and balances.** Online charging (Ro) asks your own OCS, or a 5G CHF through
+  EasyIMS's gateway, before and during each call and SMS. EasyIMS builds the IMS half only; the
+  charging system that rates calls and keeps balances is yours. See [Charging](/docs/ims/charging).
 - **Running the ePDG.** Wi-Fi calling works through an ePDG and a 3GPP AAA in your packet core,
   which EasyIMS never installs or runs. EasyIMS makes its IMS side Wi-Fi-ready and the
   [Wi-Fi Calling page](/wifi) tells you what the core, the ePDG and the Wi-Fi network need. See
@@ -79,11 +82,14 @@ The left navigation follows the life of a deployment:
 - **Network** owns the host's interfaces, routes and firewall.
 - **IMS setup** is the wizard that configures and deploys the IMS core as one unit.
 - **PSTN Breakout** connects carriers, numbers and short codes.
+- **SMS**, **MMTel services**, **Wi-Fi Calling** and **Charging** set up those services and show
+  their state.
 - **Packet core** lists what your packet core needs and runs connectivity checks.
 - **Subscribers** manages the HSS.
 - **Jobs, Audit log, Users & access, System and Secrets** cover administration.
+- **Components** lists the configuration of each component.
 
-Every value the wizard writes can later be changed one setting at a time under Configuration, where
+Every value the wizard writes can later be changed one setting at a time on the component pages, where
 each setting shows its documentation and, where a page explains it, a **Learn more** link to this
 guide. The book icon beside a page title opens the guide for that page, and the book icon in the
 top bar opens these documents.

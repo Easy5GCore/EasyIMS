@@ -3,8 +3,8 @@ title: Registration and security
 summary: How a phone registers with IMS AKA, how the P-CSCF protects its signalling with IPsec, and the options that control both.
 order: 2
 routes: [/ims]
-settings: ["define:WITH_IPSEC", "define:IPSEC_*", "modparam:ims_ipsec_pcscf", "define:REG_AUTH_DEFAULT_ALG", "modparam:ims_auth", "substdef:UE_REGISTRATION_EXPIRES", "define:WITH_NATPING", "modparam:ims_registrar_pcscf", "modparam:ims_registrar_scscf", "modparam:ims_usrloc_pcscf", "modparam:ims_usrloc_scscf"]
-tags: [register, aka, akav1-md5, milenage, ipsec, sec-agree, security-client, security-server, security-verify, 401, sqn, auts, natping, expires]
+settings: ["define:WITH_IPSEC", "define:IPSEC_*", "modparam:ims_ipsec_pcscf", "define:REG_AUTH_DEFAULT_ALG", "define:REG_AUTH_ALLOW_AKAV2", "modparam:ims_auth", "substdef:UE_REGISTRATION_EXPIRES", "define:WITH_NATPING", "modparam:ims_registrar_pcscf", "modparam:ims_registrar_scscf", "modparam:ims_usrloc_pcscf", "modparam:ims_usrloc_scscf"]
+tags: [register, aka, akav1-md5, akav2-md5, milenage, ipsec, sec-agree, security-client, security-server, security-verify, 401, sqn, auts, natping, expires]
 ---
 
 Before a phone can call, it registers: it proves who it is with the keys on its SIM, learns the
@@ -95,10 +95,10 @@ S-CSCF, and digest gives no keys for IPsec.
 CK and IK are removed from the 401 whether IPsec is on or off.
 
 > [!NOTE]
-> **IPv4 only.** EasyIMS doesn't support an IPv6 P-CSCF yet: the CSCFs listen on IPv4, and so do
-> the IPsec listener and the P-CSCF's TCP source address. IMS setup and Service addresses refuse
-> an IPv6 address for the P-CSCF, its core-facing address, the I-CSCF and the S-CSCF. Keep the IMS
-> APN/DNN IPv4-only in the packet core.
+> **IPv4 only.** EasyIMS doesn't support an IPv6 P-CSCF yet: its IPsec listener and its Rx and N5
+> connections are IPv4 only, and the I-CSCF and S-CSCF listen on IPv4. IMS setup and Service
+> addresses refuse an IPv6 address for the P-CSCF, its core-facing address, the I-CSCF and the
+> S-CSCF. Keep the IMS APN/DNN IPv4-only in the packet core.
 
 **Plain SIP still works.** A REGISTER without `Security-Client` is handled as plain SIP even when
 IPsec is on, which keeps test clients usable. There is no switch that *requires* IPsec.
@@ -121,10 +121,14 @@ treating it as a new request.
 (about five and a half minutes) it removes the registration and its IPsec tunnels.
 
 **Restarts.** Registrations and IPsec tunnels survive a restart of the P-CSCF: they are stored in
-the P-CSCF's database and restored on start.
+the P-CSCF's database and restored on start, and the NAT pings resume for the registered phones
+only (not for contacts that had already de-registered).
 
 **De-registration.** When a phone de-registers, or its registration expires or is removed, the
-P-CSCF deletes its tunnels, stops pinging it, and ends its policy sessions.
+P-CSCF deletes its tunnels, stops pinging it, and ends its policy sessions. When the network has
+already ended a registration (**De-register** on the subscriber's page, an HSS request, expiry) and
+the phone missed the notification, its own de-REGISTER later gets `481` from the S-CSCF: there is
+no registration left to end (TS 24.229 5.4.1.4.1).
 
 ## Why EasyIMS builds its own P-CSCF modules
 
@@ -135,9 +139,12 @@ tunnel.
 
 The installer therefore compiles the P-CSCF's IPsec, registrar, location and QoS modules
 (`ims_ipsec_pcscf`, `ims_registrar_pcscf`, `ims_usrloc_pcscf`, `ims_qos`) from a pinned upstream
-Kamailio version that has the fixes, plus small patches so that no authentication secret reaches
-the logs. They are installed in `/usr/lib/easyims/kamailio` and loaded in preference to the packaged
-ones. You never build or upgrade them yourself.
+Kamailio version that has the fixes. The same build recompiles some of the packaged modules with
+EasyIMS's patches, which all three CSCFs load: no authentication secret in the logs (`ims_auth`,
+`auth`), Diameter, registrar and dialog fixes (`cdp`, the S-CSCF's `ims_registrar_scscf` and
+`ims_usrloc_scscf`, `ims_dialog`), online charging (`ims_charging`), and `nghttp2` for the PCF's
+N5 notifications. They are installed in `/usr/lib/easyims/kamailio` and loaded in preference to the
+packaged ones. You never build or upgrade them yourself.
 
 ## Options in the interface
 

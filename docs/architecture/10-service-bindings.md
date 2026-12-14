@@ -4,9 +4,11 @@
   - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): the VM 103 loopback addresses `127.0.1.x` on `lo`, with no `127.0.10.0/24` block and no `ims0`.
   - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md): the PSTN gateway's slots replace the SBC and `rtpengine@interconnect` rows.
   - [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md): applying moved slots is a confirm-or-rollback transaction with a strict firewall update.
-- **Status:** Phase 0 design, amended as above. Built in part: the Service addresses card on the Network page's Service bindings tab (`internal/ims/bindings.go`). Each slot has the side it faces and who must reach it. Slots are checked against the host's addresses, and the generated firewall rules follow them. Slots carry the side they face (UE, core, carrier, OAM, internal) rather than §2's computed classes. The firewall page lists each listener and who can reach it. Not built: the `ims0` and ULA addressing, and the bindings topology view. Unverified until Phase 8
+  - [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md): the TAS on `127.0.1.6:5060`; the conference focus on `127.0.1.7:5060` (conference events on 5062, ARI on `127.0.0.1:8089`); Ut served by `easyims-mmtel` on the P-CSCF's address by default, port 80 (HTTPS optional). No OpenXCAP or Ut gateway rows.
+  - [ADR-0027](../decisions/0027-smsc-vectorcore.md): the SMSC on `127.0.1.5:5060`, with its Diameter, API and SMPP slots on loopback.
+- **Status:** Phase 0 design, amended as above. Built in part: the Service addresses card on the Network page's Service bindings tab (`internal/ims/bindings.go`). Each slot has the side it faces and who must reach it. Slots are checked against the host's addresses, and the generated firewall rules follow them. Slots carry the side they face (UE, core, carrier, OAM, internal) rather than §2's computed classes. The firewall page lists each listener and who can reach it. Slots added since Phase 0: the SMSC, Ut, the TAS, the conference focus and each PSTN trunk. Not built: the `ims0` and ULA addressing, and the bindings topology view. The CSCF addresses are IPv4 only. In use on the dev lab's EasyIMS VM, with separate addresses for Gm, media, DNS, Ut, Rx/N5 and the PSTN trunk; the [final acceptance test](../testing/final-acceptance-test.md) is still to run
 - **Date:** 2026-12-10
-- **Evidence:** [research/09-host-os-networking.md](../research/09-host-os-networking.md) §A3/R5, [research/01-kamailio-ims.md](../research/01-kamailio-ims.md), [research/07-open5gs-integration.md](../research/07-open5gs-integration.md) §A7
+- **Evidence:** research notes 09-host-os-networking.md §A3/R5, 01-kamailio-ims.md and 07-open5gs-integration.md §A7 (local, not published)
 - **Decision:** [ADR-0011](../decisions/0011-loopback-first-bindings.md)
 
 ## 1. Principles
@@ -30,9 +32,9 @@
 | **Host-local** | `127.0.0.0/8` or `::1` | grey "host-local" | Cannot leave the host. 127/8 is martian on the wire, and `route_localnet` is never enabled. |
 | **Internal** | An address on `ims0` (ULA /128 or a private /32 with `AddPrefixRoute=no`) that is not covered by any route advertised or exported off the host | blue "internal" | Reachable only on the host. The nftables anti-leak rule drops non-`lo` ingress to these addresses. |
 | **Private network** | RFC 1918 / ULA / CGNAT address on a physical, VLAN or bond interface, or a routed `ims0` address the operator routes to | amber "private" | Reachable from the site network. |
+| **Externally routable** | A global unicast address | red "external" | Reachable from wherever upstream routing allows. |
 
 **Routed `ims0` addresses.** An `ims0` address becomes routed either by a static route on the site's routers or by dynamic routing ([ADR-0023](../decisions/0023-dynamic-routing-frr.md)): ticking it under **Advertised networks** announces it over OSPF or BGP. An announced address is no longer *internal*; it counts as *private network* (or *external* for a global address), and the review of the change that first announces it warns that hosts beyond the neighbors can now reach it, so the services on it must allow only the sources they should. The host still never forwards: only its own addresses are announced.
-| **Externally routable** | A global unicast address | red "external" | Reachable from wherever upstream routing allows. |
 
 Each **binding slot** in a service definition declares what it *requires*:
 
@@ -77,7 +79,7 @@ The validator rejects any binding whose class can't meet its requirement and exp
 | DNS (UE-facing, optional) | Recursive or stub for UEs | `<access>` | 53 | ue-ims-pool | private |
 | OpenXCAP (optional) | XCAP | `127.0.10.33` | 8000 | host-only | host-local |
 | Ut gateway (optional) | HTTPS/HTTP | `<ut>` (often the internet-APN-reachable address) | 443/80 | ue-ims-pool (or internet pool) | private / external |
-| easyims-api | Management UI/API | `<mgmt>` | 443 | admins | admin choice |
+| easyims-api | Management UI/API | `<mgmt>` | 443 (*as built: 8443, `install.sh --port`*) | admins | admin choice |
 | easyims-api | Internal hook API, HEP collector | `127.0.10.80` | 8080, 9060 UDP | host-only | host-local |
 | PostgreSQL, Valkey, agent | — | Unix sockets only | — | host-only | — |
 

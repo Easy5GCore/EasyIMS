@@ -2,7 +2,7 @@
 
 - **Status:** Proposed. **Needs owner decision** (Q2)
 - **Date:** 2026-12-10
-- **Research:** [11-technology-stack.md](../research/11-technology-stack.md) §6
+- **Research** (local notes, not published): `11-technology-stack.md` §6
 
 ## Context
 

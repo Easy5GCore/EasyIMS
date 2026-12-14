@@ -1,8 +1,8 @@
 # TAS / MMTel architecture
 
-- **Status:** Proposed (Phase 0); superseded for the build by [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md). As built: `kamailio-tas` carries out per-call decisions from `easyims-mmtel` (Go), which also serves Ut/XCAP itself and keeps the simservs documents in MariaDB. No OpenXCAP, no TAS projection table, no `easyims-utgw`; the conference focus is not built. This document is kept for its findings and the service analysis.
+- **Status:** Proposed (Phase 0); superseded for the build by [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md). As built: `kamailio-tas` carries out per-call decisions from `easyims-mmtel` (Go), which also serves Ut/XCAP itself and keeps the simservs documents in MariaDB. No OpenXCAP, no TAS projection table, no `easyims-utgw`. The conference focus is a second Asterisk 22, `asterisk-conference`, driven over ARI by `easyims-mmtel`; it also speaks the confirmations of dialled feature codes. MMTel is off by default. Call forwarding to the PSTN and conferences passed the lab's simulated-phone tests (`test/lab`); the spoken confirmations were confirmed by the owner on real phones on 2026-12-14. This document is kept for its findings and the service analysis.
 - **Date:** 2026-12-10
-- **Evidence:** [research/04-tas-mmtel-xcap.md](../research/04-tas-mmtel-xcap.md) (full comparison table, per-service spec analysis, 47 sources)
+- **Evidence:** research note 04-tas-mmtel-xcap.md (local, not published: full comparison table, per-service spec analysis, 47 sources)
 - **Decision:** [ADR-0005](../decisions/0005-tas-mmtel.md)
 
 ## 1. Findings that drive the decision
@@ -64,6 +64,8 @@ flowchart LR
    - **FreeSWITCH `mod_conference`:** strong mixer. It is not in the Ubuntu archive, so EasyIMS would build its own `.deb`, and AMR support needs patches or transcoding.
    - **SylkServer:** packaged for 26.04 and Python-based, with rtpengine transcoding in front of it.
 
+   *As built (ADR-0029, owner question Q1): neither. Asterisk 22 is the focus, because in-dialog REFER with Replaces is native there (ARI ChannelTransfer) and the archive build has AMR. `kamailio-tas` rewrites the factory URI and marks the focus's Contact with `isfocus`; `easyims-mmtel` serves the conference event package and out-of-dialog REFER.*
+
    The provisional choice stays if, with two reference handsets:
    - the conference factory URI works;
    - in-dialog REFER with Replaces works;
@@ -95,19 +97,19 @@ Effort figures are estimates.
 | CLIP (OIP) | TS 24.607 | AS (terminating) + UE | EasyIMS: when OIP is off, remove PAI and From identity | ~0.5 d |
 | CLIR (OIR) | TS 24.607 | AS (originating) + UE | EasyIMS: permanent or temporary default mode, `Privacy: id`. PAI is stripped at the trust boundary at the P-CSCF and SBC (*no SBC is built: towards carriers, the Asterisk gateway passes identity only where `trust_id_outbound` is set; ADR-0025*) | ~1 d |
 | Do Not Disturb | none (operator service) | AS (terminating) | EasyIMS: reject with a configurable code (480/486/603), or forward to the CFU target | ~0.5 d |
-| Three-way calling | TS 24.605, 24.147, IR.92 §2.3.3 | Network focus + UE | Provisional (the conference focus) | 2–4 wk incl. device tests |
-| Conference (N-way) | TS 24.147 | Network focus | Provisional | (included above) |
+| Three-way calling | TS 24.605, 24.147, IR.92 §2.3.3 | Network focus + UE | Provisional (the conference focus). *As built: `asterisk-conference`, off by default* | 2–4 wk incl. device tests |
+| Conference (N-way) | TS 24.147 | Network focus | Provisional. *As built: as above, up to 6 participants by default* | (included above) |
 | Supplementary-service provisioning | — | EasyIMS UI/API | EasyIMS: per-subscriber and per-profile defaults | ~1 wk |
-| Subscriber self-care via Ut (XCAP) | TS 24.623 | UE ↔ XDMS | OpenXCAP patch set plus Ut gateway. **Best effort**: Android ships with Ut **off** (`carrier_supports_ss_over_ut_bool=false`), and vendor IMS stacks vary | 2–3 wk |
+| Subscriber self-care via Ut (XCAP) | TS 24.623 | UE ↔ XDMS | OpenXCAP patch set plus Ut gateway (*as built: EasyIMS's own XCAP server in `easyims-mmtel`*). **Best effort**: Android ships with Ut **off** (`carrier_supports_ss_over_ut_bool=false`), and vendor IMS stacks vary | 2–3 wk |
 | Registration state for the AS | TS 24.229 §5.4.1.7 | S-CSCF → AS | Third-party REGISTER (works today). Reg-event SUBSCRIBE from ASs is on Kamailio master only (2026-12-03) | ~1 d |
 
 **Total estimate:** about 9–14 engineer-weeks, including device interop work.
 
 **Not in scope for v1:**
-- TIP/TIR, ECT, CCBS
+- TIP/TIR, ECT, CCBS (*as built: TIP/TIR are supported, ADR-0029*)
 - voicemail and MWI
 - USSI
-- feature codes (star codes). These could be added later as a TAS script feature for handsets without Ut.
+- feature codes (star codes). These could be added later as a TAS script feature for handsets without Ut. (*As built: dialled feature codes, off by default, with North American vertical service codes such as `*72`/`*73` as the defaults, and spoken confirmations played by the conference focus with Asterisk's stock prompts, which the operator can replace; ADR-0029 item 6.*)
 
 ## 4. Data model (settings)
 
@@ -122,6 +124,8 @@ Effort figures are estimates.
 
 The TAS projection table is rendered from this model. Nothing else writes to it.
 
+*As built (ADR-0029): no projection table and no normalised rows. Each subscriber has one simservs XML document (keyed by IMSI) in the `mmtel` MariaDB database; the GUI form, Ut and the feature codes all edit that document, and each change is kept in its version history.*
+
 ## 5. Risks specific to the TAS
 
 | ID | Risk | Mitigation |
@@ -129,4 +133,4 @@ The TAS projection table is rendered from this model. Nothing else writes to it.
 | R-12 | Diverted calls re-enter as originating sessions (Kamailio has no "originating after diversion" case), which can cause double barring, CLIR on the wrong party, or loops | Diversion-loop guards (History-Info count, max 5). Dedicated e2e tests |
 | R-13 | Handsets may never use Ut on private PLMNs | The UI is the primary path. Ut is labelled best effort. Results go in the device matrix |
 | R-14 | Conference focus interop (REFER with Replaces, `sec-agree`) | Provisional SylkServer adapter, compared with FreeSWITCH against explicit exit criteria in Phase 8 |
-| R-16 | AMR/AMR-WB/EVS patents, if the focus transcodes | Use rtpengine and the opt-in codec pack ([06](06-media-rtpengine.md)) |
+| R-16 | AMR/AMR-WB/EVS patents, if the focus transcodes | Use rtpengine and the opt-in codec pack ([06](06-media-rtpengine.md)). *As built: the focus uses Asterisk's packaged `codec_amr`, like the PSTN gateway; EVS is not available* |

@@ -75,6 +75,9 @@ subscriber's `ims` APN: that is why the core needs a QCI 1 rule.
 - **On each call** it creates an app session at the PCF when the 180, 183 or 200 with SDP passes:
   the phone's IPv4 address, the `ims` DNN, an audio component (and video if present) with RTP and
   RTCP flows, and the bandwidth from the SDP. It deletes it on `BYE`, `CANCEL` or an error answer.
+- **Flow descriptions** follow TS 29.214: in each flow, `permit out` is the downlink, from the far
+  end to the phone, and `permit in` the uplink, from the phone to the far end. The PCF and SMF turn
+  them into the QoS flow's packet filters, which the phone and the gNodeB check.
 - **Optional QoS references** name a QoS profile configured in the PCF; without them the PCF maps
   audio to 5QI 1 and video to 5QI 2.
 - **If an N5 request fails**, the call goes on without a dedicated flow (best effort); it is never
@@ -114,7 +117,7 @@ address.
 |---|---|
 | Rx only | Every phone uses Rx. A failed request releases the call. |
 | N5 only | Every phone uses N5. A failed request leaves the call best effort. |
-| Rx and N5 | Phones on NR (seen from their `P-Access-Network-Info`) use N5. Others try Rx first and fall back to N5. |
+| Rx and N5 | Phones on NR use N5. Others try Rx first and fall back to N5. The P-CSCF knows each phone's access from its `P-Access-Network-Info`, or from a newer report from the packet core (an Rx `RAR`, an N5 `ACCESS_TYPE_CHANGE`). |
 
 Phones on Wi-Fi calling get no per-call Rx or N5 by default, whichever is enabled: see
 [Wi-Fi Calling](/docs/ims/wifi-calling#the-wi-fi-calling-page) (set on the [Wi-Fi Calling](/wifi) page).
@@ -145,9 +148,10 @@ These are in **IMS setup, step 3 (Packet core)**.
 | SCP address | none; required with N5 on | Published as `scp.<5GC domain>`, the host the P-CSCF sends N5 requests to. |
 | SCP port | 7777 | The SCP's SBI port. |
 | P-CSCF HTTP/2 port | 7777 | The local port advertised for PCF notifications. |
-| PCF address | empty | Optional; only publishes the name `pcf.<5GC domain>`. |
+| PCF address | empty | Optional; publishes the name `pcf.<5GC domain>` and lets the PCF's notifications through the firewall. Set it when the PCF is not on the SCP's address. |
 | Audio QoS reference | empty | Optional; a QoS profile name from the PCF's `qos_profiles`. Letters, digits, `.`, `_` and `-`, up to 64. Empty means 5QI 1 by media type. |
 | Video QoS reference | empty | The same for video; empty means 5QI 2. |
+| Signalling session at registration | on | One app session per registered phone for its signalling (`WITH_N5_REG`), as described above. |
 
 > [!WARNING]
 > A QoS reference that the PCF doesn't know makes the PCF answer `403`, and the call runs without a
@@ -157,7 +161,7 @@ These are in **IMS setup, step 3 (Packet core)**.
 
 | Option | Default | What it does |
 |---|---|---|
-| OCS address | empty | Publishes `ocs.<EPC realm>` for the S-CSCF's Ro interface. Online charging itself stays off. |
+| OCS address | empty | Only publishes `ocs.<EPC realm>`, for nodes that look the OCS up by that name (such as the packet core's SMF). Online charging itself is set on the [Charging](/charging) page; see [Charging](/docs/ims/charging). |
 
 ## Best practices
 
@@ -182,6 +186,7 @@ These are in **IMS setup, step 3 (Packet core)**.
 | Identity or realm mismatch | The PCRF Diameter identity or realm differs from the PCRF's own configuration. |
 | Calls released with "Sorry no QoS available" | The AAR failed: no QCI 1 PCC rule, or the phone's `ims` session isn't known to the PCRF (common with test clients). |
 | VoNR calls work but `n5_auth_failed` grows | The SCP can't find a PCF, or a QoS reference is unknown. |
+| A VoNR call drops a few seconds after it is answered; N5 succeeded | The gNodeB refused the 5QI 1 flow: the phone has VoNR off (some phones don't turn it on for test PLMNs), or the RAN has no 5QI 1 profile. Turn VoNR on in the phone (the SIP trace shows N5 `201` and then the phone's `BYE`). |
 
 ## See also
 

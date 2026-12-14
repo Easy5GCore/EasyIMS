@@ -44,8 +44,9 @@ These are the defaults. The firewall rules are generated from this list (see [Fi
 | P-CSCF SIP | UE-facing address | 5060 UDP and TCP | Phones | `@ue` |
 | P-CSCF IPsec protected ports | UE-facing address | 5100–5109 and 6100–6109 (client and server port pairs) UDP and TCP, plus ESP | Phones | `@ue` |
 | rtpengine media | Media address (the UE-facing address unless set) | 20000–30000 UDP | Phones | `@ue` |
-| P-CSCF Rx (Diameter) | UE-facing address | 3871 TCP and SCTP, when Rx is on | Packet core | `@core` |
-| P-CSCF N5 notifications | UE-facing address | 7777 TCP, when N5 is on | Packet core | `@core` |
+| P-CSCF Rx (Diameter) | Core-facing address (the UE-facing address unless set) | 3871 TCP and SCTP, when Rx is on | Packet core | `@core` |
+| P-CSCF N5 notifications | Core-facing address (the UE-facing address unless set) | 7777 TCP, when N5 is on | Packet core | `@core` |
+| Ut (XCAP), when MMTel and Ut are on | The UE-facing address unless set | 80 TCP (443 too with HTTPS) | Phones | `@ue` |
 | DNS (BIND) | `127.0.0.1` plus any addresses in **Also answer on** | 53 UDP and TCP | Anyone you list | none (any source) |
 | PSTN trunk, per carrier | The carrier's **Local address** | 5080 (5081 for TLS) | Carriers | `@carriers` |
 | PSTN gateway media | Each trunk's local address | 32000–35999 UDP | Carriers' media servers | none (any source; Asterisk's strict RTP) |
@@ -54,10 +55,13 @@ These are the defaults. The firewall rules are generated from this list (see [Fi
 | HSS | `127.0.1.3` | 3868 Diameter | Host only | |
 | PSTN gateway, IMS side | `127.0.1.4` | 5060 | Host only | |
 | SMSC (when enabled) | `127.0.1.5` | 5060 | Host only | |
+| TAS (when MMTel is on) | `127.0.1.6` | 5060 | Host only | |
+| Conference focus (when conferences or spoken confirmations are on) | `127.0.1.7` | 5060 SIP, 5062 conference events (conferences on); media 31000–31999 UDP on the media address | Host only | |
+| Charging gateway (when charging uses a CHF) | `127.0.1.8` | 3868 Diameter | Host only | |
 | Trace collector (HEP) | `127.0.10.80` | 9060 UDP | Host only | |
 | Monitoring (Prometheus, exporters) | `127.0.0.1` | 9090 and others | Host only | |
 
-The Rx and N5 ports listen on the P-CSCF's UE-facing address. The PCRF or PCF must be able to reach it; when the core network and the UE-facing network differ, route accordingly.
+Rx and N5 share one core-facing address: the P-CSCF's UE-facing address unless you give them another one in the **Service addresses** card (below). The P-CSCF connects to the PCRF or SCP from it, and the PCRF or PCF must be able to reach it; when the core network and the UE-facing network differ, move Rx to an address on the core network, or route accordingly.
 
 ### Where each address is set
 
@@ -67,6 +71,9 @@ The Rx and N5 ports listen on the P-CSCF's UE-facing address. The PCRF or PCF mu
 | IPsec ports | **IMS setup**, card **IPsec (3GPP TS 33.203)**: **Protected client port**, **Protected server port**, **Port pairs** |
 | Internal (loopback) addresses | **IMS setup**, card **Internal addresses**. Change them only to avoid a clash |
 | DNS extra addresses | **IMS setup**, card **Name resolution**, **Also answer on** |
+| Core-facing address (Rx and N5) | Network page, **Service bindings** tab, **Service addresses** card: move the Rx service to another address (N5 follows it), or N5 when Rx is off |
+| Ut (XCAP) address and port | **MMTel services**, card **Ut (XCAP) for phones** |
+| SMSC address | **SMS** page |
 | Trunk addresses | **PSTN Breakout**, each carrier's **Local address** and **Local port** |
 | Management address | Set at installation |
 

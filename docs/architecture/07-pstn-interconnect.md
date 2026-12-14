@@ -4,7 +4,7 @@
 
 - **Status:** Superseded by ADR-0025 (was Proposed, Phase 0)
 - **Date:** 2026-12-10
-- **Evidence:** [research/06-pstn-interconnect.md](../research/06-pstn-interconnect.md), [research/05-rtpengine.md](../research/05-rtpengine.md)
+- **Evidence:** research notes 06-pstn-interconnect.md and 05-rtpengine.md (local, not published)
 - **Decision:** [ADR-0007](../decisions/0007-pstn-kamailio-sbc.md)
 
 ## 1. Positioning

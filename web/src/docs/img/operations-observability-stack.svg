@@ -38,7 +38,7 @@
   <g font-size="11" fill="var(--color-fg-muted)">
     <text x="536" y="128">Unix socket only</text>
     <text x="536" y="146">folder "EasyIMS",</text>
-    <text x="536" y="164">6 read-only dashboards</text>
+    <text x="536" y="164">10 read-only dashboards</text>
     <text x="536" y="182">no login form</text>
   </g>
 

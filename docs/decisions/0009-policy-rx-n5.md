@@ -2,9 +2,10 @@
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
 - **Amended 2026-12-12:** the N5 registration session and the PCF's notifications, as built ([below](#amendment-2026-12-12-n5-as-built)).
-- **Status:** Accepted as amended by ADR-0022: Rx through `ims_qos` and N5 from the P-CSCF script are built, each a site toggle. Q1 answered: EasyIMS never registers with the core's NRF. Unverified until Phase 8
+- **Amended 2026-12-13:** the N5 flow directions fixed, lost signalling on a registration session acted on, and the real-phone results ([below](#amendment-2026-12-13-n5-flow-directions-and-lost-signalling)).
+- **Status:** Accepted as amended by ADR-0022: Rx through `ims_qos` and N5 from the P-CSCF script are built, each a site toggle. Q1 answered: EasyIMS never registers with the core's NRF. Verified on real phones with Open5GS 2.8.0 (2026-12-13, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): Rx set up QCI 1 dedicated bearers for VoLTE calls, and N5 a 5QI 1 QoS flow for the NR leg of 4G↔5G calls once the N5 flow descriptions were corrected ([amendment of 2026-12-13](#amendment-2026-12-13-n5-flow-directions-and-lost-signalling)). Not verified yet: 5G↔5G between two VoNR phones
 - **Date:** 2026-12-10
-- **Research:** [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md), [01-kamailio-ims.md](../research/01-kamailio-ims.md) §7
+- **Research** (local notes, not published): `08-policy-charging-emergency.md`, `01-kamailio-ims.md` §7
 
 ## Context
 
@@ -101,3 +102,9 @@ The P-CSCF always subscribes to each UE's registration state (TS 24.229 §5.2.3;
   - registration sessions against the Open5GS PCF on real VoNR handsets, including PDU session release;
   - network de-registration;
   - a P-CSCF restart while sessions exist.
+
+## Amendment (2026-12-13): N5 flow directions and lost signalling
+
+- **Flow directions.** Every N5 `fDescs` pair in the P-CSCF's `mo.cfg` and `mt.cfg` named the directions the wrong way round. TS 29.214 §5.3.8, which Npcf_PolicyAuthorization reuses, makes `permit out` the downlink rule (from the far end towards the UE) and `permit in` the uplink rule (from the UE). With the rules reversed, the 5QI 1 flow's packet filters named the UE's own address as the far end: an iPhone on NR rejected the PDU session modification, and a gNB refused a Pixel's flow. Fixed in `925ae1e`; `TestN5FlowDescriptionsPointAtTheUE` guards it. LTE was not affected: Rx flow descriptions come from `ims_qos`.
+- **Lost signalling on a registration session.** A `FAILED_RESOURCES_ALLOCATION` notification for a UE's registration session is no longer only logged. As with Rx (TS 29.214 §4.4.6.3), the P-CSCF deletes that session and counts it (`n5_signalling_lost`, "N5 signalling lost" on Health); the UE's next REGISTER creates a new one.
+- **Verified on real phones** with Open5GS 2.8.0, an eNodeB and a gNodeB (2026-12-13, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): VoLTE calls with QCI 1 dedicated bearers through Rx, and 4G↔5G calls in both directions, where the NR leg's N5 app session was created (`201`) and the gNB accepted the 5QI 1 flow. Not verified yet: a call between two VoNR phones, and the registration session's PDU-session-release and restart cases listed above.

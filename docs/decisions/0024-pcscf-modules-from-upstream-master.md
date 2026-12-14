@@ -1,10 +1,10 @@
 # ADR-0024: Build the P-CSCF's Kamailio modules from upstream master
 
-- **Status:** Accepted (owner, 2026-12-11: "if we have to compile and integrate the fix ourselves we will"; include the SPI fix)
+- **Status:** Accepted (owner, 2026-12-11: "if we have to compile and integrate the fix ourselves we will"; include the SPI fix). Built: `packaging/kamailio/build-pcscf-modules.sh` runs at install time; the real-phone baseline of 2026-12-13 ran on it ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
 - **Date:** 2026-12-11
 - **Deciders:** project owner, architect
 - **Amends:** [ADR-0022](0022-align-with-reference-vm103.md) (Kamailio from the Ubuntu archive)
-- **Extended (2026-12-11 and 2026-12-12):** the same build compiles eight modules. It also builds Ubuntu's own `ims_auth`, `auth` and `cdp` with patches 0003–0005 (no secrets in the log; cdp's peer socket race), and Kamailio's `nghttp2`, which Ubuntu does not package, with patches 0006–0008 (h2c; no second reply). `nghttp2` serves the PCF's N5 notifications ([ADR-0009](0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built)). Details: `packaging/kamailio/README.md`
+- **Extended (2026-12-11 to 2026-12-14):** the same build now compiles twelve modules, with patches 0001–0035 and 0040. Besides the four P-CSCF modules, it builds Ubuntu's own `ims_auth`, `auth` and `cdp` with patches 0003–0005 (no secrets in the log; cdp's peer socket race), and Kamailio's `nghttp2`, which Ubuntu does not package, with patches 0006–0008 (h2c; no second reply). `nghttp2` serves the PCF's N5 notifications ([ADR-0009](0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built)). Later patches build Ubuntu's own `ims_registrar_scscf`, `ims_usrloc_scscf`, `ims_dialog` and `ims_charging` too (S-CSCF fixes, no leaked dialogs, online charging). Details: [`packaging/kamailio/README.md`](../../packaging/kamailio/README.md)
 
 ## Context
 

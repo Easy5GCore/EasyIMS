@@ -1,16 +1,24 @@
 # Test strategy
 
-- **Status:** Proposed (Phase 0, revised 2026-12-10)
+- **Status:** Proposed (Phase 0, revised 2026-12-10); [how it runs today](#0-where-testing-stands-2026-12-14) added 2026-12-14
 - **Date:** 2026-12-10
-- **Evidence:** [research/11-technology-stack.md](../research/11-technology-stack.md) §4
+- **Evidence** (local note, not published): `11-technology-stack.md` §4
 
 The brief's acceptance criteria require proof that things work, not just that the UI renders. Tests are layered so each layer runs where it can.
 
 **When:** the owner wants the product built in full first. This strategy is therefore carried out in **roadmap Phase 8**, after the feature-complete milestone ([roadmap.md](roadmap.md)). The "When" column below describes the cadence **from Phase 9 on**, once tests become merge gates. Until a feature passes the relevant level, it is labelled "built, unverified".
 
 The final, end-to-end check on a separate host with real radio, handsets and every external NF is the
-[final acceptance test](../testing/final-acceptance-test.md). The Docker dev lab used for S1/S2 is in
-[`test/lab/`](../../test/lab/README.md).
+[final acceptance test](../testing/final-acceptance-test.md). The dev lab used for S1/S2 (VMs on a Proxmox host since
+2026-12-13; Docker on one host before) is in [`test/lab/`](../../test/lab/README.md).
+
+## 0. Where testing stands (2026-12-14)
+
+- **Unit and golden tests** exist for the Go packages (`go test ./...`: renderers, validators, the rendered Kamailio scripts, parsers, the MMTel engine and XCAP server, the charging gateway, MFA) and the web app (`npm test` in `web/`: the in-app docs' pages, links, anchors and diagrams, and the explanation knowledge bases' coverage). CI does not run them yet: it builds, vets, runs staticcheck and govulncheck, lints and builds the web app. Tests become merge gates in Phase 9.
+- **S1/S2 in the dev lab** ([`test/lab/`](../../test/lab/README.md)): sipp_ipsec phones (IPsec on) behind UERANSIM 3.3 UEs and the lab's Open5GS core, a SIPp carrier, both reference ePDGs with a software SWu UE, SigScale's OCS and CHF and free5GC's CHF. The regression suite (registration, calls, PSTN in and out, `999`, SMS, conference, Wi-Fi calling) passed on 2026-12-13. UERANSIM can't modify a PDU session, so N5 media is checked on real radios instead.
+- **S3** (srsRAN_4G) is not set up; a real eNodeB took its place.
+- **S4, real phones** on a real eNodeB and gNodeB with Open5GS 2.8.0 ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): VoLTE 4G↔4G and 4G↔5G calls with QCI 1 / 5QI 1 bearers, SMS over IMS, and the MMTel spoken confirmations of dialled feature codes. 5G↔5G between two VoNR phones is not verified yet. Per handset: the device matrix in §3.
+- **Not yet:** the network VM matrix, the upgrade suite, UI e2e (Playwright), fuzzing, and the [final acceptance test](../testing/final-acceptance-test.md).
 
 ## 1. Levels
 
@@ -18,9 +26,9 @@ The final, end-to-end check on a separate host with real radio, handsets and eve
 |---|---|---|---|
 | Unit | Go packages (renderers, validators, saga, crypto, parsers), React components | CI | Every commit |
 | Golden / determinism | Every adapter's rendered output for fixture models is byte-identical, and native validators pass (`kamailio -c`, `named-checkzone`, `nft -c` in a container or VM *build step*, never at runtime) | CI | Every commit |
-| Integration | API ↔ PostgreSQL; agent ↔ systemd in a VM; pyHSS adapter against a real pyHSS; the read-only Open5GS import connector against MongoDB loaded with Open5GS fixture documents per release line | CI (service containers allowed for **test dependencies only**) | Every commit |
+| Integration | API ↔ MariaDB; agent ↔ systemd in a VM; pyHSS adapter against a real pyHSS; the read-only Open5GS import connector against MongoDB loaded with Open5GS fixture documents per release line | CI (service containers allowed for **test dependencies only**) | Every commit |
 | **S0: health** | Install the packages on a fresh VM, run the setup wizard through the API, run the health check | CI VM | Every PR |
-| **S1: core e2e** | SIPp 3.8 in network namespaces: REGISTER with AKAv1-MD5 (`aka_K`/`aka_OP`), INVITE, RTP both ways (`-3` exit code on RTP failure), BYE. Supplementary-service scenarios: multi-party SIPp (CDIV, barring, CLIR, ACR, DND). PSTN scenarios against a SIPp "carrier" (registration and IP auth, failover, AMR-WB↔G.711 when the codec pack is installed) | CI VM (native EasyIMS install) | Every PR touching IMS paths, plus nightly |
+| **S1: core e2e** | SIPp 3.8 in network namespaces: REGISTER with AKAv1-MD5 (`aka_K`/`aka_OP`), INVITE, RTP both ways (`-3` exit code on RTP failure), BYE. Supplementary-service scenarios: multi-party SIPp (CDIV, barring, CLIR, ACR, DND). PSTN scenarios against a SIPp "carrier" (registration and IP auth, failover, AMR-WB↔G.711 transcoded by the PSTN gateway) | CI VM (native EasyIMS install) | Every PR touching IMS paths, plus nightly |
 | **S2: 5GC lab** | Open5GS (Docker, test only) + UERANSIM 3.4 UE with an `ims` DNN; SIPp/test UE bound to the UE tun address, so traffic goes through the UPF to the P-CSCF; N5 when enabled | Nightly lab VM | Nightly |
 | **S3: EPC lab** | Open5GS EPC + srsRAN_4G (ZMQ) for the VoLTE path, with Rx dedicated bearer verification (QCI 1) | Nightly lab | Nightly |
 | **S4: devices** | Real handsets on the lab RAN: registration with IPsec, calls, dedicated bearer, CDIV, CLIR, 3-way calling, Ut | Owner's lab | Before each release |
@@ -31,16 +39,21 @@ The final, end-to-end check on a separate host with real radio, handsets and eve
 
 ## 2. Known coverage gaps (stated, not hidden)
 
-- **IPsec sec-agree:** no maintained open-source UE supports it, so it is covered only at S4 (devices). A Go test UE with XFRM support is a possible later addition.
+- **IPsec sec-agree:** no maintained open-source UE stack supports it. The dev lab uses sipp_ipsec (SIPp with IMS-AKA and the IPsec SAs, pinned in `test/lab`), which covers the P-CSCF side; handset behaviour is covered only at S4 (devices).
 - **Ut/GBA:** GBA is not supported. Ut with digest or source-IP binding is covered at S1 (HTTP client) and S4.
 - **EVS transcoding:** only with an operator-supplied library, so it is not in CI.
 - **Real carrier behaviour:** only when a test trunk is available (Q7).
 
-## 3. Device matrix (template, filled in during Phase 8)
+## 3. Device matrix (filled in during Phase 8)
+
+Results so far, from the [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md) (2026-12-13/14; – = not tested yet):
 
 | Handset | OS / modem | SIM | VoLTE reg | IPsec | QCI1 bearer | VoNR | CDIV | CLIR | 3-way | Ut | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| (TBD from Q5) | | | | | | | | | | | |
+| iPhone 14 Pro Max | – | test SIM, 001-01 | Yes (LTE and NR) | Yes | Yes | 5QI 1 flow accepted (4G↔5G calls) | – | – | – | – | 5G↔5G not tested: needs a second VoNR phone |
+| Samsung | – | test SIM, 001-01 | Yes (LTE and NR) | Yes | Yes | – | – | – | – | – | |
+| Samsung SM-G715U1 | – | test SIM, 001-01 | Yes | No (AKAv2-MD5 without IPsec) | – | – | – | – | – | – | Registers with Digest AKAv2-MD5 (accepted since 2026-12-14); a call to it and SMS over IMS worked |
+| Pixel 7 | – | test SIM, 001-01 | Yes (NR) | Yes | – | No: the gNB refused its 5QI 1 flow | – | – | – | – | Pixels keep VoNR off on test PLMNs; turn VoNR on, or use EPS fallback |
 
 ## 4. Acceptance criteria mapping
 
@@ -49,7 +62,7 @@ The final, end-to-end check on a separate host with real radio, handsets and eve
 | Installation | S0 on clean 26.04, plus the upgrade suite |
 | Networking | The network lab matrix, plus a reboot persistence test |
 | IMS components healthy | S0 health check, plus S1 |
-| Subscriber provisioning | Integration (pyHSS, TAS projection, XCAP; Open5GS import read path), plus S1/S2 using subscribers created through the UI wizard |
+| Subscriber provisioning | Integration (pyHSS, the MMTel service documents and Ut/XCAP; Open5GS import read path), plus S1/S2 using subscribers created through the UI wizard |
 | Registration | S1 (SIPp AKA), S2/S3 (through the core), S4 (devices with IPsec) |
 | Calling with two-way RTP | S1 RTP checks, rtpengine `query` counters, S4 |
 | VoLTE / VoNR | S3 / S2 signalling, plus S4 devices with bearer evidence (pcap of Gx RAR, dedicated bearer, or N5) |

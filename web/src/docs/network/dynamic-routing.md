@@ -61,7 +61,7 @@ By default EasyIMS accepts **everything** the neighbors send, except what the al
 - this host's connected subnets and its own announced prefixes, and every route that covers them;
 - loopback, link-local, multicast, `0.0.0.0/8` and their IPv6 equivalents.
 
-The guard comes first in the import policy, so neither the import setting nor the Advanced snippet can weaken it. A **max-prefix** limit per BGP neighbor (1,000 by default, counting filtered routes) stops a neighbor from flooding the host: the session drops and retries after 15 minutes.
+The guard comes first in the import policy, so neither the import setting nor the Advanced snippet can weaken it. After the guard, and before what you choose to learn, come two optional rejections of your own: **Never learn the UE pools** refuses any route equal to or inside a UE pool (for when the packet core also announces its pools over OSPF or BGP and the static routes to it should stay in use), and **Also never accept** lists further prefixes, written like the custom list (`192.0.2.0/24 le 32`). Validation refuses the UE pool switch with no UE pool declared or with a choice that accepts the pools, a pool set to be learned that the policy would reject, and **Prefer a learned default** when the default route is rejected. A **max-prefix** limit per BGP neighbor (1,000 by default, counting filtered routes) stops a neighbor from flooding the host: the session drops and retries after 15 minutes.
 
 ### Static routes stay primary
 
@@ -141,7 +141,7 @@ What to announce: the host's service addresses and subnets are listed with what 
 | **Nothing (only announce)** | |
 | **Custom list** | Prefixes you list, each optionally with `le N` or `ge N` |
 
-The step lists what the guard always rejects, in plain words, and has **Prefer a learned default**.
+The step lists what the guard always rejects, in plain words, and has **Never learn the UE pools**, **Also never accept** (one prefix per line) and **Prefer a learned default**.
 
 ### Review and apply
 
@@ -155,7 +155,7 @@ A one-line summary of the setup and anything still missing. **Review and apply**
 | **Neighbors** | Every OSPF adjacency, BGP session and BFD session, live: state, uptime, prefixes received / accepted / sent, BFD, and the last problem with a hint. Click a BGP neighbor for its routes |
 | **Links and neighbors** | The transits and BGP neighbors with **Rotate**, **Edit** and **Remove**; **Settings** (router ID, OSPF and BGP on or off, graceful restart, BFD timers), **Transit**, **BGP neighbor** |
 | **Advertised networks** | What is announced, over which protocols, and to how many neighbors |
-| **What this host learns** | The import choice, the default route behaviour and each UE pool's source |
+| **What this host learns** | The import choice, what is never accepted, the default route behaviour and each UE pool's source |
 | **Learned routes** | FRR's route table (all, BGP or OSPF) with whether each route is used and why not, for example "a BGP route wins (distance 20 against 110)" or "filtered by the import policy"; and the OSPF database view |
 | **Events** | Neighbor state changes since the API started. FRR's own log lines are under Logs, **Dynamic routing** |
 | **FRR configuration** | The files EasyIMS writes (secrets masked), the file as applied, the running delta and the exporter settings; the **Advanced snippet** editor |
@@ -235,6 +235,7 @@ It stops and disables FRR, removes the routing firewall rules, puts FRR's packag
 | BGP drops with "Reached received prefix count" | The neighbor sent more routes than max prefixes; raise the limit or filter on the router. It retries after the retry time |
 | BGP up but **0 accepted** | The import choice doesn't match what the neighbor sends, or the guard rejects it (see Received) |
 | A learned default isn't used | Expected: the static default gateway stays primary unless **Prefer a learned default** is on |
+| A UE pool, or part of it, is reached through a router instead of the packet core host | The packet core or a router announces the pool, and **Everything** learns it. Turn on **Never learn the UE pools** so only the static pool routes are used |
 | The routers don't see an advertised prefix | It isn't ticked for that protocol, or a custom prefix has no covering route (tick **Anchor**) |
 | A drift banner after someone used `vtysh` | Re-apply EasyIMS's configuration, or capture the lines into Advanced |
 

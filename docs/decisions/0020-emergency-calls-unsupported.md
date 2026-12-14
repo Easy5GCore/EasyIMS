@@ -1,9 +1,9 @@
 # ADR-0020: Emergency calling is unsupported in v1, and the product says so plainly
 
 - **Amended by [ADR-0025](0025-pstn-asterisk-gateway.md)** (2026-12-12; owner decision 2026-12-11): **no 911 routing at all, not even a lab route.** `999` is a test number that stands in for 911 and is answered locally. See [the amendment](#amendment-2026-12-12-no-911-999-is-a-test-number).
-- **Status:** Accepted as amended. Built 2026-12-12; unverified until Phase 8
+- **Status:** Accepted as amended. Built 2026-12-12. The `999` test number was answered locally in the dev lab's regression run (2026-12-13); the emergency cases as a whole (EMG) run in the [final acceptance test](../testing/final-acceptance-test.md)
 - **Date:** 2026-12-10
-- **Research:** [08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md)
+- **Research** (local notes, not published): `08-policy-charging-emergency.md`
 
 ## Context
 

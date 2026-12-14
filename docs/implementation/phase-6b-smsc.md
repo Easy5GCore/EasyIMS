@@ -1,8 +1,8 @@
 # Phase 6b plan: SMSC and SMS over IMS
 
-- **Status:** In progress (2026-12-12). Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
+- **Status:** Built (2026-12-12). Verified: T1–T12 on VM 110 (2026-12-12), MO and MT SMS in the dev lab's regression run (2026-12-13), and SMS over IMS on a real phone (2026-12-14, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)). Later steps (owner decisions 4–6) are open. Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
 - **Rule:** build first, verify in Phase 8. Every item here is "built, unverified" until its test below passes.
-- **Progress:** M1–M6 built (13 patches, 0001–0013). M7: Go and web tests pass; T1–T12 passed on VM 110 on 2026-12-12 (results under the table).
+- **Progress:** M1–M7 done: M1–M6 built (13 patches, 0001–0013, at the time); Go and web tests pass; T1–T12 passed on VM 110 on 2026-12-12 (results under the table). Patches 0014–0017 came later: tel URIs kept, the SIP failure reason recorded, and online charging of MO SMS with its records (ADR-0031).
 
 ## Milestones
 
@@ -83,4 +83,4 @@
 | T12 | Pass | Two queued messages survived an SMSC restart and were delivered when UE2 registered |
 | Regressions | Pass | `twoway_test.sh` (N5 on); inbound PSTN to DID 15125550100 → UE2 answered; UE1 to 999 → 200; a no-change deploy restarts nothing; an SMSC-only change restarts only the SMSC |
 
-Known limits: sipgo has no tel URI support, so a 202 to a MESSAGE with `To: <tel:…>` carries `To: <sip:tel:…>` (phones match responses by Via branch). After a failed SIP attempt VectorCore records the last route's reason ("no registration"), not the SIP code. Changing the default iFC in Advanced mode (pyHSS component) restarts only pyHSS: the S-CSCF drops its stored profiles at its next restart.
+Known limits found in this run, all fixed since: sipgo had no tel URI support, so a 202 to a MESSAGE with `To: <tel:…>` carried `To: <sip:tel:…>` (patch 0014 keeps tel URIs). After a failed SIP attempt VectorCore recorded the last route's reason ("no registration"), not the SIP code (patch 0015 records `sip_response:<code> <reason>`, `sip_timeout` or `sip_error`). Changing the default iFC in Advanced mode (pyHSS component) restarted only pyHSS (an Advanced-mode default-iFC change now restarts the S-CSCF too, `04c976e`).

@@ -13,7 +13,7 @@ A **DID** (direct inward dialling number, called DDI in some countries) is a pub
 
 ### MSISDNs are not DIDs
 
-Every subscriber has an **MSISDN**, the phone number stored with the SIM's identity in the HSS. Inside the IMS the MSISDN is the subscriber's identity: their public identity is `sip:<msisdn>@<domain>` and `tel:+<msisdn>`, and other subscribers reach them by dialling it.
+Every subscriber has an **MSISDN**, the phone number stored with the SIM's identity in the HSS. Inside the IMS the MSISDN is the subscriber's identity: their public identity is `sip:<msisdn>@<domain>` (with `tel:` and `+` forms of the same number beside it), and other subscribers reach them by dialling it.
 
 On a private LTE or 5G network the MSISDNs are often numbers you chose yourself (for example from a test range), not numbers any carrier knows. The numbers the outside world can dial are the DIDs your carrier assigned. So EasyIMS keeps them separate:
 

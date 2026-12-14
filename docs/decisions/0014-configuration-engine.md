@@ -19,7 +19,7 @@ The earlier draft rendered whole files from a database model and treated routing
 
 ### 1. The live config files are the source of truth (Cockpit model)
 
-- **Locations:** each component's config lives in its normal location, following the layout of the reference server VM 103 ([research note 12](../research/12-reference-vm103.md), local). There is no hidden generated copy.
+- **Locations:** each component's config lives in its normal location, following the layout of the reference server VM 103 (research note 12, `12-reference-vm103.md`, a local note that is not published). There is no hidden generated copy.
 - **Reading:** EasyIMS reads the files to show the current state. It writes them only through the change pipeline (§4).
 - **Cross-cutting data stays in PostgreSQL:** IMS identity, service bindings, network, subscribers and carriers. It is **projected** into the files as *managed keys* (§3).
 

@@ -1,8 +1,29 @@
 # Third-party notices
 
 Material by others that EasyIMS uses at run time but does not ship itself. Licences of code
-EasyIMS builds from source are listed with that code (`packaging/*/README.md`,
-`internal/ims/templates/NOTICE.md`).
+EasyIMS vendors or builds from source are recorded with that code:
+
+- the Kamailio module sources in `packaging/kamailio/upstream/` (pin and licence in its `UPSTREAM`
+  file; each file carries its SPDX header), built at install time with `packaging/kamailio/patches/`
+  ([packaging/kamailio/README.md](packaging/kamailio/README.md));
+- VectorCore SMSC in `packaging/vectorcore-smsc/upstream/` (pin in `UPSTREAM`, licence in its
+  `LICENSE`), built into the release with `packaging/vectorcore-smsc/patches/`;
+- pyHSS, fetched at install time at a pinned release from `https://github.com/pyhss/pyhss` and
+  patched with `packaging/pyhss/patches/` (`packaging/pyhss/install-pyhss.sh`);
+- the Kamailio routing scripts and other template material: `internal/ims/templates/NOTICE.md`.
+
+## Software the installer adds
+
+`packaging/install.sh` installs these from the Ubuntu archive; each package's licence is in
+`/usr/share/doc/<package>/copyright` on the host: MariaDB (`mariadb-server`), Redis
+(`redis-server`), chrony, nftables, Kamailio (`kamailio` and its `-ims-`, `-mysql-`, `-tls-`,
+`-xml-`, `-json-`, `-presence-`, `-utils-`, `-extra-` and `-sctp-modules`), rtpengine
+(`rtpengine-daemon`, `rtpengine-utils`), BIND (`bind9`, `bind9-utils`), Asterisk (`asterisk`,
+`asterisk-modules`, `asterisk-core-sounds-en-wav`), FRR (`frr`, `frr-pythontools`,
+`prometheus-frr-exporter`), `systemd-coredump`, and the tools `iproute2`, `ca-certificates`, `curl` and
+`tcpdump`. With monitoring on (the default),
+`packaging/observability/install-observability.sh` adds Prometheus, promtool and the node, MariaDB
+and Redis exporters from Ubuntu, and Grafana OSS from Grafana Labs' APT repository.
 
 ## Audio
 

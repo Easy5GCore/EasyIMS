@@ -53,10 +53,13 @@ name for every function:
 | `hss.<IMS domain>` | HSS; also its Diameter identity | `127.0.1.3` |
 | `ims-agw.<IMS domain>` | rtpengine's control interface | `127.0.0.1` |
 | `ibcf.<IMS domain>` | PSTN gateway, when PSTN is on | `127.0.1.4` |
-| `smsc.<IMS domain>` | SMSC, when SMS over IMS is on | its address |
-| `tas.<IMS domain>` | Application server, when its address is set | its address |
+| `smsc.<IMS domain>` | SMSC, when SMS over IMS is on (the default) | its address (`127.0.1.5` for the built-in one) |
+| `tas.<IMS domain>` | MMTel TAS when MMTel is on, else an external application server when its address is set | `127.0.1.6`, or its address |
+| `conf.<IMS domain>` | Conference URIs, when MMTel conferencing is on | the TAS address |
+| `xcap.<IMS domain>`, `xcap.ims.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` | Ut (XCAP root), when MMTel and Ut are on | the Ut address |
 | `pcrf.<EPC realm>` (or the identity you set) | PCRF, when Rx is on | PCRF address |
 | `ocs.<EPC realm>` | OCS, when its address is set | its address |
+| `chfgw.<IMS domain>`, or the OCS peers' names | Online charging: the Ro-to-Nchf gateway, or the OCS peers set on the Charging page | `127.0.1.8`, or each peer's address |
 | `scp.<5GC domain>` | SCP, when N5 is on | SCP address |
 | `pcf.<5GC domain>` | PCF, when its address is set | its address |
 
@@ -67,13 +70,15 @@ The configurations refer to functions by these names: the P-CSCF sends registrat
 ### Two ways to resolve them
 
 **DNS server (BIND)**, the default. BIND on the appliance is authoritative for the three zones and
-nothing else: no recursion and no forwarding. It answers on `127.0.0.1` (and `::1`), plus any
-address you add. The host's resolver (`systemd-resolved`) sends only these three zones to it;
+nothing else: no recursion and no forwarding. (With MMTel's Ut on it also serves a fourth,
+`ims.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org`, the zone of the 3GPP XCAP root name.) It answers on
+`127.0.0.1` (and `::1`), plus any address you add. The host's resolver (`systemd-resolved`) sends only these zones to it;
 everything else goes to the host's normal DNS servers. Besides the A records, the IMS zone has:
 
 - NAPTR records at the apex for SIP over UDP and TCP, pointing to `_sip._udp` and `_sip._tcp` SRV
   records for the **I-CSCF**, the entry of the home domain;
-- SIP SRV records for each function;
+- SIP SRV records for each SIP function (P-CSCF, I-CSCF, S-CSCF, and the TAS, SMSC, PSTN gateway and
+  conference URIs when they are on);
 - a `_diameter._tcp` SRV record for the HSS.
 
 The EPC zone has `_diameter._tcp` for the PCRF when the Rx realm is the EPC realm; the 5GC zone has

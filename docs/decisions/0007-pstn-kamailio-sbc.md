@@ -4,7 +4,7 @@
 
 - **Status:** Superseded by ADR-0025 (was Proposed)
 - **Date:** 2026-12-10
-- **Research:** [06-pstn-interconnect.md](../research/06-pstn-interconnect.md)
+- **Research** (local notes, not published): `06-pstn-interconnect.md`
 - **Architecture:** [07-pstn-interconnect.md](../architecture/07-pstn-interconnect.md)
 
 ## Context

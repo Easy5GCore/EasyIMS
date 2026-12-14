@@ -1,14 +1,14 @@
 # Media architecture: RTPengine
 
 > **Amended (2026-12-12).** Two later ADRs change this design:
-> - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): rtpengine comes from the Ubuntu 26.04 archive (13.5.x, `rtpengine-daemon.service`), with kernel forwarding when the module loads and userspace otherwise.
+> - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): rtpengine comes from the Ubuntu 26.04 archive (13.5.x, `rtpengine-daemon.service`), with kernel forwarding when the module loads and userspace otherwise. One configuration, `/etc/rtpengine/rtpengine.conf`: one media interface (the media address, with an optional advertised address for NAT), ng control on `127.0.0.1:2223`, ports 20000–30000 and TOS 184 by default, and metrics on `127.0.0.1:9164`.
 > - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md): **there is no `rtpengine@interconnect` and no `libavcodec-extra` codec pack.** One rtpengine anchors UE media. PSTN calls continue from it to the Asterisk gateway, which is the TrGW: it relays carrier media on its own RTP range (32000–35999) and transcodes AMR/AMR-WB with `codec_amr`, on by default with a licence notice.
 >
 > The interconnect and codec-pack text below is the Phase 0 design and is marked where it no longer applies.
 
-- **Status:** Phase 0 design, amended as above. Built: one archive rtpengine that anchors UE media at the P-CSCF. Unverified until Phase 8
+- **Status:** Phase 0 design, amended as above. Built: one archive rtpengine that anchors UE media at the P-CSCF, on every call (there is no direct-media setting). Carried real-phone calls in the dev lab on 2026-12-13 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
 - **Date:** 2026-12-10
-- **Evidence:** [research/05-rtpengine.md](../research/05-rtpengine.md), [research/06-pstn-interconnect.md](../research/06-pstn-interconnect.md)
+- **Evidence:** research notes 05-rtpengine.md and 06-pstn-interconnect.md (local, not published)
 - **Decision:** [ADR-0006](../decisions/0006-media-rtpengine.md)
 
 ## 1. Version and packaging
@@ -48,8 +48,8 @@ Redis-backed call persistence is **off in v1**. Restarts are already rare and sc
   2. a single, predictable media address, which keeps firewalls and NAT safe;
   3. announcements and future recording or lawful-interception hooks;
   4. one place to enforce codec and SRTP policy.
-- **Open check.** Whether Rx/N5 flow descriptions stay correct when media is anchored is still to be verified with a pcap in Phase 8 (R-15).
-- **Direct-media mode.** "Anchor UE↔UE media" is a profile setting, so a deployment that wants UPF hairpinning can turn it off. That mode gives fewer statistics, and the UI says so.
+- **Open check.** Whether Rx/N5 flow descriptions stay correct when media is anchored is still to be verified with a pcap in Phase 8 (R-15). *(Checked on real phones on 2026-12-13: Rx gave every 4G leg its QCI 1 bearer, and N5's 5QI 1 flow was accepted once its flow descriptions pointed downlink at the UE, `925ae1e`.)*
+- **Direct-media mode.** "Anchor UE↔UE media" is a profile setting, so a deployment that wants UPF hairpinning can turn it off. That mode gives fewer statistics, and the UI says so. *(Not built: media is always anchored.)*
 
 ## 4. Codecs and transcoding
 
@@ -75,11 +75,11 @@ Redis-backed call persistence is **off in v1**. Restarts are already rare and sc
 
 | Need | Source |
 |---|---|
-| Dashboard aggregates: sessions, bandwidth, MOS, loss, jitter per interface | Prometheus `/metrics` on `listen-http` (`127.0.10.41:9910`, `127.0.10.42:9910`), scraped by the in-app collector |
+| Dashboard aggregates: sessions, bandwidth, MOS, loss, jitter per interface | Prometheus `/metrics` on `listen-http` (`127.0.10.41:9910`, `127.0.10.42:9910`), scraped by the in-app collector (*as built: `127.0.0.1:9164`, scraped by the local Prometheus, ADR-0019*) |
 | Per-call details for the RTP sessions table and call diagnostics | ng `list` and `query` over the HTTP/JSON ng endpoint (call-id → streams, codecs, packet and byte counters, MOS) |
 | Global health | ng `statistics`, `ping`; `rtpengine --nftables-status` through the agent |
 | Logs | journald `SYSLOG_IDENTIFIER=rtpengine-<instance>` |
-| Config | `/etc/easyims/generated/rtpengine/<instance>.conf`, rendered from the bindings model. Changes are applied by restart, with the impact warning "drops active calls on this instance" |
+| Config | `/etc/easyims/generated/rtpengine/<instance>.conf`, rendered from the bindings model. Changes are applied by restart, with the impact warning "drops active calls on this instance" (*as built: `/etc/rtpengine/rtpengine.conf`*) |
 
 ## 7. Security
 

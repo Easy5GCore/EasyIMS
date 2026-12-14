@@ -1,6 +1,6 @@
 # ADR-0029: MMTel supplementary services — Kamailio TAS with a Go service engine, our own Ut/XCAP server, an Asterisk conference focus driven over ARI
 
-- **Status:** Accepted (owner directive 2026-12-12: "support MMTel supplementary services with a TAS and Ut/XCAP; if we have to create our own we will"). Owner questions on the defaults are listed below; the build follows the picks until answered. Unverified until Phase 8
+- **Status:** Accepted (owner directive 2026-12-12: "support MMTel supplementary services with a TAS and Ut/XCAP; if we have to create our own we will"). Owner questions on the defaults are listed below; the build follows the picks until answered. Built. Verified in the dev lab with simulated phones (call forwarding to the PSTN, conference, spoken confirmations); the spoken confirmations of dialled feature codes were confirmed by the owner on real phones (2026-12-14). Not verified yet on real phones: the other services, Ut from a phone, conference
 - **Date:** 2026-12-12
 - **Deciders:** project owner, architect
 - **Research:** 18-mmtel-tas-ut-xcap.md (local), 04-tas-mmtel-xcap.md (local, superseded where they differ)

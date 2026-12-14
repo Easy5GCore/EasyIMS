@@ -12,7 +12,7 @@ Every file EasyIMS manages can be seen and changed in the GUI, either as individ
 
 ## Concepts
 
-**Two layers.** Most settings come from the **IMS setup** wizard and the **PSTN Breakout** page, which describe the whole site (domain, addresses, Rx or N5, carriers…). Deploying the site *renders* the files of every component from it. The **Configuration** pages then give you every individual setting and file of each component, including those no wizard covers.
+**Two layers.** Most settings come from the **IMS setup** wizard and the feature pages (**PSTN Breakout**, **SMS**, **MMTel services**, **Wi-Fi Calling**, **Charging**), which describe the whole site (domain, addresses, Rx or N5, carriers…). Deploying the site *renders* the files of every component from it. The **Configuration** pages then give you every individual setting and file of each component, including those no wizard covers.
 
 **Draft, then apply.** Nothing you type changes a running service. You build a draft, review exactly what will change, let the component's own checker validate it, then apply it. This is the same discipline as a change ticket, built into the tool.
 
@@ -30,11 +30,17 @@ Every file EasyIMS manages can be seen and changed in the GUI, either as individ
 | MariaDB, Redis | Restart | None |
 | DNS (BIND) | Reload | `named-checkconf -z` |
 | Hosts file (`/etc/hosts`) | Nothing to restart | None |
+| Host time (chrony) | Restart | EasyIMS's own check of the chrony directives |
 | Monitoring (Prometheus) | Restart | `promtool check config` |
 | PSTN gateway (Asterisk) | Reload (some files restart it) | None: Asterisk has no offline checker |
+| SMSC (VectorCore SMSC) | Restart | The SMSC's own `-check` of `smsc.yaml` |
+| MMTel TAS (Kamailio) | Restart | `kamailio -c` |
+| MMTel services and Ut (`easyims-mmtel`) | Restart | `easyims-mmtel -check` |
+| Conference focus (Asterisk) | Restart | None |
+| Charging gateway (`easyims-chfgw`) | Restart | `easyims-chfgw -check` |
 | Dashboards (Grafana) | Restart | None |
 
-On the Configuration index they are grouped as IMS core, Subscriber data, Media, PSTN Breakout, Databases, Host and Monitoring. Each card shows badges such as **unapplied draft**, **changed outside EasyIMS**, **applying** or **not provisioned**.
+On the Configuration index (and under **Components** in the navigation) they are grouped as IMS core, Subscriber data, Media, PSTN Breakout, SMS, MMTel services, Charging, Databases, Host and Monitoring. Each card shows badges such as **unapplied draft**, **changed outside EasyIMS**, **applying** or **not provisioned**.
 
 ### The draft
 
@@ -66,7 +72,7 @@ If any step fails, the previous files are restored and the services restarted au
 
 ### Deploying the site
 
-**IMS setup** and **PSTN Breakout** save to the IMS site draft. Their **Deploy** step renders every affected component's files and shows each file's status: new, changed, unchanged, delete, or conflict. If you had edited a file by hand, the deploy merges: your edits are kept, merged in, or replaced, and a real conflict is marked "conflicts with your edits", with **Replace my edits with the new version** to resolve it.
+**IMS setup** and the feature pages (**PSTN Breakout**, **SMS**, **MMTel services**, **Wi-Fi Calling**, **Charging**) save to the IMS site draft. Their **Deploy** step renders every affected component's files and shows each file's status: new, changed, unchanged, delete, or conflict. If you had edited a file by hand, the deploy merges: your edits are kept, merged in, or replaced, and a real conflict is marked "conflicts with your edits", with **Replace my edits with the new version** to resolve it.
 
 The **Services** table under the files is the restart plan: for each service, **restart**, **reload**, **start**, **stop** or **keeps running**, with why and which changed files cause it. Only the services whose files change restart (or reload, where that is enough: BIND, Prometheus, the PSTN gateway's dialplan and endpoints). A deployment that changes nothing restarts nothing; a PSTN-only change reloads the gateway and leaves the IMS running. A changed DNS zone or `/etc/hosts` also restarts the three CSCFs (Kamailio resolves names at start and caches them) and reloads the gateway, and a CSCF whose database got new tables restarts. MariaDB's connection limit is raised live and Grafana picks up dashboards by itself, so neither restarts. The confirmation says the same in words, including whether calls in progress survive: restarting the P-CSCF, S-CSCF, rtpengine or the gateway drops the calls through it.
 

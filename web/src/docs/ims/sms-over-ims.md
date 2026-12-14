@@ -89,6 +89,13 @@ Numbers are stored as international digits. A national number, from a phone or i
 becomes international with the country code and national number length of
 [PSTN breakout](/docs/pstn/numbering-and-routes).
 
+### Charging
+
+With [online charging](/docs/ims/charging) on and SMS charged, the built-in SMSC asks the
+charging system (one Ro event charge) for each message a subscriber sends, when it accepts it. A
+refused message gets an `RP-ERROR`, and the phone shows it as not sent. Delivered messages are not
+charged. EasyIMS charges no SMS that goes through an external SMSC.
+
 ### Privacy of message text
 
 - The SMS page never shows text unless you ask for it, and asking needs the `sms.content` permission,
@@ -119,6 +126,7 @@ delivery reports, and the **Show text** button for users with `sms.content`.
 | Queued, Sending | accepted; on its way to the phone |
 | Waiting: phone | the recipient is not registered for SMS; delivered when it registers |
 | Waiting: retry | delivery failed; the SMSC tries again at the next retry time |
+| Waiting | waiting for the next retry or for the phone to register, whichever comes first |
 | Delivered | the phone accepted the message |
 | Failed | the SMSC gave up |
 | Expired | it waited longer than the queue lifetime |
@@ -198,6 +206,7 @@ retries, and delivery reports. See [observability](/docs/operations/observabilit
 ## See also
 
 - [Subscribers and the HSS](/docs/ims/subscribers-and-hss): MSISDNs and the iFC
+- [Charging (Ro)](/docs/ims/charging)
 - [Call trace](/docs/operations/call-trace)
 - [Numbering and routes](/docs/pstn/numbering-and-routes)
 - [Users, roles and tokens](/docs/operations/users-roles-and-tokens)

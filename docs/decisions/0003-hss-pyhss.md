@@ -1,9 +1,9 @@
 # ADR-0003: pyHSS 2.0.x as an IMS-only HSS behind an EasyIMS adapter
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (MariaDB instead of PostgreSQL, Redis instead of Valkey).
-- **Status:** Accepted as amended. Built: pyHSS 2.0.2 with EasyIMS's patches (`packaging/pyhss`), IMS-only, `lock_provisioning` on, behind the EasyIMS HSS adapter (`internal/subscribers`). Unverified until Phase 8
+- **Status:** Accepted as amended. Built: pyHSS 2.0.2 with EasyIMS's patches 0001–0008 (`packaging/pyhss/patches`; among them 0005–0006 de-registration through an RTR, 0007 Digest-AKAv2-MD5, 0008 additional MSISDNs find their subscriber), IMS-only, `lock_provisioning` on, behind the EasyIMS HSS adapter (`internal/subscribers`). Verified: IMS-AKA registration of real phones, AKAv1-MD5 with IPsec and AKAv2-MD5 (2026-12-13/14, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
 - **Date:** 2026-12-10
-- **Research:** [02-hss-pyhss.md](../research/02-hss-pyhss.md)
+- **Research** (local notes, not published): `02-hss-pyhss.md`
 - **Architecture:** [04-hss-and-diameter.md](../architecture/04-hss-and-diameter.md) §1
 
 ## Context
@@ -38,5 +38,5 @@ Only the EasyIMS **HSS adapter** talks to it. The adapter compensates for its ga
 ## Consequences
 
 - K/OPc sit in plaintext in pyHSS's database. We mitigate with DB isolation, encrypted backups and a full-disk-encryption recommendation, and we propose at-rest encryption upstream.
-- The HSS sits behind an interface (`internal/hss`), so a different HSS can replace it later.
-- Fixes we need go upstream as PRs. Local patches, if any, live in `packaging/pyhss/patches/` with links to the upstream PRs.
+- The HSS sits behind EasyIMS's adapter (`internal/subscribers`: it reads pyHSS's database, never the key columns, and writes through pyHSS's REST API), so a different HSS can replace it later.
+- EasyIMS's fixes live as local patches in `packaging/pyhss/patches/` (0001–0008), each stating its reason; `install-pyhss.sh` applies them to the pinned release.

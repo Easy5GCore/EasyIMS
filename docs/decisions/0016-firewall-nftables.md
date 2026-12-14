@@ -3,7 +3,7 @@
 - **Amended by [ADR-0026](0026-confirm-or-rollback-and-version-history.md)** (a service-address change updates the ruleset strictly and restores it exactly on rollback).
 - **Status:** Accepted. Built: `table inet easyims` (`internal/network/firewall.go`), generated from the service-address slots
 - **Date:** 2026-12-10
-- **Research:** [09-host-os-networking.md](../research/09-host-os-networking.md) §A4/R6
+- **Research** (local notes, not published): `09-host-os-networking.md` §A4/R6
 
 ## Context
 

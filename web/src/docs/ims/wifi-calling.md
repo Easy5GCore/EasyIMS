@@ -228,9 +228,9 @@ From VectorCore Mobile: an ePDG in Go with an AAA (`vectorcore-aaa`) for SWm, S6
 #### osmo-epdg and strongswan-epdg
 
 From Osmocom and sysmocom: `osmo-epdg` (Erlang, with an embedded AAA) and `strongswan-epdg` (a
-strongSwan fork for the IKEv2 side). Use the community branches maintained by Supreeth Herle
-(`osmo-epdg` `fix_vowifi_qos_provisioning`, `strongswan-epdg` `fix_dns_parse`) or a release with the
-same fixes. The EasyIMS lab ran commits 73959fc and 46c8c53 of those branches with Open5GS 2.8.0:
+strongSwan fork for the IKEv2 side). Use the community branches `osmo-epdg`
+`fix_vowifi_qos_provisioning` and `strongswan-epdg` `fix_dns_parse`, or a release with the same
+fixes. The EasyIMS lab ran commits 73959fc and 46c8c53 of those branches with Open5GS 2.8.0:
 phones got `ims` addresses and the P-CSCF from the core, registered, and called in both directions.
 
 - **It keeps the first APN each IMSI attached with** until osmo-epdg restarts. It sends the APN the

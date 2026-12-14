@@ -2,9 +2,9 @@
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
 - **Amended by [ADR-0025](0025-pstn-asterisk-gateway.md)** (2026-12-12): there is no `rtpengine@interconnect` and no `libavcodec-extra` codec pack. The Asterisk PSTN gateway is the TrGW and does the AMR transcoding.
-- **Status:** Accepted as amended. Built: one rtpengine from the Ubuntu archive (`rtpengine-daemon.service`, ng control on loopback) anchors UE media at the P-CSCF. Unverified until Phase 8
+- **Status:** Accepted as amended. Built: one rtpengine from the Ubuntu archive (`rtpengine-daemon.service`, ng control on loopback) anchors UE media at the P-CSCF. Verified: it carried the media of the real-phone calls of 2026-12-13 ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)) and of the dev lab's two-way calls
 - **Date:** 2026-12-10
-- **Research:** [05-rtpengine.md](../research/05-rtpengine.md)
+- **Research** (local notes, not published): `05-rtpengine.md`
 - **Architecture:** [06-media-rtpengine.md](../architecture/06-media-rtpengine.md)
 
 ## Context

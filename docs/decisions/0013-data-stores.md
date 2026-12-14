@@ -3,7 +3,7 @@
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
 - **Status:** Accepted as amended by ADR-0022. Built: one MariaDB for Kamailio, pyHSS and EasyIMS; Redis for pyHSS; goose migrations (`migrations/`)
 - **Date:** 2026-12-10
-- **Research:** [02-hss-pyhss.md](../research/02-hss-pyhss.md), [01-kamailio-ims.md](../research/01-kamailio-ims.md) §3, [11-technology-stack.md](../research/11-technology-stack.md)
+- **Research** (local notes, not published): `02-hss-pyhss.md`, `01-kamailio-ims.md` §3, `11-technology-stack.md`
 
 ## Context
 

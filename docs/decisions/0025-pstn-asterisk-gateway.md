@@ -1,9 +1,9 @@
 # ADR-0025: PSTN breakout through an Asterisk gateway, with the S-CSCF as BGCF
 
-- **Status:** Accepted (owner, 2026-12-11: approved the design in research note 14 and answered its open questions). Built 2026-12-12; unverified until Phase 8
+- **Status:** Accepted (owner, 2026-12-11: approved the design in research note 14 and answered its open questions). Built 2026-12-12. Tested in the dev lab against a simulated carrier (SIPp): outbound calls, an inbound call to a DID, and `999`. Not tested yet with a real SIP trunk
 - **Date:** 2026-12-12
 - **Deciders:** project owner, architect
-- **Research:** [14-pstn-breakout-and-short-codes.md](../research/14-pstn-breakout-and-short-codes.md) (local; it calls this decision "ADR-0023", a number since taken by dynamic routing), [06-pstn-interconnect.md](../research/06-pstn-interconnect.md) (local, partly corrected by note 14)
+- **Research** (local notes, not published): `14-pstn-breakout-and-short-codes.md` (it calls this decision "ADR-0023", a number since taken by dynamic routing), `06-pstn-interconnect.md` (partly corrected by note 14)
 - **Plan:** [roadmap.md](../implementation/roadmap.md) Phase 6
 - **Supersedes:** [ADR-0007](0007-pstn-kamailio-sbc.md) and [architecture 07](../architecture/07-pstn-interconnect.md)
 - **Amends:** ADR-0006 (no `rtpengine@interconnect`: the gateway is the TrGW and transcodes), ADR-0020 (the emergency response and the test number), ADR-0022 (its PSTN row: the S-CSCF hand-off fixes apply to the Asterisk gateway)

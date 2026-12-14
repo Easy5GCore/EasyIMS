@@ -1,6 +1,6 @@
 # Final acceptance test (FAT)
 
-- **Status:** Plan, ready to run once the product is feature-complete (roadmap Phase 8 exit).
+- **Status:** Plan, ready to run once the product is feature-complete (roadmap Phase 8 exit). Not run yet (2026-12-14). The dev lab has since run a first set of real-phone checks on real radios ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)); the FAT repeats them on its own host.
 - **Where:** a separate Proxmox host with the full packet core, every external NF, real radio and real handsets. Nothing here runs on the dev lab.
 - **Who runs it:** an operator working from the docs only (README, in-app docs, the Packet core page). Every place the docs fall short is a finding (§2.3).
 - **Related:** [test strategy](../implementation/test-strategy.md), [roadmap Phase 8](../implementation/roadmap.md), [risks](../implementation/risks-and-open-questions.md), the dev lab in [`test/lab/`](../../test/lab/README.md).
@@ -58,7 +58,7 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 | `fat-ims` | EasyIMS under test | Ubuntu 26.04 LTS amd64, GA kernel, fresh | 8 vCPU, 16 GB, 60 GB (product minimum 4 / 8 / 40) | mgmt, sig, trunk, (route) |
 | `fat-core` | Open5GS EPC + 5GC, MongoDB, WebUI | Ubuntu (Open5GS packages or source) | 4 vCPU, 8 GB | mgmt, sig, ran |
 | `fat-epdg-vc` | vectorcore-ePDG + vectorcore-aaa | Linux, kernel ≥ 5.15 with XDP, root | 2 vCPU, 4 GB | wifi-side, sig |
-| `fat-epdg-osmo` | osmo-epdg + strongswan-epdg (Supreeth Herle's branches) | Debian 12 / Ubuntu with the kernel `gtp` module | 2 vCPU, 4 GB | wifi-side, sig |
+| `fat-epdg-osmo` | osmo-epdg + strongswan-epdg (the community branches pinned in [`test/lab/vowifi`](../../test/lab/vowifi/README.md)) | Debian 12 / Ubuntu with the kernel `gtp` module | 2 vCPU, 4 GB | wifi-side, sig |
 | `fat-ocs` | OCS for Ro (optional, §1.6) | per product | 2 vCPU, 4 GB | sig |
 | `fat-carrier` | PSTN carrier: a real trunk's edge or a simulator (§1.7) | Ubuntu | 2 vCPU, 4 GB | trunk |
 | `fat-wifi` | Wi-Fi router: DHCP, DNS with the ePDG record (§1.5), NAT to the ePDGs | any (OpenWrt, Ubuntu + dnsmasq) | 1 vCPU, 1 GB | wifi, wifi-side |
@@ -73,9 +73,9 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 |---|---|---|
 | EasyIMS | The release candidate tarball from `make dist` (`VERSION` file and commit) | Also keep N-1 for UPG cases |
 | Host OS | Ubuntu 26.04 LTS amd64 | 24.04 HWE is secondary and unbuilt: run INS-02 only |
-| Open5GS | ≥ 2.7.7, EPC + 5GC | 2.7.7 adds registration-time Rx on Wi-Fi; dev lab ran 2.8.0. HSS SWx and SMF S6b/S2b are needed for VoWiFi |
+| Open5GS | ≥ 2.7.7, EPC + 5GC | 2.7.7 adds registration-time Rx on Wi-Fi; the dev lab and its real-radio baseline ran 2.8.0. HSS SWx and SMF S6b/S2b are needed for VoWiFi |
 | vectorcore-ePDG / vectorcore-aaa | dev lab ran @29ce207 / @397507d; use those or newer | Leave the ePDG's SWm `destination_host` unset (vectorcore-aaa STR bug) |
-| osmo-epdg / strongswan-epdg | Herle branches `fix_vowifi_qos_provisioning` @73959fc / `fix_dns_parse` @46c8c53 | `master` mishandles Open5GS Create Bearer; `fix_dns_parse` takes P-CSCF and DNS from APCO |
+| osmo-epdg / strongswan-epdg | Branches `fix_vowifi_qos_provisioning` @73959fc / `fix_dns_parse` @46c8c53 (repositories in `test/lab/vowifi/README.md`) | `master` mishandles Open5GS Create Bearer; `fix_dns_parse` takes P-CSCF and DNS from APCO |
 | RAN | srsRAN 4G, srsRAN Project, OAI, or a commercial small cell | Must carry QCI 1 / 5QI 1 |
 | FRR (test routers) | 10.x | Only for RTE cases |
 | sipp_ipsec | carstenbock/sipp_ipsec @3be5416 (as in `test/lab`) | For load and negative SIP cases |
@@ -117,7 +117,7 @@ Respect spectrum rules. Use test PLMN `<MCC>-<MNC>` = 001-01 unless licensed oth
 
 ### 1.5 Packet core setup (done from the Packet core page, not from memory)
 
-Apply only what EasyIMS renders on **Packet core → Core requirements** (this is tested in CORE-02). It covers at least: the `ims` DNN (IPv4-only, QCI 5 / ARP 1, pool `<UE_POOL_IMS>`, no SNAT), PCC rules QCI 1/2, `smf.p-cscf` = `<EASYIMS_PCSCF_IP>`, the `pcrf.conf` ConnectPeer for the P-CSCF, the SCP for N5, and the "Wi-Fi calling (ePDG)" section: HSS SWx ConnectPeer and SMF S6b ConnectPeer for each AAA.
+Apply only what EasyIMS renders on **Packet core → Core requirements** (this is tested in CORE-02). It covers at least: the `ims` DNN (IPv4-only, QCI 5 / ARP 1, pool `<UE_POOL_IMS>`, no SNAT), PCC rules QCI 1/2, `smf.p-cscf` = `<EASYIMS_PCSCF_IP>`, the `pcrf.conf` ConnectPeer for the P-CSCF, the SCP for N5, freeDiameter's `dbg_msg_dumps.fdx` extension turned off in `hss.conf`, `mme.conf`, `pcrf.conf` and `smf.conf` (it can deadlock those functions when a Diameter peer drops), and the "Wi-Fi calling (ePDG)" section: HSS SWx ConnectPeer and SMF S6b ConnectPeer for each AAA.
 
 **ePDG DNS record on the Wi-Fi LAN.** Phones look up `epdg.epc.mnc<MNC 3 digits>.mcc<MCC>.pub.3gppnetwork.org` (for 001-01: `epdg.epc.mnc001.mcc001.pub.3gppnetwork.org`). Public DNS sinkholes the 001-01 names to `127.0.0.1`, so the Wi-Fi LAN's resolver must answer it:
 
@@ -132,11 +132,13 @@ Switch the record to `<EPDG_OSMO_IP>` for the osmo runs. Android ignores EF_ePDG
 
 ### 1.6 OCS for Ro (optional)
 
-EasyIMS publishes `ocs.<EPC realm>` but, as of 888540f, leaves online charging off (the S-CSCF's `WITH_RO` block is not enabled). Bring an OCS anyway, so CHG cases can run if a release enables Ro. Open-source options to evaluate (check their current Ro support first):
+Online charging is built (ADR-0031) and off by default: **Charging** page, mode **OCS** (Diameter Ro from the S-CSCF, and IEC for MO SMS from the SMSC) or **CHF** (EasyIMS's Ro→Nchf gateway `easyims-chfgw` in front of a 5G CHF, with a dialect per CHF). Bring the charging system the operator will use; the dev lab tested these:
 
-- **SigScale OCS** (Erlang): Diameter Ro/Gy, prepaid buckets, REST provisioning.
-- **CGRateS** (Go): DiameterAgent handles Gy/Ro CCR; widely used with Kamailio.
-- If neither works: a Diameter responder (freeDiameter test app or a SIPp-style Diameter tool) that answers CCR with fixed grants. It proves the signalling, not the billing.
+- **SigScale OCS** 3.5 (Erlang): Diameter Ro/Gy, prepaid buckets, REST provisioning. The reference OCS.
+- **SigScale CHF** 1.0.9 (dialect `sigscale`) and **free5GC's CHF** 1.2 from v4.3.0 (dialect `free5gc`), for CHF mode.
+- **CGRateS** (Go) works over Diameter with operator-written templates; it was not tested.
+
+Without any of them, a Diameter responder that answers CCR with fixed grants (like `test/lab/ocs-stub`) proves the signalling, not the billing.
 
 ### 1.7 PSTN carrier
 
@@ -265,18 +267,19 @@ Run if the release contains the routing module; otherwise record every case N/A 
 
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|
-| SUB-01 | R | Add subscriber (K + OPc) | Created; IMPI and IMPUs (`sip:`/`tel:` MSISDN, `sip:` IMSI) listed; handset registers | S, A |
+| SUB-01 | R | Add subscriber (K + OPc) | Created; IMPI and IMPUs (`sip:`/`tel:` MSISDN, `sip:` IMSI, and the global forms `sip:+MSISDN`/`tel:+MSISDN`) listed; handset registers | S, A |
 | SUB-02 | - | Add with OP | OP derived to OPc; handset registers | S |
 | SUB-03 | R | Import from Open5GS | Statuses ready / already in HSS / problem correct; never overwrites; remembered URI stored encrypted | S, A `subscriber.import` |
 | SUB-04 | R | Keys are write-only | K/OPc/SIM secrets never shown in UI, API responses, logs, trace or audit (values) | S, C canary grep |
-| SUB-05 | - | Extra MSISDN, ICCID, search | Second MSISDN reachable by call; search by IMSI/MSISDN/ICCID | S, T |
-| SUB-06 | R | Disable a registered subscriber | RTR sent; phone de-registered at the S-CSCF; new REGISTER refused. *Known issue at 888540f: RTR not reaching the S-CSCF* | T, S |
+| SUB-05 | - | Extra MSISDN, ICCID, search | Second MSISDN reachable by call (the I-CSCF's LIR finds the subscriber by it); search by IMSI/MSISDN/ICCID | S, T |
+| SUB-06 | R | Block a registered subscriber | **Disable** alone: the phone stays registered until its next REGISTER, which is refused. **De-register → De-register and block**: RTR (`PERMANENT_TERMINATION`) sent; reg-event NOTIFY `rejected`; phone de-registered at the P- and S-CSCF for every identity of its implicit set; new REGISTER refused until **Enable**. *Was a known issue at 888540f (RTR not reaching the S-CSCF); fixed since (pyHSS patches 0005–0006, Kamailio patches 0017 and 0021)* | T, S |
 | SUB-07 | - | Replace SIM keys | Old SIM fails, new SIM registers | T |
 | SUB-08 | R | Delete | Identities gone; "Nothing changes in the packet core."; keys crypto-shredded | S, A |
 | SUB-09 | - | SQN resync | Use a SIM whose SQN is ahead (for example after use on another HSS): AUTS resync, then 200 | T |
 | SUB-10 | - | Detail tabs | Overview (registration, serving CSCFs, PDN sessions, DIDs), SIM & authentication, Packet core (read-only), IMS (iFC, XCAP profile), Supplementary services, Advanced | S |
-| SUB-11 | - | Default iFC change | iFC template change applies to registered phones without a manual S-CSCF restart, including through Advanced mode on the pyHSS component. *Known issue at 888540f: Advanced path restarts only pyHSS* | T, J |
+| SUB-11 | - | Default iFC change | iFC template change applies to registered phones without a manual S-CSCF restart, including through Advanced mode on the pyHSS component. *Was a known issue at 888540f (the Advanced path restarted only pyHSS); fixed since* | T, J |
 | SUB-12 | - | Before first deploy | Subscriber operations answer "the HSS is not set up yet" (fresh VM or N/A) | S |
+| SUB-13 | - | De-register, phone registers again | **De-register** (recommended choice): RTR `SERVER_CHANGE`, NOTIFY `deactivated`, the phone registers again at once; with the HSS and S-CSCF out of step (S-CSCF unknown to the HSS), EasyIMS ends the registration at the S-CSCF directly and the card says so | T, S |
 
 ### 3.6 REG: registration (IMS-AKA, IPsec)
 
@@ -284,7 +287,7 @@ Run if the release contains the routing module; otherwise record every case N/A 
 |---|---|---|---|---|
 | REG-01 | R | iPhone on LTE | REGISTER → 401 (AKA) → protected REGISTER → 200; Security-Client/Verify; IPsec SAs on Overview IPsec card | T, S, H |
 | REG-02 | R | Pixel on LTE and on NR (SA) | As REG-01; access badge LTE / NR correct | T, S, H |
-| REG-03 | - | Samsung (if it registers) | As REG-01, or record "no IMS on this PLMN" | T or H |
+| REG-03 | - | Samsung (if it registers) | As REG-01, or record "no IMS on this PLMN". Some Samsung models register with Digest AKAv2-MD5 and no IPsec: see REG-13 | T or H |
 | REG-04 | R | Re-registration and re-auth | Periodic re-REGISTER keeps the SAs; no SPI reuse | T |
 | REG-05 | - | reg-event | SUBSCRIBE/NOTIFY for reg-event; NOTIFY on network de-registration | T |
 | REG-06 | R | Large messages over TCP | iPhone REGISTER/INVITE over TCP on protected ports works (no EADDRINUSE); other handsets unaffected | T |
@@ -294,13 +297,14 @@ Run if the release contains the routing module; otherwise record every case N/A 
 | REG-10 | R | Phone switched off without de-register | Contact and SAs removed after the NAT-ping failures (about 5.5 min) | S, L |
 | REG-11 | R | Registration-time Rx/N5 | Rx AAR (signalling) on LTE, N5 app-session on NR; a failure never blocks the 200 | T, P core side |
 | REG-12 | - | Airplane mode cycle | Clean de-register and re-register; counts on Overview correct | S, T |
+| REG-13 | - | AKAv2-MD5 phone | With **IMS setup → Services → Registration → Accept AKAv2-MD5 phones** on (the default), a phone that asks for `AKAv2-MD5` is challenged with it and registers; with it off, that REGISTER gets 403 | T |
 
 ### 3.7 CALL: VoLTE and VoNR calls and media
 
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|
 | CALL-01 | R | VoLTE ↔ VoLTE (iPhone ↔ Pixel) both directions | 180/200, two-way audio ≥ 60 s, clean BYE; SDP `c=` is the media address | T, H, G "IMS: Media" |
-| CALL-02 | R | VoNR ↔ VoNR | As CALL-01 over N5 | T, H |
+| CALL-02 | R | VoNR ↔ VoNR | As CALL-01 over N5. Not yet seen in the dev lab: needs two phones with VoNR on | T, H |
 | CALL-03 | R | VoLTE ↔ VoNR | As CALL-01 | T, H |
 | CALL-04 | - | Codecs | AMR-WB, AMR (and EVS if the handsets offer it) pass through rtpengine untouched | T (SDP) |
 | CALL-05 | - | Hold / resume, DTMF (RFC 4733) | `sendonly`/`inactive` and back; DTMF digits reach the far end | T |
@@ -379,11 +383,11 @@ Run if the release contains the routing module; otherwise record every case N/A 
 | MMT-10 | - | Subscriber XML editor and History | Edit, compare, restore; concurrent edit detected | S |
 | MMT-11 | R | Conference from a handset | Merge calls: factory URI → REFER; three parties hear each other | T, H |
 | MMT-12 | - | Conference limits | Above "Most participants" → 486; Conferences off → factory URI 403; "keep going" setting honoured | T |
-| MMT-13 | - | Dialled feature codes | Off by default; once on, `*72<number>`/`*73`, `*90`/`*91`, `*92`/`*93`, `*78`/`*79`, `*77`/`*87` take effect, answer 603, log "Dialled code" in History | T, S |
+| MMT-13 | - | Dialled feature codes | Off by default; once on, `*72<number>`/`*73`, `*90`/`*91`, `*92`/`*93`, `*78`/`*79`, `*77`/`*87` take effect and log "Dialled code" in History. With spoken confirmations on (the default for new sites) the phone hears the change confirmed, with the forwarding number read back when that is on; with them off, the configured final response (603 by default) | T, S, H |
 
 ### 3.12 WIFI: VoWiFi through both ePDGs (ADR-0028)
 
-The VoWiFi IMS side (ADR-0028) is not merged at 888540f; if the release still lacks it, record the group N/A. Run the matrix twice: once with the DNS record on vectorcore (`<EPDG_VC_IP>`), once on osmo (`<EPDG_OSMO_IP>`). Restart osmo-epdg before each osmo run (it keeps an IMSI's first APN). Expected osmo limits: no handover, no separate voice bearer (keep QoS off for its calls), no emergency.
+The VoWiFi IMS side (ADR-0028) is built; the dev lab ran it through both ePDGs with a software SWu UE only. Run the matrix twice: once with the DNS record on vectorcore (`<EPDG_VC_IP>`), once on osmo (`<EPDG_OSMO_IP>`). Restart osmo-epdg before each osmo run (it keeps an IMSI's first APN). Expected osmo limits: no handover, no separate voice bearer (keep QoS off for its calls), no emergency.
 
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|
@@ -410,16 +414,21 @@ The VoWiFi IMS side (ADR-0028) is not merged at 888540f; if the release still la
 | WIFI-21 | R | P-CSCF restart keeps the access, without stale entries | Two phones registered (one on Wi-Fi); stop the P-CSCF, let one phone's registration expire meanwhile (or de-register it at the S-CSCF), start the P-CSCF: the live phone keeps its access and source; about 15 s after the start the log has "access records reconciled … 1 removed (UEs no longer registered)" and the gone phone is not listed | S |
 | WIFI-22 | - | Health: access sources | Health and the Wi-Fi Calling page say how many phones' access the packet core reported and how many are known from SIP only (Open5GS: all SIP only) | S |
 
-### 3.13 CHG: charging (Ro)
+### 3.13 CHG: charging (Ro, ADR-0031)
+
+Online charging is built and off by default. Run the group with the charging system of §1.6; with none, record CHG-02…09 N/A.
 
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|
-| CHG-01 | - | Release state | Record whether the release enables Ro. If not: `ocs.<EPC realm>` resolves to the configured OCS address, no CCR is ever sent (trace and OCS log), docs say charging is off; mark CHG-02…06 N/A | C, S |
-| CHG-02 | R (if Ro) | Ro peer | Health Diameter peers show the OCS (Ro/Gy) up | S |
-| CHG-03 | R (if Ro) | Session charging | CCR-I/U/T per call with the right Subscription-Id and Service-Context-Id; duration matches the call | T, OCS log |
-| CHG-04 | - (if Ro) | Credit exhausted | Call released (or refused) as configured | T |
-| CHG-05 | - (if Ro) | OCS down | Behaviour matches the documented failure handling | T |
-| CHG-06 | - (if Ro) | Event charging for SMS | CCR event per SMS, if supported | T |
+| CHG-01 | R | Charging off (the default) | No CCR is ever sent (trace and OCS log); where an OCS address is set, `ocs.<EPC realm>` resolves to it | C, S |
+| CHG-02 | R | Set up OCS mode | **Charging** page: OCS peer, realm, **Test connection** (CER/CEA, and the client entry the OCS needs if it refuses), deploy; Health and the Charging page show the peer up | S, J |
+| CHG-03 | R | Session charging | CCR-I/U/T per call with the MSISDN as Subscription-Id and the configured Service-Context-Id; the time charged matches the call; the call is listed under **Charging → Charged calls** | T, S, OCS log |
+| CHG-04 | - | Out of credit | At setup: the announcement plays, then the configured response (402 by default). Mid-call: the warning tone, then BYE with `Reason` out of credit | T, H |
+| CHG-05 | R | Charging system unreachable | The setup and mid-call failure policies behave as set (continue uncharged with the cap, or reject); the uncharged calls are counted on the Charging page and Health | T, S |
+| CHG-06 | - | SMS | One IEC CCR per MO SMS segment; with no credit the sender gets an RP-ERROR | T, OCS log |
+| CHG-07 | R | Exemptions | `999`, emergency numbers and the exempt short codes send no CCR and are never blocked for credit | T |
+| CHG-08 | - | Forwarded and conference legs | A forwarded call is charged to the forwarding subscriber; a conference's dial-outs to its creator | T, OCS log |
+| CHG-09 | - | CHF mode (if a CHF is used) | Through `easyims-chfgw` with the CHF's dialect: calls and SMS charged; restarting the gateway mid-call keeps the session (charged to the end) | T, S, CHF log |
 
 ### 3.14 EMG: emergency handling (ADR-0020: no emergency calling)
 
@@ -449,11 +458,11 @@ The VoWiFi IMS side (ADR-0028) is not merged at 888540f; if the release still la
 | OBS-09 | - | Log download | .jsonl and .log; secrets masked; audited `logs.export` | L, A |
 | OBS-10 | R | Log shipping over SSH to fat-logsink | Key set-up, host key pinned, **Test connection**, **Ship now**, files arrive (gzip if set), status "Shipping" | S, C on logsink |
 | OBS-11 | - | Shipping faults | Changed host key → "Host key not accepted" and `logship.host_key_mismatch`; sink down → Failing with backlog, catches up after | S, A |
-| OBS-12 | R | Grafana dashboards | All seven embedded dashboards have data during SOAK; **Open in Grafana** works | G |
+| OBS-12 | R | Grafana dashboards | All ten embedded dashboards have data during SOAK for the features in use; **Open in Grafana** works | G |
 | OBS-13 | R | Grafana access | Roles map (Admin/Editor/Viewer); a user without `services.read` refused; no Grafana TCP port open | S, C nmap |
 | OBS-14 | R | Health page | Cards and states correct; stop each service in turn → "Down"/"Needs attention" with a useful reason; recovers | S |
 | OBS-15 | - | Overview | Registered, Calls, Media sessions, SIP errors, IPsec counts match reality during SOAK; links go to the filtered pages | S |
-| OBS-16 | - | Alerts | Record what exists (Health states, Overview problem strip, Wi-Fi refusal chip). At 888540f no Prometheus/Grafana alert rules or notifications ship; mark as a gap if the release still has none | S |
+| OBS-16 | - | Alerts | Record what exists (Health states, Overview problem strip, Wi-Fi refusal chip). As of 2026-12-14 no Prometheus/Grafana alert rules or notifications ship; mark as a gap if the release still has none | S |
 | OBS-17 | - | Routing flow | **Routing flow** for P/I/S-CSCF renders, drill-in and **Follow a request** work, Draft/Live switch | S |
 
 ### 3.16 CFG: configuration engine
@@ -470,7 +479,7 @@ The VoWiFi IMS side (ADR-0028) is not merged at 888540f; if the release still la
 | CFG-08 | R | Advanced mode | Needs `config.advanced`; secrets shown only as `«secret:…»`; an edit to a managed key marks it detached and later global changes raise a conflict | S |
 | CFG-09 | - | Settings catalogue | Filters, help panel, "Learn more" links resolve to real doc pages | S |
 | CFG-10 | - | Jobs page | Filters, job detail (steps, files changed, input/result) for every job in this FAT | S |
-| CFG-11 | - | Module rebuild | Rebuilding an own-built Kamailio module restarts the units that load it. *Known issue at 888540f* | J |
+| CFG-11 | - | Module rebuild | Rebuilding an own-built Kamailio module restarts the units that load it on the next deployment. *Was a known issue at 888540f; fixed since* | J |
 
 ### 3.17 SEC: secrets and hardening
 
@@ -504,7 +513,7 @@ The VoWiFi IMS side (ADR-0028) is not merged at 888540f; if the release still la
 
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|
-| BKP-01 | - | Release state | Record whether the release has backup/restore. At 888540f it has none: mark BKP-02…04 N/A and file the gap | S |
+| BKP-01 | - | Release state | Record whether the release has backup/restore. As of 2026-12-14 it has none: mark BKP-02…04 N/A and file the gap | S |
 | BKP-02 | R (if present) | Backup | Covers MariaDB (HSS, MMTel, EasyIMS), `/etc/easyims`, sealed secrets, SMSC SQLite (`/var/lib/vectorcore-smsc`); encrypted; audited | C, A |
 | BKP-03 | R (if present) | Restore to a new VM | Needs the recovery key; after restore, handsets register and call without re-provisioning; SMS queue and MMTel settings kept | T, S |
 | BKP-04 | - (if present) | Scheduled off-box backup | Runs and lands on the target | C |
@@ -516,7 +525,7 @@ The VoWiFi IMS side (ADR-0028) is not merged at 888540f; if the release still la
 | UPG-01 | R | N-1 → N in place | Install N-1, create data (subscribers, carriers, DIDs, MMTel settings, queued SMS, traces), run N's `install.sh`: config, DB, key, deployed IMS kept; handsets re-register; calls, SMS, PSTN work; no false drift | C, T, S |
 | UPG-02 | - | Package updates | `apt upgrade` keeps the held Kamailio packages; own-built P-CSCF modules still load | C |
 | UPG-03 | - | Kernel update | rtpengine kernel module rebuilt or userspace fallback shown in the UI | S |
-| UPG-04 | - | Downgrade / rollback to N-1 | Record the documented path (none at 888540f: N/A with a gap entry) | - |
+| UPG-04 | - | Downgrade / rollback to N-1 | Record the documented path (none as of 2026-12-14: N/A with a gap entry) | - |
 
 ### 3.21 REC: reboot, power loss, failures
 
@@ -537,13 +546,13 @@ Defaults: N = 500 registrations, C = 50 concurrent calls, H = 24 hours. Raise th
 |---|---|---|---|---|
 | SOAK-01 | R | Registration burst | N registrations at a steady rate: all 200, no 5xx; record registrations per second | C, G |
 | SOAK-02 | R | Steady state for H hours | C concurrent calls with RTP, re-registrations, SMS every minute: no unit restart, no 5xx beyond the injected ones, handset calls succeed every hour | G (whole window), S Health |
-| SOAK-03 | R | No leaks | After the run, dialogs, rtpengine sessions, IPsec SAs, N5/Rx sessions and DB connections return to baseline; memory growth of any unit < 10 % over the last H/2. *Known issue at 888540f: one dialog ref leaked per PCF-ended call* | G, C |
+| SOAK-03 | R | No leaks | After the run, dialogs, rtpengine sessions, IPsec SAs, N5/Rx sessions and DB connections return to baseline; memory growth of any unit < 10 % over the last H/2. *Was a known issue at 888540f (one dialog ref leaked per PCF-ended call); fixed since (Kamailio patch 0014)* | G, C |
 | SOAK-04 | - | Media quality | MOS, jitter and loss panels stable; rtpengine in kernel mode | G |
 | SOAK-05 | - | PSTN load | About 30 transcoded calls per core (ADR-0025 estimate): audio clean, CPU recorded | G, H |
 
 ## 4. Deferred from the dev lab
 
-The dev lab had no radio, no real handsets, no OCS and only a software ePDG run. These items were left for the FAT. Each one must be run here.
+Until 2026-12-13 the dev lab had no radio and no real handsets. Since then it has a real eNodeB and gNodeB with real phones ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)), SigScale's OCS and CHF and free5GC's CHF; Wi-Fi calling still ran with a software UE only. These items are left for the FAT. Each one must be run here, including the ones the dev lab has already seen.
 
 | Deferred item | Cases |
 |---|---|
@@ -552,24 +561,26 @@ The dev lab had no radio, no real handsets, no OCS and only a software ePDG run.
 | QoS for Wi-Fi: Off and Same as cellular | WIFI-10, WIFI-11, WIFI-12 |
 | The ePDG probe on Health | WIFI-03, WIFI-04 |
 | The VoWiFi GUI pages (Packet core, IMS setup card, Health section, subscriber Access card, Overview split) | WIFI-01, WIFI-02, WIFI-03, WIFI-05, WIFI-06 |
-| Through both ePDGs: vectorcore-ePDG + vectorcore-aaa, and osmo-epdg + strongswan-epdg (Herle's branches) | The whole WIFI matrix, run once per ePDG |
+| Through both ePDGs with real phones: vectorcore-ePDG + vectorcore-aaa, and osmo-epdg + strongswan-epdg (the community branches) | The whole WIFI matrix, run once per ePDG |
 | LTE ↔ Wi-Fi handover | WIFI-14, WIFI-15, WIFI-16 |
-| Real handsets: iPhone on 001-01, Pixel via CoIMS (and Samsung where it registers) | REG-01…03, WIFI-05, WIFI-06, and every case marked H |
+| Real handsets: iPhone on 001-01, Pixel via CoIMS (and Samsung where it registers). The dev lab has seen VoLTE and 4G↔5G calls, SMS, spoken confirmations and an AKAv2-MD5 Samsung; not Wi-Fi | REG-01…03, REG-13, WIFI-05, WIFI-06, and every case marked H |
 | The ePDG DNS name (public DNS sinkholes 001-01) | §1.5 record, WIFI-03, WIFI-04 |
-| Ro charging with a real OCS | CHG-01…06 |
+| Charging with the operator's own OCS or CHF (the dev lab used SigScale and free5GC) | CHG-01…09 |
 
 Other dev-lab gaps carried here:
 
 | Gap | Cases |
 |---|---|
-| QCI 1 / 5QI 1 bearers on a real RAN (UERANSIM could not do PDU Session Resource Modify, so N5 media was untested) | POL-01, POL-02, CALL-02 |
-| IPsec with real handsets (the lab used sipp_ipsec only) | REG-01…04 |
+| QCI 1 / 5QI 1 bearers on a real RAN. The dev lab's real radios showed QCI 1 bearers on VoLTE calls and a 5QI 1 flow on the NR leg of 4G↔5G calls (after the N5 flow-direction fix); VoNR ↔ VoNR not seen yet | POL-01, POL-02, CALL-02, CALL-03 |
+| IPsec with real handsets (seen in the dev lab since 2026-12-13; repeat here) | REG-01…04 |
 | Non-IPsec TCP path | REG-07 |
 | Ut/XCAP and conference from handsets | MMT-08, MMT-11 |
 | A real SIP trunk | PSTN-02…18 |
 | OSPF/BGP against real routers and SSH log shipping | RTE, OBS-10, OBS-11 |
 
-Known issues open at 888540f, re-checked by the cases named: HSS de-registration not reaching the S-CSCF (SUB-06), Advanced-mode iFC edit restarting only pyHSS (SUB-11), module rebuilds not restarting Kamailio (CFG-11), a dialog ref leaked per PCF-ended call (SOAK-03), FAILED_RESOURCES_ALLOCATION on a registration session only logged (REG-11), SMSC `sip:tel:` in 202 responses and SIP code lost after a 408 (SMS-01, SMS-05), old BIND zone file left after a domain change (NET-16), rollback job counting no-op starts (CFG-05), no separate core-facing P-CSCF address for Rx/N5 (NET-12).
+Known issues that were open at 888540f, all fixed since; the cases named re-check them: HSS de-registration not reaching the S-CSCF (SUB-06), Advanced-mode iFC edit restarting only pyHSS (SUB-11), module rebuilds not restarting Kamailio (CFG-11), a dialog ref leaked per PCF-ended call (SOAK-03), FAILED_RESOURCES_ALLOCATION on a registration session only logged (REG-11), SMSC `sip:tel:` in 202 responses and SIP code lost after a 408 (SMS-01, SMS-05; SMSC patches 0014 and 0015), old BIND zone file left after a domain change (NET-16), rollback job counting no-op starts (CFG-05), no separate core-facing P-CSCF address for Rx/N5 (NET-12; now the optional core-facing address).
+
+Found and fixed on the dev lab's real radios (2026-12-13/14), re-checked here: the N5 flow descriptions had uplink and downlink reversed, so NR phones or their gNB refused the 5QI 1 flow (POL-02, CALL-02, CALL-03); Open5GS's freeDiameter `dbg_msg_dumps` extension deadlocked the PCRF and HSS when a peer dropped (§1.5, REC-04); phones that register with AKAv2-MD5 were refused (REG-13); the HSS profile lacked the `sip:+MSISDN`/`tel:+MSISDN` forms (SUB-01).
 
 ## 5. Exit criteria and results
 

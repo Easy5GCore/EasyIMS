@@ -43,12 +43,14 @@ not masquerade it, and EasyIMS needs a route back to the pool via the UPF's host
 
 ## How EasyIMS handles the boundary
 
-EasyIMS doesn't install, configure or write to the core. It touches the core in three read-only or
+EasyIMS doesn't install, configure or write to the core. It touches the core only in read-only or
 probing ways:
 
 - one Diameter capabilities exchange with the PCRF, to check Rx;
 - one NRF discovery request through the SCP, to check N5;
-- reading the Open5GS MongoDB, only when you import subscribers.
+- reading the Open5GS MongoDB, only when you import subscribers;
+- with Wi-Fi calling, the optional ePDG check: one IKEv2 `IKE_SA_INIT` to each ePDG address, with no
+  tunnel set up (off by default; see [Wi-Fi Calling](/docs/ims/wifi-calling)).
 
 Everything else is a list of changes for you to make, rendered for your core and release, with
 checks for what can be verified from the EasyIMS side.
@@ -91,8 +93,13 @@ whole list can be copied as Markdown or downloaded.
 | The MME/AMF advertise "IMS voice over PS supported" | On 2.8, `no_ims` must not be true in `mme.yaml`. |
 | The RAN supports a QCI 1 / 5QI 1 voice bearer | Radio configuration. |
 | A PCRF with Rx that accepts the P-CSCF (VoLTE) | `pcrf.conf`: `Identity` and `Realm` as in IMS setup, `ListenOn` an address EasyIMS reaches, and a `ConnectPeer` for `pcscf.<IMS domain>` at the P-CSCF address, port 3871. |
+| Open5GS: freeDiameter's message-dump extension off (VoLTE or Wi-Fi calling) | Comment out `dbg_msg_dumps.fdx` in `hss.conf`, `mme.conf`, `pcrf.conf` and `smf.conf`, then restart those functions (see Best practices). |
 | A PCF with N5 reachable from EasyIMS (VoNR) | `scp.yaml`: an SBI server address and port EasyIMS reaches. |
 | The same SIM credentials in the core and in EasyIMS | Import from Open5GS. |
+
+With Wi-Fi calling on, the list adds the ePDG rows. With online charging on, it adds what the OCS
+or CHF needs for EasyIMS's calls and SMS, and a warning that data charging (Gy) in the packet core
+must leave the `ims` APN alone (see [Charging](/docs/ims/charging)).
 
 An example of the SMF part, for a P-CSCF at `192.0.2.10` and an IMS pool of `203.0.113.0/24`:
 

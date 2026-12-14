@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (revised 2026-12-10: Prometheus and Grafana replace the in-app collector with rollups)
 - **Date:** 2026-12-10
-- **Research:** [11-technology-stack.md](../research/11-technology-stack.md) §3/§5
+- **Research** (local notes, not published): `11-technology-stack.md` §3/§5
 - **Architecture:** [12-management-plane.md](../architecture/12-management-plane.md) §5–§6
 
 ## Context

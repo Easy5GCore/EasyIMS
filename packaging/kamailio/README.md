@@ -248,6 +248,7 @@ with an ASR. Each counts once. The Health page shows it as "Rx signalling
 lost", next to N5's "N5 signalling lost", and the Overview counts it as an
 error. An ASR on a registration's session is logged at INFO with its
 Abort-Cause.
+
 ## Also: online charging (ims_charging)
 
 The S-CSCF loads `ims_charging` (Ro, online charging) only when charging is
@@ -427,9 +428,9 @@ Every CSCF's `mpath` lists that directory first; without it Ubuntu's modules
 load. The agent's prerequisites list shows which build is loaded.
 
 On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
-minutes, and its code and data sections are byte-identical to the build the
-VoLTE tests ran against (that was before patches 0022 to 0028, which change
-`ims_dialog` and `cdp` and add `ims_charging`).
+minutes. The real-radio baseline of 2026-12-13 (VoLTE and 4G↔5G calls on real
+phones, `test/lab/vms/BASELINE-2026-12-13.md`) ran on the build with patches
+0001–0034 and 0040; patch 0035 came the next day.
 
 ## Restarts
 

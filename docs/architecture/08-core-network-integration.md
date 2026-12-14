@@ -4,11 +4,12 @@
   - the packet-core profile and the core requirements sheet (`internal/packetcore`), versioned per [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md);
   - the Rx CER probe;
   - the read-only Open5GS import (`internal/open5gs`), without auto-sync;
-  - Rx and N5 from the P-CSCF script, with the N5 registration session and PCF notifications ([ADR-0009](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built)).
+  - Rx and N5 from the P-CSCF script, with the N5 registration session and PCF notifications ([ADR-0009](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built));
+  - the sheet's Wi-Fi Calling (ePDG) and charging sections ([ADR-0028](../decisions/0028-vowifi.md), [ADR-0031](../decisions/0031-charging-ocs.md)), and its warning to turn off Open5GS's freeDiameter `dbg_msg_dumps` extension.
 
-  Unverified until Phase 8
+  Verified against Open5GS 2.8.0 with real phones in the dev lab on 2026-12-13 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): Rx gave 4G calls their QCI 1 bearer, and N5 gave the 5G leg of 4G↔5G calls its 5QI 1 flow. 5G↔5G between two VoNR phones is not verified yet
 - **Date:** 2026-12-10
-- **Evidence:** [research/08-policy-charging-emergency.md](../research/08-policy-charging-emergency.md); reference-core facts in [research/07-open5gs-integration.md](../research/07-open5gs-integration.md)
+- **Evidence:** research note 08-policy-charging-emergency.md; reference-core facts in research note 07-open5gs-integration.md (both local, not published)
 - **Decisions:** [ADR-0008](../decisions/0008-packet-core-boundary.md), [ADR-0009](../decisions/0009-policy-rx-n5.md)
 
 ## 1. Scope and boundary
@@ -19,7 +20,7 @@
 - **Defaults:** the wizard defaults to it, and its defaults are Open5GS's.
 - **Snippets:** the core requirements sheet comes out as exact Open5GS configuration snippets and subscriber field values, for the user to apply.
 - **Testing:** CI and device tests run against it.
-- **Guides:** the docs include step-by-step Open5GS guides.
+- **Guides:** the step-by-step Open5GS guide is [docs/guides/open5gs-integration.md](../guides/open5gs-integration.md).
 
 Other EPC/5GC implementations are supported in a **generic** mode: a plain, standards-based requirements sheet, marked untested until validated.
 
@@ -62,9 +63,10 @@ For Open5GS 2.7.x and 2.8.x, EasyIMS renders each requirement as copy-ready snip
 | 4. IMS voice over PS | Default behaviour. The sheet warns if `global.parameter.no_ims` is set |
 | 6. Rx (VoLTE QoS) | `/etc/freeDiameter/pcrf.conf`: `ConnectPeer = "pcscf.<ims-domain>" { ConnectTo = "<rx-addr>"; Port = 3871; No_TLS; };`. Open5GS's freeDiameter rejects unknown peers. The subscriber's `ims` session also needs a **QCI 1 PCC rule template without flows** (plus QCI 2 for video), or the PCRF rejects the AAR. The sheet warns that a YAML `policy` in `pcrf.yaml` silently overrides database values |
 | 7. N5 (VoNR QoS) | The Open5GS PCF has **N5 only, no Rx**. It is discovered through the NRF/SCP; the PCF registers bindings in the BSF; `pcf.qos_profiles` (v2.8.0). Open5GS has no N26, so there is **no EPS fallback** |
+| Reliability (*added as built*) | Comment out `LoadExtension = "dbg_msg_dumps.fdx"` in Open5GS's freeDiameter configs (`hss.conf`, `mme.conf`, `pcrf.conf`, `smf.conf`). The extension can leave a lock held when a peer drops (an EasyIMS restart on Rx, an ePDG AAA restart), and the PCRF or HSS then stops answering Diameter until it is restarted; seen in the lab (`1036398`) |
 | 8. SIM credentials | The subscriber's K/OPc/AMF in Open5GS must equal what was entered in EasyIMS. The subscriber page shows the field values for the Open5GS WebUI form |
 
-The sheet includes the Open5GS version it was rendered for, because the snippet syntax and known capabilities differ between 2.7.x and 2.8.x. These facts are documented in [research/07](../research/07-open5gs-integration.md) and kept current with each supported Open5GS release. The step-by-step `docs/guides/open5gs-voLTE-voNR.md` is written in Phase 4.
+The sheet includes the Open5GS version it was rendered for, because the snippet syntax and known capabilities differ between 2.7.x and 2.8.x. These facts are documented in research note 07-open5gs-integration.md (local) and kept current with each supported Open5GS release. The step-by-step guide is written in Phase 4. *(As built: the sheet is on the Packet core page, with copy and Markdown download; user guides are in `docs/guides/`.)*
 
 ## 3. "Core connection" wizard (EasyIMS side only)
 
@@ -76,6 +78,8 @@ The sheet includes the Open5GS version it was rendered for, because the snippet 
 6. **N5 (VoNR QoS):** the PCF API root, or the NRF/BSF for discovery, plus TLS settings. N5 is experimental until the upstream module ships ([ADR-0009](../decisions/0009-policy-rx-n5.md)).
 7. **QoS policy:** "best effort", where calls proceed without Rx/N5 and the UI shows "QoS degraded"; or "require QoS", where calls are rejected with 503 when the policy server refuses.
 8. **Output:** the **core requirements sheet** (§2), rendered as Open5GS snippets (§2.1) or generic requirements, filled in with this installation's values. It can be exported as PDF or Markdown for whoever runs the core.
+
+*As built: no separate wizard. The **Packet core** page holds the profile (Open5GS 2.7 or 2.8, or generic; VoLTE, VoNR and Wi-Fi Calling with the ePDG type), the checks and the manual acknowledgements, and renders the sheet, which can be copied or downloaded as Markdown. The PLMN, the UE pools, Rx and N5 are set in IMS setup and Network. Rx defaults to `pcrf.<EPC realm>` on port 3868 (the sheet says to match Open5GS's `pcrf.localdomain` on one side or the other); N5 goes through the SCP on port 7777 and is off by default. There is no "require QoS" setting: without a policy server, calls proceed and the status says QoS is degraded.*
 
 ## 4. Verification from the EasyIMS side
 
@@ -96,16 +100,16 @@ The sheet includes the Open5GS version it was rendered for, because the snippet 
 | | VoLTE (EPC) | VoNR (5GC) |
 |---|---|---|
 | Interface | Rx (Diameter), P-CSCF to PCRF | N5 (HTTP/2 SBI), P-CSCF as AF to PCF |
-| Kamailio support | `ims_qos` (released) | None in a release. Upstream `ims_qos_n5` (PR #5068) is under maintainer review |
+| Kamailio support | `ims_qos` (released) | None in a release. Upstream `ims_qos_n5` (PR #5068) is under maintainer review. *As built: an N5 client in the P-CSCF script (`http_client` over h2c through the SCP) and `nghttp2` for the PCF's notifications ([ADR-0009](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built))* |
 | Without it | Calls work on QCI 5. Some UEs drop after about 8 s | Same class of risk on 5QI 5 |
-| EasyIMS default | On, once the peer is up; "QoS degraded" otherwise | Off or experimental until the module is proven |
+| EasyIMS default | On, once the peer is up; "QoS degraded" otherwise | Off or experimental until the module is proven. *As built: off by default; verified with real phones on 4G↔5G calls (2026-12-13)* |
 
 ## 6. Identity and data ownership
 
 | Item | Owned by | Notes |
 |---|---|---|
 | EPC/5GC subscription (APN/DNN, QoS, slices) | **User's core** | Provisioned by the user in their core |
-| SIM credentials (K, OPc/OP, AMF) | **Both**, entered independently | EasyIMS stores its copy encrypted. Each AuC keeps its own SQN, and a mismatch is resolved by AUTS resync (R-09) |
+| SIM credentials (K, OPc/OP, AMF) | **Both**, entered independently | EasyIMS stores its copy encrypted (*as built: only in pyHSS; EasyIMS's own database never holds them*). Each AuC keeps its own SQN, and a mismatch is resolved by AUTS resync (R-09) |
 | IMSI | Both (key) | The IMS side derives the IMPI from it |
 | MSISDN | Both | Must match what the core provides to the UE, for consistent caller ID |
 | IMS subscription (IMPI, IMPUs, iFC, S-CSCF, barring) | **EasyIMS** (pyHSS) | — |
@@ -114,11 +118,11 @@ The sheet includes the Open5GS version it was rendered for, because the snippet 
 
 ## 7. Supported cores
 
-The compatibility matrix lives in `docs/guides/core-compatibility.md` from Phase 4:
+The compatibility matrix lives in the user guides from Phase 4:
 
 | Core | Status |
 |---|---|
-| **Open5GS 2.7.x / 2.8.x** | **First-class.** Wizard preset, rendered snippets, guides, CI labs (Docker, test only) and device tests every release. New Open5GS releases are validated and added |
+| **Open5GS 2.7.x / 2.8.x** | **First-class.** Wizard preset, rendered snippets, guides, CI labs (Docker, test only) and device tests every release. New Open5GS releases are validated and added. *As built: the sheet renders 2.7 or 2.8; the real-radio dev lab runs Open5GS 2.8.0 on VMs with a real eNodeB and gNodeB* |
 | Others (e.g. free5GC, OAI, commercial EPC/5GC) | Generic mode: standard Gm/Rx/N5 with a generic requirements sheet. Listed as "untested" until someone validates them |
 
 ## 8. Optional: Open5GS subscriber import connector (read-only)
@@ -128,7 +132,7 @@ This keeps the door open for pulling subscribers **from** an Open5GS instance an
 | Aspect | Design |
 |---|---|
 | Connection | The MongoDB URI of the Open5GS database, ideally a MongoDB user with the `read` role only. Credentials are stored encrypted ([13](13-security.md)). It is optional and off by default |
-| What it reads | From the `subscribers` collection: `imsi`, `msisdn[]`, `security.{k, opc or op, amf}`, and the APN/DNN list (to tell whether the subscriber has an `ims` session). Nothing else is used. Reads are typed and version-aware: Open5GS uses `schema_version: 1`, and the field types come from [research/07 §A2](../research/07-open5gs-integration.md). A document that doesn't parse is skipped and reported, never guessed at |
+| What it reads | From the `subscribers` collection: `imsi`, `msisdn[]`, `security.{k, opc or op, amf}`, and the APN/DNN list (to tell whether the subscriber has an `ims` session). Nothing else is used. Reads are typed and version-aware: Open5GS uses `schema_version: 1`, and the field types come from research note 07-open5gs-integration.md §A2 (local). A document that doesn't parse is skipped and reported, never guessed at |
 | One-shot import (wizard) | List the Open5GS subscribers, with filters such as "has `ims` APN/DNN", "has MSISDN" and "not yet in IMS". Preview, pick an IMS profile (or map APN/DNN to a profile), then run the **normal provisioning saga** per subscriber ([11 §4](11-subscriber-provisioning.md)). The admin never retypes SIM keys |
 | Auto-sync (after v1, per Q9) | Poll, or use a MongoDB change stream when Open5GS runs a replica set, so that **new** subscribers matching a rule are created in IMS automatically with the mapped profile. Changes to MSISDN or keys produce an update job. **Deletions are never automatic:** they are flagged for the admin. (open5gs-nms deletes IMS subscribers that are missing from MongoDB; EasyIMS deliberately doesn't) |
 | Conflicts | When an IMSI already exists in IMS with different keys or MSISDN, the import reports a conflict, and the admin chooses which side wins *for the IMS record*. Open5GS is never modified |

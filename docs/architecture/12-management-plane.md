@@ -1,6 +1,6 @@
 # Management plane: backend, API, configuration engine, diagnostics, UI
 
-> **Amended (2026-12-12).** Later ADRs change this Phase 0 design; where they disagree, the ADR wins:
+> **Amended (2026-12-14).** Later ADRs change this Phase 0 design; where they disagree, the ADR wins:
 > - [ADR-0019](../decisions/0019-observability.md) (revised): Prometheus and Grafana replace the in-app collector and its database rollups (§5).
 > - [ADR-0022](../decisions/0022-align-with-reference-vm103.md): MariaDB instead of PostgreSQL.
 > - [ADR-0025](../decisions/0025-pstn-asterisk-gateway.md): the Asterisk PSTN gateway replaces the SBC. It is a configuration-engine component whose dialplan is Advanced-only, and it is managed from the PSTN Breakout page.
@@ -8,12 +8,13 @@
 >   - revisions are grouped into component versions, deletions are recorded, and a file or a whole component can be rolled back after a preview;
 >   - the deployed IMS site and the structured settings (network, tracing, log shipping, sign-in policy, packet-core profile) have their own histories;
 >   - service-address changes are confirm-or-rollback transactions.
+> - [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md): `easyims-mmtel` (Go) serves the TAS's decisions, Ut/XCAP and the conference controller; there is no `easyims-utgw` or OpenXCAP. [ADR-0031](../decisions/0031-charging-ocs.md) adds `easyims-chfgw`, the Ro→Nchf gateway.
 >
 > The SBC references below are marked where they no longer apply.
 
-- **Status:** Phase 0 design, amended as above. Built in large part: `easyims-api`, `easyims-agent`, `easyimsctl`, the configuration engine and catalog, the histories, the UI, the HEP collector and SIP trace, logs with shipping, and the Prometheus/Grafana stack. Not built: `easyims-utgw` and the TAS/XCAP pages (Phase 5). Unverified until Phase 8
+- **Status:** Phase 0 design, amended as above. Built in large part: `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw`, the configuration engine and catalog, the histories, the UI (including the PSTN, SMS, MMTel, Wi-Fi Calling, Charging and Packet core pages), the HEP collector and SIP trace, logs with shipping, the Health page, and the Prometheus/Grafana stack. Not built: `easyims-utgw` (replaced by `easyims-mmtel`'s own Ut, ADR-0029), the diagnostics test UE, profiles and bulk provisioning, certificates by ACME, backups and software updates. Used to run the dev lab's real-phone tests on 2026-12-13 and 14; the [final acceptance test](../testing/final-acceptance-test.md) is still to run
 - **Date:** 2026-12-10
-- **Evidence:** [research/11-technology-stack.md](../research/11-technology-stack.md), [research/10-supporting-services.md](../research/10-supporting-services.md)
+- **Evidence:** research notes 11-technology-stack.md and 10-supporting-services.md (local, not published)
 - **Decisions:** [ADR-0012](../decisions/0012-management-stack.md), [ADR-0013](../decisions/0013-data-stores.md), [ADR-0014](../decisions/0014-configuration-engine.md), [ADR-0019](../decisions/0019-observability.md)
 
 ## 1. Processes
@@ -22,7 +23,9 @@
 |---|---|---|---|
 | `easyims-api` | Go 1.27, one static binary (`CGO_ENABLED=0`) | `easyims` user, no capabilities | REST API and OpenAPI, WebSocket hub, serving the UI, auth/RBAC, desired-state model, config engine orchestration, provisioning saga worker, metrics collector, HEP collector, diagnostics engine, core-connection model and requirements-sheet renderer, optional read-only Open5GS subscriber import, HSS adapter, CDR writer |
 | `easyims-agent` | Go (same module, separate binary) | root, `CapabilityBoundingSet` limited to what it needs | A small, allow-listed RPC over a Unix socket (peer credentials checked): stage/apply/commit/rollback network transactions; write rendered files into `/etc/easyims/generated` and the allow-listed system paths; control units over systemd D-Bus; stream journald for allow-listed units; run native validators |
-| `easyims-utgw` (optional) | Go (same module) | `easyims-ut` user | Ut authenticating gateway → OpenXCAP |
+| `easyims-utgw` (optional) | Go (same module) | `easyims-ut` user | Ut authenticating gateway → OpenXCAP. *Not built (ADR-0029)* |
+| *`easyims-mmtel` (as built)* | Go (same module) | a systemd dynamic user | The TAS's per-call decisions on loopback, Ut/XCAP for phones, the simservs documents, and the conference controller over ARI ([ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md)) |
+| *`easyims-chfgw` (as built)* | Go (same module) | a systemd dynamic user | Ro→Nchf gateway, only in charging's CHF mode ([ADR-0031](../decisions/0031-charging-ocs.md)) |
 | `easyimsctl` | Go (same module) | Operator CLI over the API, plus offline recovery commands through the agent | For recovery and advanced troubleshooting only; never needed for normal operation |
 
 The split keeps the large, network-exposed process unprivileged. Anything that changes the host passes through a narrow, auditable interface.
@@ -60,10 +63,12 @@ packaging/        debian/, systemd units, kamailio routing scripts, templates, p
 
 Rule: no source file over about 600 lines, and no package that reaches into another package's internals. Every adapter implements the same interface (§4).
 
+*As built, the packages differ from this target: `cmd/` has `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw` and `catalog-gen`; `internal/` has, among others, `api`, `agent`, `auth`, `audit`, `catalog`, `cfgformat`, `configengine`, `ims` (the IMS site model and its rendering, deploy and health), `network`, `packetcore`, `open5gs`, `subscribers`, `mmtel`, `sms`, `chfgw`, `chargingrec`, `diameter`, `tracing`, `logs`, `observability`, `secrets` and `secretstore`. Migrations are in `migrations/`.*
+
 ## 3. API and realtime
 
 - **REST:** `/api/v1/...` defined code-first with huma, which generates the OpenAPI 3.1 document served at `/api/v1/openapi.json` and rendered by the web UI's API reference at `/docs/api` (with a try-it console; `/api/v1/docs` redirects there, as huma's own page needs a CDN). Each operation carries `x-permission`, read from the handlers' `require` calls into `internal/api/permissions_gen.go`.
-  - The UI uses **only** this API. The TypeScript client is generated with orval, because openapi-typescript and openapi-fetch went into maintenance mode on 2026-11-29.
+  - The UI uses **only** this API. The TypeScript client is generated with orval, because openapi-typescript and openapi-fetch went into maintenance mode on 2026-11-29. *(As built: openapi-typescript types with openapi-fetch.)*
 - **Auth:**
   - Browser sessions: an `HttpOnly`, `Secure`, `SameSite=Strict` cookie plus a CSRF token for unsafe methods.
   - Integrations: API tokens (bearer, hashed at rest, scoped by role, expiring).
@@ -98,7 +103,7 @@ Verify: unit active, sockets bound, RPC health, Diameter peers, probes
 - **Adapter interface:** `Files`, `Parse`, `Edit`, `NativeValidate`, `Apply`, `Verify`, `Rollback`, `Status`, `Logs`, `Metrics`, `Catalog`.
 - **Settings catalog:** every parameter of every managed component (Kamailio core and the modparams of all loaded modules, pyHSS `config.yaml`, rtpengine options, BIND, OpenXCAP, conference server). Each entry has its type, default, help, docs link, impact and a secret flag. It is generated at build time from upstream sources plus an overlay of corrections. The UI renders the Settings view from it, so every setting has a GUI control.
 - **Managed keys:** values projected from cross-cutting data (IMS domain, bindings, peers) are tagged. An Advanced-mode override marks the key as *detached*, and a later global change raises a conflict in review instead of overwriting.
-- **Dependency order** for restarts: DNS → pyHSS → S-CSCF → I-CSCF → TAS → rtpengine → P-CSCF → SBC. Diameter peers reconnect on their own. *(As built: BIND, when in BIND mode → rtpengine → pyHSS → S-CSCF → I-CSCF → P-CSCF → the Asterisk gateway → the monitoring units. There is no TAS or SBC.)*
+- **Dependency order** for restarts: DNS → pyHSS → S-CSCF → I-CSCF → TAS → rtpengine → P-CSCF → SBC. Diameter peers reconnect on their own. *(As built: BIND, when in BIND mode → `easyims-chfgw`, in charging's CHF mode → rtpengine → pyHSS → S-CSCF → I-CSCF → P-CSCF → the Asterisk gateway → the SMSC → `easyims-mmtel` and the TAS → the conference focus → the monitoring units. There is no SBC.)*
 - **Revisions:** every committed change is stored with its author, reason, diff and hashes. Any revision can be diffed or restored through the same pipeline. "Reset to shipped default" also goes through review.
   - *As built ([ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md)):* revisions are grouped into component versions (one change set, or same source and author within 30 s). A removed file is recorded as a deleted revision.
   - A rollback to a file revision or a component version is previewed with its diff, native validation, external-edit and draft choices, then runs through this pipeline.
@@ -120,7 +125,7 @@ Verify: unit active, sockets bound, RPC health, Diameter peers, probes
 - **Export (optional):** a `/metrics` endpoint re-exporting everything for an external Prometheus. VictoriaMetrics single-node is documented as the scale-out path.
 - **Dashboard sources:** every number on the dashboard comes from these sources. **No fabricated or placeholder numbers.** If a source is down, the card shows "no data" with the reason.
 
-**CDRs:** EasyIMS records call attempts and results from dialog events (S-CSCF/TAS and the SBC, through `dialog` event routes calling the internal hook API). *(No SBC is built. The PSTN gateway writes CSV CDRs to `/var/log/asterisk/cdr-csv`; ADR-0025.)* They are written to a `calls` table and drive the dashboard's call attempts, successes, failures, ASR/ACD and failure causes. This is not a billing-grade Rf implementation.
+**CDRs:** EasyIMS records call attempts and results from dialog events (S-CSCF/TAS and the SBC, through `dialog` event routes calling the internal hook API). *(No SBC is built. The PSTN gateway writes CSV CDRs to `/var/log/asterisk/cdr-csv`; ADR-0025.)* They are written to a `calls` table and drive the dashboard's call attempts, successes, failures, ASR/ACD and failure causes. This is not a billing-grade Rf implementation. *(As built: no dialog-event CDRs and no `calls` table. With charging on, EasyIMS keeps **charging records** for each charged call leg and SMS, written by the S-CSCF, the SMSC and `easyims-chfgw` and listed on the Charging page; ADR-0031.)*
 
 ## 6. Logs and tracing
 
@@ -157,6 +162,7 @@ Verify: unit active, sockets bound, RPC health, Diameter peers, probes
 | Security | TLS certificate expiry; default credentials absent; secrets not present in recent logs (a canary-token scan) |
 
 - **Report:** an overall verdict, the failed and warned items first, and an exportable report (JSON, PDF). Results are stored for comparison over time.
+- *As built: the **Health** page checks each network function's services, sockets, Diameter peers, DNS names, registrations, crashes and the packet-core, PSTN, SMS, MMTel and charging status. There is no built-in test UE; the lab's SIPp scripts in `test/lab` make test registrations and calls.*
 - **Honest limits:** the test UE skips IPsec (there is no open-source IPsec-capable UE), and it uses the diagnostic subscriber's non-IPsec allowance. The report states this explicitly. IPsec is covered by device testing.
 
 ## 8. UI
@@ -191,6 +197,8 @@ Every path ends in the same review diff → validate → apply → verify → co
 | Core Network | Core connection wizard (Open5GS preset), core requirements sheet, QoS status, Open5GS subscriber import |
 | Infrastructure | Network Interfaces · VLANs · IP Addresses · Routing · Service Bindings · Topology · Firewall · DNS · Time |
 | Administration | System Settings · Service Management · Logs · Configuration History · Audit Log · Users & Roles · API Tokens · Certificates · Backups · Software Updates |
+
+*As built: one side menu: Overview, Health, Dashboards, Services, Logs, SIP trace, Network, IMS setup, PSTN Breakout, SMS, MMTel services, Wi-Fi Calling, Charging, Packet core, Subscribers, Jobs, Audit log, Users & access, System and Secrets, plus each component's configuration pages. The built-in documentation is at `/docs`.*
 
 **Per-NF page template:**
 - header with status, health, version, uptime, and Start/Stop/Restart/Reload with an impact warning;

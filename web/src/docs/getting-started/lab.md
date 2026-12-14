@@ -47,6 +47,8 @@ phone stays silent:
 
 - switch VoLTE or "4G calling" on in its settings;
 - check that the `ims` APN exists in the phone (some phones need it added by hand);
+- for 5G calls, check that the phone has voice over NR (VoNR) turned on: many phones (Pixels on a
+  test PLMN, for example) don't, and the radio then refuses their voice flow;
 - prefer models known to work with private networks, and keep a note of which ones do.
 
 ## Addressing
@@ -87,7 +89,9 @@ and N5 off, or accept that calls are released when the QoS request fails.
 
 > [!NOTE]
 > The IPsec switch in the wizard can be turned off for test clients that can't do IPsec. Leave it
-> on for real handsets: VoLTE phones expect it.
+> on for real handsets: VoLTE phones expect it. The few that register without IPsec (some Samsung
+> phones, with Digest AKAv2-MD5) still register with it on, as long as **Accept AKAv2-MD5 phones**
+> stays on. See [Registration and security](/docs/ims/registration-and-security#ims-aka-authentication-with-the-sim).
 
 ## Good lab habits
 

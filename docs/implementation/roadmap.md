@@ -1,7 +1,7 @@
 # Phased implementation roadmap
 
-- **Status:** Proposed (Phase 0, revised 2026-12-10). Phase 1 waits for the owner's review of the Phase 0 architecture.
-- **Date:** 2026-12-10
+- **Status:** Accepted, and mostly built (checked against the code on 2026-12-14). Phases 1–6b are built, with the deviations the ADRs record; three modules were added that the plan did not have (dynamic routing, VoWiFi's IMS side, online charging). Phase 7 is built in part. Phase 8's testing has started in the dev lab and on real radios; its exit, the [final acceptance test](../testing/final-acceptance-test.md), has not been run. See [Where it stands](#where-it-stands-2026-12-14).
+- **Date:** 2026-12-10 (the plan); 2026-12-14 (the status)
 
 **Build first, then test.** As the owner directed:
 - Phases 1–7 build the complete product.
@@ -9,6 +9,24 @@
 - No phase before 8 is gated on tests or lab results.
 
 Effort figures are rough estimates in **engineer-weeks**, to size the phases against each other. They are not commitments. Each phase builds its own UI pages. Phase 7 completes the cross-cutting dashboard, real-time views and responsive polish.
+
+## Where it stands (2026-12-14)
+
+| Phase | State |
+|---|---|
+| 1 Foundations | Built: API with OpenAPI (huma; the web client uses openapi-typescript and openapi-fetch, not orval), auth with passkeys, TOTP, RBAC and API tokens, the hash-chained audit, the secrets package, the configuration engine (ADR-0014), jobs, services and logs. CI runs build, vet, staticcheck, govulncheck, lint and the web build only; CodeQL, osv-scanner, SBOM and release tooling are not set up. No `LICENSE` yet (Q2) |
+| 2 System management | Built: `install.sh` from a release tarball (`make dist`), the network engine with confirm-or-rollback (ADR-0010, ADR-0026), the firewall, service-address slots, chrony, and the appliance CA for the UI's TLS certificate. Not built: the APT repository and metapackage (ADR-0018 is still Proposed), the `ims0` dummy and ULA addresses (ADR-0011) |
+| 3 Core IMS | Built on the VM 103 baseline (ADR-0022): Kamailio P/I/S-CSCF from Ubuntu's 6.0.5 with EasyIMS-built modules (ADR-0024), pyHSS on MariaDB and Redis, rtpengine, BIND, IPsec, Health, the subscriber workflows. Not built: the built-in test UE; the lab uses sipp_ipsec instead |
+| 4 Packet core | Built: the Packet core page (Open5GS preset and generic mode), the requirements sheet (copied as Markdown; no PDF), Rx with the CER probe, N5 from the P-CSCF script (ADR-0009, not PR #5068), the read-only Open5GS import. Auto-sync is after v1 (Q9) |
+| 5 TAS / MMTel | Built as ADR-0029 decided (see the note under Phase 5) |
+| 6 PSTN | Built as ADR-0025 decided |
+| 6b SMSC | Built (ADR-0027, [phase-6b-smsc.md](phase-6b-smsc.md)) |
+| Added: dynamic routing | Built (ADR-0023, [l3-routing-plan.md](l3-routing-plan.md)) |
+| Added: VoWiFi, IMS side | Built (ADR-0028), with the Wi-Fi Calling page |
+| Added: online charging (Ro) | Built (ADR-0031): the S-CSCF's Ro client, SMS charging in the SMSC, and the Ro→Nchf gateway `easyims-chfgw` |
+| 7 Dashboard and polish | Built: the Overview, Health, Grafana dashboards, the SIP trace ladder with Diameter and SMS decoding, explanations, configuration history and rollback, the in-app docs. Not built: the topology diagram, bulk CSV provisioning, backups and their UI, a software-updates UI. The install and integration guides are being written |
+| 8 Test, verify and fix | Started. The dev lab on the pvedev VMs runs a regression suite with simulated phones (registration with IPsec, calls, PSTN in and out, `999`, SMS, conference, Wi-Fi calling through both ePDGs), and charged calls against SigScale's OCS and CHF and free5GC's CHF. Real phones on a real eNodeB and gNodeB with Open5GS 2.8 (the [working baseline of 2026-12-13](../../test/lab/vms/BASELINE-2026-12-13.md)): VoLTE 4G↔4G and 4G↔5G calls with QCI 1 / 5QI 1 bearers, SMS, MMTel spoken confirmations and an AKAv2-MD5 registration verified. 5G↔5G between two VoNR phones is not verified yet. The final acceptance test is the exit |
+| 9 Release hardening | Not started |
 
 ## Ground rules for every phase
 
@@ -20,7 +38,7 @@ Effort figures are rough estimates in **engineer-weeks**, to size the phases aga
   - the transaction engine's pre-checks.
 
   They are built in from the start, because the brief forbids applying unvalidated configuration.
-- **Status labels:** a feature that has been built but not yet verified is labelled **"built, unverified"** in the feature list (`docs/implementation/feature-status.md`). Nothing is described as working, in the docs, README or release notes, until Phase 8 has verified it. This keeps to the brief's "never claim a feature works without testing it".
+- **Status labels:** a feature that has been built but not yet verified is labelled **"built, unverified"** (in the ADRs' Status lines and the plans; there is no separate feature list). Nothing is described as working, in the docs, README or release notes, until Phase 8 has verified it. This keeps to the brief's "never claim a feature works without testing it".
 - **Records:** every new decision gets an ADR. Every known limitation is written down.
 
 ## Phase 1: Foundations (≈4–6 wk)
@@ -97,7 +115,7 @@ See [08](../architecture/08-core-network-integration.md).
 
 ## Phase 5: TAS / MMTel (≈8–12 wk)
 
-*As built ([ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md)): `kamailio-tas` plus `easyims-mmtel`, which holds the service logic, the simservs documents (MariaDB) and its own Ut/XCAP server with registered-address, digest and subnet authentication. No OpenXCAP, projection table or `easyims-utgw`; iFCs in the default profile, not per profile; no announcements. The conference focus is built too (Asterisk 22 `asterisk-conference` driven over ARI by `easyims-mmtel`, ADR-0029 Q1 C), not SylkServer; handset verification remains.*
+*As built ([ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md)): `kamailio-tas` plus `easyims-mmtel`, which holds the service logic, the simservs documents (MariaDB) and its own Ut/XCAP server with registered-address, digest and subnet authentication. No OpenXCAP, projection table or `easyims-utgw`; iFCs in the default profile, not per profile. The conference focus is built too (Asterisk 22 `asterisk-conference` driven over ARI by `easyims-mmtel`, ADR-0029 Q1 C), not SylkServer. Announcements are not played through rtpengine: dialled feature codes get spoken confirmations from the conference focus's `announce` extension with Asterisk's stock prompts, which the owner confirmed on real phones on 2026-12-14. The conference and Ut still need verifying on real phones.*
 
 - The `kamailio@tas` routing script: CDIV (all five variants), OIP/OIR, OCB/ICB, ACR, DND; History-Info; diversion-loop guards.
 - The supplementary-services model, UI and profile defaults; the TAS projection with htable reload.
@@ -119,7 +137,7 @@ Design: research note 14, approved by the owner on 2026-12-11. It replaces the e
 
 ## Phase 6b: Full SMSC and SMS over IMS (owner request, 2026-12-12)
 
-The SMSC setting today only points the iFCs at an external SMSC. This phase makes EasyIMS a complete SMS service. Research note 16 and [ADR-0027](../decisions/0027-smsc-vectorcore.md) chose VectorCore SMSC, pinned and patched; the plan and tests are in [phase-6b-smsc.md](phase-6b-smsc.md).
+Before this phase, the SMSC setting only pointed the iFCs at an external SMSC. This phase makes EasyIMS a complete SMS service. *As built: VectorCore SMSC with patches 0001–0017, MO and MT SMS, store and forward, delivery reports, the SMS page and the trace decoder; SMS verified in the lab and on a real phone. Off-net SMS, external SMPP access and SGs are later (ADR-0027 decisions 4–6).* Research note 16 and [ADR-0027](../decisions/0027-smsc-vectorcore.md) chose VectorCore SMSC, pinned and patched; the plan and tests are in [phase-6b-smsc.md](phase-6b-smsc.md).
 
 - **SMS over IP** (TS 24.341): an IP-SM-GW/SMSC application server reached through the iFCs, handling SIP MESSAGE with `application/vnd.3gpp.sms` (RP/TP encoding).
 - **MO and MT SMS**, store-and-forward with retries, and delivery on re-registration (third-party REGISTER). Delivery reports and status reports.
@@ -176,6 +194,8 @@ Everything in [test-strategy.md](test-strategy.md) runs here, and defects are fi
 **Trade-off of build-first ordering:** defects in the riskiest assumptions are found later, in Phase 8 rather than early. These are the DKMS build on new kernels (R-01), pyHSS on Python 3.14 and PostgreSQL (R-04, R-05), and the multi-homed P-CSCF. The design limits the cost: each has a planned fallback (userspace rtpengine, the MariaDB backend, an EasyIMS-built venv), and Phase 8 is sized for rework (R-11).
 
 ## Proposed repository layout (Phase 1)
+
+*As built, the layout differs: `cmd/` holds `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw` and `catalog-gen`; the configuration templates live in `internal/ims/templates/`; `packaging/` holds `install.sh`, the Kamailio module build and patches (`kamailio/`), `pyhss/`, `vectorcore-smsc/`, `frr/`, `observability/`, `coredump/`, `systemd/`, `sql/` and `etc/`; `api/openapi.json` is the API description; `test/lab/` is the dev lab (VMs on a Proxmox host, not Docker on one host). There is no `packaging/debian`, `aptly/`, `openxcap/` or `examples/` yet.*
 
 ```
 .github/workflows/          ci.yml (build, lint, static analysis), release.yml; e2e.yml added in Phase 8

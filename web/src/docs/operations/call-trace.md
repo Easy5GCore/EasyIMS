@@ -26,9 +26,9 @@ A **dialog** is one SIP conversation, identified by its Call-ID: a REGISTER and 
 
 ## How EasyIMS does it
 
-- **Capture ids.** P-CSCF 101, I-CSCF 102, S-CSCF 103, PSTN gateway 104.
+- **Capture ids.** P-CSCF 101, I-CSCF 102, S-CSCF 103, PSTN gateway 104, MMTel TAS 105.
 - **The collector** runs inside `easyims-api` on `127.0.10.80:9060` (UDP) and accepts packets only from the host's own addresses.
-- **Switching on and off without restarts.** Kamailio always starts with tracing off. Starting a trace switches `siptrace` on at runtime on the selected CSCFs, through their RPC interface; stopping switches it off. Nothing restarts and registered phones are not affected. While a trace runs, EasyIMS checks every 20 seconds and switches a CSCF back on if it restarted.
+- **Switching on and off without restarts.** Kamailio always starts with tracing off. Starting a trace switches `siptrace` on at runtime on the selected CSCFs (and the MMTel TAS, also a Kamailio), through their RPC interface; stopping switches it off. Nothing restarts and registered phones are not affected. While a trace runs, EasyIMS checks every 20 seconds and switches a CSCF back on if it restarted.
 - **The PSTN gateway** can't be switched at runtime, so it always sends its HEP copies over loopback, and the collector simply drops them unless a trace is running with the gateway selected. Asterisk reports a guess for its own address; the collector corrects it from the trunk addresses so the gateway and carrier legs land in the right columns.
 - **N5.** The P-CSCF also reports its N5 (HTTP) requests to the PCF, drawn between the P-CSCF and the PCF.
 - **Secrets are masked before storage**: SIP `ck`, `ik`, `response`, `rspauth` and `auts` values, and Diameter authentication vectors.
@@ -42,7 +42,7 @@ A **dialog** is one SIP conversation, identified by its Call-ID: a REGISTER and 
 
 | Option | What it does | Default |
 |---|---|---|
-| **Mirrored SIP** | `siptrace` on the selected nodes: **P-CSCF**, **I-CSCF**, **S-CSCF**, **PSTN GW** | On, all nodes. PSTN GW shows an error if the gateway is off |
+| **Mirrored SIP** | `siptrace` on the selected nodes: **P-CSCF**, **I-CSCF**, **S-CSCF**, **PSTN GW**, **AS/TAS** | On, all nodes. PSTN GW and AS/TAS show an error if the gateway or MMTel is off |
 | **Packet capture** | Captures SIP and Diameter (Cx, Rx, Sh, Ro) on chosen interfaces, downloadable as pcap. Suggested interfaces have an **IMS** badge | Off |
 | **Only** | Everything; a user (number, IMSI or IMPU); an IP address; or one Call-ID | Everything |
 | **For** | 15 minutes, 1 hour, 4 hours, 24 hours, or Until stopped | 15 minutes |

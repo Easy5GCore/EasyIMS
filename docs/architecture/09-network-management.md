@@ -1,9 +1,9 @@
 # Host network management architecture
 
 - **Amended by:** [ADR-0026](../decisions/0026-confirm-or-rollback-and-version-history.md). Only one change may wait for confirmation, across the host network and IMS service addresses. Each confirmed network model is a version in the network history, and rolling back to one is a new network transaction.
-- **Status:** Phase 0 design, amended as above. Built: the agent's transaction engine with its rollback timer and boot guard, the netplan import, the networkd renderer and the nftables firewall (`internal/agent/network.go`, `internal/network`). Unverified until Phase 8
+- **Status:** Phase 0 design, amended as above. Built: the agent's transaction engine with its rollback timer and boot guard, the netplan import, the networkd renderer, the nftables firewall and dynamic routing with FRR (`internal/agent/network.go`, `internal/network`). Dynamic routing passed its integration and lab runs on the dev VM ([ADR-0023](../decisions/0023-dynamic-routing-frr.md), [plan §15](../implementation/l3-routing-plan.md#15-build-status-and-deviations-2026-12-12)). The recovery tests are part of the [final acceptance test](../testing/final-acceptance-test.md)
 - **Date:** 2026-12-10
-- **Evidence:** [research/09-host-os-networking.md](../research/09-host-os-networking.md) (backend comparison, rollback design, host tests)
+- **Evidence:** research note 09-host-os-networking.md (local, not published: backend comparison, rollback design, host tests)
 - **Decisions:** [ADR-0010](../decisions/0010-network-backend-networkd.md), [ADR-0016](../decisions/0016-firewall-nftables.md)
 
 ## 1. Backend choice

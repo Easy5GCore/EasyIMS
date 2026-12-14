@@ -44,9 +44,12 @@ The installer:
 
 - installs MariaDB, Redis, chrony, nftables, Kamailio with its IMS modules, rtpengine, BIND and
   Asterisk from the Ubuntu archive, and keeps their stock services from starting;
-- builds the P-CSCF's IMS modules from upstream Kamailio source (see
+- builds the P-CSCF's IMS modules from upstream Kamailio source, and rebuilds some of Ubuntu's
+  other IMS modules with EasyIMS's fixes (see
   [why](/docs/ims/registration-and-security#why-easyims-builds-its-own-p-cscf-modules));
-- installs pyHSS in `/opt/pyhss`;
+- installs FRR for dynamic routing, stopped until you set routing up;
+- installs pyHSS in `/opt/pyhss`, and the SMSC;
+- sets up crash recording (systemd-coredump);
 - creates the key that encrypts secrets in the database and seals it with `systemd-creds`
   (to the TPM when there is one);
 - starts the EasyIMS API and agent and waits until the web interface answers.
@@ -121,8 +124,9 @@ notice. See [Emergency calls](/docs/pstn/emergency).
 2. renders and validates the configuration;
 3. creates the databases and their accounts;
 4. writes the files, keeping the previous versions;
-5. starts the services in order (DNS, rtpengine, the HSS, then the S-CSCF, I-CSCF and P-CSCF, then
-   the PSTN gateway and monitoring);
+5. starts the services in order (DNS, the charging gateway when charging uses a CHF, rtpengine,
+   the HSS, then the S-CSCF, I-CSCF and P-CSCF, then the PSTN gateway, the SMSC, the MMTel services
+   and monitoring, each when it is on);
 6. checks that every service stays up for 15 seconds;
 7. saves the site as deployed and refreshes the firewall.
 
@@ -145,7 +149,9 @@ what the core needs:
 - an `ims` APN/DNN with a QCI 5 default bearer and PCC rules for QCI 1 (voice) and QCI 2 (video);
 - the EasyIMS P-CSCF address in the SMF's `p-cscf` list;
 - a route for the UE pool toward EasyIMS, without NAT;
-- the PCRF accepting the P-CSCF as a Diameter peer (VoLTE), or an SCP that reaches the PCF (VoNR).
+- the PCRF accepting the P-CSCF as a Diameter peer (VoLTE), or an SCP that reaches the PCF (VoNR);
+- on Open5GS, freeDiameter's message-dump extension (`dbg_msg_dumps`) turned off: it can freeze the
+  PCRF's or the HSS's Diameter when a peer drops.
 
 Make the changes on the core, then **Run checks**. Some items, such as the radio supporting a QCI 1
 bearer, can only be confirmed by you; confirm them once they are true. Details in

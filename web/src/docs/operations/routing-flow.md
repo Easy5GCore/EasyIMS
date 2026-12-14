@@ -5,7 +5,7 @@ order: 1.5
 tags: [routing flow, flowchart, Kamailio, routing script, request_route, route, failure_route, onreply_route, event_route, ifdef, define, mo.cfg, mt.cfg, register.cfg, rtp.cfg, P-CSCF, I-CSCF, S-CSCF, follow a request, cfg]
 ---
 
-The P-CSCF, I-CSCF and S-CSCF are Kamailio instances, and most of what they do is decided by their **routing scripts**. These are the `.cfg` files such as `kamailio_pcscf.cfg`, `route/mo.cfg`, `route/mt.cfg`, `route/register.cfg` and `route/rtp.cfg`. They are a small programming language rather than a list of settings. That is why the Settings view has little or nothing to show for them. The **routing flow** draws these scripts as an interactive flowchart, with an explanation for every block, function, variable and switch.
+The P-CSCF, I-CSCF and S-CSCF (and the MMTel TAS, when it is on) are Kamailio instances, and most of what they do is decided by their **routing scripts**. These are the `.cfg` files such as `kamailio_pcscf.cfg`, `route/mo.cfg`, `route/mt.cfg`, `route/register.cfg` and `route/rtp.cfg`. They are a small programming language rather than a list of settings. That is why the Settings view has little or nothing to show for them. The **routing flow** draws these scripts as an interactive flowchart, with an explanation for every block, function, variable and switch.
 
 ![Reading the routing flow](img/operations-routing-flow.svg "Left: how routes connect. Right: the logic inside one route.")
 
@@ -36,9 +36,9 @@ Explanations come from a built-in knowledge base written for EasyIMS's own scrip
 
 ## Where to find it
 
-- **Routing flow** (*all scripts*), at the top of the file list on the [P-CSCF](/config/pcscf), [I-CSCF](/config/icscf) and [S-CSCF](/config/scscf) configuration pages, opens the whole component. <!-- verify: Routing flow entry above the file tree on each CSCF page -->
-- When a `.cfg` file is selected, the view switcher has a **Flow** option next to Settings and Advanced. It opens the chart scoped to that file, and the scope switch above the chart widens it to the whole component. Files that contain only routing logic (`route/*.cfg`) open in Flow by default. <!-- verify: Flow segment next to Settings / Advanced; routing-only files default to Flow -->
-- If the component has an unapplied draft, a **Draft / Live** switch picks which version is drawn. Draft is selected by default, because it shows what the next apply will run. <!-- verify: Draft/Live switch appears only when a draft exists -->
+- **Routing flow** (*all scripts*), at the top of the file list on the [P-CSCF](/config/pcscf), [I-CSCF](/config/icscf), [S-CSCF](/config/scscf) and [MMTel TAS](/config/tas) configuration pages, opens the whole component.
+- When a `.cfg` file is selected, the view switcher has a **Flow** option next to Settings and Advanced. It opens the chart scoped to that file, and the scope switch above the chart widens it to the whole component. Files that contain only routing logic (`route/*.cfg`) open in Flow by default.
+- If the component has an unapplied draft, a **Draft / Live** switch picks which version is drawn. Draft is selected by default, because it shows what the next apply will run.
 
 ## Reading the chart
 
@@ -83,7 +83,7 @@ Green lines are *yes* branches; grey lines are *no* branches or the next step. A
 - the `#!ifdef` guards it sits under;
 - the exact source lines, with **Open in editor at line N**.
 
-The **View** menu can show the inactive `#!ifdef` branches expanded instead of collapsed, and can add the logging lines (`xlog`, `xnotice` and so on) as steps; they are hidden by default to keep the chart readable. **Search** matches route names and the text of every statement (a function, a header name, a variable, a reply's reason text), lists the hits across the scripts, and jumps to the block that contains each one. <!-- verify: View menu options and search behaviour -->
+The **View** menu can show the inactive `#!ifdef` branches expanded instead of collapsed, and can add the logging lines (`xlog`, `xnotice` and so on) as steps; they are hidden by default to keep the chart readable. **Search** matches route names and the text of every statement (a function, a header name, a variable, a reply's reason text), lists the hits across the scripts, and jumps to the block that contains each one.
 
 > [!TIP]
 > Start with the overview of the P-CSCF, double-click `request_route`, then follow the *Call* blocks. The step-by-step explanation in the side panel reads like a walkthrough of the script.
@@ -115,7 +115,7 @@ Anything that depends on the actual message content or on another node's answer 
 
 ## Defines
 
-**Defines** lists every `#!define` the scripts test or set. It shows whether each one is **on**, **off**, or **off (commented out)**; where it is written (click to open the file at that line); how many `#!ifdef` tests depend on it; and what it does. If a site setting controls the define, the panel names it. Filter by *On* / *Off* or search by name or meaning. Values that look like passwords or keys are masked. <!-- verify: Defines panel filters and masking -->
+**Defines** lists every `#!define` the scripts test or set. It shows whether each one is **on**, **off**, or **off (commented out)**; where it is written (click to open the file at that line); how many `#!ifdef` tests depend on it; and what it does. If a site setting controls the define, the panel names it. Filter by *On* / *Off* or search by name or meaning. Values that look like passwords or keys are masked.
 
 > [!NOTE]
 > Most defines are written by EasyIMS from your site settings, in the generated main file (for example `pcscf.cfg`). Change the setting rather than the define: a hand edit to a generated line is overwritten by the next apply. See [Configuration and deploy](/docs/operations/configuration-and-deploy).

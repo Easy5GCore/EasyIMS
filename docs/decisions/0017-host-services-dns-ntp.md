@@ -3,7 +3,7 @@
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
 - **Status:** Accepted, with BIND as the default after all. The site's `dns.mode` defaults to `bind` (owner, 2026-12-10: 3gppnetwork.org names the correct way), and the `/etc/hosts` block is the alternative mode. This reverses ADR-0022's DNS-less default. BIND runs as the distribution's `named` service, not an `easyims-named` instance. chrony is managed by the agent
 - **Date:** 2026-12-10
-- **Research:** [10-supporting-services.md](../research/10-supporting-services.md) §B1–B2
+- **Research** (local notes, not published): `10-supporting-services.md` §B1–B2
 
 ## Context
 

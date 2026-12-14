@@ -56,7 +56,7 @@
     <text x="48" y="335" fill="var(--color-fg)">P-CSCF, media, trunk, Rx/N5</text>
     <text x="48" y="352" fill="var(--color-fg)">service addresses</text>
     <text x="48" y="378">IP forwarding off: a host,</text>
-    <text x="48" y="395">not a router. UE pools are</text>
+    <text x="48" y="395">not a router. UE pools can be</text>
     <text x="48" y="412">learned, never advertised.</text>
   </g>
 

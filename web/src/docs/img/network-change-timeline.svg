@@ -52,7 +52,7 @@
   <!-- Time axis -->
   <line x1="24" y1="168" x2="936" y2="168" stroke="var(--color-line-strong)" stroke-width="1.5" marker-end="url(#network-change-timeline-arrow)"/>
   <rect x="630" y="156" width="298" height="24" rx="6" fill="var(--color-warn-soft)" stroke="var(--color-warn)" stroke-width="1.5"/>
-  <text x="779" y="173" font-size="12" font-weight="600" text-anchor="middle" fill="var(--color-fg)">confirm window: 2 min by default</text>
+  <text x="779" y="173" font-size="12" font-weight="600" text-anchor="middle" fill="var(--color-fg)">confirm window: 3 min by default</text>
   <g font-size="11" fill="var(--color-fg-muted)" text-anchor="middle">
     <line x1="418" y1="160" x2="418" y2="176" stroke="var(--color-fg-muted)" stroke-width="1.5"/>
     <text x="418" y="196">Apply pressed</text>
@@ -62,7 +62,7 @@
     <text x="900" y="196" fill="var(--color-err)" font-weight="600">deadline</text>
   </g>
   <text x="24" y="196" font-size="11" fill="var(--color-fg-subtle)">time</text>
-  <text x="524" y="216" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">Choose 1, 2, 5 or 10 minutes in the review dialog</text>
+  <text x="524" y="216" font-size="11" text-anchor="middle" fill="var(--color-fg-muted)">Choose 1, 2, 3, 5 or 10 minutes in the review dialog</text>
 
   <!-- Outcomes -->
   <g stroke="var(--color-fg-muted)" stroke-width="1.5" fill="none">
