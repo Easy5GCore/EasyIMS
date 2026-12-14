@@ -162,7 +162,7 @@ Verify: unit active, sockets bound, RPC health, Diameter peers, probes
 | Security | TLS certificate expiry; default credentials absent; secrets not present in recent logs (a canary-token scan) |
 
 - **Report:** an overall verdict, the failed and warned items first, and an exportable report (JSON, PDF). Results are stored for comparison over time.
-- *As built: the **Health** page checks each network function's services, sockets, Diameter peers, DNS names, registrations, crashes and the packet-core, PSTN, SMS, MMTel and charging status. There is no built-in test UE; the lab's SIPp scripts in `test/lab` make test registrations and calls.*
+- *As built: the **Health** page checks each network function's services, sockets, Diameter peers, DNS names, registrations, crashes and the packet-core, PSTN, SMS, MMTel and charging status. There is no built-in test UE; the dev lab's SIPp scripts make test registrations and calls.*
 - **Honest limits:** the test UE skips IPsec (there is no open-source IPsec-capable UE), and it uses the diagnostic subscriber's non-IPsec allowance. The report states this explicitly. IPsec is covered by device testing.
 
 ## 8. UI

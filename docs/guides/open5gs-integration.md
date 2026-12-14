@@ -37,9 +37,8 @@ As of December 2026, with Open5GS 2.8.0 on Ubuntu 26.04:
 | 5G ↔ 5G calls (VoNR on both ends) | **Not yet verified**: it needs two VoNR-capable phones |
 | Wi-Fi calling, PSTN breakout, conferences, online charging | Verified in the lab with simulated phones |
 
-The lab and its results are recorded in
-[test/lab/vms/BASELINE-2026-12-13.md](../../test/lab/vms/BASELINE-2026-12-13.md); the working
-Open5GS configuration of that lab is in [test/lab/vms/core/](../../test/lab/vms/core/).
+These results come from the project's own lab (Open5GS 2.8.0, a real eNodeB and gNodeB); every
+core-side setting it needed is in the steps below.
 
 ## The boundary: EasyIMS never changes the core
 
@@ -218,8 +217,7 @@ needs: P-CSCF address, media address, P-CSCF Diameter identity, Rx peer and real
 > [!NOTE]
 > You can instead rename the PCRF to `pcrf.epc.mnc001.mcc001.3gppnetwork.org` in realm
 > `epc.mnc001.mcc001.3gppnetwork.org` (EasyIMS's defaults without the preset). The reference lab
-> does that, but it renames every Open5GS Diameter function so their peers still match (see
-> [fd-conf.py](../../test/lab/vms/core/fd-conf.py)). Keeping Open5GS's `localdomain` names and
+> does that, but it renames every Open5GS Diameter function so their peers still match. Keeping Open5GS's `localdomain` names and
 > using the preset changes less.
 
 ### Step 2. Give subscribers the `ims` APN
@@ -487,8 +485,7 @@ be served end to end, as it is for internet data:
 - the gNodeB supports the slice.
 
 The reference lab uses SST 1 with SD `19cde1` for its voice subscribers, with `ims` listed under that
-slice in the SMF's `info` ([smf.yaml](../../test/lab/vms/core/open5gs/smf.yaml),
-[amf.yaml](../../test/lab/vms/core/open5gs/amf.yaml)).
+slice in the SMF's `info` and the slice in the AMF's `plmn_support`.
 
 ### Step 4. QoS profiles (optional)
 
@@ -560,7 +557,6 @@ If something in your network does announce the pool ranges, turn on **Never lear
 EasyIMS's dynamic routing settings, so its static routes stay in charge. (EasyIMS can also take a
 pool's route from OSPF or BGP, with **Route source** **Learned** or **Learned, static fallback**, where
 your routers already carry it; see [Dynamic routing](../../web/src/docs/network/dynamic-routing.md).)
-The full lab topology is in [test/lab/vms/README.md](../../test/lab/vms/README.md#topology).
 
 ## DNS
 
@@ -727,5 +723,3 @@ warning about Gy ([online charging guide](charging.md)).
   [ADR-0008 packet core boundary](../decisions/0008-packet-core-boundary.md),
   [ADR-0009 Rx and N5](../decisions/0009-policy-rx-n5.md),
   [ADR-0023 dynamic routing](../decisions/0023-dynamic-routing-frr.md)
-- The reference lab's Open5GS configuration: [test/lab/vms/core/](../../test/lab/vms/core/) and
-  [test/lab/vms/README.md](../../test/lab/vms/README.md)

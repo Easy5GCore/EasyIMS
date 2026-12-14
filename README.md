@@ -1,6 +1,9 @@
 <div align="center">
 
-# EasyIMS
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo/easyims-dark.png">
+  <img src="docs/images/logo/easyims-light.png" alt="EasyIMS" width="440">
+</picture>
 
 **A complete IMS core for VoLTE, VoNR and Wi-Fi calling, installed on one Ubuntu server and run entirely from a web GUI.**
 
@@ -191,8 +194,8 @@ What has been verified, as of December 2026:
 | Emergency calling | ❌ Not supported by design: emergency numbers are refused with 380 Alternative Service; 999 is a local test number |
 | MMS | ❌ Out of scope |
 
-The lab setup and its results are recorded in
-[test/lab/vms/BASELINE-2026-12-13.md](test/lab/vms/BASELINE-2026-12-13.md).
+These results come from the project's own lab (Open5GS 2.8 with a real eNodeB and gNodeB, and simulated
+phones); the lab itself is not part of this repository.
 
 ## Components
 
@@ -207,7 +210,8 @@ The lab setup and its results are recorded in
 | Prometheus, Grafana | Metrics and dashboards | installed and set up by EasyIMS ([packaging/observability](packaging/observability)) |
 | EasyIMS | Go API and privileged agent; React/TypeScript GUI | this repository |
 
-Third-party material used at run time is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The projects EasyIMS builds on are thanked in [CREDITS.md](CREDITS.md); third-party material used at run time
+and its licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Repository layout
 
@@ -219,7 +223,6 @@ Third-party material used at run time is listed in [THIRD_PARTY_NOTICES.md](THIR
 | `packaging/` | The installer and how each component is built, patched and installed |
 | `api/openapi.json` | The REST API description (also served at `/api/v1/openapi.json`, with a browser in the GUI) |
 | `docs/` | Architecture, decision records, guides, implementation notes |
-| `test/lab/` | The test lab: simulated phones (UERANSIM + SIPp with IPsec), PSTN carrier simulator, ePDGs, OCS, and lab VM builds |
 
 ## Development
 
@@ -229,9 +232,8 @@ go test ./...                    # Go tests (templates, rendering, API, services
 cd web && npm ci && npm test     # GUI, docs and explanation-coverage tests
 ```
 
-The test lab in [test/lab](test/lab/README.md) brings up an Open5GS core, a simulated gNodeB and
-phones with IPsec, a PSTN carrier simulator, ePDGs and an OCS. Every feature is regression-tested
-there before it reaches real radios.
+Every feature is regression-tested in the project's lab (an Open5GS core, a simulated gNodeB and phones
+with IPsec, a PSTN carrier simulator, ePDGs and an OCS) before it reaches real radios.
 
 ## Contributing
 

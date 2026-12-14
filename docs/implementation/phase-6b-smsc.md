@@ -1,6 +1,6 @@
 # Phase 6b plan: SMSC and SMS over IMS
 
-- **Status:** Built (2026-12-12). Verified: T1–T12 on VM 110 (2026-12-12), MO and MT SMS in the dev lab's regression run (2026-12-13), and SMS over IMS on a real phone (2026-12-14, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)). Later steps (owner decisions 4–6) are open. Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
+- **Status:** Built (2026-12-12). Verified: T1–T12 on VM 110 (2026-12-12), MO and MT SMS in the dev lab's regression run (2026-12-13), and SMS over IMS on a real phone (2026-12-14, working baseline). Later steps (owner decisions 4–6) are open. Design: [ADR-0027](../decisions/0027-smsc-vectorcore.md). Research: note 16 (local)
 - **Rule:** build first, verify in Phase 8. Every item here is "built, unverified" until its test below passes.
 - **Progress:** M1–M7 done: M1–M6 built (13 patches, 0001–0013, at the time); Go and web tests pass; T1–T12 passed on VM 110 on 2026-12-12 (results under the table). Patches 0014–0017 came later: tel URIs kept, the SIP failure reason recorded, and online charging of MO SMS with its records (ADR-0031).
 

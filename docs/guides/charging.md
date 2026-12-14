@@ -319,4 +319,3 @@ record field.
 - In-app guides: [Charging](../../web/src/docs/ims/charging.md),
   [SMS over IMS](../../web/src/docs/ims/sms-over-ims.md), [MMTel](../../web/src/docs/ims/mmtel.md)
 - Decision record: [ADR-0031 online charging](../decisions/0031-charging-ocs.md)
-- The lab that verified it: [test/lab/charging/README.md](../../test/lab/charging/README.md)

@@ -1,6 +1,6 @@
 # ADR-0027: SMSC and SMS over IMS with VectorCore SMSC, pinned and patched
 
-- **Status:** Proposed (2026-12-12). The open owner decisions are listed below. The build follows the recommended pick for each, with the choice configurable in the GUI where that is reasonable. Built (patches 0001–0017). Verified: the plan's tests T1–T12 on the dev VM (2026-12-12), MO and MT SMS in the dev lab's regression run (2026-12-13), and SMS over IMS on a real phone (2026-12-14, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
+- **Status:** Proposed (2026-12-12). The open owner decisions are listed below. The build follows the recommended pick for each, with the choice configurable in the GUI where that is reasonable. Built (patches 0001–0017). Verified: the plan's tests T1–T12 on the dev VM (2026-12-12), MO and MT SMS in the dev lab's regression run (2026-12-13), and SMS over IMS on a real phone (2026-12-14, working baseline)
 - **Date:** 2026-12-12
 - **Deciders:** project owner, architect
 - **Research** (local notes, not published): `16-smsc-sms-over-ims.md`, `12-reference-vm103.md` §3.5–3.6

@@ -7,7 +7,7 @@
   - Rx and N5 from the P-CSCF script, with the N5 registration session and PCF notifications ([ADR-0009](../decisions/0009-policy-rx-n5.md#amendment-2026-12-12-n5-as-built));
   - the sheet's Wi-Fi Calling (ePDG) and charging sections ([ADR-0028](../decisions/0028-vowifi.md), [ADR-0031](../decisions/0031-charging-ocs.md)), and its warning to turn off Open5GS's freeDiameter `dbg_msg_dumps` extension.
 
-  Verified against Open5GS 2.8.0 with real phones in the dev lab on 2026-12-13 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): Rx gave 4G calls their QCI 1 bearer, and N5 gave the 5G leg of 4G↔5G calls its 5QI 1 flow. 5G↔5G between two VoNR phones is not verified yet
+  Verified against Open5GS 2.8.0 with real phones in the dev lab on 2026-12-13 (lab baseline): Rx gave 4G calls their QCI 1 bearer, and N5 gave the 5G leg of 4G↔5G calls its 5QI 1 flow. 5G↔5G between two VoNR phones is not verified yet
 - **Date:** 2026-12-10
 - **Evidence:** research note 08-policy-charging-emergency.md; reference-core facts in research note 07-open5gs-integration.md (both local, not published)
 - **Decisions:** [ADR-0008](../decisions/0008-packet-core-boundary.md), [ADR-0009](../decisions/0009-policy-rx-n5.md)

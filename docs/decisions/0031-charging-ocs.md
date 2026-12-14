@@ -109,7 +109,7 @@ The owner asked: "Sigscale for charging, is that packet core? or should be on ou
    
    SigScale on the same host (its own Ubuntu package) is a documented layout, not managed by EasyIMS.
 10. **Lab** (dev host, not product):
-    - a Go fixed-grant Diameter responder in `test/lab` for CI and failure cases;
+    - a Go fixed-grant Diameter responder in the dev lab for CI and failure cases;
     - `sigscale/ocs:3.5.0-1` in Docker beside the Open5GS lab for voice, forwarding, conference, SMS and OCS-down tests.
     
     Gy needs an LTE RAN (UERANSIM is 5G-only) and is optional. Each part is "built, unverified" until it has run there.
@@ -129,7 +129,7 @@ The owner asked: "Sigscale for charging, is that packet core? or should be on ou
 | C7 | Forwarded and conference legs | (a) forwarding user / conference creator pays; (b) exempt | (a) |
 | C8 | Out of credit | (a) plain 402/BYE; (b) setup announcement; (c) (b) + mid-call tone | (c) |
 | C9 | Data-charging guidance | (a) sheet section with the IMS APN warning; (b) none | (a) |
-| C10 | Lab OCS | (a) Go stub in `test/lab` only; (b) also a test OCS in the product | (a) |
+| C10 | Lab OCS | (a) Go stub in the dev lab only; (b) also a test OCS in the product | (a) |
 
 ## Consequences
 
@@ -158,7 +158,7 @@ The owner added a second charging server type. Decision 11's "no Nchf" now means
   - it finds the CHF from up to two static apiRoots or through NRF discovery, with TLS pinned to an operator CA, optional OAuth2 (the client secret in the secret store, masked, replaceable), per-request timeouts, failover to the second CHF within a budget that ends before the S-CSCF's Tx, and a status endpoint and Prometheus metrics on loopback.
 - **The rest is unchanged:** the S-CSCF and the SMSC keep the same Ro client, scope, failure policy, exemptions and out-of-credit handling; only the peer they are configured with changes (the gateway instead of the OCS).
 - **Restarts:** switching mode rewrites the S-CSCF's charging peer and the SMSC's Ro block and starts or stops the gateway; a change to the gateway's settings restarts only the gateway. The gateway's name records are marked so that they don't restart the other services that resolve names.
-- **Lab:** SigScale CHF 1.0.9 in front of the SigScale OCS (test/lab/charging); free5GC's CHF is optional and not set up.
+- **Lab:** SigScale CHF 1.0.9 in front of the SigScale OCS in the dev lab; free5GC's CHF is optional and not set up.
 - **Found in the lab:** SigScale CHF needs `msisdn-<digits>` subscriber identifiers, node functionality `IMS_Node` for voice and `SMSF` for SMS, the singular unit names, the SMS units in `requestedUnit`, and used units without a `serviceId` (with one, the OCS debits them apart from the reservation and charges the reservation again at the release: a call that ran out of credit cost its last grant twice); it rates neither by destination nor by direction. The Charging page's "CHF dialect" setting covers these.
 
 Code: `internal/chfgw`, `internal/diameter`, `cmd/easyims-chfgw`, `internal/ims/chfgw.go`; GUI on the Charging page.
@@ -212,7 +212,7 @@ Code: `internal/chargingrec`, `internal/agent/chargingrec.go`, `internal/api/cha
 
 ## Amendment (2026-12-13): free5GC's CHF in the lab
 
-free5GC v4.3.0's CHF (1.2.6) with its own NRF and MongoDB now runs on the lab's charging VM, at its own address (`test/lab/charging/free5gc-up.sh`). Read from its source and probed from the gateway's side, it differs from TS 32.291 in ways that stop every call and SMS through the gateway as built: it knows subscribers only as `imsi-`; it rates volume only (time and events get no grant); a Create never grants (the grant comes on the first Update); it refuses a usage report without a `requestedUnit`; it sends an empty Final-Unit-Indication on every grant; it never refuses for quota (the last grant carries FUI TERMINATE and the balance goes negative, later grants are empty); its NRF wants `requester-nf-type` AF and registers the CHF with an absolute `apiPrefix`; with OAuth2 on, only a registered NF instance gets a token. These become gateway settings (a dialect, like `sigscale`) after live tests; until then free5GC is a lab target, not a supported CHF.
+free5GC v4.3.0's CHF (1.2.6) with its own NRF and MongoDB now runs on the lab's charging VM, at its own address. Read from its source and probed from the gateway's side, it differs from TS 32.291 in ways that stop every call and SMS through the gateway as built: it knows subscribers only as `imsi-`; it rates volume only (time and events get no grant); a Create never grants (the grant comes on the first Update); it refuses a usage report without a `requestedUnit`; it sends an empty Final-Unit-Indication on every grant; it never refuses for quota (the last grant carries FUI TERMINATE and the balance goes negative, later grants are empty); its NRF wants `requester-nf-type` AF and registers the CHF with an absolute `apiPrefix`; with OAuth2 on, only a registered NF instance gets a token. These become gateway settings (a dialect, like `sigscale`) after live tests; until then free5GC is a lab target, not a supported CHF.
 
 ## Amendment (2026-12-13): the free5gc CHF dialect
 

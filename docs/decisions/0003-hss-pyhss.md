@@ -1,7 +1,7 @@
 # ADR-0003: pyHSS 2.0.x as an IMS-only HSS behind an EasyIMS adapter
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (MariaDB instead of PostgreSQL, Redis instead of Valkey).
-- **Status:** Accepted as amended. Built: pyHSS 2.0.2 with EasyIMS's patches 0001–0008 (`packaging/pyhss/patches`; among them 0005–0006 de-registration through an RTR, 0007 Digest-AKAv2-MD5, 0008 additional MSISDNs find their subscriber), IMS-only, `lock_provisioning` on, behind the EasyIMS HSS adapter (`internal/subscribers`). Verified: IMS-AKA registration of real phones, AKAv1-MD5 with IPsec and AKAv2-MD5 (2026-12-13/14, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
+- **Status:** Accepted as amended. Built: pyHSS 2.0.2 with EasyIMS's patches 0001–0008 (`packaging/pyhss/patches`; among them 0005–0006 de-registration through an RTR, 0007 Digest-AKAv2-MD5, 0008 additional MSISDNs find their subscriber), IMS-only, `lock_provisioning` on, behind the EasyIMS HSS adapter (`internal/subscribers`). Verified: IMS-AKA registration of real phones, AKAv1-MD5 with IPsec and AKAv2-MD5 (2026-12-13/14, working baseline)
 - **Date:** 2026-12-10
 - **Research** (local notes, not published): `02-hss-pyhss.md`
 - **Architecture:** [04-hss-and-diameter.md](../architecture/04-hss-and-diameter.md) §1

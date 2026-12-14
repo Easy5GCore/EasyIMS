@@ -1,6 +1,6 @@
 # ADR-0028: VoWiFi (Wi-Fi Calling): the ePDG stays in the packet core; EasyIMS makes its IMS side Wi-Fi-ready
 
-- **Status:** Accepted; the IMS side is built (the Wi-Fi Calling page, the access-aware P-CSCF, the Wi-Fi QoS policy, the requirements-sheet section). Owner's picks 2026-12-12: target core Open5GS; reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg + strongswan-epdg (the community branches pinned in [`test/lab/vowifi`](../../test/lab/vowifi/README.md)), both first-class. Verified in the dev lab with the software SWu UE through both ePDGs (2026-12-13: attach, Wi-Fi REGISTER, a two-way call). Not verified yet: real phones on Wi-Fi and LTE↔Wi-Fi handover (final acceptance test).
+- **Status:** Accepted; the IMS side is built (the Wi-Fi Calling page, the access-aware P-CSCF, the Wi-Fi QoS policy, the requirements-sheet section). Owner's picks 2026-12-12: target core Open5GS; reference ePDGs vectorcore-ePDG + vectorcore-aaa and osmo-epdg + strongswan-epdg (the community `fix_vowifi_qos_provisioning` and `fix_dns_parse` branches), both first-class. Verified in the dev lab with the software SWu UE through both ePDGs (2026-12-13: attach, Wi-Fi REGISTER, a two-way call). Not verified yet: real phones on Wi-Fi and LTE↔Wi-Fi handover (final acceptance test).
 - **Date:** 2026-12-12
 - **Deciders:** project owner, architect
 - **Research** (local notes, not published): `17-vowifi.md`, `07-open5gs-integration.md`, `08-policy-charging-emergency.md`, `02-hss-pyhss.md`
@@ -93,7 +93,7 @@ The owner asked four things:
    A generic, standards-level variant covers other cores and commercial ePDGs.
 7. **Reference ePDGs for documentation and the lab** (owner's pick, 2026-12-12), both first-class with Open5GS ≥ 2.7.7, each with its own part of the requirements sheet (APN, P-CSCF through APCO or static, PGW address or discovery, AAA wiring):
     - **vectorcore-ePDG + vectorcore-aaa** (VectorCore Mobile), built from source;
-    - **osmo-epdg + strongswan-epdg** in the community-maintained build (the branches pinned in `test/lab/vowifi`). Docs name its known limits: no handover, no separate voice bearer, no emergency, and the APN kept per IMSI until a restart, which EasyIMS refuses as a wrong APN when it isn't `ims` (decision 3).
+    - **osmo-epdg + strongswan-epdg** in the community-maintained build (the `fix_vowifi_qos_provisioning` and `fix_dns_parse` branches). Docs name its known limits: no handover, no separate voice bearer, no emergency, and the APN kept per IMSI until a restart, which EasyIMS refuses as a wrong APN when it isn't `ims` (decision 3).
 
     Lab, 2026-12-12 (Open5GS 2.8.0, a software UE, the P-CSCF on VM 110): through both ePDGs the UE got an `ims`-pool address and the P-CSCF from APCO, registered, and called a cellular UE in both directions, ending cleanly. vectorcore-ePDG accepted each call's dedicated bearer.
 

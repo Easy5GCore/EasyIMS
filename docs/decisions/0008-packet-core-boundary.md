@@ -1,6 +1,6 @@
 # ADR-0008: Packet core: Open5GS first-class, integrated only through standard interfaces, never controlled
 
-- **Status:** Accepted (revised 2026-12-10 after owner clarification). Built: Gm, Rx and N5 only; the core requirements sheet; the CER probe; the read-only Open5GS MongoDB import (`internal/open5gs`). Auto-sync is not built. Verified against Open5GS 2.8.0 with real phones (2026-12-13, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): Gm, Rx and N5
+- **Status:** Accepted (revised 2026-12-10 after owner clarification). Built: Gm, Rx and N5 only; the core requirements sheet; the CER probe; the read-only Open5GS MongoDB import (`internal/open5gs`). Auto-sync is not built. Verified against Open5GS 2.8.0 with real phones (2026-12-13, working baseline): Gm, Rx and N5
 - **Date:** 2026-12-10
 - **Architecture:** [08-core-network-integration.md](../architecture/08-core-network-integration.md)
 - **Research** (local notes, not published): `07-open5gs-integration.md` (Open5GS facts), `08-policy-charging-emergency.md`

@@ -25,7 +25,7 @@ Effort figures are rough estimates in **engineer-weeks**, to size the phases aga
 | Added: VoWiFi, IMS side | Built (ADR-0028), with the Wi-Fi Calling page |
 | Added: online charging (Ro) | Built (ADR-0031): the S-CSCF's Ro client, SMS charging in the SMSC, and the Ro→Nchf gateway `easyims-chfgw` |
 | 7 Dashboard and polish | Built: the Overview, Health, Grafana dashboards, the SIP trace ladder with Diameter and SMS decoding, explanations, configuration history and rollback, the in-app docs. Not built: the topology diagram, bulk CSV provisioning, backups and their UI, a software-updates UI. The install and integration guides are being written |
-| 8 Test, verify and fix | Started. The dev lab on the pvedev VMs runs a regression suite with simulated phones (registration with IPsec, calls, PSTN in and out, `999`, SMS, conference, Wi-Fi calling through both ePDGs), and charged calls against SigScale's OCS and CHF and free5GC's CHF. Real phones on a real eNodeB and gNodeB with Open5GS 2.8 (the [working baseline of 2026-12-13](../../test/lab/vms/BASELINE-2026-12-13.md)): VoLTE 4G↔4G and 4G↔5G calls with QCI 1 / 5QI 1 bearers, SMS, MMTel spoken confirmations and an AKAv2-MD5 registration verified. 5G↔5G between two VoNR phones is not verified yet. The final acceptance test is the exit |
+| 8 Test, verify and fix | Started. The dev lab runs a regression suite with simulated phones (registration with IPsec, calls, PSTN in and out, `999`, SMS, conference, Wi-Fi calling through both ePDGs), and charged calls against SigScale's OCS and CHF and free5GC's CHF. Real phones on a real eNodeB and gNodeB with Open5GS 2.8 (the working baseline of 2026-12-13): VoLTE 4G↔4G and 4G↔5G calls with QCI 1 / 5QI 1 bearers, SMS, MMTel spoken confirmations and an AKAv2-MD5 registration verified. 5G↔5G between two VoNR phones is not verified yet. The final acceptance test is the exit |
 | 9 Release hardening | Not started |
 
 ## Ground rules for every phase
@@ -195,7 +195,7 @@ Everything in [test-strategy.md](test-strategy.md) runs here, and defects are fi
 
 ## Proposed repository layout (Phase 1)
 
-*As built, the layout differs: `cmd/` holds `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw` and `catalog-gen`; the configuration templates live in `internal/ims/templates/`; `packaging/` holds `install.sh`, the Kamailio module build and patches (`kamailio/`), `pyhss/`, `vectorcore-smsc/`, `frr/`, `observability/`, `coredump/`, `systemd/`, `sql/` and `etc/`; `api/openapi.json` is the API description; `test/lab/` is the dev lab (VMs on a Proxmox host, not Docker on one host). There is no `packaging/debian`, `aptly/`, `openxcap/` or `examples/` yet.*
+*As built, the layout differs: `cmd/` holds `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw` and `catalog-gen`; the configuration templates live in `internal/ims/templates/`; `packaging/` holds `install.sh`, the Kamailio module build and patches (`kamailio/`), `pyhss/`, `vectorcore-smsc/`, `frr/`, `observability/`, `coredump/`, `systemd/`, `sql/` and `etc/`; `api/openapi.json` is the API description; the dev lab (VMs on a Proxmox host) is kept outside this repository. There is no `packaging/debian`, `aptly/`, `openxcap/` or `examples/` yet.*
 
 ```
 .github/workflows/          ci.yml (build, lint, static analysis), release.yml; e2e.yml added in Phase 8
@@ -220,4 +220,4 @@ examples/                   carrier examples
 install.sh
 ```
 
-Note: Docker appears only under `test/lab/`, to run Open5GS as the test core. The brief permits this, and EasyIMS's runtime never uses it.
+Note: Docker appears only in the dev lab, to run Open5GS as the test core. The brief permits this, and EasyIMS's runtime never uses it.

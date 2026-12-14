@@ -10,14 +10,14 @@ The brief's acceptance criteria require proof that things work, not just that th
 
 The final, end-to-end check on a separate host with real radio, handsets and every external NF is the
 [final acceptance test](../testing/final-acceptance-test.md). The dev lab used for S1/S2 (VMs on a Proxmox host since
-2026-12-13; Docker on one host before) is in [`test/lab/`](../../test/lab/README.md).
+2026-12-13; Docker on one host before) is kept outside this repository.
 
 ## 0. Where testing stands (2026-12-14)
 
 - **Unit and golden tests** exist for the Go packages (`go test ./...`: renderers, validators, the rendered Kamailio scripts, parsers, the MMTel engine and XCAP server, the charging gateway, MFA) and the web app (`npm test` in `web/`: the in-app docs' pages, links, anchors and diagrams, and the explanation knowledge bases' coverage). CI does not run them yet: it builds, vets, runs staticcheck and govulncheck, lints and builds the web app. Tests become merge gates in Phase 9.
-- **S1/S2 in the dev lab** ([`test/lab/`](../../test/lab/README.md)): sipp_ipsec phones (IPsec on) behind UERANSIM 3.3 UEs and the lab's Open5GS core, a SIPp carrier, both reference ePDGs with a software SWu UE, SigScale's OCS and CHF and free5GC's CHF. The regression suite (registration, calls, PSTN in and out, `999`, SMS, conference, Wi-Fi calling) passed on 2026-12-13. UERANSIM can't modify a PDU session, so N5 media is checked on real radios instead.
+- **S1/S2 in the dev lab** sipp_ipsec phones (IPsec on) behind UERANSIM 3.3 UEs and the lab's Open5GS core, a SIPp carrier, both reference ePDGs with a software SWu UE, SigScale's OCS and CHF and free5GC's CHF. The regression suite (registration, calls, PSTN in and out, `999`, SMS, conference, Wi-Fi calling) passed on 2026-12-13. UERANSIM can't modify a PDU session, so N5 media is checked on real radios instead.
 - **S3** (srsRAN_4G) is not set up; a real eNodeB took its place.
-- **S4, real phones** on a real eNodeB and gNodeB with Open5GS 2.8.0 ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): VoLTE 4G↔4G and 4G↔5G calls with QCI 1 / 5QI 1 bearers, SMS over IMS, and the MMTel spoken confirmations of dialled feature codes. 5G↔5G between two VoNR phones is not verified yet. Per handset: the device matrix in §3.
+- **S4, real phones** on a real eNodeB and gNodeB with Open5GS 2.8.0 (working baseline): VoLTE 4G↔4G and 4G↔5G calls with QCI 1 / 5QI 1 bearers, SMS over IMS, and the MMTel spoken confirmations of dialled feature codes. 5G↔5G between two VoNR phones is not verified yet. Per handset: the device matrix in §3.
 - **Not yet:** the network VM matrix, the upgrade suite, UI e2e (Playwright), fuzzing, and the [final acceptance test](../testing/final-acceptance-test.md).
 
 ## 1. Levels
@@ -39,14 +39,14 @@ The final, end-to-end check on a separate host with real radio, handsets and eve
 
 ## 2. Known coverage gaps (stated, not hidden)
 
-- **IPsec sec-agree:** no maintained open-source UE stack supports it. The dev lab uses sipp_ipsec (SIPp with IMS-AKA and the IPsec SAs, pinned in `test/lab`), which covers the P-CSCF side; handset behaviour is covered only at S4 (devices).
+- **IPsec sec-agree:** no maintained open-source UE stack supports it. The dev lab uses sipp_ipsec (SIPp with IMS-AKA and the IPsec SAs, pinned in the dev lab), which covers the P-CSCF side; handset behaviour is covered only at S4 (devices).
 - **Ut/GBA:** GBA is not supported. Ut with digest or source-IP binding is covered at S1 (HTTP client) and S4.
 - **EVS transcoding:** only with an operator-supplied library, so it is not in CI.
 - **Real carrier behaviour:** only when a test trunk is available (Q7).
 
 ## 3. Device matrix (filled in during Phase 8)
 
-Results so far, from the [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md) (2026-12-13/14; – = not tested yet):
+Results so far, from the working baseline (2026-12-13/14; – = not tested yet):
 
 | Handset | OS / modem | SIM | VoLTE reg | IPsec | QCI1 bearer | VoNR | CDIV | CLIR | 3-way | Ut | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|

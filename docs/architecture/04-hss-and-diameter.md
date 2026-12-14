@@ -6,7 +6,7 @@
   - the CER probe;
   - Ubuntu's `cdp` with the peer-socket-race fix ([ADR-0024](../decisions/0024-pcscf-modules-from-upstream-master.md)).
 
-  Verified on real phones in the dev lab on 2026-12-13 and 14 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): Cx registration with IMS AKA and AKAv2-MD5, and Rx to the Open5GS 2.8 PCRF
+  Verified on real phones in the dev lab on 2026-12-13 and 14 (lab baseline): Cx registration with IMS AKA and AKAv2-MD5, and Rx to the Open5GS 2.8 PCRF
 - **Date:** 2026-12-10
 - **Evidence:** research notes 02-hss-pyhss.md and 03-diameter.md (local, not published)
 - **Decisions:** [ADR-0003](../decisions/0003-hss-pyhss.md), [ADR-0004](../decisions/0004-diameter-direct-peering.md)

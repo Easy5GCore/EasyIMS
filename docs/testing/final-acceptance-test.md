@@ -1,9 +1,9 @@
 # Final acceptance test (FAT)
 
-- **Status:** Plan, ready to run once the product is feature-complete (roadmap Phase 8 exit). Not run yet (2026-12-14). The dev lab has since run a first set of real-phone checks on real radios ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)); the FAT repeats them on its own host.
+- **Status:** Plan, ready to run once the product is feature-complete (roadmap Phase 8 exit). Not run yet (2026-12-14). The dev lab has since run a first set of real-phone checks on real radios (working baseline); the FAT repeats them on its own host.
 - **Where:** a separate Proxmox host with the full packet core, every external NF, real radio and real handsets. Nothing here runs on the dev lab.
 - **Who runs it:** an operator working from the docs only (README, in-app docs, the Packet core page). Every place the docs fall short is a finding (§2.3).
-- **Related:** [test strategy](../implementation/test-strategy.md), [roadmap Phase 8](../implementation/roadmap.md), [risks](../implementation/risks-and-open-questions.md), the dev lab in [`test/lab/`](../../test/lab/README.md).
+- **Related:** [test strategy](../implementation/test-strategy.md), [roadmap Phase 8](../implementation/roadmap.md), [risks](../implementation/risks-and-open-questions.md).
 
 How to use it: build the topology (§1), install from zero (§2), run the cases in §3 in order, check the deferred list (§4), then fill in the results (§5). Every case has an ID, a pass rule and the evidence to keep.
 
@@ -58,12 +58,12 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 | `fat-ims` | EasyIMS under test | Ubuntu 26.04 LTS amd64, GA kernel, fresh | 8 vCPU, 16 GB, 60 GB (product minimum 4 / 8 / 40) | mgmt, sig, trunk, (route) |
 | `fat-core` | Open5GS EPC + 5GC, MongoDB, WebUI | Ubuntu (Open5GS packages or source) | 4 vCPU, 8 GB | mgmt, sig, ran |
 | `fat-epdg-vc` | vectorcore-ePDG + vectorcore-aaa | Linux, kernel ≥ 5.15 with XDP, root | 2 vCPU, 4 GB | wifi-side, sig |
-| `fat-epdg-osmo` | osmo-epdg + strongswan-epdg (the community branches pinned in [`test/lab/vowifi`](../../test/lab/vowifi/README.md)) | Debian 12 / Ubuntu with the kernel `gtp` module | 2 vCPU, 4 GB | wifi-side, sig |
+| `fat-epdg-osmo` | osmo-epdg + strongswan-epdg (the community branches below) | Debian 12 / Ubuntu with the kernel `gtp` module | 2 vCPU, 4 GB | wifi-side, sig |
 | `fat-ocs` | OCS for Ro (optional, §1.6) | per product | 2 vCPU, 4 GB | sig |
 | `fat-carrier` | PSTN carrier: a real trunk's edge or a simulator (§1.7) | Ubuntu | 2 vCPU, 4 GB | trunk |
 | `fat-wifi` | Wi-Fi router: DHCP, DNS with the ePDG record (§1.5), NAT to the ePDGs | any (OpenWrt, Ubuntu + dnsmasq) | 1 vCPU, 1 GB | wifi, wifi-side |
 | `fat-ran4g` / `fat-ran5g` | eNB / gNB (§1.4) | per RAN | per RAN | ran |
-| `fat-tools` | Workstation browser, Wireshark, `test/lab` tools (sipp_ipsec, SWu UE), FRR routers r1/r2 in containers | Ubuntu | 4 vCPU, 8 GB | mgmt, sig, route, wifi-side |
+| `fat-tools` | Workstation browser, Wireshark, test tools (sipp_ipsec, a software SWu UE), FRR routers r1/r2 in containers | Ubuntu | 4 vCPU, 8 GB | mgmt, sig, route, wifi-side |
 | `fat-logsink` | SSH target for log shipping | Ubuntu | 1 vCPU, 1 GB | mgmt |
 | Wi-Fi AP | Physical access point bridged to `<WIFI_LAN>` | - | - | - |
 
@@ -75,10 +75,10 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 | Host OS | Ubuntu 26.04 LTS amd64 | 24.04 HWE is secondary and unbuilt: run INS-02 only |
 | Open5GS | ≥ 2.7.7, EPC + 5GC | 2.7.7 adds registration-time Rx on Wi-Fi; the dev lab and its real-radio baseline ran 2.8.0. HSS SWx and SMF S6b/S2b are needed for VoWiFi |
 | vectorcore-ePDG / vectorcore-aaa | dev lab ran @29ce207 / @397507d; use those or newer | Leave the ePDG's SWm `destination_host` unset (vectorcore-aaa STR bug) |
-| osmo-epdg / strongswan-epdg | Branches `fix_vowifi_qos_provisioning` @73959fc / `fix_dns_parse` @46c8c53 (repositories in `test/lab/vowifi/README.md`) | `master` mishandles Open5GS Create Bearer; `fix_dns_parse` takes P-CSCF and DNS from APCO |
+| osmo-epdg / strongswan-epdg | Branches `fix_vowifi_qos_provisioning` @73959fc / `fix_dns_parse` @46c8c53 of https://github.com/herlesupreeth/osmo-epdg and https://github.com/herlesupreeth/strongswan-epdg | `master` mishandles Open5GS Create Bearer; `fix_dns_parse` takes P-CSCF and DNS from APCO |
 | RAN | srsRAN 4G, srsRAN Project, OAI, or a commercial small cell | Must carry QCI 1 / 5QI 1 |
 | FRR (test routers) | 10.x | Only for RTE cases |
-| sipp_ipsec | carstenbock/sipp_ipsec @3be5416 (as in `test/lab`) | For load and negative SIP cases |
+| sipp_ipsec | carstenbock/sipp_ipsec @3be5416 | For load and negative SIP cases |
 | Handsets | Model, OS build, baseband | iPhone, Pixel (CoIMS), optionally Samsung (§1.8) |
 
 ### 1.3 Networks and VLANs
@@ -138,7 +138,7 @@ Online charging is built (ADR-0031) and off by default: **Charging** page, mode 
 - **SigScale CHF** 1.0.9 (dialect `sigscale`) and **free5GC's CHF** 1.2 from v4.3.0 (dialect `free5gc`), for CHF mode.
 - **CGRateS** (Go) works over Diameter with operator-written templates; it was not tested.
 
-Without any of them, a Diameter responder that answers CCR with fixed grants (like `test/lab/ocs-stub`) proves the signalling, not the billing.
+Without any of them, a Diameter responder that answers CCR with fixed grants (like the dev lab's OCS stub) proves the signalling, not the billing.
 
 ### 1.7 PSTN carrier
 
@@ -399,7 +399,7 @@ The VoWiFi IMS side (ADR-0028) is built; the dev lab ran it through both ePDGs w
 | WIFI-06 | R | Pixel (CoIMS) Wi-Fi Calling | As WIFI-05; Overview **Registered** card split LTE / 5G NR / Wi-Fi correct | T, S, H |
 | WIFI-07 | R | Wi-Fi call with audio | Wi-Fi ↔ LTE handset and Wi-Fi ↔ Wi-Fi: 200, two-way audio ≥ 60 s, clean BYE | T, H |
 | WIFI-08 | - | Wi-Fi ↔ PSTN and SMS over Wi-Fi | PSTN call both ways and SMS MO/MT over Wi-Fi | T, H |
-| WIFI-09 | R | Wrong-APN refusal | Software SWu UE (the `test/lab/vowifi/ue` image, pointed at the FAT ePDG) asking for `APN=internet` (route `<UE_POOL_INTERNET>` to the core so packets arrive): `403 Forbidden - Wi-Fi access outside the IMS UE pools` with `Warning: 399`; panel on Health, chip "N refused on Wi-Fi" on Overview, note on the subscriber page; no contact saved | T, S |
+| WIFI-09 | R | Wrong-APN refusal | A software SWu UE pointed at the FAT ePDG asking for `APN=internet` (route `<UE_POOL_INTERNET>` to the core so packets arrive): `403 Forbidden - Wi-Fi access outside the IMS UE pools` with `Warning: 399`; panel on Health, chip "N refused on Wi-Fi" on Overview, note on the subscriber page; no contact saved | T, S |
 | WIFI-10 | R | QoS for phones on Wi-Fi: **Off** | No per-call Rx/N5 for Wi-Fi calls; call works on the default bearer | T, P core |
 | WIFI-11 | R | QoS: **Same as cellular** (vectorcore) | Rx AAR per call; S2b Create Bearer to the ePDG accepted; Delete Bearer at BYE; P-CSCF restart on change keeps registrations | T, P core S2b/Gx |
 | WIFI-12 | - | Same as cellular with osmo | Bearer accepted but traffic stays on the default tunnel (expected); call still works | T, P |
@@ -409,7 +409,7 @@ The VoWiFi IMS side (ADR-0028) is built; the dev lab ran it through both ePDGs w
 | WIFI-16 | - | Handover with osmo | Record the behaviour (expected: no handover; call drops or stays on Wi-Fi) | T, H |
 | WIFI-17 | R | Emergency over Wi-Fi | Dialling 911 on Wi-Fi gets the 380 response (EMG-02); the Wi-Fi card shows the emergency notice | T, S |
 | WIFI-18 | - | Trace explanations | Explain panel covers P-Access-Network-Info Wi-Fi values, Cellular-Network-Info, 403 + Warning 399, RAT-Type WLAN, IP-CAN-Type NON_3GPP_EPS; the P-CSCF's access lines (access changed with its source, access record removed, packet core report) are explained in Logs | S |
-| WIFI-19 | R | Phone leaves Wi-Fi | Registered on Wi-Fi and re-registered at least once (a re-registration with new IPsec SAs; the phone stays on Wi-Fi through it), then Wi-Fi off with no cellular (or the software UE's IKE Delete: `test/lab/vowifi/test.sh drop` pointed at the FAT ePDG). The ePDG deletes the S2b session, Open5GS sends the `ASR`; the **Wi-Fi** count on the Wi-Fi Calling page, Health and the Overview and the subscriber's badge drop within one refresh (≤ 10 s) of the `ASR`; the drop test prints the seconds | T, S, P core |
+| WIFI-19 | R | Phone leaves Wi-Fi | Registered on Wi-Fi and re-registered at least once (a re-registration with new IPsec SAs; the phone stays on Wi-Fi through it), then Wi-Fi off with no cellular (or the software UE's IKE Delete, sent to the FAT ePDG). The ePDG deletes the S2b session, Open5GS sends the `ASR`; the **Wi-Fi** count on the Wi-Fi Calling page, Health and the Overview and the subscriber's badge drop within one refresh (≤ 10 s) of the `ASR`; the drop test prints the seconds | T, S, P core |
 | WIFI-20 | R | Every way a registration ends removes its access | One at a time, for a phone on Wi-Fi: de-REGISTER; let it expire (short expiry); subscriber page **De-register** (reg-event NOTIFY `deactivated`); Rx `ASR` (WIFI-19); signalling bearer lost (the test PCRF's `rar-loss`, lab only); keepalive failures (UE gone silent for > 5 min). Each time the access record is removed in the same second as the contact (P-CSCF log), and the counts drop | T, S |
 | WIFI-21 | R | P-CSCF restart keeps the access, without stale entries | Two phones registered (one on Wi-Fi); stop the P-CSCF, let one phone's registration expire meanwhile (or de-register it at the S-CSCF), start the P-CSCF: the live phone keeps its access and source; about 15 s after the start the log has "access records reconciled … 1 removed (UEs no longer registered)" and the gone phone is not listed | S |
 | WIFI-22 | - | Health: access sources | Health and the Wi-Fi Calling page say how many phones' access the packet core reported and how many are known from SIP only (Open5GS: all SIP only) | S |
@@ -552,7 +552,7 @@ Defaults: N = 500 registrations, C = 50 concurrent calls, H = 24 hours. Raise th
 
 ## 4. Deferred from the dev lab
 
-Until 2026-12-13 the dev lab had no radio and no real handsets. Since then it has a real eNodeB and gNodeB with real phones ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)), SigScale's OCS and CHF and free5GC's CHF; Wi-Fi calling still ran with a software UE only. These items are left for the FAT. Each one must be run here, including the ones the dev lab has already seen.
+Until 2026-12-13 the dev lab had no radio and no real handsets. Since then it has a real eNodeB and gNodeB with real phones (working baseline), SigScale's OCS and CHF and free5GC's CHF; Wi-Fi calling still ran with a software UE only. These items are left for the FAT. Each one must be run here, including the ones the dev lab has already seen.
 
 | Deferred item | Cases |
 |---|---|

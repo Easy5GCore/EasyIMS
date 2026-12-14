@@ -429,7 +429,7 @@ load. The agent's prerequisites list shows which build is loaded.
 
 On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
 minutes. The real-radio baseline of 2026-12-13 (VoLTE and 4G↔5G calls on real
-phones, `test/lab/vms/BASELINE-2026-12-13.md`) ran on the build with patches
+phones) ran on the build with patches
 0001–0034 and 0040; patch 0035 came the next day.
 
 ## Restarts

@@ -10,7 +10,7 @@
 >
 > §2 and the ENUM, N5, TAS, charging and emergency rows are corrected in place, and §6 says what was added.
 
-- **Status:** Phase 0 inventory, amended as above. Built: the CSCFs with IPsec, pyHSS, rtpengine, BIND, Rx and N5 as script clients, the §2 interconnect, the SMSC, online charging (Ro), and the host and management services. Built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md): the MMTel AS (`kamailio-tas`) and XCAP/Ut inside `easyims-mmtel` (no OpenXCAP, no separate Ut gateway). The conference focus is built too (`asterisk-conference`, a second Asterisk 22 driven over ARI by `easyims-mmtel`). Verified on real phones in the dev lab on 2026-12-13 and 14 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): registration with IPsec, Rx (QCI 1) and N5 (5QI 1) on 4G↔4G and 4G↔5G calls, SMS over IMS, and the TAS's spoken confirmations
+- **Status:** Phase 0 inventory, amended as above. Built: the CSCFs with IPsec, pyHSS, rtpengine, BIND, Rx and N5 as script clients, the §2 interconnect, the SMSC, online charging (Ro), and the host and management services. Built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md): the MMTel AS (`kamailio-tas`) and XCAP/Ut inside `easyims-mmtel` (no OpenXCAP, no separate Ut gateway). The conference focus is built too (`asterisk-conference`, a second Asterisk 22 driven over ARI by `easyims-mmtel`). Verified on real phones in the dev lab on 2026-12-13 and 14 (lab baseline): registration with IPsec, Rx (QCI 1) and N5 (5QI 1) on 4G↔4G and 4G↔5G calls, SMS over IMS, and the TAS's spoken confirmations
 - **Date:** 2026-12-10
 
 Classification used below:

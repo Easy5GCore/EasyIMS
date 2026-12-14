@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Statuses were checked against the code on 2026-12-14. An ADR is **Accepted** when the owner approved it or it is built as decided (with its amendments). It stays **Proposed** while its decision is open or not built yet. "Built" is not "verified". Where an ADR's Status line says what was verified, it names where: the dev lab on the pvedev VMs with simulated phones ([`test/lab`](../../test/lab/README.md)), or real phones on a real eNodeB and gNodeB with Open5GS 2.8 ([working baseline of 2026-12-13](../../test/lab/vms/BASELINE-2026-12-13.md)). The release sign-off is the [final acceptance test](../testing/final-acceptance-test.md), which has not been run yet. Template: [0000-adr-template.md](0000-adr-template.md).
+Statuses were checked against the code on 2026-12-14. An ADR is **Accepted** when the owner approved it or it is built as decided (with its amendments). It stays **Proposed** while its decision is open or not built yet. "Built" is not "verified". Where an ADR's Status line says what was verified, it names where: the dev lab with simulated phones, or real phones on a real eNodeB and gNodeB with Open5GS 2.8 (working baseline of 2026-12-13). The release sign-off is the [final acceptance test](../testing/final-acceptance-test.md), which has not been run yet. Template: [0000-adr-template.md](0000-adr-template.md).
 
 | ADR | Decision | Status |
 |---|---|---|

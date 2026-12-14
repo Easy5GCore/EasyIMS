@@ -6,7 +6,7 @@
 >
 > The interconnect and codec-pack text below is the Phase 0 design and is marked where it no longer applies.
 
-- **Status:** Phase 0 design, amended as above. Built: one archive rtpengine that anchors UE media at the P-CSCF, on every call (there is no direct-media setting). Carried real-phone calls in the dev lab on 2026-12-13 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
+- **Status:** Phase 0 design, amended as above. Built: one archive rtpengine that anchors UE media at the P-CSCF, on every call (there is no direct-media setting). Carried real-phone calls in the dev lab on 2026-12-13 (lab baseline)
 - **Date:** 2026-12-10
 - **Evidence:** research notes 05-rtpengine.md and 06-pstn-interconnect.md (local, not published)
 - **Decision:** [ADR-0006](../decisions/0006-media-rtpengine.md)

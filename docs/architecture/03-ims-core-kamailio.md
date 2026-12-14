@@ -16,7 +16,7 @@
 >
 > The `sbc`, N5, authentication and TAS text below is corrected in place.
 
-- **Status:** Phase 0 design, amended as above. Built for the P-, I- and S-CSCF. The `tas` instance is built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md) (`kamailio-tas` on `127.0.1.6:5060`; iFC priorities 30, 40, 45 and 50). Verified on real phones in the dev lab on 2026-12-13 and 14 ([lab baseline](../../test/lab/vms/BASELINE-2026-12-13.md)): registration with IPsec and with AKAv2-MD5, and calls with Rx and N5 QoS. 5G↔5G and the [final acceptance test](../testing/final-acceptance-test.md) are still to run
+- **Status:** Phase 0 design, amended as above. Built for the P-, I- and S-CSCF. The `tas` instance is built per [ADR-0029](../decisions/0029-mmtel-tas-ut-own-xcap.md) (`kamailio-tas` on `127.0.1.6:5060`; iFC priorities 30, 40, 45 and 50). Verified on real phones in the dev lab on 2026-12-13 and 14 (lab baseline): registration with IPsec and with AKAv2-MD5, and calls with Rx and N5 QoS. 5G↔5G and the [final acceptance test](../testing/final-acceptance-test.md) are still to run
 - **Date:** 2026-12-10
 - **Evidence:** research notes 01-kamailio-ims.md, 03-diameter.md and 10-supporting-services.md (local, not published)
 - **Decision:** [ADR-0002](../decisions/0002-kamailio-instance-per-role.md)

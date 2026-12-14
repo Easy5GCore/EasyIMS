@@ -1,6 +1,6 @@
 # ADR-0024: Build the P-CSCF's Kamailio modules from upstream master
 
-- **Status:** Accepted (owner, 2026-12-11: "if we have to compile and integrate the fix ourselves we will"; include the SPI fix). Built: `packaging/kamailio/build-pcscf-modules.sh` runs at install time; the real-phone baseline of 2026-12-13 ran on it ([working baseline](../../test/lab/vms/BASELINE-2026-12-13.md))
+- **Status:** Accepted (owner, 2026-12-11: "if we have to compile and integrate the fix ourselves we will"; include the SPI fix). Built: `packaging/kamailio/build-pcscf-modules.sh` runs at install time; the real-phone baseline of 2026-12-13 ran on it (working baseline)
 - **Date:** 2026-12-11
 - **Deciders:** project owner, architect
 - **Amends:** [ADR-0022](0022-align-with-reference-vm103.md) (Kamailio from the Ubuntu archive)

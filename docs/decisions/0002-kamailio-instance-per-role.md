@@ -2,7 +2,7 @@
 
 - **Amended by [ADR-0022](0022-align-with-reference-vm103.md)** (VM 103 baseline: archive packages, MariaDB, Rx+N5 script, DNS-less default).
 - **Amended by [ADR-0024](0024-pcscf-modules-from-upstream-master.md)** (P-CSCF modules from upstream master) and **[ADR-0025](0025-pstn-asterisk-gateway.md)** (no SBC instance: PSTN goes through an Asterisk gateway).
-- **Status:** Accepted as amended. Built for the P-, I- and S-CSCF: one instance each (`kamailio-pcscf`, `kamailio-icscf`, `kamailio-scscf` services) from Ubuntu's Kamailio 6.0.5 with the VM 103 scripts, and modules EasyIMS builds itself ([ADR-0024](0024-pcscf-modules-from-upstream-master.md)). The TAS instance is built as `kamailio-tas` ([ADR-0029](0029-mmtel-tas-ut-own-xcap.md)). Verified: registration with IPsec and VoLTE and 4G↔5G calls through the three CSCFs on real phones (2026-12-13, [working baseline](../../test/lab/vms/BASELINE-2026-12-13.md)), and the dev lab's regression suite with simulated phones
+- **Status:** Accepted as amended. Built for the P-, I- and S-CSCF: one instance each (`kamailio-pcscf`, `kamailio-icscf`, `kamailio-scscf` services) from Ubuntu's Kamailio 6.0.5 with the VM 103 scripts, and modules EasyIMS builds itself ([ADR-0024](0024-pcscf-modules-from-upstream-master.md)). The TAS instance is built as `kamailio-tas` ([ADR-0029](0029-mmtel-tas-ut-own-xcap.md)). Verified: registration with IPsec and VoLTE and 4G↔5G calls through the three CSCFs on real phones (2026-12-13, working baseline), and the dev lab's regression suite with simulated phones
 - **Date:** 2026-12-10
 - **Research** (local notes, not published): `01-kamailio-ims.md`
 - **Architecture:** [03-ims-core-kamailio.md](../architecture/03-ims-core-kamailio.md)

@@ -422,4 +422,3 @@ authenticates or builds a tunnel. It runs with the deployed settings: after chan
   EasyIMS tracks each phone's access)
 - [Open5GS integration](open5gs-integration.md), [QoS and policy](../../web/src/docs/ims/qos-and-policy.md)
 - Decision record: [ADR-0028 VoWiFi](../decisions/0028-vowifi.md)
-- The lab that verified it: [test/lab/vowifi/README.md](../../test/lab/vowifi/README.md)
