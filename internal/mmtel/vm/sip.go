@@ -195,23 +195,6 @@ func headerParam(v, name string) string {
 	return ""
 }
 
-// uriUser is the user part of a SIP URI.
-func uriUser(u string) string {
-	u = nameAddrURI(u)
-	if i := strings.IndexByte(u, ':'); i >= 0 {
-		u = u[i+1:]
-	}
-	at := strings.IndexByte(u, '@')
-	if at < 0 {
-		return ""
-	}
-	u = u[:at]
-	if i := strings.IndexByte(u, ';'); i >= 0 {
-		u = u[:i]
-	}
-	return u
-}
-
 // uriHostPort is where a SIP URI sends to: host and port (5060 by default),
 // without parameters.
 func uriHostPort(u string) (string, int) {
