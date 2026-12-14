@@ -135,11 +135,27 @@ export const scscfRoutes: RouteDoc[] = [
       "   - **-3** (user unknown): 400 \"Bad Request\".\n" +
       "   - **-9** (the UE sent AUTS, its sequence number is out of sync): `ims_www_resync_auth(\"REG_RESYNC_REPLY\", …)` sends a MAR with the resync data.\n" +
       "   - anything else (no credentials yet, stale nonce): `ims_www_challenge(\"REG_MAR_REPLY\", \"$td\", \"$avp(alg)\")` sends a MAR to fetch an authentication vector (scheme `Unknown` for HSS-Selected, so the HSS picks); the 401 follows in `REG_MAR_REPLY` with the scheme the HSS answered.\n" +
-      "3. Authenticated, first registration (`impu_registered()` false): `save(\"PRE_REG_SAR_REPLY\", \"location\")` sends a SAR (REGISTRATION) and downloads the service profile.\n" +
+      "3. Authenticated, first registration (`impu_registered()` false): `save(\"PRE_REG_SAR_REPLY\", \"location\")` sends a SAR (REGISTRATION) and downloads the service profile. EasyIMS change: a de-registration (`route(DEREGISTRATION)`: expires 0) for an identity with no registration here gets **481** \"Call/Transaction Does Not Exist\" (TS 24.229 §5.4.1.4.1 step 1) and an INFO log line. That is a phone de-registering after the network already ended its registration (De-register in the GUI, an RTR) or after an S-CSCF restart; `save()` had nothing to de-register and the phone got \"500 Server error on UAR select next S-CSCF\" from the I-CSCF.\n" +
       "4. Authenticated re-registration or de-registration: `isc_match_filter_reg(\"1\", …)` sends third-party REGISTERs to ASs whose iFCs match a re-registration, then `save(\"REG_SAR_REPLY\", \"location\")`.",
     ims:
       "IMS-AKA per TS 33.203 §6.1; S-CSCF registration procedures TS 24.229 §5.4.1.2; Cx MAR/SAR per TS 29.228 §6.3 and §6.1.2.",
-    related: ["REG_MAR_REPLY", "REG_RESYNC_REPLY", "PRE_REG_SAR_REPLY", "REG_SAR_REPLY"],
+    related: ["REG_MAR_REPLY", "REG_RESYNC_REPLY", "PRE_REG_SAR_REPLY", "REG_SAR_REPLY", "DEREGISTRATION"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "DEREGISTRATION",
+    title: "Is this REGISTER a de-registration? (EasyIMS)",
+    purpose:
+      "Returns 1 (true) when the REGISTER asks to remove its binding, the way `ims_registrar_scscf`'s `save()` decides it, and -1 otherwise. `route(REGISTER)` uses it to answer a de-registration for an identity that has no registration here with 481 instead of a failing `save()`.",
+    steps:
+      "1. No `Contact` header: -1 (a query, not a de-registration).\n" +
+      "2. `Contact: *` (`$hdr(Contact)` is only `*`): 1 when the `Expires` header is 0 (`$(hdr(Expires){s.int})`), else -1.\n" +
+      "3. The first contact (`$ct`) has an `expires` header parameter after its `>`: 1 when it is 0, else -1. The parameter wins over the `Expires` header (RFC 3261 §10.2.1.1).\n" +
+      "4. Otherwise the `Expires` header decides: 1 when it is present and 0.\n" +
+      "Phones de-register one contact at a time, so only the first `Contact` header is read.",
+    ims: "TS 24.229 §5.4.1.4.1 (user-initiated de-registration at the S-CSCF; 481 when no binding exists); RFC 3261 §10.2.2.",
+    related: ["REGISTER"],
   },
   {
     component: "scscf",

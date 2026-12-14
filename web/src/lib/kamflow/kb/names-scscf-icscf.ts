@@ -955,4 +955,28 @@ export const scscfIcscfNames: NameDoc[] = [
     summary:
       "A Content-Type that is SDP or a multipart body (which may hold SDP): the INVITE carries an SDP offer, which ims_charging needs to charge the call. Unanchored and case-insensitive (`=~`).",
   },
+  {
+    type: "regex",
+    name: "^[ ]*[*][ ]*$",
+    component: "scscf",
+    summary:
+      "The Contact header is the wildcard `*` alone (spaces allowed): a REGISTER that removes every binding of the identity. RFC 3261 allows it only with `Expires: 0`.",
+    ref: "RFC 3261 10.2.2",
+  },
+  {
+    type: "regex",
+    name: ">[^,]*;[ ]*expires[ ]*=",
+    component: "scscf",
+    summary:
+      "The first contact (after its closing `>`, before any comma) has its own `expires` parameter, which overrides the Expires header for that contact.",
+    ref: "RFC 3261 10.2.1.1",
+  },
+  {
+    type: "regex",
+    name: ">[^,]*;[ ]*expires[ ]*=[ ]*0+([^0-9]|$)",
+    component: "scscf",
+    summary:
+      "The first contact's `expires` parameter is 0 (any number of zeros, then the end or a non-digit): this contact is being de-registered.",
+    ref: "RFC 3261 10.2.2",
+  },
 ];
