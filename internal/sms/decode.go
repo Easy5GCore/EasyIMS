@@ -517,6 +517,8 @@ func (r *tpReader) udh(b []byte) {
 			r.field("UDH-CONCAT", "Concatenated message (16-bit reference)", fmt.Sprintf("reference %d, part %d of %d", int(v[0])<<8|int(v[1]), v[3], v[2]), 2+n)
 		case iei == 0x04 || iei == 0x05:
 			r.field("UDH-PORT", "Application port addressing", hex.EncodeToString(v), 2+n)
+		case iei == 0x01 && n == 2:
+			r.field("UDH-MWI", "Special SMS message indication", mwiIndication(v[0], v[1]), 2+n)
 		default:
 			r.field("UDH-IE", fmt.Sprintf("Element %#02x", iei), hex.EncodeToString(v), 2+n)
 		}
@@ -550,8 +552,37 @@ func alphaLabel(a string) string {
 	return map[string]string{"gsm7": "GSM 7-bit", "ucs2": "UCS-2", "8bit": "8-bit data"}[a]
 }
 
+// mwiKinds are the indication types of TS 23.038 4 (message waiting
+// groups) and TS 23.040 9.2.3.24.2 (special SMS message indication).
+var mwiKinds = [4]string{"voicemail", "fax", "e-mail", "other"}
+
+// mwiIndication reads a special SMS message indication (TS 23.040
+// 9.2.3.24.2): the type and store bit, then the number of messages.
+func mwiIndication(t, count byte) string {
+	kind := mwiKinds[t&0x03]
+	if t&0x1C == 0x04 {
+		kind = "video"
+	}
+	keep := "discard the message"
+	if t&0x80 != 0 {
+		keep = "store the message"
+	}
+	return fmt.Sprintf("%s, %d waiting; %s", kind, count, keep)
+}
+
 func dcsName(dcs byte) string {
 	s := fmt.Sprintf("%#02x: %s", dcs, alphaLabel(alphabet(dcs)))
+	if g := dcs & 0xF0; g == 0xC0 || g == 0xD0 || g == 0xE0 {
+		state := "off"
+		if dcs&0x08 != 0 {
+			state = "on"
+		}
+		keep := "store the message"
+		if g == 0xC0 {
+			keep = "discard the message"
+		}
+		return s + fmt.Sprintf(", message waiting: %s %s; %s", mwiKinds[dcs&0x03], state, keep)
+	}
 	if (dcs&0xC0 == 0x00 && dcs&0x10 != 0) || dcs&0xF0 == 0xF0 {
 		s += fmt.Sprintf(", class %d", dcs&0x03)
 	}

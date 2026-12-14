@@ -167,6 +167,26 @@ func packGSM7(sept []byte, fill int) []byte {
 	return out
 }
 
+// The message-waiting indication voicemail sends (ADR-0033), as a phone
+// receives it: SMS-DELIVER, TP-DCS 0xC8, UDH element 0x01.
+func TestDecodeMWI(t *testing.T) {
+	tp := []byte{0x44, 0x04, 0x81, 0x21, 0x43, 0x00, 0xc8, 0x62, 0x21, 0x41, 0x02, 0x65, 0x85, 0x00, 0x06, 0x04, 0x01, 0x02, 0x00, 0x01}
+	body := append([]byte{0x01, 0x04, 0x00, 0x00, byte(len(tp))}, tp...)
+	d := Decode(body, false)
+	if d.Error != "" || field(d, "UDH-MWI") != "voicemail, 1 waiting; discard the message" ||
+		field(d, "TP-DCS") != "0xc8: GSM 7-bit, message waiting: voicemail on; discard the message" {
+		t.Fatalf("%+v", d)
+	}
+	for dcs, want := range map[byte]string{0xC0: "voicemail off; discard", 0xD9: "fax on; store", 0xE2: "UCS-2, message waiting: e-mail off; store"} {
+		if got := dcsName(dcs); !strings.Contains(got, want) {
+			t.Errorf("%#x: %q", dcs, got)
+		}
+	}
+	if got := mwiIndication(0x84, 3); got != "video, 3 waiting; store the message" {
+		t.Errorf("video: %q", got)
+	}
+}
+
 func TestGSM7(t *testing.T) {
 	// The classic vector: "hellohello" packs to e8329bfd4697d9ec37.
 	if got := DecodeGSM7Septets(UnpackGSM7(unhex(t, "e8329bfd4697d9ec37"), 10, 0)); got != "hellohello" {

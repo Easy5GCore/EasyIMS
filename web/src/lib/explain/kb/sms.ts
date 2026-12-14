@@ -344,11 +344,19 @@ const tpdu: Entry[] = [
     source: `${TP} §9.2.3.24.3, 9.2.3.24.4`,
   },
   {
+    id: "sms.udh.mwi",
+    kind: "sms",
+    match: "UDH-MWI",
+    title: "Special SMS message indication: messages waiting",
+    text: "Tells the phone how many messages wait for the user (voicemail, fax, e-mail, other or video) so it can show or clear its indicator; a count of 0 clears it. The store bit says whether the phone also keeps the SMS itself. EasyIMS's voicemail sends one through its SMSC after every change of a mailbox's new-message count, with TP-DCS in a message waiting group.",
+    source: `${TP} §9.2.3.24.2; TS 23.038 §4; ADR-0033`,
+  },
+  {
     id: "sms.udh.ie",
     kind: "sms",
     match: "UDH-IE",
     title: "Other header element",
-    text: "An information element EasyIMS does not decode further, such as a special SMS message indication, text formatting or a national language table.",
+    text: "An information element EasyIMS does not decode further, such as text formatting or a national language table.",
     source: `${TP} §9.2.3.24`,
   },
 ];
@@ -359,5 +367,5 @@ export const smsEntries: Entry[] = [...types, ...causes, ...rp, ...tpdu];
 export const smsKeys = [
   "RP-MTI", "RP-MR", "RP-OA", "RP-DA", "RP-UD", "RP-Cause",
   "TP-FO", "TP-MR", "TP-DA", "TP-OA", "TP-RA", "TP-PID", "TP-DCS", "TP-VP", "TP-SCTS", "TP-DT", "TP-ST", "TP-PI",
-  "TP-FCS", "TP-UDL", "TP-UD", "UDH-L", "UDH-CONCAT", "UDH-PORT", "UDH-IE",
+  "TP-FCS", "TP-UDL", "TP-UD", "UDH-L", "UDH-CONCAT", "UDH-PORT", "UDH-MWI", "UDH-IE",
 ];
