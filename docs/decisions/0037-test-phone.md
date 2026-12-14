@@ -133,3 +133,12 @@ and the steps after it are "skipped".
 - Registration counts on the P-CSCF blip by two for a few seconds during a run.
 - If the site sets Wi-Fi calling QoS to "cellular", or Rx is the only policy interface, per-call
   authorisation for a line with no packet-core session may fail; the amendment says what was seen.
+
+## Amendment: live results on the dev host (2026-12-14)
+
+- A REGISTER without Security-Client was accepted: IMS-AKA registration of both lines passed through the P-CSCF with no carve-out and no P-CSCF restart.
+- Per-call Rx/N5 authorisation did not block the call, so no template change was needed.
+- A full run (register twice, call, 50 of 50 RTP packets each way through rtpengine, BYE, de-register) takes about 3 seconds. With SMS on, the MESSAGE round trip passed too.
+- The first run failed at `call_setup` with 477: the P-CSCF sends a request over `udp_mtu` (1300 bytes) by TCP to the contact port. The probe now also listens on TCP on each line port, as a phone does.
+- Failure naming was seen on `call_setup` (the 477) and `provision` (an HSS delete timed out). Changing a line MSISDN deletes and re-creates it in pyHSS, and that delete timed out twice on the dev host; the run reports a `provision` failure and the next run with unchanged numbers recovers.
+- The scheduler ran by itself, and the `easyims_testphone_*` metrics are served on the loopback port.
