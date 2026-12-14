@@ -150,7 +150,9 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 
-HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 ca-certificates curl tcpdump)
+# sqlite3: full backups copy the SMSC's, Asterisk's and Grafana's SQLite
+# databases with its online backup, consistent while they run.
+HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 ca-certificates curl tcpdump sqlite3)
 IMS_PKGS=(
 	kamailio kamailio-ims-modules kamailio-mysql-modules kamailio-tls-modules
 	kamailio-xml-modules kamailio-json-modules kamailio-presence-modules
@@ -233,6 +235,8 @@ run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bi
 run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
 run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials
+# Full and subscriber backups (root only; see docs/guides/backup-and-restore.md).
+run install -d -m 0700 /var/lib/easyims-backups
 if [ ! -f "$CONF" ]; then
 	sed "s|^\([[:space:]]*listen:\).*|\1 $listen|" "$HERE/packaging/etc/easyims.yaml" >"$CONF.new"
 	chown root:easyims "$CONF.new" && chmod 0640 "$CONF.new" && mv "$CONF.new" "$CONF"
@@ -285,3 +289,5 @@ fi
 echo "  The browser warns about the certificate until you trust the appliance CA:"
 echo "  download it from System > Certificate after signing in."
 echo "  Install log: $LOG"
+echo "  Moving from another EasyIMS? Restore its full backup: easyimsctl backup restore FILE"
+echo "  (or create an administrator and use System > Backup & restore)."
