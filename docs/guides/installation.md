@@ -107,10 +107,12 @@ make dist
 `make dist` runs `make build` first, which:
 
 1. builds the web GUI (`npm ci && npm run build` in `web/`);
-2. builds the Go binaries `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel` and
-   `easyims-chfgw` as static binaries (`CGO_ENABLED=0`);
+2. builds the Go binaries `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`,
+   `easyims-chfgw` and `easyims-mm1` as static binaries (`CGO_ENABLED=0`);
 3. builds the SMSC: the vendored VectorCore SMSC source in `packaging/vectorcore-smsc/upstream/` with
-   EasyIMS's patches applied (`packaging/vectorcore-smsc/patches/`), as one static binary.
+   EasyIMS's patches applied (`packaging/vectorcore-smsc/patches/`), as one static binary;
+4. builds the MMSC the same way, from `packaging/vectorcore-mmsc/upstream/` and
+   `packaging/vectorcore-mmsc/patches/`.
 
 It then packs `dist/easyims-<VERSION>-linux-amd64.tar.gz` and prints its path. `<VERSION>` is
 `git describe --tags --always --dirty`, or `dev` outside a git checkout.
@@ -119,9 +121,9 @@ It then packs `dist/easyims-<VERSION>-linux-amd64.tar.gz` and prints its path. `
 |---|---|
 | `install.sh` | The installer |
 | `VERSION` | The version string |
-| `bin/` | `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw`, `vectorcore-smsc` |
+| `bin/` | `easyims-api`, `easyims-agent`, `easyimsctl`, `easyims-mmtel`, `easyims-chfgw`, `easyims-mm1`, `vectorcore-smsc`, `vectorcore-mmsc` |
 | `kamailio/` | The Kamailio module build script, EasyIMS's Kamailio patches, the vendored upstream P-CSCF module sources, and two helper scripts |
-| `packaging/` | systemd units, the default `easyims.yaml`, the database bootstrap SQL, the pyHSS installer and patches, and the FRR, coredump, SMSC and monitoring installers |
+| `packaging/` | systemd units, the default `easyims.yaml`, the database bootstrap SQL, the pyHSS installer and patches, and the FRR, coredump, SMSC, MMSC and monitoring installers |
 
 Nothing compiled for Kamailio or pyHSS is shipped: those are built on the target (see below).
 
@@ -165,9 +167,10 @@ The installer prints one line per stage:
 5. **Installing FRR (dynamic routing, off until set up)**.
 6. **Installing pyHSS**.
 7. **Installing the SMSC**.
-8. **Installing EasyIMS `<VERSION>`**.
-9. **Installing Prometheus and Grafana** (skipped with `--no-observability`).
-10. **Waiting for the web UI**: up to 60 seconds for `https://<listen>/api/v1/setup/status` to answer.
+8. **Installing the MMSC**.
+9. **Installing EasyIMS `<VERSION>`**.
+10. **Installing Prometheus and Grafana** (skipped with `--no-observability`).
+11. **Waiting for the web UI**: up to 60 seconds for `https://<listen>/api/v1/setup/status` to answer.
 
 It ends with:
 
@@ -256,6 +259,12 @@ The SMSC (VectorCore SMSC with EasyIMS's 17 patches) is compiled by `make dist` 
 `/usr/lib/easyims/bin/vectorcore-smsc`, with a `vectorcore-smsc` account and
 `/etc/vectorcore-smsc`. EasyIMS writes its configuration and unit, and starts it, when SMS is
 deployed.
+
+### Built on the build machine: the MMSC
+
+The MMSC (VectorCore MMSC with EasyIMS's 12 patches) is compiled by `make dist` and installed to
+`/usr/lib/easyims/bin/vectorcore-mmsc`, with a `vectorcore-mmsc` account and
+`/etc/vectorcore-mmsc`. It stays stopped until MMS is turned on and deployed on the MMS page.
 
 ### From Grafana Labs: Grafana
 
@@ -439,6 +448,7 @@ by its MSISDN.
 | MMTel services | The TAS: forwarding, barring, caller ID, Ut/XCAP, star codes, conferences | [MMTel](../../web/src/docs/ims/mmtel.md) |
 | Wi-Fi Calling | IMS side of VoWiFi through an external ePDG | [Wi-Fi calling](wifi-calling.md) |
 | Charging | Online charging to an external OCS or CHF | [Online charging](charging.md) |
+| MMS | Picture and group messages: the MMSC and its MM1 front | [MMS](mms.md) |
 
 ## Upgrading
 
@@ -488,11 +498,12 @@ unavailable.
 | 7777 | TCP (HTTP/2, no TLS) | P-CSCF core-facing address | PCF (N5 notifications) | N5 on |
 | 53 | UDP, TCP | `127.0.0.1` plus **Also answer on** | Anyone you list | Always |
 | 80 (443 optional) | TCP | P-CSCF address | Phones (Ut/XCAP) | MMTel services on |
+| 8002 | TCP (HTTP) | MM1 address (the P-CSCF's by default) | Phones, from the UE pools | MMS on |
 | 5080 (5081 for TLS) | UDP, TCP or TLS | Each carrier's local address | That carrier only | PSTN carriers |
 | 32000–35999 | UDP | Each trunk's local address | Carriers' media servers | PSTN gateway |
 | IP protocol 89, TCP 179, UDP 3784/3785/4784 | OSPF, BGP, BFD | Transit interfaces | Configured neighbours | Dynamic routing on |
 
-Everything else (I-CSCF, S-CSCF, HSS, the PSTN gateway's IMS side, the SMSC, the trace collector,
+Everything else (I-CSCF, S-CSCF, HSS, the PSTN gateway's IMS side, the SMSC, the MMSC, the trace collector,
 Prometheus and the exporters) listens on loopback only.
 
 ### Outbound
@@ -534,6 +545,8 @@ changes, so a rule that locks out your browser is undone at the deadline. See
 | `/etc/kamailio_pcscf/`, `/etc/kamailio_icscf/`, `/etc/kamailio_scscf/` | One Kamailio configuration per CSCF (units `kamailio-pcscf`, `kamailio-icscf`, `kamailio-scscf`); `/etc/kamailio_tas/` with MMTel services on |
 | `/opt/pyhss/`, `/etc/pyhss/` | pyHSS and its virtualenv; its configuration (units `pyhss-hss`, `pyhss-diameter`, `pyhss-api`, `pyhss-metric`) |
 | `/usr/lib/easyims/bin/vectorcore-smsc`, `/etc/vectorcore-smsc/` | The SMSC and its configuration |
+| `/usr/lib/easyims/bin/vectorcore-mmsc`, `/etc/vectorcore-mmsc/`, `/var/lib/vectorcore-mmsc/` | The MMSC, its configuration, its database and its content store (MMS on) |
+| `/etc/easyims-mm1/` | The MM1 front's configuration (MMS on) |
 | `/var/lib/easyims-chfgw/` | The Ro→Nchf gateway's saved sessions and charging records (CHF mode) |
 | `/var/log/asterisk/cdr-csv/` | The PSTN gateway's call records (when on) |
 | `/etc/systemd/network/05-easyims-*` | The host network, once EasyIMS manages it |

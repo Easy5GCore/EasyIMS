@@ -109,6 +109,6 @@ These are listed so nobody assumes them:
 - DRA/multi-site
 - IMS charging with a real OCS. *(Now built for the IMS half: Ro to the operator's OCS, or to a 5G CHF through `easyims-chfgw`, [ADR-0031](../decisions/0031-charging-ocs.md). No OCS is bundled.)*
 - emergency services ([ADR-0020](../decisions/0020-emergency-calls-unsupported.md); `999` is a local test number)
-- MMS ([ADR-0030](../decisions/0030-mms.md), rejected)
+- MMS. *(Now built as an optional module, off by default: the VectorCore MMSC behind EasyIMS's MM1 front, notified through the SMSC, [ADR-0030](../decisions/0030-mms.md). MM3, MM4, MM7 and media adaptation stay out.)*
 
 The service-binding model and the per-role instances leave room to add them later.
