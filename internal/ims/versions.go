@@ -35,6 +35,7 @@ const (
 	VersionMMTelDeploy    = "mmtel_deploy"
 	VersionWiFiDeploy     = "wifi_deploy"
 	VersionChargingDeploy = "charging_deploy"
+	VersionMMSDeploy      = "mms_deploy"
 	VersionAddresses      = "addresses_apply"
 	VersionSnapshot       = "live_snapshot"
 	VersionRollback       = "rollback"
@@ -76,7 +77,7 @@ type VersionUnit struct {
 type SiteVersionMeta struct {
 	ID        uint64    `json:"id"`
 	Created   time.Time `json:"created"`
-	Source    string    `json:"source" enum:"ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,wifi_deploy,charging_deploy,addresses_apply,live_snapshot,rollback,auto_rollback"`
+	Source    string    `json:"source" enum:"ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,wifi_deploy,charging_deploy,mms_deploy,addresses_apply,live_snapshot,rollback,auto_rollback"`
 	JobID     uint64    `json:"job_id,omitempty" required:"false"`
 	ActorID   uint64    `json:"actor_id,omitempty" required:"false"`
 	ActorName string    `json:"actor_name"`
@@ -98,7 +99,7 @@ type SiteVersion struct {
 func managedUnits(s Site) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, u := range append(append(append(append(startOrder(s), "named.service", AsteriskUnit, SMSCUnit), MonitoringUnits...), StartOrder...), slices.Concat(MMTelUnits, []string{ConferenceUnit, CHFGWUnit})...) {
+	for _, u := range append(append(append(append(startOrder(s), "named.service", AsteriskUnit, SMSCUnit), MonitoringUnits...), StartOrder...), slices.Concat(MMTelUnits, []string{ConferenceUnit, CHFGWUnit}, MMSUnits)...) {
 		if !seen[u] {
 			seen[u] = true
 			out = append(out, u)

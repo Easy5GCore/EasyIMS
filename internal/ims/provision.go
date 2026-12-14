@@ -103,7 +103,7 @@ func NewProvisioner(db *sql.DB, agent Agent, st *secretstore.Store, runner *jobs
 const siteSetting = "ims.site"
 
 // Components are the config-engine components provisioning writes.
-var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent, TASComponent, MMTelComponent, ConferenceComponent, chfgwComponent}
+var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns", "hosts", MonitoringComponent, GrafanaComponent, asteriskComponent, smscComponent, TASComponent, MMTelComponent, ConferenceComponent, chfgwComponent, MMSComponent, MM1Component}
 
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
@@ -128,6 +128,10 @@ func startOrder(s Site) []string {
 	if focusOn(s) {
 		// After easyims-mmtel, which then finds ARI at its first try.
 		out = append(out, ConferenceUnit)
+	}
+	if s.MMS.Enabled {
+		// After the SMSC, which carries the MMSC's notifications.
+		out = append(out, MMSUnits...)
 	}
 	if s.Metrics.Enabled {
 		out = append(out, MonitoringUnits...)
@@ -462,7 +466,7 @@ func (p *Provisioner) secretsFor(ctx context.Context, files []File, create bool)
 	// safe because the account and every file using it are rewritten by
 	// the same deployment.
 	owned := map[string]bool{}
-	for _, d := range databases(Site{MMTel: MMTel{Enabled: true}}) {
+	for _, d := range databases(Site{MMTel: MMTel{Enabled: true}, MMS: MMS{Enabled: true}}) {
 		owned[configengine.SecretName(d.component, d.secretPath, d.secretKey)] = true
 	}
 	out := map[string]string{}
@@ -1506,7 +1510,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 
 // versionSummary describes a deployed site in one line.
 func versionSummary(source string, s Site) string {
-	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionMMTelDeploy: "MMTel deployment", VersionWiFiDeploy: "Wi-Fi calling deployment", VersionChargingDeploy: "Charging deployment", VersionAddresses: "Service-address change",
+	what := map[string]string{VersionIMSDeploy: "IMS deployment", VersionPSTNDeploy: "PSTN deployment", VersionSMSDeploy: "SMS deployment", VersionMMTelDeploy: "MMTel deployment", VersionWiFiDeploy: "Wi-Fi calling deployment", VersionChargingDeploy: "Charging deployment", VersionMMSDeploy: "MMS deployment", VersionAddresses: "Service-address change",
 		VersionSnapshot: "Configuration in force before a change", VersionRollback: "Rollback", VersionAutoRollback: "Automatic rollback"}[source]
 	if what == "" {
 		what = source
@@ -1596,6 +1600,12 @@ func databases(s Site) []dbSpec {
 		// The key is database.password in mmtel.yaml (MMTelDBSecret).
 		out = append(out, dbSpec{MMTelComponent, mmtelConfig, "password", agentapi.DBProvisionRequest{Database: "mmtel", User: "mmtel"}})
 	}
+	if s.MMS.Enabled {
+		// easyims-mm1 creates its own table (goose); easyims-api mirrors
+		// the subscribers into it. The key is database.password in
+		// mm1.yaml (MM1DBSecret).
+		out = append(out, dbSpec{MM1Component, mm1Config, "password", agentapi.DBProvisionRequest{Database: "mms", User: "mms"}})
+	}
 	return out
 }
 
@@ -1638,6 +1648,9 @@ func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.
 			continue
 		}
 		if x.Group == agentapi.PrereqSMSC && !s.SMSC.Builtin() {
+			continue
+		}
+		if x.Group == agentapi.PrereqMMS && !s.MMS.Enabled {
 			continue
 		}
 		out = append(out, x)

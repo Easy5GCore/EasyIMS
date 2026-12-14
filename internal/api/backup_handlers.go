@@ -193,14 +193,19 @@ func (s *Server) registerBackup() {
 				return nil, s.internal(err)
 			}
 			pass, history := in.Body.Passphrase, in.Body.IncludeHistory
+			// The MMS content store goes in only when MMS's settings say so.
+			mmsContent := false
+			if st, err := s.d.IMS.Load(ctx); err == nil {
+				mmsContent = st.Site.MMS.Enabled && st.Site.MMS.BackupContent
+			}
 			actor := actorOf(ctx)
 			var info *agentapi.BackupInfo
 			id, err := s.d.Jobs.Start(ctx, jobs.Spec{Kind: "backup.full", Title: "Full backup", CreatedBy: p.UserID, Trigger: "System, Backup & restore",
-				Input: map[string]any{"include_history": history, "keep": set.KeepFull},
+				Input: map[string]any{"include_history": history, "include_mms_content": mmsContent, "keep": set.KeepFull},
 				Steps: []jobs.Step{{Name: "Make the backup (databases, files, key), compress and encrypt it", Do: func(sc *jobs.StepContext) error {
 					sc.Log.Secret("passphrase", pass)
 					var err error
-					info, err = s.d.Agent.CreateBackup(sc, agentapi.BackupCreateRequest{Passphrase: pass, IncludeHistory: history, CreatedBy: p.Username, Keep: set.KeepFull},
+					info, err = s.d.Agent.CreateBackup(sc, agentapi.BackupCreateRequest{Passphrase: pass, IncludeHistory: history, IncludeMMSContent: mmsContent, CreatedBy: p.Username, Keep: set.KeepFull},
 						func(pr agentapi.BackupProgress) {
 							if pr.Message != "" {
 								sc.Detail(pr.Message)

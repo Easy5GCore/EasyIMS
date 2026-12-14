@@ -34,6 +34,11 @@ const (
 	// PermSMSSend sends SMS from EasyIMS (ADR-0039) and manages the
 	// recipient lists and the sending settings.
 	PermSMSSend Permission = "sms.send"
+	// MMS (ADR-0030): the message log without content, acting on the
+	// queue, phones' MMS identities and test messages, and reading content.
+	PermMMSRead    Permission = "mms.read"
+	PermMMSManage  Permission = "mms.manage"
+	PermMMSContent Permission = "mms.content"
 	// Backups (ADR-0032): full backups hold every secret, the encryption
 	// key included; subscriber backups hold subscribers' keys.
 	PermBackupFull        Permission = "backup.full"
@@ -74,6 +79,9 @@ var AllPermissions = []struct {
 	{PermSMSManage, "Retry and cancel waiting SMS, and send test messages"},
 	{PermSMSContent, "Read the text of SMS messages (every reveal is audited)"},
 	{PermSMSSend, "Send SMS from EasyIMS to subscribers (one number, a list or everyone), and manage recipient lists and the sending limits; every send is audited"},
+	{PermMMSRead, "View the MMS log, queue, status and phones' MMS settings (without message content)"},
+	{PermMMSManage, "Resend and delete waiting picture messages, issue phones' MMS links, and send test messages"},
+	{PermMMSContent, "Read the subject and content of picture messages (every reveal is audited)"},
 	{PermBackupFull, "Create, download and restore full EasyIMS backups (they hold every secret, including the encryption key)"},
 	{PermBackupSubscribers, "Create and download subscriber backups (they hold subscriber keys); restoring one also needs subscribers.write"},
 	{PermCDRRead, "View call records and usage reports (they name callers and the numbers they called)"},
@@ -103,6 +111,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite, PermSubscribersDeregister,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage, PermCDRRead, PermCDRExport, PermTestPhoneRead, PermTestPhoneManage,
+			PermMMSRead, PermMMSManage,
 		},
 	},
 	{
@@ -110,7 +119,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead, PermCDRRead, PermTestPhoneRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead, PermCDRRead, PermTestPhoneRead, PermMMSRead,
 		},
 	},
 }

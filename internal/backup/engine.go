@@ -97,7 +97,7 @@ type Engine struct {
 }
 
 // Databases EasyIMS manages (the same list the agent may provision).
-var Databases = []string{"easyims", "ims_hss_db", "pcscf", "icscf", "scscf", "mmtel"}
+var Databases = []string{"easyims", "ims_hss_db", "pcscf", "icscf", "scscf", "mmtel", "mms"}
 
 var dbDescriptions = map[string]string{
 	"easyims":    "EasyIMS: users, roles, settings, the IMS configuration and its history, secrets (encrypted with the KEK), audit log",
@@ -106,6 +106,7 @@ var dbDescriptions = map[string]string{
 	"icscf":      "I-CSCF (Kamailio): S-CSCF capabilities, trusted domains",
 	"scscf":      "S-CSCF (Kamailio): registrations, dialogs, charging",
 	"mmtel":      "MMTel TAS: supplementary services and their history",
+	"mms":        "MMS: phones' MMS identities (hashed tokens, static addresses) and counters",
 }
 
 // historyTables are left out (schema only) unless history is included.
@@ -125,6 +126,9 @@ type dirSource struct {
 	// address, its firewall, its network change records).
 	KeepHost    []string
 	Description string
+	// MMSContent marks the MMS content store: backed up only when asked
+	// (IncludeMMSContent).
+	MMSContent bool
 }
 
 var dirSources = []dirSource{
@@ -134,6 +138,7 @@ var dirSources = []dirSource{
 		Description: "EasyIMS state: the web UI's certificate and the appliance CA, network change records"},
 	{Path: "/var/lib/easyims-mmtel", Description: "MMTel TAS state (the Ut server's certificate)"},
 	{Path: "/var/lib/easyims-chfgw", Description: "Charging gateway state and its record spool"},
+	{Path: "/var/lib/vectorcore-mmsc/store", MMSContent: true, Description: "MMS content: the pictures, videos and text of stored picture messages"},
 }
 
 var keepHostWhy = map[string]string{
@@ -150,7 +155,8 @@ type sqliteSource struct {
 }
 
 func (e *Engine) sqliteSources() []sqliteSource {
-	out := []sqliteSource{{Path: "/var/lib/vectorcore-smsc/smsc.db", Unit: "vectorcore-smsc.service", Description: "SMSC: queued and stored SMS"}}
+	out := []sqliteSource{{Path: "/var/lib/vectorcore-smsc/smsc.db", Unit: "vectorcore-smsc.service", Description: "SMSC: queued and stored SMS"},
+		{Path: "/var/lib/vectorcore-mmsc/mmsc.db", Unit: "vectorcore-mmsc.service", Description: "MMSC: picture messages and their state (their content is in the MMS content store)"}}
 	matches, _ := filepath.Glob(e.path("/var/lib/asterisk*/astdb.sqlite3"))
 	sort.Strings(matches)
 	for _, m := range matches {
@@ -166,7 +172,7 @@ func (e *Engine) sqliteSources() []sqliteSource {
 // that uses a restored database or file. MariaDB, the network, DNS and
 // the firewall keep running.
 var stopPatterns = []string{"easyims-api.service", "easyims-mmtel.service", "easyims-chfgw.service", "kamailio*.service", "pyhss*.service",
-	"vectorcore-smsc.service", "asterisk.service", "asterisk-conference.service", "grafana-server.service"}
+	"vectorcore-smsc.service", "vectorcore-mmsc.service", "easyims-mm1.service", "asterisk.service", "asterisk-conference.service", "grafana-server.service"}
 
 const kekEntry = "kek/easyims-kek"
 
@@ -295,7 +301,10 @@ type CreateOptions struct {
 	Passphrase     string
 	Recipient      string
 	IncludeHistory bool
-	CreatedBy      string
+	// IncludeMMSContent adds the MMS content store (left out by default:
+	// it is subscribers' pictures, and large).
+	IncludeMMSContent bool
+	CreatedBy         string
 	// Label marks a special backup (pre-restore) in its name.
 	Label string
 }
@@ -383,6 +392,9 @@ func (e *Engine) create(ctx context.Context, opt CreateOptions, progress func(ag
 		}
 	}
 	for _, src := range dirSources {
+		if src.MMSContent && !opt.IncludeMMSContent {
+			continue
+		}
 		estimate += dirSize(e.path(src.Path))
 	}
 	for _, sq := range e.sqliteSources() {
@@ -434,6 +446,12 @@ func (e *Engine) create(ctx context.Context, opt CreateOptions, progress func(ag
 	var files []fileEntry
 	var dirItems []backupfmt.Item
 	for _, src := range dirSources {
+		if src.MMSContent && !opt.IncludeMMSContent {
+			if _, err := os.Stat(e.path(src.Path)); err == nil {
+				m.Notes = append(m.Notes, "The MMS content store was left out (the MMS page's backup setting includes it): restored picture messages that were still waiting can't be fetched")
+			}
+			continue
+		}
 		root := e.path(src.Path)
 		real, err := filepath.EvalSymlinks(root)
 		if err != nil {

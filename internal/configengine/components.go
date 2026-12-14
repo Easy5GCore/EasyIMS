@@ -218,6 +218,26 @@ func DefaultComponents() []Component {
 			Validator:  "easyims-chfgw", Entry: "chfgw.yaml",
 			SecretKeys: []string{"client_secret"},
 		},
+		// MMS (ADR-0030): the MMSC and its MM1 front.
+		{
+			Name: "mms", Title: "MMSC (VectorCore MMSC)", Group: "mms",
+			Root:       "/etc/vectorcore-mmsc",
+			Files:      []string{"/etc/systemd/system/vectorcore-mmsc.service"},
+			Units:      []string{"vectorcore-mmsc.service"},
+			Apply:      "restart",
+			Disruptive: "Restarting the MMSC delays picture messages for a few seconds; stored messages and the queue are kept.",
+			Validator:  "vectorcore-mmsc", Entry: "mmsc.yaml",
+		},
+		{
+			Name: "mm1", Title: "MM1 front (easyims-mm1)", Group: "mms",
+			Root:       "/etc/easyims-mm1",
+			Files:      []string{"/etc/systemd/system/easyims-mm1.service"},
+			Units:      []string{"easyims-mm1.service"},
+			Apply:      "restart",
+			Disruptive: "Phones can't send or fetch picture messages for a few seconds; they retry.",
+			Validator:  "easyims-mm1", Entry: "mm1.yaml",
+			SecretKeys: []string{"password"},
+		},
 		{
 			Name: "conference", Title: "Conference focus (Asterisk)", Group: "mmtel",
 			Root:       "/etc/asterisk-conference",

@@ -43,6 +43,7 @@ const (
 	VersionMMTelDeploy    = "mmtel_deploy"    // a deployment of the MMTel services (TAS, Ut)
 	VersionWiFiDeploy     = "wifi_deploy"     // a deployment from the Wi-Fi Calling page (the P-CSCF)
 	VersionChargingDeploy = "charging_deploy" // a deployment from the Charging page
+	VersionMMSDeploy      = "mms_deploy"      // a deployment from the MMS page (the MMSC, easyims-mm1)
 	VersionAddresses      = "addresses"       // a service-address change (Network page)
 	VersionRollback       = "rollback"        // a rollback to an earlier version
 	VersionExternal       = "external"        // changed outside EasyIMS
@@ -84,7 +85,7 @@ type ComponentVersion struct {
 	// JobStatus is the status of the job that wrote the version, when one
 	// did (a failed deployment restores the previous files).
 	JobStatus  string        `json:"job_status,omitempty"`
-	Source     string        `json:"source" enum:"gui,ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,wifi_deploy,charging_deploy,addresses,rollback,external,initial,upgrade"`
+	Source     string        `json:"source" enum:"gui,ims_deploy,pstn_deploy,sms_deploy,mmtel_deploy,wifi_deploy,charging_deploy,mms_deploy,addresses,rollback,external,initial,upgrade"`
 	AuthorName string        `json:"author_name"`
 	Reason     string        `json:"reason"`
 	CreatedAt  time.Time     `json:"created_at"`
@@ -117,6 +118,8 @@ func versionSource(component string, r RevisionMeta, ch *changeInfo) string {
 		deploy = VersionWiFiDeploy
 	case ch != nil && ch.jobSource == "charging_deploy", ch == nil && component == "chfgw":
 		deploy = VersionChargingDeploy
+	case ch != nil && ch.jobSource == "mms_deploy", ch == nil && (component == "mms" || component == "mm1"):
+		deploy = VersionMMSDeploy
 	case ch != nil && ch.jobSource == "addresses_apply":
 		deploy = VersionAddresses
 	}

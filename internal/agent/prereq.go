@@ -95,6 +95,15 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		p.Group = agentapi.PrereqMMTel
 		items = append(items, p)
 	}
+	// MMS (packaging/vectorcore-mmsc and easyims-mm1); needed only while it is on.
+	for _, p := range []agentapi.Prerequisite{
+		file("MMSC", mmscBinary, "the EasyIMS installer installs the MMSC (packaging/vectorcore-mmsc)"),
+		account("vectorcore-mmsc"),
+		file("easyims-mm1", "/usr/bin/easyims-mm1", "reinstall EasyIMS (install.sh installs easyims-mm1)"),
+	} {
+		p.Group = agentapi.PrereqMMS
+		items = append(items, p)
+	}
 	writeJSON(w, map[string]any{"items": items})
 }
 

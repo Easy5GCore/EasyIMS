@@ -58,7 +58,7 @@ type Requirement struct {
 	ID int `json:"id"`
 	// Key names the rows other pages show on their own (the Wi-Fi Calling
 	// page's setup checklist); IDs are positions and change with the profile.
-	Key       string    `json:"key,omitempty" required:"false" doc:"A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns or wifi_handsets"`
+	Key       string    `json:"key,omitempty" required:"false" doc:"A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, mms_route or mms_phones"`
 	Title     string    `json:"title"`
 	NeededFor string    `json:"needed_for"`
 	Why       string    `json:"why"`
@@ -273,6 +273,9 @@ Session: ims
 	}
 	if s.Charging.Enabled {
 		chargingRequirements(p, in, add)
+	}
+	if s.MMS.Enabled {
+		mmsRequirements(p, in, add)
 	}
 	return out
 }

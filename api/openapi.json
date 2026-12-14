@@ -4730,6 +4730,7 @@
               "mmtel_deploy",
               "wifi_deploy",
               "charging_deploy",
+              "mms_deploy",
               "addresses",
               "rollback",
               "external",
@@ -5127,7 +5128,7 @@
             "type": "integer"
           },
           "key": {
-            "description": "A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns or wifi_handsets",
+            "description": "A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, mms_route or mms_phones",
             "type": "string"
           },
           "needed_for": {
@@ -7027,6 +7028,146 @@
         ],
         "type": "object"
       },
+      "FrontEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "identified_by": {
+            "enum": [
+              "token",
+              "address",
+              "header",
+              ""
+            ],
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recipients": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "remote": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "accepted",
+              "refused",
+              "failed",
+              "forwarded"
+            ],
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "remote",
+          "method",
+          "type",
+          "recipients",
+          "bytes",
+          "status",
+          "result"
+        ],
+        "type": "object"
+      },
+      "FrontStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "description": "Messages the MMSC accepted",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Messages the MMSC refused or could not take",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "identity_mode": {
+            "type": "string"
+          },
+          "listen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "other": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/FrontEvent"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "description": "Messages the front refused (sender unknown, recipient not local, limits)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retrievals": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "upstream_error": {
+            "type": "string"
+          },
+          "upstream_error_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "started",
+          "identity_mode",
+          "listen",
+          "accepted",
+          "refused",
+          "failed",
+          "retrievals",
+          "other",
+          "recent"
+        ],
+        "type": "object"
+      },
       "FullBackupCreateInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7610,7 +7751,7 @@
             "type": "integer"
           },
           "source": {
-            "description": "How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, charging_deploy, addresses_apply, live_snapshot, rollback, auto_rollback",
+            "description": "How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, charging_deploy, mms_deploy, addresses_apply, live_snapshot, rollback, auto_rollback",
             "type": "string"
           },
           "summary": {
@@ -9065,6 +9206,757 @@
           "methods",
           "passkey_hosts",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "MMS": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMS.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "api_port": {
+            "description": "The MMSC's API and metrics port on 127.0.0.1 (no authentication; EasyIMS uses it)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "backup_content": {
+            "description": "Include stored messages (subscribers' pictures and videos) in full backups",
+            "type": "boolean"
+          },
+          "control_port": {
+            "description": "easyims-mm1's status and metrics port on 127.0.0.1",
+            "format": "int64",
+            "type": "integer"
+          },
+          "delivery_reports": {
+            "description": "Delivery reports to the sender: when the phone asked, also on every failure, or never",
+            "enum": [
+              "requested_only",
+              "always_on_failure",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "dnn": {
+            "description": "The APN/DNN phones send MMS on (the requirements sheet asks the packet core to route its pool to MM1)",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Picture and group messages (MMS): the MMSC and its MM1 front for phones",
+            "type": "boolean"
+          },
+          "expiry_hours": {
+            "description": "Hours a message waits to be fetched when the phone set no expiry (1–720)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "identity": {
+            "description": "How the sender is known: token (a personal MMSC URL per subscriber), static_ip (each subscriber's fixed UE address), trusted_header (a header set by a listed proxy or UPF)",
+            "enum": [
+              "token",
+              "static_ip",
+              "trusted_header"
+            ],
+            "type": "string"
+          },
+          "internal_port": {
+            "description": "The MMSC's own MM1 port on 127.0.0.1 (behind easyims-mm1)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ip": {
+            "description": "Address phones reach MM1 on; blank uses the P-CSCF address. Change it on Service addresses",
+            "type": "string"
+          },
+          "log_level": {
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          },
+          "max_message_kb": {
+            "description": "Largest message a phone may send, in KB (16–10240)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_recipients": {
+            "description": "Most recipients of one message (1–100)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "messages_per_hour": {
+            "description": "Messages one subscriber may send per hour (1–10000)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mm3_port": {
+            "description": "MM3 (e-mail) port on 127.0.0.1; not used yet",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mm4_port": {
+            "description": "MM4 (MMSC to MMSC) port on 127.0.0.1; not used yet",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mm7_port": {
+            "description": "MM7 (applications) port on 127.0.0.1; not used yet",
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "description": "MM1 HTTP port phones use (in the MMSC URL)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "retention_hours": {
+            "description": "Hours after which a message is deleted whatever its expiry (1–720; at least the expiry)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trusted_header": {
+            "description": "Header that carries the sender's number (trusted_header mode)",
+            "type": "string"
+          },
+          "trusted_proxies": {
+            "description": "Addresses or prefixes of the proxies or UPFs that set the sender header (trusted_header mode)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url_host": {
+            "description": "The MMSC URL names the MM1 address (ip) or mms.\u003cdomain\u003e (fqdn; the data DNN's DNS server must resolve the IMS zone)",
+            "enum": [
+              "ip",
+              "fqdn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "port",
+          "url_host",
+          "identity",
+          "trusted_proxies",
+          "trusted_header",
+          "max_message_kb",
+          "messages_per_hour",
+          "max_recipients",
+          "expiry_hours",
+          "retention_hours",
+          "delivery_reports",
+          "backup_content",
+          "dnn",
+          "log_level",
+          "internal_port",
+          "api_port",
+          "mm3_port",
+          "mm4_port",
+          "mm7_port",
+          "control_port"
+        ],
+        "type": "object"
+      },
+      "MMSCStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "message_counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "uptime": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "uptime",
+          "started_at",
+          "message_counts"
+        ],
+        "type": "object"
+      },
+      "MMSContent": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSContent.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/MMSPart"
+            },
+            "type": "array"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "MMSEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "type",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "MMSMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "bcc": {
+            "description": "Number of hidden (Bcc) recipients",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cc": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "delivery_report": {
+            "type": "boolean"
+          },
+          "direction": {
+            "enum": [
+              "mo",
+              "mt"
+            ],
+            "type": "string"
+          },
+          "expiry": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "received": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "delivering",
+              "delivered",
+              "expired",
+              "rejected",
+              "forwarded",
+              "unreachable"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "subject_hidden": {
+            "description": "The subject is hidden: viewing it needs the mms.content permission",
+            "type": "boolean"
+          },
+          "to": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transaction_id": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "transaction_id",
+          "state",
+          "direction",
+          "from",
+          "to",
+          "cc",
+          "bcc",
+          "subject_hidden",
+          "size",
+          "delivery_report"
+        ],
+        "type": "object"
+      },
+      "MMSMessageDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSMessageDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/MMSEvent"
+            },
+            "type": "array"
+          },
+          "message": {
+            "$ref": "#/components/schemas/MMSMessage"
+          },
+          "notifications": {
+            "description": "The WAP Push SMS the MMSC handed the SMSC, per recipient and segment",
+            "items": {
+              "$ref": "#/components/schemas/MMSNotification"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "events",
+          "notifications"
+        ],
+        "type": "object"
+      },
+      "MMSNotification": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "segment": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "segments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "smpp_id": {
+            "description": "The SMSC's message id (find it on the SMS page)",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "delivered",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "submitted": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "segment",
+          "segments",
+          "state"
+        ],
+        "type": "object"
+      },
+      "MMSPart": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "data": {
+            "description": "Base64 of an image part (up to 4 MB)",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_type",
+          "size"
+        ],
+        "type": "object"
+      },
+      "MMSPhone": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSPhone.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "has_token": {
+            "type": "boolean"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "last_seen_agent": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_seen_ip": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "refused": {
+            "description": "Messages the MM1 front refused from this subscriber",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sent": {
+            "description": "Messages the MM1 front accepted from this subscriber",
+            "format": "int64",
+            "type": "integer"
+          },
+          "static_ip": {
+            "type": "string"
+          },
+          "token_hint": {
+            "type": "string"
+          },
+          "token_set_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "token_set_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "msisdn",
+          "imsi",
+          "has_token",
+          "sent",
+          "refused"
+        ],
+        "type": "object"
+      },
+      "MMSReconcile": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "phones": {
+            "description": "Subscribers with an MSISDN known to the MM1 front",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phones"
+        ],
+        "type": "object"
+      },
+      "MMSState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "The MM1 address in force (ip:port)",
+            "type": "string"
+          },
+          "applied": {
+            "description": "The deployed MMS settings are the saved ones",
+            "type": "boolean"
+          },
+          "deployed": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "live": {
+            "description": "MMS is on in the deployed configuration",
+            "type": "boolean"
+          },
+          "mms": {
+            "$ref": "#/components/schemas/MMS"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sms_builtin": {
+            "description": "SMS over IMS runs on the built-in SMSC, which carries MMS notifications",
+            "type": "boolean"
+          },
+          "ue_pools": {
+            "description": "Declared UE pools: the firewall opens MM1 to these only",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "description": "The MMSC URL phones get; in token mode each phone's own token follows it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mms",
+          "deployed",
+          "applied",
+          "live",
+          "problems",
+          "domain",
+          "url",
+          "address",
+          "sms_builtin",
+          "ue_pools"
+        ],
+        "type": "object"
+      },
+      "MMSStaticIPRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSStaticIPRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ip": {
+            "description": "The phone's fixed address on the data DNN; blank clears it",
+            "maxLength": 45,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip"
+        ],
+        "type": "object"
+      },
+      "MMSStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "front": {
+            "$ref": "#/components/schemas/FrontStatus"
+          },
+          "front_error": {
+            "type": "string"
+          },
+          "mmsc": {
+            "$ref": "#/components/schemas/MMSCStatus"
+          },
+          "reconcile": {
+            "$ref": "#/components/schemas/MMSReconcile"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "upstreams": {
+            "description": "The MMSC's SMPP connection to the SMSC (notifications)",
+            "items": {
+              "$ref": "#/components/schemas/SMPPLink"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "running",
+          "upstreams",
+          "reconcile"
+        ],
+        "type": "object"
+      },
+      "MMSTestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSTestRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "from": {
+            "description": "Sender number the recipients see (any number; a subscriber's to test replies)",
+            "maxLength": 24,
+            "minLength": 1,
+            "type": "string"
+          },
+          "picture": {
+            "description": "Attach a small test picture (PNG)",
+            "type": "boolean"
+          },
+          "subject": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "to": {
+            "description": "Recipients: subscribers' numbers as a subscriber would dial them. Two or more make a group message",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "text"
+        ],
+        "type": "object"
+      },
+      "MMSTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMSTestResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "recipients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "The MMSC's response status (128 = OK)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status_name": {
+            "type": "string"
+          },
+          "status_text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "status_name",
+          "recipients"
         ],
         "type": "object"
       },
@@ -13202,6 +14094,75 @@
         ],
         "type": "object"
       },
+      "PhoneSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PhoneSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apn": {
+            "description": "The APN (data network) carrying MMS",
+            "type": "string"
+          },
+          "apn_type": {
+            "description": "Android's APN type field",
+            "type": "string"
+          },
+          "max_message_bytes": {
+            "description": "MMS max message size for the phone's settings",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mcc": {
+            "type": "string"
+          },
+          "mms_port": {
+            "description": "MMS proxy port: none",
+            "type": "string"
+          },
+          "mms_proxy": {
+            "description": "MMS proxy: none",
+            "type": "string"
+          },
+          "mmsc_url": {
+            "description": "The MMSC URL to enter on the phone",
+            "type": "string"
+          },
+          "mnc": {
+            "type": "string"
+          },
+          "mobileconfig": {
+            "description": "iPhone configuration profile (.mobileconfig) with these settings; only with a complete URL",
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "url_complete": {
+            "description": "The URL is complete; false in token mode when it is not being issued (issue a new link to see it)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "msisdn",
+          "mmsc_url",
+          "url_complete",
+          "apn",
+          "apn_type",
+          "mms_proxy",
+          "mms_port",
+          "mcc",
+          "mnc",
+          "max_message_bytes"
+        ],
+        "type": "object"
+      },
       "Policy": {
         "additionalProperties": false,
         "properties": {
@@ -14972,6 +15933,40 @@
         ],
         "type": "object"
       },
+      "SMPPLink": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "disconnected",
+              "connecting",
+              "bound"
+            ],
+            "type": "string"
+          },
+          "system_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "host",
+          "port",
+          "system_id",
+          "state"
+        ],
+        "type": "object"
+      },
       "SMSC": {
         "additionalProperties": false,
         "properties": {
@@ -15334,6 +16329,10 @@
             ],
             "type": "string"
           },
+          "label": {
+            "description": "What a binary message is: MMS notification for WAP Push (port 2948)",
+            "type": "string"
+          },
           "length": {
             "description": "Characters (bytes for binary data)",
             "format": "int64",
@@ -15346,6 +16345,11 @@
           "origin": {
             "description": "Interface the message came in on (sip3gpp, smpp, internal …) and the peer",
             "type": "string"
+          },
+          "port": {
+            "description": "Destination application port of a binary message (2948: WAP Push)",
+            "format": "int64",
+            "type": "integer"
           },
           "reason": {
             "description": "Why it waits, or why it failed",
@@ -17250,6 +18254,9 @@
           "metrics": {
             "$ref": "#/components/schemas/Metrics"
           },
+          "mms": {
+            "$ref": "#/components/schemas/MMS"
+          },
           "mmtel": {
             "$ref": "#/components/schemas/MMTel"
           },
@@ -17332,6 +18339,7 @@
               "mmtel_deploy",
               "wifi_deploy",
               "charging_deploy",
+              "mms_deploy",
               "addresses_apply",
               "live_snapshot",
               "rollback",
@@ -27641,6 +28649,664 @@
           "logs"
         ],
         "x-permission": "logs.read"
+      }
+    },
+    "/mms": {
+      "get": {
+        "operationId": "getMMS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "MMS settings: the MMSC and its MM1 front for phones",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.read"
+      },
+      "put": {
+        "operationId": "saveMMS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMS"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the MMS settings without deploying. Once MMS is deployed, its MM1 address changes on Service addresses only",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/mms/deploy": {
+      "post": {
+        "operationId": "deployMMS",
+        "parameters": [
+          {
+            "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+            "explode": true,
+            "in": "query",
+            "name": "overwrite",
+            "schema": {
+              "description": "Files where the new configuration replaces your conflicting edits. Repeat the parameter for several",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PstnDeployOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Deploy the saved settings. A change to MMS alone restarts the MMSC and its front and leaves the IMS running",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/mms/messages": {
+      "get": {
+        "operationId": "listMMSMessages",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only messages from or to a number containing these digits",
+            "explode": false,
+            "in": "query",
+            "name": "number",
+            "schema": {
+              "description": "Only messages from or to a number containing these digits",
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "description": "waiting: not fetched yet; failed: expired, rejected or unreachable",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "waiting: not fetched yet; failed: expired, rejected or unreachable",
+              "enum": [
+                "waiting",
+                "delivered",
+                "failed",
+                ""
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MMSMessage"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The newest messages, without their subject or content",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.read"
+      }
+    },
+    "/mms/messages/{id}": {
+      "delete": {
+        "operationId": "deleteMMSMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a message that was not fetched yet, with its content",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.manage"
+      },
+      "get": {
+        "operationId": "getMMSMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMSMessageDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One message with its history and notifications, without its subject or content",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.read"
+      }
+    },
+    "/mms/messages/{id}/requeue": {
+      "post": {
+        "operationId": "requeueMMSMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send a message's notification again (the MMSC resends it within a minute)",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.manage"
+      }
+    },
+    "/mms/messages/{id}/reveal": {
+      "post": {
+        "operationId": "revealMMSMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMSContent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One message's subject and content. Every reveal is written to the audit log (without the content)",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.content"
+      }
+    },
+    "/mms/phones": {
+      "get": {
+        "operationId": "listMMSPhones",
+        "parameters": [
+          {
+            "description": "Only numbers or IMSIs containing these digits",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "Only numbers or IMSIs containing these digits",
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MMSPhone"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Subscribers' MMS identities: whether a personal link was issued, a fixed address, what each sent",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.read"
+      }
+    },
+    "/mms/phones/{msisdn}/settings": {
+      "get": {
+        "operationId": "getMMSPhoneSettings",
+        "parameters": [
+          {
+            "description": "The subscriber's MSISDN (international digits)",
+            "in": "path",
+            "name": "msisdn",
+            "required": true,
+            "schema": {
+              "description": "The subscriber's MSISDN (international digits)",
+              "pattern": "^[0-9]{1,15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What a phone needs for MMS. In token mode the URL lacks the token, which is shown only when issued",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.read"
+      }
+    },
+    "/mms/phones/{msisdn}/static-ip": {
+      "put": {
+        "operationId": "setMMSStaticIP",
+        "parameters": [
+          {
+            "description": "The subscriber's MSISDN (international digits)",
+            "in": "path",
+            "name": "msisdn",
+            "required": true,
+            "schema": {
+              "description": "The subscriber's MSISDN (international digits)",
+              "pattern": "^[0-9]{1,15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMSStaticIPRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMSPhone"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set a subscriber's fixed UE address (static_ip mode); blank clears it",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.manage"
+      }
+    },
+    "/mms/phones/{msisdn}/token": {
+      "delete": {
+        "operationId": "revokeMMSLink",
+        "parameters": [
+          {
+            "description": "The subscriber's MSISDN (international digits)",
+            "in": "path",
+            "name": "msisdn",
+            "required": true,
+            "schema": {
+              "description": "The subscriber's MSISDN (international digits)",
+              "pattern": "^[0-9]{1,15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revoke a phone's personal MMSC URL: the phone can't send MMS until a new one is issued",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.manage"
+      },
+      "post": {
+        "operationId": "issueMMSLink",
+        "parameters": [
+          {
+            "description": "The subscriber's MSISDN (international digits)",
+            "in": "path",
+            "name": "msisdn",
+            "required": true,
+            "schema": {
+              "description": "The subscriber's MSISDN (international digits)",
+              "pattern": "^[0-9]{1,15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Issue a phone's personal MMSC URL (token mode): a new token replaces the old one, which stops working. The URL is shown this once",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.manage"
+      }
+    },
+    "/mms/status": {
+      "get": {
+        "operationId": "getMMSStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMSStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The MMSC's and the MM1 front's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.read"
+      }
+    },
+    "/mms/test": {
+      "post": {
+        "operationId": "sendMMSTest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMSTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMSTestResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send a test MMS: EasyIMS hands it to the MMSC as a phone would, and the MMSC notifies the recipients by SMS",
+        "tags": [
+          "mms"
+        ],
+        "x-permission": "mms.manage"
       }
     },
     "/mmtel": {

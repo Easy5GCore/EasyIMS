@@ -152,6 +152,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if focusOn(s) {
 		units = append(units, ConferenceUnit)
 	}
+	if s.MMS.Enabled {
+		units = append(units, MMSUnits...)
+	}
 	// Charging is read as deployed: its card follows the live site.
 	live := st.Live()
 	live.Normalize()
@@ -194,6 +197,11 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		mmtelFn = &NFHealth{Key: "mmtel", Name: "MMTel services (TAS, Ut)", Component: TASComponent, FQDN: "tas." + s.Domain}
 		fns = append(fns, mmtelFn)
 	}
+	var mmsFn *NFHealth
+	if s.MMS.Enabled {
+		mmsFn = &NFHealth{Key: "mms", Name: "MMS (VectorCore MMSC, easyims-mm1)", Component: MMSComponent, FQDN: "mms." + s.Domain}
+		fns = append(fns, mmsFn)
+	}
 	var chargingFn *NFHealth
 	chargingUnits := []string{"kamailio-scscf.service"}
 	if charging {
@@ -216,6 +224,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		"monitoring": MonitoringUnits,
 		"pstn":       {AsteriskUnit},
 		"smsc":       {SMSCUnit},
+		"mms":        MMSUnits,
 		"charging":   chargingUnits,
 	}
 	for _, f := range fns {
@@ -269,6 +278,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	}
 	if mmtelFn != nil && running(mmtelFn) {
 		run(func() { mmtelHealth(cctx, s.MMTel, mmtelFn) })
+	}
+	if mmsFn != nil && running(mmsFn) {
+		run(func() { mmsHealth(cctx, s.MMS, mmsFn) })
 	}
 	if chargingFn != nil && running(chargingFn) {
 		run(func() { chargingHealth(cctx, ag, live, chargingFn) })

@@ -165,11 +165,15 @@ type SMSMessage struct {
 	From   string `json:"from" doc:"Sender's number (international digits)"`
 	To     string `json:"to" doc:"Recipient's number (international digits)"`
 	// Origin and Egress are the interfaces the message came in and left on.
-	Origin     string `json:"origin" doc:"Interface the message came in on (sip3gpp, smpp, internal …) and the peer"`
-	Egress     string `json:"egress" doc:"Interface it was delivered on, when it was"`
-	Encoding   string `json:"encoding" enum:"gsm7,ucs2,text,binary"`
-	Length     int    `json:"length" doc:"Characters (bytes for binary data)"`
-	Segment    string `json:"segment,omitempty" required:"false" doc:"Part n of m of a concatenated message"`
+	Origin   string `json:"origin" doc:"Interface the message came in on (sip3gpp, smpp, internal …) and the peer"`
+	Egress   string `json:"egress" doc:"Interface it was delivered on, when it was"`
+	Encoding string `json:"encoding" enum:"gsm7,ucs2,text,binary"`
+	Length   int    `json:"length" doc:"Characters (bytes for binary data)"`
+	Segment  string `json:"segment,omitempty" required:"false" doc:"Part n of m of a concatenated message"`
+	// Port is the application port a binary message is addressed to
+	// (TS 23.040 9.2.3.24.3/4); Label names what that port carries.
+	Port       int    `json:"port,omitempty" required:"false" doc:"Destination application port of a binary message (2948: WAP Push)"`
+	Label      string `json:"label,omitempty" required:"false" doc:"What a binary message is: MMS notification for WAP Push (port 2948)"`
 	Retries    int    `json:"retries"`
 	Reason     string `json:"reason,omitempty" required:"false" doc:"Why it waits, or why it failed"`
 	ReportWant bool   `json:"report_wanted" doc:"The sender asked for a status report"`
@@ -242,7 +246,18 @@ func (r rawMessage) message(withText bool) SMSMessage {
 			if h[i] == 0x08 && h[i+1] == 4 && i+5 < len(h) {
 				m.Segment = fmt.Sprintf("%d of %d", h[i+5], h[i+4])
 			}
+			// Application port addressing, 8-bit (0x04) and 16-bit (0x05).
+			if h[i] == 0x04 && h[i+1] == 2 && i+3 < len(h) {
+				m.Port = int(h[i+2])
+			}
+			if h[i] == 0x05 && h[i+1] == 4 && i+5 < len(h) {
+				m.Port = int(h[i+2])<<8 | int(h[i+3])
+			}
 		}
+	}
+	if m.Port == 2948 {
+		// WAP Push (WDP port 2948): the MMSC's m-notification-ind (ADR-0030).
+		m.Label = "MMS notification"
 	}
 	if m.Kind == "status_report" && text == "" {
 		text = "(status report)"
@@ -509,12 +524,28 @@ func bindRefused(err error) bool {
 // EnsureAccount creates or updates the SMPP server account EasyIMS sends
 // its test messages with, so that password is the one EasyIMS holds.
 func (c *Client) EnsureAccount(ctx context.Context, systemID, password string) error {
+	return c.EnsureSMPPAccount(ctx, Account{Name: "EasyIMS test messages", SystemID: systemID, Password: password, BindType: "transmitter", Throughput: 10})
+}
+
+// Account is an SMPP server account on the SMSC, for a client on this
+// host (127.0.0.1).
+type Account struct {
+	Name, SystemID, Password string
+	// BindType is transmitter, receiver or transceiver.
+	BindType   string
+	Throughput int
+}
+
+// EnsureSMPPAccount creates or updates an SMPP server account, so its
+// password is the one EasyIMS holds.
+func (c *Client) EnsureSMPPAccount(ctx context.Context, acc Account) error {
 	var accs []smppAccount
 	if err := c.do(ctx, http.MethodGet, "/api/v1/smpp/server/accounts", nil, &accs); err != nil {
 		return err
 	}
-	want := smppAccount{Name: "EasyIMS test messages", SystemID: systemID, Password: password, AllowedIP: "127.0.0.1",
-		BindType: "transmitter", ThroughputLimit: 10, Enabled: true}
+	systemID := acc.SystemID
+	want := smppAccount{Name: acc.Name, SystemID: systemID, Password: acc.Password, AllowedIP: "127.0.0.1",
+		BindType: acc.BindType, ThroughputLimit: acc.Throughput, Enabled: true}
 	for _, a := range accs {
 		if a.SystemID == systemID {
 			return c.do(ctx, http.MethodPut, "/api/v1/smpp/server/accounts/"+url.PathEscape(a.ID), want, nil)

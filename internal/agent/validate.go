@@ -60,6 +60,13 @@ var validators = map[string]validator{
 	"easyims-chfgw": func(entry string, _ []string) ([]string, error) {
 		return []string{"/usr/bin/easyims-chfgw", "-check", "-config", entry}, nil
 	},
+	"easyims-mm1": func(entry string, _ []string) ([]string, error) {
+		return []string{"/usr/bin/easyims-mm1", "-check", "-config", entry}, nil
+	},
+	// The MMSC's own check (EasyIMS's patch, packaging/vectorcore-mmsc).
+	"vectorcore-mmsc": func(entry string, _ []string) ([]string, error) {
+		return []string{mmscBinary, "-check", "-c", entry}, nil
+	},
 	"systemd-analyze": func(entry string, _ []string) ([]string, error) {
 		return []string{"systemd-analyze", "verify", entry}, nil
 	},
@@ -72,6 +79,9 @@ var validators = map[string]validator{
 
 // smscBinary is the built-in SMSC, installed by the EasyIMS installer.
 const smscBinary = "/usr/lib/easyims/bin/vectorcore-smsc"
+
+// mmscBinary is the MMSC, installed by the EasyIMS installer.
+const mmscBinary = "/usr/lib/easyims/bin/vectorcore-mmsc"
 
 // kamailioErrRe matches Kamailio's parse error location.
 var kamailioErrRe = regexp.MustCompile(`(?:in config file|config file:?)\s+(\S+?),?\s+line\s+(\d+)(?:,\s*column\s+(\d+))?[^:]*:\s*(.*)`)

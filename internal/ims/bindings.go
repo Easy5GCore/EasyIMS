@@ -160,6 +160,7 @@ func Bindings(s Site) []BindingSlot {
 	}
 	out = append(out, smscSlots(s)...)
 	out = append(out, mmtelSlots(s)...)
+	out = append(out, mmsSlots(s)...)
 	out = append(out,
 		BindingSlot{ID: "icscf", Component: "I-CSCF", Purpose: "SIP between the CSCFs", Face: FaceInternal,
 			Address: s.ICSCF.IP, Port: s.ICSCF.Port, Ports: strconv.Itoa(s.ICSCF.Port), Proto: "udp+tcp", Active: true},
@@ -262,6 +263,10 @@ func ApplyBindings(s Site, changes []BindingChange) (Site, error) {
 			}
 		case ch.ID == "ut":
 			if err := applyMMTelBinding(&s, ch); err != nil {
+				return s, err
+			}
+		case ch.ID == "mms":
+			if err := applyMMSBinding(&s, ch); err != nil {
 				return s, err
 			}
 		case ch.ID == "pstn.media":
@@ -641,6 +646,9 @@ func FirewallBindings(site Site) []network.Binding {
 		add(network.Binding{Address: SMSCAPIAddr, UsedBy: "The SMSC (SMPP)", Proto: "tcp", Ports: fmt.Sprint(c.SMPPPort), From: network.FromLocal})
 	}
 	for _, b := range mmtelFirewall(site) {
+		add(b)
+	}
+	for _, b := range mmsFirewall(site) {
 		add(b)
 	}
 	return out

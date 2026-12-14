@@ -47,6 +47,7 @@ func hostNames(s Site) []hostName {
 		n = append(n, hostName{"smsc." + d, s.SMSC.IP})
 	}
 	n = append(n, mmtelHostNames(s)...)
+	n = append(n, mmsHostNames(s)...)
 	if s.PSTN.Enabled {
 		// The PSTN gateway: a SIP trunk is IBCF + TrGW (the BGCF is inside
 		// the S-CSCF), so there are no bgcf. or mgcf. names.

@@ -39,7 +39,9 @@ type BackupCreateRequest struct {
 	Passphrase     string `json:"passphrase,omitempty"`
 	Recipient      string `json:"recipient,omitempty"`
 	IncludeHistory bool   `json:"include_history"`
-	CreatedBy      string `json:"created_by"`
+	// IncludeMMSContent adds the MMS content store.
+	IncludeMMSContent bool   `json:"include_mms_content,omitempty"`
+	CreatedBy         string `json:"created_by"`
 	// Keep is how many full backups to keep (older ones are deleted
 	// after this one is made); 0 keeps all.
 	Keep int `json:"keep"`

@@ -45,6 +45,10 @@ func planFor(t *testing.T, s Site, changed ...string) map[string]ServiceAction {
 	if !s.CHFGateway() {
 		// Charging (CHF mode) is off: its gateway doesn't run.
 		in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+		mmsInactive(in.Status)
+	}
+	if !s.MMS.Enabled {
+		mmsInactive(in.Status)
 	}
 	out := map[string]ServiceAction{}
 	for _, a := range planServices(in) {
@@ -102,6 +106,7 @@ func TestPlanRemovedZoneFile(t *testing.T) {
 	if !s.CHFGateway() {
 		// Charging (CHF mode) is off: its gateway doesn't run.
 		in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+		mmsInactive(in.Status)
 	}
 	for _, a := range planServices(in) {
 		if a.Action != actNone {
@@ -127,6 +132,7 @@ func TestPlanRebuiltModules(t *testing.T) {
 	}
 	// Charging is off: its gateway doesn't run.
 	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+	mmsInactive(in.Status)
 	in.Status["kamailio-scscf.service"] = agentapi.UnitStatus{Name: "kamailio-scscf.service", ActiveState: "active",
 		ReplacedModules: []string{"ims_usrloc_scscf.so"}}
 	in.Status["kamailio-pcscf.service"] = agentapi.UnitStatus{Name: "kamailio-pcscf.service", ActiveState: "active",
@@ -222,6 +228,7 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	}
 	// Charging is off: its gateway doesn't run.
 	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+	mmsInactive(in.Status)
 	// Not running: started; a reload of a service that can't reload is a
 	// restart; a database that got tables restarts its CSCF.
 	in.Status["pyhss-api.service"] = agentapi.UnitStatus{Name: "pyhss-api.service", ActiveState: "failed"}
@@ -281,6 +288,7 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	}
 	// Charging is off: its gateway doesn't run.
 	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+	mmsInactive(in.Status)
 	stops = nil
 	for _, a := range planServices(in) {
 		switch a.Action {
@@ -307,6 +315,7 @@ func TestPlanStatesAndSwitches(t *testing.T) {
 	}
 	// Charging is off: its gateway doesn't run.
 	in.Status[CHFGWUnit] = agentapi.UnitStatus{Name: CHFGWUnit, ActiveState: "inactive"}
+	mmsInactive(in.Status)
 	stops = nil
 	for _, a := range planServices(in) {
 		switch a.Action {
@@ -522,5 +531,12 @@ func TestPlanAsteriskTransportRestart(t *testing.T) {
 	moved := strings.Replace(cur, "\nbind=", "\nbind=203.0.113.9:5999\n;bind=", 1)
 	if a := plan(moved); a.Action != actRestart || !strings.Contains(a.Reason, "SIP transport changed") {
 		t.Errorf("moved transport: %s (%q), want restart for the transport", a.Action, a.Reason)
+	}
+}
+
+// mmsInactive marks MMS's units stopped (MMS is off in these sites).
+func mmsInactive(st map[string]agentapi.UnitStatus) {
+	for _, u := range MMSUnits {
+		st[u] = agentapi.UnitStatus{Name: u, ActiveState: "inactive"}
 	}
 }

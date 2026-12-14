@@ -23,6 +23,8 @@ var allowedPathPrefixes = []string{
 	"/etc/easyims-mmtel/",
 	// The charging gateway (ADR-0031 amendment).
 	"/etc/easyims-chfgw/",
+	// The MM1 front (ADR-0030).
+	"/etc/easyims-mm1/",
 	"/etc/kamailio_sbc/",
 	"/etc/pyhss/",
 	"/opt/pyhss/config.yaml",
@@ -50,13 +52,15 @@ var allowedPathPrefixes = []string{
 	"/etc/asterisk/",
 	// The built-in SMSC (ADR-0027).
 	"/etc/vectorcore-smsc/",
+	// The MMSC (ADR-0030).
+	"/etc/vectorcore-mmsc/",
 	// The MMTel conference focus (ADR-0029).
 	"/etc/asterisk-conference/",
 }
 
 // allowedSystemdUnitFile restricts /etc/systemd/system to EasyIMS-related
 // units and drop-in directories.
-var allowedUnitPrefixes = []string{"easyims", "kamailio", "pyhss", "rtpengine", "mariadb", "redis-server", "named", "bind9", "chrony", "asterisk", "vectorcore-smsc"}
+var allowedUnitPrefixes = []string{"easyims", "kamailio", "pyhss", "rtpengine", "mariadb", "redis-server", "named", "bind9", "chrony", "asterisk", "vectorcore-smsc", "vectorcore-mmsc"}
 
 // allowedUnitPatterns are glob patterns for units the agent may query and control.
 var allowedUnitPatterns = []string{
@@ -78,6 +82,7 @@ var allowedUnitPatterns = []string{
 	"grafana-server.service",
 	"asterisk.service",
 	"vectorcore-smsc.service",
+	"vectorcore-mmsc.service",
 	"asterisk-conference.service",
 }
 

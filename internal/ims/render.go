@@ -149,6 +149,11 @@ func Render(s Site) ([]File, error) {
 	}
 	out = append(out, mm...)
 	out = append(out, conferenceFiles(s)...)
+	ms, err := mmsFiles(s)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, ms...)
 	cg, err := chargingFiles(s)
 	if err != nil {
 		return nil, err

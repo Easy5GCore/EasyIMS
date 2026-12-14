@@ -56,6 +56,7 @@ func crashUnits() []string {
 		"pyhss-hss.service", "pyhss-diameter.service", "pyhss-api.service", "rtpengine-daemon.service", "named.service",
 		AsteriskUnit, SMSCUnit, ConferenceUnit, CHFGWUnit)
 	u = append(u, MonitoringUnits...)
+	u = append(u, MMSUnits...)
 	return append(u, MMTelUnits...)
 }
 

@@ -339,6 +339,8 @@ func TestClient(t *testing.T) {
 				{"msisdn":"1777","registered":true,"expiry":"2001-01-01T00:00:00Z"}]`)
 		case "GET /api/v1/messages/m1":
 			io.WriteString(w, `{"id":"m1","status":"DELIVERED","payload":"8J+YgCBvaw==","encoding":1,"udh":"BQADKgMC","submitted_at":"2026-12-12T09:00:00Z","delivered_at":"2026-12-12T09:00:01Z","next_retry_at":"2026-12-12T09:00:30Z","origin_iface":"sip3gpp","origin_peer":"127.0.1.2:6060","retry_count":1,"deferred_reason":"sgd_lookup"}`)
+		case "GET /api/v1/messages/wap":
+			io.WriteString(w, `{"id":"wap","status":"DELIVERED","payload":"AQYEA7CvhIA=","encoding":3,"udh":"CwUEC4Qj8AADqgIB","submitted_at":"2026-12-12T09:00:00Z"}`)
 		case "GET /api/v1/messages/gone":
 			w.WriteHeader(404)
 		case "POST /api/v1/messages/queue/q1/retry":
@@ -371,6 +373,9 @@ func TestClient(t *testing.T) {
 	m, err := c.Message(ctx, "m1", true)
 	if err != nil || m.Text != "😀 ok" || m.Length != 4 || m.Segment != "2 of 3" || m.NextRetryAt != nil || m.Reason != "" || m.Origin != "sip3gpp (127.0.1.2:6060)" {
 		t.Fatalf("%+v %v", m, err)
+	}
+	if w, err := c.Message(ctx, "wap", false); err != nil || w.Port != 2948 || w.Label != "MMS notification" || w.Segment != "1 of 2" || w.Encoding != "binary" {
+		t.Fatalf("WAP Push: %+v %v", w, err)
 	}
 	if m, _ := c.Message(ctx, "m1", false); m.Text != "" {
 		t.Fatal("text without a reveal")

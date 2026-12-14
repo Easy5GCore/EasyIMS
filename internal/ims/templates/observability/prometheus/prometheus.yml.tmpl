@@ -77,6 +77,16 @@ scrape_configs:
     static_configs:
       - targets: ["127.0.0.1:[[.Charging.CHF.StatusPort]]"]
 [[- end]]
+[[- if .MMS.Enabled]]
+  # MMS: the MMSC (VectorCore MMSC, metrics on its API port) and the MM1
+  # front (easyims-mm1): easyims_mm1_*.
+  - job_name: mmsc
+    static_configs:
+      - targets: ["127.0.0.1:[[.MMS.APIPort]]"]
+  - job_name: mm1
+    static_configs:
+      - targets: ["127.0.0.1:[[.MMS.ControlPort]]"]
+[[- end]]
 
   # Dynamic routing (prometheus-frr-exporter). The network change that
   # turns routing on or off writes the target list (empty while off).

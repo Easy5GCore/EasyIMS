@@ -102,7 +102,7 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
-	info, err := s.backup.Create(r.Context(), backup.CreateOptions{Passphrase: req.Passphrase, Recipient: req.Recipient, IncludeHistory: req.IncludeHistory, CreatedBy: req.CreatedBy}, send)
+	info, err := s.backup.Create(r.Context(), backup.CreateOptions{Passphrase: req.Passphrase, Recipient: req.Recipient, IncludeHistory: req.IncludeHistory, IncludeMMSContent: req.IncludeMMSContent, CreatedBy: req.CreatedBy}, send)
 	if err != nil {
 		s.log.Warn("agent: backup failed", "err", err)
 		send(agentapi.BackupProgress{Stage: "failed", Error: err.Error()})

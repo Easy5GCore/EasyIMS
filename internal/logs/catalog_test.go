@@ -19,7 +19,7 @@ func TestCatalog(t *testing.T) {
 	for _, f := range c.Functions {
 		ids = append(ids, f.ID)
 	}
-	want := []string{"pcscf", "icscf", "scscf", "hss", "media", "database", "cache", "dns", "time", "monitoring", "pstn", "smsc", "tas", "mmtel", "chfgw", "conference", "grafana", "network", "routing", "firewall", "easyims"}
+	want := []string{"pcscf", "icscf", "scscf", "hss", "media", "database", "cache", "dns", "time", "monitoring", "pstn", "smsc", "tas", "mmtel", "chfgw", "mms", "mm1", "conference", "grafana", "network", "routing", "firewall", "easyims"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("functions %v, want %v", ids, want)
 	}
@@ -30,7 +30,7 @@ func TestCatalog(t *testing.T) {
 	for unit, fn := range map[string]string{
 		"kamailio-pcscf.service": "pcscf", "rtpengine-daemon.service": "media", "named.service": "dns",
 		"chrony.service": "time", "systemd-resolved.service": "network", "easyims-net-guard.service": "easyims",
-		"kamailio-tas.service": "tas", "easyims-mmtel.service": "mmtel", "easyims-chfgw.service": "chfgw", "frr.service": "routing", "asterisk-conference.service": "conference", "sshd.service": "",
+		"kamailio-tas.service": "tas", "easyims-mmtel.service": "mmtel", "easyims-chfgw.service": "chfgw", "frr.service": "routing", "asterisk-conference.service": "conference", "vectorcore-mmsc.service": "mms", "easyims-mm1.service": "mm1", "sshd.service": "",
 	} {
 		if got := c.FunctionOf(agentapi.LogEntry{Unit: unit}); got != fn {
 			t.Errorf("FunctionOf(%s) = %q, want %q", unit, got, fn)

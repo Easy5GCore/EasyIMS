@@ -296,6 +296,9 @@ const PrereqSMSC = "smsc"
 // PrereqMMTel marks the MMTel application server's prerequisites.
 const PrereqMMTel = "mmtel"
 
+// PrereqMMS marks the MMS service's prerequisites (the MMSC and easyims-mm1).
+const PrereqMMS = "mms"
+
 // AsteriskRequest is a read-only query of the PSTN gateway: one of the
 // agent's fixed commands, with an optional object name.
 type AsteriskRequest struct {

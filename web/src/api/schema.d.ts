@@ -2034,6 +2034,213 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** MMS settings: the MMSC and its MM1 front for phones */
+        get: operations["getMMS"];
+        /** Save the MMS settings without deploying. Once MMS is deployed, its MM1 address changes on Service addresses only */
+        put: operations["saveMMS"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deploy the saved settings. A change to MMS alone restarts the MMSC and its front and leaves the IMS running */
+        post: operations["deployMMS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest messages, without their subject or content */
+        get: operations["listMMSMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One message with its history and notifications, without its subject or content */
+        get: operations["getMMSMessage"];
+        put?: never;
+        post?: never;
+        /** Delete a message that was not fetched yet, with its content */
+        delete: operations["deleteMMSMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/messages/{id}/requeue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a message's notification again (the MMSC resends it within a minute) */
+        post: operations["requeueMMSMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/messages/{id}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One message's subject and content. Every reveal is written to the audit log (without the content) */
+        post: operations["revealMMSMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/phones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subscribers' MMS identities: whether a personal link was issued, a fixed address, what each sent */
+        get: operations["listMMSPhones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/phones/{msisdn}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a phone needs for MMS. In token mode the URL lacks the token, which is shown only when issued */
+        get: operations["getMMSPhoneSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/phones/{msisdn}/static-ip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a subscriber's fixed UE address (static_ip mode); blank clears it */
+        put: operations["setMMSStaticIP"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/phones/{msisdn}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a phone's personal MMSC URL (token mode): a new token replaces the old one, which stops working. The URL is shown this once */
+        post: operations["issueMMSLink"];
+        /** Revoke a phone's personal MMSC URL: the phone can't send MMS until a new one is issued */
+        delete: operations["revokeMMSLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The MMSC's and the MM1 front's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused */
+        get: operations["getMMSStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mms/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test MMS: EasyIMS hands it to the MMSC as a phone would, and the MMSC notifies the recipients by SMS */
+        post: operations["sendMMSTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mmtel": {
         parameters: {
             query?: never;
@@ -5768,7 +5975,7 @@ export interface components {
             job_status?: string;
             reason: string;
             /** @enum {string} */
-            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "charging_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
+            source: "gui" | "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "charging_deploy" | "mms_deploy" | "addresses" | "rollback" | "external" | "initial" | "upgrade";
         };
         Conference: {
             /**
@@ -5896,7 +6103,7 @@ export interface components {
         CoreRequirement: {
             /** Format: int64 */
             id: number;
-            /** @description A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns or wifi_handsets */
+            /** @description A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, mms_route or mms_phones */
             key?: string;
             needed_for: string;
             notes: string[];
@@ -6612,6 +6819,55 @@ export interface components {
             /** @description Forward-to number or SIP/tel URI; blank when none is registered */
             target: string;
         };
+        FrontEvent: {
+            /** Format: int64 */
+            bytes: number;
+            /** @enum {string} */
+            identified_by?: "token" | "address" | "header" | "";
+            method: string;
+            reason?: string;
+            /** Format: int64 */
+            recipients: number;
+            remote: string;
+            /** @enum {string} */
+            result: "accepted" | "refused" | "failed" | "forwarded";
+            sender?: string;
+            /** Format: int64 */
+            status: number;
+            /** Format: date-time */
+            time: string;
+            type: string;
+        };
+        FrontStatus: {
+            /**
+             * Format: int64
+             * @description Messages the MMSC accepted
+             */
+            accepted: number;
+            /**
+             * Format: int64
+             * @description Messages the MMSC refused or could not take
+             */
+            failed: number;
+            identity_mode: string;
+            listen: string[];
+            /** Format: int64 */
+            other: number;
+            recent: components["schemas"]["FrontEvent"][];
+            /**
+             * Format: int64
+             * @description Messages the front refused (sender unknown, recipient not local, limits)
+             */
+            refused: number;
+            /** Format: int64 */
+            retrievals: number;
+            /** Format: date-time */
+            started: string;
+            upstream_error?: string;
+            /** Format: date-time */
+            upstream_error_at?: string;
+            version: string;
+        };
         FullBackupCreateInputBody: {
             /**
              * Format: uri
@@ -6808,7 +7064,7 @@ export interface components {
             id: number;
             /** Format: int64 */
             job_id?: number;
-            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, charging_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
+            /** @description How the version came about: initial, save, apply, rollback; for the IMS configuration ims_deploy, pstn_deploy, sms_deploy, mmtel_deploy, wifi_deploy, charging_deploy, mms_deploy, addresses_apply, live_snapshot, rollback, auto_rollback */
             source: string;
             summary: string;
         };
@@ -7312,6 +7568,317 @@ export interface components {
             passkey_hosts: string[];
             /** @description Redeem with a passkey or a one-time code */
             ticket: string;
+        };
+        MMS: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMS.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The MMSC's API and metrics port on 127.0.0.1 (no authentication; EasyIMS uses it)
+             */
+            api_port: number;
+            /** @description Include stored messages (subscribers' pictures and videos) in full backups */
+            backup_content: boolean;
+            /**
+             * Format: int64
+             * @description easyims-mm1's status and metrics port on 127.0.0.1
+             */
+            control_port: number;
+            /**
+             * @description Delivery reports to the sender: when the phone asked, also on every failure, or never
+             * @enum {string}
+             */
+            delivery_reports: "requested_only" | "always_on_failure" | "disabled";
+            /** @description The APN/DNN phones send MMS on (the requirements sheet asks the packet core to route its pool to MM1) */
+            dnn: string;
+            /** @description Picture and group messages (MMS): the MMSC and its MM1 front for phones */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Hours a message waits to be fetched when the phone set no expiry (1–720)
+             */
+            expiry_hours: number;
+            /**
+             * @description How the sender is known: token (a personal MMSC URL per subscriber), static_ip (each subscriber's fixed UE address), trusted_header (a header set by a listed proxy or UPF)
+             * @enum {string}
+             */
+            identity: "token" | "static_ip" | "trusted_header";
+            /**
+             * Format: int64
+             * @description The MMSC's own MM1 port on 127.0.0.1 (behind easyims-mm1)
+             */
+            internal_port: number;
+            /** @description Address phones reach MM1 on; blank uses the P-CSCF address. Change it on Service addresses */
+            ip?: string;
+            /** @enum {string} */
+            log_level: "debug" | "info" | "warn" | "error";
+            /**
+             * Format: int64
+             * @description Largest message a phone may send, in KB (16–10240)
+             */
+            max_message_kb: number;
+            /**
+             * Format: int64
+             * @description Most recipients of one message (1–100)
+             */
+            max_recipients: number;
+            /**
+             * Format: int64
+             * @description Messages one subscriber may send per hour (1–10000)
+             */
+            messages_per_hour: number;
+            /**
+             * Format: int64
+             * @description MM3 (e-mail) port on 127.0.0.1; not used yet
+             */
+            mm3_port: number;
+            /**
+             * Format: int64
+             * @description MM4 (MMSC to MMSC) port on 127.0.0.1; not used yet
+             */
+            mm4_port: number;
+            /**
+             * Format: int64
+             * @description MM7 (applications) port on 127.0.0.1; not used yet
+             */
+            mm7_port: number;
+            /**
+             * Format: int64
+             * @description MM1 HTTP port phones use (in the MMSC URL)
+             */
+            port: number;
+            /**
+             * Format: int64
+             * @description Hours after which a message is deleted whatever its expiry (1–720; at least the expiry)
+             */
+            retention_hours: number;
+            /** @description Header that carries the sender's number (trusted_header mode) */
+            trusted_header: string;
+            /** @description Addresses or prefixes of the proxies or UPFs that set the sender header (trusted_header mode) */
+            trusted_proxies: string[];
+            /**
+             * @description The MMSC URL names the MM1 address (ip) or mms.<domain> (fqdn; the data DNN's DNS server must resolve the IMS zone)
+             * @enum {string}
+             */
+            url_host: "ip" | "fqdn";
+        };
+        MMSCStatus: {
+            message_counts: {
+                [key: string]: number;
+            };
+            started_at: string;
+            uptime: string;
+            version: string;
+        };
+        MMSContent: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSContent.json
+             */
+            readonly $schema?: string;
+            parts: components["schemas"]["MMSPart"][];
+            subject: string;
+        };
+        MMSEvent: {
+            detail?: string;
+            source: string;
+            summary: string;
+            /** Format: date-time */
+            time?: string;
+            type: string;
+        };
+        MMSMessage: {
+            /**
+             * Format: int64
+             * @description Number of hidden (Bcc) recipients
+             */
+            bcc: number;
+            cc: string[];
+            delivery_report: boolean;
+            /** @enum {string} */
+            direction: "mo" | "mt";
+            /** Format: date-time */
+            expiry?: string;
+            from: string;
+            id: string;
+            /** Format: date-time */
+            received?: string;
+            /** Format: int64 */
+            size: number;
+            /** @enum {string} */
+            state: "queued" | "delivering" | "delivered" | "expired" | "rejected" | "forwarded" | "unreachable";
+            subject?: string;
+            /** @description The subject is hidden: viewing it needs the mms.content permission */
+            subject_hidden: boolean;
+            to: string[];
+            transaction_id: string;
+            /** Format: date-time */
+            updated?: string;
+        };
+        MMSMessageDetail: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSMessageDetail.json
+             */
+            readonly $schema?: string;
+            events: components["schemas"]["MMSEvent"][];
+            message: components["schemas"]["MMSMessage"];
+            /** @description The WAP Push SMS the MMSC handed the SMSC, per recipient and segment */
+            notifications: components["schemas"]["MMSNotification"][];
+        };
+        MMSNotification: {
+            /** Format: date-time */
+            completed?: string;
+            error?: string;
+            recipient: string;
+            /** Format: int64 */
+            segment: number;
+            /** Format: int64 */
+            segments: number;
+            /** @description The SMSC's message id (find it on the SMS page) */
+            smpp_id?: string;
+            /** @enum {string} */
+            state: "pending" | "delivered" | "failed";
+            /** Format: date-time */
+            submitted?: string;
+        };
+        MMSPart: {
+            content_type: string;
+            /** @description Base64 of an image part (up to 4 MB) */
+            data?: string;
+            name?: string;
+            /** Format: int64 */
+            size: number;
+            text?: string;
+        };
+        MMSPhone: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSPhone.json
+             */
+            readonly $schema?: string;
+            has_token: boolean;
+            imsi: string;
+            last_seen_agent?: string;
+            /** Format: date-time */
+            last_seen_at?: string;
+            last_seen_ip?: string;
+            msisdn: string;
+            /**
+             * Format: int64
+             * @description Messages the MM1 front refused from this subscriber
+             */
+            refused: number;
+            /**
+             * Format: int64
+             * @description Messages the MM1 front accepted from this subscriber
+             */
+            sent: number;
+            static_ip?: string;
+            token_hint?: string;
+            /** Format: date-time */
+            token_set_at?: string;
+            token_set_by?: string;
+        };
+        MMSReconcile: {
+            /** Format: date-time */
+            at?: string;
+            error?: string;
+            /**
+             * Format: int64
+             * @description Subscribers with an MSISDN known to the MM1 front
+             */
+            phones: number;
+        };
+        MMSState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSState.json
+             */
+            readonly $schema?: string;
+            /** @description The MM1 address in force (ip:port) */
+            address: string;
+            /** @description The deployed MMS settings are the saved ones */
+            applied: boolean;
+            deployed: boolean;
+            domain: string;
+            /** @description MMS is on in the deployed configuration */
+            live: boolean;
+            mms: components["schemas"]["MMS"];
+            problems: string[];
+            /** @description SMS over IMS runs on the built-in SMSC, which carries MMS notifications */
+            sms_builtin: boolean;
+            /** @description Declared UE pools: the firewall opens MM1 to these only */
+            ue_pools: string[];
+            /** @description The MMSC URL phones get; in token mode each phone's own token follows it */
+            url: string;
+        };
+        MMSStaticIPRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSStaticIPRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The phone's fixed address on the data DNN; blank clears it */
+            ip: string;
+        };
+        MMSStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSStatus.json
+             */
+            readonly $schema?: string;
+            error?: string;
+            front?: components["schemas"]["FrontStatus"];
+            front_error?: string;
+            mmsc?: components["schemas"]["MMSCStatus"];
+            reconcile: components["schemas"]["MMSReconcile"];
+            running: boolean;
+            /** @description The MMSC's SMPP connection to the SMSC (notifications) */
+            upstreams: components["schemas"]["SMPPLink"][];
+        };
+        MMSTestRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSTestRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Sender number the recipients see (any number; a subscriber's to test replies) */
+            from: string;
+            /** @description Attach a small test picture (PNG) */
+            picture?: boolean;
+            subject?: string;
+            text: string;
+            /** @description Recipients: subscribers' numbers as a subscriber would dial them. Two or more make a group message */
+            to: string[];
+        };
+        MMSTestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMSTestResult.json
+             */
+            readonly $schema?: string;
+            message_id?: string;
+            recipients: string[];
+            /**
+             * Format: int64
+             * @description The MMSC's response status (128 = OK)
+             */
+            status: number;
+            status_name: string;
+            status_text?: string;
         };
         MMTel: {
             /**
@@ -8824,6 +9391,36 @@ export interface components {
             description: string;
             name: string;
         };
+        PhoneSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PhoneSettings.json
+             */
+            readonly $schema?: string;
+            /** @description The APN (data network) carrying MMS */
+            apn: string;
+            /** @description Android's APN type field */
+            apn_type: string;
+            /**
+             * Format: int64
+             * @description MMS max message size for the phone's settings
+             */
+            max_message_bytes: number;
+            mcc: string;
+            /** @description MMS proxy port: none */
+            mms_port: string;
+            /** @description MMS proxy: none */
+            mms_proxy: string;
+            /** @description The MMSC URL to enter on the phone */
+            mmsc_url: string;
+            mnc: string;
+            /** @description iPhone configuration profile (.mobileconfig) with these settings; only with a complete URL */
+            mobileconfig?: string;
+            msisdn: string;
+            /** @description The URL is complete; false in token mode when it is not being issued (issue a new link to see it) */
+            url_complete: boolean;
+        };
         Policy: {
             /**
              * Format: uri
@@ -9445,6 +10042,15 @@ export interface components {
             /** Format: int64 */
             port: number;
         };
+        SMPPLink: {
+            host: string;
+            name: string;
+            /** Format: int64 */
+            port: number;
+            /** @enum {string} */
+            state: "disconnected" | "connecting" | "bound";
+            system_id: string;
+        };
         SMSC: {
             /**
              * Format: uri
@@ -9607,6 +10213,8 @@ export interface components {
              * @enum {string}
              */
             kind: "sm" | "status_report";
+            /** @description What a binary message is: MMS notification for WAP Push (port 2948) */
+            label?: string;
             /**
              * Format: int64
              * @description Characters (bytes for binary data)
@@ -9616,6 +10224,11 @@ export interface components {
             next_retry_at?: string;
             /** @description Interface the message came in on (sip3gpp, smpp, internal …) and the peer */
             origin: string;
+            /**
+             * Format: int64
+             * @description Destination application port of a binary message (2948: WAP Push)
+             */
+            port?: number;
             /** @description Why it waits, or why it failed */
             reason?: string;
             ref_message_id?: string;
@@ -10314,6 +10927,7 @@ export interface components {
             mcc: string;
             media: components["schemas"]["Media"];
             metrics?: components["schemas"]["Metrics"];
+            mms?: components["schemas"]["MMS"];
             mmtel?: components["schemas"]["MMTel"];
             /** @description Mobile network code (2 or 3 digits) */
             mnc: string;
@@ -10338,7 +10952,7 @@ export interface components {
             /** Format: int64 */
             job_id?: number;
             /** @enum {string} */
-            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "charging_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
+            source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "charging_deploy" | "mms_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
             summary: string;
         };
         StaticIP: {
@@ -16006,6 +16620,479 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogFunction"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    saveMMS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMS"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deployMMS: {
+        parameters: {
+            query?: {
+                /** @description Files where the new configuration replaces your conflicting edits. Repeat the parameter for several */
+                overwrite?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PstnDeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listMMSMessages: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Only messages from or to a number containing these digits */
+                number?: string;
+                /** @description waiting: not fetched yet; failed: expired, rejected or unreachable */
+                state?: "waiting" | "delivered" | "failed" | "";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSMessage"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSMessageDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteMMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    requeueMMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revealMMSMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSContent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listMMSPhones: {
+        parameters: {
+            query?: {
+                /** @description Only numbers or IMSIs containing these digits */
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSPhone"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMMSPhoneSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The subscriber's MSISDN (international digits) */
+                msisdn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setMMSStaticIP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The subscriber's MSISDN (international digits) */
+                msisdn: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMSStaticIPRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSPhone"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    issueMMSLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The subscriber's MSISDN (international digits) */
+                msisdn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revokeMMSLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The subscriber's MSISDN (international digits) */
+                msisdn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getMMSStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    sendMMSTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMSTestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMSTestResult"];
                 };
             };
             /** @description Error */

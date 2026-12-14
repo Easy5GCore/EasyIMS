@@ -58,6 +58,8 @@ var unitNames = map[string]string{
 	MMTelUnit:                            "MMTel services (easyims-mmtel)",
 	ConferenceUnit:                       "Conference focus (Asterisk)",
 	CHFGWUnit:                            "Charging gateway (easyims-chfgw)",
+	MMSCUnit:                             "MMSC (VectorCore MMSC)",
+	MM1Unit:                              "MM1 front (easyims-mm1)",
 	"pyhss-metric.service":               "HSS metrics (pyHSS)",
 	"prometheus-node-exporter.service":   "Node exporter",
 	"prometheus-mysqld-exporter.service": "MariaDB exporter",
@@ -243,6 +245,12 @@ func planServices(in planInput) []ServiceAction {
 			// New calls and SMS meet the charging failure policy for the
 			// few seconds it takes.
 			need(CHFGWUnit).add(true, "its configuration changed", path)
+		case MMSComponent:
+			// The MMSC reads its configuration at start; messages and the
+			// queue are on disk.
+			need(MMSCUnit).add(true, "its configuration changed", path)
+		case MM1Component:
+			need(MM1Unit).add(true, "its configuration changed", path)
 		default:
 			// Not a file this planner knows: restart the IMS services.
 			for _, u := range StartOrder {
@@ -335,6 +343,9 @@ func planServices(in planInput) []ServiceAction {
 	if !s.CHFGateway() {
 		off = append(off, CHFGWUnit)
 	}
+	if !s.MMS.Enabled {
+		off = append(off, MMSUnits...)
+	}
 	for _, u := range off {
 		known, active := running(u)
 		if known && !active {
@@ -358,6 +369,8 @@ func planServices(in planInput) []ServiceAction {
 			reason = "charging uses a Diameter OCS, not a CHF"
 		case u == CHFGWUnit:
 			reason = "online charging is off"
+		case slices.Contains(MMSUnits, u):
+			reason = "MMS is off"
 		}
 		add(u, actStop, reason, nil)
 	}
@@ -537,6 +550,9 @@ func planUnits(s Site) []string {
 	}
 	if !s.CHFGateway() {
 		us = append(us, CHFGWUnit)
+	}
+	if !s.MMS.Enabled {
+		us = append(us, MMSUnits...)
 	}
 	return us
 }

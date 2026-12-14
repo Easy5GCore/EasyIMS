@@ -92,6 +92,8 @@ type Server struct {
 	dumps   *held[*heldDump]
 	// bk is the scheduled backups' runtime state (ADR-0034).
 	bk backupRuntime
+	// mms is MMS's phones database and reconciler (ADR-0030).
+	mms mmsRuntime
 }
 
 func init() {
@@ -183,9 +185,14 @@ func OpenAPISpec() ([]byte, error) {
 // New builds the HTTP handler.
 func New(d Deps) http.Handler { return NewServer(d).Handler() }
 
-// NewServer builds the server; Handler serves it, and RunBackupSchedule
-// (ADR-0034) makes the scheduled backups.
-func NewServer(d Deps) *Server { return &Server{d: d} }
+// NewServer builds the server; Handler serves it, RunBackupSchedule
+// (ADR-0034) makes the scheduled backups and RunMMS (ADR-0030) keeps the
+// MMS links in step.
+func NewServer(d Deps) *Server {
+	s := &Server{d: d}
+	s.mms.kick = make(chan struct{}, 1)
+	return s
+}
 
 // Handler builds the HTTP handler.
 func (s *Server) Handler() http.Handler {
@@ -279,6 +286,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSMS()
 		s.registerSMSSend()
 		s.registerMMTel()
+		s.registerMMS()
 		s.registerWiFi()
 		s.registerCharging()
 		s.registerChargingRecords()
