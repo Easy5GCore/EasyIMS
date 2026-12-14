@@ -272,12 +272,12 @@ Run if the release contains the routing module; otherwise record every case N/A 
 | SUB-03 | R | Import from Open5GS | Statuses ready / already in HSS / problem correct; never overwrites; remembered URI stored encrypted | S, A `subscriber.import` |
 | SUB-04 | R | Keys are write-only | K/OPc/SIM secrets never shown in UI, API responses, logs, trace or audit (values) | S, C canary grep |
 | SUB-05 | - | Extra MSISDN, ICCID, search | Second MSISDN reachable by call (the I-CSCF's LIR finds the subscriber by it); search by IMSI/MSISDN/ICCID | S, T |
-| SUB-06 | R | Block a registered subscriber | **Disable** alone: the phone stays registered until its next REGISTER, which is refused. **De-register → De-register and block**: RTR (`PERMANENT_TERMINATION`) sent; reg-event NOTIFY `rejected`; phone de-registered at the P- and S-CSCF for every identity of its implicit set; new REGISTER refused until **Enable**. *Was a known issue at 888540f (RTR not reaching the S-CSCF); fixed since (pyHSS patches 0005–0006, Kamailio patches 0017 and 0021)* | T, S |
+| SUB-06 | R | Block a registered subscriber | **Disable** alone: the phone stays registered until its next REGISTER, which is refused. **De-register → De-register and block**: RTR (`PERMANENT_TERMINATION`) sent; reg-event NOTIFY `rejected`; phone de-registered at the P- and S-CSCF for every identity of its implicit set; new REGISTER refused until **Enable**. *Was a known issue at 2617e09 (RTR not reaching the S-CSCF); fixed since (pyHSS patches 0005–0006, Kamailio patches 0017 and 0021)* | T, S |
 | SUB-07 | - | Replace SIM keys | Old SIM fails, new SIM registers | T |
 | SUB-08 | R | Delete | Identities gone; "Nothing changes in the packet core."; keys crypto-shredded | S, A |
 | SUB-09 | - | SQN resync | Use a SIM whose SQN is ahead (for example after use on another HSS): AUTS resync, then 200 | T |
 | SUB-10 | - | Detail tabs | Overview (registration, serving CSCFs, PDN sessions, DIDs), SIM & authentication, Packet core (read-only), IMS (iFC, XCAP profile), Supplementary services, Advanced | S |
-| SUB-11 | - | Default iFC change | iFC template change applies to registered phones without a manual S-CSCF restart, including through Advanced mode on the pyHSS component. *Was a known issue at 888540f (the Advanced path restarted only pyHSS); fixed since* | T, J |
+| SUB-11 | - | Default iFC change | iFC template change applies to registered phones without a manual S-CSCF restart, including through Advanced mode on the pyHSS component. *Was a known issue at 2617e09 (the Advanced path restarted only pyHSS); fixed since* | T, J |
 | SUB-12 | - | Before first deploy | Subscriber operations answer "the HSS is not set up yet" (fresh VM or N/A) | S |
 | SUB-13 | - | De-register, phone registers again | **De-register** (recommended choice): RTR `SERVER_CHANGE`, NOTIFY `deactivated`, the phone registers again at once; with the HSS and S-CSCF out of step (S-CSCF unknown to the HSS), EasyIMS ends the registration at the S-CSCF directly and the card says so | T, S |
 
@@ -479,7 +479,7 @@ Online charging is built and off by default. Run the group with the charging sys
 | CFG-08 | R | Advanced mode | Needs `config.advanced`; secrets shown only as `«secret:…»`; an edit to a managed key marks it detached and later global changes raise a conflict | S |
 | CFG-09 | - | Settings catalogue | Filters, help panel, "Learn more" links resolve to real doc pages | S |
 | CFG-10 | - | Jobs page | Filters, job detail (steps, files changed, input/result) for every job in this FAT | S |
-| CFG-11 | - | Module rebuild | Rebuilding an own-built Kamailio module restarts the units that load it on the next deployment. *Was a known issue at 888540f; fixed since* | J |
+| CFG-11 | - | Module rebuild | Rebuilding an own-built Kamailio module restarts the units that load it on the next deployment. *Was a known issue at 2617e09; fixed since* | J |
 
 ### 3.17 SEC: secrets and hardening
 
@@ -546,7 +546,7 @@ Defaults: N = 500 registrations, C = 50 concurrent calls, H = 24 hours. Raise th
 |---|---|---|---|---|
 | SOAK-01 | R | Registration burst | N registrations at a steady rate: all 200, no 5xx; record registrations per second | C, G |
 | SOAK-02 | R | Steady state for H hours | C concurrent calls with RTP, re-registrations, SMS every minute: no unit restart, no 5xx beyond the injected ones, handset calls succeed every hour | G (whole window), S Health |
-| SOAK-03 | R | No leaks | After the run, dialogs, rtpengine sessions, IPsec SAs, N5/Rx sessions and DB connections return to baseline; memory growth of any unit < 10 % over the last H/2. *Was a known issue at 888540f (one dialog ref leaked per PCF-ended call); fixed since (Kamailio patch 0014)* | G, C |
+| SOAK-03 | R | No leaks | After the run, dialogs, rtpengine sessions, IPsec SAs, N5/Rx sessions and DB connections return to baseline; memory growth of any unit < 10 % over the last H/2. *Was a known issue at 2617e09 (one dialog ref leaked per PCF-ended call); fixed since (Kamailio patch 0014)* | G, C |
 | SOAK-04 | - | Media quality | MOS, jitter and loss panels stable; rtpengine in kernel mode | G |
 | SOAK-05 | - | PSTN load | About 30 transcoded calls per core (ADR-0025 estimate): audio clean, CPU recorded | G, H |
 
@@ -578,7 +578,7 @@ Other dev-lab gaps carried here:
 | A real SIP trunk | PSTN-02…18 |
 | OSPF/BGP against real routers and SSH log shipping | RTE, OBS-10, OBS-11 |
 
-Known issues that were open at 888540f, all fixed since; the cases named re-check them: HSS de-registration not reaching the S-CSCF (SUB-06), Advanced-mode iFC edit restarting only pyHSS (SUB-11), module rebuilds not restarting Kamailio (CFG-11), a dialog ref leaked per PCF-ended call (SOAK-03), FAILED_RESOURCES_ALLOCATION on a registration session only logged (REG-11), SMSC `sip:tel:` in 202 responses and SIP code lost after a 408 (SMS-01, SMS-05; SMSC patches 0014 and 0015), old BIND zone file left after a domain change (NET-16), rollback job counting no-op starts (CFG-05), no separate core-facing P-CSCF address for Rx/N5 (NET-12; now the optional core-facing address).
+Known issues that were open at 2617e09, all fixed since; the cases named re-check them: HSS de-registration not reaching the S-CSCF (SUB-06), Advanced-mode iFC edit restarting only pyHSS (SUB-11), module rebuilds not restarting Kamailio (CFG-11), a dialog ref leaked per PCF-ended call (SOAK-03), FAILED_RESOURCES_ALLOCATION on a registration session only logged (REG-11), SMSC `sip:tel:` in 202 responses and SIP code lost after a 408 (SMS-01, SMS-05; SMSC patches 0014 and 0015), old BIND zone file left after a domain change (NET-16), rollback job counting no-op starts (CFG-05), no separate core-facing P-CSCF address for Rx/N5 (NET-12; now the optional core-facing address).
 
 Found and fixed on the dev lab's real radios (2026-12-13/14), re-checked here: the N5 flow descriptions had uplink and downlink reversed, so NR phones or their gNB refused the 5QI 1 flow (POL-02, CALL-02, CALL-03); Open5GS's freeDiameter `dbg_msg_dumps` extension deadlocked the PCRF and HSS when a peer dropped (§1.5, REC-04); phones that register with AKAv2-MD5 were refused (REG-13); the HSS profile lacked the `sip:+MSISDN`/`tel:+MSISDN` forms (SUB-01).
 

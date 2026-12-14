@@ -105,7 +105,7 @@ EasyIMS renders the iFC XML for each **subscriber profile** into pyHSS's Jinja2 
   - Every session has its own notifUri, served by Kamailio's `nghttp2` module (h2c) on the N5 notify port.
   - When the PCF terminates a call's session, the call is ended with `Reason: SIP;cause=503`.
   - The P-CSCF's reg-event subscription removes the sessions of UEs the network de-registers.
-  - Flow descriptions follow TS 29.214: `permit out` is towards the UE and `permit in` is from the UE. Until `925ae1e` they were reversed, and an iPhone on NR refused the QoS flow; with the fix, the gNB set up the 5QI 1 flow on real 4G↔5G calls (2026-12-13).
+  - Flow descriptions follow TS 29.214: `permit out` is towards the UE and `permit in` is from the UE. Until `92323f9` they were reversed, and an iPhone on NR refused the QoS flow; with the fix, the gNB set up the 5QI 1 flow on real 4G↔5G calls (2026-12-13).
 
 ## 8. What can change without a restart
 

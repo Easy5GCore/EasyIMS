@@ -48,7 +48,7 @@ Redis-backed call persistence is **off in v1**. Restarts are already rare and sc
   2. a single, predictable media address, which keeps firewalls and NAT safe;
   3. announcements and future recording or lawful-interception hooks;
   4. one place to enforce codec and SRTP policy.
-- **Open check.** Whether Rx/N5 flow descriptions stay correct when media is anchored is still to be verified with a pcap in Phase 8 (R-15). *(Checked on real phones on 2026-12-13: Rx gave every 4G leg its QCI 1 bearer, and N5's 5QI 1 flow was accepted once its flow descriptions pointed downlink at the UE, `925ae1e`.)*
+- **Open check.** Whether Rx/N5 flow descriptions stay correct when media is anchored is still to be verified with a pcap in Phase 8 (R-15). *(Checked on real phones on 2026-12-13: Rx gave every 4G leg its QCI 1 bearer, and N5's 5QI 1 flow was accepted once its flow descriptions pointed downlink at the UE, `92323f9`.)*
 - **Direct-media mode.** "Anchor UE↔UE media" is a profile setting, so a deployment that wants UPF hairpinning can turn it off. That mode gives fewer statistics, and the UI says so. *(Not built: media is always anchored.)*
 
 ## 4. Codecs and transcoding
