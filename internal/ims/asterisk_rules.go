@@ -182,7 +182,7 @@ exten => s,1,GotoIf($["${LIMIT}" = "1"]?limit)
 // uses rules: like the original, and it marks a channel-limit refusal.
 func carrierSubRules(n NumberingPlan, c Carrier) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n[easyims-out-%[1]s]\nexten => s,1,Set(GROUP(pstn)=%[1]s)\n same => n,Set(LIMIT=0)\n", c.ID)
+	fmt.Fprintf(&b, "\n[easyims-out-%[1]s]\nexten => s,1,Set(GROUP(pstn)=%[1]s)\n same => n,Set(CDR(carrier)=%[1]s)\n same => n,Set(LIMIT=0)\n", c.ID)
 	if c.MaxChannels > 0 {
 		fmt.Fprintf(&b, " same => n,GotoIf($[${GROUP_COUNT(%s@pstn)} > %d]?full)\n", c.ID, c.MaxChannels)
 	}
@@ -225,6 +225,7 @@ func pbxInbound(p PSTN, c Carrier) string {
 ; PBX %[2]s: calls reach subscribers only, by short extension, DID or MSISDN.
 [from-carrier-%[1]s]
 exten => _[+0-9].,1,Set(CARRIER=%[1]s)
+ same => n,Set(CDR(carrier)=%[1]s)
  same => n,Set(T=${EXT_${EXTEN}})
  same => n,GotoIf($["${T}" != ""]?go)
  same => n,Gosub(easyims-norm,s,1(${EXTEN}))

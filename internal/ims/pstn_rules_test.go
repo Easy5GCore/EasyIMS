@@ -197,7 +197,7 @@ func TestRulesDialplan(t *testing.T) {
 		`GotoIf($[!${REGEX("^1512[2-9][0-9][0-9][0-9][0-9][0-9][0-9]$" ${NUM})}]?chkend)`,
 		"Set(NUM=${NUM:1})", "Set(NUM=1${NUM})", "Set(CLI=15125550199)",
 		"[easyims-failover]", "Gosub(easyims-failover,s,1(2))",
-		"[easyims-out-pbx1]", "Dial(PJSIP/${DN}@carrier-pbx1,180)", "[from-carrier-pbx1]", "Set(T=${EXT_${EXTEN}})",
+		"[easyims-out-pbx1]", "Set(CDR(carrier)=pbx1)", "Set(CDR(carrier)=acme)", "Dial(PJSIP/${DN}@carrier-pbx1,180)", "[from-carrier-pbx1]", "Set(T=${EXT_${EXTEN}})",
 		// The prefix routes still follow the rules.
 		`REGEX("^1[0-9]{10,10}$" ${NUM})`,
 	} {
