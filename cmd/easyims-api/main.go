@@ -249,12 +249,13 @@ func run(cfgPath string) error {
 		return mode, site.ChargingGatewayHost()
 	}, log)
 	callRecs := callrecords.New(database, agent, log)
-	handler := api.New(api.Deps{
+	apiServer := api.NewServer(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs,
 	})
+	handler := apiServer.Handler()
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 
@@ -300,6 +301,8 @@ func run(cfgPath string) error {
 	// private keys stay in this process (decrypted from the secret store
 	// only when used) and the root agent never talks to remote servers.
 	go func() { defer bg.Done(); logSvc.Run(ctx) }()
+	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedules.
+	go func() { defer bg.Done(); apiServer.RunBackupSchedule(ctx) }()
 	go func() {
 		defer bg.Done()
 		t := time.NewTicker(10 * time.Minute)

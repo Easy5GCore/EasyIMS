@@ -26,11 +26,14 @@ import (
 // restore at a time, as for the web UI); inspect only reads the file.
 func backupCmd(cfgPath string, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: easyimsctl backup create|inspect|restore [flags]")
+		return errors.New("usage: easyimsctl backup create|inspect|restore|keygen [flags]")
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("backup "+sub, flag.ContinueOnError)
 	passFile := fs.String("passphrase-file", "", "read the passphrase from the first line of `FILE` (else it is asked for)")
+	idFile := fs.String("identity-file", "", "inspect, restore: open the backup with the age identity in `FILE` (a backup made to an age public key) instead of a passphrase")
+	recipient := fs.String("recipient", "", "create: encrypt to this age public key (age1...) instead of a passphrase")
+	output := fs.String("output", "", "keygen: write the identity (secret key) to `FILE` (else it is printed)")
 	history := fs.Bool("include-history", false, "create: include call traces and job history")
 	confirm := fs.String("confirm-hostname", "", "restore: this host's name, to confirm without being asked")
 	rest, err := parseInterspersed(fs, args[1:])
@@ -46,19 +49,24 @@ func backupCmd(cfgPath string, args []string) error {
 		if len(rest) != 0 {
 			return errors.New("usage: easyimsctl backup create [--include-history] [--passphrase-file FILE]")
 		}
-		return backupCreate(cfg, *passFile, *history)
+		return backupCreate(cfg, *passFile, *recipient, *history)
 	case "inspect":
 		if len(rest) != 1 {
-			return errors.New("usage: easyimsctl backup inspect [--passphrase-file FILE] FILE")
+			return errors.New("usage: easyimsctl backup inspect [--passphrase-file FILE | --identity-file FILE] FILE")
 		}
-		return backupInspect(rest[0], *passFile)
+		return backupInspect(rest[0], *passFile, *idFile)
 	case "restore":
 		if len(rest) != 1 {
-			return errors.New("usage: easyimsctl backup restore [--passphrase-file FILE] [--confirm-hostname NAME] FILE")
+			return errors.New("usage: easyimsctl backup restore [--passphrase-file FILE | --identity-file FILE] [--confirm-hostname NAME] FILE")
 		}
-		return backupRestore(cfg, rest[0], *passFile, *confirm)
+		return backupRestore(cfg, rest[0], *passFile, *idFile, *confirm)
+	case "keygen":
+		if len(rest) != 0 {
+			return errors.New("usage: easyimsctl backup keygen [--output FILE]")
+		}
+		return backupKeygen(*output)
 	}
-	return fmt.Errorf("unknown backup command %q (create, inspect or restore)", sub)
+	return fmt.Errorf("unknown backup command %q (create, inspect, restore or keygen)", sub)
 }
 
 // parseInterspersed parses flags given before or after the arguments.
@@ -129,18 +137,76 @@ func whoami() string {
 	return "easyimsctl (" + name + ")"
 }
 
-func backupCreate(cfg appconfig.Config, passFile string, history bool) error {
-	pass, err := readPassphrase(passFile, true)
+// readSecret returns what opens (or encrypts) a backup: the text of an
+// age identity file, or a passphrase from a file or the terminal.
+func readSecret(passFile, idFile string, isNew bool) (string, error) {
+	if idFile != "" {
+		if passFile != "" {
+			return "", errors.New("give --identity-file or --passphrase-file, not both")
+		}
+		b, err := os.ReadFile(idFile)
+		if err != nil {
+			return "", err
+		}
+		secret := string(b)
+		if err := backupfmt.CheckSecret(secret); err != nil {
+			return "", fmt.Errorf("%s: %w", idFile, err)
+		}
+		if !backupfmt.IsIdentity(secret) {
+			return "", fmt.Errorf("%s holds no age identity (an AGE-SECRET-KEY line)", idFile)
+		}
+		return secret, nil
+	}
+	return readPassphrase(passFile, isNew)
+}
+
+// backupKeygen makes an age key pair for backups made without a person
+// present: the public key goes into the schedule's settings (or
+// "backup create --recipient"); the identity opens the backups.
+func backupKeygen(output string) error {
+	identity, recipient, err := backupfmt.GenerateIdentity()
 	if err != nil {
 		return err
 	}
-	if err := backupfmt.CheckPassphrase(pass); err != nil {
+	if output == "" {
+		fmt.Print(identity)
+		fmt.Fprintln(os.Stderr, "Public key:", recipient)
+		return nil
+	}
+	f, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
 		return err
+	}
+	if _, err := f.WriteString(identity); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	fmt.Printf("Identity written to %s (keep it away from this host).\nPublic key: %s\n", output, recipient)
+	return nil
+}
+
+func backupCreate(cfg appconfig.Config, passFile, recipient string, history bool) error {
+	var pass string
+	if recipient != "" {
+		if _, err := backupfmt.ParseRecipients(recipient); err != nil {
+			return err
+		}
+	} else {
+		var err error
+		if pass, err = readPassphrase(passFile, true); err != nil {
+			return err
+		}
+		if err := backupfmt.CheckPassphrase(pass); err != nil {
+			return err
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
 	defer cancel()
 	c := agentapi.NewClient(cfg.Agent.Socket)
-	info, err := c.CreateBackup(ctx, agentapi.BackupCreateRequest{Passphrase: pass, IncludeHistory: history, CreatedBy: whoami()},
+	info, err := c.CreateBackup(ctx, agentapi.BackupCreateRequest{Passphrase: pass, Recipient: recipient, IncludeHistory: history, CreatedBy: whoami()},
 		func(p agentapi.BackupProgress) {
 			if p.Message != "" {
 				fmt.Fprintln(os.Stderr, p.Message)
@@ -150,6 +216,10 @@ func backupCreate(cfg appconfig.Config, passFile string, history bool) error {
 		return err
 	}
 	fmt.Printf("Backup stored: %s (%d bytes)\nSHA-256: %s\n", filepath.Join(backup.DefaultDir, info.Name), info.Size, info.SHA256)
+	if recipient != "" {
+		fmt.Println("Encrypted to the age public key: only its identity file opens the backup.")
+		return nil
+	}
 	fmt.Println("Keep the passphrase safe: the backup can't be opened without it.")
 	return nil
 }
@@ -172,14 +242,14 @@ func backupFile(arg string) (path, stored string) {
 	return arg, ""
 }
 
-func backupInspect(arg, passFile string) error {
+func backupInspect(arg, passFile, idFile string) error {
 	path, _ := backupFile(arg)
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	pass, err := readPassphrase(passFile, false)
+	pass, err := readSecret(passFile, idFile, false)
 	if err != nil {
 		return err
 	}
@@ -222,9 +292,9 @@ func printManifest(m backupfmt.Manifest) {
 	}
 }
 
-func backupRestore(cfg appconfig.Config, arg, passFile, confirm string) error {
+func backupRestore(cfg appconfig.Config, arg, passFile, idFile, confirm string) error {
 	path, stored := backupFile(arg)
-	pass, err := readPassphrase(passFile, false)
+	pass, err := readSecret(passFile, idFile, false)
 	if err != nil {
 		return err
 	}

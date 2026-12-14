@@ -34,7 +34,10 @@ type BackupInfo struct {
 
 // BackupCreateRequest makes a full backup.
 type BackupCreateRequest struct {
-	Passphrase     string `json:"passphrase"`
+	// Passphrase or Recipient (age public keys, one per line) say how the
+	// backup is encrypted; exactly one is given.
+	Passphrase     string `json:"passphrase,omitempty"`
+	Recipient      string `json:"recipient,omitempty"`
 	IncludeHistory bool   `json:"include_history"`
 	CreatedBy      string `json:"created_by"`
 	// Keep is how many full backups to keep (older ones are deleted
@@ -62,8 +65,10 @@ type BackupUpload struct {
 // BackupInspectRequest decrypts and verifies a backup: an upload or a
 // stored backup.
 type BackupInspectRequest struct {
-	Upload     string `json:"upload,omitempty"`
-	Name       string `json:"name,omitempty"`
+	Upload string `json:"upload,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// Passphrase is the backup's passphrase, or the text of an age
+	// identity file when it was encrypted to a public key.
 	Passphrase string `json:"passphrase"`
 }
 

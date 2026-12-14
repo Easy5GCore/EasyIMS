@@ -98,6 +98,15 @@ func Counts(recs []Record) map[string]int {
 // Write writes a subscriber backup of recs to w, encrypted to passphrase.
 // m supplies the creation details; kind, counts and contents are set here.
 func Write(w io.Writer, passphrase string, m backupfmt.Manifest, recs []Record) error {
+	rec, err := backupfmt.PassphraseRecipients(passphrase)
+	if err != nil {
+		return err
+	}
+	return WriteTo(w, rec, m, recs)
+}
+
+// WriteTo is Write encrypted to rec (a passphrase or age public keys).
+func WriteTo(w io.Writer, rec backupfmt.Recipients, m backupfmt.Manifest, recs []Record) error {
 	b, err := json.Marshal(payload{Subscribers: recs})
 	if err != nil {
 		return err
@@ -110,7 +119,7 @@ func Write(w io.Writer, passphrase string, m backupfmt.Manifest, recs []Record) 
 	if m.Created.IsZero() {
 		m.Created = time.Now().UTC()
 	}
-	bw, err := backupfmt.NewWriter(w, passphrase, m)
+	bw, err := backupfmt.NewWriterTo(w, rec, m)
 	if err != nil {
 		return err
 	}

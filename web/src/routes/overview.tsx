@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Cpu,
+  DatabaseBackup,
   FileCog,
   Gauge,
   HardDrive,
@@ -127,6 +128,13 @@ export function OverviewPage() {
     enabled: can("config.read"),
   });
 
+  const backup = useQuery({
+    queryKey: ["backup-status"],
+    queryFn: () => unwrap(api.GET("/backup/status")),
+    enabled: can("backup.full"),
+    refetchInterval: 60_000,
+  });
+  const bs = backup.data;
   const h = sys.data?.host;
   const svc = (services.data ?? []).filter((s) => s.load_state !== "not-found");
   const failing = svc.filter((s) => s.active_state === "failed");
@@ -145,7 +153,13 @@ export function OverviewPage() {
       <ImsTraffic />
       {can("services.read") && <IMSStrip />}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div
+        className={
+          bs
+            ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
+            : "grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        }
+      >
         <Stat
           icon={<Server className="size-4" />}
           label="Services"
@@ -198,6 +212,28 @@ export function OverviewPage() {
           value={h ? fmtDuration(h.uptime_seconds) : "—"}
           sub={h ? h.kernel : undefined}
         />
+        {bs && (
+          <Link to="/system" search={{ tab: "backup" }} className="contents">
+            <Stat
+              icon={<DatabaseBackup className="size-4" />}
+              label="Last good backup"
+              value={bs.last_good ? fmtRelative(bs.last_good) : "never"}
+              sub={
+                bs.attention ? (
+                  <span className="text-warn">
+                    {bs.problems.length === 1
+                      ? bs.problems[0]
+                      : `${bs.problems.length} problems`}
+                  </span>
+                ) : bs.kinds.some((k) => k.enabled) ? (
+                  "scheduled"
+                ) : (
+                  "no schedule"
+                )
+              }
+            />
+          </Link>
+        )}
       </div>
 
       <div className="mt-4 space-y-4">

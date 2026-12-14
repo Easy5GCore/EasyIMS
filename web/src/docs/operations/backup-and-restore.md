@@ -1,12 +1,13 @@
 ---
 title: Backup and restore
-summary: Full backups of EasyIMS (databases, configuration, the encryption key), subscriber-only backups with their keys, how a restore works, and easyimsctl backup for the command line.
+summary: Full and subscriber backups of EasyIMS, made by hand or on a schedule and copied to SFTP, S3 or a mounted folder, how a restore works (passphrase or age key), and easyimsctl backup for the command line.
 order: 7.6
 routes: [/system]
-tags: [backup, restore, disaster recovery, migrate, move, safety copy, passphrase, age, encryption, kek, easyimsctl, subscribers, keys, download, upload]
+tags: [backup, schedule, scheduled, off-host, sftp, s3, minio, retention, restore, disaster recovery, migrate, move, safety copy, passphrase, age, encryption, kek, easyimsctl, subscribers, keys, download, upload]
 ---
 
-EasyIMS makes two kinds of backup, both encrypted with a passphrase you choose:
+EasyIMS makes two kinds of backup, both encrypted (with a passphrase you choose, or on a schedule to
+a stored passphrase or an age public key):
 
 | Kind | Holds | Where |
 |---|---|---|
@@ -65,14 +66,82 @@ with `sha256sum`). **Download** a copy to keep it off the host: a backup on the 
 losing the host.
 
 The file format is open: a gzip-compressed tar, encrypted with [age](https://age-encryption.org)
-to your passphrase (scrypt). `age -d backup.easyims-backup | tar -tz` lists it on any machine.
+to your passphrase (scrypt), or for scheduled backups to an age public key. `age -d backup.easyims-backup | tar -tz`
+lists it on any machine (`age -d -i identity.txt ...` for a key).
 Inside, `manifest.json` comes first and describes the contents; `SHA256SUMS` comes last and every
 file is checked against it when a backup is read. A backup from a newer EasyIMS format is refused.
+
+## Scheduled and off-host backups
+
+A backup on the host doesn't survive losing the host. Under **Backup & restore → Scheduled
+backups**, EasyIMS makes full and subscriber backups on a schedule, with nobody present, and copies
+them to places off the host. The settings are all on the page; the job of each run is on the
+[Jobs page](/jobs).
+
+### Schedules
+
+Each kind (full, subscribers) has a switch, **Daily** or **Weekly** (and the weekday), and a time on
+the host's clock (its time zone is shown on the page). Full backups can include call traces and job
+history, as for a manual one. Choose which targets each kind is copied to; with none, the backups
+stay on the host (and the **Full backups to keep** setting below applies as always).
+
+A schedule that is switched on never runs for a time that has already passed. If EasyIMS was down at
+the scheduled time, the backup is made once when it starts again; a restart never makes the same
+backup twice. **Run now** makes one at once with the same settings. A failed run waits for the next
+scheduled time: the page, the Overview and the Health page show it.
+
+### Encryption without a person
+
+| Mode | How it works | Choose it when |
+|---|---|---|
+| **Stored passphrase** | You enter a passphrase once. EasyIMS keeps it in its secret store (sealed with the host's key), shows only that one is stored, and uses it for every scheduled backup. It can't be read back from the web UI or the API. | You want the simplest set-up and the host can be trusted with its own backups. Anyone with root on the host can read the passphrase. |
+| **Age public key** | You give EasyIMS a public key (`age1...`). Backups are encrypted to it, so the host can make them but **can't open them**. The identity file (the secret key) stays with you. **Generate a key pair** makes one (or use `easyimsctl backup keygen`, or `age-keygen`). | An attacker with the host must not be able to read older backups. |
+
+> [!IMPORTANT]
+> Keep a copy of the passphrase (or the identity file) away from this host. The stored passphrase
+> is lost with the host, and a backup made to an age public key can't be opened by anyone without
+> its identity file.
+
+The backup file is the same age file as a manual one. To restore one made to a public key, give the
+identity file where a passphrase is asked for (**Age identity file** in the restore dialog, or
+`easyimsctl backup restore --identity-file FILE`).
+
+### Targets
+
+| Type | Fields | Notes |
+|---|---|---|
+| **SFTP** | Server, port, account, remote directory, login by an SSH key EasyIMS generates or by a password | Fetch the server's host key, compare its fingerprint with the server's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) and accept it: EasyIMS only connects to the pinned key and stops if it changes. For key login, add the shown public key to the account's `authorized_keys`; the account can be limited to SFTP. |
+| **S3-compatible** | Endpoint, bucket, folder (prefix), region, path-style, access key, secret key | AWS S3, MinIO, Ceph, Backblaze B2 and others. MinIO and most self-hosted stores need **path-style**. The secret key is write-only. **Download each upload again** checks the SHA-256 of the object; turn it off to save traffic (size and the server's checksum are still checked). |
+| **Local or mounted path** | Directory | A folder on this host, for example a mounted NFS share or USB disk. The agent writes there as root. System directories and the host's own backup directory are refused. |
+
+Every target has **Full backups to keep** and **Subscriber backups to keep**: after each verified
+upload, older backups of this host beyond that many are deleted from the target (files of other
+hosts, other kinds and anything not named like an EasyIMS backup are never touched; 0 keeps all).
+**Test connection** logs in, writes and deletes a small file and lists the backups there, and
+reports what is wrong when it can't. **Backups on the target** lists what is there.
+
+Passwords, SSH keys and secret keys are kept in the secret store and are write-only: leave a field
+empty when editing to keep the stored value.
+
+### Verified uploads, and failures
+
+Each copy is checked before it counts: its size and its SHA-256 are compared with the backup's, read
+back from the target (for S3, by default by downloading it again). A copy that doesn't match is
+deleted and the upload fails. One target failing doesn't stop the others; the run is marked failed,
+and the **Recent runs** table, the job and the audit log say which target and why.
+
+### Status
+
+| Where | Shows |
+|---|---|
+| Backup & restore, **Scheduled backups** | For each kind: last good backup, last run, next run, anything that needs attention |
+| [Overview](/) | The **Last good backup** card (the newest scheduled full backup, or the newest stored one if there is no schedule); it warns when something needs attention |
+| [Health](/health) | A **Scheduled backups** function that warns when the last good backup is older than twice the interval (14 days for a weekly schedule), or when a schedule has never succeeded, or when the last upload failed |
 
 ## Restoring a full backup
 
 Open **Restore…** beside a stored backup, or **Upload and restore…** for a file, and enter the
-passphrase. The backup is decrypted and every checksum verified before anything changes; nothing on
+passphrase (or choose **Age identity file** for a backup made to an age public key). The backup is decrypted and every checksum verified before anything changes; nothing on
 the host is touched by this step. The preview then shows:
 
 - when, where and by which EasyIMS version it was made, and whether it is this machine;
@@ -81,7 +150,8 @@ the host is touched by this step. The preview then shows:
 
 Type the host's name to confirm, and **Restore this backup**. Then:
 
-1. **Safety copy.** The host is backed up as it is, encrypted with the same passphrase (named
+1. **Safety copy.** The host is backed up as it is, encrypted with the same passphrase, or to the
+   identity's public key (named
    `...-pre-restore.easyims-backup`). If that fails, nothing changes.
 2. **Stop.** easyims-api, the CSCFs, pyHSS, the MMTel TAS, the SMSC, Asterisk and Grafana stop.
    Calls and registrations drop for a few minutes. MariaDB, DNS, the network and the firewall keep
@@ -160,11 +230,19 @@ sudo easyimsctl backup inspect /var/lib/easyims-backups/easyims-ims1-20261214T12
 
 # restore: a file, or a stored backup's name; asks for the host's name to confirm
 sudo easyimsctl backup restore ./easyims-ims1-20261214T120000Z.easyims-backup
+
+# a backup made on a schedule to an age public key: open it with the identity file
+sudo easyimsctl backup inspect --identity-file ./easyims-backup.age-identity.txt FILE
+sudo easyimsctl backup restore --identity-file ./easyims-backup.age-identity.txt FILE
+
+# make an age key pair (the public key goes into the schedule), or encrypt a manual backup to one
+easyimsctl backup keygen --output ./easyims-backup.age-identity.txt
+sudo easyimsctl backup create --recipient age1...
 ```
 
 `--passphrase-file` reads the passphrase from the first line of a file (mode 600), for scripts;
-without it the passphrase is asked for on the terminal. `--confirm-hostname` confirms a restore
-without the question.
+without it the passphrase is asked for on the terminal. `--identity-file` reads an age identity
+file instead. `--confirm-hostname` confirms a restore without the question.
 
 ## Best practices
 
@@ -172,6 +250,8 @@ without the question.
   backup.
 - **Keep copies off the host**, and check one now and then with `easyimsctl backup inspect`.
 - **Store the passphrase apart from the backups.** A lost passphrase means a lost backup.
+- **Schedule a backup and copy it off the host**, to a target in another place than this host's
+  disk, and test a restore from one of those copies now and then.
 - **Moving to a new host:** install EasyIMS there, give it the old host's addresses (or plan new
   ones), restore the full backup, then review the Network page.
 

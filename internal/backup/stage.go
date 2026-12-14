@@ -129,7 +129,7 @@ func (e *Engine) dropStage(id string) {
 // every checksum and stages it for a restore. Nothing on the host changes.
 func (e *Engine) Inspect(ctx context.Context, upload, name, passphrase string) (*agentapi.BackupInspection, error) {
 	if passphrase == "" {
-		return nil, fmt.Errorf("%w: enter the backup's passphrase", ErrInvalid)
+		return nil, fmt.Errorf("%w: enter the backup's passphrase or age identity", ErrInvalid)
 	}
 	f, err := e.Open(name, upload)
 	if err != nil {

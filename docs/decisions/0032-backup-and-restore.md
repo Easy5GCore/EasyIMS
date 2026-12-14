@@ -79,8 +79,9 @@ or change the host's network without the confirm-or-rollback window.
 - Moving EasyIMS to a new host is install, restore, then review the Network page. The IMS
   configuration fails validation (and nothing is applied) if the new host lacks the addresses.
 - A restore drops calls for a few minutes; the safety copy gives a way back.
-- Off-box targets (SFTP, S3) and schedules from architecture §6 are not built; downloads are the
-  off-box path for now. ADR-0018's backup-first upgrade can call the same agent operation.
+- Off-box targets (SFTP, S3) and schedules from architecture §6 were not built here; downloads were
+  the off-box path (they are now built: [ADR-0034](0034-scheduled-off-host-backups.md)). ADR-0018's
+  backup-first upgrade can call the same agent operation.
 - `sqlite3` joins the host packages.
 
 ## Amendment (2026-12-14): as built

@@ -289,11 +289,26 @@ func fmtBytes(n int64) string {
 
 // CreateOptions are the choices for a full backup.
 type CreateOptions struct {
+	// Passphrase or Recipient say who the backup is encrypted to: a
+	// passphrase, or age public keys (one "age1..." per line) for backups
+	// made without a person present. Exactly one is given.
 	Passphrase     string
+	Recipient      string
 	IncludeHistory bool
 	CreatedBy      string
 	// Label marks a special backup (pre-restore) in its name.
 	Label string
+}
+
+// Recipients resolves the choice of passphrase or public keys.
+func (o CreateOptions) Recipients() (backupfmt.Recipients, error) {
+	switch {
+	case o.Passphrase != "" && o.Recipient != "":
+		return nil, fmt.Errorf("%w: give a passphrase or an age public key, not both", ErrInvalid)
+	case o.Recipient != "":
+		return backupfmt.ParseRecipients(o.Recipient)
+	}
+	return backupfmt.PassphraseRecipients(o.Passphrase)
 }
 
 // fileEntry is a file or directory copied into a backup.
@@ -342,7 +357,8 @@ func (e *Engine) Create(ctx context.Context, opt CreateOptions, progress func(ag
 }
 
 func (e *Engine) create(ctx context.Context, opt CreateOptions, progress func(agentapi.BackupProgress)) (*agentapi.BackupInfo, error) {
-	if err := backupfmt.CheckPassphrase(opt.Passphrase); err != nil {
+	enc, err := opt.Recipients()
+	if err != nil {
 		return nil, err
 	}
 	if progress == nil {
@@ -518,7 +534,7 @@ func (e *Engine) create(ctx context.Context, opt CreateOptions, progress func(ag
 
 	// The archive.
 	progress(agentapi.BackupProgress{Stage: "archive", Message: "Compressing and encrypting", Done: 0, Total: 1})
-	info, err := e.writeArchive(name, opt.Passphrase, m, func(bw *backupfmt.Writer) error {
+	info, err := e.writeArchive(name, enc, m, func(bw *backupfmt.Writer) error {
 		for _, it := range dbItems {
 			if err := e.addSpooled(bw, sp, it.Path, backupfmt.FileMeta{Mode: 0o600, ModTime: now}); err != nil {
 				return err

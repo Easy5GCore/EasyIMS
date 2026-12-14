@@ -289,7 +289,7 @@ func (s *Server) registerBackup() {
 		Body struct {
 			Upload     string `json:"upload,omitempty" maxLength:"64" doc:"An uploaded file's id"`
 			Name       string `json:"name,omitempty" maxLength:"200" doc:"Or a backup stored on this host"`
-			Passphrase string `json:"passphrase" minLength:"1" maxLength:"1024"`
+			Passphrase string `json:"passphrase" minLength:"1" maxLength:"4096" doc:"The backup's passphrase, or the text of an age identity file when it was made to an age public key"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "inspectFullBackup", Method: http.MethodPost, Path: "/backups/full/inspect",
@@ -328,7 +328,7 @@ func (s *Server) registerBackup() {
 	type fullRestoreInput struct {
 		Body struct {
 			Stage           string `json:"stage" maxLength:"64" doc:"From the inspection"`
-			Passphrase      string `json:"passphrase" minLength:"12" maxLength:"1024" doc:"The backup's passphrase; the safety copy made first is encrypted with it too"`
+			Passphrase      string `json:"passphrase" minLength:"12" maxLength:"4096" doc:"The backup's passphrase, or the text of an age identity file; the safety copy made first is encrypted the same way"`
 			ConfirmHostname string `json:"confirm_hostname" maxLength:"255" doc:"This host's name, typed to confirm"`
 		}
 	}

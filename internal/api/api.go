@@ -87,6 +87,8 @@ type Server struct {
 	// keys, so they stay in memory only, for a while.
 	subOpen *held[*subOpened]
 	dumps   *held[*heldDump]
+	// bk is the scheduled backups' runtime state (ADR-0034).
+	bk backupRuntime
 }
 
 func init() {
@@ -176,8 +178,14 @@ func OpenAPISpec() ([]byte, error) {
 }
 
 // New builds the HTTP handler.
-func New(d Deps) http.Handler {
-	s := &Server{d: d}
+func New(d Deps) http.Handler { return NewServer(d).Handler() }
+
+// NewServer builds the server; Handler serves it, and RunBackupSchedule
+// (ADR-0034) makes the scheduled backups.
+func NewServer(d Deps) *Server { return &Server{d: d} }
+
+// Handler builds the HTTP handler.
+func (s *Server) Handler() http.Handler {
 	h := s.handler()
 	go func() {
 		for range time.Tick(time.Minute) {
@@ -276,6 +284,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSubscribers()
 		s.registerOpen5GS()
 		s.registerBackup()
+		s.registerBackupSchedule()
 		s.registerNetwork()
 		s.registerRouting()
 		s.registerPacketCore()

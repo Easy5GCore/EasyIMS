@@ -30,7 +30,7 @@ const sidecarExt = ".json"
 
 // writeArchive writes a backup to the store under name: a .partial file
 // renamed into place once complete, with its plaintext summary beside it.
-func (e *Engine) writeArchive(name, passphrase string, m backupfmt.Manifest, fill func(*backupfmt.Writer) error) (*agentapi.BackupInfo, error) {
+func (e *Engine) writeArchive(name string, enc backupfmt.Recipients, m backupfmt.Manifest, fill func(*backupfmt.Writer) error) (*agentapi.BackupInfo, error) {
 	final := filepath.Join(e.Dir, name)
 	part := final + ".partial"
 	f, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -46,7 +46,7 @@ func (e *Engine) writeArchive(name, passphrase string, m backupfmt.Manifest, fil
 	}()
 	h := sha256.New()
 	cw := &countWriter{w: io.MultiWriter(f, h)}
-	bw, err := backupfmt.NewWriter(cw, passphrase, m)
+	bw, err := backupfmt.NewWriterTo(cw, enc, m)
 	if err != nil {
 		return nil, err
 	}

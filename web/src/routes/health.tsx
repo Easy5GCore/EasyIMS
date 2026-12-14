@@ -138,13 +138,23 @@ function FunctionCard({ f }: { f: NF }) {
             </span>
           </div>
         ))}
-        <Link
-          to="/config/$component"
-          params={{ component: f.component }}
-          className="inline-block pt-1 text-accent hover:underline"
-        >
-          Configuration
-        </Link>
+        {f.key === "backup" ? (
+          <Link
+            to="/system"
+            search={{ tab: "backup" }}
+            className="inline-block pt-1 text-accent hover:underline"
+          >
+            Backup &amp; restore
+          </Link>
+        ) : (
+          <Link
+            to="/config/$component"
+            params={{ component: f.component }}
+            className="inline-block pt-1 text-accent hover:underline"
+          >
+            Configuration
+          </Link>
+        )}
         {f.key === "charging" && (
           <Link
             to="/charging"

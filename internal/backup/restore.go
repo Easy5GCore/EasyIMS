@@ -126,8 +126,8 @@ func (e *Engine) StartRestore(req agentapi.RestoreStartRequest) (*agentapi.Resto
 	if strings.TrimSpace(req.ConfirmHostname) != host {
 		return nil, fmt.Errorf("%w: type this host's name, %s, to confirm the restore", ErrInvalid, host)
 	}
-	if err := backupfmt.CheckPassphrase(req.Passphrase); err != nil {
-		// The safety copy is encrypted with the same passphrase.
+	if err := backupfmt.CheckSecret(req.Passphrase); err != nil {
+		// The safety copy is encrypted to the same passphrase or key.
 		return nil, fmt.Errorf("%w: %v (the safety copy made first is encrypted with it)", ErrInvalid, err)
 	}
 	if !e.mu.TryLock() {
@@ -177,13 +177,25 @@ func (e *Engine) runRestore(ctx context.Context, st *stage, passphrase string, s
 
 	// 1. A safety copy of the host as it is.
 	e.setPhase(status, "safety_copy", "running", "")
-	info, err := e.create(ctx, CreateOptions{Passphrase: passphrase, CreatedBy: "restore (" + status.Actor + ")", Label: "pre-restore"}, nil)
+	safety := CreateOptions{Passphrase: passphrase}
+	if backupfmt.IsIdentity(passphrase) {
+		// Restored from an age identity: the safety copy goes to its key.
+		pub, err := backupfmt.RecipientsOf(passphrase)
+		if err != nil {
+			fail("safety_copy", err)
+			return
+		}
+		safety = CreateOptions{Recipient: pub}
+	}
+	safety.CreatedBy = "restore (" + status.Actor + ")"
+	safety.Label = "pre-restore"
+	info, err := e.create(ctx, safety, nil)
 	if err != nil {
 		fail("safety_copy", fmt.Errorf("the safety copy failed, so nothing was changed: %w", err))
 		return
 	}
 	status.SafetyCopy = info.Name
-	e.setPhase(status, "safety_copy", "done", fmt.Sprintf("%s (%s), encrypted with the same passphrase", info.Name, fmtBytes(info.Size)))
+	e.setPhase(status, "safety_copy", "done", fmt.Sprintf("%s (%s), encrypted the same way", info.Name, fmtBytes(info.Size)))
 	log.Info("restore: safety copy made", "name", info.Name)
 
 	// 2. Stop what uses the data.

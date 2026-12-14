@@ -68,8 +68,8 @@ const MaxPassphrase = 1024
 
 // Errors a reader returns.
 var (
-	ErrPassphrase  = errors.New("wrong passphrase (or the file was encrypted to another passphrase)")
-	ErrNotBackup   = errors.New("not an EasyIMS backup: the file isn't age-encrypted with a passphrase")
+	ErrPassphrase  = errors.New("wrong passphrase or age identity (or the file was encrypted to another one)")
+	ErrNotBackup   = errors.New("not an EasyIMS backup: the file isn't age-encrypted with a passphrase or an age key")
 	ErrNewerFormat = errors.New("this backup was made by a newer EasyIMS (backup format newer than this version reads): upgrade EasyIMS first")
 	ErrChecksum    = errors.New("the backup is damaged: a checksum doesn't match")
 	ErrTooLarge    = errors.New("the backup is larger than allowed")
@@ -88,6 +88,121 @@ func CheckPassphrase(p string) error {
 		return errors.New("the passphrase can't start or end with spaces")
 	}
 	return nil
+}
+
+// Recipients are who a backup is encrypted to: a passphrase (age's scrypt
+// recipient) or one or more age X25519 public keys (for backups made with
+// nobody present: the host holds only the public key and can't open them).
+type Recipients []age.Recipient
+
+// identityMark is in every age identity (secret key) file.
+const identityMark = "AGE-SECRET-KEY-1"
+
+// IsIdentity reports whether secret is an age identity (the text of an
+// identity file, as "age-keygen" writes it) rather than a passphrase.
+func IsIdentity(secret string) bool { return strings.Contains(secret, identityMark) }
+
+// PassphraseRecipients encrypts to a passphrase.
+func PassphraseRecipients(passphrase string) (Recipients, error) {
+	if err := CheckPassphrase(passphrase); err != nil {
+		return nil, err
+	}
+	r, err := age.NewScryptRecipient(passphrase)
+	if err != nil {
+		return nil, err
+	}
+	if testWorkFactor > 0 {
+		r.SetWorkFactor(testWorkFactor)
+	}
+	return Recipients{r}, nil
+}
+
+// ParseRecipients reads age X25519 public keys ("age1...", one per line or
+// separated by spaces; blank lines and # comments are ignored).
+func ParseRecipients(s string) (Recipients, error) {
+	var out Recipients
+	for _, line := range strings.Split(s, "\n") {
+		if i := strings.Index(line, "#"); i >= 0 {
+			line = line[:i]
+		}
+		for _, f := range strings.Fields(line) {
+			//lint:ignore SA1019 X25519 is what age-keygen and every age release make; hybrid post-quantum keys are a later option (ADR-0034)
+			r, err := age.ParseX25519Recipient(f)
+			if err != nil {
+				return nil, fmt.Errorf("not an age public key (it starts with age1): %w", err)
+			}
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("give an age public key (it starts with age1)")
+	}
+	return out, nil
+}
+
+// GenerateIdentity makes an age key pair: the identity (the secret key, as
+// the text of an identity file) and the public key that encrypts to it.
+func GenerateIdentity() (identity, recipient string, err error) {
+	//lint:ignore SA1019 X25519 is what age-keygen and every age release make; hybrid post-quantum keys are a later option (ADR-0034)
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		return "", "", err
+	}
+	return "# EasyIMS backup key: keep this file safe and away from the host.\n# public key: " + id.Recipient().String() + "\n" + id.String() + "\n", id.Recipient().String(), nil
+}
+
+// parseIdentities reads the identities of an age identity file.
+func parseIdentities(secret string) ([]age.Identity, error) {
+	ids, err := age.ParseIdentities(strings.NewReader(secret))
+	if err != nil {
+		return nil, fmt.Errorf("not a valid age identity: %w", err)
+	}
+	if len(ids) == 0 {
+		return nil, errors.New("not a valid age identity: no key found")
+	}
+	return ids, nil
+}
+
+// CheckSecret validates what opens a backup: a passphrase or an age
+// identity.
+func CheckSecret(secret string) error {
+	if IsIdentity(secret) {
+		_, err := parseIdentities(secret)
+		return err
+	}
+	return CheckPassphrase(secret)
+}
+
+// RecipientsOf returns the public keys ("age1...", one per line) of an age
+// identity, so that a copy can be encrypted to the same key that opens a
+// backup.
+func RecipientsOf(identity string) (string, error) {
+	ids, err := parseIdentities(identity)
+	if err != nil {
+		return "", err
+	}
+	var out []string
+	for _, id := range ids {
+		x, ok := id.(*age.X25519Identity)
+		if !ok {
+			return "", errors.New("only age X25519 identities are supported")
+		}
+		out = append(out, x.Recipient().String())
+	}
+	return strings.Join(out, "\n"), nil
+}
+
+// RecipientsForSecret returns the recipients matching a secret that opens
+// backups: the passphrase itself, or the identity's public keys.
+func RecipientsForSecret(secret string) (Recipients, error) {
+	if !IsIdentity(secret) {
+		return PassphraseRecipients(secret)
+	}
+	text, err := RecipientsOf(secret)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecipients(text)
 }
 
 // Ext returns the file name extension of a kind.
@@ -228,8 +343,18 @@ type Writer struct {
 // NewWriter starts a backup on dst, encrypted to passphrase, and writes
 // the manifest as its first entry.
 func NewWriter(dst io.Writer, passphrase string, m Manifest) (*Writer, error) {
-	if err := CheckPassphrase(passphrase); err != nil {
+	rec, err := PassphraseRecipients(passphrase)
+	if err != nil {
 		return nil, err
+	}
+	return NewWriterTo(dst, rec, m)
+}
+
+// NewWriterTo starts a backup on dst, encrypted to rec, and writes the
+// manifest as its first entry.
+func NewWriterTo(dst io.Writer, rec Recipients, m Manifest) (*Writer, error) {
+	if len(rec) == 0 {
+		return nil, errors.New("no passphrase or public key to encrypt the backup to")
 	}
 	m.Format, m.FormatVersion = Format, Version
 	if err := m.Check(); err != nil {
@@ -241,14 +366,7 @@ func NewWriter(dst io.Writer, passphrase string, m Manifest) (*Writer, error) {
 	if m.Counts == nil {
 		m.Counts = map[string]int{}
 	}
-	r, err := age.NewScryptRecipient(passphrase)
-	if err != nil {
-		return nil, err
-	}
-	if testWorkFactor > 0 {
-		r.SetWorkFactor(testWorkFactor)
-	}
-	enc, err := age.Encrypt(dst, r)
+	enc, err := age.Encrypt(dst, rec...)
 	if err != nil {
 		return nil, err
 	}
@@ -345,19 +463,29 @@ type Reader struct {
 	done     bool
 }
 
-// Open decrypts src with passphrase and reads the manifest. Wrong
-// passphrases and files that aren't backups are told apart.
-func Open(src io.Reader, passphrase string) (*Reader, error) {
-	id, err := age.NewScryptIdentity(passphrase)
-	if err != nil {
-		return nil, ErrPassphrase
+// Open decrypts src with secret (a passphrase, or the text of an age
+// identity file) and reads the manifest. Wrong secrets and files that
+// aren't backups are told apart.
+func Open(src io.Reader, secret string) (*Reader, error) {
+	var ids []age.Identity
+	if IsIdentity(secret) {
+		var err error
+		if ids, err = parseIdentities(secret); err != nil {
+			return nil, err
+		}
+	} else {
+		id, err := age.NewScryptIdentity(secret)
+		if err != nil {
+			return nil, ErrPassphrase
+		}
+		ids = []age.Identity{id}
 	}
 	br := bufio.NewReader(src)
 	head, _ := br.Peek(32)
 	if !bytes.HasPrefix(head, []byte("age-encryption.org/")) {
 		return nil, ErrNotBackup
 	}
-	plain, err := age.Decrypt(br, id)
+	plain, err := age.Decrypt(br, ids...)
 	if err != nil {
 		var nm *age.NoIdentityMatchError
 		if errors.As(err, &nm) || strings.Contains(err.Error(), "incorrect") {

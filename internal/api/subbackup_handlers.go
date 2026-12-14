@@ -56,6 +56,39 @@ type SubscriberBackupOpened struct {
 	Warnings []string           `json:"warnings"`
 }
 
+// makeSubscriberBackup collects every subscriber with its keys, encrypts
+// the backup to rec, stores it with the full backups (through the agent)
+// and prunes the old ones. It audits the outcome.
+func (s *Server) makeSubscriberBackup(ctx context.Context, rec backupfmt.Recipients, createdBy string, actor audit.Actor) (*agentapi.BackupInfo, error) {
+	mm, _ := s.mmtelForBackup(ctx)
+	recs, err := subbackup.Collect(ctx, s.d.Subscribers, mm)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	defer subbackup.Wipe(recs)
+	host, _ := os.Hostname()
+	now := time.Now().UTC().Truncate(time.Second)
+	counts := subbackup.Counts(recs)
+	m := backupfmt.Manifest{Created: now, EasyIMSVersion: version.Version, Hostname: host, CreatedBy: createdBy}
+	pr, pw := io.Pipe()
+	go func() { _ = pw.CloseWithError(subbackup.WriteTo(pw, rec, m, recs)) }()
+	info, err := s.d.Agent.StoreBackup(ctx, agentapi.BackupInfo{Name: backupfmt.FileName(backupfmt.KindSubscribers, host, now), Kind: backupfmt.KindSubscribers,
+		Created: now, CreatedBy: createdBy, Hostname: host, EasyIMSVersion: version.Version, Counts: counts}, pr)
+	_ = pr.Close()
+	if err != nil {
+		s.auditWrite(ctx, audit.Entry{Actor: actor, Action: "backup.create", TargetType: "backup", TargetID: "subscribers", Result: audit.ResultFailure, Error: err.Error()})
+		return nil, s.backupErr(err)
+	}
+	s.auditWrite(ctx, audit.Entry{Actor: actor, Action: "backup.create", TargetType: "backup", TargetID: info.Name,
+		Details: map[string]any{"kind": info.Kind, "size": info.Size, "sha256": info.SHA256, "counts": counts}})
+	if set, err := s.backupSettings(ctx); err == nil && set.KeepSubscribers > 0 {
+		if _, err := s.d.Agent.PruneBackups(ctx, backupfmt.KindSubscribers, set.KeepSubscribers); err != nil {
+			s.d.Log.Warn("pruning subscriber backups failed", "err", err)
+		}
+	}
+	return info, nil
+}
+
 func (s *Server) registerSubscriberBackups(tags []string, list func(context.Context, string) (*backupList, error),
 	download func(context.Context, string) (*huma.StreamResponse, error), remove func(context.Context, string) (*struct{}, error)) {
 
@@ -82,31 +115,13 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 			if err := backupfmt.CheckPassphrase(in.Body.Passphrase); err != nil {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			}
-			mm, _ := s.mmtelForBackup(ctx)
-			recs, err := subbackup.Collect(ctx, s.d.Subscribers, mm)
+			rec, err := backupfmt.PassphraseRecipients(in.Body.Passphrase)
 			if err != nil {
-				return nil, subErr(err)
+				return nil, huma.Error422UnprocessableEntity(err.Error())
 			}
-			defer subbackup.Wipe(recs)
-			host, _ := os.Hostname()
-			now := time.Now().UTC().Truncate(time.Second)
-			counts := subbackup.Counts(recs)
-			m := backupfmt.Manifest{Created: now, EasyIMSVersion: version.Version, Hostname: host, CreatedBy: p.Username}
-			pr, pw := io.Pipe()
-			go func() { _ = pw.CloseWithError(subbackup.Write(pw, in.Body.Passphrase, m, recs)) }()
-			info, err := s.d.Agent.StoreBackup(ctx, agentapi.BackupInfo{Name: backupfmt.FileName(backupfmt.KindSubscribers, host, now), Kind: backupfmt.KindSubscribers,
-				Created: now, CreatedBy: p.Username, Hostname: host, EasyIMSVersion: version.Version, Counts: counts}, pr)
-			_ = pr.Close()
+			info, err := s.makeSubscriberBackup(ctx, rec, p.Username, actorOf(ctx))
 			if err != nil {
-				s.auditWrite(ctx, audit.Entry{Action: "backup.create", TargetType: "backup", TargetID: "subscribers", Result: audit.ResultFailure, Error: err.Error()})
-				return nil, s.backupErr(err)
-			}
-			s.auditWrite(ctx, audit.Entry{Action: "backup.create", TargetType: "backup", TargetID: info.Name,
-				Details: map[string]any{"kind": info.Kind, "size": info.Size, "sha256": info.SHA256, "counts": counts}})
-			if set, err := s.backupSettings(ctx); err == nil && set.KeepSubscribers > 0 {
-				if _, err := s.d.Agent.PruneBackups(ctx, backupfmt.KindSubscribers, set.KeepSubscribers); err != nil {
-					s.d.Log.Warn("pruning subscriber backups failed", "err", err)
-				}
+				return nil, err
 			}
 			return &struct{ Body agentapi.BackupInfo }{Body: *info}, nil
 		})
@@ -153,7 +168,7 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 		Body struct {
 			Upload     string `json:"upload,omitempty" maxLength:"64" doc:"An uploaded file's id"`
 			Name       string `json:"name,omitempty" maxLength:"200" doc:"Or a subscriber backup stored on this host"`
-			Passphrase string `json:"passphrase" minLength:"1" maxLength:"1024"`
+			Passphrase string `json:"passphrase" minLength:"1" maxLength:"4096" doc:"The backup's passphrase, or the text of an age identity file when it was made to an age public key"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "openSubscriberBackup", Method: http.MethodPost, Path: "/backups/subscribers/open",

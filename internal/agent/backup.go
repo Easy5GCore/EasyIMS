@@ -32,6 +32,7 @@ func (s *Server) backupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backup/inspect", s.withBackup(s.handleBackupInspect))
 	mux.HandleFunc("POST /v1/backup/discard", s.withBackup(s.handleBackupDiscard))
 	mux.HandleFunc("POST /v1/backup/restore", s.withBackup(s.handleRestoreStart))
+	s.targetRoutes(mux)
 	mux.HandleFunc("GET /v1/backup/restore/status", s.withBackup(s.handleRestoreStatus))
 	mux.HandleFunc("POST /v1/backup/restore/report", s.withBackup(s.handleRestoreReport))
 }
@@ -84,7 +85,7 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid", err)
 		return
 	}
-	if err := backupfmt.CheckPassphrase(req.Passphrase); err != nil {
+	if _, err := (backup.CreateOptions{Passphrase: req.Passphrase, Recipient: req.Recipient}).Recipients(); err != nil {
 		backupErr(w, err)
 		return
 	}
@@ -101,7 +102,7 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
-	info, err := s.backup.Create(r.Context(), backup.CreateOptions{Passphrase: req.Passphrase, IncludeHistory: req.IncludeHistory, CreatedBy: req.CreatedBy}, send)
+	info, err := s.backup.Create(r.Context(), backup.CreateOptions{Passphrase: req.Passphrase, Recipient: req.Recipient, IncludeHistory: req.IncludeHistory, CreatedBy: req.CreatedBy}, send)
 	if err != nil {
 		s.log.Warn("agent: backup failed", "err", err)
 		send(agentapi.BackupProgress{Stage: "failed", Error: err.Error()})

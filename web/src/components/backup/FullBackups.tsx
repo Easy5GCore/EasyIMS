@@ -41,6 +41,7 @@ import {
   type RestoreTicket,
 } from "./common";
 import { RestorePhases } from "./RestoreProgress";
+import { ScheduledBackups } from "./ScheduledBackups";
 
 type BackupInfo = Schemas["BackupInfo"];
 type Inspection = Schemas["BackupInspection"];
@@ -82,6 +83,7 @@ export function BackupTab() {
         it, and the file, as safe as the host itself. Metrics (Prometheus) are
         not included. Subscriber-only backups are on the Subscribers page.
       </Callout>
+      <ScheduledBackups />
       <MakeBackup />
       <StoredBackups onRestore={(name) => setRestoring({ name })} />
       <Card>
@@ -561,7 +563,7 @@ function RestoreDialog({
           ) : (
             <Button
               variant="danger"
-              disabled={confirm.trim() !== ins.host.hostname || pass.length < 12}
+              disabled={confirm.trim() !== ins.host.hostname || !pass}
               loading={start.isPending}
               onClick={() => start.mutate()}
             >
@@ -697,8 +699,9 @@ function RestoreDialog({
             <Callout tone="err" title="What happens">
               <ol className="list-decimal space-y-0.5 pl-4">
                 <li>
-                  This host is backed up first (a safety copy, encrypted with
-                  the same passphrase).
+                  This host is backed up first (a safety copy, encrypted the
+                  same way: with the passphrase, or to the identity's public
+                  key).
                 </li>
                 <li>
                   The IMS and EasyIMS services stop: calls and registrations

@@ -33,6 +33,12 @@ in its module source. Backups are encrypted with [age](https://age-encryption.or
 Valsorda), which brings `filippo.io/hpke` (BSD-3-Clause, Copyright The Go Authors). The backup
 files are standard age files: the `age` command-line tool decrypts them.
 
+S3-compatible backup targets use the MinIO Go client, `minio-go/v7` v7.4.1 (Apache-2.0,
+Copyright MinIO, Inc.), and its dependencies `minio/crc64nvme` and `minio/md5-simd` (Apache-2.0),
+`klauspost/cpuid` and `rs/xid` (MIT), `klauspost/crc32` (BSD-3-Clause), `zeebo/xxh3` (BSD-2-Clause),
+`cespare/xxhash`, `dustin/go-humanize` and `go.yaml.in/yaml` (MIT) and `gopkg.in/ini.v1`
+(Apache-2.0). EasyIMS uses them unmodified.
+
 ## Audio
 
 ### Asterisk core sounds, English (Allison Smith)

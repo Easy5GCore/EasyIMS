@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { ApiError, appHeaders } from "@/lib/api";
 import { CopyButton } from "@/components/apidocs/common";
-import { Button, Field, Input } from "@/components/ui";
+import { Button, Field, Input, Segmented } from "@/components/ui";
 import { fmtBytes } from "@/lib/utils";
 
 /** Backup passphrases are at least this long (internal/backupfmt). */
@@ -156,7 +156,11 @@ export function NewPassphraseFields({
   );
 }
 
-/** PassphraseInput asks for an existing backup's passphrase. */
+/**
+ * PassphraseInput asks for what opens an existing backup: its passphrase
+ * or, for backups made on a schedule to an age public key, the age identity
+ * file (the text of the file is the value).
+ */
 export function PassphraseInput({
   value,
   onChange,
@@ -167,31 +171,74 @@ export function PassphraseInput({
   hint?: string;
 }) {
   const [shown, setShown] = useState(false);
+  const [mode, setMode] = useState<"passphrase" | "identity">(
+    value.includes("AGE-SECRET-KEY-") ? "identity" : "passphrase",
+  );
+  const [fileName, setFileName] = useState("");
   return (
-    <Field
-      label="Passphrase"
-      hint={hint ?? "The passphrase the backup was made with."}
-    >
-      <div className="flex items-center gap-2">
-        <Input
-          className="mono"
-          type={shown ? "text" : "password"}
-          autoComplete="off"
-          spellCheck={false}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          title={shown ? "Hide" : "Show"}
-          aria-label={shown ? "Hide the passphrase" : "Show the passphrase"}
-          onClick={() => setShown(!shown)}
+    <div className="space-y-3">
+      <Segmented
+        value={mode}
+        onChange={(m) => {
+          setMode(m);
+          setFileName("");
+          onChange("");
+        }}
+        options={[
+          { value: "passphrase", label: "Passphrase" },
+          { value: "identity", label: "Age identity file" },
+        ]}
+      />
+      {mode === "passphrase" ? (
+        <Field
+          label="Passphrase"
+          hint={hint ?? "The passphrase the backup was made with."}
         >
-          {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-        </Button>
-      </div>
-    </Field>
+          <div className="flex items-center gap-2">
+            <Input
+              className="mono"
+              type={shown ? "text" : "password"}
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              title={shown ? "Hide" : "Show"}
+              aria-label={shown ? "Hide the passphrase" : "Show the passphrase"}
+              onClick={() => setShown(!shown)}
+            >
+              {shown ? (
+                <EyeOff className="size-4" />
+              ) : (
+                <Eye className="size-4" />
+              )}
+            </Button>
+          </div>
+        </Field>
+      ) : (
+        <Field
+          label="Age identity file"
+          hint={
+            fileName
+              ? `${fileName} is read in your browser and sent only to open this backup; it is not kept.`
+              : "The secret key file that goes with the age public key the backup was made to (a text file with an AGE-SECRET-KEY line)."
+          }
+        >
+          <Input
+            type="file"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              setFileName(f.name);
+              void f.text().then((t) => onChange(t));
+            }}
+          />
+        </Field>
+      )}
+    </div>
   );
 }
 

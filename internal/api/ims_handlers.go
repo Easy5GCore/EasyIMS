@@ -103,6 +103,9 @@ func (s *Server) registerIMS() {
 			if err != nil {
 				return nil, s.imsErr(err)
 			}
+			if fn := s.backupHealth(ctx); fn != nil {
+				h.Functions = append(h.Functions, *fn)
+			}
 			return &struct{ Body ims.Health }{Body: *h}, nil
 		})
 

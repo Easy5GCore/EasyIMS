@@ -365,6 +365,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backup/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last scheduled and "Run now" backups with their uploads, newest first */
+        get: operations["listBackupRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The schedules of full and subscriber backups and how they are encrypted */
+        get: operations["getBackupSchedule"];
+        /** Change the backup schedules and their encryption. A passphrase is write-only. A schedule that is enabled never runs for a time that has already passed. */
+        put: operations["putBackupSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/schedule/age-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate an age key pair for scheduled backups (the secret half is returned once and not kept) */
+        post: operations["generateBackupAgeKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/schedule/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a backup now with the schedule's stored encryption and copy it to the schedule's targets (a job) */
+        post: operations["runBackupNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backup/settings": {
         parameters: {
             query?: never;
@@ -377,6 +446,144 @@ export interface paths {
         /** Change the backup settings */
         put: operations["putBackupSettings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last run, last good backup and next run of each schedule, and what needs attention */
+        get: operations["getBackupStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Targets backups are copied to (SFTP, S3-compatible, local or mounted path) */
+        get: operations["listBackupTargets"];
+        put?: never;
+        /** Add a backup target. An SFTP target with key login gets a generated SSH key pair (add its public key to the account), then fetch and accept the server's host key. */
+        post: operations["createBackupTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/targets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a backup target. Empty secrets keep what is stored; changing an SFTP server clears its pinned host key. */
+        put: operations["updateBackupTarget"];
+        post?: never;
+        /** Remove a backup target and its stored secrets (files already on it stay) */
+        delete: operations["deleteBackupTarget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/targets/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The backup files on a target (names EasyIMS makes), newest first */
+        get: operations["listBackupTargetFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/targets/{id}/host-key/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pin the host key the server presents, if its fingerprint is the one given (the one the administrator checked) */
+        post: operations["acceptBackupTargetHostKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/targets/{id}/host-key/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect to the SFTP server and return the host key it presents, to compare its fingerprint with the server's */
+        post: operations["fetchBackupTargetHostKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/targets/{id}/rotate-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a new SSH key pair for an SFTP target (add the new public key to the account, then test) */
+        post: operations["rotateBackupTargetKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup/targets/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test connection: log in, write and delete a small file, and list the backups there */
+        post: operations["testBackupTarget"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3757,6 +3964,16 @@ export interface components {
              */
             sqn: number | null;
         };
+        AcceptBackupTargetHostKeyRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AcceptBackupTargetHostKeyRequest.json
+             */
+            readonly $schema?: string;
+            /** @description SHA256:... as shown by the fetch */
+            fingerprint: string;
+        };
         AcceptHostKeyInputBody: {
             /**
              * Format: uri
@@ -3906,6 +4123,19 @@ export interface components {
             /** Format: int64 */
             timeout_sec: number;
         };
+        AgeKey: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgeKey.json
+             */
+            readonly $schema?: string;
+            file_name: string;
+            /** @description The secret key, as the text of an age identity file. Shown once: it is not stored on this host. Keep it away from this host; restores need it */
+            identity: string;
+            /** @description The public key to put in the schedule's encryption settings */
+            recipient: string;
+        };
         ApplyBodyBody: {
             /**
              * Format: uri
@@ -4048,6 +4278,33 @@ export interface components {
             /** Format: int64 */
             job_id: number;
         };
+        BackupJobResultBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupJobResultBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id: number;
+        };
+        BackupKindStatus: {
+            enabled: boolean;
+            /** @enum {string} */
+            kind: "full" | "subscribers";
+            /** @description The last run that made a backup and uploaded it everywhere it should */
+            last_good?: components["schemas"]["BackupRun"];
+            last_run?: components["schemas"]["BackupRun"];
+            /**
+             * Format: date-time
+             * @description The next scheduled run (local time of this host)
+             */
+            next_run?: string;
+            problems: string[];
+            running: boolean;
+            /** @description The last good backup is older than twice the interval */
+            stale: boolean;
+        };
         BackupManifest: {
             contents: components["schemas"]["BackupItem"][];
             counts: {
@@ -4069,6 +4326,40 @@ export interface components {
         };
         BackupOptions: {
             include_history: boolean;
+        };
+        BackupRun: {
+            error?: string;
+            /** Format: date-time */
+            finished?: string;
+            /** Format: int64 */
+            job_id?: number;
+            /** @enum {string} */
+            kind: "full" | "subscribers";
+            /** @description The backup file */
+            name?: string;
+            /** @description The backup was made and every upload was verified */
+            ok: boolean;
+            /** Format: int64 */
+            size?: number;
+            /** Format: date-time */
+            started: string;
+            /**
+             * @description schedule: the timer; manual: Run now
+             * @enum {string}
+             */
+            trigger: "schedule" | "manual";
+            uploads: components["schemas"]["UploadResult"][];
+        };
+        BackupScheduleSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupScheduleSettings.json
+             */
+            readonly $schema?: string;
+            encryption: components["schemas"]["ScheduleEncryption"];
+            full: components["schemas"]["ScheduleEntry"];
+            subscribers: components["schemas"]["ScheduleEntry"];
         };
         BackupSettings: {
             /**
@@ -4092,6 +4383,144 @@ export interface components {
              * @description Largest backup file that may be uploaded for a restore, in MB
              */
             upload_limit_mb: number;
+        };
+        BackupStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupStatus.json
+             */
+            readonly $schema?: string;
+            attention: boolean;
+            kinds: components["schemas"]["BackupKindStatus"][];
+            /** Format: date-time */
+            last_good?: string;
+            /** Format: date-time */
+            now: string;
+            problems: string[];
+            /** @description The time zone schedules run in (this host's) */
+            timezone: string;
+        };
+        BackupTarget: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupTarget.json
+             */
+            readonly $schema?: string;
+            access_key?: string;
+            /**
+             * @description key: EasyIMS generates an SSH key pair (add its public key to the account). password: a stored password
+             * @enum {string}
+             */
+            auth?: "key" | "password" | "";
+            /** @description The line to add to the account's authorized_keys (read only) */
+            authorized_keys_line?: string;
+            bucket?: string;
+            /** @description Remote directory (created when missing); relative to the account's start directory unless absolute */
+            dir?: string;
+            /** @description Disabled targets are skipped by scheduled backups */
+            enabled: boolean;
+            /** @description S3 endpoint: host[:port] or a URL (https unless http:// is given) */
+            endpoint?: string;
+            /** @description SFTP server */
+            host?: string;
+            /** @description The pinned server host key (read only; set by accepting it) */
+            host_key_fingerprint?: string;
+            /** @description Assigned when created */
+            id: string;
+            /**
+             * Format: int64
+             * @description Full backups kept on this target (0 keeps all); only this host's files are ever deleted
+             */
+            keep_full: number;
+            /**
+             * Format: int64
+             * @description Subscriber backups kept on this target (0 keeps all)
+             */
+            keep_subscribers: number;
+            last_test?: components["schemas"]["TargetTestRecord"];
+            name: string;
+            /** @description A password is stored (read only) */
+            password_set?: boolean;
+            /** @description Absolute directory on this host, for example a mounted NFS share or USB disk */
+            path?: string;
+            /** @description Use path-style requests (MinIO and most self-hosted stores need it) */
+            path_style?: boolean;
+            /**
+             * Format: int64
+             * @description SFTP port (22 when 0)
+             */
+            port?: number;
+            /** @description Folder inside the bucket */
+            prefix?: string;
+            /** @description The generated SSH public key (read only) */
+            public_key?: string;
+            region?: string;
+            /** @description A secret key is stored (read only) */
+            secret_set?: boolean;
+            /** @enum {string} */
+            type: "sftp" | "s3" | "path";
+            /** @description SFTP account */
+            user?: string;
+            /** @description Read each upload back and check its SHA-256 (default true; costs the download's traffic) */
+            verify_download?: boolean;
+        };
+        BackupTargetInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupTargetInput.json
+             */
+            readonly $schema?: string;
+            access_key?: string;
+            /**
+             * @description key: EasyIMS generates an SSH key pair (add its public key to the account). password: a stored password
+             * @enum {string}
+             */
+            auth?: "key" | "password" | "";
+            bucket?: string;
+            /** @description Remote directory (created when missing); relative to the account's start directory unless absolute */
+            dir?: string;
+            /** @description Disabled targets are skipped by scheduled backups */
+            enabled: boolean;
+            /** @description S3 endpoint: host[:port] or a URL (https unless http:// is given) */
+            endpoint?: string;
+            /** @description SFTP server */
+            host?: string;
+            /**
+             * Format: int64
+             * @description Full backups kept on this target (0 keeps all); only this host's files are ever deleted
+             */
+            keep_full: number;
+            /**
+             * Format: int64
+             * @description Subscriber backups kept on this target (0 keeps all)
+             */
+            keep_subscribers: number;
+            name: string;
+            /** @description Write-only: the SFTP password (when the login is by password) */
+            password?: string;
+            /** @description Absolute directory on this host, for example a mounted NFS share or USB disk */
+            path?: string;
+            /** @description Use path-style requests (MinIO and most self-hosted stores need it) */
+            path_style?: boolean;
+            /**
+             * Format: int64
+             * @description SFTP port (22 when 0)
+             */
+            port?: number;
+            /** @description Folder inside the bucket */
+            prefix?: string;
+            region?: string;
+            /** @description Write-only: the S3 secret key */
+            secret_key?: string;
+            /** @enum {string} */
+            type: "sftp" | "s3" | "path";
+            /** @description SFTP account */
+            user?: string;
+            /** @description Read each upload back and check its SHA-256 (default true; costs the download's traffic) */
+            verify_download?: boolean;
         };
         BackupUpload: {
             /**
@@ -6101,6 +6530,7 @@ export interface components {
             readonly $schema?: string;
             /** @description Or a backup stored on this host */
             name?: string;
+            /** @description The backup's passphrase, or the text of an age identity file when it was made to an age public key */
             passphrase: string;
             /** @description An uploaded file's id */
             upload?: string;
@@ -6114,7 +6544,7 @@ export interface components {
             readonly $schema?: string;
             /** @description This host's name, typed to confirm */
             confirm_hostname: string;
-            /** @description The backup's passphrase; the safety copy made first is encrypted with it too */
+            /** @description The backup's passphrase, or the text of an age identity file; the safety copy made first is encrypted the same way */
             passphrase: string;
             /** @description From the inspection */
             stage: string;
@@ -7933,6 +8363,13 @@ export interface components {
              */
             transport: "tcp" | "sctp";
         };
+        Object: {
+            /** Format: date-time */
+            mod_time: string;
+            name: string;
+            /** Format: int64 */
+            size: number;
+        };
         ObservabilityState: {
             /**
              * Format: uri
@@ -8830,6 +9267,16 @@ export interface components {
             line: number;
             text: string;
         };
+        RunInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RunInputBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            kind: "full" | "subscribers";
+        };
         Rx: {
             enabled: boolean;
             peer_fqdn: string;
@@ -9221,6 +9668,36 @@ export interface components {
             save?: boolean;
             /** @description mongodb://user:password@host:27017/open5gs; empty to use the saved one */
             uri?: string;
+        };
+        ScheduleEncryption: {
+            /**
+             * @description passphrase: a stored passphrase (the host can open its own backups). age: an age public key (the host can't)
+             * @enum {string}
+             */
+            mode: "passphrase" | "age";
+            /** @description Write-only: sets the stored passphrase. Never returned */
+            passphrase?: string;
+            /** @description A passphrase is stored (read only) */
+            passphrase_set: boolean;
+            /** @description The age public key (age1...), one per line; the identity that opens the backups is kept elsewhere */
+            recipient?: string;
+        };
+        ScheduleEntry: {
+            /** @description Make this backup on schedule */
+            enabled: boolean;
+            /** @enum {string} */
+            frequency: "daily" | "weekly";
+            /** @description Full backups only: include call traces and job history (larger) */
+            include_history: boolean;
+            /** @description IDs of the targets each backup is copied to (none: kept on this host only) */
+            targets: string[];
+            /** @description Local time on this host, 24-hour HH:MM */
+            time: string;
+            /**
+             * Format: int64
+             * @description For a weekly schedule: 0 is Sunday, 6 Saturday
+             */
+            weekday: number;
         };
         ScrapeTarget: {
             /** Format: double */
@@ -9849,6 +10326,7 @@ export interface components {
             readonly $schema?: string;
             /** @description Or a subscriber backup stored on this host */
             name?: string;
+            /** @description The backup's passphrase, or the text of an age identity file when it was made to an age public key */
             passphrase: string;
             /** @description An uploaded file's id */
             upload?: string;
@@ -10081,6 +10559,12 @@ export interface components {
             readonly $schema?: string;
             otpauth_url: string;
             secret: string;
+        };
+        TargetTestRecord: {
+            /** Format: date-time */
+            at: string;
+            message: string;
+            ok: boolean;
         };
         TemplateFile: {
             name: string;
@@ -10782,6 +11266,20 @@ export interface components {
             certificate: string;
             /** @description PEM private key; stored on the host only, never returned */
             key: string;
+        };
+        UploadResult: {
+            error?: string;
+            ok: boolean;
+            prune_error?: string;
+            /** @description Old backups deleted from the target by its retention */
+            pruned?: string[];
+            /** Format: double */
+            seconds: number;
+            sha256?: string;
+            target_id: string;
+            target_name: string;
+            /** @description How the copy was verified */
+            verified?: string;
         };
         User: {
             /**
@@ -11653,6 +12151,159 @@ export interface operations {
             };
         };
     };
+    listBackupRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRun"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBackupSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupScheduleSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putBackupSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupScheduleSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupScheduleSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    generateBackupAgeKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgeKey"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runBackupNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupJobResultBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getBackupSettings: {
         parameters: {
             query?: never;
@@ -11702,6 +12353,320 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBackupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listBackupTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupTarget"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createBackupTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupTargetInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupTarget"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateBackupTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupTargetInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupTarget"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteBackupTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listBackupTargetFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Object"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    acceptBackupTargetHostKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptBackupTargetHostKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupTarget"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    fetchBackupTargetHostKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogHostKeyInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rotateBackupTargetKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupTarget"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testBackupTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogTestResult"];
                 };
             };
             /** @description Error */

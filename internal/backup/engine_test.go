@@ -260,6 +260,35 @@ func TestCreateInspectRestore(t *testing.T) {
 	if err := e.DiscardStage(ins.Stage); err != nil {
 		t.Fatal(err)
 	}
+
+	// A backup made to an age public key opens with the identity only.
+	identity, pub, err := backupfmt.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Create(ctx, CreateOptions{Passphrase: pass, Recipient: pub}, nil); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("both a passphrase and a key: %v", err)
+	}
+	keyed, err := e.Create(ctx, CreateOptions{Recipient: pub, CreatedBy: "schedule"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Inspect(ctx, "", keyed.Name, pass); !errors.Is(err, backupfmt.ErrPassphrase) {
+		t.Fatalf("passphrase on a key backup: %v", err)
+	}
+	kins, err := e.Inspect(ctx, "", keyed.Name, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kins.Manifest.CreatedBy != "schedule" || kins.Manifest.Counts["databases"] != 3 {
+		t.Fatalf("inspection %+v", kins)
+	}
+	if err := e.DiscardStage(kins.Stage); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Delete(keyed.Name); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.getStage(ins.Stage); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("discarded stage still there: %v", err)
 	}

@@ -47,13 +47,15 @@ Commands:
                                   saved network settings: the recovery when a routing
                                   change went wrong and the web UI can't be reached
   kek generate                    print a new random key-encryption key (hex)
-  backup create [--include-history] [--passphrase-file FILE]
+  backup create [--include-history] [--passphrase-file FILE | --recipient AGE1KEY]
                                   make a full backup (stored in /var/lib/easyims-backups)
-  backup inspect [--passphrase-file FILE] FILE
+  backup inspect [--passphrase-file FILE | --identity-file FILE] FILE
                                   decrypt a backup, verify every checksum, show what it holds
-  backup restore [--passphrase-file FILE] [--confirm-hostname NAME] FILE
+  backup restore [--passphrase-file FILE | --identity-file FILE] [--confirm-hostname NAME] FILE
                                   restore a full backup (a file, or a stored backup's name)
                                   onto this host, after a safety copy; works on a fresh install
+  backup keygen [--output FILE]   make an age key pair for scheduled backups (the public key
+                                  goes into the schedule; the identity file opens the backups)
 `
 
 func main() {
