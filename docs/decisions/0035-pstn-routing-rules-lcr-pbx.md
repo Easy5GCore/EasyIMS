@@ -1,6 +1,6 @@
 # ADR-0035: PSTN routing rules, least-cost routing and PBX links
 
-- **Status:** Accepted (phase 7 plan, 2026-12-14). Built 2026-12-14. Tested in the dev lab against a simulated carrier and a simulated PBX (SIPp): see the test results in [test-strategy](../implementation/test-strategy.md)
+- **Status:** Accepted (phase 7 plan, 2026-12-14). Built and tested 2026-12-14 in the dev lab against simulated carriers and a simulated PBX (SIPp); results in [test-strategy](../implementation/test-strategy.md). Not tested with a real trunk or PBX
 - **Date:** 2026-12-14
 - **Deciders:** project owner, architect
 - **Plan:** [phase-7-plan.md](../implementation/phase-7-plan.md) T3
@@ -27,7 +27,7 @@ Asterisk 22 stays the only trunk terminator, and the S-CSCF still sends numbers 
 
 - Existing sites, saved settings and API clients keep working; new JSON fields are optional.
 - The dialplan grows with the number of rate prefixes in cost-ordered rules (one bucket each). Large rate decks (thousands of prefixes) would be better as a database table; that is not built.
-- Failover on a SIP code depends on Asterisk reporting the carrier's response as the channel's technology cause. It is verified for 503 and for an unreachable carrier in the dev lab; other codes are the same mechanism.
+- Failover on a SIP code depends on Asterisk reporting the carrier's response as the channel's technology cause. It is verified for 503, an unreachable carrier and a failed keepalive in the dev lab; other codes are the same mechanism. Asterisk gives the cause as text (`SIP 503 Service Unavailable`), so the dialplan matches `^SIP (codes)`. A carrier that refuses connections is only given up on after the 32 s INVITE timeout unless its keepalive (qualify) already marked it unavailable, so keepalives are advised on trunks used in a failover list.
 - A PBX is identified by source address like a carrier, so two PBX or carrier trunks should not share an address.
 - Time windows use the host's tz database; an unknown zone fails validation.
 

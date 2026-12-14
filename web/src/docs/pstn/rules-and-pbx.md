@@ -39,6 +39,8 @@ A rule tries its next carrier when:
 - the carrier **is at its channel limit**;
 - the carrier answered one of the **SIP codes** you list. The default list is 408, 500, 502, 503 and 504.
 
+A carrier that refuses connections is given up on after the 32-second INVITE timeout, unless its keepalive (qualify) has already marked it unavailable, so turn keepalives on for trunks that sit in a failover list.
+
 A rule never moves on after busy, no answer or a normal clearing, unless you list that code. Converted prefix routes keep exactly what routes always did: unreachable, congested and channel limit, with no extra codes.
 
 ### PBX links
