@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Clock,
   Download,
@@ -11,6 +12,7 @@ import {
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { ComponentHistoryButton } from "@/components/config/HistoryDialog";
+import { BackupTab } from "@/components/backup/FullBackups";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import {
@@ -33,7 +35,17 @@ import {
   Th,
 } from "@/components/ui";
 
-type Tab = "time" | "host" | "tls";
+type Tab = "time" | "host" | "tls" | "backup";
+const tabs: Tab[] = ["time", "host", "tls", "backup"];
+
+/** validateSystemSearch keeps a known tab (/system?tab=backup), so docs and other pages can link to it. */
+export function validateSystemSearch(s: Record<string, unknown>): {
+  tab?: Tab;
+} {
+  return typeof s.tab === "string" && tabs.includes(s.tab as Tab)
+    ? { tab: s.tab as Tab }
+    : {};
+}
 type TimeSettings = Schemas["TimeSettings"];
 
 function fmtOffset(s?: number) {
@@ -633,13 +645,23 @@ function TLSTab({ write }: { write: boolean }) {
 export function SystemPage() {
   const can = useCan();
   const write = can("system.write");
-  const [tab, setTab] = useState<Tab>("time");
+  const backups = can("backup.full");
+  const search = useSearch({ strict: false }) as { tab?: Tab };
+  const navigate = useNavigate();
+  const tab: Tab =
+    search.tab && (search.tab !== "backup" || backups) ? search.tab : "time";
+  const setTab = (t: Tab) =>
+    void navigate({
+      to: "/system",
+      search: t === "time" ? {} : { tab: t },
+      replace: true,
+    });
   return (
     <Page wide>
       <PageHeader
         icon={<Clock className="size-4.5" />}
         title="System"
-        description="Host settings EasyIMS owns besides the network: time, hostname and timezone, and the GUI's certificate."
+        description="Host settings EasyIMS owns besides the network: time, hostname and timezone, the GUI's certificate, and backups."
         actions={
           <Segmented
             value={tab}
@@ -648,6 +670,9 @@ export function SystemPage() {
               { value: "time", label: "Time" },
               { value: "host", label: "Host" },
               { value: "tls", label: "Certificate" },
+              ...(backups
+                ? [{ value: "backup" as const, label: "Backup & restore" }]
+                : []),
             ]}
           />
         }
@@ -655,6 +680,7 @@ export function SystemPage() {
       {tab === "time" && <TimeTab write={write} />}
       {tab === "host" && <HostTab write={write} />}
       {tab === "tls" && <TLSTab write={write} />}
+      {tab === "backup" && <BackupTab />}
     </Page>
   );
 }

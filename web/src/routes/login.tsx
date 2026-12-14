@@ -12,6 +12,7 @@ import { meKey } from "@/lib/auth";
 import { getPasskey, passkeyError, passkeysSupported } from "@/lib/webauthn";
 import { Button, Callout, ErrorBox, Field, Input } from "@/components/ui";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
+import { readRestoreTicket } from "@/components/backup/common";
 
 export function AuthFrame({
   title,
@@ -291,6 +292,13 @@ export function LoginPage() {
       title="Sign in"
       subtitle="Use your EasyIMS administrator account."
     >
+      {readRestoreTicket() && (
+        <Callout tone="info" className="mb-4" title="A restore was started here">
+          <a href="/restore" className="text-accent hover:underline">
+            Follow its progress
+          </a>
+        </Callout>
+      )}
       <form onSubmit={submitPassword} className="flex flex-col gap-3.5">
         <Field label="Username">
           <Input

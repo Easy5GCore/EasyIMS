@@ -37,7 +37,8 @@ import { validateTraceSearch } from "@/lib/tracesearch";
 import { HealthPage } from "@/routes/health";
 import { DashboardsPage } from "@/routes/dashboards";
 import { PacketCorePage } from "@/routes/packet-core";
-import { SystemPage } from "@/routes/system";
+import { SystemPage, validateSystemSearch } from "@/routes/system";
+import { RestorePage } from "@/components/backup/RestoreProgress";
 import { SubscriberDetailPage } from "@/routes/subscriber-detail";
 
 // The component workspace pulls in Monaco; load it on demand.
@@ -83,6 +84,12 @@ export function makeRouter(qc: QueryClient) {
     getParentRoute: () => root,
     path: "/setup",
     component: SetupPage,
+  });
+  // A full restore's progress: no sign-in (the restore ends every session).
+  const restore = createRoute({
+    getParentRoute: () => root,
+    path: "/restore",
+    component: RestorePage,
   });
   const securitySetup = createRoute({
     getParentRoute: () => root,
@@ -139,6 +146,7 @@ export function makeRouter(qc: QueryClient) {
   const tree = root.addChildren([
     login,
     setup,
+    restore,
     securitySetup,
     app.addChildren([
       route("/", OverviewPage),
@@ -200,7 +208,12 @@ export function makeRouter(qc: QueryClient) {
       route("/health", HealthPage),
       route("/dashboards", DashboardsPage),
       route("/packet-core", PacketCorePage),
-      route("/system", SystemPage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/system",
+        component: SystemPage,
+        validateSearch: validateSystemSearch,
+      }),
       createRoute({
         getParentRoute: () => app,
         path: "/subscribers/$imsi",

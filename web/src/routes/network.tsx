@@ -179,6 +179,11 @@ export function NetworkPage() {
   const rates = useRates(st?.links);
   // A rollback started from the History dialog is confirmed there.
   const followed = useNetworkTxFollowed(st?.pending?.id);
+  const qc = useQueryClient();
+  const dismissRestored = useMutation({
+    mutationFn: () => unwrap(api.DELETE("/network/restored")),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["network"] }),
+  });
 
   const model = draft ?? st?.model;
   const dirty =
@@ -261,6 +266,43 @@ export function NetworkPage() {
           writable={writable}
           onDone={() => setDraft(null)}
         />
+      )}
+
+      {st.restored && !bindings && !st.pending && (
+        <Callout
+          tone="info"
+          title="A restored backup's network settings are waiting"
+          className="mb-4"
+        >
+          <p>
+            The full backup restored here was made on {st.restored.hostname} (
+            {fmtTime(st.restored.created)}) with network settings that differ
+            from this host's. A restore never changes the network by itself (it
+            could cut the host off), so this host kept its own. Load the
+            backup's settings into the editor to review them: Review and apply
+            shows every change and reverts it unless you confirm it still
+            works. Or dismiss them.
+          </p>
+          {writable && (
+            <div className="mt-2 flex gap-2">
+              <Button
+                size="sm"
+                onClick={() => setDraft(clone(st.restored!.model))}
+              >
+                Load into the editor
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={dismissRestored.isPending}
+                onClick={() => dismissRestored.mutate()}
+              >
+                Dismiss
+              </Button>
+            </div>
+          )}
+          <ErrorBox error={dismissRestored.error} className="mt-2" />
+        </Callout>
       )}
 
       {!st.owned && !bindings && (

@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  ArchiveRestore,
   ChevronLeft,
   Download,
   ChevronRight,
@@ -19,6 +20,7 @@ import { useCan } from "@/lib/auth";
 import { fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { ImportOpen5GS } from "@/components/subscribers/ImportOpen5GS";
+import { SubscriberBackups } from "@/components/subscribers/SubscriberBackups";
 import {
   emptyKeys,
   KeyFields,
@@ -53,6 +55,7 @@ export function SubscribersPage() {
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [backups, setBackups] = useState(false);
   const open = (imsi: string) =>
     navigate({ to: "/subscribers/$imsi", params: { imsi } });
   const { data, error, isLoading, isFetching } = useQuery({
@@ -75,14 +78,23 @@ export function SubscribersPage() {
         title="Subscribers"
         description="IMS subscribers in the HSS. Each needs the same IMSI, K and OPc in the packet core (Open5GS) and the ims APN/DNN."
         actions={
-          can("subscribers.write") && (
+          (can("subscribers.write") || can("backup.subscribers")) && (
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setImporting(true)}>
-                <Download className="size-4" /> Import from Open5GS
-              </Button>
-              <Button onClick={() => setAdding(true)}>
-                <Plus className="size-4" /> Add subscriber
-              </Button>
+              {can("backup.subscribers") && (
+                <Button variant="outline" onClick={() => setBackups(true)}>
+                  <ArchiveRestore className="size-4" /> Backups
+                </Button>
+              )}
+              {can("subscribers.write") && (
+                <>
+                  <Button variant="outline" onClick={() => setImporting(true)}>
+                    <Download className="size-4" /> Import from Open5GS
+                  </Button>
+                  <Button onClick={() => setAdding(true)}>
+                    <Plus className="size-4" /> Add subscriber
+                  </Button>
+                </>
+              )}
             </div>
           )
         }
@@ -210,6 +222,7 @@ export function SubscribersPage() {
         </Card>
       )}
       {importing && <ImportOpen5GS onClose={() => setImporting(false)} />}
+      {backups && <SubscriberBackups onClose={() => setBackups(false)} />}
       {adding && (
         <AddSubscriber onClose={() => setAdding(false)} onCreated={open} />
       )}
