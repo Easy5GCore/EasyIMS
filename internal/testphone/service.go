@@ -279,8 +279,9 @@ func (s *Service) ensureLine(ctx context.Context, secret string, ls *lineState, 
 		return Credentials{}, fmt.Errorf("HSS: %w", gerr)
 	}
 	exists := gerr == nil
-	if exists && cur.MSISDN != msisdn {
-		// The number was changed: the line is made again.
+	if exists && (cur.MSISDN != msisdn || cur.IMSID == 0) {
+		// The number was changed, or an interrupted delete left the
+		// subscriber without its IMS record: the line is made again.
 		if err := s.hss.Delete(ctx, imsi); err != nil {
 			return Credentials{}, fmt.Errorf("HSS: %w", err)
 		}
