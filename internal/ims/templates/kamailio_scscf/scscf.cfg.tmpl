@@ -10,6 +10,9 @@ listen=tcp:[[.SCSCF.IP]]:[[.SCSCF.Port]]
 #!define PROM_PORT [[.Metrics.Ports.SCSCF]][[else]]##!define WITH_PROMETHEUS[[end]]
 // PSTN breakout: dispatcher set 1 is the PSTN gateway while it is on.
 [[if .PSTN.Enabled]]#!define WITH_PSTN_GW[[else]]##!define WITH_PSTN_GW[[end]]
+// Voicemail (ADR-0033): the voicemail instance's address, to tell a call that
+// ended there (call records, ADR-0036).
+[[if .MMTel.Voicemail.Enabled]]#!define VM_IP "[[.MMTel.Voicemail.IP]]"[[else]]##!define VM_IP "-"[[end]]
 #!define ICSCF_URI "sip:[[.ICSCF.IP]]:[[.ICSCF.Port]]"
 #!define NETWORKNAME "[[.Domain]]"
 #!define NETWORKNAME_ESC "[[.Domain]]"

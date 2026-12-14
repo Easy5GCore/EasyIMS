@@ -76,6 +76,12 @@ export const defines: DefineDoc[] = [
     setting: SETUP + " → Services → Monitoring switch (site `metrics.enabled`)",
   },
   {
+    name: "VM_IP",
+    summary:
+      "S-CSCF: the voicemail instance's loopback address while voicemail is on (site `mmtel.voicemail.ip`). An INVITE answered with a Contact at that address was answered by voicemail, and `$avp(s:cdr_dir)` is set to `vm` so the call record says so (ADR-0036).",
+    setting: "MMTel services → Voicemail → Voicemail address (site `mmtel.voicemail.ip`)",
+  },
+  {
     name: "WITH_PSTN_GW",
     summary:
       "S-CSCF: PSTN breakout as BGCF. Enables the body of route[PSTN]: a call to a number the HSS does not know (or a short code) is sent to dispatcher set 1, the Asterisk PSTN gateway (`ds_select_domain(\"1\", \"4\")`, onreply pstn_reply, failure_route PSTN_failure), or to a TRF named in Feature-Caps. Without it route[PSTN] answers 404.",

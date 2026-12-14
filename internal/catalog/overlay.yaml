@@ -162,6 +162,7 @@ managed:
     - "substdef:UE_REGISTRATION_EXPIRES"
     - "define:PROM_PORT"
     - "define:WITH_PSTN_GW"
+    - "define:VM_IP"
     - "define:ICSCF_URI"
   tas:
     - "core:listen"
@@ -2138,6 +2139,17 @@ entries:
       shipped: "wizard"
       roles: ["scscf"]
       description: "The PSTN gateway runs. route[PSTN] sends short codes and numbers the HSS doesn't know to dispatcher set 1 (sip:ibcf.<domain>), failing over on a timeout or 503. Without it such numbers get 404 Not Found."
+      impact: "restart"
+      source: "EasyIMS routing scripts"
+    - key: "define:VM_IP"
+      kind: "define"
+      name: "VM_IP"
+      section: "Defines"
+      group: "Script values"
+      type: "string"
+      shipped: "{MMTel.Voicemail.IP} while voicemail is on"
+      roles: ["scscf"]
+      description: "The voicemail instance's loopback address. A 2xx to an INVITE whose Contact is at this address was answered by voicemail, and the call record (ADR-0036) says so."
       impact: "restart"
       source: "EasyIMS routing scripts"
     - key: "define:ICSCF_URI"
