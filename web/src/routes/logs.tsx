@@ -240,6 +240,8 @@ const GROUP_LABELS: Record<string, string> = {
   data: "Data stores",
   host: "Host",
   management: "Management",
+  monitoring: "Monitoring",
+  charging: "Charging",
 };
 
 function FunctionPicker({

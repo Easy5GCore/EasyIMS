@@ -337,10 +337,10 @@ func (s Site) Validate() error {
 	ip("I-CSCF", s.ICSCF.IP, true)
 	ip("S-CSCF", s.SCSCF.IP, true)
 	ip("HSS", s.HSS.IP, true)
-	// The CSCFs listen on IPv4 only for now: their Kamailio listen lines,
-	// the P-CSCF's IPsec listener and its TCP source address
-	// (tcp_source_ipv4) take an IPv4 address. Refused here rather than
-	// rendered into a configuration that doesn't start or half works.
+	// The CSCFs run on IPv4 only for now. The listen lines and the TCP
+	// source address follow the address family, but the P-CSCF's IPsec
+	// listener and its Rx and N5 addresses take IPv4. Refused here rather
+	// than rendered into a configuration that doesn't start or half works.
 	v4 := func(name, v string) {
 		if a, err := netip.ParseAddr(v); err == nil && a.Is6() && !a.Is4In6() {
 			bad("%s address %s is IPv6, which EasyIMS doesn't support yet: the CSCFs listen on IPv4 only. Use an IPv4 address (and keep the IMS APN IPv4-only)", name, v)
