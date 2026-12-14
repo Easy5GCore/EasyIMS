@@ -31,7 +31,7 @@ Passwords and keys found in configuration files (database passwords, carrier pas
 
 ### Subscriber keys
 
-K and OPc are **write-only**: they can be set when creating or importing a subscriber, or replaced, but no page or API returns them. They go only to the HSS, and every change is audited (`subscriber.keys`) without the values. The HSS (pyHSS) stores them in its MariaDB database, which listens on loopback only; protect the host's disk and any database backup accordingly.
+K and OPc are **write-only**: they can be set when creating or importing a subscriber, or replaced, but no page or API returns them. They go only to the HSS, and every change is audited (`subscriber.keys`) without the values. The HSS (pyHSS) stores them in its MariaDB database, which listens on loopback only; protect the host's disk accordingly. Full and subscriber backups contain them too, encrypted with the backup's passphrase: only admins can make or download one, and every download is audited. See [Backup and restore](/docs/operations/backup-and-restore).
 
 ### Logs and traces
 
@@ -70,6 +70,7 @@ Keep the rest of the operating system patched according to your policy.
 - **Fill the firewall's `@mgmt` set** with your administrators' subnets; an empty set means anyone may reach the GUI and SSH.
 - **Restrict or close SSH** (port 22 in the firewall settings, or 0 to block it) if you don't need it, and use keys rather than passwords.
 - **Replace the self-signed certificate** with one from the appliance CA (and install the CA on admin workstations) or from your organisation's CA.
+- **Keep backups off the host and their passphrases apart from them.** A full backup holds every secret, the encryption key included. See [Backup and restore](/docs/operations/backup-and-restore).
 - **Require two-factor sign-in**, prefer passkeys, give people personal accounts with the least privilege they need, and scope and expire API tokens.
 
 ### Network and firewall
