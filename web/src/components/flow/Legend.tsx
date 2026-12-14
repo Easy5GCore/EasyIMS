@@ -8,7 +8,7 @@ const swatch = (tone: string) => ({
 
 function Item({ tone, label, dashed, pill }: { tone: string; label: string; dashed?: boolean; pill?: boolean }) {
   return (
-    <li className="flex items-center gap-2">
+    <li className="flex items-center gap-1.5 whitespace-nowrap">
       <span className={pill ? "h-3 w-5 rounded-full border" : "h-3 w-5 rounded-[4px] border"} style={{ ...swatch(tone), borderStyle: dashed ? "dashed" : "solid" }} />
       <span>{label}</span>
     </li>
@@ -18,7 +18,7 @@ function Item({ tone, label, dashed, pill }: { tone: string; label: string; dash
 function Line({ label, dash, tone = "neutral", width = 1.5 }: { label: string; dash?: string; tone?: string; width?: number }) {
   const color = tone === "neutral" ? "var(--color-line-strong)" : `var(--color-${tone})`;
   return (
-    <li className="flex items-center gap-2">
+    <li className="flex items-center gap-1.5 whitespace-nowrap">
       <svg width="20" height="8" aria-hidden>
         <line x1="0" y1="4" x2="20" y2="4" style={{ stroke: color }} strokeWidth={width} strokeDasharray={dash} strokeLinecap="round" />
       </svg>
@@ -27,16 +27,14 @@ function Line({ label, dash, tone = "neutral", width = 1.5 }: { label: string; d
   );
 }
 
+// A strip under the canvas, not a panel over it: it can't cover the flow at
+// any window size, zoom or pan. Its items wrap onto more lines when narrow.
 export function Legend({ mode, follow, onClose }: { mode: "overview" | "route"; follow: boolean; onClose: () => void }) {
   return (
-    <div className="w-56 rounded-lg border border-line bg-surface/95 p-2.5 text-[11.5px] text-fg-muted shadow-sm backdrop-blur">
-      <div className="mb-1.5 flex items-center">
-        <span className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-fg-subtle">Legend</span>
-        <button onClick={onClose} className="ml-auto rounded p-0.5 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="Hide legend">
-          <X className="size-3" />
-        </button>
-      </div>
-      <ul className="space-y-1">
+    <div role="region" aria-label="Legend" className="flex max-h-[40%] shrink-0 items-start gap-3 overflow-y-auto border-t border-line bg-surface px-3 py-1.5 text-[11.5px] text-fg-muted">
+      <span className="pt-px text-[10.5px] font-semibold uppercase tracking-[0.07em] text-fg-subtle">Legend</span>
+      <div className="flex min-w-0 flex-1 flex-wrap gap-x-5 gap-y-1">
+      <ul className="flex flex-wrap gap-x-3.5 gap-y-1">
         {mode === "overview" ? (
           <>
             <Item tone="info" pill label="Entry: SIP in, HTTP in" />
@@ -61,7 +59,7 @@ export function Legend({ mode, follow, onClose }: { mode: "overview" | "route"; 
           </>
         )}
       </ul>
-      <ul className="mt-2 space-y-1 border-t border-line pt-2">
+      <ul className="flex flex-wrap gap-x-3.5 gap-y-1">
         {mode === "overview" ? (
           <>
             <Line label="route() call" />
@@ -82,6 +80,10 @@ export function Legend({ mode, follow, onClose }: { mode: "overview" | "route"; 
           </>
         )}
       </ul>
+      </div>
+      <button onClick={onClose} className="rounded p-0.5 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="Hide legend" title="Hide legend">
+        <X className="size-3" />
+      </button>
     </div>
   );
 }

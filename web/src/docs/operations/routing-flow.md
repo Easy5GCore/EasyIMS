@@ -53,7 +53,7 @@ The first view shows how the routes connect, left to right:
   - amber dashed: a reply, failure or branch handler armed with `t_on_reply`, `t_on_failure` or `t_on_branch`;
   - pink dotted: the route that resumes after an asynchronous answer, such as a Diameter AAA, UAA or LIA.
 
-Every line has its own anchor on a block and its own track; lines don't share a stretch or run through a block. A line that goes back against the direction of the chart (a loop, or a route that calls one drawn before it) leaves its block on the incoming side and reaches the other block on its outgoing side. The arrows in the toolbar lay the chart out left to right or top to bottom.
+Every line has its own anchor on a block and its own track; lines don't share a stretch or run through a block. A line that goes back against the direction of the chart (a loop, or a route that calls one drawn before it) leaves its block on the incoming side and reaches the other block on its outgoing side. The arrows in the toolbar lay the chart out left to right or top to bottom. The legend under the chart says what the colours, shapes and lines mean; **Legend** in the toolbar hides or shows it (your browser remembers the choice). It sits below the chart, so it never covers a block or a line.
 
 Hovering over a route highlights its lines. Click a route to read its explanation in the side panel. Double-click it, or use **Open the flow of …** in the panel, to drill into its logic. The breadcrumbs at the top lead back. When scoped to one file, routes from other files that it calls or is called from are shown greyed, so the connections stay visible.
 

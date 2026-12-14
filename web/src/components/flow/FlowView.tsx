@@ -3,7 +3,7 @@
 // other; drilling into a route shows its decisions and steps. Never edits files.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { Background, BackgroundVariant, Controls, MiniMap, Panel, ReactFlow, ReactFlowProvider, useReactFlow, type NodeChangeset } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import "./flow.css";
 import { ArrowDown, ArrowRight, BookOpen, ChevronRight, Footprints, GitFork, Info, ListTree, Map as MapIcon, Maximize2, Minimize2, Search, SlidersHorizontal, X } from "lucide-react";
@@ -143,15 +143,11 @@ function Flow({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [panel, setPanel] = useState<"inspector" | "defines" | "none">("inspector");
-  // The legend: open unless the user closed it (kept in this browser), and
-  // folded away by itself when, once a view is framed, it would cover nodes.
-  const [legendPref, setLegendPref] = useState(() => localStorage.getItem(LEGEND_KEY) !== "closed");
-  const [legendCrowded, setLegendCrowded] = useState(false);
-  const legendRef = useRef<HTMLDivElement>(null);
-  const legend = legendPref && !legendCrowded;
+  // The legend: open unless the user closed it (kept in this browser). It
+  // sits in a strip under the canvas, never over the flow.
+  const [legend, setLegendOpen] = useState(() => localStorage.getItem(LEGEND_KEY) !== "closed");
   const setLegend = (open: boolean) => {
-    setLegendPref(open);
-    setLegendCrowded(false);
+    setLegendOpen(open);
     try {
       localStorage.setItem(LEGEND_KEY, open ? "open" : "closed");
     } catch {
@@ -232,21 +228,6 @@ function Flow({
   const [shown, setShown] = useState<object>();
   const laid = lay && lay.built === built ? lay : undefined;
   const layoutError = layErr && layErr.built === built ? layErr.error : undefined;
-  // Once a view is framed (a new layout, drilling in or out, full screen),
-  // fold the legend away if it would cover a node. The legend stays laid out,
-  // invisible, while folded, so its place can be measured.
-  useEffect(() => {
-    if (!shown) return;
-    let f = requestAnimationFrame(() => {
-      f = requestAnimationFrame(() => setLegendCrowded(legendCovers(legendRef.current)));
-    });
-    // Entering or leaving full screen frames again a little later.
-    const t = window.setTimeout(() => setLegendCrowded(legendCovers(legendRef.current)), 400);
-    return () => {
-      cancelAnimationFrame(f);
-      window.clearTimeout(t);
-    };
-  }, [shown, full]);
   useEffect(() => {
     const m = sizesRef.current;
     if (!built || !sizeKey || !m) return;
@@ -495,6 +476,9 @@ function Flow({
             </select>
           </label>
           <ViewOptions showInactive={showInactive} setShowInactive={setShowInactive} showLogs={showLogs} setShowLogs={setShowLogs} />
+          <Button variant={legend ? "secondary" : "ghost"} size="sm" onClick={() => setLegend(!legend)} aria-pressed={legend} title={legend ? "Hide the legend" : "Show what the colours, shapes and lines mean"}>
+            <Info className="size-3.5" /> Legend
+          </Button>
           <Button variant={panel === "defines" ? "secondary" : "ghost"} size="sm" onClick={() => setPanel(panel === "defines" ? "inspector" : "defines")} title="Defines: which #!ifdef switches are on">
             <ListTree className="size-3.5" /> Defines
           </Button>
@@ -549,7 +533,8 @@ function Flow({
       )}
 
       <div className="relative flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative min-h-0 flex-1">
           {noRoutes && !current ? (
             <Empty icon={<GitFork className="size-6" />} title="No routing blocks in this file">
               <span className="block">
@@ -615,21 +600,6 @@ function Flow({
               <Controls showInteractive={false} position="bottom-right" />
               <MiniMap pannable zoomable position="top-right" nodeColor={(n) => miniColor(n as VNode)} nodeStrokeWidth={0} nodeBorderRadius={6} style={{ width: 150, height: 100 }} />
               <FocusSelected id={selected} />
-              <Panel position="bottom-left">
-                <div ref={legendRef} className={cn(!legend && "pointer-events-none invisible absolute bottom-0 left-0")}>
-                  <Legend mode={current ? "route" : "overview"} follow={!!followRes} onClose={() => setLegend(false)} />
-                </div>
-                {!legend && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setLegend(true)}
-                    title={legendPref ? "Folded away so it doesn't cover the flow" : undefined}
-                  >
-                    <Info className="size-3.5" /> Legend
-                  </Button>
-                )}
-              </Panel>
             </ReactFlow>
           ) : (
             <Empty icon={<GitFork className="size-6" />} title="Nothing to draw">
@@ -651,6 +621,10 @@ function Flow({
                 </div>
               )
             ))}
+        </div>
+        {legend && view && built && !(noRoutes && !current) && (
+          <Legend mode={current ? "route" : "overview"} follow={!!followRes} onClose={() => setLegend(false)} />
+        )}
         </div>
         {panel !== "none" && (
           <SidePanel
@@ -729,19 +703,6 @@ function FocusSelected({ id }: { id?: string }) {
 }
 
 const LEGEND_KEY = "easyims.flow.legend";
-
-/** legendCovers says whether the legend's box overlaps a node of its flow. */
-function legendCovers(el: HTMLElement | null): boolean {
-  const flow = el?.closest(".react-flow");
-  if (!el || !flow) return false;
-  const r = el.getBoundingClientRect();
-  if (!r.width) return false;
-  for (const n of flow.querySelectorAll(".react-flow__node")) {
-    const b = n.getBoundingClientRect();
-    if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) return true;
-  }
-  return false;
-}
 
 /** FitView frames the first nodes of a new layout, and again on entering or leaving full screen and on resizes there. */
 function FitView({ token, ids, maxZoom, full, onShown }: { token?: object; ids?: string[]; maxZoom: number; full: boolean; onShown: (t: object) => void }) {
