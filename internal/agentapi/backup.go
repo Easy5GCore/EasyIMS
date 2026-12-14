@@ -262,6 +262,11 @@ func (c *Client) DeleteUpload(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, "/v1/backup/delete", map[string]string{"upload": id}, nil)
 }
 
+// DiscardStage forgets a verified full backup that won't be restored.
+func (c *Client) DiscardStage(ctx context.Context, stage string) error {
+	return c.do(ctx, http.MethodPost, "/v1/backup/discard", map[string]string{"stage": stage}, nil)
+}
+
 // PruneBackups deletes the oldest backups of a kind beyond keep.
 func (c *Client) PruneBackups(ctx context.Context, kind string, keep int) ([]string, error) {
 	var out []string

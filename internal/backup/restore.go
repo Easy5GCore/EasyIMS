@@ -246,13 +246,17 @@ func (e *Engine) runRestore(ctx context.Context, st *stage, passphrase string, s
 
 	// 4. Files.
 	e.setPhase(status, "files", "running", "")
-	n, warn, err := e.restoreFiles(st)
+	n, kept, warn, err := e.restoreFiles(st)
 	status.Warnings = append(status.Warnings, warn...)
 	if err != nil {
 		fail("files", err)
 		return
 	}
-	e.setPhase(status, "files", "done", fmt.Sprintf("%d files", n))
+	filesDetail := fmt.Sprintf("%d files", n)
+	if kept > 0 {
+		filesDetail += fmt.Sprintf("; %d kept as this host has them (listen address, firewall, network change records)", kept)
+	}
+	e.setPhase(status, "files", "done", filesDetail)
 
 	// 5. SQLite databases.
 	e.setPhase(status, "sqlite", "running", "")
@@ -522,9 +526,10 @@ func (e *Engine) writeEntry(st *stage, en stagedEntry, dst, ownerFallback string
 }
 
 // restoreFiles writes the backed-up directories' files back, except the
-// paths kept from this host.
-func (e *Engine) restoreFiles(st *stage) (int, []string, error) {
-	n := 0
+// paths kept from this host. It returns how many files it wrote and how
+// many it left as this host has them.
+func (e *Engine) restoreFiles(st *stage) (int, int, []string, error) {
+	n, kept := 0, 0
 	var warn []string
 	for _, en := range st.entries {
 		hostPath, ok := strings.CutPrefix(en.name, "files")
@@ -537,20 +542,23 @@ func (e *Engine) restoreFiles(st *stage) (int, []string, error) {
 			continue
 		}
 		if rel != "" && (skipped(rel, src.KeepHost) || skipped(rel, src.Skip)) {
+			if !en.dir && skipped(rel, src.KeepHost) {
+				kept++
+			}
 			continue
 		}
 		root := e.path(src.Path)
 		real, err := filepath.EvalSymlinks(root)
 		if err != nil {
 			if err := os.MkdirAll(root, 0o750); err != nil {
-				return n, warn, err
+				return n, kept, warn, err
 			}
 			real = root
 		}
 		dst := filepath.Join(real, filepath.FromSlash(rel))
 		if en.dir {
 			if err := os.MkdirAll(dst, 0o750); err != nil {
-				return n, warn, err
+				return n, kept, warn, err
 			}
 			if rel != "" || real == root {
 				uid, gid := owner(en, filepath.Dir(dst))
@@ -560,11 +568,11 @@ func (e *Engine) restoreFiles(st *stage) (int, []string, error) {
 			continue
 		}
 		if err := e.writeEntry(st, en, dst, real); err != nil {
-			return n, warn, fmt.Errorf("restore %s: %w", hostPath, err)
+			return n, kept, warn, fmt.Errorf("restore %s: %w", hostPath, err)
 		}
 		n++
 	}
-	return n, warn, nil
+	return n, kept, warn, nil
 }
 
 // restoreSQLite puts the SQLite databases back (their services are

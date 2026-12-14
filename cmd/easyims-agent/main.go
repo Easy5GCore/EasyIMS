@@ -12,6 +12,7 @@ import (
 	"os/user"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/paulmataruso/easyims/internal/agent"
 	"github.com/paulmataruso/easyims/internal/appconfig"
@@ -76,6 +77,7 @@ func run(cfgPath, serviceUser string) error {
 		log.Warn("backups unavailable", "dir", eng.Dir, "err", err)
 	} else {
 		srv.SetBackup(eng)
+		go eng.RunSweeper(ctx, time.Minute)
 	}
 	return srv.Serve(ctx, cfg.Agent.Socket, gid)
 }

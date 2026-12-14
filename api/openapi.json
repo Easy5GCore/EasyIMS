@@ -19709,6 +19709,42 @@
         "x-permission": "backup.full"
       }
     },
+    "/backups/full/inspect/{stage}": {
+      "delete": {
+        "operationId": "discardFullBackupInspection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget a verified backup that won't be restored (the preview was closed), with its uploaded file",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
     "/backups/full/restore": {
       "post": {
         "operationId": "restoreFullBackup",

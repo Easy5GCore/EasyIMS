@@ -50,6 +50,7 @@ var operationAuth = map[string]opAuth{
 	"deregisterSubscriber":         {Permissions: []string{"subscribers.deregister"}, Conditional: []string{"subscribers.write"}},
 	"disableTOTP":                  {},
 	"discardDraft":                 {Permissions: []string{"config.write"}},
+	"discardFullBackupInspection":  {Permissions: []string{"backup.full"}},
 	"dismissRestoredNetwork":       {Permissions: []string{"network.write"}},
 	"downloadCA":                   {Permissions: []string{"system.read"}},
 	"downloadFullBackup":           {Permissions: []string{"backup.full"}},

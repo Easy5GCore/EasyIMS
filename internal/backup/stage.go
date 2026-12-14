@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -59,6 +61,59 @@ func (e *Engine) getStage(id string) (*stage, error) {
 		return nil, fmt.Errorf("%w: the verified backup expired (after %s) or the agent restarted: open the backup again", ErrNotFound, StageTTL)
 	}
 	return st, nil
+}
+
+// DiscardStage forgets a verified backup that won't be restored (the
+// preview was closed), with the upload it came from.
+func (e *Engine) DiscardStage(id string) error {
+	e.stagesMu.Lock()
+	st, ok := e.stages[id]
+	e.stagesMu.Unlock()
+	if !ok {
+		return fmt.Errorf("%w: no verified backup %q", ErrNotFound, id)
+	}
+	e.dropStage(id)
+	if st.upload != "" {
+		_ = e.DeleteUpload(st.upload)
+	}
+	return nil
+}
+
+// uploadTTL is how long an uploaded backup that no verified backup uses
+// is kept (a wrong passphrase can be retried in the meantime).
+const uploadTTL = 2 * time.Hour
+
+// Sweep removes expired verified backups and old uploads.
+func (e *Engine) Sweep() {
+	e.expireStages()
+	e.stagesMu.Lock()
+	inUse := map[string]bool{}
+	for _, st := range e.stages {
+		if st.upload != "" {
+			inUse[st.upload+".upload"] = true
+		}
+	}
+	e.stagesMu.Unlock()
+	ents, _ := os.ReadDir(e.dir("uploads"))
+	for _, x := range ents {
+		if fi, err := x.Info(); err == nil && !inUse[x.Name()] && time.Since(fi.ModTime()) > uploadTTL {
+			_ = os.Remove(filepath.Join(e.dir("uploads"), x.Name()))
+		}
+	}
+}
+
+// RunSweeper calls Sweep every interval until ctx ends.
+func (e *Engine) RunSweeper(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			e.Sweep()
+		}
+	}
 }
 
 func (e *Engine) dropStage(id string) {

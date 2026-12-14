@@ -311,6 +311,20 @@ func (s *Server) registerBackup() {
 			return &struct{ Body agentapi.BackupInspection }{Body: *res}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "discardFullBackupInspection", Method: http.MethodDelete, Path: "/backups/full/inspect/{stage}",
+		Summary: "Forget a verified backup that won't be restored (the preview was closed), with its uploaded file", Tags: tags, DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *struct {
+			Stage string `path:"stage" maxLength:"64"`
+		}) (*struct{}, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			if err := s.d.Agent.DiscardStage(ctx, in.Stage); err != nil {
+				return nil, s.backupErr(err)
+			}
+			return nil, nil
+		})
+
 	type fullRestoreInput struct {
 		Body struct {
 			Stage           string `json:"stage" maxLength:"64" doc:"From the inspection"`

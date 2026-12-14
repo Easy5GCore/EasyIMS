@@ -30,6 +30,7 @@ func (s *Server) backupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backup/delete", s.withBackup(s.handleBackupDelete))
 	mux.HandleFunc("POST /v1/backup/prune", s.withBackup(s.handleBackupPrune))
 	mux.HandleFunc("POST /v1/backup/inspect", s.withBackup(s.handleBackupInspect))
+	mux.HandleFunc("POST /v1/backup/discard", s.withBackup(s.handleBackupDiscard))
 	mux.HandleFunc("POST /v1/backup/restore", s.withBackup(s.handleRestoreStart))
 	mux.HandleFunc("GET /v1/backup/restore/status", s.withBackup(s.handleRestoreStatus))
 	mux.HandleFunc("POST /v1/backup/restore/report", s.withBackup(s.handleRestoreReport))
@@ -183,6 +184,22 @@ func (s *Server) handleBackupDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
+		backupErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// handleBackupDiscard forgets a verified backup whose preview was closed.
+func (s *Server) handleBackupDiscard(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Stage string `json:"stage"`
+	}
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", err)
+		return
+	}
+	if err := s.backup.DiscardStage(req.Stage); err != nil {
 		backupErr(w, err)
 		return
 	}

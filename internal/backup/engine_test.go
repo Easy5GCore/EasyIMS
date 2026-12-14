@@ -256,6 +256,22 @@ func TestCreateInspectRestore(t *testing.T) {
 	if !ins.Host.SameHostname || ins.Manifest.Counts["databases"] != 3 {
 		t.Fatalf("inspection %+v", ins)
 	}
+	// A closed preview drops its staged copy at once.
+	if err := e.DiscardStage(ins.Stage); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.getStage(ins.Stage); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("discarded stage still there: %v", err)
+	}
+	if left, _ := os.ReadDir(e.dir("staging")); len(left) != 0 {
+		t.Fatalf("staging not emptied: %d entries", len(left))
+	}
+	if err := e.DiscardStage(ins.Stage); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second discard: %v", err)
+	}
+	if ins, err = e.Inspect(ctx, "", info.Name, pass); err != nil {
+		t.Fatal(err)
+	}
 
 	// The host changes after the backup.
 	write(t, root+"/etc/easyims/extra.conf", "v2\n")
@@ -389,7 +405,20 @@ func TestUploadAndStore(t *testing.T) {
 	if err := e.Delete(name); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.DeleteUpload(up.ID); err != nil {
+	// The sweeper removes uploads nobody used for uploadTTL.
+	old := time.Now().Add(-uploadTTL - time.Minute)
+	if err := os.Chtimes(e.dir("uploads")+"/"+up.ID+".upload", old, old); err != nil {
 		t.Fatal(err)
+	}
+	fresh, err := e.Upload(strings.NewReader("age-encryption.org/v1\nfresh"), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Sweep()
+	if _, err := e.Open("", up.ID); err == nil {
+		t.Fatal("old upload survived the sweep")
+	}
+	if err := e.DeleteUpload(fresh.ID); err != nil {
+		t.Fatalf("fresh upload swept: %v", err)
 	}
 }
