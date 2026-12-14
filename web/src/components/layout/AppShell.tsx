@@ -292,6 +292,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       perm: "logs.read",
     },
     {
+      to: "/testphone",
+      label: "Test phone",
+      icon: <PhoneCall className="size-4" />,
+      perm: "testphone.read",
+    },
+    {
       to: "/network",
       label: "Network",
       icon: <Network className="size-4" />,

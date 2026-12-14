@@ -762,11 +762,22 @@ func (s Site) ChargingSourceIP() string {
 	return s.Charging.OCS.SourceIP
 }
 
+// The built-in test phone's default numbers (ADR-0037): in country code 999,
+// which the ITU keeps unassigned, so no real number can clash with them.
+const (
+	TestPhoneMSISDNA = "99900000001"
+	TestPhoneMSISDNB = "99900000002"
+)
+
 // ChargingFixedExempt are the numbers charging never touches whatever the
 // settings: the emergency numbers (refused with their own answer, ADR-0020)
 // and the PSTN gateway's emergency routing test numbers (999).
 func (s Site) ChargingFixedExempt() []string {
 	out := append([]string{}, s.PSTN.Emergency.Numbers...)
+	// The built-in test phone's calls and SMS are not subscriber traffic
+	// (ADR-0037); its default numbers are exempt always. A test phone with
+	// other numbers needs them on the operator's exempt list.
+	out = append(out, TestPhoneMSISDNA, TestPhoneMSISDNB)
 	for _, sc := range s.PSTN.ShortCodes {
 		if sc.Action == "emergency_test" && !slices.Contains(out, sc.Code) {
 			out = append(out, sc.Code)

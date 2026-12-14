@@ -42,6 +42,10 @@ const (
 	// downloading that as CSV.
 	PermCDRRead   Permission = "cdr.read"
 	PermCDRExport Permission = "cdr.export"
+	// The built-in test phone (ADR-0037): its results, and its settings,
+	// manual runs and the reset of its test lines.
+	PermTestPhoneRead   Permission = "testphone.read"
+	PermTestPhoneManage Permission = "testphone.manage"
 )
 
 // AllPermissions lists every permission with a description.
@@ -74,6 +78,8 @@ var AllPermissions = []struct {
 	{PermBackupSubscribers, "Create and download subscriber backups (they hold subscriber keys); restoring one also needs subscribers.write"},
 	{PermCDRRead, "View call records and usage reports (they name callers and the numbers they called)"},
 	{PermCDRExport, "Download call records as CSV (every download is audited)"},
+	{PermTestPhoneRead, "View the built-in test phone's results and the SIP messages of its test calls"},
+	{PermTestPhoneManage, "Change the built-in test phone's settings, run it now, and reset its test lines"},
 }
 
 // BuiltinRole describes a role created at first start.
@@ -96,7 +102,7 @@ var BuiltinRoles = []BuiltinRole{
 		Permissions: []Permission{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite, PermSubscribersDeregister,
-			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage, PermCDRRead, PermCDRExport,
+			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage, PermCDRRead, PermCDRExport, PermTestPhoneRead, PermTestPhoneManage,
 		},
 	},
 	{
@@ -104,7 +110,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead, PermCDRRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead, PermCDRRead, PermTestPhoneRead,
 		},
 	},
 }

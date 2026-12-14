@@ -9636,6 +9636,11 @@
             "description": "TAS statistics (Kamailio xhttp_prom)",
             "format": "int64",
             "type": "integer"
+          },
+          "test_phone": {
+            "description": "The built-in test phone's metrics (served by easyims-api on loopback)",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -17541,6 +17546,10 @@
           "scscf_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "synthetic": {
+            "description": "A built-in test phone line: not a real subscriber, left out of counts, usage reports and charging",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18465,6 +18474,371 @@
         },
         "required": [
           "number"
+        ],
+        "type": "object"
+      },
+      "TestPhoneLine": {
+        "additionalProperties": false,
+        "properties": {
+          "imsi": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provisioned": {
+            "description": "The line exists in the HSS (made by the first run)",
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "msisdn",
+          "source",
+          "provisioned"
+        ],
+        "type": "object"
+      },
+      "TestPhoneRun": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "description": "schedule, or the user who pressed Run now",
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "failed_label": {
+            "type": "string"
+          },
+          "failed_step": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TestPhoneStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "started_at",
+          "finished_at",
+          "duration_ms",
+          "ok",
+          "by",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "TestPhoneRunList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TestPhoneRunList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestPhoneRun"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "TestPhoneRunView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TestPhoneRunView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "by": {
+            "description": "schedule, or the user who pressed Run now",
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "failed_label": {
+            "type": "string"
+          },
+          "failed_step": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TestPhoneStep"
+            },
+            "type": "array"
+          },
+          "trace": {
+            "items": {
+              "$ref": "#/components/schemas/TraceMessage"
+            },
+            "type": "array"
+          },
+          "trace_links": {
+            "additionalProperties": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "SIP trace dialog id by Call-ID, for the dialogs the SIP trace captured",
+            "type": "object"
+          }
+        },
+        "required": [
+          "trace_links",
+          "trace",
+          "id",
+          "started_at",
+          "finished_at",
+          "duration_ms",
+          "ok",
+          "by",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "TestPhoneSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TestPhoneSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "check_sms": {
+            "description": "Also send an SMS from line A to line B through the SMSC (needs the built-in SMSC)",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Run the test call on a schedule",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "description": "Minutes between scheduled runs",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "msisdn_a": {
+            "description": "Phone number of test line A, digits only, international format without +. Choose a number that is not in your numbering plan; the default is in the unassigned country code 999",
+            "type": "string"
+          },
+          "msisdn_b": {
+            "description": "Phone number of test line B",
+            "type": "string"
+          },
+          "retention_days": {
+            "description": "Days the run history is kept",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source_a": {
+            "description": "The IPv4 address line A sends from (the P-CSCF sees a phone there). Default is a loopback address, which no real phone can use",
+            "type": "string"
+          },
+          "source_b": {
+            "description": "The IPv4 address line B sends from",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "interval_minutes",
+          "check_sms",
+          "msisdn_a",
+          "msisdn_b",
+          "source_a",
+          "source_b",
+          "retention_days"
+        ],
+        "type": "object"
+      },
+      "TestPhoneStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TestPhoneStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/TestPhoneRun"
+          },
+          "last_ok_at": {
+            "description": "When the last passing run finished",
+            "format": "date-time",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TestPhoneLine"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "One line for the Health page",
+            "type": "string"
+          },
+          "next_run_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ok_24h": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "runs_24h": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TestPhoneSettings"
+          },
+          "state": {
+            "description": "disabled; never_run; ok (the last run passed and is recent); failing (the last run failed); stale (no run for three intervals)",
+            "enum": [
+              "disabled",
+              "never_run",
+              "ok",
+              "failing",
+              "stale"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings",
+          "state",
+          "running",
+          "runs_24h",
+          "ok_24h",
+          "lines",
+          "message"
+        ],
+        "type": "object"
+      },
+      "TestPhoneStep": {
+        "additionalProperties": false,
+        "properties": {
+          "call_id": {
+            "description": "The SIP Call-ID, to find the dialog in the SIP trace",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Why the step failed, or what it measured",
+            "type": "string"
+          },
+          "duration_ms": {
+            "description": "How long the step took",
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "description": "register_a, register_b, call_setup, call_answer, media_a_to_b, media_b_to_a, hangup, sms or deregister",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "status",
+          "duration_ms"
         ],
         "type": "object"
       },
@@ -19434,6 +19808,44 @@
           "priority",
           "message",
           "match"
+        ],
+        "type": "object"
+      },
+      "TraceMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "description": "Milliseconds since the run started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dir": {
+            "description": "Sent to or received from the P-CSCF",
+            "enum": [
+              "send",
+              "recv"
+            ],
+            "type": "string"
+          },
+          "line": {
+            "description": "Test line, A or B",
+            "type": "string"
+          },
+          "summary": {
+            "description": "The start line",
+            "type": "string"
+          },
+          "text": {
+            "description": "The whole message (secrets masked)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "line",
+          "dir",
+          "summary",
+          "text"
         ],
         "type": "object"
       },
@@ -31625,6 +32037,286 @@
           "system"
         ],
         "x-permission": "system.write"
+      }
+    },
+    "/testphone": {
+      "get": {
+        "operationId": "getTestPhone",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The built-in test phone: settings, state, the last run and the test lines (no keys)",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.read"
+      },
+      "put": {
+        "operationId": "putTestPhone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestPhoneSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change the test phone's settings; switching it on makes its two test lines in the HSS at the next run",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.manage"
+      }
+    },
+    "/testphone/lines": {
+      "delete": {
+        "operationId": "removeTestPhoneLines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch the test phone off and remove its test lines from the HSS and the secret store",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.manage"
+      }
+    },
+    "/testphone/reset-lines": {
+      "post": {
+        "operationId": "resetTestPhoneLines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete the two test lines from the HSS and their keys from the secret store; the next run makes new ones",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.manage"
+      }
+    },
+    "/testphone/run": {
+      "post": {
+        "operationId": "runTestPhone",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneStatus"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run the test call now (in the background; read the result from the status and the run list)",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.manage"
+      }
+    },
+    "/testphone/runs": {
+      "get": {
+        "operationId": "listTestPhoneRuns",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 30,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only runs that failed",
+            "explode": false,
+            "in": "query",
+            "name": "failed",
+            "schema": {
+              "description": "Only runs that failed",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneRunList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Runs of the test phone, newest first, with each step's result and timing",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.read"
+      }
+    },
+    "/testphone/runs/{id}": {
+      "get": {
+        "operationId": "getTestPhoneRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneRunView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One run: its steps and the SIP messages the test lines sent and received (digest responses masked)",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.read"
       }
     },
     "/tokens": {

@@ -231,7 +231,7 @@ func TestChargingRenderOCS(t *testing.T) {
 		`#!define RO_TAS_IP "127.0.1.6"`,
 		`#!define RO_CONF_DOMAIN "conf.`+s.Domain+`"`,
 		`#!define RO_IMSI_RE "^`+s.MCC+s.MNC+`[0-9]{`)
-	if !strings.Contains(cfg, `#!define RO_EXEMPT "^\\+?(911|933|999|\\*999|`) {
+	if !strings.Contains(cfg, `#!define RO_EXEMPT "^\\+?(911|933|99900000001|99900000002|999|\\*999|`) {
 		t.Errorf("scscf.cfg: exempt numbers: %s", grepLine(cfg, "RO_EXEMPT"))
 	}
 	if strings.Contains(grepLine(cfg, "RO_EXEMPT"), "#1") || strings.Count(grepLine(cfg, "#!define RO_EXEMPT"), "#") != 1 {

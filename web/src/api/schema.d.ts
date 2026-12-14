@@ -3563,6 +3563,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/testphone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The built-in test phone: settings, state, the last run and the test lines (no keys) */
+        get: operations["getTestPhone"];
+        /** Change the test phone's settings; switching it on makes its two test lines in the HSS at the next run */
+        put: operations["putTestPhone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Switch the test phone off and remove its test lines from the HSS and the secret store */
+        delete: operations["removeTestPhoneLines"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/reset-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete the two test lines from the HSS and their keys from the secret store; the next run makes new ones */
+        post: operations["resetTestPhoneLines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the test call now (in the background; read the result from the status and the run list) */
+        post: operations["runTestPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Runs of the test phone, newest first, with each step's result and timing */
+        get: operations["listTestPhoneRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One run: its steps and the SIP messages the test lines sent and received (digest responses masked) */
+        get: operations["getTestPhoneRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tokens": {
         parameters: {
             query?: never;
@@ -7463,6 +7566,11 @@ export interface components {
              * @description TAS statistics (Kamailio xhttp_prom)
              */
             tas?: number;
+            /**
+             * Format: int64
+             * @description The built-in test phone's metrics (served by easyims-api on loopback)
+             */
+            test_phone?: number;
         };
         ModuleState: {
             condition?: string[];
@@ -10306,6 +10414,8 @@ export interface components {
             scscf?: string;
             /** Format: date-time */
             scscf_at?: string;
+            /** @description A built-in test phone line: not a real subscriber, left out of counts, usage reports and charging */
+            synthetic?: boolean;
         };
         SubscriberBackupCreateInputBody: {
             /**
@@ -10589,6 +10699,146 @@ export interface components {
             minutes?: number;
             /** @description A number as a subscriber would dial it */
             number: string;
+        };
+        TestPhoneLine: {
+            imsi?: string;
+            msisdn: string;
+            name: string;
+            /** @description The line exists in the HSS (made by the first run) */
+            provisioned: boolean;
+            source: string;
+        };
+        TestPhoneRun: {
+            /** @description schedule, or the user who pressed Run now */
+            by: string;
+            /** Format: int64 */
+            duration_ms: number;
+            error?: string;
+            failed_label?: string;
+            failed_step?: string;
+            /** Format: date-time */
+            finished_at: string;
+            /** Format: int64 */
+            id: number;
+            ok: boolean;
+            /** Format: date-time */
+            started_at: string;
+            steps: components["schemas"]["TestPhoneStep"][];
+        };
+        TestPhoneRunList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TestPhoneRunList.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["TestPhoneRun"][];
+            /** Format: int64 */
+            total: number;
+        };
+        TestPhoneRunView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TestPhoneRunView.json
+             */
+            readonly $schema?: string;
+            /** @description schedule, or the user who pressed Run now */
+            by: string;
+            /** Format: int64 */
+            duration_ms: number;
+            error?: string;
+            failed_label?: string;
+            failed_step?: string;
+            /** Format: date-time */
+            finished_at: string;
+            /** Format: int64 */
+            id: number;
+            ok: boolean;
+            /** Format: date-time */
+            started_at: string;
+            steps: components["schemas"]["TestPhoneStep"][];
+            trace: components["schemas"]["TraceMessage"][];
+            /** @description SIP trace dialog id by Call-ID, for the dialogs the SIP trace captured */
+            trace_links: {
+                [key: string]: number;
+            };
+        };
+        TestPhoneSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TestPhoneSettings.json
+             */
+            readonly $schema?: string;
+            /** @description Also send an SMS from line A to line B through the SMSC (needs the built-in SMSC) */
+            check_sms: boolean;
+            /** @description Run the test call on a schedule */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Minutes between scheduled runs
+             */
+            interval_minutes: number;
+            /** @description Phone number of test line A, digits only, international format without +. Choose a number that is not in your numbering plan; the default is in the unassigned country code 999 */
+            msisdn_a: string;
+            /** @description Phone number of test line B */
+            msisdn_b: string;
+            /**
+             * Format: int64
+             * @description Days the run history is kept
+             */
+            retention_days: number;
+            /** @description The IPv4 address line A sends from (the P-CSCF sees a phone there). Default is a loopback address, which no real phone can use */
+            source_a: string;
+            /** @description The IPv4 address line B sends from */
+            source_b: string;
+        };
+        TestPhoneStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TestPhoneStatus.json
+             */
+            readonly $schema?: string;
+            last?: components["schemas"]["TestPhoneRun"];
+            /**
+             * Format: date-time
+             * @description When the last passing run finished
+             */
+            last_ok_at?: string;
+            lines: components["schemas"]["TestPhoneLine"][];
+            /** @description One line for the Health page */
+            message: string;
+            /** Format: date-time */
+            next_run_at?: string;
+            /** Format: int64 */
+            ok_24h: number;
+            running: boolean;
+            /** Format: int64 */
+            runs_24h: number;
+            settings: components["schemas"]["TestPhoneSettings"];
+            /**
+             * @description disabled; never_run; ok (the last run passed and is recent); failing (the last run failed); stale (no run for three intervals)
+             * @enum {string}
+             */
+            state: "disabled" | "never_run" | "ok" | "failing" | "stale";
+        };
+        TestPhoneStep: {
+            /** @description The SIP Call-ID, to find the dialog in the SIP trace */
+            call_id?: string;
+            /** @description Why the step failed, or what it measured */
+            detail?: string;
+            /**
+             * Format: int64
+             * @description How long the step took
+             */
+            duration_ms: number;
+            label: string;
+            /** @description register_a, register_b, call_setup, call_answer, media_a_to_b, media_b_to_a, hangup, sms or deregister */
+            name: string;
+            /** @enum {string} */
+            status: "ok" | "failed" | "skipped";
         };
         TextPlan: {
             /** Format: int64 */
@@ -10919,6 +11169,24 @@ export interface components {
             /** Format: date-time */
             ts: string;
             unit: string;
+        };
+        TraceMessage: {
+            /**
+             * Format: int64
+             * @description Milliseconds since the run started
+             */
+            at_ms: number;
+            /**
+             * @description Sent to or received from the P-CSCF
+             * @enum {string}
+             */
+            dir: "send" | "recv";
+            /** @description Test line, A or B */
+            line: string;
+            /** @description The start line */
+            summary: string;
+            /** @description The whole message (secrets masked) */
+            text: string;
         };
         TraceMessageDetail: {
             /**
@@ -19033,6 +19301,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TLSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTestPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putTestPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestPhoneSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeTestPhoneLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    resetTestPhoneLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runTestPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listTestPhoneRuns: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                /** @description Only runs that failed */
+                failed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneRunList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTestPhoneRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneRunView"];
                 };
             };
             /** @description Error */

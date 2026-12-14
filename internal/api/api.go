@@ -36,6 +36,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/smssend"
 	"github.com/paulmataruso/easyims/internal/subbackup"
 	"github.com/paulmataruso/easyims/internal/subscribers"
+	"github.com/paulmataruso/easyims/internal/testphone"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 	"github.com/paulmataruso/easyims/internal/tracing"
 	"github.com/paulmataruso/easyims/internal/version"
@@ -69,7 +70,9 @@ type Deps struct {
 	ChargingRecords *chargingrec.Service
 	// CallRecords builds and lists call records (ADR-0036).
 	CallRecords *callrecords.Service
-	Log         *slog.Logger
+	// TestPhone is the built-in test phone (ADR-0037).
+	TestPhone *testphone.Service
+	Log       *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -280,6 +283,7 @@ func (s *Server) handler() http.Handler {
 		s.registerCharging()
 		s.registerChargingRecords()
 		s.registerCallRecords()
+		s.registerTestPhone()
 		s.registerBindings()
 		s.registerSubscribers()
 		s.registerOpen5GS()

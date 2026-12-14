@@ -44,6 +44,11 @@ scrape_configs:
       - targets: ["127.0.0.1:[[.MMTel.ControlPort]]"]
 [[- end]]
 
+  # The built-in test phone (easyims-api, loopback): easyims_testphone_*.
+  - job_name: testphone
+    static_configs:
+      - targets: ["127.0.0.1:[[.Metrics.Ports.TestPhone]]"]
+
   # Media (rtpengine listen-http).
   - job_name: rtpengine
     static_configs:

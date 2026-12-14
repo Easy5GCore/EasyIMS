@@ -19,6 +19,7 @@ import {
   Th,
 } from "@/components/ui";
 import { CrashAck } from "@/components/health/crashes";
+import { TestPhoneCard } from "@/components/testphone/TestPhoneCard";
 import { WrongAPNPanel } from "@/components/wifi/access";
 import {
   AccessCounts,
@@ -322,6 +323,7 @@ export function HealthPage() {
               </Table>
             )}
           </Card>
+          <TestPhoneCard />
           {d.wifi && <WiFiSection w={d.wifi} deployed={d.deployed} />}
           <Card>
             <CardHeader

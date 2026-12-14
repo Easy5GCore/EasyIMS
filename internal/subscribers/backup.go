@@ -102,7 +102,21 @@ func (s *Service) ExportAll(ctx context.Context) ([]BackupRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.export(ctx, db, "")
+	all, err := s.export(ctx, db, "")
+	if err != nil {
+		return nil, err
+	}
+	// The built-in test phone's lines are made again by its first run.
+	if syn := s.syntheticIMSIs(ctx); len(syn) > 0 {
+		keep := all[:0]
+		for _, r := range all {
+			if !slices.Contains(syn, r.IMSI) {
+				keep = append(keep, r)
+			}
+		}
+		all = keep
+	}
+	return all, nil
 }
 
 // export reads one subscriber (imsi) or all of them ("").

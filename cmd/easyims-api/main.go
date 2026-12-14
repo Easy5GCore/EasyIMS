@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -40,6 +41,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/subscribers"
+	"github.com/paulmataruso/easyims/internal/testphone"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 	"github.com/paulmataruso/easyims/internal/tracing"
 	"github.com/paulmataruso/easyims/internal/version"
@@ -248,12 +250,25 @@ func run(cfgPath string) error {
 		}
 		return mode, site.ChargingGatewayHost()
 	}, log)
+	// The built-in test phone (ADR-0037): two synthetic lines in the HSS
+	// only, run through the P-CSCF on a schedule.
+	testPhone := testphone.New(database, store, subs, func(ctx context.Context) (testphone.SiteInfo, error) {
+		st, err := provisioner.Load(ctx)
+		if err != nil {
+			return testphone.SiteInfo{}, err
+		}
+		site := st.Live()
+		return testphone.SiteInfo{Deployed: st.Applied != nil, Domain: site.Domain, MCC: site.MCC, MNC: site.MNC,
+			ProxyAddr:   net.JoinHostPort(site.PCSCF.IP, strconv.Itoa(site.PCSCF.Port)),
+			SMSCBuiltin: site.SMSC.Builtin(), SMSCNumber: site.SMSC.SCAddress}, nil
+	}, log)
+	subs.SetSynthetic(testPhone.Synthetic)
 	callRecs := callrecords.New(database, agent, log)
 	apiServer := api.NewServer(api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
-		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs,
+		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
 	})
 	handler := apiServer.Handler()
 
@@ -266,6 +281,18 @@ func run(cfgPath string) error {
 	bg.Add(8)
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
+	go func() { defer bg.Done(); testPhone.Loop(ctx) }()
+	// Its Prometheus metrics, on loopback, for the site's monitoring port.
+	{
+		port := ims.DefaultMetrics().Ports.TestPhone
+		if st, err := provisioner.Load(ctx); err == nil {
+			if p := st.Live().Metrics.Ports.TestPhone; p > 0 {
+				port = p
+			}
+		}
+		msrv := testPhone.Serve(net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		go func() { <-ctx.Done(); _ = msrv.Close() }()
+	}
 	// After a full restore the restored IMS configuration is deployed
 	// first; the watcher starts once that is done (it would record this
 	// host's old files as changes made outside EasyIMS).

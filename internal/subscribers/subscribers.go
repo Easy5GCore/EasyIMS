@@ -35,9 +35,13 @@ type Subscriber struct {
 	SCSCFAt      *time.Time `json:"scscf_at,omitempty"`
 	PCSCF        string     `json:"pcscf,omitempty"`
 	PCSCFAt      *time.Time `json:"pcscf_at,omitempty"`
-	AucID        int        `json:"-"`
-	SubscriberID int        `json:"-"`
-	IMSID        int        `json:"-"`
+	// Synthetic marks a built-in test phone line (ADR-0037): it lives in
+	// the HSS only, and is left out of the list, the counts, the backups
+	// and every report.
+	Synthetic    bool `json:"synthetic,omitempty" required:"false" doc:"A built-in test phone line: not a real subscriber, left out of counts, usage reports and charging"`
+	AucID        int  `json:"-"`
+	SubscriberID int  `json:"-"`
+	IMSID        int  `json:"-"`
 }
 
 // Input creates a subscriber.
@@ -77,6 +81,10 @@ type Service struct {
 
 	tmplDir string // templateDir unless set (tests)
 
+	// synthetic returns the IMSIs of the built-in test phone's lines (set
+	// with SetSynthetic); nil when the test phone is not wired in.
+	synthetic func(context.Context) []string
+
 	mu sync.Mutex
 	db *sql.DB
 	pw string
@@ -89,6 +97,28 @@ func New(secrets *secretstore.Store, log *slog.Logger) *Service {
 		return secrets.Get(ctx, SecretProvisioningKey)
 	}}
 	return s
+}
+
+// SetSynthetic tells the service which IMSIs are the built-in test phone's
+// synthetic lines (ADR-0037). The list, the counts and the backups leave
+// them out; Get and Find still return them, flagged.
+func (s *Service) SetSynthetic(f func(context.Context) []string) { s.synthetic = f }
+
+func (s *Service) syntheticIMSIs(ctx context.Context) []string {
+	if s.synthetic == nil {
+		return nil
+	}
+	return s.synthetic(ctx)
+}
+
+// IsSynthetic reports whether the IMSI is a test phone line's.
+func (s *Service) IsSynthetic(ctx context.Context, imsi string) bool {
+	for _, i := range s.syntheticIMSIs(ctx) {
+		if i == imsi {
+			return true
+		}
+	}
+	return false
 }
 
 // conn returns a connection pool to pyHSS's database, reopening it when
@@ -176,6 +206,17 @@ func (s *Service) List(ctx context.Context, query string, limit, offset int) (*P
 		where = ` WHERE s.imsi LIKE ? OR s.msisdn LIKE ? OR i.msisdn LIKE ? OR i.msisdn_list LIKE ? OR a.iccid LIKE ?`
 		args = append(args, like, like, like, like, like)
 	}
+	if syn := s.syntheticIMSIs(ctx); len(syn) > 0 {
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(syn)), ",")
+		if where == "" {
+			where = ` WHERE s.imsi NOT IN (` + ph + `)`
+		} else {
+			where = ` WHERE (` + strings.TrimPrefix(where, ` WHERE `) + `) AND s.imsi NOT IN (` + ph + `)`
+		}
+		for _, i := range syn {
+			args = append(args, i)
+		}
+	}
 	out := &Page{Items: []Subscriber{}}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM subscriber s JOIN auc a ON a.auc_id = s.auc_id LEFT JOIN ims_subscriber i ON i.imsi = s.imsi`+where, args...).Scan(&out.Total); err != nil {
 		return nil, fmt.Errorf("HSS database: %w", err)
@@ -205,6 +246,7 @@ func (s *Service) Get(ctx context.Context, imsi string) (*Subscriber, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	x.Synthetic = s.IsSynthetic(ctx, x.IMSI)
 	return &x, err
 }
 
@@ -225,6 +267,7 @@ func (s *Service) Find(ctx context.Context, id string) (*Subscriber, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	x.Synthetic = s.IsSynthetic(ctx, x.IMSI)
 	return &x, err
 }
 

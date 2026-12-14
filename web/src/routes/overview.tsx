@@ -27,6 +27,7 @@ import { jobStatusLabel, jobTone } from "@/components/config/JobProgress";
 import { serviceLabel, serviceTone, useServices } from "./services";
 import { useHealth } from "./health";
 import { ImsTraffic } from "@/components/overview/ImsTraffic";
+import { TestPhoneCard } from "@/components/testphone/TestPhoneCard";
 
 const nfTone = { ok: "ok", warn: "warn", down: "err", off: "neutral" } as const;
 
@@ -152,6 +153,7 @@ export function OverviewPage() {
 
       <ImsTraffic />
       {can("services.read") && <IMSStrip />}
+      <TestPhoneCard className="mb-4" />
 
       <div
         className={
