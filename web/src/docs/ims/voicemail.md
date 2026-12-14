@@ -1,7 +1,7 @@
 ---
 title: Voicemail and message waiting
 summary: Built-in voicemail for calls a subscriber does not take, the voicemail number, PINs, the message-waiting indication by SIP and by SMS, and listening to messages in the GUI.
-order: 12
+order: 13
 routes: [/mmtel, /subscribers/$imsi, /subscribers]
 settings: ["define:WITH_VOICEMAIL", "define:VM_DOMAIN", "define:VM_URI", "define:WITH_VM_DECLINE_BUSY", "define:WITH_MWI", "define:MWI_EVENTS", "define:WITH_LOCAL_UA"]
 tags: [voicemail, vm, mailbox, mwi, message waiting, message-summary, messages-waiting, voice-message, notify, subscribe, special sms, special message indication, udh, iei 0x01, dcs, asterisk-voicemail, app_voicemail, voicemailmain, pilot, voicemail number, pin, greeting, mbdn, mbi, ef.mbdn, ef.mbi, live voicemail, visual voicemail, voicemail.content, ts 24.606, rfc 3842, ts 23.040, X-EasyIMS-VM]
