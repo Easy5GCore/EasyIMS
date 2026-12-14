@@ -22,6 +22,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/backup"
 )
 
 // Server is the agent.
@@ -30,6 +31,7 @@ type Server struct {
 	allowedUIDs []uint32
 	units       *unitManager
 	captures    *captureMgr
+	backup      *backup.Engine
 }
 
 // New returns an agent server.
@@ -107,6 +109,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/capture/list", s.handleCaptureList)
 	mux.HandleFunc("GET /v1/capture/pcap", s.handleCapturePcap)
 	mux.HandleFunc("POST /v1/charging/records", s.handleChargingRecords)
+	s.backupRoutes(mux)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

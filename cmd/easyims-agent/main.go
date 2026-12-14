@@ -15,6 +15,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/agent"
 	"github.com/paulmataruso/easyims/internal/appconfig"
+	"github.com/paulmataruso/easyims/internal/backup"
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/version"
 )
@@ -69,7 +70,14 @@ func run(cfgPath, serviceUser string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	log.Info("starting", "version", version.Version, "socket", cfg.Agent.Socket, "allowed_uids", uids)
-	return agent.New(log, uids).Serve(ctx, cfg.Agent.Socket, gid)
+	srv := agent.New(log, uids)
+	eng := backup.NewEngine(cfg, version.Version, log)
+	if err := eng.Init(); err != nil {
+		log.Warn("backups unavailable", "dir", eng.Dir, "err", err)
+	} else {
+		srv.SetBackup(eng)
+	}
+	return srv.Serve(ctx, cfg.Agent.Socket, gid)
 }
 
 func exitOn(err error) {
