@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   BookOpen,
+  ChevronDown,
   CircleDollarSign,
   FileCog,
   Gauge,
@@ -135,11 +136,111 @@ const navItemClasses = (active: boolean) =>
       : "hover:bg-sidebar-active/60 hover:text-white",
   );
 
-function NavLink({ item }: { item: NavItem }) {
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const active = item.exact
+const isActive = (item: NavItem, path: string) =>
+  item.exact
     ? path === item.to
     : path === item.to || path.startsWith(item.to + "/");
+
+/** The sidebar's sections, in order; items are listed by path. An item no
+ * section lists still shows, in a section of its own at the end. */
+const navSections: { key: string; title?: string; items: string[] }[] = [
+  { key: "home", items: ["/"] },
+  {
+    key: "monitoring",
+    title: "Monitoring",
+    items: [
+      "/health",
+      "/dashboards",
+      "/logs",
+      "/trace",
+      "/calls",
+      "/testphone",
+    ],
+  },
+  {
+    key: "core",
+    title: "IMS core",
+    items: ["/ims", "/subscribers", "/packet-core", "/charging"],
+  },
+  {
+    key: "services",
+    title: "Voice & messaging",
+    items: ["/mmtel", "/pstn", "/wifi", "/sms", "/mms"],
+  },
+  {
+    key: "system",
+    title: "System",
+    items: ["/network", "/services", "/jobs", "/system"],
+  },
+  {
+    key: "admin",
+    title: "Administration",
+    items: ["/users", "/secrets", "/audit"],
+  },
+];
+
+const collapsedKey = "easyims.nav.collapsed";
+
+/** Which sidebar sections are folded, remembered in this browser. */
+function useCollapsedSections() {
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(collapsedKey) ?? "[]");
+      return new Set(Array.isArray(v) ? v.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const toggle = (key: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      try {
+        localStorage.setItem(collapsedKey, JSON.stringify([...next]));
+      } catch {
+        // Private mode: the choice lasts for this page only.
+      }
+      return next;
+    });
+  return [collapsed, toggle] as const;
+}
+
+/** A titled sidebar section that folds; the one holding the current page
+ * stays open. */
+function NavGroup({
+  title,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="mb-1 flex w-full items-center gap-1 rounded px-3 py-0.5 text-[11px] font-semibold tracking-wide text-sidebar-fg/60 uppercase hover:text-sidebar-fg"
+      >
+        <span className="flex-1 text-left">{title}</span>
+        <ChevronDown
+          className={cn("size-3 transition-transform", !open && "-rotate-90")}
+          aria-hidden
+        />
+      </button>
+      {open && <div className="space-y-0.5">{children}</div>}
+    </div>
+  );
+}
+
+function NavLink({ item }: { item: NavItem }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const active = isActive(item, path);
   return (
     <Link to={item.to} className={navItemClasses(active)}>
       <span className="shrink-0">{item.icon}</span>
@@ -148,7 +249,13 @@ function NavLink({ item }: { item: NavItem }) {
   );
 }
 
-function ComponentNav() {
+function ComponentNav({
+  collapsed,
+  onToggle,
+}: {
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
   const can = useCan();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { data } = useQuery({
@@ -159,44 +266,43 @@ function ComponentNav() {
   });
   if (!can("config.read")) return null;
   return (
-    <div className="mt-4">
-      <p className="mb-1 px-3 text-[11px] font-semibold tracking-wide text-sidebar-fg/60 uppercase">
-        Components
-      </p>
-      <div className="space-y-0.5">
-        {(data ?? []).map((c) => {
-          const to = `/config/${c.name}`;
-          const active = path === to || path.startsWith(to + "/");
-          return (
-            <Link
-              key={c.name}
-              to="/config/$component"
-              params={{ component: c.name }}
-              className={cn(
-                "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm transition-colors",
-                active
-                  ? "bg-sidebar-active font-medium text-white"
-                  : "hover:bg-sidebar-active/60 hover:text-white",
-              )}
-            >
-              <span className={active ? "text-white" : "text-sidebar-fg/70"}>
-                {groupIcon[c.group] ?? <FileCog className="size-3.5" />}
-              </span>
-              <span className="flex-1 truncate">{c.title}</span>
-              {/* The sidebar is dark in both themes, so its status dots take the dark tones. */}
-              {c.has_draft && (
-                <Tip content="Unapplied changes">
-                  <span className="dark size-1.5 rounded-full bg-warn" />
-                </Tip>
-              )}
-              {c.busy && (
-                <span className="dark size-1.5 animate-pulse rounded-full bg-info" />
-              )}
-            </Link>
-          );
-        })}
-      </div>
-    </div>
+    <NavGroup
+      title="Components"
+      open={!collapsed || path.startsWith("/config/")}
+      onToggle={onToggle}
+    >
+      {(data ?? []).map((c) => {
+        const to = `/config/${c.name}`;
+        const active = path === to || path.startsWith(to + "/");
+        return (
+          <Link
+            key={c.name}
+            to="/config/$component"
+            params={{ component: c.name }}
+            className={cn(
+              "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm transition-colors",
+              active
+                ? "bg-sidebar-active font-medium text-white"
+                : "hover:bg-sidebar-active/60 hover:text-white",
+            )}
+          >
+            <span className={active ? "text-white" : "text-sidebar-fg/70"}>
+              {groupIcon[c.group] ?? <FileCog className="size-3.5" />}
+            </span>
+            <span className="flex-1 truncate">{c.title}</span>
+            {/* The sidebar is dark in both themes, so its status dots take the dark tones. */}
+            {c.has_draft && (
+              <Tip content="Unapplied changes">
+                <span className="dark size-1.5 rounded-full bg-warn" />
+              </Tip>
+            )}
+            {c.busy && (
+              <span className="dark size-1.5 animate-pulse rounded-full bg-info" />
+            )}
+          </Link>
+        );
+      })}
+    </NavGroup>
   );
 }
 
@@ -247,6 +353,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const can = useCan();
   const logout = useLogout();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const [collapsed, toggleSection] = useCollapsedSections();
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => setMobileOpen(false), [path]);
   const { data: sys } = useQuery({
@@ -397,6 +504,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     },
   ];
 
+  const visible = nav.filter((n) => !n.perm || can(n.perm));
+  const listed = new Set(navSections.flatMap((s) => s.items));
+  const sections = [
+    ...navSections.map((s) => ({
+      ...s,
+      items: s.items.flatMap((to) => visible.filter((n) => n.to === to)),
+    })),
+    {
+      key: "other",
+      title: "Other",
+      items: visible.filter((n) => !listed.has(n.to)),
+    },
+  ].filter((s) => s.items.length > 0);
+
   const name = me?.display_name || me?.username;
   const sidebar = (
     <nav
@@ -417,14 +538,33 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        <div className="space-y-0.5">
-          {nav
-            .filter((n) => !n.perm || can(n.perm))
-            .map((n) => (
-              <NavLink key={n.to} item={n} />
-            ))}
-        </div>
-        <ComponentNav />
+        {sections.map((sec) =>
+          sec.title ? (
+            <NavGroup
+              key={sec.key}
+              title={sec.title}
+              open={
+                !collapsed.has(sec.key) ||
+                sec.items.some((n) => isActive(n, path))
+              }
+              onToggle={() => toggleSection(sec.key)}
+            >
+              {sec.items.map((n) => (
+                <NavLink key={n.to} item={n} />
+              ))}
+            </NavGroup>
+          ) : (
+            <div key={sec.key} className="space-y-0.5">
+              {sec.items.map((n) => (
+                <NavLink key={n.to} item={n} />
+              ))}
+            </div>
+          ),
+        )}
+        <ComponentNav
+          collapsed={collapsed.has("components")}
+          onToggle={() => toggleSection("components")}
+        />
       </div>
       <div className="border-t border-white/10 px-2 py-2">
         <Link
