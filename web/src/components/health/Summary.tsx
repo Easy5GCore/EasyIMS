@@ -1,5 +1,5 @@
 // The top of the Health page: KPI cards, the list of problems (each links to
-// its function's card) and the host card.
+// its function's card), the host card and the heading of the function cards.
 import { Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -20,7 +20,7 @@ import {
   Split,
   SplitCard,
 } from "@/components/overview/parts";
-import { anchorOf, type Summary as S } from "@/lib/healthpage";
+import { anchorOf, type GroupStat, type Summary as S } from "@/lib/healthpage";
 
 type Host = Schemas["HostDetail"];
 
@@ -283,26 +283,38 @@ export function HostCard({ host }: { host: Host }) {
   );
 }
 
-export function GroupHeading({
-  title,
-  note,
-  count,
-  bad,
-}: {
-  title: string;
-  note: string;
-  count: number;
-  bad: number;
-}) {
+/** FunctionsHeading sits over the one grid of function cards: how many are
+ * healthy, and each group with its own count. A group jumps to its first
+ * card (the cards are in group order and each names its group). */
+export function FunctionsHeading({ groups }: { groups: GroupStat[] }) {
+  const count = groups.reduce((a, g) => a + g.count, 0);
+  const bad = groups.reduce((a, g) => a + g.bad, 0);
   return (
-    <div className="mb-2 flex items-baseline gap-3">
+    <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <Activity className="size-3.5 translate-y-0.5 text-fg-subtle" />
-      <Tip content={note}>
-        <h2 className="label-caps cursor-default">{title}</h2>
-      </Tip>
+      <h2 className="label-caps">Functions</h2>
       <span className="text-[12px] text-fg-muted">
         {count - bad}/{count} healthy
       </span>
+      <ul className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:ml-auto">
+        {groups.map((g) => (
+          <li key={g.key}>
+            <Tip content={`${g.note} Click to go to its first card.`}>
+              <button
+                type="button"
+                onClick={() => goTo(anchorOf(g.first))}
+                className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[12px] text-fg-muted hover:bg-surface-2 hover:text-fg"
+              >
+                <Dot tone={g.tone} />
+                {g.title}
+                <span className="tabular-nums">
+                  {g.count - g.bad}/{g.count}
+                </span>
+              </button>
+            </Tip>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

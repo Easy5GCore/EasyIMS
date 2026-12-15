@@ -30,6 +30,62 @@ export const GROUPS = [
 ] as const;
 
 export type GroupKey = (typeof GROUPS)[number]["key"];
+export type Group = (typeof GROUPS)[number];
+
+/** groupOf is the group a function's card belongs to. */
+export function groupOf(f: Pick<NF, "group">): Group | undefined {
+  return GROUPS.find((g) => g.key === f.group);
+}
+
+/** byGroup orders the functions as the page's one grid of cards shows
+ * them: group by group in the order of GROUPS, each group in the order the
+ * API lists it. A function of a group this page doesn't know comes last. */
+export function byGroup<T extends Pick<NF, "group">>(fns: T[]): T[] {
+  const rank = (f: T) => {
+    const i = GROUPS.findIndex((g) => g.key === f.group);
+    return i < 0 ? GROUPS.length : i;
+  };
+  return fns
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i)
+    .map(({ f }) => f);
+}
+
+export type GroupStat = Group & {
+  count: number;
+  /** Functions of the group that aren't Healthy. */
+  bad: number;
+  /** The worst status in the group, as a tone: err when one is Down, warn
+   * when one Needs attention, neutral when one is Not running. */
+  tone: "ok" | "warn" | "err" | "neutral";
+  /** The group's first card, to scroll to. */
+  first: NF;
+};
+
+/** groupStats is each group that has a card, in page order, with how many
+ * of its functions are healthy. */
+export function groupStats(fns: NF[]): GroupStat[] {
+  const out: GroupStat[] = [];
+  for (const g of GROUPS) {
+    const of = fns.filter((f) => f.group === g.key);
+    if (of.length === 0) continue;
+    const has = (s: NF["status"]) => of.some((f) => f.status === s);
+    out.push({
+      ...g,
+      count: of.length,
+      bad: of.filter((f) => f.status !== "ok").length,
+      tone: has("down")
+        ? "err"
+        : has("warn")
+          ? "warn"
+          : has("off")
+            ? "neutral"
+            : "ok",
+      first: of[0],
+    });
+  }
+  return out;
+}
 
 /** anchorOf is the element id of a function's card. */
 export function anchorOf(f: Pick<NF, "key">) {

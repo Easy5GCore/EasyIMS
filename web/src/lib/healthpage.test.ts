@@ -2,8 +2,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  byGroup,
   cpuText,
   groupLogs,
+  groupOf,
+  groupStats,
   groupSockets,
   metricTip,
   summarize,
@@ -125,4 +128,46 @@ test("groupLogs folds lines that differ only in numbers", () => {
   const g = groupLogs([l("failed len: 10"), l("failed len: 99"), l("other")]);
   assert.equal(g.length, 2);
   assert.equal(g[0].count, 2);
+});
+
+test("byGroup puts the cards in group order, keeping the API order inside a group", () => {
+  const fns = [
+    fn({ key: "dns", group: "platform" }),
+    fn({ key: "pcscf", group: "signalling" }),
+    fn({ key: "pstn", group: "services" }),
+    fn({ key: "hss", group: "subscriber" }),
+    fn({ key: "monitoring", group: "platform" }),
+    fn({ key: "icscf", group: "signalling" }),
+    fn({ key: "media", group: "media" }),
+    fn({ key: "smsc", group: "services" }),
+  ];
+  assert.deepEqual(
+    byGroup(fns).map((f) => f.key),
+    ["pcscf", "icscf", "hss", "media", "pstn", "smsc", "dns", "monitoring"],
+  );
+  assert.equal(fns[0].key, "dns", "the input is left as it was");
+});
+
+test("groupStats counts each group with cards, in page order", () => {
+  const fns = [
+    fn({ key: "dns", group: "platform" }),
+    fn({ key: "pcscf", group: "signalling", status: "warn" }),
+    fn({ key: "icscf", group: "signalling" }),
+    fn({ key: "scscf", group: "signalling", status: "down" }),
+    fn({ key: "backup", group: "platform", status: "off" }),
+    fn({ key: "hss", group: "subscriber", status: "warn" }),
+    fn({ key: "media", group: "media" }),
+  ];
+  const s = groupStats(fns);
+  assert.deepEqual(
+    s.map((g) => [g.key, g.count, g.bad, g.tone, g.first.key]),
+    [
+      ["signalling", 3, 2, "err", "pcscf"],
+      ["subscriber", 1, 1, "warn", "hss"],
+      ["media", 1, 0, "ok", "media"],
+      ["platform", 2, 1, "neutral", "dns"],
+    ],
+  );
+  assert.equal(s[0].title, "Signalling");
+  assert.equal(groupOf({ group: "subscriber" })?.title, "Subscriber data");
 });

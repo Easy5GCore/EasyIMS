@@ -80,6 +80,7 @@ export function Cell({
   icon,
   muted,
   to,
+  dense,
   className,
 }: {
   label: string;
@@ -92,11 +93,18 @@ export function Cell({
   /** The figure isn't available: shown dimmed. */
   muted?: boolean;
   to?: React.ReactNode;
+  /** Less padding, a smaller value and no empty subline: for cards that
+   * hold many figures in a fixed height (the Health page's function cards). */
+  dense?: boolean;
   className?: string;
 }) {
   return (
     <div
-      className={cn("flex min-w-0 flex-col bg-surface px-4 py-3", className)}
+      className={cn(
+        "flex min-w-0 flex-col bg-surface px-4",
+        dense ? "py-2.5" : "py-3",
+        className,
+      )}
     >
       <Tip content={tip}>
         <div className="flex min-w-0 cursor-default items-start gap-2">
@@ -104,7 +112,10 @@ export function Cell({
             <p className="label-caps truncate">{label}</p>
             <p
               className={cn(
-                "mt-1 text-[22px] leading-7 font-semibold tracking-tight tabular-nums",
+                "font-semibold tracking-tight tabular-nums",
+                dense
+                  ? "mt-0.5 text-[19px] leading-6"
+                  : "mt-1 text-[22px] leading-7",
                 muted ? "text-fg-subtle" : valueTone[tone],
               )}
             >
@@ -114,9 +125,11 @@ export function Cell({
           {icon && <IconTile icon={icon} tone={muted ? "neutral" : tone} />}
         </div>
       </Tip>
-      <div className="mt-0.5 min-h-4 truncate text-[12px] text-fg-muted">
-        {sub}
-      </div>
+      {(!dense || sub) && (
+        <div className="mt-0.5 min-h-4 truncate text-[12px] text-fg-muted">
+          {sub}
+        </div>
+      )}
       {to && <div className="mt-1">{to}</div>}
     </div>
   );

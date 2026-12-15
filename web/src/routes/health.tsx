@@ -19,12 +19,12 @@ import {
 } from "@/components/ui";
 import { FunctionCard } from "@/components/health/FunctionCard";
 import {
-  GroupHeading,
+  FunctionsHeading,
   HostCard,
   Kpis,
   ProblemList,
 } from "@/components/health/Summary";
-import { GROUPS, summarize } from "@/lib/healthpage";
+import { byGroup, groupStats, summarize } from "@/lib/healthpage";
 import { TestPhoneCard } from "@/components/testphone/TestPhoneCard";
 import { WrongAPNPanel } from "@/components/wifi/access";
 import {
@@ -159,25 +159,18 @@ export function HealthPage() {
           <Kpis s={sum} />
           <ProblemList s={sum} />
           <HostCard host={d.host} />
-          {GROUPS.map((g) => {
-            const fns = d.functions.filter((f) => f.group === g.key);
-            if (fns.length === 0) return null;
-            return (
-              <section key={g.key} className="mb-5">
-                <GroupHeading
-                  title={g.title}
-                  note={g.note}
-                  count={fns.length}
-                  bad={fns.filter((f) => f.status !== "ok").length}
-                />
-                <div className="grid gap-4 xl:auto-rows-fr xl:grid-cols-2">
-                  {fns.map((f) => (
-                    <FunctionCard key={f.key} f={f} peers={d.peers} now={now} />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+          {d.functions.length > 0 && (
+            <section className="mb-5">
+              <FunctionsHeading groups={groupStats(d.functions)} />
+              {/* One grid for every card, in group order: as many columns of
+                  at least 30rem as fit, and every card the same height. */}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-4">
+                {byGroup(d.functions).map((f) => (
+                  <FunctionCard key={f.key} f={f} peers={d.peers} now={now} />
+                ))}
+              </div>
+            </section>
+          )}
           <div className="mb-4">
             <TestPhoneCard />
           </div>

@@ -1,6 +1,12 @@
 // One IMS function on the Health page: a split card with its status, the
 // figures its daemon reports, its systemd units, its checks, sockets,
 // Diameter peers and latest error lines, and links to where to go next.
+//
+// Every card has the same height from md up (CARD_H), so the page's one grid
+// of cards stays aligned: the header, the problems and the links stay put and
+// the figures and details scroll inside the card. On a narrow screen (one
+// column) a card takes its own height and only its details scroll.
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { fmtBytes, fmtDuration, fmtRelative, cn } from "@/lib/utils";
 import { useCan } from "@/lib/auth";
@@ -12,6 +18,7 @@ import {
   anchorOf,
   cpuText,
   groupLogs,
+  groupOf,
   groupSockets,
   metricTip,
   unitUptime,
@@ -41,6 +48,9 @@ const statusTip = {
   down: "A service of this function is not running.",
   off: "None of this function's services is running (it is switched off or was never started).",
 } as const;
+/** The height of every function card from md up. */
+const CARD_H = "md:h-[32rem]";
+
 const checkTone: Record<Check["result"], Tone> = {
   ok: "ok",
   warn: "warn",
@@ -64,6 +74,52 @@ function Fillers({ n }: { n: number }) {
   );
 }
 
+/** Scroller is a part of a card that may scroll (inner); while more of it is
+ * below the visible part, a fade at its bottom says so. The fade sits in a
+ * relative wrapper (outer) that has the scroller's visible size. */
+function Scroller({
+  outer,
+  inner,
+  children,
+}: {
+  outer?: string;
+  inner: string;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(false);
+  // No dependencies: the content changes with every refresh, so this
+  // re-measures after each render; setBelow only renders on a change.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () =>
+      setBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    for (const c of Array.from(el.children)) ro.observe(c);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  });
+  return (
+    <div className={cn("relative", outer)}>
+      <div ref={ref} className={inner}>
+        {children}
+      </div>
+      {below && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-8 bg-linear-to-t from-surface to-transparent"
+        />
+      )}
+    </div>
+  );
+}
+
 function SectionHead({
   children,
   tip,
@@ -73,14 +129,17 @@ function SectionHead({
   tip: React.ReactNode;
   right?: React.ReactNode;
 }) {
+  // Sticky in the card's scrolling body, so a long list keeps its title.
   return (
-    <div className="flex items-center gap-2 bg-surface-2/50 px-4 py-1.5">
-      <Tip content={tip}>
-        <h3 className="label-caps cursor-default">{children}</h3>
-      </Tip>
-      {right && (
-        <span className="ml-auto text-[11.5px] text-fg-muted">{right}</span>
-      )}
+    <div className="sticky top-0 z-[1] bg-surface">
+      <div className="flex items-center gap-2 bg-surface-2/50 px-4 py-1.5">
+        <Tip content={tip}>
+          <h3 className="label-caps cursor-default">{children}</h3>
+        </Tip>
+        {right && (
+          <span className="ml-auto text-[11.5px] text-fg-muted">{right}</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -291,33 +350,42 @@ export function FunctionCard({
   ).length;
   const sip = f.group === "signalling" || f.group === "media";
   const unitsParam = f.units.map((u) => u.name).join(",");
+  const group = groupOf(f);
 
   return (
     <section
       id={anchorOf(f)}
       className={cn(
         "panel flex min-w-0 scroll-mt-4 flex-col overflow-hidden",
+        CARD_H,
         f.status === "down" && "border-err/60",
         f.status === "warn" && "border-warn/60",
       )}
     >
-      <div className="flex items-start gap-3 bg-surface px-4 py-3">
+      <div className="flex shrink-0 items-start gap-3 bg-surface px-4 py-3">
         <div className="min-w-0 flex-1">
+          {group && (
+            <Tip content={group.note}>
+              <p className="w-fit cursor-default text-[10.5px] leading-4 font-semibold tracking-wider text-fg-subtle uppercase">
+                {group.title}
+              </p>
+            </Tip>
+          )}
           <div className="flex items-center gap-2">
             <Dot tone={tone} pulse={f.status === "ok"} />
             <h2 className="truncate text-[14px] font-semibold">{f.name}</h2>
           </div>
-          {(f.fqdn || f.version) && (
-            <p className="mono mt-0.5 truncate text-[11.5px] text-fg-muted">
-              {f.fqdn}
-              {f.fqdn && f.version ? " · " : ""}
-              {f.version && (
-                <Tip content="The version the daemon or the EasyIMS build reports.">
-                  <span className="cursor-default">{f.version}</span>
-                </Tip>
-              )}
-            </p>
-          )}
+          {/* Kept when empty, so every header has the same height and the
+              figures of neighbouring cards line up. */}
+          <p className="mono mt-0.5 h-4 truncate text-[11.5px] leading-4 text-fg-muted">
+            {f.fqdn}
+            {f.fqdn && f.version ? " · " : ""}
+            {f.version && (
+              <Tip content="The version the daemon or the EasyIMS build reports.">
+                <span className="cursor-default">{f.version}</span>
+              </Tip>
+            )}
+          </p>
         </div>
         <Tip content={statusTip[f.status]}>
           <span className="cursor-default">
@@ -329,7 +397,7 @@ export function FunctionCard({
       {f.problems.length > 0 && (
         <ul
           className={cn(
-            "space-y-1 border-t border-line px-4 py-2.5 text-[12.5px]",
+            "max-h-24 shrink-0 space-y-1 overflow-y-auto border-t border-line px-4 py-2.5 text-[12.5px]",
             f.status === "down"
               ? "bg-err-soft text-err"
               : "bg-warn-soft text-warn",
@@ -341,166 +409,178 @@ export function FunctionCard({
         </ul>
       )}
 
-      {cells.length > 0 && (
-        <div className="border-t border-line">
+      {/* The body: from md up it fills the card's fixed height and scrolls. */}
+      <Scroller
+        outer="flex min-h-0 flex-1 flex-col border-t border-line bg-surface"
+        inner="min-h-0 flex-1 divide-y divide-line md:overflow-y-auto"
+      >
+        {cells.length > 0 && (
           <Split className="grid-cols-2 sm:grid-cols-3">
             {cells.map((c) => (
               <Cell
                 key={c.label}
+                dense
                 label={c.label}
                 value={
                   c.value.length > 9 ? (
-                    <span className="text-[16px]">{c.value}</span>
+                    <span className="text-[15px]">{c.value}</span>
                   ) : (
                     c.value
                   )
                 }
                 tone={c.tone}
                 sub={c.sub}
-                tip={c.tip}
+                // The label comes first: in a narrow card it is cut short.
+                tip={
+                  <>
+                    <span className="font-semibold">{c.label}</span>: {c.tip}
+                  </>
+                }
               />
             ))}
             <Fillers n={cells.length} />
           </Split>
-        </div>
-      )}
-
-      <div className="min-h-32 flex-1 overflow-y-auto border-t border-line bg-surface [max-height:21rem]">
-        {f.units.length > 0 && (
-          <div className="border-t border-line">
-            <SectionHead
-              tip="The systemd services that make up this function, with what systemd knows about each."
-              right={`${active.length} of ${f.units.length} running`}
-            >
-              Services
-            </SectionHead>
-            <ul className="grid gap-px bg-line">
-              {f.units.map((u) => (
-                <UnitRow key={u.name} u={u} now={now} />
-              ))}
-            </ul>
-          </div>
         )}
 
-        {f.checks.length > 0 && (
-          <div className="border-t border-line">
-            <SectionHead
-              tip="What was checked in this refresh: service states, Diameter peers and any figure flagged as a warning."
-              right={
-                checksBad > 0
-                  ? `${checksBad} of ${f.checks.length} need attention`
-                  : `${f.checks.length} passing`
-              }
-            >
-              Checks
-            </SectionHead>
-            <ul className="grid gap-px bg-line">
-              {f.checks
-                .filter((c) => c.result !== "ok" || f.checks.length <= 4)
-                .map((c) => (
-                  <CheckRow key={c.name} c={c} />
+        {/* The details: on a narrow screen they scroll on their own. */}
+        <Scroller inner="divide-y divide-line max-md:max-h-[21rem] max-md:overflow-y-auto">
+          {f.units.length > 0 && (
+            <div>
+              <SectionHead
+                tip="The systemd services that make up this function, with what systemd knows about each."
+                right={`${active.length} of ${f.units.length} running`}
+              >
+                Services
+              </SectionHead>
+              <ul className="grid gap-px bg-line">
+                {f.units.map((u) => (
+                  <UnitRow key={u.name} u={u} now={now} />
                 ))}
-            </ul>
-            {f.checks.length > 4 && f.checks.some((c) => c.result === "ok") && (
-              <details className="border-t border-line bg-surface">
-                <summary className="cursor-pointer px-4 py-1.5 text-[12px] text-accent select-none hover:underline">
-                  {f.checks.filter((c) => c.result === "ok").length} passing
-                  checks
-                </summary>
-                <ul className="grid gap-px bg-line">
-                  {f.checks
-                    .filter((c) => c.result === "ok")
-                    .map((c) => (
-                      <CheckRow key={c.name} c={c} />
-                    ))}
-                </ul>
-              </details>
-            )}
-          </div>
-        )}
-
-        {own.length > 0 && (
-          <div className="border-t border-line">
-            <SectionHead
-              tip="This function's Diameter connections (Cx to the HSS, Rx to the PCRF, Ro to the OCS, N5), read from the Kamailio cdp module."
-              right={`${own.filter((p) => p.up).length} of ${own.length} up`}
-            >
-              Diameter peers
-            </SectionHead>
-            <div className="bg-line">
-              <Peers peers={own} />
+              </ul>
             </div>
-          </div>
-        )}
+          )}
 
-        {f.listeners.length > 0 && (
-          <div className="border-t border-line">
-            <SectionHead tip="Sockets the function's processes listen on (TCP) or have bound (UDP), read from the kernel's socket tables.">
-              Listening sockets
-            </SectionHead>
-            <div className="flex flex-wrap gap-1.5 bg-surface px-4 py-2">
-              {groupSockets(f.listeners).map((g) => (
-                <Tip
-                  key={`${g.proto}${g.addr}`}
-                  content={`${g.proto.toUpperCase()} on ${g.addr === "*" ? "every address" : g.addr}, ports ${g.ports}`}
-                >
-                  <span className="mono cursor-default rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px] text-fg-muted">
-                    {g.proto} {g.addr}:{g.ports}
-                  </span>
-                </Tip>
-              ))}
+          {f.checks.length > 0 && (
+            <div>
+              <SectionHead
+                tip="What was checked in this refresh: service states, Diameter peers and any figure flagged as a warning."
+                right={
+                  checksBad > 0
+                    ? `${checksBad} of ${f.checks.length} need attention`
+                    : `${f.checks.length} passing`
+                }
+              >
+                Checks
+              </SectionHead>
+              <ul className="grid gap-px bg-line">
+                {f.checks
+                  .filter((c) => c.result !== "ok" || f.checks.length <= 4)
+                  .map((c) => (
+                    <CheckRow key={c.name} c={c} />
+                  ))}
+              </ul>
+              {f.checks.length > 4 &&
+                f.checks.some((c) => c.result === "ok") && (
+                  <details className="border-t border-line bg-surface">
+                    <summary className="cursor-pointer px-4 py-1.5 text-[12px] text-accent select-none hover:underline">
+                      {f.checks.filter((c) => c.result === "ok").length} passing
+                      checks
+                    </summary>
+                    <ul className="grid gap-px bg-line">
+                      {f.checks
+                        .filter((c) => c.result === "ok")
+                        .map((c) => (
+                          <CheckRow key={c.name} c={c} />
+                        ))}
+                    </ul>
+                  </details>
+                )}
             </div>
-          </div>
-        )}
+          )}
 
-        {f.logs.length > 0 && (
-          <div className="border-t border-line">
-            <SectionHead
-              tip="The newest error-level lines (syslog priority 3 and worse) of this function's services. Secrets are redacted by the agent; long numbers such as IMSIs and phone numbers are masked."
-              right="subscriber numbers masked"
-            >
-              Latest errors
-            </SectionHead>
-            <ul className="grid gap-px bg-line">
-              {groupLogs(f.logs)
-                .slice(0, 4)
-                .map(({ line: l, count }, i) => (
-                  <li
-                    key={i}
-                    className="bg-surface px-4 py-1.5 text-[11.5px] leading-snug"
+          {own.length > 0 && (
+            <div>
+              <SectionHead
+                tip="This function's Diameter connections (Cx to the HSS, Rx to the PCRF, Ro to the OCS, N5), read from the Kamailio cdp module."
+                right={`${own.filter((p) => p.up).length} of ${own.length} up`}
+              >
+                Diameter peers
+              </SectionHead>
+              <div className="bg-line">
+                <Peers peers={own} />
+              </div>
+            </div>
+          )}
+
+          {f.listeners.length > 0 && (
+            <div>
+              <SectionHead tip="Sockets the function's processes listen on (TCP) or have bound (UDP), read from the kernel's socket tables.">
+                Listening sockets
+              </SectionHead>
+              <div className="flex flex-wrap gap-1.5 bg-surface px-4 py-2">
+                {groupSockets(f.listeners).map((g) => (
+                  <Tip
+                    key={`${g.proto}${g.addr}`}
+                    content={`${g.proto.toUpperCase()} on ${g.addr === "*" ? "every address" : g.addr}, ports ${g.ports}`}
                   >
-                    <span className="text-fg-subtle">
-                      <Tip content={new Date(l.ts).toLocaleString()}>
-                        <span className="cursor-default">
-                          {fmtRelative(l.ts)}
-                        </span>
-                      </Tip>{" "}
-                      {l.unit.replace(/\.service$/, "")}
-                      {count > 1 && (
-                        <Tip content="Lines among the newest few that differ only in their numbers are folded into one.">
-                          <span className="ml-2 cursor-default text-warn">
-                            +{count - 1} similar
-                          </span>
-                        </Tip>
-                      )}
+                    <span className="mono cursor-default rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px] text-fg-muted">
+                      {g.proto} {g.addr}:{g.ports}
                     </span>
-                    <p className="mono mt-0.5 break-words text-fg-muted">
-                      {l.message}
-                    </p>
-                  </li>
+                  </Tip>
                 ))}
-            </ul>
-          </div>
-        )}
+              </div>
+            </div>
+          )}
 
-        {f.crashes && (
-          <div className="border-t border-line bg-surface px-4 py-2.5">
-            <CrashAck name={f.name} crashes={f.crashes} />
-          </div>
-        )}
-      </div>
+          {f.logs.length > 0 && (
+            <div>
+              <SectionHead
+                tip="The newest error-level lines (syslog priority 3 and worse) of this function's services. Secrets are redacted by the agent; long numbers such as IMSIs and phone numbers are masked."
+                right="subscriber numbers masked"
+              >
+                Latest errors
+              </SectionHead>
+              <ul className="grid gap-px bg-line">
+                {groupLogs(f.logs)
+                  .slice(0, 4)
+                  .map(({ line: l, count }, i) => (
+                    <li
+                      key={i}
+                      className="bg-surface px-4 py-1.5 text-[11.5px] leading-snug"
+                    >
+                      <span className="text-fg-subtle">
+                        <Tip content={new Date(l.ts).toLocaleString()}>
+                          <span className="cursor-default">
+                            {fmtRelative(l.ts)}
+                          </span>
+                        </Tip>{" "}
+                        {l.unit.replace(/\.service$/, "")}
+                        {count > 1 && (
+                          <Tip content="Lines among the newest few that differ only in their numbers are folded into one.">
+                            <span className="ml-2 cursor-default text-warn">
+                              +{count - 1} similar
+                            </span>
+                          </Tip>
+                        )}
+                      </span>
+                      <p className="mono mt-0.5 break-words text-fg-muted">
+                        {l.message}
+                      </p>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
 
-      <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-surface px-4 py-2">
+          {f.crashes && (
+            <div className="bg-surface px-4 py-2.5">
+              <CrashAck name={f.name} crashes={f.crashes} />
+            </div>
+          )}
+        </Scroller>
+      </Scroller>
+
+      <div className="mt-auto flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-surface px-4 py-2">
         {f.key === "backup" ? (
           <Link to="/system" search={{ tab: "backup" }} className={drill}>
             Backup &amp; restore
