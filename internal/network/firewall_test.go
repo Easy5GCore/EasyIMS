@@ -9,21 +9,21 @@ import (
 func fwFixture() (Model, []Binding, map[string][]string) {
 	m, _, _ := ImportNetplan(vm110Netplan, nil)
 	m.Firewall = DefaultFirewall()
-	m.Firewall.MgmtSources = []string{"172.16.0.0/24", "2001:db8::/32"}
+	m.Firewall.MgmtSources = []string{"192.0.2.0/24", "2001:db8::/32"}
 	m.Firewall.UEPools = []string{"10.45.0.0/16"}
 	m.Firewall.Rules = []Rule{{Description: "SNMP from NMS", Action: "accept", Protocol: "udp", Ports: "161", Sources: []string{"192.0.2.50"}},
 		{Action: "drop", Protocol: "tcp", Ports: "111"}}
 	m.Normalize()
 	b := []Binding{
-		{Address: "172.16.0.220", UsedBy: "The EasyIMS web UI", Proto: "tcp", Ports: "8443", From: FromMgmt},
-		{Address: "172.16.0.220", UsedBy: "The P-CSCF", Proto: "tcp+udp", Ports: "5060", From: FromUE},
-		{Address: "172.16.0.220", UsedBy: "The P-CSCF (IPsec ports)", Proto: "tcp+udp", Ports: "5100-5109,6100-6109", From: FromUE},
-		{Address: "172.16.0.220", UsedBy: "The P-CSCF (IPsec ESP)", Proto: "esp", From: FromUE},
-		{Address: "172.16.0.220", UsedBy: "The P-CSCF (Rx Diameter)", Proto: "tcp+sctp", Ports: "3871", From: FromCore},
-		{Address: "172.16.0.220", UsedBy: "rtpengine (media)", Proto: "udp", Ports: "20000-30000", From: FromUE},
+		{Address: "192.0.2.220", UsedBy: "The EasyIMS web UI", Proto: "tcp", Ports: "8443", From: FromMgmt},
+		{Address: "192.0.2.220", UsedBy: "The P-CSCF", Proto: "tcp+udp", Ports: "5060", From: FromUE},
+		{Address: "192.0.2.220", UsedBy: "The P-CSCF (IPsec ports)", Proto: "tcp+udp", Ports: "5100-5109,6100-6109", From: FromUE},
+		{Address: "192.0.2.220", UsedBy: "The P-CSCF (IPsec ESP)", Proto: "esp", From: FromUE},
+		{Address: "192.0.2.220", UsedBy: "The P-CSCF (Rx Diameter)", Proto: "tcp+sctp", Ports: "3871", From: FromCore},
+		{Address: "192.0.2.220", UsedBy: "rtpengine (media)", Proto: "udp", Ports: "20000-30000", From: FromUE},
 		{Address: "127.0.1.1", UsedBy: "The I-CSCF", Proto: "tcp+udp", Ports: "4060", From: FromLocal},
 	}
-	return m, b, map[string][]string{"core": {"172.16.0.168"}}
+	return m, b, map[string][]string{"core": {"192.0.2.168"}}
 }
 
 func TestRenderFirewall(t *testing.T) {
@@ -37,9 +37,9 @@ func TestRenderFirewall(t *testing.T) {
 	}
 	for _, want := range []string{
 		"policy drop;",
-		"set mgmt_v4 {", "elements = { 172.16.0.0/24 }", "set mgmt_v6 {",
-		"elements = { 172.16.0.168 }",
-		`ip daddr 172.16.0.220 ip saddr @ue_v4 udp dport 5060 accept comment "The P-CSCF"`,
+		"set mgmt_v4 {", "elements = { 192.0.2.0/24 }", "set mgmt_v6 {",
+		"elements = { 192.0.2.168 }",
+		`ip daddr 192.0.2.220 ip saddr @ue_v4 udp dport 5060 accept comment "The P-CSCF"`,
 		"udp dport { 5100-5109, 6100-6109 }",
 		"meta l4proto esp accept",
 		`ip saddr @core_v4 sctp dport 3871 accept`,
@@ -67,12 +67,12 @@ func TestRenderFirewall(t *testing.T) {
 func TestRenderFirewallOverlappingSets(t *testing.T) {
 	m, b, _ := fwFixture()
 	m.Firewall.UEPools = []string{"10.45.0.0/16", "10.45.0.0/24", "10.46.0.0/24"}
-	m.Firewall.CorePeers = []string{"172.16.0.0/24", "2001:db8::/32", "2001:db8::1"}
+	m.Firewall.CorePeers = []string{"192.0.2.0/24", "2001:db8::/32", "2001:db8::1"}
 	m.Normalize()
 	if p := m.Validate(); len(p) > 0 {
 		t.Fatal(p)
 	}
-	r := RenderFirewall(m, b, map[string][]string{"core": {"172.16.0.168"}})
+	r := RenderFirewall(m, b, map[string][]string{"core": {"192.0.2.168"}})
 	for _, set := range []string{"ue_v4", "core_v4", "core_v6", "mgmt_v4", "mgmt_v6"} {
 		i := strings.Index(r, "set "+set+" {")
 		if i < 0 {
@@ -94,7 +94,7 @@ func TestAudit(t *testing.T) {
 		{Proto: "tcp", Address: "0.0.0.0", Port: 22, Process: "sshd"},
 		{Proto: "tcp", Address: "0.0.0.0", Port: 111, Process: "rpcbind"},
 		{Proto: "udp", Address: "0.0.0.0", Port: 111, Process: "rpcbind"},
-		{Proto: "udp", Address: "172.16.0.220", Port: 5060, Process: "kamailio"},
+		{Proto: "udp", Address: "192.0.2.220", Port: 5060, Process: "kamailio"},
 		{Proto: "tcp", Address: "127.0.0.1", Port: 3306, Process: "mariadbd"},
 	}
 	got := map[string]string{}
