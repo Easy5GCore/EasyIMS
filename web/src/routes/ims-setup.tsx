@@ -244,6 +244,16 @@ export function IMSSetupPage() {
                 <Save className="size-3.5" /> Save draft
               </Button>
             )}
+            {writable && (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={deploy.isPending || step === 4}
+                onClick={() => setStep(4)}
+              >
+                <Play className="size-3.5" /> Review & deploy
+              </Button>
+            )}
           </div>
         }
       />
@@ -264,38 +274,26 @@ export function IMSSetupPage() {
         </Callout>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-        <nav className="space-y-0.5">
-          {steps.map((s, i) => {
-            const Icon = s.icon;
-            return (
-              <button
-                key={s.key}
-                disabled={(i === 5 && !jobId) || deploy.isPending}
-                onClick={() => setStep(i)}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors disabled:opacity-40",
-                  step === i
-                    ? "bg-surface-3 font-medium text-fg"
-                    : "text-fg-muted hover:bg-surface-2 hover:text-fg",
-                )}
-              >
-                <span
-                  className={cn(
-                    "grid size-5 place-items-center rounded-full border text-[11px]",
-                    step === i
-                      ? "border-accent text-accent"
-                      : "border-line-strong",
-                  )}
-                >
-                  {i + 1}
-                </span>
-                <Icon className="size-3.5" />
-                {s.title}
-              </button>
-            );
-          })}
-        </nav>
+<div className="mb-4">
+<Segmented<string>
+value={String(step)}
+onChange={(k) => setStep(Number(k))}
+options={steps.map((s, i) => {
+const Icon = s.icon;
+return {
+value: String(i),
+disabled: (i === 5 && !jobId) || deploy.isPending,
+label: (
+<>
+<span className={cn("grid size-4 place-items-center rounded-full border text-[10px]", step === i ? "border-accent text-accent" : "border-line-strong")}>{i + 1}</span>
+<Icon className="size-3.5" /> {s.title}
+</>
+),
+};
+})}
+/>
+</div>
+
 
         <div className="min-w-0">
           {step === 0 && (
@@ -354,7 +352,6 @@ export function IMSSetupPage() {
             </div>
           )}
         </div>
-      </div>
     </Page>
   );
 }

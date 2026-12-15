@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, ClipboardCheck, Download, LogOut, Megaphone, Rou
 import type { Schemas } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { advertiseOptions, isEBGP, masked, newRouting, overlaps, prefix4, summary } from "@/lib/routing";
-import { Badge, Button, Callout, Card, CardHeader, Field, Input, Switch } from "@/components/ui";
+import { Badge, Button, Callout, Card, CardHeader, Field, Input, Switch, Segmented } from "@/components/ui";
 import {
   ImportFields,
   type Model,
@@ -138,41 +138,36 @@ export function RoutingWizard({
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-      <nav className="space-y-0.5" aria-label="Dynamic routing setup steps">
-        <p className="label-caps px-3 pb-1.5">Set up dynamic routing</p>
-        {steps.map((s, i) => {
-          const Icon = s.icon;
-          return (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => go(s.key)}
-              className={cn(
-                "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors",
-                step === s.key ? "bg-surface-3 font-medium text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full border text-[11px]",
-                  step === s.key ? "border-accent text-accent" : "border-line-strong",
-                )}
-              >
-                {i + 1}
-              </span>
-              <Icon className="size-3.5 shrink-0" />
-              <span className="flex-1">{s.title}</span>
-              {problems[s.key] && s.key !== step && <span className="size-2 rounded-full bg-warn" aria-label="needs attention" />}
-            </button>
-          );
-        })}
-        <div className="pt-3">
-          <Button variant="ghost" size="sm" onClick={onExit}>
-            <LogOut className="size-3.5" /> Exit wizard
-          </Button>
-        </div>
-      </nav>
+    <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Segmented<Step>
+          value={step}
+          onChange={go}
+          options={steps.map((s, i) => {
+            const Icon = s.icon;
+            return {
+              value: s.key,
+              label: (
+                <>
+                  <span
+                    className={cn(
+                      "grid size-4 shrink-0 place-items-center rounded-full border text-[10px]",
+                      step === s.key ? "border-accent text-accent" : "border-line-strong",
+                    )}
+                  >
+                    {i + 1}
+                  </span>
+                  <Icon className="size-3.5 shrink-0" /> {s.title}
+                  {problems[s.key] && s.key !== step && <span className="size-2 rounded-full bg-warn" aria-label="needs attention" />}
+                </>
+              ),
+            };
+          })}
+        />
+        <Button variant="ghost" size="sm" onClick={onExit}>
+          <LogOut className="size-3.5" /> Exit wizard
+        </Button>
+      </div>
 
       <div className="min-w-0 space-y-4">
         {step === "transit" && (

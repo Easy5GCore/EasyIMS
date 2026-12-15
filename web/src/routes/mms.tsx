@@ -261,7 +261,7 @@ export function MMSPage() {
                 loading={toReview}
                 onClick={() => void review()}
               >
-                <Play className="size-3.5" /> Deploy
+                <Play className="size-3.5" /> Review & deploy
               </Button>
             )}
           </div>
@@ -288,35 +288,31 @@ export function MMSPage() {
         </Callout>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-        <nav className="space-y-0.5" aria-label="MMS sections">
-          {sections.map((s) => {
-            const Icon = s.icon;
-            const disabled =
-              (s.key === "deploy" && !jobId) ||
-              deploy.isPending ||
-              (s.key === "review" && (save.isPending || !writable));
-            const waiting = status.data?.mmsc ? waitingCount(status.data) : 0;
-            return (
-              <button
-                key={s.key}
-                type="button"
-                disabled={disabled}
-                onClick={() => (s.key === "review" ? void review() : setSection(s.key))}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors disabled:opacity-40",
-                  s.key === "settings" && "mt-3",
-                  section === s.key ? "bg-surface-3 font-medium text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
-                )}
-              >
-                <Icon className="size-3.5" />
-                <span className="flex-1">{s.title}</span>
-                {s.key === "messages" && waiting > 0 && <span className="text-[11px] text-warn tabular-nums">{waiting}</span>}
-                {s.key === "settings" && state.problems.length > 0 && <Dot tone="warn" />}
-              </button>
-            );
-          })}
-        </nav>
+<div className="mb-4">
+<Segmented<SectionKey>
+value={section}
+onChange={(k) => (k === "review" ? void review() : setSection(k))}
+options={sections.map((s) => {
+const Icon = s.icon;
+const waiting = status.data?.mmsc ? waitingCount(status.data) : 0;
+return {
+value: s.key,
+disabled:
+(s.key === "deploy" && !jobId) ||
+deploy.isPending ||
+(s.key === "review" && (save.isPending || !writable)),
+label: (
+<>
+<Icon className="size-3.5" /> {s.title}
+{s.key === "messages" && waiting > 0 && <span className="text-[11px] text-warn tabular-nums">{waiting}</span>}
+{s.key === "settings" && state.problems.length > 0 && <Dot tone="warn" />}
+</>
+),
+};
+})}
+/>
+</div>
+
 
         <div className="min-w-0">
           {section === "overview" && (
@@ -342,7 +338,6 @@ export function MMSPage() {
           )}
           {section === "deploy" && <DeploySection jobId={jobId} onBack={() => void review()} />}
         </div>
-      </div>
 
       <Confirm
         open={blocker.status === "blocked"}

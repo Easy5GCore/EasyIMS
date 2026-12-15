@@ -84,7 +84,7 @@ Asterisk has no offline configuration checker like `kamailio -c`. EasyIMS's own 
 
 ## The PSTN Breakout page
 
-The page at [/pstn](/pstn) has these sections: **Overview**, **Carriers**, **Routes**, **Numbers**, **Short codes**, **Emergency**, **Gateway**, **Review** and **Deploy**. With nothing set up yet it starts the **setup wizard**, which walks through Gateway, Carrier, Numbering, Routes, Phone numbers, Short codes and emergency, and Review and save. You can run it again later with **Run setup wizard**.
+The page at [/pstn](/pstn) has these tabs, in a strip above the content (the header's **Review & deploy** button opens Review): **Overview**, **Carriers**, **Routes**, **Numbers**, **Short codes**, **Emergency**, **Gateway**, **Review** and **Deploy**. With nothing set up yet it starts the **setup wizard**, which walks through Gateway, Carrier, Numbering, Routes, Phone numbers, Short codes and emergency, and Review and save. You can run it again later with **Run setup wizard**.
 
 **Overview** shows the gateway's live state, refreshed every 10 seconds: whether it is running, uptime, calls and channels now. It also has a carrier table with each trunk's registration, reachability (the OPTIONS keepalive result), channels and state. A **Test a number** box shows what the saved settings would do with any number; it also appears under **Routes**.
 

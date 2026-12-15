@@ -57,6 +57,7 @@ import {
   Select,
   Spinner,
   Switch,
+  Segmented,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
@@ -275,7 +276,7 @@ export function WiFiPage() {
                 loading={toReview}
                 onClick={() => void review()}
               >
-                <Play className="size-3.5" /> Deploy
+                <Play className="size-3.5" /> Review & deploy
               </Button>
             )}
           </div>
@@ -309,42 +310,33 @@ export function WiFiPage() {
         </Callout>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-        <nav className="space-y-0.5" aria-label="Wi-Fi Calling sections">
-          {wifiSections.map((s) => {
-            const Icon = sectionIcon[s.key];
-            const disabled =
-              (s.key === "deploy" && !jobId) ||
-              deploy.isPending ||
-              (s.key === "review" && (save.isPending || !writable));
-            const warn =
-              (s.key === "checklist" && checklistWarn) ||
-              ((s.key === "qos" || s.key === "check") &&
-                state.problems.some((p) => problemSection(p) === s.key));
-            return (
-              <button
-                key={s.key}
-                type="button"
-                disabled={disabled}
-                aria-current={section === s.key ? "page" : undefined}
-                onClick={() =>
-                  s.key === "review" ? void review() : setSection(s.key)
-                }
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors disabled:opacity-40",
-                  s.key === "review" && "mt-3",
-                  section === s.key
-                    ? "bg-surface-3 font-medium text-fg"
-                    : "text-fg-muted hover:bg-surface-2 hover:text-fg",
-                )}
-              >
-                <Icon className="size-3.5" />
-                <span className="flex-1">{s.title}</span>
-                {warn && <Dot tone="warn" />}
-              </button>
-            );
-          })}
-        </nav>
+<div className="mb-4">
+<Segmented<WiFiSection>
+value={section}
+onChange={(k) => (k === "review" ? void review() : setSection(k))}
+options={wifiSections.map((s) => {
+const Icon = sectionIcon[s.key];
+const warn =
+(s.key === "checklist" && checklistWarn) ||
+((s.key === "qos" || s.key === "check") &&
+state.problems.some((p) => problemSection(p) === s.key));
+return {
+value: s.key,
+disabled:
+(s.key === "deploy" && !jobId) ||
+deploy.isPending ||
+(s.key === "review" && (save.isPending || !writable)),
+label: (
+<>
+<Icon className="size-3.5" /> {s.title}
+{warn && <Dot tone="warn" />}
+</>
+),
+};
+})}
+/>
+</div>
+
 
         <div className="min-w-0">
           {section === "overview" && (
@@ -410,7 +402,6 @@ export function WiFiPage() {
             <DeploySection jobId={jobId} onBack={() => void review()} />
           )}
         </div>
-      </div>
 
       <Confirm
         open={blocker.status === "blocked"}

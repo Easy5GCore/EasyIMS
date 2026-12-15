@@ -716,7 +716,7 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div
-      className="inline-flex rounded-md border border-line bg-surface-2 p-0.5"
+      className="inline-flex flex-wrap gap-0.5 rounded-md border border-line bg-surface-2 p-0.5"
       role="tablist"
     >
       {options.map((o) => (
