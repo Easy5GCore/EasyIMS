@@ -12330,6 +12330,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "import": {
+            "$ref": "#/components/schemas/NetworkImportPolicy",
+            "description": "What this host accepts from this neighbor; absent: the host's import policy (the one OSPF uses). The guard always applies first. For a packet core that announces its UE pools only to EasyIMS while OSPF keeps rejecting them"
+          },
           "keepalive": {
             "description": "Seconds; 0 keeps FRR's default (60)",
             "format": "int64",

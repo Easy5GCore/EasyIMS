@@ -506,12 +506,15 @@ export function ImportFields({
   guard,
   pools,
   hasStaticDefault,
+  neighbor = false,
 }: {
   p: ImportPolicy;
   set: (fn: (p: ImportPolicy) => void) => void;
   guard: string[];
   pools: string[];
   hasStaticDefault: boolean;
+  /** A BGP neighbor's own policy: no default preference (that is the host's). */
+  neighbor?: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -524,10 +527,16 @@ export function ImportFields({
               p.preset === k ? "border-accent/40 bg-accent-soft" : "border-line hover:bg-surface-2",
             )}
           >
-            <input type="radio" name="preset" className="mt-1" checked={p.preset === k} onChange={() => set((x) => void (x.preset = k))} />
+            <input
+              type="radio"
+              name={neighbor ? "neighbor-preset" : "preset"}
+              className="mt-1"
+              checked={p.preset === k}
+              onChange={() => set((x) => void (x.preset = k))}
+            />
             <span>
               <span className="font-medium">{presetLabel[k]}</span>
-              {k === "all" && <Badge tone="accent" className="ml-2">default</Badge>}
+              {k === "all" && !neighbor && <Badge tone="accent" className="ml-2">default</Badge>}
               <span className="block text-[12.5px] text-fg-muted">
                 {presetText[k]}
                 {(k === "default-and-ue-pools" || k === "ue-pools") && (
@@ -602,22 +611,24 @@ export function ImportFields({
           onChange={(e) => set((x) => void (x.reject = e.target.value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)))}
         />
       </Field>
-      <label className="flex items-start gap-2 text-sm">
-        <Switch
-          checked={p.prefer_learned_default}
-          onCheckedChange={(v) => set((x) => void (x.prefer_learned_default = v))}
-          label="Prefer a learned default"
-        />
-        <span>
-          Prefer a learned default over the static gateway
-          <span className="block text-[12.5px] text-fg-muted">
-            {hasStaticDefault
-              ? "Off: the static default gateway stays in use and a learned default is the backup. On: the static one becomes the backup (distance 250)."
-              : "There is no static default gateway: a learned default is used as it is."}
+      {!neighbor && (
+        <label className="flex items-start gap-2 text-sm">
+          <Switch
+            checked={p.prefer_learned_default}
+            onCheckedChange={(v) => set((x) => void (x.prefer_learned_default = v))}
+            label="Prefer a learned default"
+          />
+          <span>
+            Prefer a learned default over the static gateway
+            <span className="block text-[12.5px] text-fg-muted">
+              {hasStaticDefault
+                ? "Off: the static default gateway stays in use and a learned default is the backup. On: the static one becomes the backup (distance 250)."
+                : "There is no static default gateway: a learned default is used as it is."}
+            </span>
           </span>
-        </span>
-      </label>
-      {p.prefer_learned_default && (
+        </label>
+      )}
+      {p.prefer_learned_default && !neighbor && (
         <Callout tone="warn">
           If this page is reached through the default route and the learned path can't reach you, the change is reverted at
           its deadline.

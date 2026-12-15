@@ -61,7 +61,13 @@ By default EasyIMS accepts **everything** the neighbors send, except what the al
 - this host's connected subnets and its own announced prefixes, and every route that covers them;
 - loopback, link-local, multicast, `0.0.0.0/8` and their IPv6 equivalents.
 
-The guard comes first in the import policy, so neither the import setting nor the Advanced snippet can weaken it. After the guard, and before what you choose to learn, come two optional rejections of your own: **Never learn the UE pools** refuses any route equal to or inside a UE pool (for when the packet core also announces its pools over OSPF or BGP and the static routes to it should stay in use), and **Also never accept** lists further prefixes, written like the custom list (`192.0.2.0/24 le 32`). Validation refuses the UE pool switch with no UE pool declared or with a choice that accepts the pools, a pool set to be learned that the policy would reject, and **Prefer a learned default** when the default route is rejected. A **max-prefix** limit per BGP neighbor (1,000 by default, counting filtered routes) stops a neighbor from flooding the host: the session drops and retries after 15 minutes.
+The guard comes first in the import policy, so neither the import setting nor the Advanced snippet can weaken it. After the guard, and before what you choose to learn, come two optional rejections of your own: **Never learn the UE pools** refuses any route equal to or inside a UE pool (for when the packet core also announces its pools over OSPF or BGP and the static routes to it should stay in use), and **Also never accept** lists further prefixes, written like the custom list (`192.0.2.0/24 le 32`). Validation refuses the UE pool switch with no UE pool declared or with a choice that accepts the pools, a pool set to be learned that no import policy accepts, and **Prefer a learned default** when the default route is rejected. A **max-prefix** limit per BGP neighbor (1,000 by default, counting filtered routes) stops a neighbor from flooding the host: the session drops and retries after 15 minutes.
+
+### A neighbor's own import policy
+
+A BGP neighbor can have **its own import policy** (neighbor dialog, **Its own import policy**). Routes from that neighbor then go through it instead of the host's, while OSPF and the other neighbors keep the host's. It offers the same choices, **Never learn the UE pools** and **Also never accept** included, and the guard applies either way. The neighbor list marks such a neighbor with what it accepts, and its **Received** view explains a filtered route with its own lists.
+
+The usual case is a packet core that announces its UE pools to EasyIMS alone. When other cores in the network use the same pool subnets, the pools must stay out of OSPF, so the host's policy keeps **Never learn the UE pools** on. A direct BGP session with the core then carries the pools, and that neighbor's own policy is **UE pools only**. Nothing else in the network learns them. A pool set to be learned needs at least one way in: the host's policy (for OSPF) or a neighbor's own.
 
 ### Static routes stay primary
 
@@ -205,6 +211,17 @@ A PE at `203.0.113.1` in AS 64500, this host `203.0.113.2/31` in AS 64512, with 
 3. Advertise: `198.51.100.10/32` over BGP.
 4. Learn: **Default route and UE pools** (or **Everything**). The static default gateway stays primary unless you tick **Prefer a learned default**.
 5. Review and apply; **Keep** once the neighbor is **Established** and the received and accepted counts look right.
+
+### BGP from the packet core for the UE pools only
+
+The core at `192.0.2.1` in AS 64513 and this host at `192.0.2.2` share a transit, where both already run OSPF for their service addresses. Other cores announce the same pool subnets into OSPF.
+
+1. On the core (FRR): a BGP session to `192.0.2.2`, AS 64512, with BFD. Announce only the pools, from the core's connected routes on its tunnel interface (`network 10.45.0.0/24` and `network 10.46.0.0/24`), with an outbound route-map that permits only them and an inbound one that denies everything. On FRR 10.5, also give the neighbor explicit timers (`timers 60 180`): without them a BFD Down starts the 180-second hold timer instead of dropping the session.
+2. Routing (General settings): BGP on, local AS `64512`. Turning BGP on restarts FRR once, so OSPF re-forms (about 15 seconds).
+3. Neighbor `192.0.2.1`, remote AS `64513`, BFD on, **Its own import policy** on with **UE pools only**. A max-prefix of 100 is plenty.
+4. What this host learns: keep **Never learn the UE pools** on, so OSPF never brings the pools in.
+5. Routes tab: each UE pool's **Route source** **Learned, static fallback**, so the static route to the core takes over while the session is down.
+6. Review and apply. Once the neighbor is **Established** with 2 routes accepted and the UE pool card shows them learned over BGP, click **Keep**.
 
 ## Recovery
 

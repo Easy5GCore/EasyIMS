@@ -11,7 +11,12 @@ package agent
 // the same reason the agent never runs "systemctl reload frr": frrinit.sh
 // calls frr-reload.py without --stdout, which logs every applied line (and
 // the secrets in them) to /var/log/frr/frr-reload.log. A change to the set
-// of daemons restarts FRR instead.
+// of daemons restarts FRR instead. Don't swap that restart for "systemctl
+// reload frr" to spare the adjacencies either: frrinit.sh reload replaces
+// watchfrr, the process systemd tracks as the unit's main PID, and on
+// Ubuntu 26.04 (FRR 10.5) systemd then puts the unit in stop-sigterm and
+// SIGKILLs every daemon when the stop times out two minutes later (seen
+// in the lab). A restart drops OSPF and BGP for about 15 seconds.
 
 import (
 	"context"

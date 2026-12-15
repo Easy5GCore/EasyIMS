@@ -257,6 +257,11 @@ export function RoutingTab({
                         shut down
                       </Badge>
                     )}
+                    {n.import && (
+                      <Badge tone="info" className="ml-2" title="This neighbor has its own import policy">
+                        accepts: {presetLabel[n.import.preset]}
+                      </Badge>
+                    )}
                   </Td>
                   <Td className="mono">
                     {n.remote_asn}{" "}

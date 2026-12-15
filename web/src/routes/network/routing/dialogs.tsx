@@ -144,16 +144,52 @@ export function NeighborDialog({
   );
   const dup = bgp.neighbors.some((x, i) => i !== index && x.address === n.address);
   const pwMissing = n.auth === "md5" && !n.password_set && !n.password;
+  const customEmpty = !!n.import && n.import.preset === "custom" && n.import.accept.length === 0;
+  const pools = [...new Set([...model.routes.filter((r) => r.purpose === "ue_pool").map((r) => r.destination), ...(model.firewall?.ue_pools ?? [])])];
   return (
     <Dialog
       open
       wide
       onOpenChange={(v) => !v && onClose()}
       title={index >= 0 ? `BGP neighbor ${bgp.neighbors[index].address}` : "Add a BGP neighbor"}
-      footer={<SaveFooter onClose={onClose} ok={!!n.address && n.remote_asn > 0 && !dup && !pwMissing} onSave={() => (onSave(n), onClose())} />}
+      footer={
+        <SaveFooter onClose={onClose} ok={!!n.address && n.remote_asn > 0 && !dup && !pwMissing && !customEmpty} onSave={() => (onSave(n), onClose())} />
+      }
     >
       {dup && <ErrorBox error="That neighbor is already configured." className="mb-3" />}
       <NeighborFields n={n} set={set} localAS={bgp.asn} interfaces={model.interfaces.map((f) => f.name)} />
+      <div className="mt-5 space-y-3 border-t border-line pt-4">
+        <label className="flex items-start gap-2 text-sm">
+          <Switch
+            checked={!!n.import}
+            onCheckedChange={(v) =>
+              set((x) => {
+                if (v) x.import = { preset: "ue-pools", accept: [], prefer_learned_default: false };
+                else delete x.import;
+              })
+            }
+            label="Its own import policy"
+          />
+          <span>
+            Its own import policy
+            <span className="block text-[12.5px] text-fg-muted">
+              Off: routes from this neighbor go through the host's import policy, like OSPF's. On: they go through the policy
+              below instead, and OSPF and the other neighbors keep the host's. Use it for a packet core that announces its UE
+              pools to this host alone while OSPF keeps rejecting them. The guard applies either way.
+            </span>
+          </span>
+        </label>
+        {n.import && (
+          <ImportFields
+            p={n.import}
+            set={(fn) => set((x) => fn(x.import as ImportPolicy))}
+            guard={[]}
+            pools={pools}
+            hasStaticDefault={false}
+            neighbor
+          />
+        )}
+      </div>
     </Dialog>
   );
 }

@@ -161,6 +161,13 @@ func routingRisks(st *agentapi.NetState, old, m Model, admin Admin, impacts []Ro
 			if n.MaxPrefix > 10000 && (o == nil || o.MaxPrefix != n.MaxPrefix) {
 				w = append(w, fmt.Sprintf("%s: a max-prefix of %d is high for a host that only needs a default and UE pools; a misbehaving neighbor can fill the routing table.", n.Address, n.MaxPrefix))
 			}
+			if n.Import != nil && (o == nil || o.Import == nil || o.Import.Preset != n.Import.Preset) {
+				msg := fmt.Sprintf("%s has its own import policy (%s): routes from it go through that policy instead of the host's, which OSPF and the other neighbors keep. The guard still applies.", n.Address, n.Import.Preset)
+				if n.Import.Preset == ImportAll {
+					msg += " 'Everything' accepts all it sends; its max-prefix limit bounds how many."
+				}
+				w = append(w, msg)
+			}
 			if o != nil {
 				continue
 			}

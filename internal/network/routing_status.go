@@ -468,7 +468,7 @@ func listMatches(l []prefixListEntry, r netip.Prefix) (prefixListEntry, bool) {
 
 // filterReason explains why a received route was not accepted, from the
 // prefix-lists of the live frr.conf.
-func filterReason(conf string, localAS uint32, r frrBGPRoute) string {
+func filterReason(conf string, localAS uint32, neighbor string, r frrBGPRoute) string {
 	if slices.Contains(strings.Fields(r.Path), strconv.FormatUint(uint64(localAS), 10)) {
 		return fmt.Sprintf("this host's own AS (%d) is in the path: a loop", localAS)
 	}
@@ -480,6 +480,10 @@ func filterReason(conf string, localAS uint32, r frrBGPRoute) string {
 	guard, reject, imp := lists[plGuard], lists[plReject], lists[plImport]
 	if p.Addr().Is6() {
 		guard, reject, imp = lists[plGuard6], lists[plReject6], lists[plImport6]
+	}
+	// A neighbor with its own import policy has its own route-map.
+	if pli, plr, rm := neighborImportNames(neighbor, p.Addr().Is4()); neighbor != "" && strings.Contains(conf, "route-map "+rm+" ") {
+		reject, imp = lists[plr], lists[pli]
 	}
 	if e, ok := listMatches(guard, p); ok {
 		if e.le != 0 {
@@ -553,7 +557,7 @@ func (s *Service) BGPRoutes(ctx context.Context, addr, view string) ([]BGPRoute,
 			if _, ok := acc[p]; ok {
 				add(r, false, "")
 			} else {
-				add(r, true, filterReason(st.Routing.FRRConf, asn, r))
+				add(r, true, filterReason(st.Routing.FRRConf, asn, addr, r))
 			}
 		}
 	default:

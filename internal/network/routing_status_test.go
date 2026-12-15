@@ -153,18 +153,18 @@ func TestFilterReasons(t *testing.T) {
 	if len(rcv) != 5 || len(acc) != 3 {
 		t.Fatalf("received %d, accepted %d", len(rcv), len(acc))
 	}
-	if r := filterReason(string(conf), 65010, rcv["10.250.0.1/32"]); !strings.Contains(r, "own AS (65010) is in the path") {
+	if r := filterReason(string(conf), 65010, "", rcv["10.250.0.1/32"]); !strings.Contains(r, "own AS (65010) is in the path") {
 		t.Errorf("loop: %s", r)
 	}
-	if r := filterReason(string(conf), 65010, rcv["172.16.0.0/25"]); !strings.Contains(r, "inside 172.16.0.0/24") {
+	if r := filterReason(string(conf), 65010, "", rcv["172.16.0.0/25"]); !strings.Contains(r, "inside 172.16.0.0/24") {
 		t.Errorf("guard: %s", r)
 	}
-	if r := filterReason(string(conf), 65010, frrBGPRoute{Network: "172.16.0.0/16", Path: "65001"}); !strings.Contains(r, "covers protected addresses") {
+	if r := filterReason(string(conf), 65010, "", frrBGPRoute{Network: "172.16.0.0/16", Path: "65001"}); !strings.Contains(r, "covers protected addresses") {
 		t.Errorf("covering: %s", r)
 	}
 	// A preset that accepts only the default.
 	only := RenderFRR(routingFixtures()["import-default-only"], fixtureInput()).Conf
-	if r := filterReason(only, 65010, rcv["198.51.100.0/24"]); r != "not accepted by the import policy" {
+	if r := filterReason(only, 65010, "", rcv["198.51.100.0/24"]); r != "not accepted by the import policy" {
 		t.Errorf("import: %s", r)
 	}
 }

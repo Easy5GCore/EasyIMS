@@ -545,18 +545,51 @@ EasyIMS can run OSPF or BGP (FRR) on **Network → Dynamic routing** to announce
 addresses (P-CSCF, media, Rx/N5, trunk) and learn routes. It behaves as a host: IP forwarding stays
 off, and it never re-announces anything it learned, **the UE pools included**.
 
-Keep the UE pools out of dynamic routing on the core side as well. That is the reference lab's
-design:
+Keep the UE pools out of OSPF. That is the reference lab's design:
 
 - the core and every other node advertise only their service addresses (`/32`s on dummy interfaces)
   into OSPF area 0 over a transit VLAN;
-- the UE pools are **never advertised**, and every node rejects them on import;
-- EasyIMS reaches the pools with **static** UE pool routes via the core's transit address.
+- the UE pools **never enter OSPF**, and every node rejects them on import (other cores in the
+  network use the same pool subnets);
+- the core announces its pools to EasyIMS alone, over a direct BGP session on the transit with
+  BFD. EasyIMS gives that neighbor **its own import policy**, **UE pools only**, and keeps each UE
+  pool route as **Learned, static fallback**, so a static route via the core's transit address
+  takes over while the session is down.
 
-If something in your network does announce the pool ranges, turn on **Never learn the UE pools** in
-EasyIMS's dynamic routing settings, so its static routes stay in charge. (EasyIMS can also take a
-pool's route from OSPF or BGP, with **Route source** **Learned** or **Learned, static fallback**, where
-your routers already carry it; see [Dynamic routing](../../web/src/docs/network/dynamic-routing.md).)
+The core side of that session in FRR, with this host at `192.0.2.2` in AS 64512 and the core in
+AS 64513:
+
+```
+ip prefix-list UE_POOLS_TO_EASYIMS seq 5 permit 10.45.0.0/24
+ip prefix-list UE_POOLS_TO_EASYIMS seq 10 permit 10.46.0.0/24
+route-map BGP_EASYIMS_OUT permit 10
+ match ip address prefix-list UE_POOLS_TO_EASYIMS
+exit
+route-map BGP_EASYIMS_OUT deny 100
+exit
+route-map BGP_EASYIMS_IN deny 100
+exit
+router bgp 64513
+ no bgp default ipv4-unicast
+ neighbor 192.0.2.2 remote-as 64512
+ neighbor 192.0.2.2 bfd
+ neighbor 192.0.2.2 timers 60 180
+ address-family ipv4 unicast
+  network 10.45.0.0/24
+  network 10.46.0.0/24
+  neighbor 192.0.2.2 activate
+  neighbor 192.0.2.2 route-map BGP_EASYIMS_IN in
+  neighbor 192.0.2.2 route-map BGP_EASYIMS_OUT out
+ exit-address-family
+exit
+```
+
+The `network` lines announce the pools from the connected routes of the core's tunnel interface
+(`ogstun`). Turn on `bgpd` and `bfdd` in `/etc/frr/daemons` and restart FRR; don't reload it, since
+`systemctl reload frr` with new daemons leaves systemd killing all of FRR two minutes later on
+Ubuntu 26.04. Plain **static** UE pool routes via the core work too; the session adds
+withdrawal when the pools go away and a quick switch to a second core. See
+[Dynamic routing](../../web/src/docs/network/dynamic-routing.md).
 
 ## DNS
 

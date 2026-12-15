@@ -99,6 +99,9 @@ type Neighbor struct {
 	MaxPrefixMode  string `json:"max_prefix_mode" enum:"restart,warning-only" doc:"restart: drop the session and retry later; warning-only: only log"`
 	MaxPrefixRetry int    `json:"max_prefix_retry" doc:"Minutes before retrying after the limit tripped; 0 is 15"`
 	Shutdown       bool   `json:"shutdown" doc:"Keep the configuration but bring the session down"`
+	// Import is this neighbor's own import policy. Absent, the host's
+	// applies (the one OSPF uses). The guard always applies first.
+	Import *ImportPolicy `json:"import,omitempty" required:"false" doc:"What this host accepts from this neighbor; absent: the host's import policy (the one OSPF uses). The guard always applies first. For a packet core that announces its UE pools only to EasyIMS while OSPF keeps rejecting them"`
 }
 
 // BFDProfile is the BFD profile "easyims".
@@ -304,6 +307,10 @@ func (r *Routing) normalize() {
 			if !n.BFD {
 				n.BFDStrict = false
 			}
+			if n.Import != nil {
+				n.Import.normalize()
+				n.Import.PreferLearnedDefault = false
+			}
 		}
 	}
 	if r.BFD.Multiplier == 0 {
@@ -341,15 +348,45 @@ func (r *Routing) normalize() {
 			a.Anchor = false
 		}
 	}
-	if r.Import.Preset == "" {
-		r.Import.Preset = ImportAll
-	}
-	r.Import.Accept = cleanList(r.Import.Accept)
-	r.Import.Reject = cleanList(r.Import.Reject)
-	if r.Import.Preset != ImportCustom {
-		r.Import.Accept = []string{}
-	}
+	r.Import.normalize()
 	r.Advanced = strings.TrimRight(strings.ReplaceAll(r.Advanced, "\r\n", "\n"), " \n\t")
+}
+
+// normalize fills an import policy's defaults and cleans its lists.
+func (p *ImportPolicy) normalize() {
+	if p.Preset == "" {
+		p.Preset = ImportAll
+	}
+	p.Accept = cleanList(p.Accept)
+	p.Reject = cleanList(p.Reject)
+	if p.Preset != ImportCustom {
+		p.Accept = []string{}
+	}
+}
+
+// importFor is the import policy routes from neighbor n go through: its
+// own, else the host's.
+func (r *Routing) importFor(n Neighbor) *ImportPolicy {
+	if n.Import != nil {
+		return n.Import
+	}
+	return &r.Import
+}
+
+// importPaths are the import policies routes can arrive through: the
+// host's for OSPF (and for a host with no protocol at all), and each BGP
+// neighbor's.
+func (r *Routing) importPaths() []*ImportPolicy {
+	var out []*ImportPolicy
+	if r.OSPF != nil || r.BGP == nil || len(r.BGP.Neighbors) == 0 {
+		out = append(out, &r.Import)
+	}
+	if r.BGP != nil {
+		for _, n := range r.BGP.Neighbors {
+			out = append(out, r.importFor(n))
+		}
+	}
+	return out
 }
 
 // transit returns the transit on interface n.
@@ -562,21 +599,43 @@ func parseImportEntry(s string) (netip.Prefix, int, int, error) {
 	return p, ge, le, nil
 }
 
-// importAcceptsDefault reports whether the import policy can accept a
-// default route.
+// importAcceptsDefault reports whether a path routes arrive through (OSPF
+// or a BGP neighbor) can accept a default route.
 func (r *Routing) importAcceptsDefault(v4 bool) bool {
+	for _, p := range r.importPaths() {
+		if p.acceptsDefault(v4) {
+			return true
+		}
+	}
+	return false
+}
+
+// importAccepts reports whether a path routes arrive through can accept
+// prefix p.
+func (r *Routing) importAccepts(p netip.Prefix, pools []netip.Prefix) bool {
+	for _, ip := range r.importPaths() {
+		if ip.accepts(p, pools) {
+			return true
+		}
+	}
+	return false
+}
+
+// acceptsDefault reports whether the import policy can accept a default
+// route.
+func (ip *ImportPolicy) acceptsDefault(v4 bool) bool {
 	def := netip.MustParsePrefix("::/0")
 	if v4 {
 		def = netip.MustParsePrefix("0.0.0.0/0")
 	}
-	if r.importRejects(def, nil) {
+	if ip.rejects(def, nil) {
 		return false
 	}
-	switch r.Import.Preset {
+	switch ip.Preset {
 	case ImportAll, ImportDefaultAndPool, ImportDefaultOnly:
 		return true
 	case ImportCustom:
-		for _, e := range r.Import.Accept {
+		for _, e := range ip.Accept {
 			if p, _, _, err := parseImportEntry(e); err == nil && p.Bits() == 0 && p.Addr().Is4() == v4 {
 				return true
 			}
@@ -585,12 +644,12 @@ func (r *Routing) importAcceptsDefault(v4 bool) bool {
 	return false
 }
 
-// importAccepts reports whether the import policy can accept prefix p.
-func (r *Routing) importAccepts(p netip.Prefix, pools []netip.Prefix) bool {
-	if r.importRejects(p, pools) {
+// accepts reports whether the import policy can accept prefix p.
+func (ip *ImportPolicy) accepts(p netip.Prefix, pools []netip.Prefix) bool {
+	if ip.rejects(p, pools) {
 		return false
 	}
-	switch r.Import.Preset {
+	switch ip.Preset {
 	case ImportAll:
 		return true
 	case ImportDefaultAndPool, ImportUEPools:
@@ -599,11 +658,11 @@ func (r *Routing) importAccepts(p netip.Prefix, pools []netip.Prefix) bool {
 				return true
 			}
 		}
-		return r.Import.Preset == ImportDefaultAndPool && p.Bits() == 0
+		return ip.Preset == ImportDefaultAndPool && p.Bits() == 0
 	case ImportDefaultOnly:
 		return p.Bits() == 0
 	case ImportCustom:
-		for _, e := range r.Import.Accept {
+		for _, e := range ip.Accept {
 			if q, ge, le, err := parseImportEntry(e); err == nil && importEntryMatches(q, ge, le, p) {
 				return true
 			}
@@ -629,15 +688,15 @@ func importEntryMatches(q netip.Prefix, ge, le int, p netip.Prefix) bool {
 	return p.Bits() >= lo && p.Bits() <= hi
 }
 
-// importRejects reports whether the reject list or the UE pool rejection
-// stops prefix p, whatever the preset.
-func (r *Routing) importRejects(p netip.Prefix, pools []netip.Prefix) bool {
-	for _, e := range r.Import.Reject {
+// rejects reports whether the reject list or the UE pool rejection stops
+// prefix p, whatever the preset.
+func (ip *ImportPolicy) rejects(p netip.Prefix, pools []netip.Prefix) bool {
+	for _, e := range ip.Reject {
 		if q, ge, le, err := parseImportEntry(e); err == nil && importEntryMatches(q, ge, le, p) {
 			return true
 		}
 	}
-	if r.Import.RejectUEPools {
+	if ip.RejectUEPools {
 		for _, u := range pools {
 			if u.Addr().Is4() == p.Addr().Is4() && u.Contains(p.Addr()) && p.Bits() >= u.Bits() {
 				return true
@@ -1057,28 +1116,20 @@ func (m Model) validateRouting(bad func(string, ...any)) {
 		}
 	}
 	// Import.
-	if !slices.Contains(ImportPresets, r.Import.Preset) {
-		bad("routing: unknown import preset %q", r.Import.Preset)
-	}
-	for _, e := range r.Import.Accept {
-		if _, _, _, err := parseImportEntry(e); err != nil {
-			bad("routing: import: %v", err)
-		}
-	}
-	if r.Import.Preset == ImportCustom && len(r.Import.Accept) == 0 {
-		bad("routing: the custom import list is empty; choose Nothing to accept nothing")
-	}
-	for _, e := range r.Import.Reject {
-		if _, _, _, err := parseImportEntry(e); err != nil {
-			bad("routing: import reject list: %v", err)
-		}
-	}
-	if r.Import.RejectUEPools {
-		switch {
-		case len(pools) == 0:
-			bad("routing: 'never learn the UE pools' is on, but no UE pool is declared (Network > Routes, purpose UE pool, or the firewall's UE pools)")
-		case r.Import.Preset == ImportUEPools || r.Import.Preset == ImportDefaultAndPool:
-			bad("routing: the import preset accepts the UE pools while 'never learn the UE pools' is on; choose one")
+	r.Import.validate("routing: ", pools, bad)
+	if r.BGP != nil {
+		for _, n := range r.BGP.Neighbors {
+			if n.Import == nil {
+				continue
+			}
+			w := fmt.Sprintf("routing: neighbor %s: ", n.Address)
+			n.Import.validate(w, pools, bad)
+			if n.Import.PreferLearnedDefault {
+				bad("%s'prefer a learned default' is set on the host's import policy, not a neighbor's", w)
+			}
+			if a, err := netip.ParseAddr(n.Address); err == nil && n.Import.Preset == ImportUEPools && !slices.ContainsFunc(pools, func(u netip.Prefix) bool { return u.Addr().Is4() == a.Is4() }) {
+				bad("%saccepts only the UE pools, but no UE pool of its address family is declared (Network > Routes, purpose UE pool)", w)
+			}
 		}
 	}
 	if r.Import.PreferLearnedDefault && !r.importAcceptsDefault(true) {
@@ -1088,11 +1139,39 @@ func (m Model) validateRouting(bad func(string, ...any)) {
 		if rt.Source == SourceLearned || rt.Source == SourceLearnedFallback {
 			p, err := netip.ParsePrefix(rt.Destination)
 			if err == nil && !r.importAccepts(p, pools) {
-				bad("routing: UE pool %s is to be learned, but the import policy doesn't accept it", rt.Destination)
+				bad("routing: UE pool %s is to be learned, but no import policy accepts it (the host's, used by OSPF, or a BGP neighbor's own)", rt.Destination)
 			}
 		}
 	}
 	r.validateAdvanced(bad)
+}
+
+// validate checks one import policy; w prefixes the messages.
+func (ip *ImportPolicy) validate(w string, pools []netip.Prefix, bad func(string, ...any)) {
+	if !slices.Contains(ImportPresets, ip.Preset) {
+		bad("%sunknown import preset %q", w, ip.Preset)
+	}
+	for _, e := range ip.Accept {
+		if _, _, _, err := parseImportEntry(e); err != nil {
+			bad("%simport: %v", w, err)
+		}
+	}
+	if ip.Preset == ImportCustom && len(ip.Accept) == 0 {
+		bad("%sthe custom import list is empty; choose Nothing to accept nothing", w)
+	}
+	for _, e := range ip.Reject {
+		if _, _, _, err := parseImportEntry(e); err != nil {
+			bad("%simport reject list: %v", w, err)
+		}
+	}
+	if ip.RejectUEPools {
+		switch {
+		case len(pools) == 0:
+			bad("%s'never learn the UE pools' is on, but no UE pool is declared (Network > Routes, purpose UE pool, or the firewall's UE pools)", w)
+		case ip.Preset == ImportUEPools || ip.Preset == ImportDefaultAndPool:
+			bad("%sthe import preset accepts the UE pools while 'never learn the UE pools' is on; choose one", w)
+		}
+	}
 }
 
 func hasAddr(addrs []string, a netip.Addr) bool {

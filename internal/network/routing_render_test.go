@@ -172,11 +172,11 @@ func TestImportRejectRender(t *testing.T) {
 		t.Errorf("route-map order: guard %d, reject %d, import %d", g, r, p)
 	}
 	// The status view names the reject list as the reason.
-	if why := filterReason(conf, 65010, frrBGPRoute{Network: "10.45.3.0/24"}); !strings.Contains(why, "reject list") {
+	if why := filterReason(conf, 65010, "", frrBGPRoute{Network: "10.45.3.0/24"}); !strings.Contains(why, "reject list") {
 		t.Errorf("filter reason %q", why)
 	}
-	if !m.Routing.importRejects(netip.MustParsePrefix("10.45.3.0/24"), m.UEPoolPrefixes()) || m.Routing.importRejects(netip.MustParsePrefix("10.44.0.0/16"), m.UEPoolPrefixes()) {
-		t.Error("importRejects disagrees with the rendered list")
+	if !m.Routing.Import.rejects(netip.MustParsePrefix("10.45.3.0/24"), m.UEPoolPrefixes()) || m.Routing.Import.rejects(netip.MustParsePrefix("10.44.0.0/16"), m.UEPoolPrefixes()) {
+		t.Error("rejects disagrees with the rendered list")
 	}
 	// Without rejections nothing is rendered.
 	plain := RenderFRR(routingFixtures()["ospf-and-bgp"], fixtureInput()).Conf
@@ -326,5 +326,53 @@ func TestOSPFPriority(t *testing.T) {
 				t.Errorf("%s %s priority %d: lacks %q", c.fixture, c.network, c.priority, p.want)
 			}
 		}
+	}
+}
+
+// A neighbor with its own import policy: OSPF keeps the host's policy (here
+// everything but the UE pools) while the packet core's BGP session accepts
+// only the UE pools. Seen in the lab: the core announces its pools to
+// EasyIMS alone because other cores announce the same subnets into OSPF.
+func TestNeighborOwnImport(t *testing.T) {
+	m := routingFixtures()["ospf-and-bgp"]
+	m.Routing.Import = ImportPolicy{Preset: ImportAll, RejectUEPools: true}
+	m.Routing.BGP.Neighbors[0].Import = &ImportPolicy{Preset: ImportUEPools}
+	m.Routes[0].Source = SourceLearnedFallback
+	m.Normalize()
+	if p := m.Validate(); len(p) > 0 {
+		t.Fatalf("model invalid: %v", p)
+	}
+	conf := RenderFRR(m, fixtureInput()).Conf
+	for _, w := range []string{
+		"ip prefix-list EASYIMS-IMPORT-V4-10-0-100-1 seq 5 permit 10.45.0.0/16 le 32\n",
+		"route-map EASYIMS-IN-10-0-100-1 deny 5\n match ip address prefix-list EASYIMS-GUARD-V4\n",
+		"route-map EASYIMS-IN-10-0-100-1 permit 10\n match ip address prefix-list EASYIMS-IMPORT-V4-10-0-100-1\n",
+		"route-map EASYIMS-IN-10-0-100-1 deny 100\n",
+		"  neighbor 10.0.100.1 route-map EASYIMS-IN-10-0-100-1 in\n",
+		// OSPF keeps the host's policy, which rejects the pools.
+		"ip prefix-list EASYIMS-REJECT-V4 seq 5 permit 10.45.0.0/16 le 32\n",
+		"ip protocol ospf route-map EASYIMS-IN\n",
+	} {
+		if !strings.Contains(conf, w) {
+			t.Errorf("lacks %q", w)
+		}
+	}
+	if strings.Contains(conf, "neighbor 10.0.100.1 route-map EASYIMS-IN in") {
+		t.Error("the neighbor still uses the host's route-map")
+	}
+	if strings.Contains(conf, "EASYIMS-REJECT-V4-10-0-100-1") {
+		t.Error("an empty per-neighbor reject list renders a prefix-list")
+	}
+	// The status view explains a filtered route with the neighbor's lists.
+	if why := filterReason(conf, 65010, "10.0.100.1", frrBGPRoute{Network: "198.51.100.0/24"}); why != "not accepted by the import policy" {
+		t.Errorf("filter reason %q", why)
+	}
+	if why := filterReason(conf, 65010, "", frrBGPRoute{Network: "10.45.3.0/24"}); !strings.Contains(why, "reject list") {
+		t.Errorf("host filter reason %q", why)
+	}
+	// Without the neighbor's policy the learned pool has no path in.
+	m.Routing.BGP.Neighbors[0].Import = nil
+	if p := m.Validate(); !slices.ContainsFunc(p, func(s string) bool { return strings.Contains(s, "no import policy accepts it") }) {
+		t.Errorf("want the learned pool refused, got %v", p)
 	}
 }

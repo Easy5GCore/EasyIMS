@@ -8893,6 +8893,8 @@ export interface components {
              * @description Seconds; 0 keeps FRR's default (180)
              */
             hold: number;
+            /** @description What this host accepts from this neighbor; absent: the host's import policy (the one OSPF uses). The guard always applies first. For a packet core that announces its UE pools only to EasyIMS while OSPF keeps rejecting them */
+            import?: components["schemas"]["NetworkImportPolicy"];
             /**
              * Format: int64
              * @description Seconds; 0 keeps FRR's default (60)

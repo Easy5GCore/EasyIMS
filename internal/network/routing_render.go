@@ -51,6 +51,22 @@ const (
 	rmOSPF6Exp   = "EASYIMS-OSPF6-EXPORT"
 )
 
+// neighborSuffix names a neighbor's own import objects: its address with
+// the dots and colons as dashes.
+func neighborSuffix(addr string) string {
+	return strings.NewReplacer(".", "-", ":", "-").Replace(addr)
+}
+
+// neighborImportNames are the prefix-lists and route-map of a neighbor
+// with its own import policy (the guard's list is shared).
+func neighborImportNames(addr string, v4 bool) (imp, rej, rm string) {
+	sfx := "-" + neighborSuffix(addr)
+	if v4 {
+		return plImport + sfx, plReject + sfx, rmIn + sfx
+	}
+	return plImport6 + sfx, plReject6 + sfx, rmIn6 + sfx
+}
+
 // KeyChainName is the key chain of a transit link's OSPF HMAC key.
 func KeyChainName(iface string) string { return "EASYIMS-OSPF-" + iface }
 
@@ -203,7 +219,7 @@ func GuardDescription(m Model, in FRRInput) []string {
 
 // importEntries turns the import policy into prefix-list entries for one
 // family. A nil result means the list is empty (accept nothing).
-func importEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
+func importEntries(ip *ImportPolicy, pools []netip.Prefix, v4 bool) []string {
 	def, all := "0.0.0.0/0", "0.0.0.0/0 le 32"
 	if !v4 {
 		def, all = "::/0", "::/0 le 128"
@@ -219,7 +235,7 @@ func importEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
 			poolEntries = append(poolEntries, fmt.Sprintf("%s le %d", u, u.Addr().BitLen()))
 		}
 	}
-	switch r.Import.Preset {
+	switch ip.Preset {
 	case ImportAll:
 		return []string{all}
 	case ImportDefaultAndPool:
@@ -230,7 +246,7 @@ func importEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
 		return poolEntries
 	case ImportCustom:
 		var out []string
-		for _, e := range r.Import.Accept {
+		for _, e := range ip.Accept {
 			p, ge, le, err := parseImportEntry(e)
 			if err != nil || p.Addr().Is4() != v4 {
 				continue
@@ -252,14 +268,14 @@ func importEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
 // rejectEntries are the prefix-list entries of the import reject list for
 // one family: the reject entries as written, then every UE pool with
 // everything inside it when the UE pools are rejected.
-func rejectEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
+func rejectEntries(ip *ImportPolicy, pools []netip.Prefix, v4 bool) []string {
 	var out []string
 	add := func(s string) {
 		if !slices.Contains(out, s) {
 			out = append(out, s)
 		}
 	}
-	for _, e := range r.Import.Reject {
+	for _, e := range ip.Reject {
 		p, ge, le, err := parseImportEntry(e)
 		if err != nil || p.Addr().Is4() != v4 {
 			continue
@@ -273,7 +289,7 @@ func rejectEntries(r *Routing, pools []netip.Prefix, v4 bool) []string {
 		}
 		add(s)
 	}
-	if r.Import.RejectUEPools {
+	if ip.RejectUEPools {
 		for _, u := range pools {
 			if u.Addr().Is4() != v4 {
 				continue
@@ -402,8 +418,26 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	}
 	use4 := bgp4 || ospf4
 	use6 := bgp6 || ospf6
-	imp4, imp6 := importEntries(r, pools, true), importEntries(r, pools, false)
-	rej4, rej6 := rejectEntries(r, pools, true), rejectEntries(r, pools, false)
+	imp4, imp6 := importEntries(&r.Import, pools, true), importEntries(&r.Import, pools, false)
+	rej4, rej6 := rejectEntries(&r.Import, pools, true), rejectEntries(&r.Import, pools, false)
+	// Neighbors with their own import policy get their own lists.
+	type ownImport struct {
+		n            Neighbor
+		v4           bool
+		imp, rej     []string
+		pli, plr, rm string
+	}
+	var own []ownImport
+	for _, v4 := range []bool{true, false} {
+		for _, n := range r.neighbors(v4) {
+			if n.Import == nil {
+				continue
+			}
+			o := ownImport{n: n, v4: v4, imp: importEntries(n.Import, pools, v4), rej: rejectEntries(n.Import, pools, v4)}
+			o.pli, o.plr, o.rm = neighborImportNames(n.Address, v4)
+			own = append(own, o)
+		}
+	}
 	exp4, exp6 := strs(r.advertised(ProtoBGP, true)), strs(r.advertised(ProtoBGP, false))
 	ospfExp4 := strs(r.advertised(ProtoOSPF, true, AdvCustom))
 	ospfExp6 := strs(r.advertised(ProtoOSPF, false, AdvCustom))
@@ -417,6 +451,13 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		plist(plGuard, g4)
 		plist(plReject, rej4)
 		n4 += len(imp4) + len(g4) + len(rej4)
+		for _, o := range own {
+			if o.v4 {
+				plist(o.pli, o.imp)
+				plist(o.plr, o.rej)
+				n4 += len(o.imp) + len(o.rej)
+			}
+		}
 	}
 	if ospf4 {
 		plist(plOSPFExport, ospfExp4)
@@ -435,6 +476,13 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		plist(plGuard6, g6)
 		plist(plReject6, rej6)
 		n6 += len(imp6) + len(g6) + len(rej6)
+		for _, o := range own {
+			if !o.v4 {
+				plist(o.pli, o.imp)
+				plist(o.plr, o.rej)
+				n6 += len(o.imp) + len(o.rej)
+			}
+		}
 	}
 	if ospf6 {
 		plist(plOSPF6Exp, ospfExp6)
@@ -484,6 +532,13 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 	}
 	if use6 {
 		inMap(rmIn6, "ipv6", plGuard6, plReject6, plImport6, g6, rej6, imp6)
+	}
+	for _, o := range own {
+		if o.v4 {
+			inMap(o.rm, "ip", plGuard, o.plr, o.pli, g4, o.rej, o.imp)
+		} else {
+			inMap(o.rm, "ipv6", plGuard6, o.plr, o.pli, g6, o.rej, o.imp)
+		}
 	}
 	if ospf4 && len(ospfExp4) > 0 {
 		outMap(rmOSPFExp, "ip", plOSPFExport, ospfExp4)
@@ -751,7 +806,12 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 				} else {
 					w.l("  neighbor %s maximum-prefix %d restart %d force", a, n.MaxPrefix, n.MaxPrefixRetry)
 				}
-				w.l("  neighbor %s route-map %s in", a, in)
+				if n.Import != nil {
+					_, _, own := neighborImportNames(a, v4)
+					w.l("  neighbor %s route-map %s in", a, own)
+				} else {
+					w.l("  neighbor %s route-map %s in", a, in)
+				}
 				w.l("  neighbor %s route-map %s out", a, out)
 			}
 			w.l(" exit-address-family")
