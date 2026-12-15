@@ -243,7 +243,7 @@ func TestN5FlowDescriptionsPointAtTheUE(t *testing.T) {
 // A UE that moves from NR to Wi-Fi or LTE keeps its address, so with Rx on
 // the end of its 5G PDU session must not de-register it: its re-REGISTER
 // ends the NR-era registration session, and a late PCF notice leaves a UE
-// that is now on another access alone (pvedev 2026-12-15: a Pixel's 5G to
+// that is now on another access alone (seen: a Pixel 7's 5G to
 // Wi-Fi handover was de-registered 90 s later).
 func TestN5RegistrationSessionOnAccessChange(t *testing.T) {
 	s := Defaults()
