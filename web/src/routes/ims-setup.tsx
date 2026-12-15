@@ -274,7 +274,7 @@ export function IMSSetupPage() {
         </Callout>
       )}
 
-<div className="mb-4">
+<div className="mb-4 flex justify-center">
 <Segmented<string>
 value={String(step)}
 onChange={(k) => setStep(Number(k))}

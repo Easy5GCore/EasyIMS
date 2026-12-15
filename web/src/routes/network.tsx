@@ -370,7 +370,7 @@ export function NetworkPage() {
         </div>
       )}
 
-      <div className="mb-4">
+      <div className="mb-4 flex justify-center">
         <Segmented
           value={tab}
           onChange={setTab}

@@ -173,7 +173,8 @@ export function SetupWizard({
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <span aria-hidden />
         <Segmented<Step>
           value={step}
           onChange={go}
@@ -198,7 +199,12 @@ export function SetupWizard({
             };
           })}
         />
-        <Button variant="ghost" size="sm" onClick={exit}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-self-end"
+          onClick={exit}
+        >
           <LogOut className="size-3.5" /> Exit wizard
         </Button>
       </div>

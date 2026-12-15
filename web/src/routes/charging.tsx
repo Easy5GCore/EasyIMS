@@ -297,7 +297,7 @@ export function ChargingPage() {
         </Callout>
       )}
 
-      <div className="mb-4">
+      <div className="mb-4 flex justify-center">
         <Segmented<TabKey>
           value={tab}
           onChange={(k) => (k === "review" ? void review() : setTab(k))}

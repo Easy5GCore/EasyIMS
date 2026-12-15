@@ -285,7 +285,7 @@ export function SMSPage() {
         </Callout>
       )}
 
-<div className="mb-4">
+<div className="mb-4 flex justify-center">
 <Segmented<SectionKey>
 value={section}
 onChange={(k) => (k === "review" ? void review() : setSection(k))}

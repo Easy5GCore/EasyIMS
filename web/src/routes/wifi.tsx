@@ -310,7 +310,7 @@ export function WiFiPage() {
         </Callout>
       )}
 
-<div className="mb-4">
+<div className="mb-4 flex justify-center">
 <Segmented<WiFiSection>
 value={section}
 onChange={(k) => (k === "review" ? void review() : setSection(k))}

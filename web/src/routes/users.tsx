@@ -300,7 +300,7 @@ export function UsersPage() {
           ) : null
         }
       />
-      <div className="mb-4">
+      <div className="mb-4 flex justify-center">
         <Segmented
           value={tab}
           onChange={setTab}
