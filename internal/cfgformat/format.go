@@ -95,6 +95,8 @@ func ForPath(p string) Format {
 	switch {
 	case strings.HasPrefix(slash, "/etc/bind/") || strings.HasPrefix(base, "named.conf"):
 		return nil // BIND's own syntax: Advanced mode only
+	case strings.HasPrefix(slash, "/etc/chrony/"):
+		return nil // chrony's "directive arguments" lines, not INI: Advanced mode only
 	case strings.HasPrefix(slash, "/etc/default/"):
 		return Env{}
 	case base == "redis.conf" || strings.HasPrefix(slash, "/etc/redis/") && strings.HasSuffix(base, ".conf"):

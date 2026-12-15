@@ -842,4 +842,30 @@ func TestRecordChangeIsOneVersion(t *testing.T) {
 	if len(vs) != 2 || vs[0].Source != VersionGUI || vs[0].AuthorName != "carol" || len(vs[0].Files) != 2 {
 		t.Fatalf("versions: %+v", vs)
 	}
+
+	// A file the page removed (the time settings parking Ubuntu's pool
+	// file) is part of its version, not a removal "outside EasyIMS".
+	r.agent.mu.Lock()
+	delete(r.agent.files, r.extra)
+	r.agent.mu.Unlock()
+	r.agent.set(r.main, "children=2\n")
+	err = r.e.RecordChange(ctx, r.comp, []RecordedFile{
+		{Path: r.main, Content: "children=2\n", RawSHA: sha("children=2\n")},
+		{Path: r.extra, Deleted: true},
+	}, "carol", 3, "Time settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.record(t)
+	vs = r.versions(t)
+	if len(vs) != 3 || vs[0].Source != VersionGUI || len(vs[0].Files) != 2 {
+		t.Fatalf("versions after the removal: %+v", vs)
+	}
+	// Recording the same removal again adds nothing.
+	if err := r.e.RecordChange(ctx, r.comp, []RecordedFile{{Path: r.extra, Deleted: true}}, "carol", 3, "Time settings"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.versions(t)); n != 3 {
+		t.Fatalf("%d versions after recording the removal twice", n)
+	}
 }

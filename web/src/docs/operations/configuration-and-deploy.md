@@ -30,7 +30,7 @@ Every file EasyIMS manages can be seen and changed in the GUI, either as individ
 | MariaDB, Redis | Restart | None |
 | DNS (BIND) | Reload | `named-checkconf -z` |
 | Hosts file (`/etc/hosts`) | Nothing to restart | None |
-| Host time (chrony) | Restart | EasyIMS's own check of the chrony directives |
+| Host time (chrony) | Restart | `chronyd -p` on the whole configuration (`chrony.conf`, `conf.d`, `sources.d`); the time settings page's `easyims.conf` and `easyims.sources` also keep to the directives that page writes |
 | Monitoring (Prometheus) | Restart | `promtool check config` |
 | PSTN gateway (Asterisk) | Reload (some files restart it) | None: Asterisk has no offline checker |
 | SMSC (VectorCore SMSC) | Restart | The SMSC's own `-check` of `smsc.yaml` |

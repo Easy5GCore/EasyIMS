@@ -286,16 +286,22 @@ func validDNSName(n string) bool {
 // chronyComponent is the configuration component of the time settings.
 const chronyComponent = "chrony"
 
-// recordChrony records EasyIMS's chrony files in the configuration history:
-// before a change, what is live (if the history lacks it); after it, the
-// change as one version of the component. A failure is logged, not
-// returned: the time settings were applied either way.
+// chronyTimeFiles are the chrony files the time settings change: EasyIMS's
+// two, and Ubuntu's pool file, which "Use Ubuntu's NTS pools" parks and
+// brings back.
+var chronyTimeFiles = []string{
+	"/etc/chrony/sources.d/easyims.sources",
+	"/etc/chrony/conf.d/easyims.conf",
+	"/etc/chrony/sources.d/ubuntu-ntp-pools.sources",
+}
+
+// recordChrony records the time settings' chrony files in the configuration
+// history: before a change, what is live (if the history lacks it); after
+// it, the change as one version of the component, a parked pool file as
+// removed. A failure is logged, not returned: the time settings were
+// applied either way.
 func (s *Server) recordChrony(ctx context.Context, source string, actor audit.Actor, reason string) {
-	c, err := s.d.Config2.Component(chronyComponent)
-	if err != nil {
-		return
-	}
-	st, err := s.d.Agent.StatFiles(ctx, c.Files)
+	st, err := s.d.Agent.StatFiles(ctx, chronyTimeFiles)
 	if err != nil {
 		s.d.Log.Warn("time settings: history", "err", err)
 		return
@@ -303,6 +309,9 @@ func (s *Server) recordChrony(ctx context.Context, source string, actor audit.Ac
 	var files []configengine.RecordedFile
 	for _, f := range st {
 		if !f.Exists {
+			if source != configengine.SourceExternal {
+				files = append(files, configengine.RecordedFile{Path: f.Path, Deleted: true})
+			}
 			continue
 		}
 		live, err := s.d.Agent.ReadFile(ctx, f.Path)

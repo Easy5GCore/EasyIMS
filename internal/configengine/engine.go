@@ -137,6 +137,9 @@ func (e *Engine) listPaths(ctx context.Context, c Component) ([]agentapi.FileInf
 			if strings.Contains(f.Path, "/.") || strings.HasSuffix(f.Path, "~") || strings.HasSuffix(f.Path, ".dpkg-old") || strings.HasSuffix(f.Path, ".dpkg-dist") {
 				continue
 			}
+			if !c.includes(strings.TrimPrefix(f.Path, c.Root+"/")) {
+				continue
+			}
 			out = append(out, f)
 		}
 	}
@@ -159,7 +162,7 @@ func (e *Engine) managed(ctx context.Context, c Component, path string) (bool, e
 	if slices.Contains(c.Files, path) {
 		return true, nil
 	}
-	if c.Root != "" && strings.HasPrefix(path, c.Root+"/") && !strings.Contains(path, "/.") {
+	if c.Root != "" && strings.HasPrefix(path, c.Root+"/") && !strings.Contains(path, "/.") && c.includes(strings.TrimPrefix(path, c.Root+"/")) {
 		return true, nil
 	}
 	return false, nil
@@ -598,11 +601,13 @@ type RecordedFile struct {
 	Path    string
 	Content string
 	RawSHA  string
+	// Deleted records the file's removal (no content).
+	Deleted bool
 }
 
-// RecordChange records files another page of EasyIMS wrote (such as the
-// host time settings) as one change set, like a GUI apply: one version of
-// the component. Files already recorded as they are are skipped.
+// RecordChange records files another page of EasyIMS wrote or removed (such
+// as the host time settings) as one change set, like a GUI apply: one
+// version of the component. Files already recorded as they are are skipped.
 func (e *Engine) RecordChange(ctx context.Context, component string, files []RecordedFile, author string, authorID uint64, reason string) error {
 	if _, err := e.Component(component); err != nil {
 		return err
@@ -612,6 +617,12 @@ func (e *Engine) RecordChange(ctx context.Context, component string, files []Rec
 		last, err := e.latestRevision(ctx, component, f.Path)
 		if err != nil {
 			return err
+		}
+		if f.Deleted {
+			if last != nil && !last.Deleted {
+				todo = append(todo, f)
+			}
+			continue
 		}
 		if last == nil || last.RawSHA != f.RawSHA {
 			todo = append(todo, f)
@@ -637,7 +648,7 @@ func (e *Engine) RecordChange(ctx context.Context, component string, files []Rec
 	n, _ := res.LastInsertId()
 	changeID := uint64(n)
 	for _, f := range todo {
-		if _, err := insertRevision(ctx, tx, revisionInsert{component: component, path: f.Path, content: f.Content, rawSHA: f.RawSHA,
+		if _, err := insertRevision(ctx, tx, revisionInsert{component: component, path: f.Path, content: f.Content, rawSHA: f.RawSHA, deleted: f.Deleted,
 			source: SourceEasyIMS, author: author, authorID: authorID, reason: reason, changeID: &changeID}); err != nil {
 			return err
 		}

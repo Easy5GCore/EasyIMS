@@ -1,6 +1,7 @@
 package configengine
 
 import (
+	"path"
 	"slices"
 	"strings"
 )
@@ -13,6 +14,9 @@ type Component struct {
 	Group string `json:"group"` // ims | hss | media | data | host | monitoring
 	// Root is a directory whose files are managed (walked recursively).
 	Root string `json:"root,omitempty"`
+	// Include narrows Root to the files matching one of these patterns
+	// (path.Match, relative to Root); empty manages every file under Root.
+	Include []string `json:"-"`
 	// Files are additional managed files (absolute paths).
 	Files []string `json:"files,omitempty"`
 	// Units are restarted or reloaded after a change, in this order.
@@ -26,9 +30,6 @@ type Component struct {
 	Validator     string   `json:"validator,omitempty"`
 	Entry         string   `json:"entry,omitempty"`
 	ValidatorArgs []string `json:"-"`
-	// ValidateRoot is the directory the validator stages, for a component
-	// that lists single files rather than a Root of its own.
-	ValidateRoot string `json:"-"`
 	// SecretKeys are keys whose values are always secrets in this
 	// component's files, whatever their names (lower case; the setting's
 	// own name, not its section). The settings catalog's secret settings
@@ -38,6 +39,20 @@ type Component struct {
 	// component's files: an apply or rollback that changes the file
 	// restarts them after Units, and its review says so.
 	Followers []Follower `json:"-"`
+}
+
+// includes reports whether rel, a path relative to Root, is one of c's
+// files: any file under Root, unless Include narrows them.
+func (c Component) includes(rel string) bool {
+	if len(c.Include) == 0 {
+		return true
+	}
+	for _, p := range c.Include {
+		if ok, _ := path.Match(p, rel); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // Follower is a service of another component that reads one of a
@@ -148,14 +163,18 @@ func DefaultComponents() []Component {
 			Files: []string{"/etc/hosts"},
 			Apply: "none",
 		},
-		// Host time: EasyIMS's own chrony files, written by the time
-		// settings page; Ubuntu's chrony.conf and pool file are not edited.
+		// Host time: chrony.conf and the conf.d and sources.d files it
+		// includes, Ubuntu's (ubuntu-nts.conf, ubuntu-ntp-pools.sources) and
+		// EasyIMS's (easyims.conf and easyims.sources, which the time
+		// settings page writes). The key file, the NTS certificates and the
+		// READMEs are not settings.
 		{
 			Name: "chrony", Title: "Host time (chrony)", Group: "host",
-			Files: []string{"/etc/chrony/sources.d/easyims.sources", "/etc/chrony/conf.d/easyims.conf"},
-			Units: []string{"chrony.service"}, Apply: "restart",
+			Root:    "/etc/chrony",
+			Include: []string{"chrony.conf", "conf.d/*.conf", "sources.d/*.sources"},
+			Units:   []string{"chrony.service"}, Apply: "restart",
 			Disruptive: "chrony restarts and re-synchronises the clock; calls and registrations are not affected.",
-			Validator:  "chrony", Entry: "chrony.conf", ValidateRoot: "/etc/chrony",
+			Validator:  "chrony", Entry: "chrony.conf",
 		},
 		// Monitoring (ADR-0019): Prometheus, its exporters' options and the
 		// pyHSS metric service.

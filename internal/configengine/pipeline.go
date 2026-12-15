@@ -173,9 +173,6 @@ func (e *Engine) validateFiles(ctx context.Context, c Component, files map[strin
 		return nil, nil
 	}
 	root := c.Root
-	if c.ValidateRoot != "" {
-		root = c.ValidateRoot
-	}
 	overlay := map[string]string{}
 	var remove []string
 	var secretNames []string

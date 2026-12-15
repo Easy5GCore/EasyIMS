@@ -143,82 +143,139 @@ func restore(snaps []fileSnap) {
 	}
 }
 
+// chronyFileRe matches, relative to /etc/chrony, the files of the chrony
+// configuration component: chrony.conf and the conf.d and sources.d files
+// it includes.
+var chronyFileRe = regexp.MustCompile(`^(chrony\.conf|conf\.d/[^/]+\.conf|sources\.d/[^/]+\.sources)$`)
+
+// chronyErrAtRe is where chronyd says a configuration error is: "Invalid
+// directive at line 3 in file /etc/chrony/conf.d/x.conf".
+var chronyErrAtRe = regexp.MustCompile(`at line (\d+) in file (\S+)`)
+
+// stageChrony copies the chrony configuration in dir to stage, with the
+// files of overlay (relative to dir) in place and those of remove left out,
+// and returns the copy's chrony.conf, which includes the copy's conf.d and
+// sources.d.
+func stageChrony(dir, stage string, overlay map[string]string, remove []string) (string, error) {
+	for _, d := range []string{"conf.d", "sources.d"} {
+		if err := os.MkdirAll(filepath.Join(stage, d), 0o755); err != nil {
+			return "", err
+		}
+		ents, _ := os.ReadDir(filepath.Join(dir, d))
+		for _, e := range ents {
+			rel := d + "/" + e.Name()
+			if !e.Type().IsRegular() || slices.Contains(remove, rel) {
+				continue
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, rel)); err == nil {
+				_ = os.WriteFile(filepath.Join(stage, rel), b, 0o644)
+			}
+		}
+	}
+	main, ok := overlay["chrony.conf"]
+	if !ok {
+		b, err := os.ReadFile(filepath.Join(dir, "chrony.conf"))
+		if err != nil {
+			return "", err
+		}
+		main = string(b)
+	}
+	for rel, content := range overlay {
+		if rel == "chrony.conf" {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(stage, rel), []byte(content), 0o644); err != nil {
+			return "", err
+		}
+	}
+	txt := strings.ReplaceAll(main, dir+"/conf.d", stage+"/conf.d")
+	txt = strings.ReplaceAll(txt, dir+"/sources.d", stage+"/sources.d")
+	entry := filepath.Join(stage, "chrony.conf")
+	return entry, os.WriteFile(entry, []byte(txt), 0o644)
+}
+
 // validateChrony checks the whole chrony configuration with the candidate
-// files in a copy under /etc/chrony (chronyd's AppArmor profile doesn't let
-// it read elsewhere).
-func validateChrony(ctx context.Context, sources, conf string) error {
+// files (overlay and remove, relative to /etc/chrony) in a copy under
+// /etc/chrony (chronyd's AppArmor profile doesn't let it read elsewhere).
+func validateChrony(ctx context.Context, overlay map[string]string, remove []string) error {
 	var rnd [4]byte
 	_, _ = rand.Read(rnd[:])
 	stage := chronyStagePref + hex.EncodeToString(rnd[:])
 	defer os.RemoveAll(stage)
-	for _, d := range []string{"conf.d", "sources.d"} {
-		if err := os.MkdirAll(filepath.Join(stage, d), 0o755); err != nil {
-			return err
-		}
-		ents, _ := os.ReadDir(filepath.Join(chronyDir, d))
-		for _, e := range ents {
-			if e.Type().IsRegular() {
-				if b, err := os.ReadFile(filepath.Join(chronyDir, d, e.Name())); err == nil {
-					_ = os.WriteFile(filepath.Join(stage, d, e.Name()), b, 0o644)
-				}
-			}
-		}
-	}
-	_ = os.WriteFile(filepath.Join(stage, "sources.d", "easyims.sources"), []byte(sources), 0o644)
-	_ = os.WriteFile(filepath.Join(stage, "conf.d", "easyims.conf"), []byte(conf), 0o644)
-	main, err := os.ReadFile(filepath.Join(chronyDir, "chrony.conf"))
+	entry, err := stageChrony(chronyDir, stage, overlay, remove)
 	if err != nil {
 		return err
 	}
-	txt := strings.ReplaceAll(string(main), chronyDir+"/conf.d", stage+"/conf.d")
-	txt = strings.ReplaceAll(txt, chronyDir+"/sources.d", stage+"/sources.d")
-	if err := os.WriteFile(filepath.Join(stage, "chrony.conf"), []byte(txt), 0o644); err != nil {
-		return err
-	}
-	if out, err := run(ctx, "chronyd", "-p", "-f", filepath.Join(stage, "chrony.conf")); err != nil {
+	if out, err := run(ctx, "chronyd", "-p", "-f", entry); err != nil {
 		msg := strings.TrimSpace(strings.ReplaceAll(out, stage, chronyDir))
 		return badReq{fmt.Errorf("chrony rejects the configuration: %s", msg)}
 	}
 	return nil
 }
 
+// chronyErrAt returns the file (relative to /etc/chrony) and line chronyd's
+// message names, or chrony.conf when it names none.
+func chronyErrAt(msg string) (string, int) {
+	m := chronyErrAtRe.FindStringSubmatch(msg)
+	if m == nil {
+		return "chrony.conf", 0
+	}
+	line, _ := strconv.Atoi(m[1])
+	return strings.TrimPrefix(m[2], chronyDir+"/"), line
+}
+
 // validateChronyRequest is the "chrony" validator of the configuration
-// editor: EasyIMS's two chrony files, as the draft (or a rollback) has them,
-// checked like the time settings page checks them.
+// editor: chronyd checks the whole configuration as the draft (or a
+// rollback) has it. EasyIMS's own two files, when the change touches them,
+// must also keep to the lines the time settings page writes and reads back.
 func validateChronyRequest(ctx context.Context, root string, req agentapi.ValidateRequest) (*agentapi.ValidateResponse, error) {
 	if root != chronyDir {
 		return nil, fmt.Errorf("the chrony validator checks %s: %w", chronyDir, errInvalid)
 	}
-	files := map[string]string{}
-	for _, p := range []string{chronySources, chronyConf} {
-		rel := strings.TrimPrefix(p, chronyDir+"/")
-		if c, ok := req.Overlay[rel]; ok {
-			files[rel] = c
-			continue
+	overlay := map[string]string{}
+	for rel, content := range req.Overlay {
+		if !chronyFileRe.MatchString(rel) {
+			return nil, fmt.Errorf("%s is not one of chrony's configuration files: %w", rel, errInvalid)
 		}
-		if slices.Contains(req.Remove, rel) {
-			files[rel] = ""
-			continue
-		}
-		b, err := os.ReadFile(p)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		c, err := substituteSecrets(content, req.Secrets)
+		if err != nil {
 			return nil, err
 		}
-		files[rel] = string(b)
+		overlay[rel] = c
 	}
-	src, conf := files["sources.d/easyims.sources"], files["conf.d/easyims.conf"]
+	for _, rel := range req.Remove {
+		if !chronyFileRe.MatchString(rel) {
+			return nil, fmt.Errorf("%s is not one of chrony's configuration files: %w", rel, errInvalid)
+		}
+	}
 	start := time.Now()
-	resp := &agentapi.ValidateResponse{Command: "chronyd -p (with the EasyIMS chrony files)", OK: true}
-	fail := func(file string, err error) {
+	resp := &agentapi.ValidateResponse{Command: "chronyd -p -f " + chronyDir + "/chrony.conf", OK: true}
+	fail := func(file string, line int, err error) {
 		resp.OK, resp.ExitCode, resp.Output = false, 1, err.Error()
-		resp.Issues = []agentapi.Issue{{File: file, Severity: "error", Message: err.Error()}}
+		resp.Issues = []agentapi.Issue{{File: file, Line: line, Severity: "error", Message: err.Error()}}
 	}
-	if err := checkLines(src, sourceLineRe, "source"); err != nil {
-		fail("sources.d/easyims.sources", err)
-	} else if err := checkLines(conf, confLineRe, "chrony"); err != nil {
-		fail("conf.d/easyims.conf", err)
-	} else if err := validateChrony(ctx, src, conf); err != nil {
-		fail("conf.d/easyims.conf", err)
+	own := []struct {
+		rel, what string
+		re        *regexp.Regexp
+	}{
+		{"sources.d/easyims.sources", "source", sourceLineRe},
+		{"conf.d/easyims.conf", "chrony", confLineRe},
+	}
+	for _, f := range own {
+		if c, ok := overlay[f.rel]; ok && resp.OK {
+			if err := checkLines(c, f.re, f.what); err != nil {
+				fail(f.rel, 0, fmt.Errorf("%w: easyims.sources and easyims.conf belong to the time settings page; put other directives in a file of your own in conf.d or sources.d", err))
+			}
+		}
+	}
+	if resp.OK && slices.Contains(req.Remove, "chrony.conf") {
+		fail("chrony.conf", 0, errors.New("chrony.conf can't be removed: chronyd doesn't start without it"))
+	}
+	if resp.OK {
+		if err := validateChrony(ctx, overlay, req.Remove); err != nil {
+			file, line := chronyErrAt(err.Error())
+			fail(file, line, err)
+		}
 	}
 	resp.Duration = time.Since(start)
 	return resp, nil
@@ -231,7 +288,7 @@ func (s *Server) timeApply(ctx context.Context, req agentapi.TimeApplyRequest) (
 	if err := checkLines(req.Conf, confLineRe, "chrony"); err != nil {
 		return nil, err
 	}
-	if err := validateChrony(ctx, req.Sources, req.Conf); err != nil {
+	if err := validateChrony(ctx, map[string]string{"sources.d/easyims.sources": req.Sources, "conf.d/easyims.conf": req.Conf}, nil); err != nil {
 		return nil, err
 	}
 	snaps := snap(chronySources, chronyConf, ubuntuPools, ubuntuPoolsOff)

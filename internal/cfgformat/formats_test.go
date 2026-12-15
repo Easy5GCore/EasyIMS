@@ -44,6 +44,8 @@ func TestForPath(t *testing.T) {
 		"/etc/bind/named.conf.options":               "",
 		"/etc/bind/db.ims.mnc001.mcc001.3gppnetwork": "",
 		"/etc/named.conf":                            "",
+		"/etc/chrony/chrony.conf":                    "",
+		"/etc/chrony/conf.d/easyims.conf":            "",
 		"/etc/grafana/grafana.ini":                   "ini",
 		"/etc/prometheus/prometheus.yml":             "yaml",
 	} {
