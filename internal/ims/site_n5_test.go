@@ -239,3 +239,48 @@ func TestN5FlowDescriptionsPointAtTheUE(t *testing.T) {
 		t.Error("a downlink rule starts at the UE")
 	}
 }
+
+// A UE that moves from NR to Wi-Fi or LTE keeps its address, so with Rx on
+// the end of its 5G PDU session must not de-register it: its re-REGISTER
+// ends the NR-era registration session, and a late PCF notice leaves a UE
+// that is now on another access alone (pvedev 2026-12-15: a Pixel's 5G to
+// Wi-Fi handover was de-registered 90 s later).
+func TestN5RegistrationSessionOnAccessChange(t *testing.T) {
+	s := Defaults()
+	s.PCSCF.IP, s.Rx.PeerIP = "203.0.113.20", "192.0.2.30"
+	s.Rx.Enabled = true
+	s.N5.Enabled, s.N5.SCPIP = true, "192.0.2.40"
+	files, err := Render(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all strings.Builder
+	for _, f := range files {
+		if strings.Contains(f.Path, "pcscf") {
+			all.WriteString(f.Content)
+		}
+	}
+	cfg := all.String()
+	block := func(start string) string {
+		i := strings.Index(cfg, start)
+		if i < 0 {
+			t.Fatalf("%s not found", start)
+		}
+		j := strings.Index(cfg[i+1:], "\nroute[")
+		if j < 0 {
+			return cfg[i:]
+		}
+		return cfg[i : i+1+j]
+	}
+	reg := block("route[N5_REG_SIGNALLING]")
+	if !strings.Contains(reg, `$var(n5r_have) == 1 && ($var(ue_acc) == 2 || $var(pani) != "")`) ||
+		!strings.Contains(reg, `$var(n5d_why) = "the UE registered again from $var(ue_acc_name)";`) {
+		t.Error("a re-REGISTER from Wi-Fi or LTE does not end the NR-era registration session")
+	}
+	un := block("route[N5_REG_UNREGISTER_UE]")
+	keep := strings.Index(un, `$var(ur_have) == 1 && $var(ur_acc) != "1"`)
+	drop := strings.Index(un, "pcscf_unregister(")
+	if keep < 0 || drop < 0 || keep > drop {
+		t.Error("the end of a 5G registration session de-registers a UE that has moved to Wi-Fi or LTE")
+	}
+}
