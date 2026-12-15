@@ -296,6 +296,8 @@ Validation:
 
 The neighbor route view names the reject list when it is why a received route was filtered.
 
+*Update 2026-12-15:* a BGP neighbor can have its own import policy (its own lists and route-map `EASYIMS-IN-<address>`, behind the same guard), so a learned UE pool now needs only one policy that accepts it, the host's (OSPF) or a neighbor's own; the host can keep "Never learn the UE pools" on while the packet core's BGP session carries the pools.
+
 ### 4.4 Firewall additions (`RenderFirewall`)
 
 Added to `table inet easyims`, chain `input`, after the service rules:

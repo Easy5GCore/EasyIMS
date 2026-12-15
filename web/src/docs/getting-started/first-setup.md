@@ -162,7 +162,8 @@ bearer, can only be confirmed by you; confirm them once they are true. Details i
 Phones get their addresses from the packet core, so EasyIMS needs a route back to them. Under
 **Network → Routes → UE pool routing**, add the pool (for example `203.0.113.0/24`) with the address
 of the Open5GS host that owns it. Without this route, replies to phones follow the default gateway
-and registration fails. See [Routing](/docs/network/routing).
+and registration fails. A static route is the default; the pool can also be learned over OSPF or
+BGP, for example from a BGP session with the core. See [Routing](/docs/network/routing).
 
 ## 7. Add subscribers
 

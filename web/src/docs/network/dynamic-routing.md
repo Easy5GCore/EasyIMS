@@ -16,7 +16,8 @@ Static routes are enough for most installations: one packet core, one or two UE 
 
 - the network already runs OSPF or BGP, and the IMS addresses should appear in it without static routes on every router;
 - the UE pools change, or there are several packet cores, and the routers already know the pools;
-- there are two transit links or two routers, and traffic should fail over between them in under a second (with BFD).
+- there are two transit links or two routers, and traffic should fail over between them in under a second (with BFD);
+- the packet core should announce its UE pools to EasyIMS alone, for example because other cores use the same pool subnets: a direct BGP session carries them while OSPF keeps rejecting them (see [BGP from the packet core for the UE pools only](#bgp-from-the-packet-core-for-the-ue-pools-only)).
 
 ### OSPF, BGP and BFD
 

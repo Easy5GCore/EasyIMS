@@ -1611,7 +1611,7 @@ function UEPoolDialog({
             !model.routing
               ? "Learned sources need dynamic routing (Network, Dynamic routing)."
               : source === "learned"
-                ? "Only a route learned over OSPF or BGP; no static route. The import policy must accept the pool."
+                ? "Only a route learned over OSPF or BGP; no static route. The host's import policy, or a BGP neighbor's own, must accept the pool."
                 : source === "learned-with-fallback"
                   ? "A learned route wins; this static route (distance 250) is used while none is learned."
                   : "This static route to the packet core host."

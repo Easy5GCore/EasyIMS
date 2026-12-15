@@ -594,6 +594,8 @@ export function ImportFields({
             )}
             , whatever is chosen above. Use it when the packet core also announces the pools: the static routes to them stay in
             use.
+            {!neighbor &&
+              " Turn it on as well when a BGP neighbor with its own import policy brings the pools in, so OSPF never learns them."}
           </span>
         </span>
       </label>

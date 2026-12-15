@@ -104,3 +104,7 @@ The appliance is a **host**, not a transit router. It announces its own prefixes
   - FRR in the archive falls too far behind security fixes;
   - the owner wants the appliance to forward traffic or use VRFs;
   - BIRD gains JSON output and the rollback engine is reworked.
+
+## Update (2026-12-15)
+
+A BGP neighbor can now have its own import policy, with the same presets, reject list and "Never learn the UE pools" switch as the host's. Such a neighbor gets its own prefix-lists and route-map (`EASYIMS-IN-<address>`) behind the shared guard; without one, the neighbor keeps the host's policy, as OSPF does. This adds a third way to reach the UE pools, next to static routes and learning them where the routers already carry them: a direct BGP session in which the packet core announces only its pools to EasyIMS (neighbor policy "UE pools only"), while the host's policy keeps "Never learn the UE pools" on so OSPF never brings them in, for example when other cores use the same pool subnets. The pool routes stay "Learned, static fallback". The decision is otherwise unchanged: EasyIMS never announces or re-announces the UE pools and never forwards traffic. See the worked example in [Dynamic routing](../../web/src/docs/network/dynamic-routing.md).

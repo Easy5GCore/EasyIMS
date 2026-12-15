@@ -425,6 +425,9 @@ the core (EasyIMS never changes it), then **Run checks**. Follow the
 Under **Network → Routes → UE pool routing**, **Add UE pool**: the core's IMS pool (for example
 `203.0.113.0/24`) with the **Packet core host** that owns it. Then, under **Network → Firewall →
 UE pools**, use **Use the UE pool routes** so the phones can reach the P-CSCF and media ports.
+This is a static route, the simplest choice. To learn the pool over OSPF or BGP instead, for
+example from the core alone over BGP, see
+[Routing the UE pool](open5gs-integration.md#routing-the-ue-pool).
 
 ### 5. Subscribers
 

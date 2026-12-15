@@ -56,7 +56,7 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 | VM / device | Role | OS | Size (min) | NICs |
 |---|---|---|---|---|
 | `fat-ims` | EasyIMS under test | Ubuntu 26.04 LTS amd64, GA kernel, fresh | 8 vCPU, 16 GB, 60 GB (product minimum 4 / 8 / 40) | mgmt, sig, trunk, (route) |
-| `fat-core` | Open5GS EPC + 5GC, MongoDB, WebUI | Ubuntu (Open5GS packages or source) | 4 vCPU, 8 GB | mgmt, sig, ran |
+| `fat-core` | Open5GS EPC + 5GC, MongoDB, WebUI | Ubuntu (Open5GS packages or source) | 4 vCPU, 8 GB | mgmt, sig, ran, (route) |
 | `fat-epdg-vc` | vectorcore-ePDG + vectorcore-aaa | Linux, kernel ≥ 5.15 with XDP, root | 2 vCPU, 4 GB | wifi-side, sig |
 | `fat-epdg-osmo` | osmo-epdg + strongswan-epdg (the community branches below) | Debian 12 / Ubuntu with the kernel `gtp` module | 2 vCPU, 4 GB | wifi-side, sig |
 | `fat-ocs` | OCS for Ro (optional, §1.6) | per product | 2 vCPU, 4 GB | sig |
@@ -91,9 +91,9 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 | trunk `<TRUNK_NET>` | SIP 5080/5081 and RTP 32000-35999 to the carrier | fat-ims, fat-carrier |
 | wifi `<WIFI_LAN>` | Handsets on Wi-Fi, DHCP, DNS | AP, fat-wifi |
 | wifi-side | SWu (UDP 500/4500) from the Wi-Fi router to the ePDGs | fat-wifi, ePDGs, fat-tools |
-| route `<ROUTE_NET>` | OSPF/BGP transit (RTE cases only) | fat-ims, r1, r2 |
+| route `<ROUTE_NET>` | OSPF/BGP transit (RTE cases only) | fat-ims, r1, r2; fat-core for RTE-18 to RTE-21 |
 
-UE pools live on the core. `fat-ims` reaches them through **Network → Routes → UE pool routing** (`<UE_POOL_IMS>` via `<CORE_IP>`). The UPF must not NAT the `ims` pool.
+UE pools live on the core. `fat-ims` reaches them through **Network → Routes → UE pool routing** (`<UE_POOL_IMS>` via `<CORE_IP>`); RTE-18 to RTE-21 also learn it over BGP from fat-core. The UPF must not NAT the `ims` pool.
 
 ```
  handsets ──radio── eNB/gNB ──ran── fat-core (Open5GS) ──sig── fat-ims (EasyIMS) ──trunk── fat-carrier
@@ -232,6 +232,8 @@ Run the groups in order: later groups assume the earlier state. Turn on **SIP tr
 
 Run if the release contains the routing module; otherwise record every case N/A with "not in release". Setup: r1 and r2 (FRR 10.x) on `<ROUTE_NET>`, OSPF area with HMAC auth, eBGP with MD5. The owner's choices apply: import everything (the guard stays on), host-only (no forwarding), management link allowed as transit with a warning.
 
+RTE-18 to RTE-21 cover the UE pools learned from the core alone (see the Open5GS guide's [Dynamic routing (OSPF or BGP)](../guides/open5gs-integration.md#dynamic-routing-ospf-or-bgp)). Setup: fat-core joins `<ROUTE_NET>` and runs FRR with an eBGP session to fat-ims, BFD on, that announces only the declared UE pools and accepts nothing; r1 announces `<UE_POOL_IMS>` into OSPF, standing in for another core with the same pool subnet. On fat-ims: the fat-core neighbor with **Its own import policy** on and **UE pools only**; the host's policy with **Never learn the UE pools** on; each UE pool's **Route source** **Learned, static fallback**.
+
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|
 | RTE-01 | R | Wizard set-up: transit, OSPF, BGP to r1 and r2 | Transaction confirmed; OSPF Full and BGP Established within 60 s; UI neighbour table matches `vtysh` on r1/r2 | S, C |
@@ -251,6 +253,10 @@ Run if the release contains the routing module; otherwise record every case N/A 
 | RTE-15 | - | Disable routing | FRR stopped; learned routes and routing firewall rules gone; static routes and management untouched | C |
 | RTE-16 | - | networkd interplay | `networkctl reload` on the transit keeps learned routes | C |
 | RTE-17 | - | Metrics | Prometheus target `frr` up; dashboard shows peers | G |
+| RTE-18 | - | UE pools over BGP from the core: the session | Transaction confirmed; the fat-core session Established with BFD Up; the neighbor row shows "accepts: UE pools only" | S, C |
+| RTE-19 | - | UE pools over BGP from the core: exactly the pools | fat-core's **Accepted** view holds exactly the declared UE pools; the UE pool card shows them learned over BGP; `ip route get` to a pool address on fat-ims goes via fat-core | S, C |
+| RTE-20 | - | UE pools over BGP from the core: never over OSPF | r1's `<UE_POOL_IMS>` is filtered by the import policy on the Learned routes card; fat-ims has no OSPF route to the pool (`ip route show proto ospf`); r1/r2 never receive the pool from fat-ims | S, C |
+| RTE-21 | - | UE pools over BGP from the core: static fallback | Shut the session on fat-core: the static route via `<CORE_IP>` is in use (UE pool card, `ip route get`) and a test registration still works. Reopen it: the BGP route is in use again | S, C |
 
 ### 3.4 CORE: packet-core integration page
 

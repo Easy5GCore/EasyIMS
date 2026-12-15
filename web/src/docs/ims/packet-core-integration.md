@@ -159,6 +159,10 @@ host (its UPF) that owns it. The route can't be a default route. The firewall us
 let phones reach the P-CSCF, the IPsec ports and the media ports. See
 [Routing](/docs/network/routing).
 
+The route is static by default. It can also be learned over OSPF or BGP, for example from a direct
+BGP session in which the core announces only its pools to EasyIMS; see
+[Dynamic routing](/docs/network/dynamic-routing#bgp-from-the-packet-core-for-the-ue-pools-only).
+
 ## Best practices
 
 - **Give the `ims` session its own pool** and declare exactly that pool in EasyIMS.
