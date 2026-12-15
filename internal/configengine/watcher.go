@@ -2,6 +2,7 @@ package configengine
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
@@ -49,8 +50,14 @@ func (e *Engine) scanOnce(ctx context.Context) {
 				continue
 			}
 			if err := e.recordIfChanged(ctx, c, f.Path, f.SHA256); err != nil {
-				e.log.Warn("config watch: record failed", "path", f.Path, "err", err)
-				continue
+				if !notText(err) {
+					e.log.Warn("config watch: record failed", "path", f.Path, "err", err)
+					continue
+				}
+				// A file that isn't UTF-8 text (a packaged sample such as
+				// Asterisk's minivm.conf) can't be kept in the history. Say so
+				// once per content, not on every scan.
+				e.log.Info("config watch: not keeping history of a file that isn't UTF-8 text", "path", f.Path)
 			}
 			e.mu.Lock()
 			e.rawSHA[f.Path] = f.SHA256
@@ -145,4 +152,10 @@ func (e *Engine) recordIfChanged(ctx context.Context, c Component, path, rawSHA 
 		e.log.Info("config: external change recorded", "component", c.Name, "path", path, "revision", id)
 	}
 	return nil
+}
+
+// notText reports whether the agent refused to read a file because it isn't
+// UTF-8 text (internal/agent/files.go); that won't change until the file does.
+func notText(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "not a UTF-8 text file")
 }
