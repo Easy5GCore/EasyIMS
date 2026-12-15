@@ -19,7 +19,7 @@ import { api, errorMessage, unwrap, type ManagedFile } from '@/lib/api'
 import { useCan } from '@/lib/auth'
 import { socket } from '@/lib/ws'
 import { cn } from '@/lib/utils'
-import { Badge, Button, Confirm, Dot, Empty, ErrorBox, Segmented, Spinner, Tip } from '@/components/ui'
+import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, Segmented, Spinner, Tip } from '@/components/ui'
 import { CodeEditor } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
@@ -288,14 +288,6 @@ export function ComponentPage() {
           <Button variant="secondary" size="sm" onClick={() => openHistory('versions')} title="Versions of this component, with one-click rollback">
             <History className="size-3.5" /> History
           </Button>
-          {draftFiles > 0 && canWrite && (
-            <Button variant="ghost" size="sm" onClick={() => setDiscardOpen(true)}>
-              <Trash2 className="size-3.5" /> Discard draft
-            </Button>
-          )}
-          <Button variant="primary" disabled={!draftFiles || !canWrite || c.busy} onClick={() => setReviewOpen(true)}>
-            Review & apply{draftFiles ? ` · ${draftFiles} file${draftFiles > 1 ? 's' : ''}` : ''}
-          </Button>
         </div>
       </div>
 
@@ -430,6 +422,17 @@ export function ComponentPage() {
           )}
         </div>
       )}
+
+      <PageActionBar className="mt-0 shrink-0">
+            {draftFiles > 0 && canWrite && (
+        <Button variant="ghost" size="sm" onClick={() => setDiscardOpen(true)}>
+          <Trash2 className="size-3.5" /> Discard draft
+        </Button>
+      )}
+      <Button variant="primary" disabled={!draftFiles || !canWrite || c.busy} onClick={() => setReviewOpen(true)}>
+        Review & apply{draftFiles ? ` · ${draftFiles} file${draftFiles > 1 ? 's' : ''}` : ''}
+      </Button>
+      </PageActionBar>
 
       {reviewOpen && <ReviewDialog component={c} open={reviewOpen} onOpenChange={setReviewOpen} onJump={jumpToFile} />}
       {historyOpen && (

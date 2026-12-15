@@ -36,6 +36,7 @@ import {
   ErrorBox,
   Field,
   Input,
+  PageActionBar,
   PageHeader,
   Select,
   Spinner,
@@ -170,63 +171,10 @@ export function MMTelPage() {
         title="MMTel services"
         description="Supplementary services for VoLTE and VoNR calls: call forwarding, barring, caller ID, Do Not Disturb, and the Ut interface phones use to change them. The TAS (kamailio-tas) applies them to calls; easyims-mmtel keeps each subscriber's settings. Saved to the IMS site draft; nothing is live until it is deployed."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {state.deployed ? (
-              <Badge tone="ok">deployed</Badge>
-            ) : (
-              <Badge>not deployed</Badge>
-            )}
-            {work.enabled ? (
-              <Badge tone="accent">on</Badge>
-            ) : (
-              <Badge>off</Badge>
-            )}
-            {!writable && <Badge>read-only</Badge>}
-            <GrafanaLink />
+          <>
             <HistoryButton kind="site" />
-            {dirty && (
-              <Badge tone="warn">
-                <Dot tone="warn" /> unsaved changes
-              </Badge>
-            )}
-            {writable && dirty && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => load(state.mmtel)}
-                disabled={save.isPending}
-              >
-                <Undo2 className="size-3.5" /> Discard
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!dirty}
-                loading={save.isPending && !toReview}
-                onClick={() =>
-                  save.mutate(work, {
-                    onSuccess: () =>
-                      toast.success("Saved. Deploy to make the changes live."),
-                  })
-                }
-              >
-                <Save className="size-3.5" /> Save
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={deploy.isPending || section === "review"}
-                loading={toReview}
-                onClick={() => void review()}
-              >
-                <Play className="size-3.5" /> Review & deploy
-              </Button>
-            )}
-          </div>
+            <GrafanaLink />
+          </>
         }
       />
       <ErrorBox error={save.error} className="mb-4" />
@@ -327,6 +275,61 @@ label: (
       >
         Your MMTel changes are not saved and will be lost.
       </Confirm>
+      <PageActionBar>
+        {state.deployed ? (
+          <Badge tone="ok">deployed</Badge>
+        ) : (
+          <Badge>not deployed</Badge>
+        )}
+        {work.enabled ? (
+          <Badge tone="accent">on</Badge>
+        ) : (
+          <Badge>off</Badge>
+        )}
+        {!writable && <Badge>read-only</Badge>}
+        {dirty && (
+          <Badge tone="warn">
+            <Dot tone="warn" /> unsaved changes
+          </Badge>
+        )}
+        {writable && dirty && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => load(state.mmtel)}
+            disabled={save.isPending}
+          >
+            <Undo2 className="size-3.5" /> Discard
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dirty}
+            loading={save.isPending && !toReview}
+            onClick={() =>
+              save.mutate(work, {
+                onSuccess: () =>
+                  toast.success("Saved. Deploy to make the changes live."),
+              })
+            }
+          >
+            <Save className="size-3.5" /> Save
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={deploy.isPending || section === "review"}
+            loading={toReview}
+            onClick={() => void review()}
+          >
+            <Play className="size-3.5" /> Review & deploy
+          </Button>
+        )}
+      </PageActionBar>
     </Page>
   );
 }

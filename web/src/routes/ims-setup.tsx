@@ -32,6 +32,7 @@ import {
   ErrorBox,
   Field,
   Input,
+  PageActionBar,
   PageHeader,
   Select,
   Spinner,
@@ -226,36 +227,7 @@ export function IMSSetupPage() {
         icon={<Radio className="size-4.5" />}
         title="IMS setup"
         description="Configure and deploy the P-, I- and S-CSCF, the HSS and the media relay as one IMS core. Every value set here can be changed later, individually, under Configuration."
-        actions={
-          <div className="flex items-center gap-2">
-            {data.deployed ? (
-              <Badge tone="ok">deployed</Badge>
-            ) : (
-              <Badge>not deployed</Badge>
-            )}
-            <HistoryButton kind="site" />
-            {writable && (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={save.isPending}
-                onClick={() => save.mutate(site)}
-              >
-                <Save className="size-3.5" /> Save draft
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={deploy.isPending || step === 4}
-                onClick={() => setStep(4)}
-              >
-                <Play className="size-3.5" /> Review & deploy
-              </Button>
-            )}
-          </div>
-        }
+        actions={<HistoryButton kind="site" />}
       />
       <ErrorBox error={save.error} className="mb-4" />
       {missing.length > 0 && (
@@ -352,6 +324,33 @@ label: (
             </div>
           )}
         </div>
+      <PageActionBar>
+        {data.deployed ? (
+          <Badge tone="ok">deployed</Badge>
+        ) : (
+          <Badge>not deployed</Badge>
+        )}
+        {writable && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={save.isPending}
+            onClick={() => save.mutate(site)}
+          >
+            <Save className="size-3.5" /> Save draft
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={deploy.isPending || step === 4}
+            onClick={() => setStep(4)}
+          >
+            <Play className="size-3.5" /> Review & deploy
+          </Button>
+        )}
+      </PageActionBar>
     </Page>
   );
 }

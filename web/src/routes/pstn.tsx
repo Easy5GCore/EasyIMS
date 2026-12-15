@@ -40,6 +40,7 @@ import {
   Dot,
   Empty,
   ErrorBox,
+  PageActionBar,
   PageHeader,
   Spinner,
   Switch,
@@ -251,19 +252,9 @@ export function PSTNPage() {
         title="PSTN Breakout"
         description="Calls between subscribers and the telephone network through SIP trunk carriers, handled by the Asterisk PSTN gateway, which also answers the test short codes. Changes are saved to the IMS site draft; nothing is live until it is deployed."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {state.deployed ? (
-              <Badge tone="ok">deployed</Badge>
-            ) : (
-              <Badge>not deployed</Badge>
-            )}
-            {!writable && <Badge>read-only</Badge>}
+          <>
             <HistoryButton kind="site" />
-            {dirty && (
-              <Badge tone="warn">
-                <Dot tone="warn" /> unsaved changes
-              </Badge>
-            )}
+
             {writable && !wizard && (
               <Button
                 variant="ghost"
@@ -274,47 +265,7 @@ export function PSTNPage() {
                 <WandSparkles className="size-3.5" /> Run setup wizard
               </Button>
             )}
-            {writable && dirty && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  load(state.pstn);
-                  setWizardKey((k) => k + 1);
-                }}
-                disabled={save.isPending}
-              >
-                <Undo2 className="size-3.5" /> Discard
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!dirty}
-                loading={save.isPending && !toReview}
-                onClick={() =>
-                  save.mutate(work, {
-                    onSuccess: () =>
-                      toast.success("Saved. Deploy to make the changes live."),
-                  })
-                }
-              >
-                <Save className="size-3.5" /> Save
-              </Button>
-            )}
-            {writable && !wizard && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={deploy.isPending || section === "review"}
-                loading={toReview}
-                onClick={() => void review()}
-              >
-                <Play className="size-3.5" /> Review & deploy
-              </Button>
-            )}
-          </div>
+          </>
         }
       />
       <ErrorBox error={save.error} className="mb-4" />
@@ -473,6 +424,58 @@ label: (
       >
         Your PSTN changes are not saved and will be lost.
       </Confirm>
+      <PageActionBar>
+        {state.deployed ? (
+          <Badge tone="ok">deployed</Badge>
+        ) : (
+          <Badge>not deployed</Badge>
+        )}
+        {!writable && <Badge>read-only</Badge>}
+        {dirty && (
+          <Badge tone="warn">
+            <Dot tone="warn" /> unsaved changes
+          </Badge>
+        )}            {writable && dirty && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              load(state.pstn);
+              setWizardKey((k) => k + 1);
+            }}
+            disabled={save.isPending}
+          >
+            <Undo2 className="size-3.5" /> Discard
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dirty}
+            loading={save.isPending && !toReview}
+            onClick={() =>
+              save.mutate(work, {
+                onSuccess: () =>
+                  toast.success("Saved. Deploy to make the changes live."),
+              })
+            }
+          >
+            <Save className="size-3.5" /> Save
+          </Button>
+        )}
+        {writable && !wizard && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={deploy.isPending || section === "review"}
+            loading={toReview}
+            onClick={() => void review()}
+          >
+            <Play className="size-3.5" /> Review & deploy
+          </Button>
+        )}
+      </PageActionBar>
     </Page>
   );
 }

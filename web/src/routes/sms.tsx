@@ -42,6 +42,7 @@ import {
   ErrorBox,
   Field,
   Input,
+  PageActionBar,
   PageHeader,
   Segmented,
   Select,
@@ -219,55 +220,7 @@ export function SMSPage() {
         icon={<MessageSquareText className="size-4.5" />}
         title="SMS"
         description="SMS over IMS: phones send and receive SMS as SIP MESSAGE, which the S-CSCF relays to the SMSC. The built-in SMSC stores each message until the recipient's phone is registered, delivers it, and keeps a log. Settings are part of the IMS site; nothing is live until it is deployed."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {state.deployed ? (
-              state.applied ? (
-                <Badge tone="ok">deployed</Badge>
-              ) : (
-                <Badge tone="warn">saved, not deployed</Badge>
-              )
-            ) : (
-              <Badge>not deployed</Badge>
-            )}
-            {!writable && <Badge>read-only</Badge>}
-            <HistoryButton kind="site" />
-            {dirty && (
-              <Badge tone="warn">
-                <Dot tone="warn" /> unsaved changes
-              </Badge>
-            )}
-            {writable && dirty && (
-              <Button variant="ghost" size="sm" onClick={() => load(saved)} disabled={save.isPending}>
-                <Undo2 className="size-3.5" /> Discard
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!dirty}
-                loading={save.isPending && !toReview}
-                onClick={() =>
-                  save.mutate(work, { onSuccess: () => toast.success("Saved. Deploy to make the changes live.") })
-                }
-              >
-                <Save className="size-3.5" /> Save
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={deploy.isPending || section === "review"}
-                loading={toReview}
-                onClick={() => void review()}
-              >
-                <Play className="size-3.5" /> Review & deploy
-              </Button>
-            )}
-          </div>
-        }
+        actions={<HistoryButton kind="site" />}
       />
       <ErrorBox error={save.error} className="mb-4" />
       {state.problems.length > 0 && (
@@ -354,6 +307,52 @@ label: (
       >
         Your SMS changes are not saved and will be lost.
       </Confirm>
+      <PageActionBar>
+        {state.deployed ? (
+          state.applied ? (
+            <Badge tone="ok">deployed</Badge>
+          ) : (
+            <Badge tone="warn">saved, not deployed</Badge>
+          )
+        ) : (
+          <Badge>not deployed</Badge>
+        )}
+        {!writable && <Badge>read-only</Badge>}
+        {dirty && (
+          <Badge tone="warn">
+            <Dot tone="warn" /> unsaved changes
+          </Badge>
+        )}
+        {writable && dirty && (
+          <Button variant="ghost" size="sm" onClick={() => load(saved)} disabled={save.isPending}>
+            <Undo2 className="size-3.5" /> Discard
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dirty}
+            loading={save.isPending && !toReview}
+            onClick={() =>
+              save.mutate(work, { onSuccess: () => toast.success("Saved. Deploy to make the changes live.") })
+            }
+          >
+            <Save className="size-3.5" /> Save
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={deploy.isPending || section === "review"}
+            loading={toReview}
+            onClick={() => void review()}
+          >
+            <Play className="size-3.5" /> Review & deploy
+          </Button>
+        )}
+      </PageActionBar>
     </Page>
   );
 }

@@ -298,8 +298,8 @@ export function PageHeader({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         {icon && (
           <div className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-surface text-accent shadow-xs">
             {icon}
@@ -316,8 +316,34 @@ export function PageHeader({
         </div>
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+          {actions}
+        </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The shared bottom bar for page-level state and Save / Deploy buttons:
+ * state badges, then Discard, Save and the primary deploy button, centred
+ * below the page content. Sticky, so a long page keeps it in view.
+ */
+export function PageActionBar({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "sticky bottom-0 z-20 mt-6 flex flex-wrap items-center justify-center gap-2 border-t border-line bg-bg py-3",
+        className,
+      )}
+    >
+      {children}
     </div>
   );
 }

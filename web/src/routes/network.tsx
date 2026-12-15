@@ -40,6 +40,7 @@ import {
   Input,
   Menu,
   MenuItem,
+  PageActionBar,
   PageHeader,
   Segmented,
   Select,
@@ -347,28 +348,6 @@ export function NetworkPage() {
         </div>
       )}
 
-      {(dirty || (!st.owned && writable)) && !st.pending && !bindings && (
-        <div className="sticky top-0 z-10 mb-4 flex items-center gap-3 rounded-md border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm">
-          <span className="flex-1">
-            {dirty
-              ? "You have changes that aren't applied yet."
-              : "Apply to let EasyIMS manage the network."}
-          </span>
-          {dirty && (
-            <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
-              Discard
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setReviewing(draft ?? st.model)}
-            disabled={!writable}
-          >
-            Review and apply
-          </Button>
-        </div>
-      )}
 
       <div className="mb-4 flex justify-center">
         <Segmented
@@ -468,6 +447,28 @@ export function NetworkPage() {
       )}
       {tab === "history" && <HistoryTab />}
 
+      {(dirty || (!st.owned && writable)) && !st.pending && !bindings && (
+        <PageActionBar>
+          <span className="text-sm">
+            {dirty
+              ? "You have changes that aren't applied yet."
+              : "Apply to let EasyIMS manage the network."}
+          </span>
+          {dirty && (
+            <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+              Discard
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setReviewing(draft ?? st.model)}
+            disabled={!writable}
+          >
+            Review and apply
+          </Button>
+        </PageActionBar>
+      )}
       {editing && (
         <InterfaceDialog
           initial={editing.iface}

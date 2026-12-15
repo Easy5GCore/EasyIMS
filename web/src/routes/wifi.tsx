@@ -53,6 +53,7 @@ import {
   ErrorBox,
   Field,
   Input,
+  PageActionBar,
   PageHeader,
   Select,
   Spinner,
@@ -211,76 +212,7 @@ export function WiFiPage() {
         icon={<Wifi className="size-4.5" />}
         title="Wi-Fi Calling"
         description="Phones call over Wi-Fi through an ePDG in your packet core, then register with this IMS as they do on LTE. EasyIMS never installs or configures the ePDG: here you set how the IMS treats those phones, follow the setup checklist for the core, the ePDG, the Wi-Fi network and the handsets, and see who is on Wi-Fi. Call QoS and the ePDG check are part of the IMS site; nothing is live until it is deployed."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {state.deployed ? (
-              state.applied ? (
-                <Badge tone="ok">deployed</Badge>
-              ) : (
-                <Badge tone="warn">saved, not deployed</Badge>
-              )
-            ) : (
-              <Badge>not deployed</Badge>
-            )}
-            {core &&
-              (core.profile.vowifi ? (
-                <Badge
-                  tone="accent"
-                  title="Wi-Fi calling is on in the packet core profile (Core and ePDG)"
-                >
-                  on
-                </Badge>
-              ) : (
-                <Badge title="Wi-Fi calling is off in the packet core profile (Core and ePDG)">
-                  off
-                </Badge>
-              ))}
-            {!writable && <Badge>read-only</Badge>}
-            <HistoryButton kind="site" />
-            {dirty && (
-              <Badge tone="warn">
-                <Dot tone="warn" /> unsaved changes
-              </Badge>
-            )}
-            {writable && dirty && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => load(state.wifi)}
-                disabled={save.isPending}
-              >
-                <Undo2 className="size-3.5" /> Discard
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!dirty}
-                loading={save.isPending && !toReview}
-                onClick={() =>
-                  save.mutate(work, {
-                    onSuccess: () =>
-                      toast.success("Saved. Deploy to make the changes live."),
-                  })
-                }
-              >
-                <Save className="size-3.5" /> Save
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={deploy.isPending || section === "review"}
-                loading={toReview}
-                onClick={() => void review()}
-              >
-                <Play className="size-3.5" /> Review & deploy
-              </Button>
-            )}
-          </div>
-        }
+        actions={<HistoryButton kind="site" />}
       />
       <ErrorBox error={save.error} className="mb-4" />
       {state.problems.length > 0 && (
@@ -413,6 +345,73 @@ label: (
       >
         Your Wi-Fi calling changes are not saved and will be lost.
       </Confirm>
+      <PageActionBar>
+        {state.deployed ? (
+          state.applied ? (
+            <Badge tone="ok">deployed</Badge>
+          ) : (
+            <Badge tone="warn">saved, not deployed</Badge>
+          )
+        ) : (
+          <Badge>not deployed</Badge>
+        )}
+        {core &&
+          (core.profile.vowifi ? (
+            <Badge
+              tone="accent"
+              title="Wi-Fi calling is on in the packet core profile (Core and ePDG)"
+            >
+              on
+            </Badge>
+          ) : (
+            <Badge title="Wi-Fi calling is off in the packet core profile (Core and ePDG)">
+              off
+            </Badge>
+          ))}
+        {!writable && <Badge>read-only</Badge>}
+        {dirty && (
+          <Badge tone="warn">
+            <Dot tone="warn" /> unsaved changes
+          </Badge>
+        )}
+        {writable && dirty && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => load(state.wifi)}
+            disabled={save.isPending}
+          >
+            <Undo2 className="size-3.5" /> Discard
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dirty}
+            loading={save.isPending && !toReview}
+            onClick={() =>
+              save.mutate(work, {
+                onSuccess: () =>
+                  toast.success("Saved. Deploy to make the changes live."),
+              })
+            }
+          >
+            <Save className="size-3.5" /> Save
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={deploy.isPending || section === "review"}
+            loading={toReview}
+            onClick={() => void review()}
+          >
+            <Play className="size-3.5" /> Review & deploy
+          </Button>
+        )}
+      </PageActionBar>
     </Page>
   );
 }

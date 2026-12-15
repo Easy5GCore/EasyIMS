@@ -65,6 +65,7 @@ import {
   ErrorBox,
   Field,
   Input,
+  PageActionBar,
   PageHeader,
   Segmented,
   Select,
@@ -218,64 +219,7 @@ export function ChargingPage() {
         icon={<CircleDollarSign className="size-4.5" />}
         title="Charging"
         description="Online charging of calls and SMS by the operator's charging system: an OCS over Diameter Ro, or a 5G CHF through EasyIMS's gateway. The charging system itself stays yours, shared with the packet core's data charging (Gy); EasyIMS never installs one. Saved to the IMS site draft; nothing is live until it is deployed."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {state.deployed ? (
-              <Badge tone="ok">deployed</Badge>
-            ) : (
-              <Badge>not deployed</Badge>
-            )}
-            {state.live ? (
-              <Badge tone="accent">charging live</Badge>
-            ) : (
-              <Badge>charging off</Badge>
-            )}
-            {!writable && <Badge>read-only</Badge>}
-            <HistoryButton kind="site" />
-            {dirty && (
-              <Badge tone="warn">
-                <Dot tone="warn" /> unsaved changes
-              </Badge>
-            )}
-            {writable && dirty && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => load(state.charging)}
-                disabled={save.isPending}
-              >
-                <Undo2 className="size-3.5" /> Discard
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!dirty}
-                loading={save.isPending && !toReview}
-                onClick={() =>
-                  save.mutate(work, {
-                    onSuccess: () =>
-                      toast.success("Saved. Deploy to make the changes live."),
-                  })
-                }
-              >
-                <Save className="size-3.5" /> Save
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={deploy.isPending || tab === "review"}
-                loading={toReview}
-                onClick={() => void review()}
-              >
-                <Play className="size-3.5" /> Review & deploy
-              </Button>
-            )}
-          </div>
-        }
+        actions={<HistoryButton kind="site" />}
       />
       <ErrorBox error={save.error} className="mb-4" />
       {state.problems.length > 0 && tab !== "status" && (
@@ -350,6 +294,61 @@ export function ChargingPage() {
         <DeploySection jobId={jobId} onBack={() => void review()} />
       )}
 
+      <PageActionBar>
+        {state.deployed ? (
+          <Badge tone="ok">deployed</Badge>
+        ) : (
+          <Badge>not deployed</Badge>
+        )}
+        {state.live ? (
+          <Badge tone="accent">charging live</Badge>
+        ) : (
+          <Badge>charging off</Badge>
+        )}
+        {!writable && <Badge>read-only</Badge>}
+        {dirty && (
+          <Badge tone="warn">
+            <Dot tone="warn" /> unsaved changes
+          </Badge>
+        )}
+        {writable && dirty && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => load(state.charging)}
+            disabled={save.isPending}
+          >
+            <Undo2 className="size-3.5" /> Discard
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dirty}
+            loading={save.isPending && !toReview}
+            onClick={() =>
+              save.mutate(work, {
+                onSuccess: () =>
+                  toast.success("Saved. Deploy to make the changes live."),
+              })
+            }
+          >
+            <Save className="size-3.5" /> Save
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={deploy.isPending || tab === "review"}
+            loading={toReview}
+            onClick={() => void review()}
+          >
+            <Play className="size-3.5" /> Review & deploy
+          </Button>
+        )}
+      </PageActionBar>
       <Confirm
         open={blocker.status === "blocked"}
         onOpenChange={(v) => !v && blocker.reset?.()}

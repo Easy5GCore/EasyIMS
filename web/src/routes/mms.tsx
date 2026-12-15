@@ -42,6 +42,7 @@ import {
   ErrorBox,
   Field,
   Input,
+  PageActionBar,
   PageHeader,
   Segmented,
   Select,
@@ -217,55 +218,7 @@ export function MMSPage() {
         icon={<Images className="size-4.5" />}
         title="MMS"
         description="Picture and group messages. Phones post MMS over HTTP on their data APN to the MM1 front, which checks who sends and hands the message to the MMSC; the MMSC tells each recipient by an SMS notification (WAP Push over SMS over IMS), and the recipient's phone fetches the message. Settings are part of the IMS site; nothing is live until it is deployed."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {state.deployed ? (
-              state.applied ? (
-                <Badge tone="ok">deployed</Badge>
-              ) : (
-                <Badge tone="warn">saved, not deployed</Badge>
-              )
-            ) : (
-              <Badge>not deployed</Badge>
-            )}
-            {!writable && <Badge>read-only</Badge>}
-            <HistoryButton kind="site" />
-            {dirty && (
-              <Badge tone="warn">
-                <Dot tone="warn" /> unsaved changes
-              </Badge>
-            )}
-            {writable && dirty && (
-              <Button variant="ghost" size="sm" onClick={() => load(saved)} disabled={save.isPending}>
-                <Undo2 className="size-3.5" /> Discard
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!dirty}
-                loading={save.isPending && !toReview}
-                onClick={() =>
-                  save.mutate(work, { onSuccess: () => toast.success("Saved. Deploy to make the changes live.") })
-                }
-              >
-                <Save className="size-3.5" /> Save
-              </Button>
-            )}
-            {writable && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={deploy.isPending || section === "review"}
-                loading={toReview}
-                onClick={() => void review()}
-              >
-                <Play className="size-3.5" /> Review & deploy
-              </Button>
-            )}
-          </div>
-        }
+        actions={<HistoryButton kind="site" />}
       />
       <ErrorBox error={save.error} className="mb-4" />
       {state.problems.length > 0 && (
@@ -349,6 +302,52 @@ label: (
       >
         Your MMS changes are not saved and will be lost.
       </Confirm>
+      <PageActionBar>
+        {state.deployed ? (
+          state.applied ? (
+            <Badge tone="ok">deployed</Badge>
+          ) : (
+            <Badge tone="warn">saved, not deployed</Badge>
+          )
+        ) : (
+          <Badge>not deployed</Badge>
+        )}
+        {!writable && <Badge>read-only</Badge>}
+        {dirty && (
+          <Badge tone="warn">
+            <Dot tone="warn" /> unsaved changes
+          </Badge>
+        )}
+        {writable && dirty && (
+          <Button variant="ghost" size="sm" onClick={() => load(saved)} disabled={save.isPending}>
+            <Undo2 className="size-3.5" /> Discard
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dirty}
+            loading={save.isPending && !toReview}
+            onClick={() =>
+              save.mutate(work, { onSuccess: () => toast.success("Saved. Deploy to make the changes live.") })
+            }
+          >
+            <Save className="size-3.5" /> Save
+          </Button>
+        )}
+        {writable && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={deploy.isPending || section === "review"}
+            loading={toReview}
+            onClick={() => void review()}
+          >
+            <Play className="size-3.5" /> Review & deploy
+          </Button>
+        )}
+      </PageActionBar>
     </Page>
   );
 }
