@@ -505,9 +505,17 @@ func ipsecRequest(s Site) agentapi.IPsecRequest {
 // The dialog list comes back in one datagram of the P-CSCF's jsonrpcs
 // socket, at most 128 KiB: some 180 dialogs. When the list is larger
 // Kamailio cannot send it and the request times out; the count then comes
-// from the dialog module's statistics (CallCount.FromStats).
+// from the dialog module's statistics (CallCount.FromStats). The list gets
+// half the time left, so the statistics still have the rest: a P-CSCF
+// answers it in milliseconds when it can.
 func liveCalls(ctx context.Context, ag OverviewAgent, withMedia bool) (CallCount, error) {
-	raw, err := ag.KamailioRPC(ctx, "pcscf", "dlg2.list")
+	half := 1500 * time.Millisecond
+	if d, ok := ctx.Deadline(); ok {
+		half = time.Until(d) / 2
+	}
+	lctx, cancel := context.WithTimeout(ctx, half)
+	raw, err := ag.KamailioRPC(lctx, "pcscf", "dlg2.list")
+	cancel()
 	if err != nil {
 		if st, serr := kamStats(ctx, ag, "pcscf", "dialog_ng:"); serr == nil {
 			return CallsFromStats(st), nil

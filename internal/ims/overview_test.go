@@ -48,7 +48,9 @@ func TestCountCalls(t *testing.T) {
 // from the dialog statistics, and the Overview says so.
 func TestLiveCallsFallsBackToDialogStats(t *testing.T) {
 	ag := &fakeOverviewAgent{dlgTooBig: true}
-	c, err := liveCalls(context.Background(), ag, false)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	c, err := liveCalls(ctx, ag, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,10 +132,18 @@ func (f *fakeOverviewAgent) Units(_ context.Context, names []string) ([]agentapi
 	return out, nil
 }
 
-func (f *fakeOverviewAgent) KamailioRPC(_ context.Context, role, method string, params ...any) (json.RawMessage, error) {
+func (f *fakeOverviewAgent) KamailioRPC(ctx context.Context, role, method string, params ...any) (json.RawMessage, error) {
 	f.note(role + " " + method)
-	if f.failRPC || (f.dlgTooBig && method == "dlg2.list") {
+	if f.failRPC {
 		return nil, errors.New("no reply")
+	}
+	if f.dlgTooBig && method == "dlg2.list" {
+		// Kamailio can't send the reply: the request waits out its time.
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if role == "pcscf" && method == "stats.fetch" && len(params) == 1 && params[0] == "dialog_ng:" {
 		return json.RawMessage(`{"dialog_ng.active":"5","dialog_ng.early":"1","dialog_ng.expired":"0","dialog_ng.processed":"259"}`), nil
