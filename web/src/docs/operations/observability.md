@@ -64,6 +64,7 @@ All in the Grafana folder **EasyIMS**, read-only, refreshing every 30 seconds, s
 | **IMS: MMTel services** | The TAS and `easyims-mmtel`: service decisions and their time, requests from the S-CSCF, dialled feature codes, Ut requests and changes, conferences and participants | Forwarding, barring, Ut and conference problems |
 | **IMS: Charging** | Ro at the S-CSCF (credit-control requests, decisions at setup, calls ended for credit, timeouts), SMS charging at the SMSC, and in CHF mode the gateway (Ro requests, Nchf outcomes and latency, failovers) | Charging outages, refusals and slow answers |
 | **IMS: Dynamic routing** | FRR: BGP sessions and prefixes, OSPF neighbours and LSAs, BFD peers, the route table | Flapping neighbours, routes lost |
+| **IMS: VoWiFi** | Registered phones on Wi-Fi, LTE and 5G; access changes (handovers); call legs answered on each access; Wi-Fi registrations refused for the wrong APN; the ePDG check and its IKE round trip | Is Wi-Fi calling used, do phones hand over, is the ePDG reachable |
 
 On the PSTN dashboard, trunks appear as the gateway's `carrier-<id>` endpoints and `ims` is the gateway's side toward the IMS. Its key metrics are `asterisk_calls_count`, `asterisk_channels_count`, `asterisk_endpoints_state`, `asterisk_endpoints_channels_count` and `asterisk_pjsip_outbound_registration_status`.
 

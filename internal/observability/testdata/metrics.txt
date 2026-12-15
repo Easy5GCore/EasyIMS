@@ -2537,3 +2537,20 @@ easyims_testphone_step_duration_seconds
 easyims_testphone_last_success_timestamp_seconds
 easyims_testphone_runs_total
 easyims_testphone_state
+
+## VoWiFi (internal/ims/vowifi_metrics.go WriteVoWiFiMetrics, served by easyims-api on loopback at /metrics/vowifi).
+easyims_vowifi_access_up
+easyims_vowifi_registered_ues
+easyims_vowifi_registered_impus
+easyims_vowifi_wrong_apn_ues
+easyims_vowifi_epdg_checked
+easyims_vowifi_epdg_up
+easyims_vowifi_epdg_status
+easyims_vowifi_epdg_check_age_seconds
+easyims_vowifi_epdg_ike_ok
+easyims_vowifi_epdg_ike_rtt_seconds
+
+## The P-CSCF's own xhttp_prom counters (modparam prom_counter in kamailio_pcscf.cfg). Names read from a
+## Kamailio 6.0.5 instance on VM 110 with the same prom_counter definitions: kamailio_<name>, no suffix.
+kamailio_pcscf_access_changes
+kamailio_pcscf_answered_calls

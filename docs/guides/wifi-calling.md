@@ -339,6 +339,9 @@ local-data: "epdg.epc.mnc001.mcc001.pub.3gppnetwork.org. 300 IN A 198.51.100.50"
   Wi-Fi network's resolver must override the name, or the phones need a static ePDG address.
 - **Android ignores the SIM's ePDG files**: the DNS record (or a carrier setting) is what counts.
 - Leave the emergency form, `sos.epdg.epc…`, unanswered: EasyIMS doesn't support emergency calls.
+- **A phone on a carrier's profile asks for that carrier's ePDG name**, not the 3GPP one (a Samsung
+  on a Verizon profile asks for `wo.vzwwo.com`). The Wi-Fi network's DNS query log shows which name a
+  phone wants; overriding it there is up to you, and the phone may still decline to start a tunnel.
 
 ## Step 4: EasyIMS
 
@@ -377,8 +380,8 @@ Whether a phone offers Wi-Fi calling at all is decided by its maker's settings f
 | Phone | Wi-Fi calling on a private network | Seen in the EasyIMS lab (001/01, December 2026) |
 |---|---|---|
 | iPhone | Offered on the 001/01 test PLMN. Not on 999-xx or 315-010 (US CBRS): Apple treats those as data-only networks, with no IMS voice at all. | Works: registration and calls over Wi-Fi |
-| Pixel and other AOSP phones | Off for unknown carriers. Enable it with CoIMS through an ARA-M rule on the SIM, which can also set a static ePDG address. | Not working with the toggle on |
-| Samsung | Only on PLMNs Samsung recognises as real operators. | Galaxy S22 and XCover Pro: not working with the toggle on |
+| Pixel and other AOSP phones | Off for unknown carriers. Enable it with CoIMS through an ARA-M rule on the SIM, which can also set a static ePDG address. | Pixel 7 (Android 17): works, including a 5G to Wi-Fi handover that keeps its address |
+| Samsung | Only on PLMNs Samsung recognises as real operators, or a carrier profile it already has. On a carrier's profile it looks up that carrier's ePDG name (Verizon: `wo.vzwwo.com`). | Galaxy S22: works. XCover Pro on a Verizon profile: looks up `wo.vzwwo.com`, then starts no tunnel, even with the name pointing at the lab's ePDG |
 
 A Wi-Fi calling switch in the phone's settings doesn't mean the phone will use it on your PLMN.
 
@@ -400,7 +403,8 @@ network has it), or override the name on the router.
 4. **Wi-Fi Calling → Overview** lists the phone under **Phones on Wi-Fi now** with its access point.
    The subscriber's page shows a **Wi-Fi** badge, the access point's MAC and the last cell it saw.
    The Overview's Registered card counts LTE, 5G NR and Wi-Fi.
-5. Call a phone on LTE and back. With **Same as cellular**, the Rx AAR appears in a trace with
+5. **Dashboards → IMS: VoWiFi** shows the phones by access, handovers and calls answered on Wi-Fi.
+6. Call a phone on LTE and back. With **Same as cellular**, the Rx AAR appears in a trace with
    **Packet capture**, and the ePDG reports the dedicated bearer.
 
 ## How EasyIMS treats phones on Wi-Fi

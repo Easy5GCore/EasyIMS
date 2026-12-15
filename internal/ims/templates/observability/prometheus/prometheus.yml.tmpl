@@ -49,6 +49,13 @@ scrape_configs:
     static_configs:
       - targets: ["127.0.0.1:[[.Metrics.Ports.TestPhone]]"]
 
+  # VoWiFi (easyims-api, the same loopback listener): easyims_vowifi_*,
+  # the UEs by access and the last ePDG check.
+  - job_name: vowifi
+    metrics_path: /metrics/vowifi
+    static_configs:
+      - targets: ["127.0.0.1:[[.Metrics.Ports.TestPhone]]"]
+
   # Media (rtpengine listen-http).
   - job_name: rtpengine
     static_configs:

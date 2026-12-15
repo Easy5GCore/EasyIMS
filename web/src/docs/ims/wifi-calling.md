@@ -357,8 +357,8 @@ the network:
 | Phone | Wi-Fi calling on a private network | Seen in the EasyIMS lab (001-01, December 2026) |
 |---|---|---|
 | iPhone | Offered on the 001-01 test PLMN. Not on 999-xx or 315-010 (US CBRS): Apple treats those networks as data-only, so there is no IMS voice at all, over Wi-Fi or LTE. | Works: registration and calls over Wi-Fi |
-| Pixel and other AOSP phones | Off for unknown carriers. Enable it with CoIMS through an ARA-M rule on the SIM (for example a sysmoISIM-SJA2 or SJA5), which can also set a static ePDG address. | Not working with the Wi-Fi calling switch on |
-| Samsung | Only on PLMNs Samsung recognises as real operators. | Galaxy S22 and XCover Pro: not working with the switch on |
+| Pixel and other AOSP phones | Off for unknown carriers. Enable it with CoIMS through an ARA-M rule on the SIM (for example a sysmoISIM-SJA2 or SJA5), which can also set a static ePDG address. | Pixel 7 (Android 17): works, registration and calls over Wi-Fi, and a 5G to Wi-Fi handover that keeps its address |
+| Samsung | Only on PLMNs Samsung recognises as real operators, or a carrier profile it already has. A phone on a carrier's profile looks up that carrier's ePDG name, not the 3GPP one: on a Verizon profile, `wo.vzwwo.com`. | Galaxy S22: works, registration and calls over Wi-Fi. XCover Pro on a Verizon profile: looks up `wo.vzwwo.com`, then starts no tunnel, even with the name pointing at the lab's ePDG |
 
 A Wi-Fi calling switch in the phone's settings doesn't mean the phone uses it on your PLMN.
 
@@ -383,6 +383,11 @@ name on the router.
   check's result when it is on.
 - **Health.** A Wi-Fi calling section with the registered phones by access, the refused Wi-Fi
   registrations of the last day and what they mean, and the result of the ePDG check when it is on.
+- **Dashboards → IMS: VoWiFi.** Over time: the registered phones by access, access changes
+  (handovers such as 5G → Wi-Fi), call legs answered on each access, refused Wi-Fi registrations,
+  and the ePDG check with its IKE round trip. The P-CSCF counts the access changes and answered
+  calls (`kamailio_pcscf_access_changes`, `kamailio_pcscf_answered_calls`); `easyims-api` serves
+  the rest (`easyims_vowifi_*`).
 - **Packet core checks.** With Wi-Fi calling on, **Run checks** adds: the IMS APN is IPv4-only;
   phones on Wi-Fi register from the IMS pool (it fails when a Wi-Fi registration was refused in the
   last day); the ePDG answers phones (the ePDG check).

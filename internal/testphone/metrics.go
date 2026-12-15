@@ -69,10 +69,15 @@ func (s *Service) MetricsHandler() http.Handler {
 	})
 }
 
-// Serve serves the metrics on addr (127.0.0.1:port) until the server is closed.
-func (s *Service) Serve(addr string) *http.Server {
+// Serve serves the metrics on addr (127.0.0.1:port) until the server is
+// closed, with extra handlers by pattern (other easyims-api metrics on the
+// same loopback listener, each its own scrape job).
+func (s *Service) Serve(addr string, extra map[string]http.Handler) *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", s.MetricsHandler())
+	for pattern, h := range extra {
+		mux.Handle(pattern, h)
+	}
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

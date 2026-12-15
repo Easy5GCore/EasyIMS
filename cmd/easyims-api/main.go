@@ -295,7 +295,10 @@ func run(cfgPath string) error {
 				port = p
 			}
 		}
-		msrv := testPhone.Serve(net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		// The VoWiFi dashboard's gauges (scrape job vowifi) share it.
+		msrv := testPhone.Serve(net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), map[string]http.Handler{
+			"GET /metrics/vowifi": provisioner.VoWiFiMetricsHandler(agent),
+		})
 		go func() { <-ctx.Done(); _ = msrv.Close() }()
 	}
 	// After a full restore the restored IMS configuration is deployed
