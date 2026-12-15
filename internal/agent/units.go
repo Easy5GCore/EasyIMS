@@ -148,6 +148,7 @@ func (m *unitManager) status(ctx context.Context, name string) (agentapi.UnitSta
 			st.MainPID = propUint32(sp, "MainPID")
 			st.NRestarts = propUint32(sp, "NRestarts")
 			st.MemoryCurrent = propUint64(sp, "MemoryCurrent")
+			st.CPUUsageNSec = propUint64(sp, "CPUUsageNSec")
 		}
 	}
 	if st.MainPID > 0 {

@@ -39,6 +39,8 @@ type Health struct {
 	// WiFi is Wi-Fi calling (ADR-0028): UEs by access, refused Wi-Fi
 	// registrations and the optional ePDG check.
 	WiFi WiFiHealth `json:"wifi"`
+	// Host is the host card: load, memory, disks, kernel and chrony.
+	Host HostDetail `json:"host"`
 }
 
 // WiFiHealth is the Wi-Fi calling part of Health.
@@ -63,6 +65,11 @@ type NFHealth struct {
 	// Crashes is set when one of the function's services crashed in the
 	// last crashDays.
 	Crashes *CrashState `json:"crashes,omitempty" required:"false"`
+	// Group is the card group: signalling, subscriber, media, services or platform.
+	Group     string          `json:"group" enum:"signalling,subscriber,media,services,platform"`
+	Checks    []HealthCheck   `json:"checks" doc:"The checks the function ran this time"`
+	Listeners []SocketBrief   `json:"listeners" doc:"Sockets its processes listen on (TCP) or are bound to (UDP)"`
+	Logs      []HealthLogLine `json:"logs" doc:"Its newest error-level journal lines, subscriber numbers masked"`
 }
 
 // CrashState is a function's crashes in the last crashDays, and what an
@@ -91,6 +98,10 @@ type UnitBrief struct {
 	Since    time.Time `json:"since,omitzero" required:"false"`
 	Restarts uint32    `json:"restarts"`
 	Memory   uint64    `json:"memory"`
+	MainPID  uint32    `json:"main_pid" doc:"0 when the unit has no main process"`
+	// Enabled is systemd's unit file state: enabled, disabled, static ...
+	Enabled    string  `json:"enabled"`
+	CPUSeconds float64 `json:"cpu_seconds,omitempty" required:"false" doc:"CPU time used since the unit started"`
 }
 
 // Metric is one figure shown for a function.
@@ -151,6 +162,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	}
 	if focusOn(s) {
 		units = append(units, ConferenceUnit)
+	}
+	for _, pu := range platformUnits {
+		units = append(units, pu.unit)
 	}
 	if s.MMS.Enabled {
 		units = append(units, MMSUnits...)
@@ -215,6 +229,14 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		}
 		fns = append(fns, chargingFn)
 	}
+	platformKeys := map[string]bool{}
+	for _, pu := range platformUnits {
+		if u, ok := byUnit[pu.unit]; !ok || u.LoadState == "not-found" {
+			continue
+		}
+		platformKeys[pu.key] = true
+		fns = append(fns, &NFHealth{Key: pu.key, Name: pu.name, Component: pu.component})
+	}
 	mmtelUnits := append([]string{}, MMTelUnits...)
 	if focusOn(s) {
 		mmtelUnits = append(mmtelUnits, ConferenceUnit)
@@ -233,6 +255,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		"mms":        MMSUnits,
 		"charging":   chargingUnits,
 	}
+	for _, pu := range platformUnits {
+		unitsOf[pu.key] = []string{pu.unit}
+	}
 	for _, f := range fns {
 		f.Metrics, f.Problems, f.Units = []Metric{}, []string{}, []UnitBrief{}
 		for _, n := range unitsOf[f.Key] {
@@ -240,7 +265,11 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 			if !ok {
 				continue
 			}
-			f.Units = append(f.Units, UnitBrief{Name: n, Active: u.ActiveState, Sub: u.SubState, Since: u.ActiveSince, Restarts: u.NRestarts, Memory: u.MemoryCurrent})
+			f.Units = append(f.Units, UnitBrief{Name: n, Active: u.ActiveState, Sub: u.SubState, Since: u.ActiveSince, Restarts: u.NRestarts, Memory: u.MemoryCurrent,
+				MainPID: u.MainPID, Enabled: u.UnitFileState, CPUSeconds: float64(u.CPUUsageNSec) / 1e9})
+		}
+		if platformKeys[f.Key] {
+			_ = running(f)
 		}
 	}
 
@@ -315,6 +344,40 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 			}
 		})
 	}
+	// Detail: sockets, error log lines and the host, each in one request
+	// for all functions.
+	var allUnits []string
+	for _, f := range fns {
+		for _, u := range f.Units {
+			if !slices.Contains(allUnits, u.Name) {
+				allUnits = append(allUnits, u.Name)
+			}
+		}
+	}
+	var listeners []agentapi.UnitListeners
+	if la, ok := ag.(ListenerAgent); ok {
+		run(func() {
+			if l, err := la.Listeners(cctx, allUnits); err == nil {
+				listeners = l
+			}
+		})
+	}
+	var errLogs map[string][]HealthLogLine
+	if lg, ok := ag.(LogAgent); ok {
+		run(func() { errLogs = errorLogs(cctx, lg, allUnits) })
+	}
+	var timeSt *agentapi.TimeState
+	if ha, ok := ag.(HostAgent); ok {
+		run(func() {
+			if v, err := ha.Host(cctx); err == nil {
+				h.Host.Info = v
+			}
+			if v, err := ha.TimeState(cctx); err == nil {
+				timeSt = v
+				h.Host.Time = v
+			}
+		})
+	}
 	wg.Wait()
 	acks, err := p.CrashAcks(ctx)
 	if err != nil {
@@ -325,6 +388,35 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	for _, f := range fns {
 		if f.Key == "dns" && s.DNS.Mode != "bind" {
 			f.Name = "Names (/etc/hosts)"
+		}
+		addPlatformMetrics(f, timeSt)
+		setPlatformVersions(f)
+		f.Group = HealthGroup(f.Key)
+		f.Listeners, f.Logs = []SocketBrief{}, []HealthLogLine{}
+		for _, u := range f.Units {
+			for _, ul := range listeners {
+				if ul.Unit != u.Name {
+					continue
+				}
+				for _, l := range ul.Listeners {
+					f.Listeners = append(f.Listeners, SocketBrief{Unit: u.Name, Proto: l.Proto, Addr: l.Addr, Port: l.Port})
+				}
+			}
+			f.Logs = append(f.Logs, errLogs[u.Name]...)
+		}
+		sort.SliceStable(f.Logs, func(i, j int) bool { return f.Logs[i].TS.After(f.Logs[j].TS) })
+		if len(f.Logs) > logLinesPerFunction {
+			f.Logs = f.Logs[:logLinesPerFunction]
+		}
+		f.Checks = buildChecks(f, h.Peers, h.CheckedAt)
+		if f.Key == "dns" {
+			for _, c := range h.DNS {
+				ck := HealthCheck{Name: "Name " + c.Name, At: h.CheckedAt, Result: "ok", Detail: strings.Join(c.Got, ", ")}
+				if !c.OK {
+					ck.Result, ck.Detail = "err", "expected "+c.Expect+", got "+strings.Join(c.Got, ", ")+c.Error
+				}
+				f.Checks = append(f.Checks, ck)
+			}
 		}
 		f.Status = statusOf(f)
 		h.Functions = append(h.Functions, *f)

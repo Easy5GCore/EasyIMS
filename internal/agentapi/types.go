@@ -134,8 +134,11 @@ type UnitStatus struct {
 	ActiveSince   time.Time `json:"active_since,omitzero"`
 	NRestarts     uint32    `json:"n_restarts"`
 	MemoryCurrent uint64    `json:"memory_current"`
-	FragmentPath  string    `json:"fragment_path"`
-	CanReload     bool      `json:"can_reload"`
+	// CPUUsageNSec is the CPU time the unit used since it started, in
+	// nanoseconds (0 when systemd doesn't account for it).
+	CPUUsageNSec uint64 `json:"cpu_usage_nsec,omitempty"`
+	FragmentPath string `json:"fragment_path"`
+	CanReload    bool   `json:"can_reload"`
 	// ReplacedModules are modules the service's main process runs an
 	// outdated copy of until it restarts: files under EasyIMS's own build
 	// directory (OwnBuildDir) replaced or removed since it loaded them, and
@@ -196,6 +199,35 @@ type HostInfo struct {
 	AgentVersion  string  `json:"agent_version"`
 	// Interfaces are the host's network interfaces and their addresses.
 	Interfaces []HostInterface `json:"interfaces"`
+	// Disks are the file systems holding /, /var/lib and /var/log (each
+	// file system once).
+	Disks []HostDisk `json:"disks"`
+}
+
+// HostDisk is a mounted file system's size.
+type HostDisk struct {
+	Mount string `json:"mount"`
+	Total uint64 `json:"total"`
+	Free  uint64 `json:"free" doc:"Bytes available to unprivileged writers"`
+}
+
+// Listener is a socket a unit's processes listen on (TCP) or are bound to
+// (UDP).
+type Listener struct {
+	Proto string `json:"proto" enum:"tcp,udp"`
+	Addr  string `json:"addr"`
+	Port  uint16 `json:"port"`
+}
+
+// UnitListeners is the sockets of one unit.
+type UnitListeners struct {
+	Unit      string     `json:"unit"`
+	Listeners []Listener `json:"listeners"`
+}
+
+// ListenersResponse is the answer of POST /v1/listeners.
+type ListenersResponse struct {
+	Units []UnitListeners `json:"units"`
 }
 
 // HostInterface is a network interface.

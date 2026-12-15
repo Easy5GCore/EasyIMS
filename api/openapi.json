@@ -7412,6 +7412,9 @@
             },
             "type": "array"
           },
+          "host": {
+            "$ref": "#/components/schemas/HostDetail"
+          },
           "peers": {
             "items": {
               "$ref": "#/components/schemas/DiameterPeer"
@@ -7428,7 +7431,68 @@
           "functions",
           "peers",
           "dns",
-          "wifi"
+          "wifi",
+          "host"
+        ],
+        "type": "object"
+      },
+      "HealthCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the check ran",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "ok",
+              "warn",
+              "err",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "result",
+          "detail",
+          "at"
+        ],
+        "type": "object"
+      },
+      "HealthLogLine": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "description": "Secrets redacted by the agent; subscriber numbers masked",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Syslog severity: 0 emergency … 3 error",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "unit",
+          "priority",
+          "message"
         ],
         "type": "object"
       },
@@ -7876,6 +7940,43 @@
         ],
         "type": "object"
       },
+      "HostDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "info": {
+            "$ref": "#/components/schemas/HostInfo"
+          },
+          "time": {
+            "$ref": "#/components/schemas/TimeState"
+          }
+        },
+        "type": "object"
+      },
+      "HostDisk": {
+        "additionalProperties": false,
+        "properties": {
+          "free": {
+            "description": "Bytes available to unprivileged writers",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mount": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mount",
+          "total",
+          "free"
+        ],
+        "type": "object"
+      },
       "HostInBody": {
         "additionalProperties": false,
         "properties": {
@@ -7906,6 +8007,12 @@
           "cpus": {
             "format": "int64",
             "type": "integer"
+          },
+          "disks": {
+            "items": {
+              "$ref": "#/components/schemas/HostDisk"
+            },
+            "type": "array"
           },
           "hostname": {
             "type": "string"
@@ -7961,7 +8068,8 @@
           "mem_available",
           "cpus",
           "agent_version",
-          "interfaces"
+          "interfaces",
+          "disks"
         ],
         "type": "object"
       },
@@ -11057,6 +11165,13 @@
       "NFHealth": {
         "additionalProperties": false,
         "properties": {
+          "checks": {
+            "description": "The checks the function ran this time",
+            "items": {
+              "$ref": "#/components/schemas/HealthCheck"
+            },
+            "type": "array"
+          },
           "component": {
             "type": "string"
           },
@@ -11066,8 +11181,32 @@
           "fqdn": {
             "type": "string"
           },
+          "group": {
+            "enum": [
+              "signalling",
+              "subscriber",
+              "media",
+              "services",
+              "platform"
+            ],
+            "type": "string"
+          },
           "key": {
             "type": "string"
+          },
+          "listeners": {
+            "description": "Sockets its processes listen on (TCP) or are bound to (UDP)",
+            "items": {
+              "$ref": "#/components/schemas/SocketBrief"
+            },
+            "type": "array"
+          },
+          "logs": {
+            "description": "Its newest error-level journal lines, subscriber numbers masked",
+            "items": {
+              "$ref": "#/components/schemas/HealthLogLine"
+            },
+            "type": "array"
           },
           "metrics": {
             "items": {
@@ -11115,7 +11254,11 @@
           "status",
           "units",
           "metrics",
-          "problems"
+          "problems",
+          "group",
+          "checks",
+          "listeners",
+          "logs"
         ],
         "type": "object"
       },
@@ -18019,6 +18162,11 @@
           "component": {
             "type": "string"
           },
+          "cpu_usage_nsec": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "description": {
             "type": "string"
           },
@@ -18789,6 +18937,37 @@
           "source",
           "actor_name",
           "summary"
+        ],
+        "type": "object"
+      },
+      "SocketBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int32",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "proto": {
+            "enum": [
+              "tcp",
+              "udp"
+            ],
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "proto",
+          "addr",
+          "port"
         ],
         "type": "object"
       },
@@ -21871,6 +22050,20 @@
           "active": {
             "type": "string"
           },
+          "cpu_seconds": {
+            "description": "CPU time used since the unit started",
+            "format": "double",
+            "type": "number"
+          },
+          "enabled": {
+            "type": "string"
+          },
+          "main_pid": {
+            "description": "0 when the unit has no main process",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "memory": {
             "format": "int64",
             "minimum": 0,
@@ -21897,7 +22090,9 @@
           "active",
           "sub",
           "restarts",
-          "memory"
+          "memory",
+          "main_pid",
+          "enabled"
         ],
         "type": "object"
       },
@@ -21913,6 +22108,11 @@
           },
           "can_reload": {
             "type": "boolean"
+          },
+          "cpu_usage_nsec": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "description": {
             "type": "string"

@@ -223,3 +223,14 @@ export function KpiCard({
     </Link>
   );
 }
+
+/** Meter is a thin usage bar: accent, warning above 75 %, error above 90 %. */
+export function Meter({ value, max }: { value: number; max: number }) {
+  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+  const tone = pct > 90 ? "bg-err" : pct > 75 ? "bg-warn" : "bg-accent";
+  return (
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
+      <div className={`h-full ${tone}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}

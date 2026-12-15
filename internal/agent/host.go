@@ -24,6 +24,7 @@ func (s *Server) handleHost(w http.ResponseWriter, _ *http.Request) {
 	}
 	h.OS = osPrettyName()
 	h.Interfaces = hostInterfaces()
+	h.Disks = hostDisks()
 	if b, err := os.ReadFile("/proc/uptime"); err == nil {
 		if f := strings.Fields(string(b)); len(f) > 0 {
 			h.UptimeSeconds, _ = strconv.ParseFloat(f[0], 64)
@@ -67,6 +68,23 @@ func osPrettyName() string {
 		}
 	}
 	return ""
+}
+
+// hostDisks sizes the file systems holding /, /var/lib and /var/log, each
+// once (by file system id).
+func hostDisks() []agentapi.HostDisk {
+	out := []agentapi.HostDisk{}
+	seen := map[unix.Fsid]bool{}
+	for _, m := range []string{"/", "/var/lib", "/var/log"} {
+		var st unix.Statfs_t
+		if unix.Statfs(m, &st) != nil || seen[st.Fsid] {
+			continue
+		}
+		seen[st.Fsid] = true
+		bs := uint64(st.Bsize)
+		out = append(out, agentapi.HostDisk{Mount: m, Total: st.Blocks * bs, Free: st.Bavail * bs})
+	}
+	return out
 }
 
 func hostInterfaces() []agentapi.HostInterface {

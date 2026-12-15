@@ -56,8 +56,7 @@ export function CrashAck({
       )}
       {crashes.units.length > 0 && can("config.write") && (
         <Button size="sm" onClick={() => setOpen(true)}>
-          Acknowledge{" "}
-          {unacked === 1 ? "crash" : `${unacked} crashes`}
+          Acknowledge {unacked === 1 ? "crash" : `${unacked} crashes`}
         </Button>
       )}
       <Dialog

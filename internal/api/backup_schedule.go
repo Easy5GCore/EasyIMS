@@ -925,7 +925,8 @@ func (s *Server) backupHealth(ctx context.Context) *ims.NFHealth {
 	if err != nil {
 		return nil
 	}
-	fn := &ims.NFHealth{Key: "backup", Name: "Scheduled backups", Status: "ok", Units: []ims.UnitBrief{}, Metrics: []ims.Metric{}, Problems: []string{}}
+	fn := &ims.NFHealth{Key: "backup", Name: "Scheduled backups", Status: "ok", Units: []ims.UnitBrief{}, Metrics: []ims.Metric{}, Problems: []string{},
+		Group: ims.GroupPlatform, Checks: []ims.HealthCheck{}, Listeners: []ims.SocketBrief{}, Logs: []ims.HealthLogLine{}}
 	enabled := false
 	for _, k := range st.Kinds {
 		if !k.Enabled {

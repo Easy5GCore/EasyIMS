@@ -191,6 +191,13 @@ func (c *Client) Crashes(ctx context.Context, days int) ([]Crash, error) {
 	return out.Items, err
 }
 
+// Listeners lists the sockets each named unit's processes listen on.
+func (c *Client) Listeners(ctx context.Context, units []string) ([]UnitListeners, error) {
+	var out ListenersResponse
+	err := c.do(ctx, http.MethodPost, "/v1/listeners", UnitsRequest{Units: units}, &out)
+	return out.Units, err
+}
+
 // NetState returns the live network state.
 func (c *Client) NetState(ctx context.Context) (*NetState, error) {
 	var out NetState

@@ -131,7 +131,7 @@ Start a trace with **PSTN GW** selected so both of the gateway's legs and the ca
 
 Diameter connects the CSCFs to the HSS (Cx) and the P-CSCF to the PCRF (Rx, for 4G policy). A closed peer breaks registrations (Cx) or dedicated bearers (Rx).
 
-1. **Health → Diameter peers** shows each connection: who, where, and whether it is open.
+1. **Health**, the **Diameter peers** section of the P-, I- and S-CSCF cards, shows each connection: who, where, and whether it is open.
 2. **Cx peers** (I-CSCF and S-CSCF to the HSS) are on loopback. If they are down, the HSS is usually not running: check its Health card and the **HSS** logs (database connection, configuration errors).
 3. **Rx peer** (P-CSCF and PCRF): the PCRF connects to the P-CSCF's Rx port (3871) on its core-facing address (the UE-facing address unless you moved Rx, see [Service addresses](/docs/network/service-addresses)), or the P-CSCF to the PCRF, depending on the packet core. Check:
    - the PCRF's address and port in IMS setup;

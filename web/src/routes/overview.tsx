@@ -18,17 +18,7 @@ import { AccessSection } from "@/components/overview/AccessCard";
 import { Activity } from "@/components/overview/Activity";
 import { Functions } from "@/components/overview/Functions";
 import { Kpis } from "@/components/overview/Kpis";
-import { Cell, N, Split, SplitCard } from "@/components/overview/parts";
-
-function Meter({ value, max }: { value: number; max: number }) {
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
-  const tone = pct > 90 ? "bg-err" : pct > 75 ? "bg-warn" : "bg-accent";
-  return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
-      <div className={`h-full ${tone}`} style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
+import { Cell, Meter, N, Split, SplitCard } from "@/components/overview/parts";
 
 export function OverviewPage() {
   const can = useCan();

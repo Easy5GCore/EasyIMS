@@ -73,7 +73,19 @@ On the PSTN dashboard, trunks appear as the gateway's `carrier-<id>` endpoints a
 
 ## The Health page
 
-[/health](/health) reads each daemon directly every 10 seconds, independent of Prometheus. It has a card per service: P-CSCF, I-CSCF, S-CSCF, HSS, Media (rtpengine), DNS (BIND) (or **Names (/etc/hosts)**), Monitoring (with targets up), and, when they are on, PSTN gateway (with calls, channels and carriers up), SMSC, MMTel services (the TAS, `easyims-mmtel` and the conference focus) and Online charging (Ro to the OCS, or to the CHF through `easyims-chfgw`), each **Healthy**, **Needs attention**, **Down** or **Not running**. Below them, a **Diameter peers** table and a **DNS names** table show whether each Diameter connection is open and each IMS name resolves.
+[/health](/health) reads each daemon and systemd directly every 10 seconds, independent of Prometheus, in one request. The top row shows **Functions healthy**, **Problems**, **Restarts** (systemd restarts and crashes in the last 24 hours) and **Uptime** (the youngest and oldest running service). Under it, every problem is listed with a link that scrolls to the card of the function it belongs to, and a **Host** card shows load, memory, disk use, uptime, kernel and the chrony time sync.
+
+Every function has its own card, grouped as **Signalling** (P-, I- and S-CSCF), **Subscriber data** (HSS), **Media** (rtpengine), **Services** (MMTel services, PSTN gateway, SMSC, MMSC, charging, voicemail and conference where they are on) and **Platform** (DNS, monitoring, host time, backups, `easyims-api`, `easyims-agent`, MariaDB, Redis). A card is **Healthy**, **Needs attention**, **Down** or **Not running**, and a card with problems has a coloured outline. It is split into cells, each with a tooltip saying what it counts:
+
+- the figures the daemon reports (registered contacts and IMPUs, dialogs, Diameter timeouts, media sessions and packet rates, SMS waiting, carriers up, and so on), plus the function's uptime, memory, CPU time and restarts;
+- **Services**: each systemd unit with its state, uptime, main PID, memory, CPU time, restarts and whether it starts at boot;
+- **Checks**: what was checked in this refresh and its result, with the time;
+- **Diameter peers** (Cx, Rx, Ro, N5) with their connection state and the applications they advertise;
+- **Listening sockets**: the TCP listeners and bound UDP sockets of the function's processes;
+- **Latest errors**: the newest error-level journal lines of its services. Secrets are redacted by the agent and long numbers such as IMSIs and phone numbers are masked;
+- links to the function's configuration, its logs, the SIP trace and Grafana.
+
+A detail the host can't report is left out of the card instead of being shown empty. Below the cards, the test phone, Wi-Fi calling and a **DNS names** table show whether each IMS name resolves.
 
 The P-CSCF card's **Registered contacts** and **Registered IMPUs** count the contacts the P-CSCF holds as registered, and their public identities. **Contacts not registered** counts the other records it keeps: a UE between its first REGISTER and the challenge's answer (at most 30 s), a UE that de-registered (kept for two minutes), and a UE the P-CSCF de-registered but keeps until its registration would have expired, after 10 failed keepalives or after the PCRF or PCF ended its signalling path (a UE that vanished). Those no longer count as registered. The S-CSCF is not told about those P-CSCF de-registrations: no procedure in the IMS standards (TS 24.229) has the P-CSCF end a registration at the S-CSCF, which keeps the binding until it expires or the UE registers again, and a call to such a UE fails at the P-CSCF. So the Overview's **Registered** figure follows the P-CSCF (the UEs it can reach), and its **at the S-CSCF** figure shows the S-CSCF's bindings: more there means UEs that calls can't reach until they register again. The subscriber list's **registered** follows the HSS (an S-CSCF is assigned) and keeps such a UE too.
 

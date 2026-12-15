@@ -7099,8 +7099,32 @@ export interface components {
             deployed: boolean;
             dns: components["schemas"]["NameCheck"][];
             functions: components["schemas"]["NFHealth"][];
+            host: components["schemas"]["HostDetail"];
             peers: components["schemas"]["DiameterPeer"][];
             wifi: components["schemas"]["WiFiHealth"];
+        };
+        HealthCheck: {
+            /**
+             * Format: date-time
+             * @description When the check ran
+             */
+            at: string;
+            detail: string;
+            name: string;
+            /** @enum {string} */
+            result: "ok" | "warn" | "err" | "off";
+        };
+        HealthLogLine: {
+            /** @description Secrets redacted by the agent; subscriber numbers masked */
+            message: string;
+            /**
+             * Format: int64
+             * @description Syslog severity: 0 emergency … 3 error
+             */
+            priority: number;
+            /** Format: date-time */
+            ts: string;
+            unit: string;
         };
         HistoryCheck: {
             command: string;
@@ -7249,6 +7273,20 @@ export interface components {
             ok: boolean;
             sms?: boolean;
         };
+        HostDetail: {
+            info?: components["schemas"]["HostInfo"];
+            time?: components["schemas"]["TimeState"];
+        };
+        HostDisk: {
+            /**
+             * Format: int64
+             * @description Bytes available to unprivileged writers
+             */
+            free: number;
+            mount: string;
+            /** Format: int64 */
+            total: number;
+        };
         HostInBody: {
             /**
              * Format: uri
@@ -7263,6 +7301,7 @@ export interface components {
             agent_version: string;
             /** Format: int64 */
             cpus: number;
+            disks: components["schemas"]["HostDisk"][];
             hostname: string;
             interfaces: components["schemas"]["HostInterface"][];
             kernel: string;
@@ -8466,10 +8505,18 @@ export interface components {
             scp_port: number;
         };
         NFHealth: {
+            /** @description The checks the function ran this time */
+            checks: components["schemas"]["HealthCheck"][];
             component: string;
             crashes?: components["schemas"]["CrashState"];
             fqdn?: string;
+            /** @enum {string} */
+            group: "signalling" | "subscriber" | "media" | "services" | "platform";
             key: string;
+            /** @description Sockets its processes listen on (TCP) or are bound to (UDP) */
+            listeners: components["schemas"]["SocketBrief"][];
+            /** @description Its newest error-level journal lines, subscriber numbers masked */
+            logs: components["schemas"]["HealthLogLine"][];
             metrics: components["schemas"]["Metric"][];
             name: string;
             problems: string[];
@@ -11007,6 +11054,8 @@ export interface components {
             active_state: string;
             can_reload: boolean;
             component: string;
+            /** Format: int64 */
+            cpu_usage_nsec?: number;
             description: string;
             fragment_path: string;
             group: string;
@@ -11254,6 +11303,14 @@ export interface components {
             /** @enum {string} */
             source: "ims_deploy" | "pstn_deploy" | "sms_deploy" | "mmtel_deploy" | "wifi_deploy" | "charging_deploy" | "mms_deploy" | "addresses_apply" | "live_snapshot" | "rollback" | "auto_rollback";
             summary: string;
+        };
+        SocketBrief: {
+            addr: string;
+            /** Format: int32 */
+            port: number;
+            /** @enum {string} */
+            proto: "tcp" | "udp";
+            unit: string;
         };
         StaticIP: {
             apn: string | null;
@@ -12316,6 +12373,17 @@ export interface components {
         };
         UnitBrief: {
             active: string;
+            /**
+             * Format: double
+             * @description CPU time used since the unit started
+             */
+            cpu_seconds?: number;
+            enabled: string;
+            /**
+             * Format: int32
+             * @description 0 when the unit has no main process
+             */
+            main_pid: number;
             /** Format: int64 */
             memory: number;
             name: string;
@@ -12330,6 +12398,8 @@ export interface components {
             active_since?: string;
             active_state: string;
             can_reload: boolean;
+            /** Format: int64 */
+            cpu_usage_nsec?: number;
             description: string;
             fragment_path: string;
             load_state: string;
