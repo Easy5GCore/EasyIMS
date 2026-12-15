@@ -387,7 +387,9 @@ Run if the release contains the routing module; otherwise record every case N/A 
 
 ### 3.12 WIFI: VoWiFi through both ePDGs (ADR-0028)
 
-The VoWiFi IMS side (ADR-0028) is built; the dev lab ran it through both ePDGs with a software SWu UE only. Run the matrix twice: once with the DNS record on vectorcore (`<EPDG_VC_IP>`), once on osmo (`<EPDG_OSMO_IP>`). Restart osmo-epdg before each osmo run (it keeps an IMSI's first APN). Expected osmo limits: no handover, no separate voice bearer (keep QoS off for its calls), no emergency.
+The VoWiFi IMS side (ADR-0028) is built; the dev lab ran it through both ePDGs with a software SWu UE, and through vectorcore-ePDG with real phones (below). Run the matrix twice: once with the DNS record on vectorcore (`<EPDG_VC_IP>`), once on osmo (`<EPDG_OSMO_IP>`). Restart osmo-epdg before each osmo run (it keeps an IMSI's first APN). Expected osmo limits: no handover, no separate voice bearer (keep QoS off for its calls), no emergency.
+
+**Dev-lab real phones (2026-12-15, vectorcore-ePDG, Open5GS-based core).** An iPhone on 001-01 passed the WIFI-05 path (tunnel, REGISTER over Wi-Fi) and placed two answered calls over Wi-Fi, one to an LTE phone and one to the 999 test number. Audio quality was not measured. Three Android phones (Pixel, Galaxy S22, Galaxy XCover Pro) did not keep Wi-Fi calling with the switch on, so WIFI-06 is still open. Set up before the run, or the matrix fails for reasons outside EasyIMS (see the [Wi-Fi calling guide](../guides/wifi-calling.md)): the ePDG name resolves on the resolver the phones actually use; an MTU of at least 1536 bytes between the ePDG and the UPF; vectorcore-ePDG's route to the Wi-Fi LAN has the ePDG's address as source; vectorcore-ePDG sends the phone's address on a handover (needs a fix after commit 29ce207); and for WIFI-14, Open5GS's SMF refuses with cause 126 a handover of a phone's only LTE PDN, so give the phones a second LTE APN or a core whose SMF allows it.
 
 | ID | Gate | Check | Pass when | Evidence |
 |---|---|---|---|---|

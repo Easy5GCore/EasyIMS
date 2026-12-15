@@ -198,7 +198,9 @@ Every path ends in the same review diff → validate → apply → verify → co
 | Infrastructure | Network Interfaces · VLANs · IP Addresses · Routing · Service Bindings · Topology · Firewall · DNS · Time |
 | Administration | System Settings · Service Management · Logs · Configuration History · Audit Log · Users & Roles · API Tokens · Certificates · Backups · Software Updates |
 
-*As built: one side menu: Overview, Health, Dashboards, Services, Logs, SIP trace, Network, IMS setup, PSTN Breakout, SMS, MMTel services, Wi-Fi Calling, Charging, Packet core, Subscribers, Jobs, Audit log, Users & access, System and Secrets, plus each component's configuration pages. The built-in documentation is at `/docs`.*
+*As built: one side menu in collapsible sections (the open or closed state is kept in the browser): **Overview**; **Monitoring**: Health, Dashboards, Logs, SIP trace, Call records, Test phone; **IMS core**: IMS setup, Subscribers, Packet core, Charging; **Voice & messaging**: MMTel services, PSTN Breakout, Wi-Fi Calling, SMS, MMS; **System**: Network, Services, Jobs, System; **Administration**: Users & access, Secrets, Audit log. Each component's configuration pages are listed under the menu. The built-in documentation is at `/docs`.*
+
+*As built, every settings page has one layout (the Charging page's): the page's parts as a centred tab strip under the title, **History** alone at the top right, and **Save** and **Review & deploy** in a bar at the bottom of the page. There is no vertical section bar.*
 
 **Per-NF page template:**
 - header with status, health, version, uptime, and Start/Stop/Restart/Reload with an impact warning;
@@ -211,3 +213,5 @@ Every path ends in the same review diff → validate → apply → verify → co
 - **Editor:** Monaco (lazy-loaded), with custom grammars for Kamailio cfg, BIND zones and nftables; YAML with schema completion from the catalog; diff and three-way merge views.
 
 **Overview dashboard:** overall health; registrations (live and trend); active subscribers; active calls; call attempts, successes and failures (from CDRs); RTP sessions and bandwidth; Diameter peers; HSS, TAS and carrier status; core connection status; interface health; CPU, memory and disk; per-service uptime. Every tile links to its page.
+
+*As built:* the Overview's **Access** card has three columns, **4G · VoLTE**, **5G · VoNR** and **VoWiFi**, each with UEs registered, public identities, and the last 24 hours' calls, answered and failed (VoWiFi adds refused Wi-Fi registrations), and an **All access** row for what can't be split by access. Calls, messaging, media and errors follow. The **Health** page has one card per function, all the same size in a grid and grouped (Signalling, Subscriber data, Media, Services, Platform), each with the daemon's own figures, its systemd units, checks, Diameter peers, listening sockets and latest errors (secrets redacted, IMSIs and numbers masked). See the in-app pages *Getting started → Overview* and *Operations → Observability*.

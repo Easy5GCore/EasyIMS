@@ -12,10 +12,23 @@ refuses phones that arrive on the wrong APN, and shows the access of each phone.
 > **Emergency calls can't complete over Wi-Fi with EasyIMS**, as on any other access: EasyIMS does
 > not support emergency calling. See the [PSTN guide](pstn-integration.md#emergency-numbers).
 
-**Status (December 2026):** verified in the lab with simulated phones through both reference ePDGs
-(vectorcore-ePDG with vectorcore-aaa, and osmo-epdg with strongswan-epdg) and Open5GS 2.8.0:
-attach, registration over Wi-Fi and two-way calls with a cellular phone. Not yet verified with real
-handsets.
+**Status (15 December 2026):**
+
+- **Simulated phones:** verified through both reference ePDGs (vectorcore-ePDG with vectorcore-aaa,
+  and osmo-epdg with strongswan-epdg) and Open5GS 2.8.0: attach, registration over Wi-Fi and two-way
+  calls with a cellular phone.
+- **A real iPhone:** verified through vectorcore-ePDG on the 001/01 test PLMN. IKEv2 and EAP-AKA,
+  IMS registration over Wi-Fi, an answered call to a phone on LTE, and an answered call to the 999
+  test number, both recorded as Wi-Fi calls in **Call records**.
+  Getting there took four fixes outside EasyIMS: the ePDG name on the phone's DNS, the ePDG host's
+  route source, a larger MTU between the ePDG and the core, and the handover rule in Open5GS's SMF.
+  Each is covered in step 1 or step 2 below.
+- **Real Android phones (Pixel, Samsung Galaxy S22, Samsung Galaxy XCover Pro):** not working. One
+  built a tunnel, registered over Wi-Fi and then went back to LTE on its own. The others never looked
+  up or contacted the ePDG, with Wi-Fi calling switched on, in airplane mode with Wi-Fi on. See
+  [Step 5](#step-5-handsets).
+- **Moving between LTE and Wi-Fi with the same address:** fixed in the lab's ePDG and SMF, not yet
+  seen working on a phone.
 
 Before you start, VoLTE must work: follow the [Open5GS integration guide](open5gs-integration.md)
 first. Wi-Fi calling reuses all of it.
@@ -175,6 +188,25 @@ for S2b-U, and the SMF tells the PCRF over Gx that the session is Wi-Fi (`RAT-Ty
 **Authentication.** The Open5GS HSS answers SWx for **EAP-AKA only** (not EAP-AKA'). Configure the
 AAA and the ePDG for EAP-AKA.
 
+**Moving a phone from LTE to Wi-Fi.** A phone that is on LTE asks the ePDG to move its `ims` PDN
+connection, keeping its address (a handover). Open5GS's SMF refuses the move when that is the
+phone's **only** LTE PDN connection, with GTPv2 cause 126 (*Multiple accesses to a PDN connection not
+allowed*; the check is in `src/smf/s5c-handler.c`). Phones that attach on LTE with only the `ims` APN
+are refused every time, and the ePDG log shows `S2b Create Session rejected cause=126`. Choose one:
+
+- give the phones a second APN on LTE (normally `internet`), so `ims` is not their only connection;
+- or change the SMF so it accepts the move. TS 23.402 lets a phone move all its PDN connections to
+  Wi-Fi. The EasyIMS lab core does this: the check logs a warning instead of refusing.
+
+A phone that starts on Wi-Fi with LTE off (airplane mode, Wi-Fi back on) is a new attach, not a
+handover, and isn't affected.
+
+**MTU between the ePDG and the core.** The ePDG wraps the phone's packets in GTP-U, adding 36 bytes,
+and vectorcore-ePDG sets *don't fragment* on them. A full-size packet then needs more than 1500 bytes
+on the link from the ePDG to the UPF, and is dropped on a 1500-byte link. Registration may work while
+larger packets don't. Give that path an MTU of at least 1536 bytes (the EasyIMS lab uses 1600 on the
+ePDG's and the core's links, including the virtual switch ports between them).
+
 **The `ims` APN.** The `ims` session you set up for VoLTE serves Wi-Fi as well: the same QCI 5
 default bearer and PCC rules, and no NAT between the pool and EasyIMS. Keep it **IPv4-only**: over
 Wi-Fi a phone prefers IPv6 when the APN offers it, and EasyIMS's P-CSCF is IPv4-only.
@@ -232,6 +264,16 @@ Things to know:
   path.
 - It carries dedicated bearers: in the EasyIMS lab it accepted each call's voice bearer (an S2b Create
   Bearer Request) and released it at hang-up.
+- **Handover address (up to commit 29ce207):** on a handover from LTE it sends the PGW an empty
+  address (`0.0.0.0`) instead of the address the phone asked to keep, although TS 29.274 §7.2.1 says
+  the ePDG sets it from the phone's request. The PGW then gives the phone a new address, the ePDG logs
+  `handover PAA mismatch`, and Android phones drop the tunnel within a second. The EasyIMS lab builds
+  it with a small local patch that sends the phone's address.
+- **Its IPsec local address** is the source address of the host's route back to the phone. On a host
+  with several addresses, give the route to the Wi-Fi networks the ePDG's address as its source
+  (`ip route … src <ePDG address>`), or the phone's packets arrive and are discarded (the kernel
+  counter `XfrmInNoStates` rises).
+- It sets *don't fragment* on GTP-U: see the MTU note in step 1.
 - It is young: first commit June 2026, one maintainer.
 
 ### osmo-epdg and strongswan-epdg
@@ -332,11 +374,19 @@ hand to whoever runs the core.
 
 Whether a phone offers Wi-Fi calling at all is decided by its maker's settings for your PLMN:
 
-| Phone | Wi-Fi calling on a private network |
-|---|---|
-| iPhone | Offered on the 001/01 test PLMN. Not on 999-xx or 315-010 (US CBRS): Apple treats those as data-only networks, with no IMS voice at all. |
-| Pixel and other AOSP phones | Off for unknown carriers. Enable it with CoIMS through an ARA-M rule on the SIM, which can also set a static ePDG address. |
-| Samsung | Only on PLMNs Samsung recognises as real operators. |
+| Phone | Wi-Fi calling on a private network | Seen in the EasyIMS lab (001/01, December 2026) |
+|---|---|---|
+| iPhone | Offered on the 001/01 test PLMN. Not on 999-xx or 315-010 (US CBRS): Apple treats those as data-only networks, with no IMS voice at all. | Works: registration and calls over Wi-Fi |
+| Pixel and other AOSP phones | Off for unknown carriers. Enable it with CoIMS through an ARA-M rule on the SIM, which can also set a static ePDG address. | Not working with the toggle on |
+| Samsung | Only on PLMNs Samsung recognises as real operators. | Galaxy S22 and XCover Pro: not working with the toggle on |
+
+A Wi-Fi calling switch in the phone's settings doesn't mean the phone will use it on your PLMN.
+
+**DNS on the phone.** The phone must send its ePDG lookup to the resolver that knows the name. On an
+iPhone, a manual DNS server on the Wi-Fi network replaces every other resolver. An Android phone
+keeps the resolvers the network hands out, including IPv6 ones from the router, and can ask one of
+them instead: hand the right resolver out from the Wi-Fi network itself (DHCP, and IPv6 if the
+network has it), or override the name on the router.
 
 ## Verify it
 
@@ -401,6 +451,11 @@ authenticates or builds a tunnel. It runs with the deployed settings: after chan
 |---|---|---|
 | The phone never offers Wi-Fi calling | The handset's settings for your PLMN | [Step 5](#step-5-handsets) |
 | Wi-Fi calling is on but the phone never connects | The ePDG name doesn't resolve on that Wi-Fi network (for 001/01 public DNS answers `127.0.0.1`), or UDP 500/4500 is blocked | Override the name on the Wi-Fi network's resolver or give phones a static ePDG address; run the ePDG check with that resolver |
+| The phone shows Wi-Fi calling but its calls never reach EasyIMS | It is on another Wi-Fi network, or its tunnel has gone (the ePDG has no session for it) | Check which network the phone is on and the ePDG's session list; turn Wi-Fi calling off and on |
+| ePDG log: `S2b Create Session rejected cause=126` | Open5GS's SMF refuses to move the phone's only LTE PDN connection to Wi-Fi | [Step 1](#step-1-open5gs): a second LTE APN for the phones, or change the SMF |
+| The tunnel comes up and the phone deletes it within a second; ePDG log: `handover PAA mismatch` | The ePDG didn't send the phone's address on the handover, so the PGW gave it a new one | Fix the ePDG ([Step 2](#vectorcore-epdg-and-vectorcore-aaa)) |
+| The tunnel is up but nothing from the phone reaches the P-CSCF; `XfrmInNoStates` rises on the ePDG host | The IPsec local address isn't the address the phone sends to | Give the route to the Wi-Fi networks the ePDG's address as source |
+| Registration over Wi-Fi works but larger packets or calls fail | GTP-U packets over 1500 bytes are dropped between the ePDG and the UPF | Raise the MTU on that path ([Step 1](#step-1-open5gs)) |
 | ePDG check: no answer | Nothing answers on UDP 500: a firewall, a wrong address, or the ePDG isn't running | Check the resolved address and the firewalls on the way |
 | ePDG check: `NO_PROPOSAL_CHOSEN` | The ePDG accepts none of the proposals phones offer | Widen its IKE proposals (AES-CBC or AES-GCM, SHA-1/SHA-2, MODP-1024/2048) |
 | ePDG check: `INVALID_KE_PAYLOAD` | The ePDG wants a Diffie-Hellman group phones don't commonly offer | Allow MODP-1024/2048 and ECP-256 |

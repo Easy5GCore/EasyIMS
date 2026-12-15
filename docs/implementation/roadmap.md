@@ -22,9 +22,9 @@ Effort figures are rough estimates in **engineer-weeks**, to size the phases aga
 | 6 PSTN | Built as ADR-0025 decided |
 | 6b SMSC | Built (ADR-0027, [phase-6b-smsc.md](phase-6b-smsc.md)) |
 | Added: dynamic routing | Built (ADR-0023, [l3-routing-plan.md](l3-routing-plan.md)) |
-| Added: VoWiFi, IMS side | Built (ADR-0028), with the Wi-Fi Calling page |
+| Added: VoWiFi, IMS side | Built (ADR-0028), with the Wi-Fi Calling page. Real phones (2026-12-15): an iPhone registers and calls over Wi-Fi through vectorcore-ePDG; Android phones don't yet (see ADR-0028, *Live tests with real phones*) |
 | Added: online charging (Ro) | Built (ADR-0031): the S-CSCF's Ro client, SMS charging in the SMSC, and the Ro→Nchf gateway `easyims-chfgw` |
-| 7 Dashboard and polish | Built: the Overview, Health, Grafana dashboards, the SIP trace ladder with Diameter and SMS decoding, explanations, configuration history and rollback, the in-app docs. Not built: the topology diagram, bulk CSV provisioning, backups and their UI, a software-updates UI. The install and integration guides are being written |
+| 7 Dashboard and polish | Built: the Overview, Health, Grafana dashboards, the SIP trace ladder with Diameter and SMS decoding, explanations, configuration history and rollback, the in-app docs. Not built: the topology diagram, bulk CSV provisioning, backups and their UI, a software-updates UI. The install and integration guides are being written. Reworked 2026-12-15: the side menu in sections, one layout for every settings page (centred tabs, History at the top right, Save and Review & deploy in a bottom bar), the Overview's Access card split into 4G, 5G and VoWiFi, and the Health page as one card per function. |
 | 8 Test, verify and fix | Started. The dev lab runs a regression suite with simulated phones (registration with IPsec, calls, PSTN in and out, `999`, SMS, conference, Wi-Fi calling through both ePDGs), and charged calls against SigScale's OCS and CHF and free5GC's CHF. Real phones on a real eNodeB and gNodeB with Open5GS 2.8 (the working baseline of 2026-12-13): VoLTE 4G↔4G and 4G↔5G calls with QCI 1 / 5QI 1 bearers, SMS, MMTel spoken confirmations and an AKAv2-MD5 registration verified. 5G↔5G between two VoNR phones is not verified yet. The final acceptance test is the exit |
 | 9 Release hardening | Not started |
 

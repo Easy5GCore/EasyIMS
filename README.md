@@ -195,7 +195,7 @@ What has been verified, as of December 2026:
 | IMS-AKA with IPsec; AKAv2-MD5 phones | ✅ Verified on real phones (iPhone, Samsung, Pixel) |
 | SMS over IMS | ✅ Verified on real phones |
 | Star codes with spoken confirmations | ✅ Verified on real phones |
-| Wi-Fi calling (VectorCore and osmo-epdg ePDGs) | ✅ Verified in the lab with simulated phones |
+| Wi-Fi calling (VectorCore and osmo-epdg ePDGs) | ✅ Verified in the lab with simulated phones through both ePDGs, and with a real iPhone through VectorCore (registration and calls over Wi-Fi). ⏳ Android phones (Pixel, Samsung) not working yet. Needs packet-core and ePDG fixes outside EasyIMS: see the [Wi-Fi calling guide](docs/guides/wifi-calling.md) |
 | PSTN in and out, conference, online charging, Ut/XCAP | ✅ Verified in the lab with simulated phones |
 | Emergency calling | ❌ Not supported by design: emergency numbers are refused with 380 Alternative Service; 999 is a local test number |
 | Voicemail, video calls, MMS, sending SMS, PSTN routing rules and PBX links, call records, test phone, scheduled backups | ✅ Verified in the lab with simulated phones; real-phone tests in progress |

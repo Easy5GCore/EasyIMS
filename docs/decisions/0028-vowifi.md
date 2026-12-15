@@ -197,3 +197,41 @@ access changes, and a fault in its handover (EasyIMS never changes Open5GS).
 cellular during a call gets its voice bearer on the UE's next re-INVITE or UPDATE (the P-CSCF can't build
 an AAR without the call's SDP), which the P-CSCF logs. The TS 24.229 §5.2.14 in-call access report
 (MESSAGE) is not implemented.
+
+## Live tests with real phones (2026-12-15)
+
+Run on the dev lab: vectorcore-ePDG and vectorcore-aaa in front of an Open5GS-based core, the 001-01
+test PLMN, and phones on a Wi-Fi LAN routed to the ePDG.
+
+**Works:** an iPhone with Wi-Fi calling on, in airplane mode with Wi-Fi on. IKEv2 with EAP-AKA, the
+S2b session on the `ims` APN, IMS registration over Wi-Fi from the IMS pool, and two answered calls
+over Wi-Fi (to a phone on LTE, and to the 999 test number). Call records show both as Wi-Fi calls.
+Audio quality was not measured.
+
+**Fixed outside EasyIMS on the way.** None of these is in EasyIMS, which keeps to its side of this
+ADR; the Wi-Fi calling guide now lists them as requirements and troubleshooting entries.
+
+1. **The ePDG name.** Phones on the test PLMN resolve `epdg.epc.mnc001.mcc001.pub.3gppnetwork.org`
+   through the resolver they were given; that resolver had no record for it.
+2. **The ePDG's IPsec local address.** vectorcore-ePDG takes it from the source address of the host's
+   route back to the phone. On a host with several addresses it picked the wrong one and every ESP
+   packet was discarded (`XfrmInNoStates`). Fixed with a `src` on the route to the Wi-Fi LAN.
+3. **MTU.** vectorcore-ePDG sets *don't fragment* on S2b GTP-U, so a full-size packet needs more than
+   1500 bytes between the ePDG and the UPF. The lab raised that path to 1600.
+4. **Handover rule in the SMF.** Open5GS's SMF refuses to move a phone's only LTE PDN connection to
+   Wi-Fi (GTPv2 cause 126). Phones that attach with the `ims` APN alone hit it every time. The lab
+   core's SMF now logs a warning and allows it (TS 23.402 permits moving every PDN connection).
+5. **Handover address in the ePDG.** vectorcore-ePDG (to commit 29ce207) sends `0.0.0.0` in the PAA
+   of a handover Create Session Request. TS 29.274 §7.2.1 says the ePDG sets the address it received
+   from the phone. The PGW then gave a new address and an Android phone dropped the tunnel within a
+   second. The lab builds the ePDG with a local patch that sends the address.
+
+**Not working: Android.** A Pixel, a Galaxy S22 and a Galaxy XCover Pro with Wi-Fi calling switched on.
+Between fixes 4 and 5, one of them tried a handover (refused by the address mismatch), then built a
+new tunnel, registered over Wi-Fi and returned to LTE by itself 18 seconds later. After the fixes, in airplane mode with Wi-Fi on, none looked up or contacted the ePDG; two
+sent no lookups at all to the resolver they were given. Still open: which resolver the Android phones
+use for the ePDG name, and whether their makers enable Wi-Fi calling on the test PLMN at all (Pixel:
+off for unknown carriers without CoIMS; Samsung: only for operators it knows).
+
+**Not yet seen:** a move between LTE and Wi-Fi that keeps the address (needs fixes 4 and 5, which no
+phone has exercised yet).
