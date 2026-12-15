@@ -191,6 +191,10 @@ func TestBuildOverview(t *testing.T) {
 	if !o.IPsec.Available || o.IPsec.Value != 2 || o.IPsec.Figures[0] != (OverviewFigure{"SAs", 8}) {
 		t.Errorf("ipsec: %+v", o.IPsec)
 	}
+	// Messages: the SIP MESSAGE requests (3.9) and the replies refused (2.2).
+	if m := o.Messages; !m.Available || m.Value != 4 || len(m.Figures) != 1 || m.Figures[0] != (OverviewFigure{"refused", 2}) {
+		t.Errorf("messages: %+v", m)
+	}
 	// SIP 2.2 and Diameter 3.9 round to 2 and 4; N5 has no data, which
 	// counts as none.
 	e := o.SIPErrors

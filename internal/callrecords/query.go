@@ -412,3 +412,42 @@ func ParseTime(v string) (time.Time, error) {
 	}
 	return time.Time{}, InputError{fmt.Sprintf("%q is not a time (RFC 3339, or YYYY-MM-DD)", v)}
 }
+
+// AccessCalls counts calls of a period.
+type AccessCalls struct {
+	Calls    int `json:"calls" doc:"Calls started in the period"`
+	Answered int `json:"answered"`
+	// Failed are calls that ended unreachable or failed: not busy, no
+	// answer, cancelled or declined (the user's choices).
+	Failed int `json:"failed"`
+}
+
+// AccessUsage is the calls since a time, in all and split by the access
+// of either side of the call. A call between two accesses counts under
+// both, so the three never add up to All.
+type AccessUsage struct {
+	Since time.Time   `json:"since"`
+	All   AccessCalls `json:"all"`
+	LTE   AccessCalls `json:"lte"`
+	NR    AccessCalls `json:"nr"`
+	WiFi  AccessCalls `json:"wifi"`
+}
+
+// AccessUsageSince counts the calls that started at or after since, not
+// the built-in test phone's.
+func (s *Service) AccessUsageSince(ctx context.Context, since time.Time) (*AccessUsage, error) {
+	u := &AccessUsage{Since: since.UTC()}
+	for _, x := range []struct {
+		access string
+		dst    *AccessCalls
+	}{{"", &u.All}, {"lte", &u.LTE}, {"nr", &u.NR}, {"wifi", &u.WiFi}} {
+		where, args := Filter{From: since, Access: x.access}.where("")
+		err := s.db.QueryRowContext(ctx, `SELECT COUNT(*), IFNULL(SUM(result='answered'),0),
+			IFNULL(SUM(result IN ('unreachable','failed')),0) FROM call_records`+where, args...).
+			Scan(&x.dst.Calls, &x.dst.Answered, &x.dst.Failed)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return u, nil
+}

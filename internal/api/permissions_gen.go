@@ -79,6 +79,7 @@ var operationAuth = map[string]opAuth{
 	"getBackupStatus":              {Permissions: []string{"backup.full"}},
 	"getBindings":                  {Permissions: []string{"config.read"}},
 	"getBindingsTx":                {Permissions: []string{"config.read"}},
+	"getCallAccessUsage":           {Permissions: []string{"cdr.read"}},
 	"getCallRecord":                {Permissions: []string{"cdr.read"}},
 	"getCatalog":                   {Permissions: []string{"config.read"}},
 	"getCharging":                  {Permissions: []string{"config.read"}},

@@ -349,8 +349,10 @@ the network:
   Wi-Fi it adds the access point's MAC (from `i-wlan-node-id`) and the last cell the phone saw on
   cellular, with how long ago (from `Cellular-Network-Info`). A Wi-Fi registration that was refused
   for a wrong APN is shown with its explanation. A **Wi-Fi** badge leads to the Wi-Fi Calling page.
-- **Overview.** The Registered card shows LTE, 5G NR and Wi-Fi counts; the Wi-Fi count, and a
-  warning chip shown when Wi-Fi registrations were refused, lead to the Wi-Fi Calling page.
+- **Overview.** The Access card has a **VoWiFi** column beside 4G and 5G: the phones registered on
+  Wi-Fi, their identities, the calls of the last 24 hours, and the Wi-Fi registrations refused in
+  the last day (which lead to the Wi-Fi Calling page). The dot beside the name shows the ePDG
+  check's result when it is on.
 - **Health.** A Wi-Fi calling section with the registered phones by access, the refused Wi-Fi
   registrations of the last day and what they mean, and the result of the ePDG check when it is on.
 - **Packet core checks.** With Wi-Fi calling on, **Run checks** adds: the IMS APN is IPv4-only;

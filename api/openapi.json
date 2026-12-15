@@ -303,6 +303,30 @@
         ],
         "type": "object"
       },
+      "AccessCalls": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "calls": {
+            "description": "Calls started in the period",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "answered",
+          "failed"
+        ],
+        "type": "object"
+      },
       "AccessSplit": {
         "additionalProperties": false,
         "properties": {
@@ -313,7 +337,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "lte_impus": {
+            "format": "int64",
+            "type": "integer"
+          },
           "nr": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nr_impus": {
             "format": "int64",
             "type": "integer"
           },
@@ -321,6 +353,10 @@
             "type": "string"
           },
           "wifi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wifi_impus": {
             "format": "int64",
             "type": "integer"
           },
@@ -334,6 +370,9 @@
           "lte",
           "nr",
           "wifi",
+          "lte_impus",
+          "nr_impus",
+          "wifi_impus",
           "wrong_apn"
         ],
         "type": "object"
@@ -419,6 +458,44 @@
           "wifi_qos",
           "ue_pools",
           "wrong_apn_help"
+        ],
+        "type": "object"
+      },
+      "AccessUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AccessUsage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "all": {
+            "$ref": "#/components/schemas/AccessCalls"
+          },
+          "lte": {
+            "$ref": "#/components/schemas/AccessCalls"
+          },
+          "nr": {
+            "$ref": "#/components/schemas/AccessCalls"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "wifi": {
+            "$ref": "#/components/schemas/AccessCalls"
+          }
+        },
+        "required": [
+          "since",
+          "all",
+          "lte",
+          "nr",
+          "wifi"
         ],
         "type": "object"
       },
@@ -8026,6 +8103,9 @@
           "media": {
             "$ref": "#/components/schemas/OverviewCard"
           },
+          "messages": {
+            "$ref": "#/components/schemas/OverviewCard"
+          },
           "monitoring": {
             "type": "boolean"
           },
@@ -8049,6 +8129,7 @@
           "media",
           "sip_errors",
           "ipsec",
+          "messages",
           "access"
         ],
         "type": "object"
@@ -25316,6 +25397,38 @@
           }
         },
         "summary": "Calls, newest first, filtered, a page at a time",
+        "tags": [
+          "call-records"
+        ],
+        "x-permission": "cdr.read"
+      }
+    },
+    "/call-records-access-usage": {
+      "get": {
+        "operationId": "getCallAccessUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Calls of the last 24 hours, in all and by the access (LTE, 5G NR, Wi-Fi) of either side",
         "tags": [
           "call-records"
         ],

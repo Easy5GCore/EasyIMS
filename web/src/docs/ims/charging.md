@@ -263,7 +263,7 @@ a look. Links go to Health and, with monitoring on, to the *IMS: Charging* Grafa
 
 | Counter | What it counts |
 |---|---|
-| Charged calls now | Calls with an Ro session open. Also the Overview's Charging card. |
+| Charged calls now | Calls with an Ro session open. Also the Overview's Media card, which shows it while online charging is on. |
 | CCR-Initial sent / granted / failed | Call setups asked, granted, and failed (no answer or an error). |
 | CCR-Update sent / failed, CCR-Termination sent | The rest of each call's charging. |
 | CCR timeouts, Average CCA time | Answers that never came, and how long answers take. |

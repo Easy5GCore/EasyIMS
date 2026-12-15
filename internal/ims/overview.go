@@ -56,6 +56,10 @@ type IMSOverview struct {
 	Media      OverviewCard `json:"media"`
 	SIPErrors  OverviewCard `json:"sip_errors"`
 	IPsec      OverviewCard `json:"ipsec"`
+	// Messages is the SIP MESSAGE requests (SMS over IMS) the P-CSCF
+	// received in the window, with the 4xx-6xx replies it saw to them.
+	// Prometheus only, and not split by access.
+	Messages OverviewCard `json:"messages"`
 	// Charging is the calls being charged now, with the uncharged and
 	// refused ones since the S-CSCF started; absent while online charging
 	// is off (ADR-0031).
@@ -72,6 +76,11 @@ type AccessSplit struct {
 	LTE       int    `json:"lte"`
 	NR        int    `json:"nr"`
 	WiFi      int    `json:"wifi"`
+	// LTEIMPUs, NRIMPUs and WiFiIMPUs count the distinct public identities
+	// registered on each access.
+	LTEIMPUs  int `json:"lte_impus"`
+	NRIMPUs   int `json:"nr_impus"`
+	WiFiIMPUs int `json:"wifi_impus"`
 	// WrongAPN counts the phones refused in the last day because they
 	// registered over Wi-Fi from outside the UE pools (Health explains).
 	WrongAPN int `json:"wrong_apn"`
@@ -140,7 +149,7 @@ func (p *Provisioner) Overview(ctx context.Context, ag OverviewAgent) (*IMSOverv
 // monitoring is off.
 func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent, prom PromQuerier, now time.Time) *IMSOverview {
 	o := &IMSOverview{CheckedAt: now.UTC(), WindowSeconds: int(OverviewWindow.Seconds()), Monitoring: prom != nil}
-	cards := []*OverviewCard{&o.Registered, &o.Calls, &o.Media, &o.SIPErrors, &o.IPsec}
+	cards := []*OverviewCard{&o.Registered, &o.Calls, &o.Media, &o.SIPErrors, &o.IPsec, &o.Messages}
 	if s.Charging.Enabled {
 		o.Charging = &OverviewCard{}
 		cards = append(cards, o.Charging)
@@ -204,6 +213,21 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 		run(liveBudget, func(ctx context.Context) {
 			a := ReadAccess(ctx, ag, s, nil, now)
 			o.Access = AccessSplit{Available: a.Available, Reason: a.Reason, LTE: a.LTE, NR: a.NR, WiFi: a.WiFi, WrongAPN: len(a.WrongAPN)}
+			impus := map[string]map[string]bool{}
+			for _, u := range a.UEs {
+				if impus[u.Access] == nil {
+					impus[u.Access] = map[string]bool{}
+				}
+				impus[u.Access][u.IMPU] = true
+			}
+			// A UE with no access yet counts as LTE, as in the totals.
+			o.Access.NRIMPUs, o.Access.WiFiIMPUs = len(impus[AccessNR]), len(impus[AccessWiFi])
+			o.Access.LTEIMPUs = len(impus[AccessLTE])
+			for k, m := range impus {
+				if k != AccessNR && k != AccessWiFi && k != AccessLTE {
+					o.Access.LTEIMPUs += len(m)
+				}
+			}
 		})
 	}
 
@@ -293,6 +317,7 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 	}
 	if promNote != "" {
 		o.SIPErrors.Reason = promNote
+		o.Messages.Reason = promNote
 		o.Registered.TrendNote, o.Media.TrendNote = promNote, promNote
 		if o.Charging != nil {
 			o.Charging.TrendNote = promNote
@@ -325,6 +350,15 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 		trend(o.Charging, `sum(kamailio_ims_charging_active_ro_sessions)`, gaugeStep)
 	}
 	trend(&o.SIPErrors, ErrorsExpr(s, errorStep), errorStep)
+	var msgReq, msgRefused float64
+	var msgErrs [2]error
+	w := promDuration(OverviewWindow)
+	run(promBudget, func(ctx context.Context) {
+		msgReq, msgErrs[0] = prom.Query(ctx, fmt.Sprintf(`sum(increase(kamailio_core_rcv_requests_message{role="pcscf"}[%s])) or vector(0)`, w))
+	})
+	run(promBudget, func(ctx context.Context) {
+		msgRefused, msgErrs[1] = prom.Query(ctx, fmt.Sprintf(`(sum(increase(kamailio_core_rcv_replies_4xx_message{role="pcscf"}[%[1]s])) or vector(0)) + (sum(increase(kamailio_core_rcv_replies_5xx_message{role="pcscf"}[%[1]s])) or vector(0)) + (sum(increase(kamailio_core_rcv_replies_6xx_message{role="pcscf"}[%[1]s])) or vector(0))`, w))
+	})
 	parts := ErrorParts(s, OverviewWindow)
 	vals := make([]int64, len(parts))
 	errs := make([]error, len(parts))
@@ -338,6 +372,12 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 		})
 	}
 	wg.Wait()
+	if msgErrs[0] != nil || msgErrs[1] != nil {
+		o.Messages.Reason = "Prometheus isn't answering"
+	} else {
+		o.Messages.Available, o.Messages.Value = true, int64(math.Round(msgReq))
+		o.Messages.Figures = append(o.Messages.Figures, OverviewFigure{Label: "refused", Value: int64(math.Round(msgRefused))})
+	}
 	if err := errors.Join(errs...); err != nil {
 		o.SIPErrors.Reason = "Prometheus isn't answering"
 		return o

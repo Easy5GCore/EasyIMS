@@ -74,6 +74,34 @@ These are outside the current scope:
 > EasyIMS owns every component it installs. Kamailio, pyHSS, rtpengine and Asterisk are installed,
 > configured, started and upgraded by EasyIMS; you do not manage them by hand.
 
+## The Overview page
+
+The Overview is the page you land on. It is read-only and refreshes every few seconds. Every number
+has a tooltip that says exactly what it counts.
+
+- **Top row.** *Services running* (units that are stopped by design, such as an optional component
+  that is switched off or the network guard that runs only while a network change waits, aren't
+  counted), *IMS subscribers* (registered now out of those provisioned), *Problems* (what the Health
+  page lists) and the *Test phone*.
+- **Access.** One card with three columns: **4G · VoLTE**, **5G · VoNR** and **VoWiFi**. Each has a
+  dot for its policy path (Rx to the PCRF, N5 to the PCF, the ePDG check) and the same cells: UEs
+  registered and their public identities (from the access the P-CSCF saw in each UE's last
+  REGISTER), and the calls of the last 24 hours, how many were answered and how many failed (from the
+  [call records](/docs/ims/calls-and-media), by the access of either side; a call between two
+  accesses counts under both). VoWiFi adds the Wi-Fi registrations refused. The **All access** row
+  at the bottom has what can't be told apart per access: registered UEs and the S-CSCF's bindings,
+  active calls, IPsec UEs and SAs, and media sessions. A cell shows a dash when its source isn't
+  available (no call-records access, monitoring off).
+- **Calls, Messaging, Media and Errors.** Calls now, setting up, placed and failed in 24 hours;
+  SMS delivered, queued and failed at the built-in SMSC, MMS, and the SIP MESSAGE requests the
+  P-CSCF saw in the last hour; rtpengine's sessions and packet rate (and online charging when it is
+  on); and SIP, Diameter and N5 failures of the last hour, each with a one-hour trend where there is
+  one.
+- **IMS functions.** One tile per IMS function and other managed service, with its state, and the
+  problems found under it. **Details** opens Health and **Manage** opens Services.
+- **Host.** Load, memory, uptime and the last good backup, then the recent jobs and configuration
+  changes.
+
 ## How the interface is organised
 
 The left navigation follows the life of a deployment:

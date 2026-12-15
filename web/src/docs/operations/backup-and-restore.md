@@ -135,7 +135,7 @@ and the **Recent runs** table, the job and the audit log say which target and wh
 | Where | Shows |
 |---|---|
 | Backup & restore, **Scheduled backups** | For each kind: last good backup, last run, next run, anything that needs attention |
-| [Overview](/) | The **Last good backup** card (the newest scheduled full backup, or the newest stored one if there is no schedule); it warns when something needs attention |
+| [Overview](/) | The **Last good backup** cell of the Host card (the newest scheduled full backup, or the newest stored one if there is no schedule); it warns when something needs attention |
 | [Health](/health) | A **Scheduled backups** function that warns when the last good backup is older than twice the interval (14 days for a weekly schedule), or when a schedule has never succeeded, or when the last upload failed |
 
 ## Restoring a full backup

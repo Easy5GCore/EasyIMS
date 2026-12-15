@@ -90,6 +90,19 @@ func (s *Server) registerCallRecords() {
 			return &struct{ Body CallRecordPage }{Body: CallRecordPage{CallRecordList: *p, Collector: svc().Status(), Settings: st}}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "getCallAccessUsage", Method: http.MethodGet, Path: "/call-records-access-usage",
+		Summary: "Calls of the last 24 hours, in all and by the access (LTE, 5G NR, Wi-Fi) of either side", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body callrecords.AccessUsage }, error) {
+			if _, err := require(ctx, auth.PermCDRRead); err != nil {
+				return nil, err
+			}
+			u, err := svc().AccessUsageSince(ctx, time.Now().Add(-24*time.Hour))
+			if err != nil {
+				return nil, s.callRecordsErr(err)
+			}
+			return &struct{ Body callrecords.AccessUsage }{Body: *u}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "getCallRecord", Method: http.MethodGet, Path: "/call-records/{id}",
 		Summary: "One call record", Tags: tags},
 		func(ctx context.Context, in *struct {

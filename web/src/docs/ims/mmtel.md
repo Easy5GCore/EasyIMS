@@ -337,7 +337,7 @@ through the ePDG the same way. The phone needs nothing set up. Spoken confirmati
 tested on real phones in the EasyIMS lab (Open5GS 2.8). If a phone shows the call failing
 before anything is heard, check that it reaches the focus (`asterisk-conference` running, the SIP
 trace showing the INVITE to `sip:announce@…` and its 200 OK) and that its media flows (the call's
-rtpengine session on the Calls card).
+rtpengine session on the Overview's Media card).
 
 ### Advanced
 

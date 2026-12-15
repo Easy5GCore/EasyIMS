@@ -24,8 +24,18 @@ export function serviceTone(s: { active_state: string; load_state: string }) {
   return 'neutral' as const
 }
 
-export function serviceLabel(s: { active_state: string; sub_state: string; load_state: string }) {
+/** Units that run only on demand: easyims-net-guard runs while a network change waits for confirmation. */
+const onDemandUnits = new Set(['easyims-net-guard.service'])
+
+/** idleByDesign: stopped and meant to be: not enabled at boot (an optional component that is switched off, such as the charging gateway) or an on-demand unit. The Services page and the Overview count only the other units. */
+export function idleByDesign(s: { name: string; active_state: string; load_state: string; unit_file_state: string }) {
+  if (s.load_state === 'not-found' || s.active_state !== 'inactive') return false
+  return onDemandUnits.has(s.name) || (s.unit_file_state !== 'enabled' && s.unit_file_state !== 'enabled-runtime')
+}
+
+export function serviceLabel(s: { name: string; active_state: string; sub_state: string; load_state: string; unit_file_state: string }) {
   if (s.load_state === 'not-found') return 'not installed'
+  if (idleByDesign(s)) return 'idle (not in use)'
   return s.sub_state && s.sub_state !== s.active_state ? `${s.active_state} (${s.sub_state})` : s.active_state
 }
 

@@ -881,6 +881,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/call-records-access-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calls of the last 24 hours, in all and by the access (LTE, 5G NR, Wi-Fi) of either side */
+        get: operations["getCallAccessUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/call-records-collect": {
         parameters: {
             query?: never;
@@ -4414,15 +4431,32 @@ export interface components {
             /** @description The SHA256 fingerprint the administrator verified */
             fingerprint: string;
         };
+        AccessCalls: {
+            /** Format: int64 */
+            answered: number;
+            /**
+             * Format: int64
+             * @description Calls started in the period
+             */
+            calls: number;
+            /** Format: int64 */
+            failed: number;
+        };
         AccessSplit: {
             available: boolean;
             /** Format: int64 */
             lte: number;
             /** Format: int64 */
+            lte_impus: number;
+            /** Format: int64 */
             nr: number;
+            /** Format: int64 */
+            nr_impus: number;
             reason?: string;
             /** Format: int64 */
             wifi: number;
+            /** Format: int64 */
+            wifi_impus: number;
             /** Format: int64 */
             wrong_apn: number;
         };
@@ -4457,6 +4491,20 @@ export interface components {
             wifi_qos: "off" | "cellular";
             wrong_apn: components["schemas"]["WrongAPN"][];
             wrong_apn_help: string;
+        };
+        AccessUsage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AccessUsage.json
+             */
+            readonly $schema?: string;
+            all: components["schemas"]["AccessCalls"];
+            lte: components["schemas"]["AccessCalls"];
+            nr: components["schemas"]["AccessCalls"];
+            /** Format: date-time */
+            since: string;
+            wifi: components["schemas"]["AccessCalls"];
         };
         AckInputBody: {
             /**
@@ -7277,6 +7325,7 @@ export interface components {
             checked_at: string;
             ipsec: components["schemas"]["OverviewCard"];
             media: components["schemas"]["OverviewCard"];
+            messages: components["schemas"]["OverviewCard"];
             monitoring: boolean;
             registered: components["schemas"]["OverviewCard"];
             sip_errors: components["schemas"]["OverviewCard"];
@@ -14526,6 +14575,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallRecordPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getCallAccessUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessUsage"];
                 };
             };
             /** @description Error */

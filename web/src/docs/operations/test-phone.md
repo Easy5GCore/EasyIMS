@@ -39,7 +39,7 @@ Where the SIP trace was capturing during the run, the step links to the dialog t
 
 ## Where it shows
 
-- **Overview** and **Health** show a card: "Test call OK 2 min ago", or the failed step.
+- **Overview** and **Health** show it: the Overview's **Test phone** tile has the state, the runs that passed in 24 hours and when the last one finished; Health has a card: "Test call OK 2 min ago", or the failed step.
 - **Prometheus** has `easyims_testphone_*` metrics (last result, per-step time and result, run counters, state), and the **Dashboards** page has a Test phone panel.
 - Runs are kept for the number of days you set (14 by default).
 

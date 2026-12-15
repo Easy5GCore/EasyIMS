@@ -125,8 +125,8 @@ test("deep links: Health, Overview, subscriber badges, Packet core and IMS setup
   const health = read("routes/health.tsx");
   assert.match(health, /to="\/wifi"\s+search=\{\{ section: "check" \}\}/, "Health: the ePDG check hint");
   assert.match(health, /<AccessTable ues=\{a\.ues\} linkWiFi \/>/, "Health: Wi-Fi badges");
-  const traffic = read("components/overview/ImsTraffic.tsx");
-  assert.ok(traffic.includes('to="/wifi"'), "Overview: the Registered card");
+  const traffic = read("components/overview/AccessCard.tsx");
+  assert.ok(traffic.includes('to="/wifi"'), "Overview: the Access card");
   assert.ok(!/to="\/health"\s+hash="wifi"/.test(traffic), "Overview still points to Health for Wi-Fi");
   const access = read("components/wifi/access.tsx");
   assert.ok(access.includes('<Link to="/wifi"'), "access badge");
