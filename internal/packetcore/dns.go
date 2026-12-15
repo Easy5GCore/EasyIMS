@@ -80,6 +80,10 @@ func coreDNS(s ims.Site) DNSGuide {
 		for _, a := range d.Servers {
 			fmt.Fprintf(&b, "%-12s IN %-4s %s\n", "ns."+label, aType(a), a)
 		}
+		// Lab-seen: with only a global forwarder, BIND asks it for the
+		// delegated names (NXDOMAIN from a public resolver).
+		fmt.Fprintf(&b, "; BIND with a forwarders option: add  forwarders { };  to the %s zone\n", d.Parent)
+		b.WriteString("; statement in named.conf, or the IMS names go to the forwarder instead.\n")
 		d.Delegation = b.String()
 
 		fw := strings.Join(d.Servers, "; ") + ";"

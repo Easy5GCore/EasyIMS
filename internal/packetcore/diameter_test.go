@@ -138,6 +138,9 @@ func TestCoreDNS(t *testing.T) {
 		!strings.Contains(d.Delegation, "ns.ims       IN A    172.16.0.220") {
 		t.Errorf("delegation:\n%s", d.Delegation)
 	}
+	if !strings.Contains(d.Delegation, "add  forwarders { };  to the mnc001.mcc001.3gppnetwork.org zone") {
+		t.Errorf("delegation lacks the BIND forwarders hint:\n%s", d.Delegation)
+	}
 	if len(d.Forward) != 3 || !strings.Contains(d.Forward[0].Text, "forwarders { 172.16.0.220; };") {
 		t.Errorf("forward: %+v", d.Forward)
 	}
