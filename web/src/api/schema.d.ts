@@ -6223,11 +6223,15 @@ export interface components {
             notes: string[];
             /** @description The zone that delegates it, e.g. mnc001.mcc001.3gppnetwork.org */
             parent: string;
+            /** @description The zone above each of Zones, where its delegation goes */
+            parents: string[];
             records: components["schemas"]["CoreDNSRecord"][];
             records_zone: string;
             servers: string[];
             /** @description The IMS home domain (EasyIMS is authoritative for it) */
             zone: string;
+            /** @description The zones to delegate or forward to EasyIMS: the IMS domain first */
+            zones: string[];
         };
         CoreDNSRecord: {
             /** @description Fully qualified owner name */

@@ -28,17 +28,22 @@ type DNSSnippet struct {
 type DNSGuide struct {
 	Zone   string `json:"zone" doc:"The IMS home domain (EasyIMS is authoritative for it)"`
 	Parent string `json:"parent" doc:"The zone that delegates it, e.g. mnc001.mcc001.3gppnetwork.org"`
+	// Zones are every zone the core's DNS hands to EasyIMS: the IMS domain
+	// and, with Ut on, its pub zone (the XCAP name); Parents match them.
+	Zones   []string `json:"zones" doc:"The zones to delegate or forward to EasyIMS: the IMS domain first"`
+	Parents []string `json:"parents" doc:"The zone above each of Zones, where its delegation goes"`
 	// Servers are the addresses EasyIMS's DNS answers on for other hosts.
 	Servers []string `json:"servers"`
 	// Mode is the IMS setup DNS mode (bind or hosts).
 	Mode string `json:"mode"`
-	// Delegation is zone-file text for the parent zone (preferred).
+	// Delegation is zone-file text for the parent zones (preferred).
 	Delegation string `json:"delegation"`
 	// Forward are forward-zone snippets, for when the core's DNS doesn't
-	// host the parent zone.
+	// host the parent zones.
 	Forward []DNSSnippet `json:"forward"`
-	// Records are the records to copy when the core hosts the names
-	// itself instead of asking EasyIMS.
+	// Records are the records to copy when the core hosts the zones
+	// itself instead of asking EasyIMS: what EasyIMS's own zones publish
+	// at addresses other hosts can reach.
 	Records []DNSRecord `json:"records"`
 	// RecordsZone is Records as zone-file text.
 	RecordsZone string `json:"records_zone"`
@@ -46,6 +51,52 @@ type DNSGuide struct {
 	// core's DNS should give the same answers.
 	CoreNames []DNSRecord `json:"core_names"`
 	Notes     []string    `json:"notes"`
+}
+
+// fqdn is a zone-relative owner as a full name.
+func fqdn(owner, zone string) string {
+	if owner == "@" {
+		return zone
+	}
+	return owner + "." + zone
+}
+
+// recordWhy says what an address record in EasyIMS's zones is for.
+func recordWhy(owner string) string {
+	switch owner {
+	case "@":
+		return "The home domain points at the P-CSCF, the phones' entry point."
+	case "pcscf":
+		return "The P-CSCF: its Diameter identity on Rx, the AF on N5, and P-CSCF discovery."
+	case "xcap":
+		return "Ut (XCAP) for supplementary services: phones may look it up through the internet APN."
+	case "mms":
+		return "The MMSC: phones look it up through the internet APN."
+	case "smsc":
+		return "The SMSC (SMS over IMS)."
+	case "tas":
+		return "The telephony application server."
+	case "ibcf":
+		return "The PSTN gateway (IBCF)."
+	case "conf":
+		return "The conference focus."
+	}
+	return "Published by EasyIMS's DNS."
+}
+
+// srvWhy says what an SRV record in EasyIMS's zones is for.
+func srvWhy(owner, target string) string {
+	proto := "UDP"
+	if strings.HasPrefix(owner, "_sip._tcp") {
+		proto = "TCP"
+	}
+	if strings.HasPrefix(owner, "_sip.") {
+		if target == "pcscf" {
+			return "SIP over " + proto + " to the P-CSCF."
+		}
+		return "SIP over " + proto + " to " + target + "."
+	}
+	return "Service record for " + target + "."
 }
 
 // external reports whether ip is reachable from other hosts (not loopback
@@ -57,10 +108,16 @@ func external(ip string) bool {
 
 // coreDNS builds the DNS card for a site.
 func coreDNS(s ims.Site) DNSGuide {
-	d := DNSGuide{Zone: s.Domain, Mode: s.DNS.Mode, Servers: []string{}, Forward: []DNSSnippet{}, Records: []DNSRecord{},
-		CoreNames: []DNSRecord{}, Notes: []string{}}
-	if i := strings.IndexByte(s.Domain, '.'); i > 0 {
-		d.Parent = s.Domain[i+1:]
+	d := DNSGuide{Zone: s.Domain, Mode: s.DNS.Mode, Zones: []string{}, Parents: []string{}, Servers: []string{},
+		Forward: []DNSSnippet{}, Records: []DNSRecord{}, CoreNames: []DNSRecord{}, Notes: []string{}}
+	for _, z := range ims.HandedZones(s) {
+		if i := strings.IndexByte(z, '.'); i > 0 {
+			d.Zones = append(d.Zones, z)
+			d.Parents = append(d.Parents, z[i+1:])
+		}
+	}
+	if len(d.Parents) > 0 {
+		d.Parent = d.Parents[0]
 	}
 	if s.DNS.Mode == "bind" {
 		for _, a := range s.DNS.ServeIPs {
@@ -71,67 +128,84 @@ func coreDNS(s ims.Site) DNSGuide {
 	}
 
 	// Delegation and forwarding (EasyIMS stays the single source of truth).
-	ns := "ns." + s.Domain
-	if len(d.Servers) > 0 && d.Parent != "" {
-		label := strings.TrimSuffix(s.Domain, "."+d.Parent)
+	if len(d.Servers) > 0 && len(d.Zones) > 0 {
 		var b strings.Builder
-		fmt.Fprintf(&b, "; In zone %s: hand %s to EasyIMS.\n", d.Parent, s.Domain)
-		fmt.Fprintf(&b, "%-12s IN NS  %s.\n", label, ns)
-		for _, a := range d.Servers {
-			fmt.Fprintf(&b, "%-12s IN %-4s %s\n", "ns."+label, aType(a), a)
+		for i, z := range d.Zones {
+			p := d.Parents[i]
+			label := strings.TrimSuffix(z, "."+p)
+			if i > 0 {
+				b.WriteString("\n")
+			}
+			fmt.Fprintf(&b, "; In zone %s: hand %s to EasyIMS.\n", p, z)
+			fmt.Fprintf(&b, "%-12s IN NS  ns.%s.\n", label, z)
+			for _, a := range d.Servers {
+				fmt.Fprintf(&b, "%-12s IN %-4s %s\n", "ns."+label, aType(a), a)
+			}
 		}
 		// Lab-seen: with only a global forwarder, BIND asks it for the
 		// delegated names (NXDOMAIN from a public resolver).
-		fmt.Fprintf(&b, "; BIND with a forwarders option: add  forwarders { };  to the %s zone\n", d.Parent)
-		b.WriteString("; statement in named.conf, or the IMS names go to the forwarder instead.\n")
+		fmt.Fprintf(&b, "\n; BIND with a forwarders option: add  forwarders { };  to the statement of %s\n", strings.Join(d.Parents, " and "))
+		b.WriteString("; in named.conf, or the IMS names go to the forwarder instead.\n")
 		d.Delegation = b.String()
 
 		fw := strings.Join(d.Servers, "; ") + ";"
+		var bindF, dnsmasq, unbound strings.Builder
+		unbound.WriteString("server:\n")
+		for _, z := range d.Zones {
+			fmt.Fprintf(&bindF, "zone \"%s\" {\n\ttype forward;\n\tforward only;\n\tforwarders { %s };\n};\n", z, fw)
+			for _, a := range d.Servers {
+				fmt.Fprintf(&dnsmasq, "server=/%s/%s\n", z, a)
+			}
+			fmt.Fprintf(&unbound, "\tdomain-insecure: \"%s\"\n", z)
+		}
+		for _, z := range d.Zones {
+			fmt.Fprintf(&unbound, "\nforward-zone:\n\tname: \"%s\"\n", z)
+			for _, a := range d.Servers {
+				fmt.Fprintf(&unbound, "\tforward-addr: %s\n", a)
+			}
+		}
 		d.Forward = append(d.Forward,
-			DNSSnippet{Server: "BIND", File: "named.conf.local", Text: fmt.Sprintf(
-				"zone \"%s\" {\n\ttype forward;\n\tforward only;\n\tforwarders { %s };\n};\n", s.Domain, fw)},
-			DNSSnippet{Server: "dnsmasq", File: "/etc/dnsmasq.d/easyims.conf", Text: func() string {
-				var b strings.Builder
-				for _, a := range d.Servers {
-					fmt.Fprintf(&b, "server=/%s/%s\n", s.Domain, a)
-				}
-				return b.String()
-			}()},
-			DNSSnippet{Server: "Unbound", File: "/etc/unbound/unbound.conf.d/easyims.conf", Text: func() string {
-				var b strings.Builder
-				fmt.Fprintf(&b, "server:\n\tdomain-insecure: \"%s\"\n\nforward-zone:\n\tname: \"%s\"\n", s.Domain, s.Domain)
-				for _, a := range d.Servers {
-					fmt.Fprintf(&b, "\tforward-addr: %s\n", a)
-				}
-				return b.String()
-			}()},
+			DNSSnippet{Server: "BIND", File: "named.conf.local", Text: bindF.String()},
+			DNSSnippet{Server: "dnsmasq", File: "/etc/dnsmasq.d/easyims.conf", Text: dnsmasq.String()},
+			DNSSnippet{Server: "Unbound", File: "/etc/unbound/unbound.conf.d/easyims.conf", Text: unbound.String()},
 		)
 	}
 
-	// Records to copy: only names other hosts can reach. The I-CSCF,
-	// S-CSCF and HSS listen on loopback addresses and stay internal.
-	add := func(name, typ, value, why string) {
-		d.Records = append(d.Records, DNSRecord{Name: name, Type: typ, Value: value, Why: why})
-	}
-	if external(s.PCSCF.IP) {
-		add(s.Domain, aType(s.PCSCF.IP), s.PCSCF.IP, "The home domain points at the P-CSCF, the phones' entry point.")
-		add("pcscf."+s.Domain, aType(s.PCSCF.IP), s.PCSCF.IP, "The P-CSCF: its Diameter identity on Rx, the AF on N5, and P-CSCF discovery.")
-		add("_sip._udp.pcscf."+s.Domain, "SRV", fmt.Sprintf("0 0 %d pcscf.%s.", s.PCSCF.Port, s.Domain), "SIP over UDP to the P-CSCF.")
-		add("_sip._tcp.pcscf."+s.Domain, "SRV", fmt.Sprintf("0 0 %d pcscf.%s.", s.PCSCF.Port, s.Domain), "SIP over TCP to the P-CSCF.")
-		if s.Rx.Enabled {
-			add("_diameter._tcp.pcscf."+s.Domain, "SRV", fmt.Sprintf("0 0 %d pcscf.%s.", s.PCSCF.DiameterPort, s.Domain), "Rx: where the PCRF reaches the P-CSCF's Diameter.")
-		}
-	}
-	if s.SMSC.Enabled && external(s.SMSC.IP) {
-		add("smsc."+s.Domain, aType(s.SMSC.IP), s.SMSC.IP, "The SMSC (SMS over IMS).")
-	}
-	if s.SCSCF.ASIP != "" && external(s.SCSCF.ASIP) {
-		add("tas."+s.Domain, aType(s.SCSCF.ASIP), s.SCSCF.ASIP, "The telephony application server.")
-	}
+	// Records to copy: what EasyIMS's own zones publish at addresses other
+	// hosts can reach. The I-CSCF, S-CSCF and HSS listen on loopback
+	// addresses and stay internal.
 	var rz strings.Builder
-	fmt.Fprintf(&rz, "; Records for %s (copy into the core's DNS only if it hosts this zone itself).\n", s.Domain)
-	for _, r := range d.Records {
-		fmt.Fprintf(&rz, "%s. IN %-5s %s\n", r.Name, r.Type, r.Value)
+	for _, z := range d.Zones {
+		recs := ims.ZoneRecords(s, z)
+		reach := map[string]bool{}
+		for _, r := range recs {
+			if (r.Type == "A" || r.Type == "AAAA") && r.Owner != "ns" && external(r.Data) {
+				reach[r.Owner] = true
+			}
+		}
+		var addrs, srvs []DNSRecord
+		for _, r := range recs {
+			switch r.Type {
+			case "A", "AAAA":
+				if reach[r.Owner] {
+					addrs = append(addrs, DNSRecord{Name: fqdn(r.Owner, z), Type: r.Type, Value: r.Data, Why: recordWhy(r.Owner)})
+				}
+			case "SRV":
+				f := strings.Fields(r.Data)
+				if len(f) == 4 && reach[f[3]] {
+					srvs = append(srvs, DNSRecord{Name: fqdn(r.Owner, z), Type: "SRV",
+						Value: strings.Join(f[:3], " ") + " " + fqdn(f[3], z) + ".", Why: srvWhy(r.Owner, f[3])})
+				}
+			}
+		}
+		if len(addrs)+len(srvs) == 0 {
+			continue
+		}
+		fmt.Fprintf(&rz, "; Records for %s (copy into the core's DNS only if it hosts this zone itself).\n", z)
+		for _, r := range append(addrs, srvs...) {
+			d.Records = append(d.Records, r)
+			fmt.Fprintf(&rz, "%s. IN %-5s %s\n", r.Name, r.Type, r.Value)
+		}
 	}
 	d.RecordsZone = rz.String()
 

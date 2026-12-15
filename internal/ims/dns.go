@@ -406,3 +406,40 @@ func Names(s Site) []NameRecord {
 	}
 	return out
 }
+
+// ZoneRecord is one record of a zone EasyIMS's DNS serves. Owner is
+// relative to the zone ("@" is the apex); Data is as the zone file has it.
+type ZoneRecord struct {
+	Owner string
+	Type  string
+	Data  string
+}
+
+// HandedZones are the zones another DNS server hands to EasyIMS, by
+// delegation or forwarding: the IMS domain and, with Ut on, its pub zone
+// (the XCAP name). The EPC realm and 5GC zones belong to the packet core.
+func HandedZones(s Site) []string {
+	s.Normalize()
+	z := []string{s.Domain}
+	if p := utPubZone(s); p != "" {
+		z = append(z, p)
+	}
+	return z
+}
+
+// ZoneRecords are the records of zone as EasyIMS's DNS serves it (no SOA).
+func ZoneRecords(s Site, zone string) []ZoneRecord {
+	s.Normalize()
+	var out []ZoneRecord
+	for _, l := range strings.Split(renderZone(s, zone), "\n") {
+		if i := strings.Index(l, " ; "); i >= 0 {
+			l = l[:i]
+		}
+		f := strings.Fields(l)
+		if len(f) < 4 || f[1] != "IN" || f[2] == "SOA" {
+			continue
+		}
+		out = append(out, ZoneRecord{Owner: f[0], Type: f[2], Data: strings.Join(f[3:], " ")})
+	}
+	return out
+}

@@ -176,7 +176,9 @@ export function PacketCorePage() {
                   <Wifi className="size-3.5 text-fg-muted" aria-hidden />
                   <span>Wi-Fi calling (VoWiFi)</span>
                   {d.profile.vowifi ? (
-                    <Badge tone="accent">on · {epdgLabel(d.profile.epdg)}</Badge>
+                    <Badge tone="accent">
+                      on · {epdgLabel(d.profile.epdg)}
+                    </Badge>
                   ) : (
                     <Badge>off</Badge>
                   )}
@@ -302,9 +304,12 @@ export function PacketCorePage() {
                               const next = acks.includes(ack)
                                 ? acks.filter((a) => a !== ack)
                                 : [...acks, ack];
-                              save.mutate(profileBody(d.profile, { acks: next }), {
-                                onSuccess: () => checks.mutate(),
-                              });
+                              save.mutate(
+                                profileBody(d.profile, { acks: next }),
+                                {
+                                  onSuccess: () => checks.mutate(),
+                                },
+                              );
                             }}
                           >
                             {acks.includes(ack) ? "Undo" : "Confirm"}
@@ -375,8 +380,7 @@ export function PacketCorePage() {
                           >
                             Wi-Fi Calling page
                           </Link>{" "}
-                          lists it in its setup checklist, with the live
-                          checks.
+                          lists it in its setup checklist, with the live checks.
                         </>
                       )
                     }
@@ -407,6 +411,14 @@ function DNSCard({
     canAsk ? "delegate" : "copy",
   );
   const [fwd, setFwd] = useState(0);
+  const names = (xs: string[]) =>
+    xs.map((x, i) => (
+      <span key={x}>
+        {i > 0 && (i === xs.length - 1 ? " and " : ", ")}
+        <span className="mono">{x}</span>
+      </span>
+    ));
+  const parents = [...new Set(dns.parents)];
   return (
     <Card>
       <CardHeader
@@ -416,8 +428,9 @@ function DNSCard({
       <div className="space-y-4 p-4">
         {canAsk ? (
           <p className="text-[12.5px] text-fg-muted">
-            EasyIMS answers for <span className="mono text-fg">{dns.zone}</span>{" "}
-            on <span className="mono text-fg">{dns.servers.join(", ")}</span>.
+            EasyIMS answers for{" "}
+            <span className="text-fg">{names(dns.zones)}</span> on{" "}
+            <span className="mono text-fg">{dns.servers.join(", ")}</span>.
           </p>
         ) : (
           <Callout tone="warn">
@@ -443,13 +456,12 @@ function DNSCard({
         {how === "delegate" && canAsk && (
           <>
             <p className="text-[12.5px] text-fg-muted">
-              Recommended when the core's DNS hosts{" "}
-              <span className="mono">{dns.parent}</span>: add these two records
-              there and every IMS name is answered by EasyIMS.
+              Recommended when the core's DNS hosts {names(parents)}: add these
+              records there and every IMS name is answered by EasyIMS.
             </p>
             <SnippetBlock
               id="dns-delegate"
-              title={`Zone ${dns.parent}`}
+              title={`Zone ${parents.join(", ")}`}
               text={dns.delegation}
               copied={copied}
               onCopy={onCopy}
@@ -459,9 +471,8 @@ function DNSCard({
         {how === "forward" && canAsk && (
           <>
             <p className="text-[12.5px] text-fg-muted">
-              When the core's DNS doesn't host{" "}
-              <span className="mono">{dns.parent}</span>, forward{" "}
-              <span className="mono">{dns.zone}</span> to EasyIMS.
+              When the core's DNS doesn't host {names(parents)}, forward{" "}
+              {names(dns.zones)} to EasyIMS.
             </p>
             <Segmented
               value={String(fwd)}
@@ -486,9 +497,8 @@ function DNSCard({
         {how === "copy" && (
           <>
             <p className="text-[12.5px] text-fg-muted">
-              Only if the core's DNS hosts{" "}
-              <span className="mono">{dns.zone}</span> itself. You'll need to
-              update these by hand when IMS setup changes.
+              Only if the core's DNS hosts {names(dns.zones)} itself. You'll
+              need to update these by hand when IMS setup changes.
             </p>
             <Table>
               <thead>

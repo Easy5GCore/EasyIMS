@@ -5043,6 +5043,13 @@
             "description": "The zone that delegates it, e.g. mnc001.mcc001.3gppnetwork.org",
             "type": "string"
           },
+          "parents": {
+            "description": "The zone above each of Zones, where its delegation goes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "records": {
             "items": {
               "$ref": "#/components/schemas/CoreDNSRecord"
@@ -5061,11 +5068,20 @@
           "zone": {
             "description": "The IMS home domain (EasyIMS is authoritative for it)",
             "type": "string"
+          },
+          "zones": {
+            "description": "The zones to delegate or forward to EasyIMS: the IMS domain first",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "zone",
           "parent",
+          "zones",
+          "parents",
           "servers",
           "mode",
           "delegation",

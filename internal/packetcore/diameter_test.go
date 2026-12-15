@@ -138,8 +138,29 @@ func TestCoreDNS(t *testing.T) {
 		!strings.Contains(d.Delegation, "ns.ims       IN A    172.16.0.220") {
 		t.Errorf("delegation:\n%s", d.Delegation)
 	}
-	if !strings.Contains(d.Delegation, "add  forwarders { };  to the mnc001.mcc001.3gppnetwork.org zone") {
+	if !strings.Contains(d.Delegation, "add  forwarders { };  to the statement of mnc001.mcc001.3gppnetwork.org") {
 		t.Errorf("delegation lacks the BIND forwarders hint:\n%s", d.Delegation)
+	}
+	// Every SRV in the copy list must be one EasyIMS's own zone publishes,
+	// and point at a name the core can reach.
+	served := map[string]bool{}
+	for _, r := range ims.ZoneRecords(s, s.Domain) {
+		served[r.Owner+"."+s.Domain+" "+r.Type] = true
+	}
+	srv := 0
+	for _, r := range d.Records {
+		if r.Type == "SRV" {
+			srv++
+			if !served[r.Name+" SRV"] {
+				t.Errorf("copy list has an SRV EasyIMS doesn't publish: %+v", r)
+			}
+		}
+	}
+	if srv == 0 || !strings.Contains(d.RecordsZone, "_sip._udp.pcscf.ims.mnc001.mcc001.3gppnetwork.org. IN SRV   0 0 5060 pcscf.ims.mnc001.mcc001.3gppnetwork.org.") {
+		t.Errorf("records zone:\n%s", d.RecordsZone)
+	}
+	if strings.Contains(d.RecordsZone, "_diameter._tcp.pcscf") {
+		t.Errorf("records zone still lists the unpublished Diameter SRV:\n%s", d.RecordsZone)
 	}
 	if len(d.Forward) != 3 || !strings.Contains(d.Forward[0].Text, "forwarders { 172.16.0.220; };") {
 		t.Errorf("forward: %+v", d.Forward)
@@ -151,5 +172,25 @@ func TestCoreDNS(t *testing.T) {
 	}
 	if len(d.CoreNames) != 1 || d.CoreNames[0].Value != "172.16.0.168" {
 		t.Errorf("core names: %+v", d.CoreNames)
+	}
+}
+
+func TestCoreDNSUtPubZone(t *testing.T) {
+	s := ims.Defaults()
+	s.PCSCF.IP = "192.0.2.10"
+	s.DNS.ServeIPs = []string{"192.0.2.10"}
+	s.MMTel.Enabled, s.MMTel.Ut.Enabled = true, true
+	s.Normalize()
+	d := coreDNS(s)
+	if len(d.Zones) != 2 || d.Zones[1] != "ims.mnc001.mcc001.pub.3gppnetwork.org" || d.Parents[1] != "mnc001.mcc001.pub.3gppnetwork.org" {
+		t.Fatalf("zones %v parents %v", d.Zones, d.Parents)
+	}
+	if !strings.Contains(d.Delegation, "; In zone mnc001.mcc001.pub.3gppnetwork.org: hand ims.mnc001.mcc001.pub.3gppnetwork.org to EasyIMS.") {
+		t.Errorf("no pub delegation:\n%s", d.Delegation)
+	}
+	if !strings.Contains(d.Forward[0].Text, `zone "ims.mnc001.mcc001.pub.3gppnetwork.org"`) ||
+		!strings.Contains(d.Forward[1].Text, "server=/ims.mnc001.mcc001.pub.3gppnetwork.org/192.0.2.10") ||
+		!strings.Contains(d.Forward[2].Text, `name: "ims.mnc001.mcc001.pub.3gppnetwork.org"`) {
+		t.Errorf("forward snippets miss the pub zone: %+v", d.Forward)
 	}
 }
