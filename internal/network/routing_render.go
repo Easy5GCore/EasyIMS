@@ -564,6 +564,9 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 			ifLine(n, "ip ospf mtu-ignore")
 		}
 		ifLine(n, "ip ospf network %s", l.Network)
+		if l.Network == "broadcast" && l.Priority != defaultOSPFPriority {
+			ifLine(n, "ip ospf priority %d", l.Priority)
+		}
 		if ospf6 {
 			ifLine(n, "ipv6 ospf6 area %s", l.Area)
 			if l.Auth != AuthNone && l.Auth != AuthMD5 {
@@ -586,6 +589,9 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 				ifLine(n, "ipv6 ospf6 mtu-ignore")
 			}
 			ifLine(n, "ipv6 ospf6 network %s", l.Network)
+			if l.Network == "broadcast" && l.Priority != defaultOSPFPriority {
+				ifLine(n, "ipv6 ospf6 priority %d", l.Priority)
+			}
 		}
 	}
 	if ospf4 {

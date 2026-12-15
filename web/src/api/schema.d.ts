@@ -8992,6 +8992,11 @@ export interface components {
              * @enum {string}
              */
             network: "point-to-point" | "broadcast";
+            /**
+             * Format: int64
+             * @description Router priority on a broadcast link, 0-255. 0 (the default) keeps this host out of the DR and BDR election, as a host should be; the router on the segment then needs a priority above 0. Ignored on point-to-point links
+             */
+            priority: number;
         };
         NetworkOSPFNeighbor: {
             address: string;

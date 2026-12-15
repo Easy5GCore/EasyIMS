@@ -297,3 +297,34 @@ func TestNetworkdLearnedRoutes(t *testing.T) {
 		t.Fatalf("a learned UE pool has no static route:\n%s", eth0)
 	}
 }
+
+// A host stays out of the DR election on broadcast links unless told
+// otherwise; FRR's default (1) is left out, as FRR's running config does.
+func TestOSPFPriority(t *testing.T) {
+	for _, c := range []struct {
+		fixture, network string
+		priority         int
+		want, wantV6     string
+	}{
+		{"ospf-md5-mgmt-transit", "broadcast", 0, " ip ospf priority 0\n", ""},
+		{"ospf-md5-mgmt-transit", "broadcast", 1, "", ""},
+		{"ospf-md5-mgmt-transit", "broadcast", 7, " ip ospf priority 7\n", ""},
+		{"ospf-only", "point-to-point", 0, "", ""},
+		{"dual-stack", "broadcast", 0, " ip ospf priority 0\n", " ipv6 ospf6 priority 0\n"},
+		{"dual-stack", "point-to-point", 0, "", ""},
+	} {
+		m := routingFixtures()[c.fixture]
+		l := m.Routing.Transits[0].OSPF
+		l.Network, l.Priority = c.network, c.priority
+		conf := RenderFRR(m, fixtureInput()).Conf
+		for _, p := range []struct{ prefix, want string }{{"ip ospf priority", c.want}, {"ipv6 ospf6 priority", c.wantV6}} {
+			has := strings.Contains(conf, " "+p.prefix+" ")
+			if p.want == "" && has {
+				t.Errorf("%s %s priority %d: unexpected %q", c.fixture, c.network, c.priority, p.prefix)
+			}
+			if p.want != "" && !strings.Contains(conf, p.want) {
+				t.Errorf("%s %s priority %d: lacks %q", c.fixture, c.network, c.priority, p.want)
+			}
+		}
+	}
+}

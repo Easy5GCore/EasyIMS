@@ -59,6 +59,7 @@ type OSPFLink struct {
 	KeySet    bool   `json:"key_set" doc:"Read-only: a key is in the secret store"`
 	BFD       bool   `json:"bfd" doc:"Detect a dead neighbor in under a second with BFD"`
 	MTUIgnore bool   `json:"mtu_ignore" doc:"Form adjacencies even when the MTUs differ (advanced)"`
+	Priority  int    `json:"priority" doc:"Router priority on a broadcast link, 0-255. 0 (the default) keeps this host out of the DR and BDR election, as a host should be; the router on the segment then needs a priority above 0. Ignored on point-to-point links"`
 }
 
 // OSPF is the OSPF instance.
@@ -165,6 +166,7 @@ const (
 	defaultBFDIntervalMs    = 300
 	defaultOSPFHello        = 10
 	defaultOSPFDead         = 40
+	defaultOSPFPriority     = 1 // FRR's; its running config leaves it out
 	defaultBGPKeepalive     = 60
 	defaultBGPHold          = 180
 	maxAdvancedSnippetBytes = 64 << 10
@@ -819,6 +821,9 @@ func (m Model) validateRouting(bad func(string, ...any)) {
 			}
 			if l.Hello < 0 || l.Hello > 65535 {
 				bad("%s: hello interval must be 1-65535 seconds", w)
+			}
+			if l.Priority < 0 || l.Priority > 255 {
+				bad("%s: priority must be 0-255", w)
 			}
 			hello, dead := l.Hello, l.Dead
 			if hello == 0 {

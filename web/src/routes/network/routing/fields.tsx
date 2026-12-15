@@ -28,6 +28,7 @@ export const newOSPFLink = (network: OSPFLink["network"] = "point-to-point"): OS
   dead: 0,
   bfd: false,
   mtu_ignore: false,
+  priority: 0,
 });
 
 export const newNeighbor = (address = "", remote = 0): Neighbor => ({
@@ -335,7 +336,18 @@ export function OSPFLinkFields({
       )}
       <Advanced>
         <NumField label="Cost" hint="Empty: derived from the link speed" value={l.cost} max={65535} onChange={(v) => set((x) => void (x.cost = v))} />
-        <div />
+        {l.network === "broadcast" ? (
+          <NumField
+            label="Priority"
+            placeholder="0"
+            hint="0: never DR or BDR, right for a host. The router needs a priority above 0"
+            value={l.priority}
+            max={255}
+            onChange={(v) => set((x) => void (x.priority = v))}
+          />
+        ) : (
+          <div />
+        )}
         <NumField label="Hello interval (s)" placeholder="10" value={l.hello} max={65535} onChange={(v) => set((x) => void (x.hello = v))} />
         <NumField label="Dead interval (s)" placeholder="40" hint="Usually 4 × hello; both ends must match" value={l.dead} max={65535} onChange={(v) => set((x) => void (x.dead = v))} />
         <label className="flex items-center gap-2 text-sm">

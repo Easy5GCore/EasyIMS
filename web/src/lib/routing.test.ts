@@ -47,7 +47,7 @@ test("secret names match the server's", () => {
   assert.equal(secretName("bgp", "10.0.100.1"), "network.routing.bgp.10.0.100.1");
   assert.equal(secretName("bgp", "2001:db8::1"), "network.routing.bgp.2001-db8--1");
   const r = newRouting("10.250.0.1");
-  r.transits.push({ interface: "vlan100", ospf: { area: "0.0.0.0", network: "point-to-point", auth: "hmac-sha-256", key_id: 1, key_set: true, cost: 0, hello: 0, dead: 0, bfd: false, mtu_ignore: false } });
+  r.transits.push({ interface: "vlan100", ospf: { area: "0.0.0.0", network: "point-to-point", auth: "hmac-sha-256", key_id: 1, key_set: true, cost: 0, hello: 0, dead: 0, bfd: false, mtu_ignore: false, priority: 0 } });
   r.bgp = { asn: 65010, graceful_restart: "helper", neighbors: [{ address: "10.0.100.1", remote_asn: 65001, auth: "md5", password_set: true, bfd: false, bfd_strict: false, hold: 0, keepalive: 0, max_prefix: 1000, max_prefix_mode: "restart", max_prefix_retry: 15, multihop: 0, shutdown: false }] };
   assert.deepEqual(secretTarget(r, "network.routing.ospf.vlan100"), { kind: "ospf", index: 0, iface: "vlan100" });
   assert.deepEqual(secretTarget(r, "network.routing.bgp.10.0.100.1"), { kind: "bgp", index: 0, address: "10.0.100.1" });
@@ -104,7 +104,7 @@ test("summary and transit badge", () => {
   const m = { ...model(), routing: newRouting("10.250.0.1") } as Parameters<typeof transitBadge>[0];
   const r = m.routing!;
   r.ospf = { graceful_restart: false, ipv6: false };
-  r.transits.push({ interface: "vlan100", ospf: { area: "0.0.0.0", network: "point-to-point", auth: "hmac-sha-256", key_id: 1, key_set: false, cost: 0, hello: 0, dead: 0, bfd: false, mtu_ignore: false } });
+  r.transits.push({ interface: "vlan100", ospf: { area: "0.0.0.0", network: "point-to-point", auth: "hmac-sha-256", key_id: 1, key_set: false, cost: 0, hello: 0, dead: 0, bfd: false, mtu_ignore: false, priority: 0 } });
   r.bgp = { asn: 65010, graceful_restart: "helper", neighbors: [{ address: "10.0.100.1", remote_asn: 65001, auth: "none", password_set: false, bfd: false, bfd_strict: false, hold: 0, keepalive: 0, max_prefix: 1000, max_prefix_mode: "restart", max_prefix_retry: 15, multihop: 0, shutdown: false }] };
   r.advertise.push({ prefix: "10.250.0.1/32", kind: "service-address", interface: "ims0", via: ["bgp", "ospf"], anchor: false });
   assert.equal(

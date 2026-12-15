@@ -32,6 +32,7 @@ func TestRoutingValidation(t *testing.T) {
 		}, "IPv6 routing (OSPFv3 or an IPv6 BGP neighbor) needs a static IPv6 address"},
 		{"ospf area", "ospf-only", func(m *Model) { m.Routing.Transits[0].OSPF.Area = "0.0.0.300" }, "is not an area ID"},
 		{"dead vs hello", "ospf-only", func(m *Model) { m.Routing.Transits[0].OSPF.Hello, m.Routing.Transits[0].OSPF.Dead = 10, 10 }, "must be longer than the hello"},
+		{"ospf priority", "ospf-md5-mgmt-transit", func(m *Model) { m.Routing.Transits[0].OSPF.Priority = 256 }, "priority must be 0-255"},
 		{"md5 length", "ospf-md5-mgmt-transit", func(m *Model) { m.Routing.Transits[0].OSPF.Key = "12345678901234567" }, "at most 16 characters"},
 		{"key spaces", "ospf-only", func(m *Model) { m.Routing.Transits[0].OSPF.Key = "a b" }, "can't contain spaces"},
 		{"ospf link without ospf", "ospf-only", func(m *Model) {

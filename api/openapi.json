@@ -12523,6 +12523,11 @@
               "broadcast"
             ],
             "type": "string"
+          },
+          "priority": {
+            "description": "Router priority on a broadcast link, 0-255. 0 (the default) keeps this host out of the DR and BDR election, as a host should be; the router on the segment then needs a priority above 0. Ignored on point-to-point links",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -12535,7 +12540,8 @@
           "key_id",
           "key_set",
           "bfd",
-          "mtu_ignore"
+          "mtu_ignore",
+          "priority"
         ],
         "type": "object"
       },

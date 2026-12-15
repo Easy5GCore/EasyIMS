@@ -115,6 +115,7 @@ The interface that faces the router: an ethernet, bond or VLAN interface with a 
 | **Authentication** | **HMAC-SHA-256** (recommended), HMAC-SHA-1/-384/-512 (key chains), **MD5** or none | HMAC-SHA-256 |
 | **Key ID** and **key** | The same ID and key on both ends; **Generate** makes a random key | ID 1 |
 | Advanced: **Cost**, **Hello interval**, **Dead interval**, **BFD**, **Ignore MTU** | Link cost (empty: from the link speed), hello 10 s, dead 40 s, BFD on the adjacency | BFD on |
+| Advanced, broadcast links only: **Priority** | The router priority in the DR election, 0–255. 0 keeps EasyIMS from ever becoming the DR or BDR, so the segment's routers keep those roles when EasyIMS restarts. At least one router on the segment needs a priority above 0 | 0 |
 | **BGP** on: **Local AS** | This host's AS number: a private one is 64512–65534 or 4200000000–4294967294 | |
 | per neighbor: **Neighbor address**, **Remote AS**, **Description** | The router's address on the transit and its AS. The same AS as the local one makes it iBGP | |
 | **Authentication**, **Password** | None or a TCP-MD5 password (RFC 2385), the same on both ends | None |
@@ -230,6 +231,7 @@ It stops and disables FRR, removes the routing firewall rules, puts FRR's packag
 | Symptom | Cause |
 |---|---|
 | OSPF neighbor stuck in **Init** or never seen | Area, link type, hello/dead timers or authentication differ between the ends, or the key ID differs |
+| On a broadcast link every neighbor stays in **2-Way** and none reaches **Full** | No router on the segment has a priority above 0, so there is no DR. Give the router a priority of 1 or more, or raise EasyIMS's **Priority** |
 | OSPF stuck in **ExStart** or **Exchange** | The MTU differs between the two ends; fix the MTU (or, as a last resort, **Ignore MTU**) |
 | BGP in **Active** or **Connect** | No TCP session to port 179: wrong neighbor address or password (a TCP-MD5 mismatch drops the connection silently, so FRR can't name it), the router isn't configured for this host, or a firewall in between |
 | BGP drops with "Reached received prefix count" | The neighbor sent more routes than max prefixes; raise the limit or filter on the router. It retries after the retry time |

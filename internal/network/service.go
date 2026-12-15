@@ -413,8 +413,34 @@ func (s *Service) preview(ctx context.Context, st *agentapi.NetState, m Model, a
 	p.Plan = MakePlan(old, m)
 	if p.Takeover {
 		p.Changed = true
+	} else {
+		p.Plan.Reconfigure = linksWithChangedFiles(p.Files, p.Plan.Reconfigure)
 	}
 	return p, ra, nil
+}
+
+// linksWithChangedFiles keeps the links whose networkd files change. A
+// routing- or firewall-only change then reconfigures no interface:
+// reconfiguring an untouched link gains nothing, and it can make the kernel
+// lose routes FRR installed while FRR still lists them (lab-seen).
+func linksWithChangedFiles(files []FileChange, links []string) []string {
+	changed := map[string]bool{}
+	for _, f := range files {
+		if f.Status == "unchanged" || !strings.HasPrefix(f.Name, FilePrefix) {
+			continue
+		}
+		base := strings.TrimPrefix(f.Name, FilePrefix)
+		if i := strings.LastIndexByte(base, '.'); i > 0 {
+			changed[base[:i]] = true
+		}
+	}
+	out := []string{}
+	for _, l := range links {
+		if changed[l] {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // firewallRuleset is the ruleset for m, or nil when the firewall isn't managed.
