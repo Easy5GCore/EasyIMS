@@ -14,16 +14,16 @@ func TestServiceAddressChangeAndRestore(t *testing.T) {
 	copy(after, before)
 	for i := range after {
 		if after[i].UsedBy != "The EasyIMS web UI" && after[i].From != FromLocal {
-			after[i].Address = "172.16.0.221"
+			after[i].Address = "192.0.2.221"
 		}
 	}
 	ch := DiffServiceRules(m.Firewall, before, after)
 	var opened, closed int
 	for _, c := range ch {
 		switch {
-		case c.Change == "open" && c.Address == "172.16.0.221":
+		case c.Change == "open" && c.Address == "192.0.2.221":
 			opened++
-		case c.Change == "close" && c.Address == "172.16.0.220":
+		case c.Change == "close" && c.Address == "192.0.2.220":
 			closed++
 		default:
 			t.Errorf("unexpected change %+v", c)
@@ -36,7 +36,7 @@ func TestServiceAddressChangeAndRestore(t *testing.T) {
 		t.Errorf("opened %d, closed %d; want 5 and 5: %+v", opened, closed, ch)
 	}
 	old, nw := RenderFirewall(m, before, auto), RenderFirewall(m, after, auto)
-	if !strings.Contains(nw, `ip daddr 172.16.0.221 ip saddr @ue_v4 udp dport 5060 accept`) || strings.Contains(nw, `ip daddr 172.16.0.220 ip saddr @ue_v4 udp dport 5060`) {
+	if !strings.Contains(nw, `ip daddr 192.0.2.221 ip saddr @ue_v4 udp dport 5060 accept`) || strings.Contains(nw, `ip daddr 192.0.2.220 ip saddr @ue_v4 udp dport 5060`) {
 		t.Error("the new ruleset doesn't follow the P-CSCF")
 	}
 
