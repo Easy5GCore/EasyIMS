@@ -58,6 +58,7 @@ import {
 import { RoutingTab } from "@/routes/network/routing/RoutingTab";
 import { useRoutingStatus } from "@/routes/network/routing/status";
 import { fmtUptime, stateTone as routingTone, summary as routingSummary, transitBadge } from "@/lib/routing";
+import { listText, parseList } from "@/lib/listfield";
 
 const DiffViewer = lazy(() =>
   import("@/components/monaco/editors").then((m) => ({
@@ -83,11 +84,6 @@ const kindLabel: Record<Kind, string> = {
 };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-const lines = (s: string) =>
-  s
-    .split(/[\n,]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
 
 function blank(kind: Kind): Iface {
   return {
@@ -816,11 +812,13 @@ function ListField({
     <Field label={label} hint={hint}>
       <Textarea
         className="mono min-h-[68px] text-[12.5px]"
-        value={text}
+        // The list can change outside the box (the "Use the UE pool
+        // routes" link, Discard): show it rather than the old text.
+        value={listText(text, value)}
         placeholder={placeholder}
         onChange={(e) => {
           setText(e.target.value);
-          onChange(lines(e.target.value));
+          onChange(parseList(e.target.value));
         }}
       />
     </Field>
