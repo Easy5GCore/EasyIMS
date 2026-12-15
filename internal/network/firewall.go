@@ -349,11 +349,14 @@ func RenderFirewall(m Model, bindings []Binding, auto map[string][]string) strin
 	names := []string{"mgmt", "ue", "core", "carriers"}
 	for _, n := range names {
 		s := sets[n]
+		// auto-merge: entries may overlap (a typed 10.45.0.0/16 and the
+		// routed 10.45.0.0/24, a core subnet and an automatic peer in it);
+		// without it nft refuses the whole ruleset ("conflicting intervals").
 		if len(s.v4) > 0 {
-			w("\tset %s_v4 {\n\t\ttype ipv4_addr\n\t\tflags interval\n\t\telements = { %s }\n\t}", n, strings.Join(s.v4, ", "))
+			w("\tset %s_v4 {\n\t\ttype ipv4_addr\n\t\tflags interval\n\t\tauto-merge\n\t\telements = { %s }\n\t}", n, strings.Join(s.v4, ", "))
 		}
 		if len(s.v6) > 0 {
-			w("\tset %s_v6 {\n\t\ttype ipv6_addr\n\t\tflags interval\n\t\telements = { %s }\n\t}", n, strings.Join(s.v6, ", "))
+			w("\tset %s_v6 {\n\t\ttype ipv6_addr\n\t\tflags interval\n\t\tauto-merge\n\t\telements = { %s }\n\t}", n, strings.Join(s.v6, ", "))
 		}
 	}
 	renderRoutingSets(m, w)

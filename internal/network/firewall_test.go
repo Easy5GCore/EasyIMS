@@ -60,6 +60,34 @@ func TestRenderFirewall(t *testing.T) {
 	}
 }
 
+// Overlapping entries are normal: the UE pool hint's 10.45.0.0/16 plus the
+// routed 10.45.0.0/24 that "Use the UE pool routes" adds, or a core subnet
+// holding an automatic peer. nft refuses overlapping elements in an
+// interval set ("conflicting intervals specified") unless it auto-merges.
+func TestRenderFirewallOverlappingSets(t *testing.T) {
+	m, b, _ := fwFixture()
+	m.Firewall.UEPools = []string{"10.45.0.0/16", "10.45.0.0/24", "10.46.0.0/24"}
+	m.Firewall.CorePeers = []string{"172.16.0.0/24", "2001:db8::/32", "2001:db8::1"}
+	m.Normalize()
+	if p := m.Validate(); len(p) > 0 {
+		t.Fatal(p)
+	}
+	r := RenderFirewall(m, b, map[string][]string{"core": {"172.16.0.168"}})
+	for _, set := range []string{"ue_v4", "core_v4", "core_v6", "mgmt_v4", "mgmt_v6"} {
+		i := strings.Index(r, "set "+set+" {")
+		if i < 0 {
+			t.Fatalf("ruleset lacks set %s", set)
+		}
+		body := r[i : i+strings.Index(r[i:], "}")]
+		if !strings.Contains(body, "flags interval\n\t\tauto-merge\n") {
+			t.Errorf("set %s doesn't auto-merge:\n%s", set, body)
+		}
+	}
+	if !strings.Contains(r, "elements = { 10.45.0.0/16, 10.45.0.0/24, 10.46.0.0/24 }") {
+		t.Error("the UE pools keep every entry; nft merges them")
+	}
+}
+
 func TestAudit(t *testing.T) {
 	m, b, auto := fwFixture()
 	ls := []Listener{
