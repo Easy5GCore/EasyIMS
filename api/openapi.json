@@ -13959,6 +13959,9 @@
             },
             "type": "array"
           },
+          "note": {
+            "type": "string"
+          },
           "reason": {
             "type": "string"
           },

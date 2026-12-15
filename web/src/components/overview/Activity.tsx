@@ -101,8 +101,8 @@ function CallsCard({ o }: { o: Overview }) {
           value={c.available ? c.value.toLocaleString() : "—"}
           muted={!c.available}
           tone={c.available && c.value > 0 ? "info" : "neutral"}
-          sub={c.available ? "calls now" : c.reason}
-          tip="Calls the P-CSCF holds a dialog for, answered or being set up, counted once per Call-ID: an on-net call between two UEs is one call."
+          sub={c.available ? (c.note ?? "calls now") : c.reason}
+          tip="Calls the P-CSCF holds a dialog for, answered or being set up, counted once per Call-ID: an on-net call between two UEs is one call. When the P-CSCF's dialog list is too large to read in one RPC reply, the count comes from its dialog statistics instead, which count dialogs: the figure then says so."
         />
         <Cell
           label="Setting up"

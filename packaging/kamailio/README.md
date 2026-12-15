@@ -429,6 +429,18 @@ path), so the cause is from reading the code and the pattern of the leaked
 contacts, not from a log; the stress test run with the patch is the check
 (no unlinked contacts remained after the soak with the patch; see docs/implementation/test-strategy.md).
 
+## Also: dialogs of calls whose AAR failed
+
+`patches/0043` (EasyIMS's own) fixes P-CSCF dialogs that stayed in memory for
+good, in state Deleted with one reference, after the call ended. `w_rx_aar()`
+takes a reference to the call's dialog for the AAR's answer; only a successful
+answer gave it back. A rejected or timed-out AAR, or one never sent, kept it.
+On the dev host every test-phone call (the PCRF rejects its AARs: the test
+phone has no IP-CAN session) left both legs' dialogs: 204 after 102 calls,
+until `dlg2.list` no longer fitted the jsonrpcs datagram and the Overview's
+call count failed. The saved AAR data now gives back a reference it still
+holds when it is freed.
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -462,7 +474,7 @@ load. The agent's prerequisites list shows which build is loaded.
 On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
 minutes. The real-radio baseline of 2026-12-13 (VoLTE and 4G↔5G calls on real
 phones) ran on the build with patches
-0001–0034 and 0040; patches 0035, 0041 and 0042 came after it.
+0001–0034 and 0040; patches 0035, 0041, 0042 and 0043 came after it.
 
 ## Restarts
 

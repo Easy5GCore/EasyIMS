@@ -314,12 +314,13 @@ export function AccessCard({ o }: { o: Overview }) {
             calls.available ? (
               <>
                 <N>{fig(calls, "setting up") ?? 0}</N> setting up
+                {calls.note ? ` · ${calls.note}` : null}
               </>
             ) : (
               calls.reason
             )
           }
-          tip="Calls the P-CSCF holds a dialog for right now, answered or being set up, counted once per Call-ID: an on-net call between two UEs is one call. The P-CSCF's dialogs don't say which access each side is on, so live calls aren't split."
+          tip="Calls the P-CSCF holds a dialog for right now, answered or being set up, counted once per Call-ID: an on-net call between two UEs is one call. The P-CSCF's dialogs don't say which access each side is on, so live calls aren't split. When the dialog list is too large to read in one RPC reply, the count comes from the P-CSCF's dialog statistics, which count dialogs: the figure then says so."
         />
         <Cell
           label="IPsec UEs"

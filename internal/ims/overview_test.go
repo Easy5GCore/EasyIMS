@@ -44,6 +44,23 @@ func TestCountCalls(t *testing.T) {
 	}
 }
 
+// A dialog list too large for the P-CSCF's RPC datagram: the count comes
+// from the dialog statistics, and the Overview says so.
+func TestLiveCallsFallsBackToDialogStats(t *testing.T) {
+	ag := &fakeOverviewAgent{dlgTooBig: true}
+	c, err := liveCalls(context.Background(), ag, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c != (CallCount{Active: 6, Setup: 1, FromStats: true}) {
+		t.Fatalf("got %+v", c)
+	}
+	ag = &fakeOverviewAgent{failRPC: true}
+	if _, err := liveCalls(context.Background(), ag, false); err == nil {
+		t.Fatal("a P-CSCF that answers nothing must still fail")
+	}
+}
+
 func TestErrorParts(t *testing.T) {
 	s := Defaults()
 	s.Rx.Enabled, s.N5.Enabled = true, true
@@ -88,8 +105,11 @@ type fakeOverviewAgent struct {
 	mu      sync.Mutex
 	units   map[string]string
 	failRPC bool
-	ipsec   agentapi.IPsecCounts
-	asked   []string
+	// dlgTooBig: dlg2.list gets no reply (the list doesn't fit the
+	// jsonrpcs datagram) while other requests work.
+	dlgTooBig bool
+	ipsec     agentapi.IPsecCounts
+	asked     []string
 }
 
 func (f *fakeOverviewAgent) note(s string) {
@@ -110,10 +130,13 @@ func (f *fakeOverviewAgent) Units(_ context.Context, names []string) ([]agentapi
 	return out, nil
 }
 
-func (f *fakeOverviewAgent) KamailioRPC(_ context.Context, role, method string, _ ...any) (json.RawMessage, error) {
+func (f *fakeOverviewAgent) KamailioRPC(_ context.Context, role, method string, params ...any) (json.RawMessage, error) {
 	f.note(role + " " + method)
-	if f.failRPC {
+	if f.failRPC || (f.dlgTooBig && method == "dlg2.list") {
 		return nil, errors.New("no reply")
+	}
+	if role == "pcscf" && method == "stats.fetch" && len(params) == 1 && params[0] == "dialog_ng:" {
+		return json.RawMessage(`{"dialog_ng.active":"5","dialog_ng.early":"1","dialog_ng.expired":"0","dialog_ng.processed":"259"}`), nil
 	}
 	switch role + " " + method {
 	case "scscf stats.fetch":

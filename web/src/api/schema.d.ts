@@ -9472,6 +9472,7 @@ export interface components {
         OverviewCard: {
             available: boolean;
             figures: components["schemas"]["OverviewFigure"][];
+            note?: string;
             reason?: string;
             trend: components["schemas"]["OverviewPoint"][];
             /** @enum {string} */

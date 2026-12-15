@@ -99,6 +99,8 @@ type OverviewCard struct {
 	Trend     []OverviewPoint `json:"trend"`
 	TrendStep int             `json:"trend_step"`
 	TrendNote string          `json:"trend_note,omitempty" required:"false"`
+	// Note qualifies an available value, e.g. how it was counted.
+	Note string `json:"note,omitempty" required:"false"`
 	// TrendKind is level (a value over time) or count (events per step).
 	TrendKind string `json:"trend_kind" enum:"level,count"`
 }
@@ -242,6 +244,9 @@ func BuildOverview(ctx context.Context, s Site, deployed bool, ag OverviewAgent,
 				return
 			}
 			o.Calls.Available, o.Calls.Value = true, int64(n.Active)
+			if n.FromStats {
+				o.Calls.Note = "dialogs: the P-CSCF's dialog list is too large to read; an on-net call counts twice"
+			}
 			o.Calls.Figures = append(o.Calls.Figures, OverviewFigure{Label: "setting up", Value: int64(n.Setup)})
 		})
 	}
@@ -496,9 +501,17 @@ func ipsecRequest(s Site) agentapi.IPsecRequest {
 
 // liveCalls counts the P-CSCF's calls. withMedia asks rtpengine which
 // calls still have media, to settle dialogs whose ACK went unseen.
+//
+// The dialog list comes back in one datagram of the P-CSCF's jsonrpcs
+// socket, at most 128 KiB: some 180 dialogs. When the list is larger
+// Kamailio cannot send it and the request times out; the count then comes
+// from the dialog module's statistics (CallCount.FromStats).
 func liveCalls(ctx context.Context, ag OverviewAgent, withMedia bool) (CallCount, error) {
 	raw, err := ag.KamailioRPC(ctx, "pcscf", "dlg2.list")
 	if err != nil {
+		if st, serr := kamStats(ctx, ag, "pcscf", "dialog_ng:"); serr == nil {
+			return CallsFromStats(st), nil
+		}
 		return CallCount{}, err
 	}
 	var media map[string]bool
@@ -522,6 +535,17 @@ func liveCalls(ctx context.Context, ag OverviewAgent, withMedia bool) (CallCount
 type CallCount struct {
 	Active int // answered or being set up
 	Setup  int // being set up: no final reply yet
+	// FromStats: counted from the dialog statistics, not the dialog list.
+	// They count dialogs, not Call-IDs (an on-net call is two), and a
+	// dialog whose ACK went unseen stays counted until it times out.
+	FromStats bool
+}
+
+// CallsFromStats counts calls from the P-CSCF's dialog_ng statistics:
+// active (confirmed) and early dialogs.
+func CallsFromStats(st map[string]int64) CallCount {
+	active, early := st["dialog_ng.active"], st["dialog_ng.early"]
+	return CallCount{Active: int(active + early), Setup: int(early), FromStats: true}
 }
 
 // CountCalls reads the P-CSCF's dlg2.list.
