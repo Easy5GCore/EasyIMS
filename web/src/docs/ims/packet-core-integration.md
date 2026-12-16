@@ -190,6 +190,7 @@ BGP session in which the core announces only its pools to EasyIMS; see
 | REGISTER arrives, replies never reach the phone | No route for the pool on EasyIMS; replies follow the default gateway. |
 | Route check warns "default route" | The pool is only reachable through the default route; add a specific route. |
 | AAR refused with "No PCC Rule in DB" | The `ims` APN has no QCI 1 PCC rule. |
+| Call forwarding or call waiting settings spin, show as unavailable, or fail to save; an iPhone drops off the network when they're opened | The phone sends Ut over a separate `xcap` APN that the core doesn't have (Open5GS MME: `Invalid APN[xcap]`). See [Ut over an xcap APN](/docs/ims/mmtel#ut-over-an-xcap-apn). |
 | Rx (or Wi-Fi authentication) stops after an EasyIMS or AAA restart and never recovers; the Open5GS PCRF/HSS still runs | freeDiameter's `dbg_msg_dumps` extension deadlocked it. Restart the function and turn the extension off (Best practices). |
 
 ## See also

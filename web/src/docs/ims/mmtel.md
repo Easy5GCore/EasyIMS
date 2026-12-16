@@ -52,6 +52,11 @@ and writes back the changed rule. The phone finds the server by name: `xcap.<IMS
 3GPP default form `xcap.ims.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` (TS 23.003), unless the operator
 configured another name on the phone.
 
+The phone's carrier settings also choose the APN it sends Ut over: the IMS APN, the internet APN,
+or a separate **xcap** APN. iPhones and many carrier profiles use the separate xcap APN. If the packet
+core doesn't have that APN, the phone can't reach Ut at all (see
+[Ut over an xcap APN](#ut-over-an-xcap-apn)).
+
 ## How EasyIMS does it
 
 ![MMTel in EasyIMS](img/ims-mmtel.svg "The S-CSCF sends registrations and calls to the TAS over ISC; easyims-mmtel decides per call and serves Ut to phones; conferences and spoken confirmations go to the Asterisk conference focus, PSTN numbers to the PSTN gateway; settings are in the mmtel database.")
@@ -113,12 +118,46 @@ MMTel page.
    phone registered to IMS from. This is the usual case for phones that use Ut over the IMS APN.
 2. **Ut password** (on by default): HTTP Digest with the password set on the subscriber's
    *Supplementary services* tab. For phones that use Ut over the internet APN, whose address the
-   IMS does not know. The user name is the IMSI or MSISDN, as the phone sends it.
+   IMS does not know. The user name is the IMSI or MSISDN, as the phone sends it. Phones that
+   present themselves as GBA clients (user agent `3gpp-gba`, for example iPhones) don't answer a
+   password challenge.
 3. **Trusted UE pools** (off): any request from the listed prefixes. For labs only: anyone on those
-   pools can change anyone's forwarding.
+   pools can change anyone's forwarding. In a lab, this is the only method that works for GBA-only
+   phones on a separate xcap APN.
 
 Otherwise it gets 403 (or a password challenge, when the subscriber has a password). 3GPP's own
 method, GBA (TS 33.222), needs a BSF and the SIM's GBA keys and is not supported.
+
+### Ut over an xcap APN
+
+Phones that send Ut over a separate xcap APN ask the packet core for that APN when the user opens
+*Call forwarding* or *Call waiting*. Without it in the core:
+
+- the settings screen spins, then shows the settings as unavailable or fails to save;
+- an iPhone may drop off the network for a while, because it goes looking for a 2G/3G network to
+  change the setting there;
+- the core logs a refused APN, for example `Invalid APN[xcap]` in Open5GS's MME, or
+  `DNN "xcap" Not Supported OR Not Subscribed` in its AMF. No Ut request reaches EasyIMS.
+
+What the core needs, beside the `ims` APN:
+
+| Where | What |
+|---|---|
+| Each voice subscriber | An `xcap` session in the same slice as `ims` (IPv4, QCI/5QI 9, like `internet`). |
+| SMF and UPF | Their own address pool for `dnn: xcap`. If the SMF lists DNNs per slice under `info`, add `xcap` beside `ims`. |
+| DNS on that APN | The DNS servers the SMF hands out must resolve the XCAP name to the Ut address. If the IMS zone is delegated or forwarded to EasyIMS, it already does. |
+| Routing | The xcap pool routed to EasyIMS without NAT, like the IMS pool. Add it on EasyIMS as a UE pool route too ([UE pool routing](/docs/ims/packet-core-integration#ue-pool-routing)), so the replies go back to the core. |
+
+The xcap pool's addresses aren't the ones the phones register to IMS from, so the **Registered
+address** check can't match them. Use **Ut password** for phones that answer Digest, or, in a lab,
+**Trusted UE pools** with the xcap pool.
+
+> [!NOTE]
+> Open5GS's MME and AMF keep a copy of each subscriber's profile while the phone stays attached.
+> If the phone re-attaches quickly (airplane mode on and off), the MME can reuse that copy, and the
+> new `xcap` session stays refused. Restart the MME and AMF once after adding it, so every phone
+> attaches with the new profile. Open5GS without a MongoDB replica set doesn't push profile changes
+> to them.
 
 ## The MMTel page
 

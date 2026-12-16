@@ -18,6 +18,7 @@ attaches your phones with working internet data.
 - [Part 2: VoNR (5G)](#part-2-vonr-5g)
 - [Routing the UE pool](#routing-the-ue-pool)
 - [DNS](#dns)
+- [Ut over an `xcap` APN](#ut-over-an-xcap-apn)
 - [Subscribers: import from Open5GS](#subscribers-import-from-open5gs)
 - [Verify it end to end](#verify-it-end-to-end)
 - [Common mistakes and troubleshooting](#common-mistakes-and-troubleshooting)
@@ -607,6 +608,39 @@ withdrawal when the pools go away and a quick switch to a second core. See
 
 Don't publish the I-CSCF, S-CSCF or HSS to the core: they listen on loopback inside the EasyIMS host.
 See [DNS and naming](../../web/src/docs/ims/dns-and-naming.md).
+
+## Ut over an `xcap` APN
+
+Only if MMTel's Ut is on and the phones send Ut over a separate `xcap` APN (iPhones do). Without it,
+opening *Call forwarding* or *Call waiting* spins and fails, an iPhone may drop off the network for
+a while, and the MME logs `Invalid APN[xcap]` (the AMF: `DNN "xcap" Not Supported OR Not
+Subscribed`). Background: [MMTel: Ut over an xcap APN](../../web/src/docs/ims/mmtel.md#ut-over-an-xcap-apn).
+
+1. **Subscribers:** in each voice subscriber's slice (the one with `ims`), add a session `xcap`:
+   IPv4, QCI 9, ARP 8, like `internet`, no PCC rules.
+2. **SMF and UPF:** a pool for the new DNN, for example `198.51.100.0/24`. In `smf.yaml`:
+
+   ```yaml
+   smf:
+     session:
+       - subnet: 198.51.100.0/24
+         gateway: 198.51.100.1
+         dnn: xcap
+   ```
+
+   In `upf.yaml`, the same pool with `dev:` set to a tun device that holds the gateway address (an
+   extra `Address=198.51.100.1/24` on the existing device is enough). If `smf.yaml` lists DNNs per
+   slice under `info`, add `xcap` next to `ims`.
+3. **DNS:** the DNS servers the SMF hands out on that APN (the global `dns` list unless the session
+   has its own) must resolve `xcap.ims.mnc<MNC>.mcc<MCC>.pub.3gppnetwork.org` to EasyIMS's Ut address.
+   A BIND that answers only listed clients needs the new pool in its ACL.
+4. **Routing:** route the pool to EasyIMS without NAT, as in [Routing the UE pool](#routing-the-ue-pool)
+   (with BGP, announce it on the same session). On EasyIMS, add it as a UE pool route.
+5. **Ut identity:** these addresses aren't the ones the phones register from, so EasyIMS's
+   *Registered address* check can't match them. Use the per-subscriber Ut password for phones that
+   answer Digest; in a lab, *Trusted UE pools* with this pool.
+6. **Restart the MME and AMF** once (every phone re-attaches). They keep each attached phone's old
+   profile, and a quick re-attach can reuse it, so the new APN stays refused until they restart.
 
 ## Subscribers: import from Open5GS
 
