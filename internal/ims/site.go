@@ -213,7 +213,7 @@ func Defaults() Site {
 	return Site{
 		MCC: "001", MNC: "01",
 		PCSCF: PCSCF{Port: 5060, DiameterPort: 3871, IPsec: true, IPsecClientPort: 5100, IPsecServerPort: 6100, IPsecMaxConn: 10,
-			NATPing: true, TCPProcesses: 8, RegistrationExpires: 7200},
+			NATPing: false, TCPProcesses: 8, RegistrationExpires: 7200},
 		ICSCF: SIPRole{IP: "127.0.1.1", Port: 4060, DiameterPort: 3869},
 		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected", AllowAKAv2: true,
 			ASPort: 5060},

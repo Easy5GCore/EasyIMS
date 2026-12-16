@@ -5,7 +5,7 @@ import type { NameDoc } from "./types.ts";
 const SETUP = "IMS setup";
 const IPSEC = SETUP + " → Addresses → IPsec (3GPP TS 33.203) switch (site `pcscf.ipsec`, on by default)";
 const NATPING =
-  SETUP + " → Services → Registration → Keep NAT bindings open (OPTIONS pings to registered UEs) (site `pcscf.nat_ping`, on by default)";
+  SETUP + " → Services → Registration → Keep NAT bindings open (OPTIONS pings to registered UEs) (site `pcscf.nat_ping`, off by default)";
 const REG_EXPIRES = SETUP + " → Services → Registration → Maximum registration time (s) (site `pcscf.registration_expires`, default 7200)";
 const RX = SETUP + " → Packet core → Rx to the PCRF (4G) switch (site `rx.enabled`, on by default)";
 
@@ -377,11 +377,11 @@ export const pcscfNames: NameDoc[] = [
   },
   {
     type: "sql",
-    name: "select aor, received, received_port, received_proto from pcscf_location where reg_state = 2;",
+    name: "select aor, received, received_port, received_proto, security_type, port_us, port_pc from pcscf_location where reg_state = 2;",
     component: "pcscf",
     summary:
-      "Reads the registered P-CSCF contacts (`reg_state` 2, PCONTACT_REGISTERED: their Contact URI and the address, port and transport they registered from) to rebuild the NAT-ping table after a restart. EasyIMS: the records the table keeps of de-registered UEs (until their registration would have expired) are left out; pinging them only logged failed TCP connects and de-registered them again.",
-    details: "Run once per start by route preload_pcscf into result `resultset`.",
+      "Reads the registered P-CSCF contacts (`reg_state` 2, PCONTACT_REGISTERED: their Contact URI, the address, port and transport they registered from, and their IPsec type and ports) to rebuild the NAT-ping tables after a restart. EasyIMS: the records the table keeps of de-registered UEs (until their registration would have expired) are left out; pinging them only logged failed TCP connects and de-registered them again.",
+    details: "Run once per start by route preload_pcscf into result `resultset`. Columns 4 to 6: `security_type` (1 = IPsec), `port_us` (the UE's protected server port) and `port_pc` (the P-CSCF's protected client port). An IPsec contact is pinged on `port_us` from `port_pc`, through its restored tunnel, as route REGISTER's reply set it up; `received_port` is the UE's protected client port, which takes no requests (TS 33.203 7.1).",
     setting: NATPING,
   },
   {
@@ -642,7 +642,7 @@ export const pcscfNames: NameDoc[] = [
       "The NAT-ping target URI, `sip:<UE IP>:<port>[;transport=tcp|tls]` (the UE's protected server port with IPsec): the key of `natping`, `natpingfrom` and `natpingfail`.",
     phrase: "the NAT-ping target",
     details:
-      "REGISTER_reply empties it on each 200 OK and builds it for the UE's transport (`$var(ue_pr)`, the REGISTER's); empty means no ping entry was made, so a de-registration has nothing to remove. Route preload_pcscf builds it from each database row (`received`, `received_port`, `received_proto`).",
+      "REGISTER_reply empties it on each 200 OK and builds it for the UE's transport (`$var(ue_pr)`, the REGISTER's); empty means no ping entry was made, so a de-registration has nothing to remove. Route preload_pcscf builds it from each database row (`received`, `received_proto`, and `port_us` for an IPsec contact, else `received_port`).",
     setting: NATPING,
   },
   {
@@ -687,6 +687,62 @@ export const pcscfNames: NameDoc[] = [
     component: "pcscf",
     summary: "Row counter for the SQL result loops (route preload_pcscf and event_route[core:worker-one-init]); at the end of the IPsec refill it is the number of clients restored.",
     phrase: "the row number",
+  },
+  {
+    type: "var",
+    name: "host",
+    component: "pcscf",
+    summary: "The contact's address (column `received`) in route preload_pcscf, in brackets when it is IPv6: the host of the ping's next hop (`ouri`).",
+    phrase: "the contact's address",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "port",
+    component: "pcscf",
+    summary: "The port the contact is pinged on in route preload_pcscf: the UE's protected server port (`port_us`) for an IPsec contact, else the port it registered from (`received_port`).",
+    phrase: "the ping port",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "proto",
+    component: "pcscf",
+    summary: "The contact's transport in route preload_pcscf (`udp`, `tcp` or `tls`, from `received_proto` 1, 2 or 3): the `;transport=` of the ping's next hop and the protocol of its send socket.",
+    phrase: "the contact's transport",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "ipsec",
+    component: "pcscf",
+    summary: "1 when route preload_pcscf found the contact registered with IPsec (`security_type` 1) and both protected ports stored; it is then pinged through its tunnel and gets a `natpingfrom` entry.",
+    phrase: "whether the contact uses IPsec",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "from_host",
+    component: "pcscf",
+    summary: "The P-CSCF's IPsec listen address (`IPSEC_LISTEN_ADDR`), in brackets when it is IPv6: the host of the ping's send socket in route preload_pcscf.",
+    phrase: "the P-CSCF's IPsec address",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "from",
+    component: "pcscf",
+    summary: "The send socket for an IPsec contact's ping, `proto:address:port_pc` (the P-CSCF's protected client port), stored in `natpingfrom` so route NATPING sends through the tunnel.",
+    phrase: "the protected send socket",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "n_ipsec",
+    component: "pcscf",
+    summary: "How many of the preloaded contacts route preload_pcscf set up to be pinged through their IPsec tunnel; logged with the row count.",
+    phrase: "the IPsec contact count",
+    setting: NATPING,
   },
   {
     type: "var",

@@ -167,7 +167,7 @@ and TCP. The firewall opens them, and ESP, for the UE pools automatically.
 | Authentication | HSS-Selected | The algorithm the S-CSCF challenges every REGISTER with (`REG_AUTH_DEFAULT_ALG`). HSS-Selected asks the HSS to choose (pyHSS: AKAv1-MD5); AKAv1-MD5 asks for IMS AKA. A site saved with MD5 is moved to AKAv1-MD5. |
 | Accept AKAv2-MD5 phones | on | A REGISTER that asks for Digest AKAv2-MD5 (RFC 4169) is challenged with it (`REG_AUTH_ALLOW_AKAV2`) instead of refused with 403. Off refuses those phones. Phones that ask for AKAv1-MD5, or name no algorithm, always get the Authentication setting. |
 | Maximum registration time (s) | 7200 (60 to 604800) | The longest registration the CSCFs accept; phones asking for more get this. The same value sets related timers in all three CSCFs. |
-| Keep NAT bindings open | on | The P-CSCF's `OPTIONS` pings to registered phones (`WITH_NATPING`). |
+| Keep NAT bindings open | off | The P-CSCF's `OPTIONS` ping to every registered phone, every 30 s (`WITH_NATPING`); a phone that stops answering is de-registered after ten missed pings. Each ping wakes an idle phone's radio, which costs battery, and phones with IPsec don't need it: requests reach them through their protected ports, and the packet core ends a phone's registration when its data session goes (Rx or N5). Turn it on for phones without IPsec behind NAT. |
 
 > [!NOTE]
 > Both choices give IMS AKA with pyHSS. HSS-Selected sends the HSS the scheme `Unknown`; pick

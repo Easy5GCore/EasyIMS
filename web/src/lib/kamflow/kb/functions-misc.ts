@@ -695,7 +695,7 @@ export const miscFunctions: FnDoc[] = [
       "- `evroute` = 1\n\n" +
       "The request runs as a tm transaction. When it completes, event_route[uac:reply] runs with " +
       "`$uac_req(evtype)` (1 = a reply arrived, 2 = no reply/failure) and `$uac_req(evcode)`. After more " +
-      "than 10 consecutive non-200 results the P-CSCF tears down the UE's IPsec SAs " +
+      "than 10 consecutive pings without a reply (evtype 2) the P-CSCF tears down the UE's IPsec SAs " +
       "(`ipsec_destroy_by_contact`), unregisters the contact (`pcscf_unregister`) and removes it from the keepalive tables.",
     returns:
       "1 when the request was handed to tm; -1 on a missing field or send error.",
@@ -703,7 +703,8 @@ export const miscFunctions: FnDoc[] = [
       "Keeps the UE's NAT binding and the IPsec SA path alive between re-registrations, and detects UEs that " +
       "went away without de-registering.",
     pitfalls:
-      "Any final answer other than 200 counts as a failure, including a UE that rejects OPTIONS with 4xx.",
+      "Only an OPTIONS that got no reply counts as a failure. EasyIMS: any reply proves the UE is reachable; " +
+      "iPhones answer 486 during a call, and counting that de-registered them after a five-minute call.",
     docUrl: DOC + "uac.html#uac.f.uac_req_send",
   },
 

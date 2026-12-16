@@ -67,7 +67,7 @@ export const defines: DefineDoc[] = [
     summary:
       "P-CSCF: keep UE NAT bindings and detect dead UEs. Loads uac (and turns on WITH_SQLOPS); the REGISTER 200 OK records each UE in the `natping` / `natpingfrom` tables, the rtimer route NATPING sends an OPTIONS to every entry every 30 s, and event_route[uac:reply] unregisters a UE (and removes its IPsec SAs) after more than 10 failed pings. route preload_pcscf rebuilds the table from pcscf_location after a restart.",
     setting:
-      SETUP + " → Services → Registration → Keep NAT bindings open (OPTIONS pings to registered UEs) (site `pcscf.nat_ping`, on by default)",
+      SETUP + " → Services → Registration → Keep NAT bindings open (OPTIONS pings to registered UEs) (site `pcscf.nat_ping`, off by default)",
   },
   {
     name: "WITH_PROMETHEUS",

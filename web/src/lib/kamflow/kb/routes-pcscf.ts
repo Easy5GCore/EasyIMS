@@ -289,8 +289,8 @@ export const pcscfRoutes: RouteDoc[] = [
     purpose:
       "Runs for every OPTIONS sent by `NATPING` (`uac_req_send()` with `evroute` 1). `$uac_req(evtype)` is 1 when a SIP reply arrived and 2 when tm generated the result locally (no answer); `$uac_req(evcode)` is the status code.",
     steps:
-      "1. 200 received: the failure counter `natpingfail` for this UE address is cleared.\n" +
-      "2. Anything else: the counter is increased.\n" +
+      "1. A reply received (`evtype` 1), whatever its code: the failure counter `natpingfail` for this UE address is cleared. EasyIMS: iPhones answer 486 to OPTIONS during a call; counting that de-registered them after a five-minute call.\n" +
+      "2. No reply (`evtype` 2, tm's timeout or a transport error): the counter is increased.\n" +
       "3. More than 10 failures in a row (about five minutes at 30 s): builds the contact's alias (`alias=ip~port~N`, N = 1 UDP, 2 TCP, 3 TLS), " +
       "removes the UE's IPsec SAs with `ipsec_destroy_by_contact()` (`WITH_IPSEC`), deletes the contact from `pcscf_location` with `pcscf_unregister()`, " +
       "and removes the UE from `natping`, `natpingfrom` and `natpingfail`.",
