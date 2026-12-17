@@ -27,7 +27,8 @@ func TestWiFiSheet(t *testing.T) {
 		// The Wi-Fi Calling page's checklist finds its rows by key.
 		var keys []string
 		for _, r := range reqs {
-			if r.Key != "" {
+			// The core rows carry keys too (they pick each row's diagram).
+			if strings.HasPrefix(r.Key, "wifi_") {
 				keys = append(keys, r.Key)
 				if r.NeededFor != "VoWiFi" {
 					t.Errorf("%s: row %q has a key but is for %s", epdg, r.Title, r.NeededFor)

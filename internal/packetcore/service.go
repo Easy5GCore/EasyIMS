@@ -36,6 +36,7 @@ type Service struct {
 
 	mu   sync.Mutex
 	last *Checks
+	sc   statusCache
 }
 
 // NewService returns the service.
@@ -52,6 +53,7 @@ type State struct {
 	UEPools  []string      `json:"ue_pools"`
 	Site     SiteSummary   `json:"site"`
 	DNS      DNSGuide      `json:"dns" doc:"What the core's own DNS server needs to use this installation's names"`
+	Routing  UERouting     `json:"ue_routing" doc:"How the UE IMS pools are reached: declared static routes or learned over BGP, and what is in the routing table now"`
 	Checks   *Checks       `json:"checks,omitempty" required:"false" doc:"The last check run, if any"`
 }
 
@@ -69,6 +71,8 @@ type SiteSummary struct {
 	SCP         string `json:"scp"`
 	Deployed    bool   `json:"deployed"`
 	DiameterID  string `json:"diameter_identity"`
+	EPDGName    string `json:"epdg_name" doc:"The ePDG's 3GPP name phones look up for Wi-Fi calling"`
+	EPCRealm    string `json:"epc_realm"`
 	DiameterPrt int    `json:"diameter_port"`
 }
 
@@ -89,6 +93,9 @@ func (s *Service) Profile(ctx context.Context) (Profile, error) {
 	if p.Acks == nil {
 		p.Acks = map[string]Ack{}
 	}
+	if p.Metrics == nil {
+		p.Metrics = []MetricsTarget{}
+	}
 	return p, nil
 }
 
@@ -100,6 +107,9 @@ func (s *Service) SaveProfile(ctx context.Context, p Profile) error {
 	valid := map[string]bool{}
 	for _, m := range manualFor(Profile{VoWiFi: true}) {
 		valid[m.ID] = true
+	}
+	if p.Metrics == nil {
+		p.Metrics = []MetricsTarget{}
 	}
 	for k := range p.Acks {
 		if !valid[k] {
@@ -126,6 +136,7 @@ func (s *Service) inputs(ctx context.Context) (Inputs, bool, *network.State, err
 		return Inputs{}, false, nil, err
 	}
 	in := Inputs{Site: site, UEPools: ns.Model.UEPools()}
+	in.Routing = s.ueRouting(ctx, ns, in.UEPools)
 	return in, st.Deployed, ns, nil
 }
 
@@ -145,8 +156,8 @@ func (s *Service) State(ctx context.Context) (*State, error) {
 		Site: SiteSummary{Domain: site.Domain, PCSCFIP: site.PCSCF.IP, MediaIP: site.Media.IP,
 			RxEnabled: site.Rx.Enabled, RxPeer: site.Rx.PeerFQDN, RxPeerIP: site.Rx.PeerIP, RxPort: site.Rx.Port, RxRealm: rxRealm(site),
 			N5Enabled: site.N5.Enabled, SCP: net.JoinHostPort(site.N5.SCPIP, strconv.Itoa(site.N5.SCPPort)), Deployed: deployed,
-			DiameterID: "pcscf." + site.Domain, DiameterPrt: site.PCSCF.DiameterPort},
-		DNS: coreDNS(site)}
+			DiameterID: "pcscf." + site.Domain, EPDGName: site.EPDGName(), EPCRealm: site.EPCRealm, DiameterPrt: site.PCSCF.DiameterPort},
+		DNS: coreDNS(site), Routing: in.Routing}
 	s.mu.Lock()
 	out.Checks = s.last
 	s.mu.Unlock()
@@ -483,5 +494,5 @@ func (p Profile) Validate() error {
 	default:
 		return fmt.Errorf("unknown ePDG %q", p.EPDG)
 	}
-	return nil
+	return validateMetrics(p.Metrics)
 }

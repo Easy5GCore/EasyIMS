@@ -117,6 +117,7 @@ var operationAuth = map[string]opAuth{
 	"getPSTN":                      {Permissions: []string{"config.read"}},
 	"getPSTNStatus":                {Permissions: []string{"config.read"}},
 	"getPacketCore":                {Permissions: []string{"config.read"}},
+	"getPacketCoreStatus":          {Permissions: []string{"config.read"}},
 	"getRestoreStatus":             {Public: true},
 	"getRevision":                  {Permissions: []string{"config.read"}},
 	"getRoutingConfig":             {Permissions: []string{"network.read"}},

@@ -25,6 +25,9 @@ type Profile struct {
 	// Acks are the requirements that can't be checked from the IMS side,
 	// confirmed by an administrator.
 	Acks map[string]Ack `json:"acks"`
+	// Metrics are where the core functions' Prometheus metrics are read,
+	// read-only, for the status card.
+	Metrics []MetricsTarget `json:"metrics" doc:"Where each core function's Prometheus metrics are read (read-only), for the status card"`
 }
 
 // Ack records who confirmed a manual requirement.
@@ -35,7 +38,7 @@ type Ack struct {
 
 // DefaultProfile is Open5GS 2.8 with VoLTE.
 func DefaultProfile() Profile {
-	return Profile{Core: "open5gs", Version: "2.8", VoLTE: true, EPDG: EPDGVectorCore, Acks: map[string]Ack{}}
+	return Profile{Core: "open5gs", Version: "2.8", VoLTE: true, EPDG: EPDGVectorCore, Acks: map[string]Ack{}, Metrics: []MetricsTarget{}}
 }
 
 // ManualItems are the requirements only the administrator can confirm.
@@ -58,7 +61,7 @@ type Requirement struct {
 	ID int `json:"id"`
 	// Key names the rows other pages show on their own (the Wi-Fi Calling
 	// page's setup checklist); IDs are positions and change with the profile.
-	Key       string    `json:"key,omitempty" required:"false" doc:"A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, mms_route or mms_phones"`
+	Key       string    `json:"key,omitempty" required:"false" doc:"A stable name for the row, where another page refers to it (and what picks its diagram): ims_apn, pcscf, routing, ims_voice, ran_qci1, video, rx, freediameter, n5, sim_keys, wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, chf, ocs, gy, mms_route or mms_phones"`
 	Title     string    `json:"title"`
 	NeededFor string    `json:"needed_for"`
 	Why       string    `json:"why"`
@@ -78,6 +81,8 @@ type Snippet struct {
 type Inputs struct {
 	Site    ims.Site
 	UEPools []string
+	// Routing is how the pools are reached now (static routes or BGP).
+	Routing UERouting
 }
 
 func first(pool string) string {
@@ -125,7 +130,7 @@ func Sheet(p Profile, in Inputs) []Requirement {
 		out = append(out, r)
 	}
 
-	r := Requirement{Title: "An ims APN/DNN with a QCI/5QI 5 default bearer in every voice subscriber's profile", NeededFor: both,
+	r := Requirement{Key: "ims_apn", Title: "An ims APN/DNN with a QCI/5QI 5 default bearer in every voice subscriber's profile", NeededFor: both,
 		Why: "IMS signalling runs on it."}
 	if o5 {
 		r.Snippets = append(r.Snippets, Snippet{Title: "Subscriber profile (Open5GS WebUI)", Language: "text", Text: strings.TrimSpace(`
@@ -145,7 +150,7 @@ Slice 1: SST 1, default S-NSSAI
 	}
 	add(r)
 
-	r = Requirement{Title: "The PGW/SMF hands out the EasyIMS P-CSCF address", NeededFor: both,
+	r = Requirement{Key: "pcscf", Title: "The PGW/SMF hands out the EasyIMS P-CSCF address", NeededFor: both,
 		Why: "That's how the UE finds the P-CSCF: in the PCO/ePCO of the ims session. No DNS needed."}
 	if o5 {
 		var b strings.Builder
@@ -166,12 +171,13 @@ Slice 1: SST 1, default S-NSSAI
 	}
 	add(r)
 
-	r = Requirement{Title: "IP routing between the UE IMS pool and EasyIMS, without NAT", NeededFor: both,
-		Why: "IPsec, the Rx Framed-IP-Address and media all break under NAT.",
-		Notes: []string{
-			fmt.Sprintf("EasyIMS needs a route to %s via the UPF's N6/SGi address (Network → Routes); the check below shows the route it uses.", poolText),
-			fmt.Sprintf("The UPF host must forward the pool and must not masquerade traffic from it to %s (P-CSCF) and %s (media).", pcscf, s.Media.IP),
-		}}
+	r = Requirement{Key: "routing", Title: "IP routing between the UE IMS pool and EasyIMS, without NAT", NeededFor: both,
+		Why: "IPsec, the Rx Framed-IP-Address and media all break under NAT. Routing must work both ways: EasyIMS needs a route to the pool, and the core (or the routers between) needs a route back to the P-CSCF and media addresses. EasyIMS reaches the pool either by a static route via the UPF, or because the core announces the pool to EasyIMS over BGP."}
+	r.Notes = append(r.Notes,
+		fmt.Sprintf("Static: add a route to %s via the UPF's N6/SGi address on EasyIMS (Network → Routes → UE pool routing), and a route back to %s (P-CSCF) and %s (media) on the UPF host or the router between, unless they share a subnet.", poolText, pcscf, s.Media.IP),
+		fmt.Sprintf("BGP: the core announces %s to EasyIMS over a BGP session (FRR on the core host; EasyIMS's side is Network → Dynamic routing → BGP, with the neighbor's own import policy set to the UE pools). Announce EasyIMS's service addresses back over the same session or OSPF. A UE pool route can be learned with a static fallback, so the static route takes over while the session is down.", poolText),
+		fmt.Sprintf("The UPF host must forward the pool and must not masquerade traffic from it to %s (P-CSCF) and %s (media).", pcscf, s.Media.IP))
+	r.Notes = append(r.Notes, routingNotes(in.Routing)...)
 	if o5 {
 		var b strings.Builder
 		b.WriteString("# On the UPF host: forward the ims pool, and exempt it from NAT towards EasyIMS\nsysctl -w net.ipv4.ip_forward=1\n")
@@ -181,10 +187,11 @@ Slice 1: SST 1, default S-NSSAI
 			}
 		}
 		r.Snippets = append(r.Snippets, Snippet{Title: "No NAT for IMS traffic (UPF host)", Language: "shell", Text: strings.TrimSpace(b.String())})
+		r.Snippets = append(r.Snippets, Snippet{Title: "Only with BGP: announce the UE pools to EasyIMS (FRR on the core host)", File: "/etc/frr/frr.conf", Language: "text", Text: bgpSnippet(in, pools)})
 	}
 	add(r)
 
-	r = Requirement{Title: "The MME/AMF advertise \"IMS voice over PS supported\"", NeededFor: both, Why: "Without it UEs don't attempt IMS voice."}
+	r = Requirement{Key: "ims_voice", Title: "The MME/AMF advertise \"IMS voice over PS supported\"", NeededFor: both, Why: "Without it UEs don't attempt IMS voice."}
 	if o5 {
 		if p.Version == "2.8" {
 			r.Notes = append(r.Notes, "Open5GS 2.8 advertises it unless global.parameter.no_ims is true in mme.yaml: make sure it isn't set.")
@@ -194,10 +201,10 @@ Slice 1: SST 1, default S-NSSAI
 	}
 	add(r)
 
-	add(Requirement{Title: "The RAN supports a QCI 1 / 5QI 1 voice bearer", NeededFor: both + " QoS", Why: "Voice runs on a dedicated QCI 1 bearer."})
+	add(Requirement{Key: "ran_qci1", Title: "The RAN supports a QCI 1 / 5QI 1 voice bearer", NeededFor: both + " QoS", Why: "Voice runs on a dedicated QCI 1 bearer."})
 
 	if !s.Video.Block {
-		r = Requirement{Title: "A QCI 2 / 5QI 2 PCC rule in every video subscriber's ims session, and RAN support for a QCI 2 / 5QI 2 bearer", NeededFor: both + " video calls",
+		r = Requirement{Key: "video", Title: "A QCI 2 / 5QI 2 PCC rule in every video subscriber's ims session, and RAN support for a QCI 2 / 5QI 2 bearer", NeededFor: both + " video calls",
 			Why: "A video call's video stream (ViLTE/ViNR) runs on a dedicated QCI 2 / 5QI 2 bearer, requested like the QCI 1 voice bearer. Without the rule the PCRF/PCF rejects the video flow's QoS request: the call is set up all the same, with its video on the default bearer or refused, depending on the core. Skip this when Video calls is set to block video."}
 		if o5 {
 			r.Snippets = append(r.Snippets, Snippet{Title: "PCC rule 2 of the ims session (Open5GS WebUI)", Language: "text", Text: strings.TrimSpace(`
@@ -215,7 +222,7 @@ Session: ims
 	}
 
 	if p.VoLTE {
-		r = Requirement{Title: "A PCRF with Rx that accepts the EasyIMS P-CSCF as a Diameter peer", NeededFor: "VoLTE QoS (recommended)",
+		r = Requirement{Key: "rx", Title: "A PCRF with Rx that accepts the EasyIMS P-CSCF as a Diameter peer", NeededFor: "VoLTE QoS (recommended)",
 			Why: "Without it calls connect on QCI 5 only, and some handsets drop calls after about 8 seconds."}
 		if !s.Rx.Enabled {
 			r.Notes = append(r.Notes, "Rx is turned off in IMS setup: calls run without a voice bearer (QoS degraded).")
@@ -236,7 +243,7 @@ Session: ims
 	// can deadlock a Diameter function when a peer (the P-CSCF's Rx, an ePDG's
 	// AAA) drops: seen on the PCRF and the HSS in the lab.
 	if o5 && (p.VoLTE || p.VoWiFi) {
-		r = Requirement{Title: "Open5GS: turn off freeDiameter's message-dump extension (dbg_msg_dumps)", NeededFor: "Reliability (recommended)",
+		r = Requirement{Key: "freediameter", Title: "Open5GS: turn off freeDiameter's message-dump extension (dbg_msg_dumps)", NeededFor: "Reliability (recommended)",
 			Why: "The extension holds a lock while it writes each Diameter message to the log, with no cleanup if the thread is cancelled. freeDiameter cancels a connection's threads when a peer drops, so an EasyIMS restart (Rx) or an ePDG AAA restart (SWx, S6b) can leave the lock held: the PCRF or HSS then stops answering all Diameter until it's restarted."}
 		r.Snippets = append(r.Snippets, Snippet{Title: "Comment out this line in hss.conf, mme.conf, pcrf.conf and smf.conf, then restart those functions", File: "/etc/freeDiameter/*.conf", Language: "text",
 			Text: `# LoadExtension = "dbg_msg_dumps.fdx" : "0x8888";`})
@@ -247,7 +254,7 @@ Session: ims
 	}
 
 	if p.VoNR {
-		r = Requirement{Title: "A PCF with N5 (Npcf_PolicyAuthorization) reachable from EasyIMS", NeededFor: "VoNR QoS (recommended)",
+		r = Requirement{Key: "n5", Title: "A PCF with N5 (Npcf_PolicyAuthorization) reachable from EasyIMS", NeededFor: "VoNR QoS (recommended)",
 			Why: "The same reason as Rx, for a 5QI 1 flow."}
 		if !s.N5.Enabled {
 			r.Notes = append(r.Notes, "N5 is turned off in IMS setup: VoNR calls run without a voice flow (QoS degraded).")
@@ -265,7 +272,7 @@ Session: ims
 		add(r)
 	}
 
-	add(Requirement{Title: "The same SIM credentials in the core and in EasyIMS", NeededFor: both,
+	add(Requirement{Key: "sim_keys", Title: "The same SIM credentials in the core and in EasyIMS", NeededFor: both,
 		Why:   "Without an ISIM the UE runs IMS-AKA with its USIM, so the IMS HSS needs the same K, OPc/OP and AMF. Each side keeps its own SQN.",
 		Notes: []string{"Subscribers → Import from Open5GS copies them; EasyIMS only reads from Open5GS."}})
 	if p.VoWiFi {

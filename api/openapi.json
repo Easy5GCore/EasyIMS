@@ -4941,6 +4941,45 @@
         ],
         "type": "object"
       },
+      "CoreBGPPeer": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "address": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "received": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "remote_asn": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shutdown": {
+            "type": "boolean"
+          },
+          "state": {
+            "description": "Established, Active, Connect... empty when the live state is unknown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "remote_asn",
+          "received",
+          "accepted",
+          "shutdown"
+        ],
+        "type": "object"
+      },
       "CoreCheck": {
         "additionalProperties": false,
         "properties": {
@@ -5009,6 +5048,122 @@
           "at",
           "status",
           "items"
+        ],
+        "type": "object"
+      },
+      "CoreCoreStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CoreCoreStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bearers": {
+            "description": "Bearers at the SMF",
+            "format": "int64",
+            "type": "integer"
+          },
+          "configured": {
+            "description": "At least one metrics endpoint is set",
+            "type": "boolean"
+          },
+          "pcf_sessions": {
+            "description": "Policy associations at the PCF",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pdn_sessions": {
+            "description": "4G PDN sessions at the SMF/PGW-C",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pdu_sessions": {
+            "description": "5G PDU sessions at the SMF",
+            "format": "int64",
+            "type": "integer"
+          },
+          "quiet_4g_minutes": {
+            "description": "Minutes since EasyIMS last saw a phone connected through an eNB, while an eNB is connected",
+            "format": "int64",
+            "type": "integer"
+          },
+          "quiet_5g_minutes": {
+            "description": "Minutes since EasyIMS last saw phone activity through a gNB, while a gNB is connected",
+            "format": "int64",
+            "type": "integer"
+          },
+          "radios_4g": {
+            "description": "eNBs connected to the MME (S1)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "radios_5g": {
+            "description": "gNBs connected to the AMF (NG)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "registered_5g": {
+            "description": "UEs registered at the AMF",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions_4g": {
+            "description": "PDN sessions the MME holds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions_5g": {
+            "description": "PDU sessions the AMF holds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/CoreSignal"
+            },
+            "type": "array"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/CoreTargetStatus"
+            },
+            "type": "array"
+          },
+          "ues_4g": {
+            "description": "UEs with a signalling connection through an eNB right now (idle phones aren't counted)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ues_5g": {
+            "description": "UEs with a signalling connection through a gNB right now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "upf_sessions": {
+            "description": "PFCP sessions at the UPF",
+            "format": "int64",
+            "type": "integer"
+          },
+          "watching": {
+            "description": "What the quiet figures are based on",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "configured",
+          "targets",
+          "watching",
+          "signals"
         ],
         "type": "object"
       },
@@ -5158,6 +5313,79 @@
         ],
         "type": "object"
       },
+      "CoreMetricsTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "host:port of the function's metrics server (the metrics: block of its yaml, default port 9090); /metrics is read over plain HTTP. It must be an address EasyIMS can reach: the packaged default of 127.0.0.x only listens on the core host itself",
+            "type": "string"
+          },
+          "nf": {
+            "description": "The packet core function",
+            "enum": [
+              "mme",
+              "amf",
+              "smf",
+              "upf",
+              "pcf"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "nf",
+          "address"
+        ],
+        "type": "object"
+      },
+      "CorePoolRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "learned": {
+            "description": "The prefix of the learned route that covers the pool",
+            "type": "string"
+          },
+          "live": {
+            "description": "What the main routing table has for the pool now",
+            "enum": [
+              "static",
+              "bgp",
+              "ospf",
+              "connected",
+              "other",
+              "none"
+            ],
+            "type": "string"
+          },
+          "pool": {
+            "type": "string"
+          },
+          "source": {
+            "description": "How the pool is declared: static route, learned from OSPF/BGP, learned with a static fallback, or only named in the firewall's UE pools",
+            "enum": [
+              "static",
+              "learned",
+              "learned-with-fallback",
+              "firewall"
+            ],
+            "type": "string"
+          },
+          "static": {
+            "description": "The declared static route's next hop",
+            "type": "string"
+          },
+          "via": {
+            "description": "The next hop of that route",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pool",
+          "source",
+          "live"
+        ],
+        "type": "object"
+      },
       "CoreProfile": {
         "additionalProperties": false,
         "properties": {
@@ -5182,6 +5410,13 @@
               "generic"
             ],
             "type": "string"
+          },
+          "metrics": {
+            "description": "Where each core function's Prometheus metrics are read (read-only), for the status card",
+            "items": {
+              "$ref": "#/components/schemas/CoreMetricsTarget"
+            },
+            "type": "array"
           },
           "version": {
             "description": "Open5GS release line",
@@ -5209,7 +5444,8 @@
           "vonr",
           "vowifi",
           "epdg",
-          "acks"
+          "acks",
+          "metrics"
         ],
         "type": "object"
       },
@@ -5221,7 +5457,7 @@
             "type": "integer"
           },
           "key": {
-            "description": "A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, mms_route or mms_phones",
+            "description": "A stable name for the row, where another page refers to it (and what picks its diagram): ims_apn, pcscf, routing, ims_voice, ran_qci1, video, rx, freediameter, n5, sim_keys, wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, chf, ocs, gy, mms_route or mms_phones",
             "type": "string"
           },
           "needed_for": {
@@ -5256,6 +5492,28 @@
         ],
         "type": "object"
       },
+      "CoreSignal": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "enum": [
+              "ok",
+              "info",
+              "warn",
+              "err"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "text"
+        ],
+        "type": "object"
+      },
       "CoreSiteSummary": {
         "additionalProperties": false,
         "properties": {
@@ -5270,6 +5528,13 @@
             "type": "integer"
           },
           "domain": {
+            "type": "string"
+          },
+          "epc_realm": {
+            "type": "string"
+          },
+          "epdg_name": {
+            "description": "The ePDG's 3GPP name phones look up for Wi-Fi calling",
             "type": "string"
           },
           "media_ip": {
@@ -5314,6 +5579,8 @@
           "scp",
           "deployed",
           "diameter_identity",
+          "epdg_name",
+          "epc_realm",
           "diameter_port"
         ],
         "type": "object"
@@ -5387,6 +5654,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "ue_routing": {
+            "$ref": "#/components/schemas/CoreUERouting",
+            "description": "How the UE IMS pools are reached: declared static routes or learned over BGP, and what is in the routing table now"
           }
         },
         "required": [
@@ -5396,7 +5667,75 @@
           "manual",
           "ue_pools",
           "site",
-          "dns"
+          "dns",
+          "ue_routing"
+        ],
+        "type": "object"
+      },
+      "CoreTargetStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nf": {
+            "type": "string"
+          },
+          "reachable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nf",
+          "address",
+          "reachable",
+          "latency_ms"
+        ],
+        "type": "object"
+      },
+      "CoreUERouting": {
+        "additionalProperties": false,
+        "properties": {
+          "asn": {
+            "description": "This host's AS number",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bgp_configured": {
+            "description": "A BGP instance with at least one neighbor is configured",
+            "type": "boolean"
+          },
+          "live_known": {
+            "description": "FRR's live state could be read",
+            "type": "boolean"
+          },
+          "neighbors": {
+            "description": "The configured BGP neighbors, with their live state when it is known",
+            "items": {
+              "$ref": "#/components/schemas/CoreBGPPeer"
+            },
+            "type": "array"
+          },
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/CorePoolRoute"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pools",
+          "bgp_configured",
+          "neighbors",
+          "live_known"
         ],
         "type": "object"
       },
@@ -15000,6 +15339,13 @@
               "generic"
             ],
             "type": "string"
+          },
+          "metrics": {
+            "description": "Where each core function's Prometheus metrics are read (read-only); omitted keeps the saved list",
+            "items": {
+              "$ref": "#/components/schemas/CoreMetricsTarget"
+            },
+            "type": "array"
           },
           "version": {
             "enum": [
@@ -31449,6 +31795,38 @@
           "packet-core"
         ],
         "x-permission": "config.write"
+      }
+    },
+    "/packet-core/status": {
+      "get": {
+        "operationId": "getPacketCoreStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreCoreStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The packet core's live state from its Prometheus metrics: radios connected, UEs, PDN/PDU sessions. Read-only; each configured endpoint gets one GET of /metrics",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "config.read"
       }
     },
     "/permissions": {

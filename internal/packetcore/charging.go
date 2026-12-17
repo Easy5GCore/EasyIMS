@@ -31,7 +31,7 @@ func chargingRequirements(p Profile, in Inputs, add func(Requirement)) {
 	}
 
 	if c.Mode == ims.ChargingModeCHF {
-		r := Requirement{Title: "A CHF (Nchf_ConvergedCharging v3) that EasyIMS's charging gateway can reach", NeededFor: "Online charging (CHF mode)",
+		r := Requirement{Key: "chf", Title: "A CHF (Nchf_ConvergedCharging v3) that EasyIMS's charging gateway can reach", NeededFor: "Online charging (CHF mode)",
 			Why: "easyims-chfgw turns the S-CSCF's and the SMSC's Ro into Nchf: Create, Update and Release for calls, a one-time event for SMS."}
 		r.Notes = append(r.Notes,
 			"API roots: "+orPlaceholder(strings.Join(c.CHF.APIRoots, ", "), "<CHF apiRoot>")+"; NF instance id "+s.ChargingNFInstanceID()+".",
@@ -39,7 +39,7 @@ func chargingRequirements(p Profile, in Inputs, add func(Requirement)) {
 			"With OAuth2 or NRF discovery, register EasyIMS's gateway with the NRF and give it a client id and secret.")
 		add(r)
 	} else {
-		r := Requirement{Title: "An OCS that accepts EasyIMS's Diameter Ro clients", NeededFor: "Online charging",
+		r := Requirement{Key: "ocs", Title: "An OCS that accepts EasyIMS's Diameter Ro clients", NeededFor: "Online charging",
 			Why: "The S-CSCF charges calls (session charging) and the SMSC charges SMS (immediate event charging) over Ro, Diameter application 4."}
 		r.Notes = append(r.Notes,
 			"Clients: "+clients+", realm "+s.Domain+", connecting from "+src+".",
@@ -65,7 +65,7 @@ func chargingRequirements(p Profile, in Inputs, add func(Requirement)) {
 		add(r)
 	}
 
-	r := Requirement{Title: "Data charging (Gy) leaves the ims APN alone", NeededFor: "Online charging with data charging",
+	r := Requirement{Key: "gy", Title: "Data charging (Gy) leaves the ims APN alone", NeededFor: "Online charging with data charging",
 		Why: "Open5GS's SMF charges every APN over Gy once smf.ctf.enabled is on, the ims APN included, and a refused CCR-Initial rejects the session: a subscriber out of data credit loses IMS, emergency calls included."}
 	if p.Core == "open5gs" {
 		r.Snippets = append(r.Snippets, Snippet{Title: "Gy off when only voice and SMS are charged", File: "/etc/open5gs/smf.yaml", Language: "yaml",

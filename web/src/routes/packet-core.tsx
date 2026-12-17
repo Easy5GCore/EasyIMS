@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Copy, Download, Play, Wifi } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  Play,
+  Wifi,
+} from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtRelative } from "@/lib/utils";
@@ -25,6 +32,14 @@ import {
   Th,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
+import {
+  RequirementDiagram,
+  specFor,
+} from "@/components/packetcore/Diagrams";
+import {
+  CoreStatusCard,
+  useCoreStatus,
+} from "@/components/packetcore/CoreStatus";
 import {
   RequirementBody,
   ResultIcon,
@@ -78,6 +93,15 @@ export function PacketCorePage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["packet-core"] }),
   });
   const { copied, copy: doCopy } = useCopied();
+  // The requirements start collapsed; open ones are remembered by number.
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const toggle = (id: number) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+  const status = useCoreStatus(true);
 
   const d: State | undefined = st.data;
   const result = checks.data ?? d?.checks;
@@ -120,6 +144,19 @@ export function PacketCorePage() {
       {d && (
         <div className="space-y-5">
           <div className="space-y-5">
+            <CoreStatusCard
+              status={status.data}
+              metrics={d.profile.metrics ?? []}
+              canWrite={write}
+              saving={save.isPending}
+              error={save.error ? String(save.error.message ?? save.error) : undefined}
+              onSave={(metrics) => {
+                save.mutate(profileBody(d.profile, { metrics }), {
+                  onSuccess: () =>
+                    qc.invalidateQueries({ queryKey: ["packet-core-status"] }),
+                });
+              }}
+            />
             <Card>
               <CardHeader title="Core" />
               <div className="space-y-4 px-4 py-4">
@@ -339,6 +376,20 @@ export function PacketCorePage() {
               }
               actions={
                 <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      setOpen(
+                        open.size === d.sheet.length
+                          ? new Set()
+                          : new Set(d.sheet.map((r) => r.id)),
+                      )
+                    }
+                  >
+                    {open.size === d.sheet.length
+                      ? "Collapse all"
+                      : "Expand all"}
+                  </Button>
                   <Button size="sm" onClick={() => doCopy("md", d.markdown)}>
                     <Copy className="size-3.5" />
                     {copied === "md" ? "Copied" : "Copy as Markdown"}
@@ -356,14 +407,34 @@ export function PacketCorePage() {
               </Callout>
             )}
             <ol className="divide-y divide-line">
-              {d.sheet.map((r) => (
-                <li key={r.id} className="space-y-2 px-4 py-4">
-                  <div className="flex items-baseline gap-2">
+              {d.sheet.map((r) => {
+                const isOpen = open.has(r.id);
+                const hasDiagram = !!specFor(r.key, d);
+                return (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`req-${r.id}`}
+                    onClick={() => toggle(r.id)}
+                    className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-surface-2/60"
+                  >
+                    {isOpen ? (
+                      <ChevronDown className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+                    ) : (
+                      <ChevronRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+                    )}
                     <span className="text-[12px] font-semibold tabular-nums text-fg-subtle">
                       {r.id}
                     </span>
-                    <h4 className="text-[13.5px] font-semibold">{r.title}</h4>
-                  </div>
+                    <h4 className="min-w-0 flex-1 text-[13.5px] font-semibold">
+                      {r.title}
+                    </h4>
+                    {hasDiagram && <Badge tone="neutral">diagram</Badge>}
+                  </button>
+                  {isOpen && (
+                  <div id={`req-${r.id}`} className="space-y-3 px-4 pb-4 pl-10">
+                  <RequirementDiagram k={r.key} d={d} />
                   <RequirementBody
                     r={r}
                     copied={copied}
@@ -385,8 +456,11 @@ export function PacketCorePage() {
                       )
                     }
                   />
+                  </div>
+                  )}
                 </li>
-              ))}
+                );
+              })}
             </ol>
           </Card>
         </div>

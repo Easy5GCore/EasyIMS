@@ -32,13 +32,14 @@ func (s *Server) registerPacketCore() {
 
 	type profileIn struct {
 		Body struct {
-			Core    string   `json:"core" enum:"open5gs,generic"`
-			Version string   `json:"version" enum:"2.7,2.8"`
-			VoLTE   bool     `json:"volte"`
-			VoNR    bool     `json:"vonr"`
-			VoWiFi  *bool    `json:"vowifi,omitempty" required:"false" doc:"Wi-Fi calling through an ePDG in the packet core; omitted keeps the saved value"`
-			EPDG    string   `json:"epdg,omitempty" required:"false" enum:"vectorcore,osmo,generic" doc:"The ePDG the Wi-Fi calling requirements are written for; omitted keeps the saved value"`
-			Acks    []string `json:"acks" doc:"Manual requirements confirmed (ids from manual)"`
+			Core    string                      `json:"core" enum:"open5gs,generic"`
+			Version string                      `json:"version" enum:"2.7,2.8"`
+			VoLTE   bool                        `json:"volte"`
+			VoNR    bool                        `json:"vonr"`
+			VoWiFi  *bool                       `json:"vowifi,omitempty" required:"false" doc:"Wi-Fi calling through an ePDG in the packet core; omitted keeps the saved value"`
+			EPDG    string                      `json:"epdg,omitempty" required:"false" enum:"vectorcore,osmo,generic" doc:"The ePDG the Wi-Fi calling requirements are written for; omitted keeps the saved value"`
+			Acks    []string                    `json:"acks" doc:"Manual requirements confirmed (ids from manual)"`
+			Metrics *[]packetcore.MetricsTarget `json:"metrics,omitempty" required:"false" doc:"Where each core function's Prometheus metrics are read (read-only); omitted keeps the saved list"`
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "putPacketCoreProfile", Method: http.MethodPut, Path: "/packet-core/profile",
@@ -52,7 +53,10 @@ func (s *Server) registerPacketCore() {
 			if err != nil {
 				return nil, err
 			}
-			p := packetcore.Profile{Core: in.Body.Core, Version: in.Body.Version, VoLTE: in.Body.VoLTE, VoNR: in.Body.VoNR, VoWiFi: old.VoWiFi, EPDG: old.EPDG, Acks: map[string]packetcore.Ack{}}
+			p := packetcore.Profile{Core: in.Body.Core, Version: in.Body.Version, VoLTE: in.Body.VoLTE, VoNR: in.Body.VoNR, VoWiFi: old.VoWiFi, EPDG: old.EPDG, Acks: map[string]packetcore.Ack{}, Metrics: old.Metrics}
+			if in.Body.Metrics != nil {
+				p.Metrics = *in.Body.Metrics
+			}
 			if in.Body.VoWiFi != nil {
 				p.VoWiFi = *in.Body.VoWiFi
 			}
@@ -76,12 +80,25 @@ func (s *Server) registerPacketCore() {
 				s.recordSetting(ctx, histPacketCore, old, saved, settingsver.SourceSave, actorOf(ctx), "")
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "packetcore.profile", TargetType: "packet-core", Result: audit.ResultSuccess,
-				Details: map[string]any{"core": p.Core, "version": p.Version, "volte": p.VoLTE, "vonr": p.VoNR, "vowifi": p.VoWiFi, "epdg": p.EPDG, "acks": in.Body.Acks}})
+				Details: map[string]any{"core": p.Core, "version": p.Version, "volte": p.VoLTE, "vonr": p.VoNR, "vowifi": p.VoWiFi, "epdg": p.EPDG, "acks": in.Body.Acks, "metrics": len(p.Metrics)}})
 			st, err := svc.State(ctx)
 			if err != nil {
 				return nil, err
 			}
 			return &struct{ Body packetcore.State }{Body: *st}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "getPacketCoreStatus", Method: http.MethodGet, Path: "/packet-core/status",
+		Summary: "The packet core's live state from its Prometheus metrics: radios connected, UEs, PDN/PDU sessions. Read-only; each configured endpoint gets one GET of /metrics", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body packetcore.CoreStatus }, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			st, err := svc.Status(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body packetcore.CoreStatus }{Body: *st}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "checkPacketCore", Method: http.MethodPost, Path: "/packet-core/checks",

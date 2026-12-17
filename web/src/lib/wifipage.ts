@@ -94,6 +94,13 @@ export interface CoreProfileLike {
   vowifi: boolean;
   epdg?: EPDGKind;
   acks?: Record<string, unknown> | null;
+  metrics?: MetricsTarget[] | null;
+}
+
+/** Where one core function's Prometheus metrics are read (read-only). */
+export interface MetricsTarget {
+  nf: "mme" | "amf" | "smf" | "upf" | "pcf";
+  address: string;
 }
 
 /** The PUT /packet-core/profile body. */
@@ -105,6 +112,7 @@ export interface ProfileBody {
   vowifi: boolean;
   epdg: EPDGKind;
   acks: string[];
+  metrics: MetricsTarget[];
 }
 
 /** profileBody changes only what the patch names: the PUT replaces the
@@ -112,7 +120,12 @@ export interface ProfileBody {
  * manual items are sent back as they are. */
 export function profileBody(
   p: CoreProfileLike,
-  patch: { vowifi?: boolean; epdg?: EPDGKind; acks?: string[] } = {},
+  patch: {
+    vowifi?: boolean;
+    epdg?: EPDGKind;
+    acks?: string[];
+    metrics?: MetricsTarget[];
+  } = {},
 ): ProfileBody {
   return {
     core: p.core,
@@ -122,6 +135,7 @@ export function profileBody(
     vowifi: patch.vowifi ?? p.vowifi,
     epdg: patch.epdg ?? p.epdg ?? "vectorcore",
     acks: patch.acks ?? Object.keys(p.acks ?? {}),
+    metrics: patch.metrics ?? p.metrics ?? [],
   };
 }
 

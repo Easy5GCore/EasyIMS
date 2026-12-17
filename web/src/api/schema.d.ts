@@ -2769,6 +2769,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/packet-core/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The packet core's live state from its Prometheus metrics: radios connected, UEs, PDN/PDU sessions. Read-only; each configured endpoint gets one GET of /metrics */
+        get: operations["getPacketCoreStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/permissions": {
         parameters: {
             query?: never;
@@ -6194,6 +6211,19 @@ export interface components {
             at: string;
             by: string;
         };
+        CoreBGPPeer: {
+            /** Format: int64 */
+            accepted: number;
+            address: string;
+            description?: string;
+            /** Format: int64 */
+            received: number;
+            /** Format: int32 */
+            remote_asn: number;
+            shutdown: boolean;
+            /** @description Established, Active, Connect... empty when the live state is unknown */
+            state?: string;
+        };
         CoreCheck: {
             detail: string;
             fix?: string;
@@ -6214,6 +6244,92 @@ export interface components {
             items: components["schemas"]["CoreCheck"][];
             /** @enum {string} */
             status: "ready" | "degraded" | "not_ready";
+        };
+        CoreCoreStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreCoreStatus.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: int64
+             * @description Bearers at the SMF
+             */
+            bearers?: number;
+            /** @description At least one metrics endpoint is set */
+            configured: boolean;
+            /**
+             * Format: int64
+             * @description Policy associations at the PCF
+             */
+            pcf_sessions?: number;
+            /**
+             * Format: int64
+             * @description 4G PDN sessions at the SMF/PGW-C
+             */
+            pdn_sessions?: number;
+            /**
+             * Format: int64
+             * @description 5G PDU sessions at the SMF
+             */
+            pdu_sessions?: number;
+            /**
+             * Format: int64
+             * @description Minutes since EasyIMS last saw a phone connected through an eNB, while an eNB is connected
+             */
+            quiet_4g_minutes?: number;
+            /**
+             * Format: int64
+             * @description Minutes since EasyIMS last saw phone activity through a gNB, while a gNB is connected
+             */
+            quiet_5g_minutes?: number;
+            /**
+             * Format: int64
+             * @description eNBs connected to the MME (S1)
+             */
+            radios_4g?: number;
+            /**
+             * Format: int64
+             * @description gNBs connected to the AMF (NG)
+             */
+            radios_5g?: number;
+            /**
+             * Format: int64
+             * @description UEs registered at the AMF
+             */
+            registered_5g?: number;
+            /**
+             * Format: int64
+             * @description PDN sessions the MME holds
+             */
+            sessions_4g?: number;
+            /**
+             * Format: int64
+             * @description PDU sessions the AMF holds
+             */
+            sessions_5g?: number;
+            signals: components["schemas"]["CoreSignal"][];
+            targets: components["schemas"]["CoreTargetStatus"][];
+            /**
+             * Format: int64
+             * @description UEs with a signalling connection through an eNB right now (idle phones aren't counted)
+             */
+            ues_4g?: number;
+            /**
+             * Format: int64
+             * @description UEs with a signalling connection through a gNB right now
+             */
+            ues_5g?: number;
+            /**
+             * Format: int64
+             * @description PFCP sessions at the UPF
+             */
+            upf_sessions?: number;
+            /** @description What the quiet figures are based on */
+            watching: string;
         };
         CoreDNSGuide: {
             core_names: components["schemas"]["CoreDNSRecord"][];
@@ -6251,6 +6367,34 @@ export interface components {
             id: string;
             title: string;
         };
+        CoreMetricsTarget: {
+            /** @description host:port of the function's metrics server (the metrics: block of its yaml, default port 9090); /metrics is read over plain HTTP. It must be an address EasyIMS can reach: the packaged default of 127.0.0.x only listens on the core host itself */
+            address: string;
+            /**
+             * @description The packet core function
+             * @enum {string}
+             */
+            nf: "mme" | "amf" | "smf" | "upf" | "pcf";
+        };
+        CorePoolRoute: {
+            /** @description The prefix of the learned route that covers the pool */
+            learned?: string;
+            /**
+             * @description What the main routing table has for the pool now
+             * @enum {string}
+             */
+            live: "static" | "bgp" | "ospf" | "connected" | "other" | "none";
+            pool: string;
+            /**
+             * @description How the pool is declared: static route, learned from OSPF/BGP, learned with a static fallback, or only named in the firewall's UE pools
+             * @enum {string}
+             */
+            source: "static" | "learned" | "learned-with-fallback" | "firewall";
+            /** @description The declared static route's next hop */
+            static?: string;
+            /** @description The next hop of that route */
+            via?: string;
+        };
         CoreProfile: {
             acks: {
                 [key: string]: components["schemas"]["CoreAck"];
@@ -6262,6 +6406,8 @@ export interface components {
              * @enum {string}
              */
             epdg: "vectorcore" | "osmo" | "generic";
+            /** @description Where each core function's Prometheus metrics are read (read-only), for the status card */
+            metrics: components["schemas"]["CoreMetricsTarget"][];
             /**
              * @description Open5GS release line
              * @enum {string}
@@ -6275,7 +6421,7 @@ export interface components {
         CoreRequirement: {
             /** Format: int64 */
             id: number;
-            /** @description A stable name for the row, where another page refers to it: wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, mms_route or mms_phones */
+            /** @description A stable name for the row, where another page refers to it (and what picks its diagram): ims_apn, pcscf, routing, ims_voice, ran_qci1, video, rx, freediameter, n5, sim_keys, wifi_core, wifi_apn, wifi_access, wifi_epdg, wifi_dns, wifi_handsets, chf, ocs, gy, mms_route or mms_phones */
             key?: string;
             needed_for: string;
             notes: string[];
@@ -6283,12 +6429,20 @@ export interface components {
             title: string;
             why: string;
         };
+        CoreSignal: {
+            /** @enum {string} */
+            level: "ok" | "info" | "warn" | "err";
+            text: string;
+        };
         CoreSiteSummary: {
             deployed: boolean;
             diameter_identity: string;
             /** Format: int64 */
             diameter_port: number;
             domain: string;
+            epc_realm: string;
+            /** @description The ePDG's 3GPP name phones look up for Wi-Fi calling */
+            epdg_name: string;
             media_ip: string;
             n5_enabled: boolean;
             pcscf_ip: string;
@@ -6323,6 +6477,30 @@ export interface components {
             sheet: components["schemas"]["CoreRequirement"][];
             site: components["schemas"]["CoreSiteSummary"];
             ue_pools: string[];
+            /** @description How the UE IMS pools are reached: declared static routes or learned over BGP, and what is in the routing table now */
+            ue_routing: components["schemas"]["CoreUERouting"];
+        };
+        CoreTargetStatus: {
+            address: string;
+            error?: string;
+            /** Format: int64 */
+            latency_ms: number;
+            nf: string;
+            reachable: boolean;
+        };
+        CoreUERouting: {
+            /**
+             * Format: int32
+             * @description This host's AS number
+             */
+            asn?: number;
+            /** @description A BGP instance with at least one neighbor is configured */
+            bgp_configured: boolean;
+            /** @description FRR's live state could be read */
+            live_known: boolean;
+            /** @description The configured BGP neighbors, with their live state when it is known */
+            neighbors: components["schemas"]["CoreBGPPeer"][];
+            pools: components["schemas"]["CorePoolRoute"][];
         };
         CrashAck: {
             /**
@@ -9865,6 +10043,8 @@ export interface components {
              * @enum {string}
              */
             epdg?: "vectorcore" | "osmo" | "generic";
+            /** @description Where each core function's Prometheus metrics are read (read-only); omitted keeps the saved list */
+            metrics?: components["schemas"]["CoreMetricsTarget"][];
             /** @enum {string} */
             version: "2.7" | "2.8";
             volte: boolean;
@@ -18579,6 +18759,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoreState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPacketCoreStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreCoreStatus"];
                 };
             };
             /** @description Error */
