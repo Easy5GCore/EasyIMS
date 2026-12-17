@@ -20,7 +20,7 @@ Restoring a subscriber backup also needs `subscribers.write`.
 
 ## What a full backup holds
 
-- Every MariaDB database EasyIMS manages: `easyims` (users and roles, settings, the IMS
+- Every MariaDB database EasyIMS manages: `easyims` (users and roles, the self-recovery switches, the IMS
   configuration and its history, secrets, the audit log), `ims_hss_db` (pyHSS: subscribers with
   their keys), `pcscf`, `icscf`, `scscf` (Kamailio's tables) and `mmtel` (supplementary
   services). They are dumped with `mariadb-dump --single-transaction`, a consistent copy taken while

@@ -133,19 +133,25 @@ func (s *Server) registerIMS() {
 			return out, nil
 		})
 
-	// Self-recovery (ADR-0043): the switches live in the agent, which keeps
-	// working while the API is down.
+	// Self-recovery (ADR-0043): the switches live in the database and are
+	// pushed to the agent, which keeps a copy to work from while the API is down.
 	huma.Register(s.api, huma.Operation{OperationID: "setWatchdog", Method: http.MethodPut, Path: "/ims/watchdog",
 		Summary: "Turn automatic recovery of failed or stuck services on or off, globally and per service. Audited (ims.watchdog_config)",
 		Tags:    tags},
 		func(ctx context.Context, in *struct{ Body agentapi.WatchdogConfig }) (*struct{ Body agentapi.WatchdogState }, error) {
-			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+			p, err := require(ctx, auth.PermConfigWrite)
+			if err != nil {
 				return nil, err
 			}
 			if in.Body.Off == nil {
 				in.Body.Off = []string{}
 			}
-			st, err := s.d.Agent.SetWatchdog(ctx, in.Body)
+			var st *agentapi.WatchdogState
+			if s.d.WatchdogSync != nil {
+				st, err = s.d.WatchdogSync.Save(ctx, in.Body, p.Username)
+			} else {
+				st, err = s.d.Agent.SetWatchdog(ctx, in.Body)
+			}
 			e := audit.Entry{Actor: actorOf(ctx), Action: "ims.watchdog_config", TargetType: "watchdog", TargetID: "self-recovery",
 				Details: map[string]any{"enabled": in.Body.Enabled, "off": in.Body.Off}, Result: audit.ResultSuccess}
 			if err != nil {

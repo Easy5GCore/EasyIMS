@@ -77,15 +77,25 @@ does not answer.
    (a deployment, the Services page) pause the watchdog for that unit for 3 minutes; a stop holds the
    unit down until it is started.
 4. **Settings and log.** A global switch and one switch per service (`PUT /ims/watchdog`, `config.write`,
-   audited `ims.watchdog_config`), stored in the agent's state file so it works while the API is down.
+   audited `ims.watchdog_config`). The database is the source of truth (table `watchdog_settings`, migration
+   00021, one row), so a backup and restore brings the switches back. The API pushes them to the agent when
+   they change and whenever the agent's values differ from the stored ones (`internal/watchdogcfg`: a check
+   at API start, retried every 5 s until the agent answers, then every 30 s; it covers an agent that
+   restarted with an older file and a restore). The agent keeps `watchdog.json` only as the last known
+   values, so the watchdog still works while the API is down. Merge rules: nothing stored yet (first start
+   after an upgrade) means the agent's values are adopted into the database; otherwise the stored values
+   win; units the agent does not watch (a restore from another host) stay in the database but are left out
+   of the push, because the agent refuses them. If the agent is down when a change is saved, the values are
+   stored, the request reports the agent as unreachable and the next check pushes them.
    Every action is logged to the journal and to the persisted event list shown on Health ("recovered X,
    reason, attempt").
 
 ## Consequences
 
 - The agent now imports `internal/ims` (for the hosts block, the unit list and the Diameter parser).
-- The watchdog switches live in `/var/lib/easyims/agent/watchdog.json`, not in the database: they are not
-  in database backups and a restore does not bring them back.
+- The watchdog switches are in the database (and so in backups); `/var/lib/easyims/agent/watchdog.json`
+  holds a copy of the last values pushed. After a restore the restored values reach the agent within 30 s
+  of the API running.
 - A service stopped from an SSH shell (not through EasyIMS) looks like an unexpected stop and is started
   again; stop it from the Services page, or turn its recovery off, to keep it down.
 - The SIP OPTIONS probe appears in SIP traces as `User-Agent: EasyIMS-watchdog`.
@@ -94,7 +104,7 @@ does not answer.
 
 Unit tests cover the decision engine (confirmation, bounds, give-up, switches, operator stop, check
 proving, P-CSCF limits, Diameter timing, persistence), the SIP probe against a UDP responder, the hosts
-block restore and deployment tracking, the cloud-init file generation and idempotence, and the restart
-drop-ins. Not verified without the lab: the OPTIONS reply of each CSCF on its real listeners (including
+block restore and deployment tracking, the switch store and the push/adopt/merge logic (a fake database/sql driver and a fake agent: adoption, push after a change, an agent restarted with older values, a restore, an agent that is down, units unknown to the agent), the cloud-init file generation and idempotence, and the restart
+drop-ins. Not verified without the lab: migration 00021 on MariaDB and a real backup, restore and push round trip, the OPTIONS reply of each CSCF on its real listeners (including
 the P-CSCF's), the boot ordering of `easyims-host-guard.service` against a real cloud-init run, and a
 rename of a Proxmox VM end to end.

@@ -26,7 +26,7 @@ systemd already restarts a service that crashes: every service EasyIMS runs has 
 
 ### Settings
 
-The **Self-recovery** card on the Health page has a global **Automatic recovery** switch and one **Recover automatically** switch per service. With recovery off the card still shows faults; it just does not act. The page lists everything the watchdog did, newest first: which service, why, which action, which attempt, and whether the service stayed up. Changing the switches is recorded in the audit log (`ims.watchdog_config`).
+The **Self-recovery** card on the Health page has a global **Automatic recovery** switch and one **Recover automatically** switch per service. With recovery off the card still shows faults; it just does not act. The page lists everything the watchdog did, newest first: which service, why, which action, which attempt, and whether the service stayed up. Changing the switches is recorded in the audit log (`ims.watchdog_config`). The switches are stored in EasyIMS's database, so a [backup](/docs/operations/backup-and-restore) holds them and a restore brings them back: EasyIMS sends them to the agent a few seconds after it starts and whenever they differ (within about 30 seconds). The agent keeps a copy of the last values it was given, so recovery keeps working with the same switches while EasyIMS itself is down.
 
 ## Changes made to the host
 
