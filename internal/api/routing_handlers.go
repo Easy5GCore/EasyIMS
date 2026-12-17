@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/network"
 )
@@ -84,6 +85,29 @@ func (s *Server) registerRouting() {
 				return nil, netErr(err)
 			}
 			return nil, nil
+		})
+
+	type mtuIn struct {
+		Body struct {
+			Address   string `json:"address" doc:"The OSPF neighbor's interface address"`
+			Interface string `json:"interface" doc:"Our interface it is on"`
+			MTU       int    `json:"mtu" minimum:"0" maximum:"65535" doc:"Packet size to test; 0 uses the interface's MTU"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "testOSPFMTU", Method: http.MethodPost, Path: "/network/routing/ospf/mtu-test",
+		Summary: "Ping an OSPF neighbor with the don't-fragment bit at the interface MTU (an MTU mismatch keeps OSPF in ExStart)", Tags: tags},
+		func(ctx context.Context, in *mtuIn) (*struct{ Body agentapi.PMTUResponse }, error) {
+			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
+				return nil, err
+			}
+			if err := validNeighbor(in.Body.Address); err != nil {
+				return nil, err
+			}
+			out, err := svc.TestOSPFMTU(ctx, in.Body.Address, in.Body.Interface, in.Body.MTU)
+			if err != nil {
+				return nil, netErr(err)
+			}
+			return &struct{ Body agentapi.PMTUResponse }{Body: *out}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "getOSPFRoutes", Method: http.MethodGet, Path: "/network/routing/ospf/routes",

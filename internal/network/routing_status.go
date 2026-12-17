@@ -10,6 +10,7 @@ package network
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"regexp"
@@ -68,6 +69,7 @@ type OSPFInterface struct {
 	Adjacent  int    `json:"adjacent"`
 	Auth      string `json:"auth"`
 	Passive   bool   `json:"passive"`
+	MTU       int    `json:"mtu" doc:"The interface's MTU as OSPF sees it (0 when FRR doesn't say); a neighbor with another MTU stays in ExStart/Exchange"`
 }
 
 // BGPStatus is BGP's neighbors.
@@ -222,6 +224,7 @@ func parseOSPFInterfaces(raw json.RawMessage) ([]OSPFInterface, error) {
 			NbrAdj      int    `json:"nbrAdjacentCount"`
 			Auth        string `json:"authentication"`
 			Passive     bool   `json:"timerPassiveIface"`
+			MTU         int    `json:"mtuBytes"`
 		} `json:"interfaces"`
 	}
 	if err := json.Unmarshal(raw, &v); err != nil {
@@ -240,7 +243,7 @@ func parseOSPFInterfaces(raw json.RawMessage) ([]OSPFInterface, error) {
 			addr = fmt.Sprintf("%s/%d", i.IP, i.Len)
 		}
 		out = append(out, OSPFInterface{Name: name, Address: addr, Area: i.Area, Network: strings.ToLower(i.NetworkType), State: i.State, Cost: i.Cost,
-			HelloS: i.TimerMsecs / 1000, DeadS: i.DeadSecs, Neighbors: i.NbrCount, Adjacent: i.NbrAdj, Auth: auth, Passive: i.Passive})
+			HelloS: i.TimerMsecs / 1000, DeadS: i.DeadSecs, Neighbors: i.NbrCount, Adjacent: i.NbrAdj, Auth: auth, Passive: i.Passive, MTU: i.MTU})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -773,6 +776,23 @@ func (s *Service) RefreshNeighbor(ctx context.Context, addr, dir string, actor a
 	_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{Actor: actor, Action: "network.routing.refresh", TargetType: "bgp_neighbor", TargetID: addr,
 		Result: result, Error: errText, Details: map[string]any{"direction": dir}})
 	return err
+}
+
+// PMTUAgent is the agent's don't-fragment ping test (the agent client has it).
+type PMTUAgent interface {
+	PingPMTU(ctx context.Context, req agentapi.PMTURequest) (*agentapi.PMTUResponse, error)
+}
+
+// TestOSPFMTU pings an OSPF neighbor on a connected interface with the
+// don't-fragment bit at the interface's MTU (or mtu), by way of the agent.
+// OSPF neighbors stuck in ExStart/Exchange are usually an MTU mismatch:
+// the database description packets of the larger side never get through.
+func (s *Service) TestOSPFMTU(ctx context.Context, addr, iface string, mtu int) (*agentapi.PMTUResponse, error) {
+	pa, ok := s.agent.(PMTUAgent)
+	if !ok {
+		return nil, errors.New("the agent can't run the MTU test")
+	}
+	return pa.PingPMTU(ctx, agentapi.PMTURequest{Address: addr, Interface: iface, MTU: mtu})
 }
 
 // ----- status and the watcher -----

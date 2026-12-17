@@ -169,6 +169,10 @@ A one-line summary of the setup and anything still missing. **Review and apply**
 | **FRR configuration** | The files EasyIMS writes (secrets masked), the file as applied, the running delta and the exporter settings; the **Advanced snippet** editor |
 | **Turn dynamic routing off** | A normal change: FRR stops, learned routes are withdrawn, the routing firewall rules go. Keys and passwords stay in the secret store |
 
+### Hints on OSPF neighbors
+
+The **Last problem** column explains a neighbor that is not **Full**. **ExStart** or **Exchange** is almost always an MTU mismatch: the hint names this host's interface MTU, and **Ping at <size>** (needs permission to change the network) sends three pings with the don't-fragment bit to the neighbor at that size, through the agent. "Answered" means the link carries that size; "don't fit" gives the smaller MTU the path reported; silence means ICMP is filtered or the router drops oversized packets quietly, so try 1500 as well. **Init** means hellos arrive only one way (area, timers, authentication, or a filter on OSPF). **2-Way** with another router that is not the DR is **normal** on a broadcast network: only the DR and BDR form full adjacencies with everyone.
+
 ### A BGP neighbor's routes
 
 The neighbor dialog has three views: **Advertised** (what this host sends), **Received** (everything the neighbor sent, filtered routes marked with the reason, such as the guard or an AS-path loop) and **Accepted**. **Soft refresh in** asks the neighbor to send its routes again; **Soft refresh out** sends this host's routes again. Neither resets the session.
@@ -250,7 +254,7 @@ It stops and disables FRR, removes the routing firewall rules, puts FRR's packag
 |---|---|
 | OSPF neighbor stuck in **Init** or never seen | Area, link type, hello/dead timers or authentication differ between the ends, or the key ID differs |
 | On a broadcast link every neighbor stays in **2-Way** and none reaches **Full** | No router on the segment has a priority above 0, so there is no DR. Give the router a priority of 1 or more, or raise EasyIMS's **Priority** |
-| OSPF stuck in **ExStart** or **Exchange** | The MTU differs between the two ends; fix the MTU (or, as a last resort, **Ignore MTU**) |
+| OSPF stuck in **ExStart** or **Exchange** | The MTU differs between the two ends (for example 9000 here and 1500 on the router's VLAN interface); fix the MTU (or, as a last resort, **Ignore MTU**). The Neighbors card shows this host's MTU on that interface and offers **Ping at <size>**: three don't-fragment pings to the neighbor at this host's MTU and at 1500 tell you which size the link carries |
 | BGP in **Active** or **Connect** | No TCP session to port 179: wrong neighbor address or password (a TCP-MD5 mismatch drops the connection silently, so FRR can't name it), the router isn't configured for this host, or a firewall in between |
 | BGP drops with "Reached received prefix count" | The neighbor sent more routes than max prefixes; raise the limit or filter on the router. It retries after the retry time |
 | BGP up but **0 accepted** | The import choice doesn't match what the neighbor sends, or the guard rejects it (see Received) |

@@ -166,7 +166,7 @@ export function HealthPage() {
                   at least 30rem as fit, and every card the same height. */}
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-4">
                 {byGroup(d.functions).map((f) => (
-                  <FunctionCard key={f.key} f={f} peers={d.peers} now={now} />
+                  <FunctionCard key={f.key} f={f} peers={d.peers} httpPeers={d.http_peers} now={now} />
                 ))}
               </div>
             </section>

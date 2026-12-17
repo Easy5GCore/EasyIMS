@@ -13,6 +13,7 @@ import { useCan } from "@/lib/auth";
 import type { Schemas } from "@/lib/api";
 import { Badge, Dot, Tip } from "@/components/ui";
 import { CrashAck } from "@/components/health/crashes";
+import { PeerCause } from "@/components/health/PeerCause";
 import { Cell, Split, drill } from "@/components/overview/parts";
 import {
   anchorOf,
@@ -28,6 +29,7 @@ import {
 
 type Check = Schemas["HealthCheck"];
 type Peer = Schemas["DiameterPeer"];
+type HTTPPeer = Schemas["HTTPPeer"];
 type Tone = "ok" | "warn" | "err" | "neutral";
 
 const statusTone = {
@@ -275,6 +277,32 @@ function Peers({ peers }: { peers: Peer[] }) {
               </span>
             </Tip>
           )}
+          {p.diagnosis && <PeerCause d={p.diagnosis} className="basis-full" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** HTTPPeers lists the peers reached over HTTP (N5 to the SCP); the cause
+ * shows while one is down. */
+function HTTPPeers({ peers }: { peers: HTTPPeer[] }) {
+  return (
+    <ul className="grid gap-px">
+      {peers.map((p) => (
+        <li
+          key={p.name + p.address}
+          className="flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-surface px-4 py-1.5 text-[12.5px]"
+        >
+          <span className="min-w-0 flex-1 truncate">
+            {p.name} <span className="mono text-fg-muted">{p.address}</span>
+          </span>
+          <Tip content="A TCP connection to the peer, tried by the agent (cached for 20 seconds).">
+            <span className="cursor-default">
+              <Badge tone={p.up ? "ok" : "err"}>{p.up ? "reachable" : "not reachable"}</Badge>
+            </span>
+          </Tip>
+          {p.diagnosis && <PeerCause d={p.diagnosis} className="basis-full" />}
         </li>
       ))}
     </ul>
@@ -284,10 +312,12 @@ function Peers({ peers }: { peers: Peer[] }) {
 export function FunctionCard({
   f,
   peers,
+  httpPeers = [],
   now,
 }: {
   f: NF;
   peers: Peer[];
+  httpPeers?: HTTPPeer[];
   now: number;
 }) {
   const can = useCan();
@@ -345,6 +375,7 @@ export function FunctionCard({
     });
 
   const own = peers.filter((p) => p.from === f.name);
+  const ownHTTP = httpPeers.filter((p) => p.from === f.name);
   const checksBad = f.checks.filter(
     (c) => c.result === "warn" || c.result === "err",
   ).length;
@@ -508,6 +539,20 @@ export function FunctionCard({
               </SectionHead>
               <div className="bg-line">
                 <Peers peers={own} />
+              </div>
+            </div>
+          )}
+
+          {ownHTTP.length > 0 && (
+            <div>
+              <SectionHead
+                tip="Peers this function reaches over HTTP (N5 to the packet core's SCP), checked with a TCP connection. The cause shows while one is down."
+                right={`${ownHTTP.filter((p) => p.up).length} of ${ownHTTP.length} reachable`}
+              >
+                HTTP peers
+              </SectionHead>
+              <div className="bg-line">
+                <HTTPPeers peers={ownHTTP} />
               </div>
             </div>
           )}

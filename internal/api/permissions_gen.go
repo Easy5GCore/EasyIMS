@@ -286,6 +286,7 @@ var operationAuth = map[string]opAuth{
 	"suggestRouting":               {Permissions: []string{"network.read"}},
 	"testBackupTarget":             {Permissions: []string{"backup.full"}},
 	"testLogDestination":           {Permissions: []string{"system.write"}},
+	"testOSPFMTU":                  {Permissions: []string{"network.write"}},
 	"testPSTNNumber":               {Permissions: []string{"config.read"}},
 	"updateBackupTarget":           {Permissions: []string{"backup.full"}},
 	"updateLogDestination":         {Permissions: []string{"system.write"}},

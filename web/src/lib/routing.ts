@@ -23,7 +23,7 @@ export function stateTone(state: string): Tone {
 
 /** neighborHint turns FRR's last reset reason (BGP) or a stuck state into
  * what to check. */
-export function neighborHint(protocol: string, state: string, reason?: string): string {
+export function neighborHint(protocol: string, state: string, reason?: string, ctx?: OSPFContext): string {
   const r = (reason ?? "").toLowerCase();
   const s = state.toLowerCase();
   // While BGP can't even open TCP, the last reset reason is history; a
@@ -39,9 +39,42 @@ export function neighborHint(protocol: string, state: string, reason?: string): 
   if (r.includes("admin") && r.includes("shutdown")) return "The session is shut down in the settings.";
   if (r.includes("remote as") || r.includes("bad peer as") || r.includes("open message error")) return "Check the AS numbers on both ends.";
   if (protocol === "bgp" && s === "idle" && !r) return "Not trying yet (the neighbor isn't reachable, or the session is shut down).";
-  if (protocol === "ospf" && (s.startsWith("init") || s.startsWith("down"))) return "Hellos don't match: check the area, link type, timers and authentication on both ends.";
-  if (protocol === "ospf" && (s.startsWith("exstart") || s.startsWith("exchange"))) return "Stuck exchanging databases: usually the MTU differs between the two ends.";
+  if (protocol === "ospf") {
+    // FRR writes the state as "State/Role" ("2-Way/DROther").
+    const role = (ctx?.role && ctx.role !== "-" ? ctx.role : (state.split("/")[1] ?? "")).trim();
+    if (s.startsWith("exstart") || s.startsWith("exchange")) {
+      const ours = ctx?.iface && ctx.mtu ? ` Our ${ctx.iface} has MTU ${ctx.mtu}; the neighbor's must be the same.` : "";
+      return `Stuck exchanging databases: almost always an MTU mismatch, because the larger side's database description packets don't fit through the smaller side.${ours}`;
+    }
+    if (s.startsWith("init"))
+      return "We hear its hellos but it doesn't hear ours (or lists another router): check the area, link type, timers and authentication on both ends, and that nothing filters OSPF (IP protocol 89, multicast 224.0.0.5) towards it.";
+    if (s.startsWith("down")) return "Hellos don't match: check the area, link type, timers and authentication on both ends.";
+    if (s.startsWith("2-way") || s.startsWith("twoway")) {
+      if (role.toLowerCase() === "drother")
+        return "Normal on a broadcast network: two routers that are neither DR nor BDR stay 2-Way with each other and only form full adjacencies with the DR and BDR.";
+      return "Hellos are fine in both directions but no adjacency forms: on a broadcast link one side must be DR or BDR (check the priorities), or use point-to-point on both ends of a two-router link.";
+    }
+    if (s.startsWith("loading"))
+      return "Waiting for the neighbor's routes: if it stays here, link-state data doesn't get through (an MTU problem again, or a packet filter).";
+  }
   return reason ?? "";
+}
+
+/** OSPFContext is what the status page knows about an OSPF neighbor, to
+ * make its hint specific. */
+export interface OSPFContext {
+  /** The interface the neighbor is on, and its MTU as OSPF sees it. */
+  iface?: string;
+  mtu?: number;
+  /** The neighbor's role on the link (DR, Backup, DROther). */
+  role?: string;
+}
+
+/** ospfStuck says the neighbor sits in ExStart or Exchange, the states an
+ * MTU mismatch keeps it in (where the MTU test is offered). */
+export function ospfStuck(state: string): boolean {
+  const s = state.toLowerCase();
+  return s.startsWith("exstart") || s.startsWith("exchange");
 }
 
 /** fmtUptime shows milliseconds as 3d 4h, 5h 12m, 4m 10s or 12s. */

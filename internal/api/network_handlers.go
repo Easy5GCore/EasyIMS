@@ -23,6 +23,8 @@ func netErr(err error) error {
 			return huma.Error422UnprocessableEntity(re.Msg)
 		case http.StatusConflict:
 			return huma.Error409Conflict(re.Msg)
+		case http.StatusTooManyRequests:
+			return huma.Error429TooManyRequests(re.Msg)
 		}
 		return huma.Error502BadGateway(re.Msg)
 	}
