@@ -5836,7 +5836,7 @@ export interface components {
             readonly $schema?: string;
             collector: components["schemas"]["CollectorStatus"];
             /** @description The last device seen behind each number named by the records of this page, not the whole device list */
-            devices: components["schemas"]["Device"][];
+            devices: components["schemas"]["RecordDevice"][];
             /** Format: int64 */
             limit: number;
             /** Format: int64 */
@@ -11069,6 +11069,36 @@ export interface components {
             target_type: string;
             /** Format: date-time */
             ts: string;
+        };
+        RecordDevice: {
+            /**
+             * Format: date-time
+             * @description When this device was first seen for the identity
+             */
+            first_seen: string;
+            /** @description The identity it registered as: an IMSI or an MSISDN without + */
+            identity: string;
+            /** @description Vendor, model and OS in one line; the (clipped) User-Agent when nothing was recognised */
+            label: string;
+            /**
+             * Format: date-time
+             * @description When it was last seen registering
+             */
+            last_seen: string;
+            /** @description The model (name and code when known); empty when the User-Agent names none */
+            model?: string;
+            /** @description The numbers on this page's records the device belongs to (the device may be stored under the subscriber's IMSI, so the page matches by these) */
+            numbers: string[];
+            /** @description The operating system and version when the User-Agent gives them */
+            os?: string;
+            /** @description True when a vendor or model was read from the User-Agent */
+            recognised: boolean;
+            /** @description True while the identity is registered now */
+            registered: boolean;
+            /** @description The User-Agent of its last REGISTER, as sent */
+            user_agent: string;
+            /** @description The maker, or the app's name for a softphone; empty when not recognised */
+            vendor?: string;
         };
         RefreshInBody: {
             /**

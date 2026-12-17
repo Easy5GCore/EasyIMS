@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -59,22 +60,53 @@ func (s *Server) deviceList(ctx context.Context) ([]devices.Device, error) {
 	return svc.List(ctx, st)
 }
 
+// RecordDevice is a device on a call records page, with the record numbers
+// it was matched for.
+type RecordDevice struct {
+	devices.Device
+	Numbers []string `json:"numbers" doc:"The numbers on this page's records the device belongs to (the device may be stored under the subscriber's IMSI, so the page matches by these)"`
+}
+
 // devicesForRecords are the devices of the numbers a page of call records
 // names, and no others: a user with cdr.read but not subscribers.read gets
-// the device label of the calls it can already see, not the device list.
-func devicesForRecords(all []devices.Device, recs []callrecords.CallRecord) []devices.Device {
-	want := map[string]bool{}
+// the device label of the calls it can already see, not the device list. A
+// phone registered with an IMSI-based IMPU is stored under its IMSI, so each
+// number is also resolved to its subscriber's IMSI (imsiOf, "" when there is
+// none); nothing but the resulting device leaves the endpoint.
+func devicesForRecords(all []devices.Device, recs []callrecords.CallRecord, imsiOf func(string) string) []RecordDevice {
+	byID := map[string]*RecordDevice{}
+	for _, d := range all {
+		byID[d.Identity] = &RecordDevice{Device: d, Numbers: []string{}}
+	}
+	used := map[string]*RecordDevice{}
 	for _, r := range recs {
 		for _, n := range []string{r.From, r.To, r.ForwardedTo} {
-			if id := ims.IMPUUser(n); id != "" {
-				want[id] = true
+			id := ims.IMPUUser(n)
+			if id == "" {
+				continue
+			}
+			ids := []string{id}
+			if imsiOf != nil {
+				if imsi := imsiOf(id); imsi != "" && imsi != id {
+					ids = append(ids, imsi)
+				}
+			}
+			for _, k := range ids {
+				d := byID[k]
+				if d == nil {
+					continue
+				}
+				if !slices.Contains(d.Numbers, id) {
+					d.Numbers = append(d.Numbers, id)
+				}
+				used[d.Identity] = d
 			}
 		}
 	}
-	out := []devices.Device{}
-	for _, d := range all {
-		if want[d.Identity] {
-			out = append(out, d)
+	out := []RecordDevice{}
+	for _, d := range all { // keep the list's order
+		if u := used[d.Identity]; u != nil {
+			out = append(out, *u)
 		}
 	}
 	return out
