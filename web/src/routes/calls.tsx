@@ -23,6 +23,7 @@ import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { AccessBadges } from "@/components/AccessBadge";
 import { DeviceLabel } from "@/components/DeviceLabel";
+import type { DeviceInfo } from "@/lib/devices";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import {
   ACCESS,
@@ -294,14 +295,14 @@ function Records({ canExport, admin }: { canExport: boolean; admin: boolean }) {
                       <Td className="whitespace-nowrap">{fmtTime(r.started_at)}</Td>
                       <Td className="max-w-[12rem]">
                         <div className="mono truncate" title={r.from}>{r.from || "—"}</div>
-                        <DeviceLabel ids={[r.from]} className="block truncate" />
+                        <DeviceLabel devices={q.data?.devices as DeviceInfo[] | undefined ?? []} ids={[r.from]} className="block truncate" />
                       </Td>
                       <Td className="max-w-[12rem]">
                         <div className="mono truncate" title={r.to}>
                           {r.to || "—"}
                           {r.forwarded_to && <span className="text-fg-muted" title="Forwarded to"> → {r.forwarded_to}</span>}
                         </div>
-                        <DeviceLabel ids={[r.to]} className="block truncate" />
+                        <DeviceLabel devices={q.data?.devices as DeviceInfo[] | undefined ?? []} ids={[r.to]} className="block truncate" />
                       </Td>
                       <Td className="whitespace-nowrap">
                         {DIRECTIONS[r.direction]?.label ?? r.direction}

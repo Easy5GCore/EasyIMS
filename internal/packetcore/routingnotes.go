@@ -2,6 +2,7 @@ package packetcore
 
 import (
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -64,7 +65,15 @@ func routingNotes(r UERouting) []string {
 
 // bgpSnippet is the core's side of a BGP session that announces the pools.
 func bgpSnippet(in Inputs, pools []string) string {
+	// The placeholder stays only when none of this host's addresses is in the
+	// neighbor's subnet (no neighbor declared, or it is reached through a router).
 	local := "<EasyIMS address on the transit>"
+	placeholder := true
+	if len(in.Routing.Neighbors) > 0 {
+		if a := hostAddrFacing(in.HostAddrs, in.Routing.Neighbors[0].Address); a != "" {
+			local, placeholder = a, false
+		}
+	}
 	coreAS, easyAS := "<core AS>", "<EasyIMS AS>"
 	if in.Routing.ASN != 0 {
 		easyAS = strconv.FormatUint(uint64(in.Routing.ASN), 10)
@@ -74,6 +83,9 @@ func bgpSnippet(in Inputs, pools []string) string {
 		coreAS = strconv.FormatUint(uint64(n.RemoteASN), 10)
 	}
 	var b strings.Builder
+	if placeholder {
+		b.WriteString("! No address of this EasyIMS host is in the BGP neighbor's subnet, so fill in the EasyIMS address the core can reach.\n")
+	}
 	for i, p := range pools {
 		fmt.Fprintf(&b, "ip prefix-list UE_POOLS_TO_EASYIMS seq %d permit %s\n", (i+1)*5, p)
 	}
@@ -85,4 +97,20 @@ func bgpSnippet(in Inputs, pools []string) string {
 	}
 	fmt.Fprintf(&b, "  neighbor %s activate\n  neighbor %s route-map BGP_EASYIMS_IN in\n  neighbor %s route-map BGP_EASYIMS_OUT out\n exit-address-family\nexit", local, local, local)
 	return b.String()
+}
+
+// hostAddrFacing is the host address (without prefix length) whose subnet
+// contains the neighbor, or "" when there is none.
+func hostAddrFacing(addrs []string, neighbor string) string {
+	nb, err := netip.ParseAddr(neighbor)
+	if err != nil {
+		return ""
+	}
+	for _, c := range addrs {
+		p, err := netip.ParsePrefix(c)
+		if err == nil && p.Contains(nb) && p.Addr() != nb {
+			return p.Addr().String()
+		}
+	}
+	return ""
 }

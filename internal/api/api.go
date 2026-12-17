@@ -41,6 +41,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 	"github.com/paulmataruso/easyims/internal/tracing"
 	"github.com/paulmataruso/easyims/internal/version"
+	"github.com/paulmataruso/easyims/internal/watchdogcfg"
 	"github.com/paulmataruso/easyims/internal/ws"
 )
 
@@ -73,6 +74,8 @@ type Deps struct {
 	CallRecords *callrecords.Service
 	// Devices keeps the last device seen behind each subscriber identity.
 	Devices *devices.Service
+	// WatchdogSync keeps the self-recovery switches in the database and the agent equal (ADR-0043).
+	WatchdogSync *watchdogcfg.Sync
 	// TestPhone is the built-in test phone (ADR-0037).
 	TestPhone *testphone.Service
 	Log       *slog.Logger

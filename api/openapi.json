@@ -3271,6 +3271,13 @@
           "collector": {
             "$ref": "#/components/schemas/CollectorStatus"
           },
+          "devices": {
+            "description": "The last device seen behind each number named by the records of this page, not the whole device list",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          },
           "limit": {
             "format": "int64",
             "type": "integer"
@@ -3297,6 +3304,7 @@
         "required": [
           "collector",
           "settings",
+          "devices",
           "records",
           "total",
           "offset",

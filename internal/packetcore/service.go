@@ -137,6 +137,13 @@ func (s *Service) inputs(ctx context.Context) (Inputs, bool, *network.State, err
 	}
 	in := Inputs{Site: site, UEPools: ns.Model.UEPools()}
 	in.Routing = s.ueRouting(ctx, ns, in.UEPools)
+	for _, l := range ns.Links {
+		for _, a := range l.Addresses {
+			if a.Family == 4 {
+				in.HostAddrs = append(in.HostAddrs, a.CIDR)
+			}
+		}
+	}
 	return in, st.Deployed, ns, nil
 }
 

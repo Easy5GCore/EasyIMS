@@ -9,6 +9,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/testphone"
 	"github.com/paulmataruso/easyims/internal/tracing"
 )
@@ -235,13 +236,13 @@ func (s *Server) registerTestPhoneCalls() {
 			if err != nil {
 				return nil, err
 			}
-			details := map[string]any{"line": in.Body.Line, "target": in.Body.Target, "duration_s": in.Body.DurationS, "ring_s": in.Body.RingS}
+			details := map[string]any{"line": in.Body.Line, "target": ims.MaskDigits(in.Body.Target), "duration_s": in.Body.DurationS, "ring_s": in.Body.RingS}
 			c, err := svc().PlaceCall(ctx, p.Username, in.Body)
 			if err != nil {
-				s.auditWrite(ctx, audit.Entry{Action: "testphone.call", TargetType: "testphone", Result: audit.ResultFailure, Error: err.Error(), Details: details})
+				s.auditWrite(ctx, audit.Entry{Action: "testphone.call", TargetType: "testphone", Result: audit.ResultFailure, Error: ims.MaskDigits(err.Error()), Details: details})
 				return nil, s.testPhoneErr(err)
 			}
-			details["duration_s"], details["ring_s"], details["request_uri"] = c.DurationS, c.RingS, c.RequestURI
+			details["duration_s"], details["ring_s"], details["request_uri"] = c.DurationS, c.RingS, ims.MaskDigits(c.RequestURI)
 			s.auditWrite(ctx, audit.Entry{Action: "testphone.call", TargetType: "testphone", TargetID: c.ID, Result: audit.ResultSuccess, Details: details})
 			return &struct{ Body TestPhoneCallState }{Body: view(p, c)}, nil
 		})
@@ -272,4 +273,10 @@ func (s *Server) registerTestPhoneCalls() {
 			s.auditWrite(ctx, audit.Entry{Action: "testphone.call.hangup", TargetType: "testphone", TargetID: in.ID, Result: audit.ResultSuccess})
 			return &struct{ Body TestPhoneCallState }{Body: view(p, svc().CurrentCall())}, nil
 		})
+}
+
+// testPhoneCallDetails is what the audit log keeps of a call: the number
+// dialed is masked like every MSISDN (last four digits only).
+func testPhoneCallDetails(b testphone.TestPhoneCallRequest) map[string]any {
+	return map[string]any{"line": b.Line, "target": ims.MaskDigits(b.Target), "duration_s": b.DurationS, "ring_s": b.RingS}
 }

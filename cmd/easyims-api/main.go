@@ -46,6 +46,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 	"github.com/paulmataruso/easyims/internal/tracing"
 	"github.com/paulmataruso/easyims/internal/version"
+	"github.com/paulmataruso/easyims/internal/watchdogcfg"
 	"github.com/paulmataruso/easyims/internal/ws"
 )
 
@@ -272,9 +273,10 @@ func run(cfgPath string) error {
 	callRecs.Synthetic = testPhone.IsSyntheticNumber
 	devs := devices.New(database, log)
 	devs.Read = func(ctx context.Context) (*ims.AccessState, error) { return provisioner.UEAccess(ctx, agent) }
+	wdSync := watchdogcfg.NewSync(watchdogcfg.NewStore(database), agent, log)
 	deps := api.Deps{
-		Devices: devs,
-		Config:  cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
+		Devices: devs, WatchdogSync: wdSync,
+		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
@@ -288,10 +290,12 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(15) // one per goroutine below that defers bg.Done()
+	bg.Add(16) // one per goroutine below that defers bg.Done()
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
 	go func() { defer bg.Done(); devs.Run(ctx) }()
+	// Self-recovery switches: the database's values reach the agent at start, after a restore and on change.
+	go func() { defer bg.Done(); wdSync.Run(ctx) }()
 	go func() { defer bg.Done(); testPhone.Loop(ctx) }()
 	// Voicemail: heard messages past the site's retention, hourly.
 	go func() { defer bg.Done(); api.VoicemailRetention(ctx, deps) }()

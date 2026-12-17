@@ -16,7 +16,7 @@ To be trusted, it must be complete and tamper-evident. EasyIMS chains each recor
 
 ## How EasyIMS does it
 
-Each record holds the time, the **actor** (a user, an API token, the system or the agent, with name and source IP), the **action**, the **target** (type and ID), the **result** (success, failure or denied), an error if any, details, and the hash. Secret values in the details are replaced with `«redacted»`; secrets are never recorded.
+Each record holds the time, the **actor** (a user, an API token, the system or the agent, with name and source IP), the **action**, the **target** (type and ID), the **result** (success, failure or denied), an error if any, details, and the hash. Secret values in the details are replaced with `«redacted»`; secrets are never recorded. Phone numbers are masked the way the trace pages mask them: only the last four digits are kept (a test-phone call to `+15551234567` is recorded as `+…4567`).
 
 Actions recorded include:
 

@@ -12,6 +12,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/callrecords"
+	"github.com/paulmataruso/easyims/internal/devices"
 	"github.com/paulmataruso/easyims/internal/settingsver"
 )
 
@@ -47,6 +48,9 @@ type CallRecordPage struct {
 	callrecords.CallRecordList
 	Collector callrecords.CollectorStatus    `json:"collector"`
 	Settings  callrecords.CallRecordSettings `json:"settings"`
+	// Devices are the devices behind the numbers on this page only, so the
+	// page shows device labels without subscribers.read.
+	Devices []devices.Device `json:"devices" doc:"The last device seen behind each number named by the records of this page, not the whole device list"`
 }
 
 func (s *Server) callRecordsErr(err error) error {
@@ -87,7 +91,13 @@ func (s *Server) registerCallRecords() {
 			if err != nil {
 				return nil, s.callRecordsErr(err)
 			}
-			return &struct{ Body CallRecordPage }{Body: CallRecordPage{CallRecordList: *p, Collector: svc().Status(), Settings: st}}, nil
+			devs := []devices.Device{}
+			if len(p.Records) > 0 {
+				if all, err := s.deviceList(ctx); err == nil {
+					devs = devicesForRecords(all, p.Records)
+				}
+			}
+			return &struct{ Body CallRecordPage }{Body: CallRecordPage{CallRecordList: *p, Collector: svc().Status(), Settings: st, Devices: devs}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "getCallAccessUsage", Method: http.MethodGet, Path: "/call-records-access-usage",

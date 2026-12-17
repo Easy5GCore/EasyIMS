@@ -83,6 +83,9 @@ type Inputs struct {
 	UEPools []string
 	// Routing is how the pools are reached now (static routes or BGP).
 	Routing UERouting
+	// HostAddrs are this host's interface addresses (CIDR), used to name
+	// EasyIMS's side of the BGP session in the core's snippet.
+	HostAddrs []string
 }
 
 func first(pool string) string {
