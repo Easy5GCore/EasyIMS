@@ -1,6 +1,6 @@
 [Unit]
 Description=EasyIMS HSS: pyHSS HSS core
-Documentation=https://github.com/paulmataruso/EasyIMS
+Documentation=https://github.com/Easy5GCore/EasyIMS
 After=network-online.target mariadb.service redis-server.service
 Requires=mariadb.service redis-server.service
 

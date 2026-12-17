@@ -1,6 +1,6 @@
 [Unit]
 Description=EasyIMS HSS: pyHSS provisioning API
-Documentation=https://github.com/paulmataruso/EasyIMS
+Documentation=https://github.com/Easy5GCore/EasyIMS
 After=pyhss-hss.service
 Requires=pyhss-hss.service
 

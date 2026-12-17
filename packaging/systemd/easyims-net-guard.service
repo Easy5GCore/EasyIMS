@@ -1,6 +1,6 @@
 [Unit]
 Description=EasyIMS network guard (reverts a network change that was not confirmed before a restart)
-Documentation=https://github.com/paulmataruso/EasyIMS
+Documentation=https://github.com/Easy5GCore/EasyIMS
 DefaultDependencies=no
 After=local-fs.target
 # frr.service too: an unconfirmed change's FRR files are restored before

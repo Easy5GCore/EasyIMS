@@ -99,7 +99,7 @@ dummy interfaces from **Network → Interfaces**. See
 ## Build the release tarball
 
 ```sh
-git clone https://github.com/paulmataruso/EasyIMS.git
+git clone https://github.com/Easy5GCore/EasyIMS.git
 cd EasyIMS
 make dist
 ```

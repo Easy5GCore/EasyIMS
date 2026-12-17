@@ -1,6 +1,6 @@
 [Unit]
 Description=EasyIMS P-CSCF (Kamailio)
-Documentation=https://github.com/paulmataruso/EasyIMS
+Documentation=https://github.com/Easy5GCore/EasyIMS
 After=network-online.target mariadb.service rtpengine-daemon.service kamailio-icscf.service kamailio-scscf.service
 Wants=network-online.target
 Requires=mariadb.service
