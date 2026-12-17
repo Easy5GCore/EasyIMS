@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/paulmataruso/easyims/internal/agentapi"
 )
 
 // The optional ePDG check (ADR-0028; Wi-Fi Calling and Health pages, off
@@ -39,6 +41,9 @@ type EPDGProbeResult struct {
 	// proposal), warn, fail.
 	Status  string `json:"status" enum:"ok,warn,fail"`
 	Summary string `json:"summary"`
+	// Diagnosis is the cause when no address answered IKE: the route to
+	// the ePDG and what the exchange showed (set by Health).
+	Diagnosis *agentapi.DiagResult `json:"diagnosis,omitempty" required:"false"`
 }
 
 // EPDGDNS is the name lookup.
@@ -56,8 +61,9 @@ type IKEPing struct {
 	// Result: ok (the ePDG chose a proposal), no_proposal_chosen,
 	// invalid_ke_payload (it wants a Diffie-Hellman group not offered),
 	// error_notify (another error), no_answer, unreachable (ICMP port
-	// unreachable), bad_reply (not IKEv2).
-	Result string `json:"result" enum:"ok,no_proposal_chosen,invalid_ke_payload,error_notify,no_answer,unreachable,bad_reply"`
+	// unreachable: the host is up, nothing listens), no_route (this host has
+	// no route to the address), bad_reply (not IKEv2).
+	Result string `json:"result" enum:"ok,no_proposal_chosen,invalid_ke_payload,error_notify,no_answer,unreachable,no_route,bad_reply"`
 	Detail string `json:"detail"`
 	RTTMs  int64  `json:"rtt_ms"`
 	// Chosen is the proposal the ePDG accepted, when it did.
@@ -201,9 +207,27 @@ func summarizeProbe(r *EPDGProbeResult) (string, string) {
 		return "warn", fmt.Sprintf("%d of %d ePDG address(es) accept a proposal phones offer; phones that pick another address fail.", ok, len(r.IKE))
 	case answered > 0:
 		return "fail", "The ePDG answers IKEv2 but refuses the proposals phones commonly offer: widen its IKE proposals (AES-CBC or AES-GCM, SHA-1/SHA-2, MODP-1024/2048)."
-	default:
-		return "fail", "No ePDG address answered IKE_SA_INIT on UDP 500 from this host."
 	}
+	var refused, noRoute, silent int
+	for _, p := range r.IKE {
+		switch p.Result {
+		case "unreachable":
+			refused++
+		case "no_route":
+			noRoute++
+		case "no_answer":
+			silent++
+		}
+	}
+	switch {
+	case refused > 0 && noRoute == 0 && silent == 0:
+		return "fail", "ICMP port unreachable: the ePDG's host is up, but nothing listens on UDP 500. Is the ePDG running? (A service that keeps crashing and restarting looks like this too: check its logs.)"
+	case noRoute > 0 && refused == 0 && silent == 0:
+		return "fail", "No route to the ePDG's address from this host: the network it lives on isn't reachable. Check the routing status (OSPF/BGP neighbors, MTU) and static routes."
+	case silent > 0 && refused == 0 && noRoute == 0:
+		return "fail", "No answer on UDP 500 and no ICMP error: the ePDG's host is down, or a firewall between drops the packets (a host that is up with nothing listening would have answered with ICMP port unreachable)."
+	}
+	return "fail", "No ePDG address answered IKE_SA_INIT on UDP 500 from this host (some refused, some had no route or stayed silent: see each address)."
 }
 
 // IKEv2 numbers (RFC 7296 3, IANA "IKEv2 Parameters").
@@ -249,10 +273,13 @@ func ikePing(ctx context.Context, to netip.AddrPort) IKEPing {
 		reply, rtt, err := exchangeUDP(ctx, to, pkt)
 		p.RTTMs = rtt.Milliseconds()
 		if err != nil {
-			if errors.Is(err, syscall.ECONNREFUSED) {
-				p.Result, p.Detail = "unreachable", "ICMP port unreachable: nothing listens on UDP 500 at this address"
-			} else {
-				p.Result, p.Detail = "no_answer", "no answer to IKE_SA_INIT on UDP 500 (three tries): a firewall in the way, or no ePDG there"
+			switch {
+			case errors.Is(err, syscall.ECONNREFUSED):
+				p.Result, p.Detail = "unreachable", "ICMP port unreachable: the host is up but nothing listens on UDP 500 at this address (is the ePDG running?)"
+			case isNoRoute(err):
+				p.Result, p.Detail = "no_route", "this host has no route to this address (or a router answered ICMP network/host unreachable): check the routing status"
+			default:
+				p.Result, p.Detail = "no_answer", "no answer to IKE_SA_INIT on UDP 500 (three tries) and no ICMP error either: a firewall drops it, or the host is down"
 			}
 			return p
 		}
@@ -287,6 +314,12 @@ func ikePing(ctx context.Context, to netip.AddrPort) IKEPing {
 	}
 	p.Result, p.Detail = "error_notify", "the ePDG kept asking for another cookie or group"
 	return p
+}
+
+// isNoRoute is an ICMP network or host unreachable (from a router), or
+// the kernel having no route at all.
+func isNoRoute(err error) bool {
+	return errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETDOWN)
 }
 
 func supportedGroup(g int) bool { return g == 2 || g == 5 || g == 14 || g == 19 || g == 31 }
@@ -333,7 +366,7 @@ func exchangeUDP(ctx context.Context, to netip.AddrPort, pkt []byte) ([]byte, ti
 		if err == nil {
 			return buf[:n], time.Since(sent), nil
 		}
-		if errors.Is(err, syscall.ECONNREFUSED) {
+		if errors.Is(err, syscall.ECONNREFUSED) || isNoRoute(err) {
 			return nil, time.Since(start), err
 		}
 	}

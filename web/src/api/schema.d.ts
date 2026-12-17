@@ -2514,6 +2514,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network/routing/ospf/mtu-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ping an OSPF neighbor with the don't-fragment bit at the interface MTU (an MTU mismatch keeps OSPF in ExStart) */
+        post: operations["testOSPFMTU"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network/routing/ospf/routes": {
         parameters: {
             query?: never;
@@ -6638,8 +6655,48 @@ export interface components {
             /** @description What the device is read from: the REGISTER's User-Agent (no TAC database is used) */
             source: string;
         };
+        DiagConnect: {
+            address: string;
+            detail?: string;
+            /** Format: int64 */
+            port: number;
+            proto: string;
+            /** @enum {string} */
+            result: "ok" | "refused" | "timeout" | "unreachable" | "error";
+            /** Format: int64 */
+            rtt_ms: number;
+        };
+        DiagResolve: {
+            addresses: string[];
+            error?: string;
+            host: string;
+            source: string;
+        };
+        DiagResult: {
+            cached: boolean;
+            cause: string;
+            connect?: components["schemas"]["DiagConnect"];
+            id: string;
+            /** @enum {string} */
+            level: "ok" | "warn" | "err";
+            resolve: components["schemas"]["DiagResolve"];
+            route?: components["schemas"]["DiagRoute"];
+        };
+        DiagRoute: {
+            address: string;
+            default: boolean;
+            /** @description Set when there is no route */
+            error?: string;
+            gateway?: string;
+            interface: string;
+            mgmt_interface?: string;
+            prefix: string;
+            source: string;
+            via_mgmt: boolean;
+        };
         DiameterPeer: {
             apps: string[];
+            diagnosis?: components["schemas"]["DiagResult"];
             disabled: boolean;
             from: string;
             peer: string;
@@ -6694,6 +6751,7 @@ export interface components {
         EPDGProbeResult: {
             /** Format: date-time */
             checked_at: string;
+            diagnosis?: components["schemas"]["DiagResult"];
             dns?: components["schemas"]["EPDGDNS"];
             from_plmn: boolean;
             ike: components["schemas"]["IKEPing"][];
@@ -7164,6 +7222,15 @@ export interface components {
             diameter_port: number;
             ip: string;
         };
+        HTTPPeer: {
+            /** @description host:port */
+            address: string;
+            diagnosis?: components["schemas"]["DiagResult"];
+            from: string;
+            name: string;
+            /** @description A TCP connection to it works */
+            up: boolean;
+        };
         Health: {
             /**
              * Format: uri
@@ -7177,6 +7244,7 @@ export interface components {
             dns: components["schemas"]["NameCheck"][];
             functions: components["schemas"]["NFHealth"][];
             host: components["schemas"]["HostDetail"];
+            http_peers: components["schemas"]["HTTPPeer"][];
             peers: components["schemas"]["DiameterPeer"][];
             wifi: components["schemas"]["WiFiHealth"];
         };
@@ -7423,7 +7491,7 @@ export interface components {
             /** @description The ePDG supports NAT traversal (it sent NAT detection payloads) */
             nat_t: boolean;
             /** @enum {string} */
-            result: "ok" | "no_proposal_chosen" | "invalid_ke_payload" | "error_notify" | "no_answer" | "unreachable" | "bad_reply";
+            result: "ok" | "no_proposal_chosen" | "invalid_ke_payload" | "error_notify" | "no_answer" | "unreachable" | "no_route" | "bad_reply";
             /** Format: int64 */
             rtt_ms: number;
         };
@@ -8564,6 +8632,23 @@ export interface components {
             /** Format: int64 */
             params: number;
         };
+        MtuInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MtuInBody.json
+             */
+            readonly $schema?: string;
+            /** @description The OSPF neighbor's interface address */
+            address: string;
+            /** @description Our interface it is on */
+            interface: string;
+            /**
+             * Format: int64
+             * @description Packet size to test; 0 uses the interface's MTU
+             */
+            mtu: number;
+        };
         N5: {
             /**
              * Format: int64
@@ -9025,6 +9110,11 @@ export interface components {
             dead_s: number;
             /** Format: int64 */
             hello_s: number;
+            /**
+             * Format: int64
+             * @description The interface's MTU as OSPF sees it (0 when FRR doesn't say); a neighbor with another MTU stays in ExStart/Exchange
+             */
+            mtu: number;
             name: string;
             /** Format: int64 */
             neighbors: number;
@@ -9605,6 +9695,28 @@ export interface components {
             registration_expires: number;
             /** Format: int64 */
             tcp_processes: number;
+        };
+        PMTUResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PMTUResponse.json
+             */
+            readonly $schema?: string;
+            detail: string;
+            interface: string;
+            /** Format: int64 */
+            interface_mtu: number;
+            /** Format: int64 */
+            received: number;
+            /** @enum {string} */
+            result: "ok" | "too_big" | "no_answer" | "error";
+            /** Format: int64 */
+            seen_mtu?: number;
+            /** Format: int64 */
+            sent: number;
+            /** Format: int64 */
+            tested_mtu: number;
         };
         PSTN: {
             /**
@@ -18191,6 +18303,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetworkRoutingEvent"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testOSPFMTU: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MtuInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PMTUResponse"];
                 };
             };
             /** @description Error */

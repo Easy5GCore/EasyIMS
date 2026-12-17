@@ -35,7 +35,10 @@ type Health struct {
 	Deployed  bool           `json:"deployed"`
 	Functions []NFHealth     `json:"functions"`
 	Peers     []DiameterPeer `json:"peers"`
-	DNS       []NameCheck    `json:"dns"`
+	// HTTPPeers are the peers reached over HTTP (N5 to the SCP); empty
+	// when N5 is off.
+	HTTPPeers []HTTPPeer  `json:"http_peers"`
+	DNS       []NameCheck `json:"dns"`
 	// WiFi is Wi-Fi calling (ADR-0028): UEs by access, refused Wi-Fi
 	// registrations and the optional ePDG check.
 	WiFi WiFiHealth `json:"wifi"`
@@ -120,6 +123,9 @@ type DiameterPeer struct {
 	Up       bool     `json:"up"`
 	Disabled bool     `json:"disabled"`
 	Apps     []string `json:"apps"`
+	// Diagnosis is why a peer that is down is down: its name, the route
+	// to it and a connection test (set only while it is down).
+	Diagnosis *agentapi.DiagResult `json:"diagnosis,omitempty" required:"false"`
 }
 
 // NameCheck is a DNS name and what it resolves to.
@@ -142,7 +148,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	}
 	s := st.Site
 	s.Normalize()
-	h := &Health{CheckedAt: time.Now().UTC(), Deployed: st.Deployed, Peers: []DiameterPeer{}, DNS: []NameCheck{}}
+	h := &Health{CheckedAt: time.Now().UTC(), Deployed: st.Deployed, Peers: []DiameterPeer{}, HTTPPeers: []HTTPPeer{}, DNS: []NameCheck{}}
 
 	units := append([]string{}, StartOrder...)
 	if s.DNS.Mode == "bind" {
@@ -334,7 +340,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		run(func() { h.WiFi.Access = ReadAccess(cctx, ag, live, pools, time.Now()) })
 	}
 	if st.Deployed && live.WiFi.Probe.Enabled {
-		run(func() { h.WiFi.EPDG = p.EPDGCheck(ctx, live) })
+		run(func() { h.WiFi.EPDG = diagnoseEPDG(ctx, ag, p.EPDGCheck(ctx, live)) })
 	}
 	var crashes []agentapi.Crash
 	if ca, ok := ag.(CrashAgent); ok {
@@ -379,6 +385,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		})
 	}
 	wg.Wait()
+	// The cause next to the symptom: why peers are down (resolver, route,
+	// connection test), after the peers are known.
+	diagnosePeers(ctx, ag, live, h, fns)
 	acks, err := p.CrashAcks(ctx)
 	if err != nil {
 		p.log.Warn("reading the crash acknowledgements", "err", err)

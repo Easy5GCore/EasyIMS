@@ -92,6 +92,8 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/routing/check", s.handleRoutingCheck)
 	mux.HandleFunc("POST /v1/routing/query", s.handleRoutingQuery)
 	mux.HandleFunc("POST /v1/routing/disable", s.handleRoutingDisable)
+	mux.HandleFunc("POST /v1/diag/peers", s.handleDiagPeers)
+	mux.HandleFunc("POST /v1/diag/pmtu", s.handlePMTU)
 	mux.HandleFunc("POST /v1/db/provision", s.handleDBProvision)
 	mux.HandleFunc("POST /v1/ims/kamailio-rpc", s.handleKamRPC)
 	mux.HandleFunc("POST /v1/ims/rtpengine", s.handleRtpNG)

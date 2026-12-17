@@ -8,6 +8,7 @@ import {
   generateKey,
   masked,
   neighborHint,
+  ospfStuck,
   newRouting,
   overlaps,
   secretName,
@@ -32,6 +33,19 @@ test("hints come from FRR's reset reasons and stuck states", () => {
   assert.match(neighborHint("ospf", "ExStart/-"), /MTU/);
   assert.match(neighborHint("ospf", "Init/DROther"), /area, link type, timers and authentication/);
   assert.equal(neighborHint("bgp", "Established", ""), "");
+});
+
+test("OSPF hints name the cause: MTU in ExStart, DROther 2-Way is normal", () => {
+  const h = neighborHint("ospf", "ExStart/-", undefined, { iface: "vlan253", mtu: 9000 });
+  assert.match(h, /MTU mismatch/);
+  assert.match(h, /vlan253 has MTU 9000/);
+  assert.equal(ospfStuck("Exchange/DR"), true);
+  assert.equal(ospfStuck("Full/DR"), false);
+  assert.match(neighborHint("ospf", "2-Way/DROther"), /^Normal on a broadcast network/);
+  assert.match(neighborHint("ospf", "2-Way/-", undefined, { role: "DROther" }), /^Normal on a broadcast network/);
+  assert.match(neighborHint("ospf", "2-Way/-"), /DR or BDR/);
+  assert.match(neighborHint("ospf", "Init/DROther"), /doesn't hear ours/);
+  assert.equal(neighborHint("ospf", "Full/DR"), "");
 });
 
 test("uptime", () => {

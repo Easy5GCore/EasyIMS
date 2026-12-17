@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
-import { fmtUptime, neighborHint, stateTone } from "@/lib/routing";
+import { fmtUptime, neighborHint, ospfStuck, stateTone } from "@/lib/routing";
 import {
   Badge,
   Button,
@@ -116,11 +116,14 @@ interface Row {
   bfd?: string;
   hint: string;
   bgp?: BGPNeighbor;
+  /** An OSPF neighbor stuck in ExStart/Exchange: where the MTU test is offered. */
+  mtuTest?: { address: string; iface: string; mtu: number };
 }
 
 function rows(s: Status | undefined): Row[] {
   const out: Row[] = [];
-  for (const n of s?.ospf?.neighbors ?? [])
+  for (const n of s?.ospf?.neighbors ?? []) {
+    const own = (s?.ospf?.interfaces ?? []).find((i) => i.name === n.interface);
     out.push({
       key: `ospf-${n.router_id}-${n.address}`,
       protocol: "OSPF",
@@ -129,8 +132,10 @@ function rows(s: Status | undefined): Row[] {
       where: n.interface,
       state: n.state,
       upMs: n.up_ms,
-      hint: neighborHint("ospf", n.state),
+      hint: neighborHint("ospf", n.state, undefined, { iface: n.interface, mtu: own?.mtu, role: n.role }),
+      mtuTest: ospfStuck(n.state) && !n.ipv6 && n.address ? { address: n.address, iface: n.interface, mtu: own?.mtu ?? 0 } : undefined,
     });
+  }
   for (const n of s?.bgp?.neighbors ?? [])
     out.push({
       key: `bgp-${n.address}`,
@@ -230,7 +235,10 @@ export function NeighborsTable({
               <Td className="tabular-nums whitespace-nowrap">{fmtUptime(r.upMs)}</Td>
               <Td className="whitespace-nowrap">{r.prefixes ?? "—"}</Td>
               <Td className="text-[12.5px]">{r.bfd || "—"}</Td>
-              <Td className="max-w-[22rem] text-[12.5px] text-fg-muted">{r.hint || "—"}</Td>
+              <Td className="max-w-[22rem] text-[12.5px] text-fg-muted">
+                {r.hint || "—"}
+                {r.mtuTest && <MTUTest {...r.mtuTest} writable={writable} />}
+              </Td>
             </tr>
           ))}
           {s && list.length === 0 && (
@@ -254,6 +262,62 @@ export function NeighborsTable({
         />
       )}
     </Card>
+  );
+}
+
+/** MTUTest offers the don't-fragment ping to an OSPF neighbor that is stuck
+ * in ExStart or Exchange: at our interface's MTU, and at 1500 (the usual
+ * size on the other side). The agent runs it; it needs the network write
+ * permission because it sends packets. */
+function MTUTest({
+  address,
+  iface,
+  mtu,
+  writable,
+}: {
+  address: string;
+  iface: string;
+  mtu: number;
+  writable: boolean;
+}) {
+  const run = useMutation({
+    mutationFn: (size: number) =>
+      unwrap(
+        api.POST("/network/routing/ospf/mtu-test", {
+          body: { address, interface: iface, mtu: size },
+        }),
+      ),
+  });
+  const sizes = [...new Set([mtu, 1500].filter((x) => x > 0))];
+  return (
+    <div className="mt-1.5 space-y-1" onClick={(e) => e.stopPropagation()}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {sizes.map((size) => (
+          <Button
+            key={size}
+            size="sm"
+            disabled={!writable}
+            loading={run.isPending && run.variables === size}
+            title={`Send three don't-fragment pings of ${size} bytes to ${address} from ${iface}`}
+            onClick={() => run.mutate(size)}
+          >
+            Ping {address} at {size}
+            {size === mtu ? " (our MTU)" : ""}
+          </Button>
+        ))}
+      </div>
+      {run.error ? <ErrorBox error={run.error} /> : null}
+      {run.data && (
+        <p
+          className={cn(
+            "text-[12px]",
+            run.data.result === "ok" ? "text-ok" : run.data.result === "error" ? "text-err" : "text-warn",
+          )}
+        >
+          {run.data.detail}
+        </p>
+      )}
+    </div>
   );
 }
 

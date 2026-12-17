@@ -4,6 +4,7 @@ import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Badge, Callout, Table, Td, Th } from "@/components/ui";
 import { AccessBadge } from "@/components/AccessBadge";
 import { DeviceLabel } from "@/components/DeviceLabel";
+import { PeerCause } from "@/components/health/PeerCause";
 import {
   AccessSourceText,
   LastCell,
@@ -54,9 +55,15 @@ const ikeResults: Record<
     title: "Nothing came back on UDP port 500 in time.",
   },
   unreachable: {
-    label: "unreachable",
+    label: "port closed",
     tone: "err",
-    title: "This host has no route to that address, or the network refused the packet.",
+    title:
+      "ICMP port unreachable: the ePDG's host is up, but nothing listens on UDP port 500. Is the ePDG running?",
+  },
+  no_route: {
+    label: "no route",
+    tone: "err",
+    title: "This host has no route to that address, or a router said the network or host is unreachable.",
   },
   bad_reply: {
     label: "unreadable reply",
@@ -89,6 +96,7 @@ export function EPDGCheck({ r }: { r: EPDGResult }) {
         </span>
       </div>
       <Callout tone={st.tone}>{r.summary}</Callout>
+      {r.diagnosis && <PeerCause d={r.diagnosis} className="px-1" />}
       {r.dns && <EPDGDNS dns={r.dns} />}
       {r.ike.length > 0 && (
         <div className="overflow-hidden rounded-md border border-line">
@@ -108,7 +116,7 @@ export function EPDGCheck({ r }: { r: EPDGResult }) {
             <tbody>
               {r.ike.map((p) => {
                 const res = ikeResults[p.result];
-                const answered = !["no_answer", "unreachable"].includes(p.result);
+                const answered = !["no_answer", "unreachable", "no_route"].includes(p.result);
                 return (
                   <tr key={p.address}>
                     <Td className="mono text-[12.5px]">{p.address}</Td>

@@ -131,7 +131,11 @@ Start a trace with **PSTN GW** selected so both of the gateway's legs and the ca
 
 Diameter connects the CSCFs to the HSS (Cx) and the P-CSCF to the PCRF (Rx, for 4G policy). A closed peer breaks registrations (Cx) or dedicated bearers (Rx).
 
-1. **Health**, the **Diameter peers** section of the P-, I- and S-CSCF cards, shows each connection: who, where, and whether it is open.
+1. **Health**, the **Diameter peers** section of the P-, I- and S-CSCF cards, shows each connection: who, where, and whether it is open. Under a peer that is down, EasyIMS prints the **cause** in one line, and **How this was found** opens the evidence: which resolver answered for the peer's name, the route this host uses to reach it (interface, gateway and where the route came from: connected, static, OSPF, BGP or a default route), and a TCP or SCTP connection test (refused, no answer, or connected). The same line appears in the problem list on Health and on the Overview.
+   - **"leaves by the default route (the management link)"**: no route to the peer's network was learned, so its traffic goes out of the management interface. Look at **Network → Dynamic routing → Status**: an OSPF neighbor stuck in ExStart or Exchange is usually an MTU mismatch between the two ends of the transit link.
+   - **"refused"**: the host is reachable but nothing listens on the port: the peer's service isn't running.
+   - **"no answer"**: a firewall, the host is down, or there is no way back to this host.
+   - **"connects, but the peer is not in an open state"**: the transport works, so the capabilities exchange fails: check identities and realms on both ends.
 2. **Cx peers** (I-CSCF and S-CSCF to the HSS) are on loopback. If they are down, the HSS is usually not running: check its Health card and the **HSS** logs (database connection, configuration errors).
 3. **Rx peer** (P-CSCF and PCRF): the PCRF connects to the P-CSCF's Rx port (3871) on its core-facing address (the UE-facing address unless you moved Rx, see [Service addresses](/docs/network/service-addresses)), or the P-CSCF to the PCRF, depending on the packet core. Check:
    - the PCRF's address and port in IMS setup;

@@ -428,7 +428,14 @@ default; turn it on on the Wi-Fi Calling page, under **ePDG check**, and deploy.
 2. It sends **one IKEv2 `IKE_SA_INIT`** to each address on UDP 500, with the proposals phones
    commonly offer, and classifies the answer: answered (with the proposal the ePDG chose, and
    **NAT-T: supported / not offered**: phones behind home routers need NAT traversal),
-   `NO_PROPOSAL_CHOSEN`, `INVALID_KE_PAYLOAD`, another error notify, no answer, or unreachable.
+   `NO_PROPOSAL_CHOSEN`, `INVALID_KE_PAYLOAD`, another error notify, **port closed**, **no route**
+   or **no answer**. These three failures mean different things: *port closed* is an ICMP port
+   unreachable (the ePDG's host is up but nothing listens on UDP 500: is the ePDG running, or
+   crash-looping?), *no route* means this host has no route to the address (or a router said the
+   network is unreachable), and *no answer* is silence with no ICMP error (the host is down, or a
+   firewall drops UDP 500). When no address answers, the result also shows the cause with the
+   route this host uses to the ePDG, and says so when that route is the default route out of the
+   management interface instead of the service network.
 3. It never authenticates and never builds a tunnel: the exchange is abandoned after the first
    answer. Results are cached for a minute.
 
@@ -464,7 +471,9 @@ In the US, an operator that offers Wi-Fi calling with PSTN service must also col
 | The tunnel comes up and the phone deletes it within a second; ePDG log: `handover PAA mismatch` | The ePDG didn't send the phone's address on the handover, so the PGW gave a new one | Fix the ePDG (see [vectorcore-ePDG and vectorcore-aaa](#vectorcore-epdg-and-vectorcore-aaa)). |
 | The tunnel is up but nothing from the phone reaches the P-CSCF; `XfrmInNoStates` rises on the ePDG host | The IPsec local address isn't the address the phone sends to | Give the route to the Wi-Fi networks the ePDG's address as source. |
 | Wi-Fi registration works but larger packets or calls fail | GTP-U packets over 1500 bytes are dropped between the ePDG and the UPF | Raise the MTU on that path to at least 1536 bytes. |
-| ePDG check: no answer | Nothing answers on UDP 500 at that address: a firewall, a wrong address, or the ePDG isn't running | Check the address the name resolves to and the firewalls between the host and the ePDG. |
+| ePDG check: no answer | Silence on UDP 500 and no ICMP error: the host is down, or a firewall drops the packets | Check the address the name resolves to and the firewalls between the host and the ePDG. |
+| ePDG check: port closed | ICMP port unreachable: the ePDG's host is up, but nothing listens on UDP 500 | Start the ePDG; if it keeps restarting, read its logs (a crash-looping service looks exactly like this). |
+| ePDG check: no route | This host has no route to the ePDG's address | Check the routing status (OSPF and BGP neighbors, MTU) and static routes. |
 | ePDG check: `NO_PROPOSAL_CHOSEN` | The ePDG accepts none of the IKE proposals phones commonly offer | Widen its IKE proposals (AES-CBC or AES-GCM, SHA-1/SHA-2, MODP-1024/2048). |
 | ePDG check: `INVALID_KE_PAYLOAD` | The ePDG wants a Diffie-Hellman group phones don't commonly offer | Allow the common groups (MODP-1024/2048, ECP-256). |
 | vectorcore-ePDG doesn't start | Its certificate lacks the key usage `digitalSignature` | Reissue the certificate with it (TS 33.402 §8.2.4.3). |
