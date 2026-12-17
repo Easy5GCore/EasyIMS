@@ -212,6 +212,12 @@ func (s *Server) handleWrite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, st, code, err)
 		return
 	}
+	for _, f := range req.Files {
+		if f.Path == "/etc/hosts" && s.guard != nil {
+			// The block just written is the one to put back if something removes it.
+			s.guard.recordHosts()
+		}
+	}
 	writeJSON(w, agentapi.FileWriteBatchResponse{Files: files})
 }
 

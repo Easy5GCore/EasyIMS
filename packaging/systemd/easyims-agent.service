@@ -3,6 +3,8 @@ Description=EasyIMS privileged agent
 Documentation=https://github.com/paulmataruso/EasyIMS
 After=local-fs.target
 Before=easyims-api.service
+# Never give up restarting: nothing else would bring these back.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

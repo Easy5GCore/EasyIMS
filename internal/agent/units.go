@@ -292,6 +292,9 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
+	// A deployment or an operator acts on the unit: the watchdog leaves it
+	// alone for a while, and a stop holds it down.
+	s.wd.touch(req.Unit, req.Action)
 	// The state before the action tells a real change from a no-op (a
 	// start of a unit that is already running). Unknown when it can't be read.
 	before, beforeErr := s.units.status(ctx, req.Unit)
@@ -345,6 +348,7 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("agent: unit status after action failed", "unit", req.Unit, "err", err)
 	}
 	noop := beforeErr == nil && err == nil && result == "done" && unitActionNoOp(req.Action, before, st)
+	s.wd.touch(req.Unit, req.Action)
 	s.log.Info("agent: unit action", "unit", req.Unit, "action", req.Action, "result", result, "noop", noop)
 	writeJSON(w, agentapi.UnitActionResponse{Unit: req.Unit, Action: req.Action, Result: result, Status: st, NoOp: noop})
 }

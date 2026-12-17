@@ -44,6 +44,18 @@ type Health struct {
 	WiFi WiFiHealth `json:"wifi"`
 	// Host is the host card: load, memory, disks, kernel and chrony.
 	Host HostDetail `json:"host"`
+	// Watchdog is self-recovery (ADR-0040): the switches, each service's
+	// state and the log of what it recovered. Absent when the agent can't say.
+	Watchdog *agentapi.WatchdogState `json:"watchdog,omitempty" required:"false"`
+	// HostGuard is what changed on the host underneath EasyIMS (ADR-0040).
+	HostGuard *agentapi.HostGuardState `json:"host_guard,omitempty" required:"false"`
+}
+
+// SelfCareAgent is what the self-recovery and host-guard parts of Health
+// need from the agent; the agent client has it.
+type SelfCareAgent interface {
+	Watchdog(ctx context.Context) (*agentapi.WatchdogState, error)
+	HostGuard(ctx context.Context) (*agentapi.HostGuardState, error)
 }
 
 // WiFiHealth is the Wi-Fi calling part of Health.
@@ -368,6 +380,18 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 			}
 		})
 	}
+	if sa, ok := ag.(SelfCareAgent); ok {
+		run(func() {
+			if v, err := sa.Watchdog(cctx); err == nil {
+				h.Watchdog = v
+			}
+		})
+		run(func() {
+			if v, err := sa.HostGuard(cctx); err == nil {
+				h.HostGuard = v
+			}
+		})
+	}
 	var errLogs map[string][]HealthLogLine
 	if lg, ok := ag.(LogAgent); ok {
 		run(func() { errLogs = errorLogs(cctx, lg, allUnits) })
@@ -393,6 +417,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 		p.log.Warn("reading the crash acknowledgements", "err", err)
 	}
 	addCrashes(fns, unitsOf, crashes, acks, time.Now())
+	addWatchdogProblems(fns, unitsOf, h.Watchdog)
 
 	for _, f := range fns {
 		if f.Key == "dns" && s.DNS.Mode != "bind" {
@@ -1073,4 +1098,20 @@ func mmtelHealth(ctx context.Context, m MMTel, f *NFHealth) {
 		Metric{Label: "Call decisions", Value: strconv.FormatFloat(st.Decisions, 'f', 0, 64)},
 		Metric{Label: "Decision errors", Value: strconv.FormatFloat(st.Errors, 'f', 0, 64), Tone: tone},
 	)
+}
+
+// addWatchdogProblems makes a function a warning when the watchdog gave up
+// on one of its services: the service needs an operator.
+func addWatchdogProblems(fns []*NFHealth, unitsOf map[string][]string, w *agentapi.WatchdogState) {
+	if w == nil {
+		return
+	}
+	for _, f := range fns {
+		for _, c := range w.Components {
+			if c.State != agentapi.WatchGaveUp || !slices.Contains(unitsOf[f.Key], c.Unit) {
+				continue
+			}
+			f.Problems = append(f.Problems, fmt.Sprintf("self-recovery gave up on %s after %d attempts in the last hour: %s", c.Unit, c.Attempts, c.Reason))
+		}
+	}
 }

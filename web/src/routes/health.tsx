@@ -25,6 +25,10 @@ import {
   ProblemList,
 } from "@/components/health/Summary";
 import { byGroup, groupStats, summarize } from "@/lib/healthpage";
+import {
+  HostChangesCard,
+  SelfRecoveryCard,
+} from "@/components/health/SelfCare";
 import { TestPhoneCard } from "@/components/testphone/TestPhoneCard";
 import { WrongAPNPanel } from "@/components/wifi/access";
 import {
@@ -171,6 +175,8 @@ export function HealthPage() {
               </div>
             </section>
           )}
+          {d.watchdog && <SelfRecoveryCard w={d.watchdog} />}
+          {d.host_guard && <HostChangesCard g={d.host_guard} />}
           <div className="mb-4">
             <TestPhoneCard />
           </div>
