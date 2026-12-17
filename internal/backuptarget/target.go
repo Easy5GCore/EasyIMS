@@ -49,6 +49,9 @@ type Target interface {
 	Put(ctx context.Context, name string, r io.Reader, size int64, sum string) (Stored, error)
 	// List returns the backup files (names EasyIMS makes) on the target.
 	List(ctx context.Context) ([]Object, error)
+	// Open reads one backup file back, as stored, and returns its size.
+	// The caller streams and closes it; nothing is held in memory.
+	Open(ctx context.Context, name string) (io.ReadCloser, int64, error)
 	// Delete removes one backup file.
 	Delete(ctx context.Context, name string) error
 	// Close ends the connection.

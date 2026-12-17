@@ -285,8 +285,11 @@ func (s *Server) registerBackup() {
 			}
 			up, err := s.d.Agent.UploadBackup(ctx, in.body, s.uploadLimit(ctx))
 			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "backup.upload", TargetType: "backup", TargetID: "full", Result: audit.ResultFailure, Error: err.Error(),
+					Details: map[string]any{"filename": in.Filename}})
 				return nil, s.backupErr(err)
 			}
+			s.auditWrite(ctx, audit.Entry{Action: "backup.upload", TargetType: "backup", TargetID: up.ID, Details: map[string]any{"filename": in.Filename, "size": up.Size, "kind": "full"}})
 			return &struct{ Body agentapi.BackupUpload }{Body: *up}, nil
 		})
 
@@ -310,9 +313,16 @@ func (s *Server) registerBackup() {
 				return nil, huma.Error422UnprocessableEntity("this is a subscriber backup: restore it on the Subscribers page")
 			}
 			res, err := s.d.Agent.InspectBackup(ctx, agentapi.BackupInspectRequest{Upload: in.Body.Upload, Name: in.Body.Name, Passphrase: in.Body.Passphrase})
+			target := in.Body.Name
+			if target == "" {
+				target = in.Body.Upload
+			}
 			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "backup.inspect", TargetType: "backup", TargetID: target, Result: audit.ResultFailure, Error: err.Error()})
 				return nil, s.backupErr(err)
 			}
+			s.auditWrite(ctx, audit.Entry{Action: "backup.inspect", TargetType: "backup", TargetID: target,
+				Details: map[string]any{"source_host": res.Manifest.Hostname, "created": res.Manifest.Created, "backup_version": res.Manifest.EasyIMSVersion}})
 			return &struct{ Body agentapi.BackupInspection }{Body: *res}, nil
 		})
 

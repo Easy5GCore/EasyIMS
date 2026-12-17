@@ -977,7 +977,7 @@ function FilesDialog({ t, onClose }: { t: Target; onClose: () => void }) {
       onOpenChange={(v) => !v && onClose()}
       wide
       title={`Backups on ${t.name}`}
-      description="Backup files EasyIMS made, as the target lists them. Restore by downloading one from there and using Upload and restore."
+      description="Backup files EasyIMS made, as the target lists them. Download one to keep a copy or to restore it from the Backup & restore tab with Upload and restore."
       footer={<Button onClick={onClose}>Close</Button>}
     >
       {q.isLoading ? (
@@ -993,6 +993,7 @@ function FilesDialog({ t, onClose }: { t: Target; onClose: () => void }) {
               <Th>File</Th>
               <Th className="text-right">Size</Th>
               <Th>Written</Th>
+              <Th />
             </tr>
           </thead>
           <tbody>
@@ -1003,6 +1004,15 @@ function FilesDialog({ t, onClose }: { t: Target; onClose: () => void }) {
                   {fmtBytes(o.size)}
                 </Td>
                 <Td className="whitespace-nowrap">{fmtTime(o.mod_time)}</Td>
+                <Td className="text-right whitespace-nowrap">
+                  <a
+                    href={`/api/v1/backup/targets/${encodeURIComponent(t.id)}/files/${encodeURIComponent(o.name)}/download`}
+                    download={o.name}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-surface-3"
+                  >
+                    <Download className="size-3.5" /> Download
+                  </a>
+                </Td>
               </tr>
             ))}
           </tbody>

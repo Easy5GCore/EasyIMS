@@ -65,6 +65,15 @@ the page with their size, what they hold and the SHA-256 of the file (to check a
 with `sha256sum`). **Download** a copy to keep it off the host: a backup on the host doesn't survive
 losing the host.
 
+Backups that only exist on an off-host target can be downloaded too: open **Files…** on the target
+in **Scheduled backups**, and **Download** the file. EasyIMS reads it back from the target (SFTP,
+S3-compatible or directory) and streams it to your browser as stored, still encrypted; nothing is
+held in memory or on the host. Use **Upload and restore…** with that file to restore from it.
+Downloads, uploads, previews and restores each leave an entry in the audit log (`backup.download`,
+`backup.upload`, `backup.inspect`, `backup.restore`). Everything here needs the full-backup
+permission (administrators); a subscriber backup also needs the subscriber-backup permission. The
+largest file that can be uploaded is the **Largest upload** setting.
+
 The file format is open: a gzip-compressed tar, encrypted with [age](https://age-encryption.org)
 to your passphrase (scrypt), or for scheduled backups to an age public key. `age -d backup.easyims-backup | tar -tz`
 lists it on any machine (`age -d -i identity.txt ...` for a key).

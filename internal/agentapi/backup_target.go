@@ -40,6 +40,17 @@ func (c *Client) TargetList(ctx context.Context, dir string) ([]TargetFile, erro
 	return out, c.do(ctx, http.MethodPost, "/v1/backup/target/list", TargetDirRequest{Dir: dir}, &out)
 }
 
+// TargetOpen streams one backup file from a local target directory, as
+// stored, with its size.
+func (c *Client) TargetOpen(ctx context.Context, dir, name string) (io.ReadCloser, int64, error) {
+	q := url.Values{"dir": {dir}, "name": {name}}
+	resp, err := c.get(ctx, "/v1/backup/target/get?"+q.Encode())
+	if err != nil {
+		return nil, 0, err
+	}
+	return resp.Body, resp.ContentLength, nil
+}
+
 // TargetDelete deletes one backup file from a local target directory.
 func (c *Client) TargetDelete(ctx context.Context, dir, name string) error {
 	return c.do(ctx, http.MethodPost, "/v1/backup/target/delete", TargetDirRequest{Dir: dir, Name: name}, nil)

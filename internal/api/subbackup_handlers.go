@@ -159,8 +159,11 @@ func (s *Server) registerSubscriberBackups(tags []string, list func(context.Cont
 			}
 			up, err := s.d.Agent.UploadBackup(ctx, in.body, min(s.uploadLimit(ctx), 1<<30))
 			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "backup.upload", TargetType: "backup", TargetID: "subscribers", Result: audit.ResultFailure, Error: err.Error(),
+					Details: map[string]any{"filename": in.Filename}})
 				return nil, s.backupErr(err)
 			}
+			s.auditWrite(ctx, audit.Entry{Action: "backup.upload", TargetType: "backup", TargetID: up.ID, Details: map[string]any{"filename": in.Filename, "size": up.Size, "kind": "subscribers"}})
 			return &struct{ Body agentapi.BackupUpload }{Body: *up}, nil
 		})
 

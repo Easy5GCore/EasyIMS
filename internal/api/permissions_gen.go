@@ -63,6 +63,7 @@ var operationAuth = map[string]opAuth{
 	"discardDraft":                 {Permissions: []string{"config.write"}},
 	"discardFullBackupInspection":  {Permissions: []string{"backup.full"}},
 	"dismissRestoredNetwork":       {Permissions: []string{"network.write"}},
+	"downloadBackupTargetFile":     {Permissions: []string{"backup.full"}, Conditional: []string{"backup.subscribers"}},
 	"downloadCA":                   {Permissions: []string{"system.read"}},
 	"downloadFullBackup":           {Permissions: []string{"backup.full"}},
 	"downloadJobLog":               {Permissions: []string{"jobs.read"}},
