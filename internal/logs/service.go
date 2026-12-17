@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/configengine"
@@ -44,6 +42,7 @@ type Service struct {
 
 	mu      sync.Mutex
 	running map[uint64]bool
+	workers map[uint64]*worker
 	baseCtx context.Context
 	kick    chan struct{}
 }
@@ -57,7 +56,7 @@ func NewService(db *sql.DB, src Source, secrets Secrets, aud Auditor, comps func
 	}
 	return &Service{
 		src: src, store: NewStore(db), secrets: secrets, audit: aud, comps: comps, log: log, host: host,
-		running: map[uint64]bool{}, baseCtx: context.Background(), kick: make(chan struct{}, 1),
+		running: map[uint64]bool{}, workers: map[uint64]*worker{}, baseCtx: context.Background(), kick: make(chan struct{}, 1),
 	}
 }
 
@@ -225,43 +224,51 @@ func (s *Service) Export(ctx context.Context, f Filter, format string, limit int
 
 /* ---------- destinations ---------- */
 
-func secretName(id uint64) string { return fmt.Sprintf("logship.%d.ssh_key", id) }
+const (
+	secretCA   = "tls_ca"
+	secretCert = "tls_cert"
+	secretKey  = "tls_key"
+	pollEvery  = 3 * time.Second
+	backoffMin = 3 * time.Second
+	backoffMax = time.Minute
+)
 
-func (s *Service) keyComment(name string) string {
-	clean := strings.Map(func(r rune) rune {
-		if r == ' ' {
-			return '-'
-		}
-		return r
-	}, name)
-	return "easyims-logship-" + clean + "@" + s.host
+func secretName(id uint64, part string) string { return fmt.Sprintf("logship.%d.%s", id, part) }
+
+// worker is the in-memory state of one destination's forwarding.
+type worker struct {
+	sender  *Sender
+	version time.Time // the destination's UpdatedAt the sender was built for
+	nextAt  time.Time
+	backoff time.Duration
+	// failing is set after a failed run and on the first one: the backlog is
+	// checked against its limit before sending.
+	failing bool
+	lastErr string
+}
+
+func (w *worker) close() {
+	if w.sender != nil {
+		w.sender.Close()
+		w.sender = nil
+	}
 }
 
 func (s *Service) decorate(d *Destination) *Destination {
-	d.AuthorizedKeysLine = AuthorizedKeysLine(d.PublicKey, s.keyComment(d.Name))
 	s.mu.Lock()
 	d.Status.Running = s.running[d.ID]
 	s.mu.Unlock()
 	switch {
+	case d.NeedsReconfiguration:
+		d.Status.State = "needs_reconfiguration"
 	case !d.Enabled:
 		d.Status.State = "disabled"
-	case d.HostKey == "":
-		d.Status.State = "needs_host_key"
 	case d.Status.LastError != "" && (d.Status.LastSuccessAt == nil || d.Status.LastErrorAt == nil || d.Status.LastErrorAt.After(*d.Status.LastSuccessAt)):
 		d.Status.State = "error"
 	case d.Status.LastSuccessAt == nil:
 		d.Status.State = "pending"
 	default:
 		d.Status.State = "ok"
-	}
-	if d.Enabled && d.HostKey != "" {
-		next := time.Now().UTC()
-		if d.Status.LastRunAt != nil {
-			if n := d.Status.LastRunAt.Add(time.Duration(d.IntervalSeconds) * time.Second); n.After(next) {
-				next = n
-			}
-		}
-		d.Status.NextRunAt = &next
 	}
 	return d
 }
@@ -287,187 +294,193 @@ func (s *Service) Destination(ctx context.Context, id uint64) (*Destination, err
 	return s.decorate(d), nil
 }
 
-// CreateDestination stores a destination and generates its key pair.
+// checkTLS validates the PEM data of an input and returns what will be stored.
+func checkTLS(in *DestinationInput, hadCA, hadClient bool) (hasCA, hasClient bool, err error) {
+	hasCA, hasClient = hadCA, hadClient
+	if in.ClearCA {
+		hasCA = false
+	}
+	if in.ClearClient {
+		hasClient = false
+	}
+	if in.Transport != TransportTLS && (in.CAPEM != "" || in.ClientCertPEM != "" || in.ClientKeyPEM != "") {
+		return false, false, errors.New("a CA bundle and client certificate apply to the TLS transport only")
+	}
+	if in.CAPEM != "" {
+		if _, err := TLSConfig(TLSMaterial{CAPEM: in.CAPEM, Verify: true}, "x"); err != nil {
+			return false, false, fmt.Errorf("CA bundle: %w", err)
+		}
+		hasCA = true
+	}
+	if (in.ClientCertPEM == "") != (in.ClientKeyPEM == "") {
+		return false, false, errors.New("client certificate: give the certificate and its private key together")
+	}
+	if in.ClientCertPEM != "" {
+		if _, err := TLSConfig(TLSMaterial{CertPEM: in.ClientCertPEM, KeyPEM: in.ClientKeyPEM, Verify: true}, "x"); err != nil {
+			return false, false, err
+		}
+		hasClient = true
+	}
+	return hasCA, hasClient, nil
+}
+
+// storeTLS writes the submitted PEM data into the secret store.
+func (s *Service) storeTLS(ctx context.Context, id uint64, name string, in DestinationInput) error {
+	put := func(part, pem, what string) error {
+		if _, err := s.secrets.Put(ctx, secretName(id, part), pem, what+" for log destination "+name); err != nil {
+			return fmt.Errorf("store the %s: %w", what, err)
+		}
+		return nil
+	}
+	if in.CAPEM != "" {
+		if err := put(secretCA, in.CAPEM, "CA bundle"); err != nil {
+			return err
+		}
+	}
+	if in.ClientCertPEM != "" {
+		if err := put(secretCert, in.ClientCertPEM, "client certificate"); err != nil {
+			return err
+		}
+		if err := put(secretKey, in.ClientKeyPEM, "client private key"); err != nil {
+			return err
+		}
+	}
+	if in.ClearCA && in.CAPEM == "" {
+		_ = s.secrets.Delete(ctx, secretName(id, secretCA))
+	}
+	if in.ClearClient && in.ClientCertPEM == "" {
+		_ = s.secrets.Delete(ctx, secretName(id, secretCert))
+		_ = s.secrets.Delete(ctx, secretName(id, secretKey))
+	}
+	return nil
+}
+
+// CreateDestination stores a destination and its TLS material.
 func (s *Service) CreateDestination(ctx context.Context, in DestinationInput) (*Destination, error) {
-	if err := in.Validate(s.Catalog()); err != nil {
+	if err := in.DestinationConfig.Validate(s.Catalog()); err != nil {
 		return nil, invalid(err)
 	}
-	id, err := s.store.Create(ctx, in, time.Now())
+	hasCA, hasClient, err := checkTLS(&in, false, false)
+	if err != nil {
+		return nil, invalid(err)
+	}
+	id, err := s.store.Create(ctx, in.DestinationConfig, hasCA, hasClient, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.newKey(ctx, id, in.Name); err != nil {
-		_ = s.store.Delete(context.WithoutCancel(ctx), id)
+	if err := s.storeTLS(ctx, id, in.Name, in); err != nil {
+		_ = s.DeleteDestination(context.WithoutCancel(ctx), id)
 		return nil, err
 	}
 	s.poke()
 	return s.Destination(ctx, id)
 }
 
-// newKey generates a key pair, stores the private key in the secret store
-// and records the public key.
-func (s *Service) newKey(ctx context.Context, id uint64, name string) (*KeyPair, error) {
-	kp, err := GenerateKey(s.keyComment(name))
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.secrets.Put(ctx, secretName(id), kp.PrivatePEM, "SSH key for log shipping destination "+name); err != nil {
-		return nil, fmt.Errorf("store the private key: %w", err)
-	}
-	if err := s.store.SetPublicKey(ctx, id, kp.Public, kp.Fingerprint); err != nil {
-		return nil, err
-	}
-	return kp, nil
-}
-
-// UpdateDestination changes a destination. A new host or port clears the
-// pinned host key; hostKeyCleared reports that.
-func (s *Service) UpdateDestination(ctx context.Context, id uint64, in DestinationInput) (d *Destination, hostKeyCleared bool, err error) {
-	if err := in.Validate(s.Catalog()); err != nil {
-		return nil, false, invalid(err)
+// UpdateDestination changes a destination. Empty PEM fields keep what is stored.
+func (s *Service) UpdateDestination(ctx context.Context, id uint64, in DestinationInput) (*Destination, error) {
+	if err := in.DestinationConfig.Validate(s.Catalog()); err != nil {
+		return nil, invalid(err)
 	}
 	cur, err := s.store.Get(ctx, id)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	hostKeyCleared = cur.HostKey != "" && (!strings.EqualFold(cur.Host, in.Host) || cur.Port != in.Port)
-	if err := s.store.Update(ctx, id, in, hostKeyCleared); err != nil {
-		return nil, false, err
+	hasCA, hasClient, err := checkTLS(&in, cur.HasCA, cur.HasClientCert)
+	if err != nil {
+		return nil, invalid(err)
+	}
+	if err := s.storeTLS(ctx, id, in.Name, in); err != nil {
+		return nil, err
+	}
+	if err := s.store.Update(ctx, id, in.DestinationConfig, hasCA, hasClient); err != nil {
+		return nil, err
 	}
 	s.poke()
-	d, err = s.Destination(ctx, id)
-	return d, hostKeyCleared, err
-}
-
-// DeleteDestination removes a destination and its private key.
-func (s *Service) DeleteDestination(ctx context.Context, id uint64) error {
-	if err := s.store.Delete(ctx, id); err != nil {
-		return err
-	}
-	return s.secrets.Delete(ctx, secretName(id))
-}
-
-// RotateKey replaces a destination's key pair. The new public key must be
-// added to the remote authorized_keys before the next run.
-func (s *Service) RotateKey(ctx context.Context, id uint64) (*Destination, error) {
-	d, err := s.store.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.newKey(ctx, id, d.Name); err != nil {
-		return nil, err
-	}
 	return s.Destination(ctx, id)
 }
 
-// HostKeyInfo is a host key presented by a server.
-type HostKeyInfo struct {
-	Key         string `json:"key" doc:"authorized_keys format"`
-	Type        string `json:"type"`
-	Fingerprint string `json:"fingerprint"`
-	// Pinned is the currently accepted fingerprint, if any.
-	Pinned string `json:"pinned,omitempty"`
-	// Matches is true when the presented key is the pinned one.
-	Matches bool `json:"matches"`
-}
-
-// FetchHostKey connects to the destination and returns its host key.
-func (s *Service) FetchHostKey(ctx context.Context, id uint64) (*HostKeyInfo, error) {
-	d, err := s.store.Get(ctx, id)
-	if err != nil {
-		return nil, err
+// DeleteDestination removes a destination and its TLS material.
+func (s *Service) DeleteDestination(ctx context.Context, id uint64) error {
+	err := s.store.Delete(ctx, id)
+	for _, p := range []string{secretCA, secretCert, secretKey} {
+		_ = s.secrets.Delete(ctx, secretName(id, p))
 	}
-	k, err := FetchHostKey(ctx, HostAddr(d.Host, d.Port))
-	if err != nil {
-		return nil, fmt.Errorf("fetch the host key from %s: %w", HostAddr(d.Host, d.Port), err)
+	s.mu.Lock()
+	if w := s.workers[id]; w != nil && !s.running[id] {
+		w.close()
+		delete(s.workers, id)
 	}
-	info := &HostKeyInfo{Key: MarshalHostKey(k), Type: k.Type(), Fingerprint: ssh.FingerprintSHA256(k), Pinned: d.HostKeyFingerprint}
-	info.Matches = info.Pinned == info.Fingerprint
-	return info, nil
-}
-
-// ErrHostKeyChanged is returned when the key changed between fetch and accept.
-var ErrHostKeyChanged = errors.New("the server now presents a different host key than the one shown; fetch it again")
-
-// AcceptHostKey pins the server's host key. The server is contacted again
-// and its key must have the fingerprint the administrator saw.
-func (s *Service) AcceptHostKey(ctx context.Context, id uint64, fingerprint string) (*Destination, *HostKeyInfo, error) {
-	info, err := s.FetchHostKey(ctx, id)
-	if err != nil {
-		return nil, nil, err
-	}
-	if info.Fingerprint != strings.TrimSpace(fingerprint) {
-		return nil, info, ErrHostKeyChanged
-	}
-	if err := s.store.SetHostKey(ctx, id, info.Key, info.Fingerprint, time.Now()); err != nil {
-		return nil, nil, err
-	}
-	s.poke()
-	d, err := s.Destination(ctx, id)
-	return d, info, err
-}
-
-func (s *Service) target(ctx context.Context, d *Destination) (Target, error) {
-	t := Target{Addr: HostAddr(d.Host, d.Port), User: d.User}
-	if d.HostKey == "" {
-		return t, ErrNoHostKey
-	}
-	hk, err := ParseHostKey(d.HostKey)
-	if err != nil {
-		return t, fmt.Errorf("pinned host key: %w", err)
-	}
-	t.HostKey = hk
-	pemKey, err := s.secrets.Get(ctx, secretName(d.ID))
-	if err != nil {
-		return t, fmt.Errorf("the destination's private key is missing from the secret store (rotate the key): %w", err)
-	}
-	signer, err := ssh.ParsePrivateKey([]byte(pemKey))
-	if err != nil {
-		return t, errors.New("the destination's private key can't be read (rotate the key)")
-	}
-	t.Signer = signer
-	return t, nil
-}
-
-// explain turns SSH errors into advice.
-func explain(err error) error {
-	if err == nil {
-		return nil
-	}
-	if strings.Contains(err.Error(), "unable to authenticate") {
-		return fmt.Errorf("the server refused EasyIMS's key: add the authorized_keys line to the remote account (%w)", err)
-	}
+	s.mu.Unlock()
 	return err
 }
 
-// TestResult is the outcome of a connection test.
-type TestResult struct {
+// senderConfig loads a destination's TLS material and builds its sender settings.
+func (s *Service) senderConfig(ctx context.Context, d *Destination) (SenderConfig, error) {
+	cfg := SenderConfig{Transport: d.Transport, Host: d.Host, Port: d.Port}
+	if d.Transport != TransportTLS {
+		return cfg, nil
+	}
+	m := TLSMaterial{ServerName: d.TLSServerName, Verify: d.TLSVerify}
+	var err error
+	if d.HasCA {
+		if m.CAPEM, err = s.secrets.Get(ctx, secretName(d.ID, secretCA)); err != nil {
+			return cfg, fmt.Errorf("the CA bundle is missing from the secret store (upload it again): %w", err)
+		}
+	}
+	if d.HasClientCert {
+		if m.CertPEM, err = s.secrets.Get(ctx, secretName(d.ID, secretCert)); err != nil {
+			return cfg, fmt.Errorf("the client certificate is missing from the secret store (upload it again): %w", err)
+		}
+		if m.KeyPEM, err = s.secrets.Get(ctx, secretName(d.ID, secretKey)); err != nil {
+			return cfg, fmt.Errorf("the client key is missing from the secret store (upload it again): %w", err)
+		}
+	}
+	if cfg.TLS, err = TLSConfig(m, d.Host); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+func (d *Destination) msgOptions() MsgOptions {
+	return MsgOptions{Format: d.Format, Facility: d.Facility, AppName: d.AppName, Hostname: d.Hostname,
+		MaxMessage: MaxMessageFor(d.Transport)}
+}
+
+// TestMessageResult is the outcome of a test message.
+type TestMessageResult struct {
 	OK         bool   `json:"ok"`
 	Message    string `json:"message"`
 	DurationMS int64  `json:"duration_ms"`
+	// Sample is the message that was sent.
+	Sample string `json:"sample,omitempty"`
 }
 
-// Test connects with the pinned host key and the destination's key, and
-// writes and removes a file in the remote directory.
-func (s *Service) Test(ctx context.Context, id uint64) (*TestResult, error) {
+// Test sends one test message to the destination and reports the outcome.
+// Over UDP only the local send can be confirmed.
+func (s *Service) Test(ctx context.Context, id uint64) (*TestMessageResult, error) {
 	d, err := s.store.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	if d.NeedsReconfiguration {
+		return nil, invalid(errors.New("this destination was migrated from SFTP shipping: edit and save it first"))
+	}
 	start := time.Now()
-	res := &TestResult{}
+	res := &TestMessageResult{}
 	err = func() error {
-		t, err := s.target(ctx, d)
+		cfg, err := s.senderConfig(ctx, d)
 		if err != nil {
 			return err
 		}
-		sess, err := DialSFTP(ctx, t)
-		if err != nil {
-			s.noteMismatch(ctx, d, err)
-			return explain(err)
-		}
-		defer sess.Close()
-		return sess.Probe(d.RemoteDir)
+		line := Line{LogEntry: agentapi.LogEntry{TS: time.Now().UTC(), Unit: "easyims-api.service", Priority: 6, Facility: 3,
+			Ident: "easyims", Message: "EasyIMS log forwarding test message for destination " + d.Name}, Function: "easyims"}
+		msg := d.msgOptions().Encode(s.host, line)
+		res.Sample = string(msg)
+		sender := NewSender(cfg)
+		defer sender.Close()
+		tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		return sender.Send(tctx, [][]byte{msg})
 	}()
 	res.DurationMS = time.Since(start).Milliseconds()
 	if err != nil {
@@ -475,43 +488,12 @@ func (s *Service) Test(ctx context.Context, id uint64) (*TestResult, error) {
 		return res, nil
 	}
 	res.OK = true
-	res.Message = fmt.Sprintf("Connected to %s as %s and wrote a test file in %s.", HostAddr(d.Host, d.Port), d.User, d.RemoteDir)
+	if d.Transport == TransportUDP {
+		res.Message = fmt.Sprintf("Sent one datagram to %s. UDP gives no confirmation: check the receiver.", HostAddr(d.Host, d.Port))
+	} else {
+		res.Message = fmt.Sprintf("Connected to %s over %s and sent one message.", HostAddr(d.Host, d.Port), strings.ToUpper(d.Transport))
+	}
 	return res, nil
-}
-
-// noteMismatch audits a host key mismatch the first time it's seen.
-func (s *Service) noteMismatch(ctx context.Context, d *Destination, err error) {
-	var mm *HostKeyMismatchError
-	if !errors.As(err, &mm) || strings.Contains(d.Status.LastError, mm.Got) {
-		return
-	}
-	s.log.Error("log shipping: host key mismatch", "destination", d.Name, "addr", mm.Addr, "pinned", mm.Want, "presented", mm.Got)
-	if s.audit != nil {
-		_ = s.audit.Write(context.WithoutCancel(ctx), audit.Entry{
-			Actor: audit.SystemActor, Action: "logship.host_key_mismatch", TargetType: "log_destination",
-			TargetID: fmt.Sprint(d.ID), Result: audit.ResultFailure, Error: mm.Error(),
-			Details: map[string]any{"name": d.Name, "pinned": mm.Want, "presented": mm.Got},
-		})
-	}
-}
-
-// ErrRunning is returned when a destination is already shipping.
-var ErrRunning = errors.New("this destination is shipping right now")
-
-// ShipNow starts a run in the background.
-func (s *Service) ShipNow(ctx context.Context, id uint64) error {
-	d, err := s.store.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if d.HostKey == "" {
-		return invalid(ErrNoHostKey)
-	}
-	if !s.claim(id) {
-		return ErrRunning
-	}
-	go s.run(id)
-	return nil
 }
 
 func (s *Service) claim(id uint64) bool {
@@ -543,79 +525,131 @@ func (s *Service) poke() {
 	}
 }
 
-// run ships one destination; the caller has claimed it.
-func (s *Service) run(id uint64) {
-	defer s.release(id)
+// workerFor returns the destination's worker; a changed destination starts
+// again with a fresh connection.
+func (s *Service) workerFor(d *Destination) *worker {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w := s.workers[d.ID]
+	if w == nil {
+		w = &worker{failing: true}
+		s.workers[d.ID] = w
+	}
+	if !w.version.Equal(d.UpdatedAt) {
+		w.close()
+		w.version = d.UpdatedAt
+		w.nextAt = time.Time{}
+		w.backoff = 0
+		w.failing = true
+	}
+	return w
+}
+
+// run forwards one destination; the caller has claimed it.
+func (s *Service) run(d *Destination, w *worker) {
+	defer s.release(d.ID)
 	base := s.base()
-	ctx, cancel := context.WithTimeout(base, 30*time.Minute)
+	ctx, cancel := context.WithTimeout(base, 10*time.Minute)
 	defer cancel()
-	d, err := s.store.Get(ctx, id)
+	fail := func(res RunResult, err error) {
+		w.backoff = min(max(2*w.backoff, backoffMin), backoffMax)
+		w.nextAt = time.Now().Add(w.backoff)
+		w.failing = true
+		w.close()
+		if err.Error() != w.lastErr {
+			s.log.Warn("log forwarding failed", "destination", d.Name, "err", err)
+		}
+		w.lastErr = err.Error()
+		if serr := s.store.SaveFailure(context.WithoutCancel(ctx), d.ID, time.Now(), res, err); serr != nil {
+			s.log.Error("log forwarding: save status", "destination", d.Name, "err", serr)
+		}
+	}
+	cfg, err := s.senderConfig(ctx, d)
 	if err != nil {
+		fail(RunResult{}, err)
 		return
 	}
-	res, err := s.ship(ctx, d)
+	if w.sender == nil {
+		w.sender = NewSender(cfg)
+	}
+	c := s.Catalog()
+	units, fw, err := c.Resolve(d.Functions, d.Units, true)
+	if err != nil {
+		fail(RunResult{}, err)
+		return
+	}
+	job := ForwardJob{
+		Dest:         *d,
+		Query:        agentapi.LogQuery{Units: units, Firewall: fw, MaxPriority: d.MaxPriority},
+		Host:         s.host,
+		Opts:         d.msgOptions(),
+		Send:         w.sender.Send,
+		Save:         func(ctx context.Context, p Progress) error { return s.store.SaveProgress(ctx, d.ID, p) },
+		CheckBacklog: w.failing,
+	}
+	res, err := Forward(ctx, s.src, c, job)
 	if base.Err() != nil {
 		return
 	}
-	if err != nil {
-		s.log.Warn("log shipping failed", "destination", d.Name, "err", err)
-	} else if res.Files > 0 {
-		s.log.Info("log shipping", "destination", d.Name, "files", res.Files, "lines", res.Lines, "backlog", res.Backlog)
+	if res.Dropped > 0 {
+		s.log.Warn("log forwarding: backlog over the limit, oldest entries dropped", "destination", d.Name, "dropped", res.Dropped)
 	}
-	if serr := s.store.SaveRun(context.WithoutCancel(ctx), id, time.Now(), res, err); serr != nil {
-		s.log.Error("log shipping: save status", "destination", d.Name, "err", serr)
+	if err != nil {
+		fail(res, err)
+		return
+	}
+	w.backoff, w.nextAt, w.failing = 0, time.Time{}, false
+	if w.lastErr != "" || d.Status.Backlog > 0 {
+		w.lastErr = ""
+		if serr := s.store.SaveCaughtUp(context.WithoutCancel(ctx), d.ID); serr != nil {
+			s.log.Error("log forwarding: save status", "destination", d.Name, "err", serr)
+		}
+	}
+	if res.More {
+		s.poke()
 	}
 }
 
-func (s *Service) ship(ctx context.Context, d *Destination) (RunResult, error) {
-	c := s.Catalog()
-	units, fw, err := c.Resolve(d.Functions, nil, true)
-	if err != nil {
-		return RunResult{}, err
-	}
-	t, err := s.target(ctx, d)
-	if err != nil {
-		return RunResult{}, err
-	}
-	job := ShipJob{
-		Dest:  *d,
-		Query: agentapi.LogQuery{Units: units, Firewall: fw, MaxPriority: d.MaxPriority},
-		Host:  s.host,
-		Connect: func(ctx context.Context) (*SFTPSession, error) {
-			sess, err := DialSFTP(ctx, t)
-			if err != nil {
-				s.noteMismatch(ctx, d, err)
-			}
-			return sess, explain(err)
-		},
-		Save: func(ctx context.Context, p Progress) error { return s.store.SaveProgress(ctx, d.ID, p) },
-	}
-	return Ship(ctx, s.src, c, job)
-}
-
-// Run schedules shipping until ctx ends.
+// Run forwards the log to the enabled destinations until ctx ends: each
+// destination is polled every few seconds in its own goroutine, with a
+// growing pause after failures.
 func (s *Service) Run(ctx context.Context) {
 	s.mu.Lock()
 	s.baseCtx = ctx
 	s.mu.Unlock()
-	t := time.NewTicker(15 * time.Second)
+	t := time.NewTicker(pollEvery)
 	defer t.Stop()
 	for {
 		ds, err := s.store.List(ctx)
 		if err != nil && ctx.Err() == nil {
-			s.log.Warn("log shipping: list destinations", "err", err)
+			s.log.Warn("log forwarding: list destinations", "err", err)
 		}
 		now := time.Now()
+		live := map[uint64]bool{}
 		for _, d := range ds {
-			if !d.Enabled || d.HostKey == "" {
+			live[d.ID] = true
+			if !d.Enabled || d.NeedsReconfiguration {
+				s.dropWorker(d.ID)
 				continue
 			}
-			if d.Status.LastRunAt != nil && now.Sub(*d.Status.LastRunAt) < time.Duration(d.IntervalSeconds)*time.Second {
+			w := s.workerFor(d)
+			if now.Before(w.nextAt) {
 				continue
 			}
 			if s.claim(d.ID) {
-				go s.run(d.ID)
+				go s.run(d, w)
 			}
+		}
+		s.mu.Lock()
+		var gone []uint64
+		for id := range s.workers {
+			if !live[id] {
+				gone = append(gone, id)
+			}
+		}
+		s.mu.Unlock()
+		for _, id := range gone {
+			s.dropWorker(id)
 		}
 		select {
 		case <-ctx.Done():
@@ -623,5 +657,15 @@ func (s *Service) Run(ctx context.Context) {
 		case <-t.C:
 		case <-s.kick:
 		}
+	}
+}
+
+// dropWorker closes and forgets a destination's worker unless it is running.
+func (s *Service) dropWorker(id uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w := s.workers[id]; w != nil && !s.running[id] {
+		w.close()
+		delete(s.workers, id)
 	}
 }

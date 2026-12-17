@@ -25,7 +25,7 @@ Your saved but undeployed settings (IMS setup, PSTN, SMS, MMTel) are left as the
 | pyHSS, MMTel, P-, I- and S-CSCF database passwords | — | the one service using the account; restarting the P-CSCF drops IPsec associations, so UEs re-register |
 | SMSC test-message SMPP password | — | nothing: the SMSC takes it over its API at once |
 
-The log-shipping SSH keys are rotated from **Logs → Shipping**. Secrets EasyIMS found in sample files and carrier passwords are not generated: **Change** them (carrier passwords on the PSTN page) and apply the component that uses them.
+The TLS CA bundle and client certificate of a log-shipping destination are replaced from **Logs → Shipping** (edit the destination and paste the new PEM). Secrets EasyIMS found in sample files and carrier passwords are not generated: **Change** them (carrier passwords on the PSTN page) and apply the component that uses them.
 
 If the deployment fails before any database account or file could use the new value, the old value is put back. After that point the new value stays, files restored by the rollback are filled with it too, and the next deployment writes it wherever it is still missing.
 

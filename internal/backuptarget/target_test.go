@@ -22,7 +22,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/paulmataruso/easyims/internal/backupfmt"
-	"github.com/paulmataruso/easyims/internal/logs"
+	"github.com/paulmataruso/easyims/internal/sshkeys"
 )
 
 func name(host, kind string, t time.Time) string { return backupfmt.FileName(kind, host, t) }
@@ -151,7 +151,7 @@ func startSFTP(t *testing.T, password string) *sftpServer {
 func (s *sftpServer) cfg(password string) SFTPConfig {
 	host, port, _ := net.SplitHostPort(s.addr)
 	p, _ := strconv.Atoi(port)
-	return SFTPConfig{Host: host, Port: p, User: "backup", Dir: "backups", Password: password, HostKey: logs.MarshalHostKey(s.hostKey)}
+	return SFTPConfig{Host: host, Port: p, User: "backup", Dir: "backups", Password: password, HostKey: sshkeys.MarshalHostKey(s.hostKey)}
 }
 
 func TestSFTPTarget(t *testing.T) {
@@ -169,13 +169,13 @@ func TestSFTPTarget(t *testing.T) {
 	}
 	c := srv.cfg("s3cret-pass")
 	c.HostKey = ""
-	if _, err := DialSFTP(ctx, c); !errors.Is(err, logs.ErrNoHostKey) {
+	if _, err := DialSFTP(ctx, c); !errors.Is(err, sshkeys.ErrNoHostKey) {
 		t.Fatalf("no host key: %v", err)
 	}
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	op, _ := ssh.NewPublicKey(other)
-	c.HostKey = logs.MarshalHostKey(op)
-	var mm *logs.HostKeyMismatchError
+	c.HostKey = sshkeys.MarshalHostKey(op)
+	var mm *sshkeys.HostKeyMismatchError
 	if _, err := DialSFTP(ctx, c); !errors.As(err, &mm) {
 		t.Fatalf("pinned key mismatch: %v", err)
 	}

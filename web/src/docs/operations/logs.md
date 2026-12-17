@@ -1,18 +1,18 @@
 ---
 title: Logs and log shipping
-summary: The central live log of every component, its filters and downloads, how secrets are masked, and shipping logs to your own servers over SSH.
+summary: The central live log of every component, its filters and downloads, how secrets are masked, and shipping logs to your own servers over syslog (UDP, TCP or TLS).
 order: 4
 routes: [/logs]
-tags: [logs, journal, journald, syslog, live log, filter, priority, Call-ID, IMSI, download, JSON lines, RFC 5424, log shipping, SFTP, SSH, authorized_keys, host key, redaction, SIEM]
+tags: [logs, journal, journald, syslog, live log, filter, priority, Call-ID, IMSI, download, JSON lines, RFC 5424, RFC 3164, log shipping, syslog forwarding, UDP, TCP, TLS, CA bundle, mutual TLS, redaction, SIEM]
 ---
 
-Every component of EasyIMS logs to the systemd journal. The **Logs** page shows all of them in one live view, filtered by function, priority, text and subscriber, and can ship them to your own log servers over SSH.
+Every component of EasyIMS logs to the systemd journal. The **Logs** page shows all of them in one live view, filtered by function, priority, text and subscriber, and can forward them to your own syslog receivers.
 
 ## Concepts
 
 On a classic IMS you would open a terminal per component and `tail` its log. Most real problems cross components: a registration failure shows up in the P-CSCF (IPsec), the I-CSCF (UAR), the S-CSCF (MAR) and the HSS at once. A central log merged by time, and filterable by Call-ID or IMSI, follows one event across all of them.
 
-Logs leave the appliance for two reasons: to keep them longer than the host's disk allows, and to feed them to a central log system or SIEM. EasyIMS does this with plain SSH (SFTP), which every log host already supports, rather than a logging agent.
+Logs leave the appliance for two reasons: to keep them longer than the host's disk allows, and to feed them to a central log system or SIEM. EasyIMS does this by forwarding them as syslog messages, which every log host and SIEM already understands, rather than with a logging agent.
 
 ## How EasyIMS does it
 
@@ -21,7 +21,7 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 - **Functions.** Lines are grouped by function rather than unit name: the CSCFs, **HSS**, **Media**, **Database**, **Cache**, **DNS**, **PSTN gateway**, the SMSC, the MMTel TAS, `easyims-mmtel`, the conference focus, the charging gateway, **Monitoring** and **Dashboards**, plus host functions **Time** (chrony), **Network** (systemd-networkd and systemd-resolved), **Dynamic routing** (FRR), **Firewall** (dropped packets from the kernel log; shown only when picked) and **EasyIMS** (the API, the agent, the network guard and the firewall service). They are grouped as IMS, Subscriber data, Media, PSTN Breakout, SMS, MMTel services, Charging, Data stores, Monitoring, Host and Management.
 - **No separate retention.** EasyIMS reads the journal as it is; how long lines are kept depends on the host's journald settings and disk.
 
-![Metrics and logs](img/operations-observability-stack.svg "Logs go from the journal through the agent, which masks secrets, to the live log, downloads and SSH shipping")
+![Metrics and logs](img/operations-observability-stack.svg "Logs go from the journal through the agent, which masks secrets, to the live log, downloads and syslog shipping")
 
 ## The Live log tab
 
@@ -39,63 +39,75 @@ The live view starts with the last 100 lines and streams new ones over a WebSock
 
 ## The Shipping tab
 
-Log shipping copies the central log to remote servers in batches over SFTP. Each destination has its own SSH key.
+Log shipping forwards the central log to syslog receivers (rsyslog, syslog-ng, a SIEM, a log collector) as the lines are logged, over UDP, TCP or TLS. Each destination has its own transport, message style and filters.
 
 ### Destination settings
 
 | Setting | What it does | Default |
 |---|---|---|
 | **Name** | A label | |
-| **Host**, **Port** | The SSH server | Port 22 |
-| **User** | The account on that server | |
-| **Remote directory** | Absolute, or relative to the user's home; created if missing | |
-| **Lowest priority to ship** | Lines at this priority or more severe are shipped | Info |
-| **Interval** | Every minute, 5 minutes, 15 minutes, hour, 6 hours or day | 5 minutes |
-| **Format** | **JSON lines**, or **Syslog-style text** (RFC 5424) | JSON lines |
-| **Compress files with gzip** | Gzips each file | |
+| **Transport** | **UDP** (one datagram per message, RFC 5426), **TCP** (an octet-counted stream, RFC 6587) or **TLS** (the same stream inside TLS, RFC 5425) | TCP |
+| **Host**, **Port** | The receiver | Port 514 (6514 for TLS) |
+| **Message style** | **RFC 5424** (modern syslog with the time zone, and the component and unit as structured data), **RFC 3164** (classic BSD syslog; the time has no zone and is UTC) or **JSON** (one object per message: `timestamp`, `host`, `app`, `component`, `unit`, `severity`, `severity_code`, `facility`, `message` and `fields`) | RFC 5424 |
+| **Facility** | The syslog facility the messages are filed under, or **As logged** to keep each entry's own | local0 |
+| **Minimum severity** | Entries at this severity or worse are sent | Info |
+| **App name** | A program name written into every message; empty keeps each entry's own | |
+| **Host name** | A host name written into every message; empty uses the appliance's own | |
+| **Components**, **Individual units** | Which components, and which systemd units besides, to send | None selected = everything, including the firewall log |
+| **Backlog limit** | How many entries may wait while the receiver is unreachable (see below) | 200,000 |
 | **Enabled** | | |
-| **Functions** | Which functions to ship | None selected = everything, including the firewall log |
+
+For **TLS**:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Server name** | The name the receiver's certificate must carry | The host |
+| **Verify the server certificate and name** | Turn off for testing only: the page warns | On |
+| **CA bundle (PEM)** | The certificate authorities the receiver's certificate must chain to | The system's CAs |
+| **Client certificate and private key (PEM)** | For receivers that require mutual TLS; give both | None |
+
+The CA bundle, the client certificate and the key go into the secret store (as `logship.<id>.tls_ca`, `.tls_cert` and `.tls_key`) and are never shown again: the page only says that they are stored. Leave the fields empty when saving to keep what is stored, or tick **Remove** to delete it.
 
 ### Setting up a destination
 
-1. Create the destination. EasyIMS generates an ed25519 key pair for it and shows an **authorized_keys line**.
-2. On the log server, add that line to `~<user>/.ssh/authorized_keys`. Restrict the account to SFTP in a chroot if you can.
-3. Fetch and **accept the server's host key**. EasyIMS pins it by fingerprint and refuses to ship until you do. A changed host key stops shipping and is written to the audit log.
-4. **Test connection**, then **Ship now** for a first batch.
-
-Use **Rotate key** to replace the key pair; add the new authorized_keys line to the server.
+1. **Add destination**, choose the transport and message style, and give the receiver's address.
+2. For TLS, paste the CA bundle that signed the receiver's certificate (and the client certificate and key if it asks for one).
+3. **Send test message**. It connects the way real shipping does, sends one message and shows it. Over UDP only the local send can be confirmed, so check the receiver.
+4. Leave the destination **Enabled**. A new destination starts at the moment it is created; it doesn't send old history.
 
 ### How shipping behaves
 
-- Batches hold at most 20,000 lines or 16 MiB, and a run sends at most 25 batches, so a long backlog catches up over several runs.
-- Each file is uploaded under a temporary name (`.<name>.part`) and renamed when complete. The position in the journal is saved only after that, so nothing is lost or sent twice, even if the connection drops.
-- Files are named `<host>_<timestamp of the first entry>` with `.jsonl` (or the syslog extension), plus `.gz` when compressed.
-- A new destination starts from the time it was created; it doesn't ship old history.
-- Status: **Shipping**, **Failing**, **Host key not accepted**, **Waiting for first run** or **Disabled**, with last success, shipped-through time, backlog, next run, total shipped and last file.
-- When the server is down, each run fails and the **backlog** grows: it's counted after failed runs too. When the server is back, the next run catches up from where the last file ended.
-- Turning a destination off (**Enabled**) stops its runs; nothing more is sent. **Delete** also removes its private key from the secret store; the files already on the server stay there.
+- EasyIMS reads the journal for each destination every few seconds and sends what is new, in batches of up to 2,000 lines. Every destination has its own position in the journal, kept in the database, so a restart of EasyIMS continues where it stopped. The position moves only after a batch was handed to the network, so nothing is skipped; if EasyIMS stops between sending and saving, that one batch is sent again.
+- **UDP gives no delivery guarantee**, and a TCP or TLS peer that crashes can lose what was in flight. Choose TCP or TLS when the logs matter.
+- Messages are cut to 1,200 bytes of text over UDP and 8,192 over TCP and TLS. Secrets are masked before a line leaves the agent, as everywhere else.
+- A destination that is down does not slow anything else: each destination runs on its own, with timeouts, and retries with a pause that grows from 3 seconds to a minute. The journal is the buffer, so nothing is held in memory.
+- **Backlog limit.** While the receiver is unreachable the entries wait in the journal. If more than the limit wait, the oldest are skipped when shipping resumes, and the card counts them as **Dropped**. (The host's journald limits still apply: entries the journal has already discarded are gone.)
+- Status: **Sending**, **Failing**, **Waiting for first message**, **Needs reconfiguration** or **Disabled**, with the last success, the time of the newest entry sent, backlog, dropped lines and total sent. The backlog is counted after a failure.
 
-The private key is kept in the secret store and never shown.
+### Destinations from earlier versions
+
+Earlier versions shipped files over SFTP with an SSH key. That is gone. Existing destinations were kept by name and component filters, **disabled** and marked **Needs reconfiguration**; their SSH keys were deleted from the secret store, and the file format became a message style (JSON lines → JSON, syslog text → RFC 5424). Open one with **Reconfigure**, choose the transport and port, and save. Files already delivered to the old servers stay there. Backups to SFTP are unaffected.
 
 ## Permissions
 
 | Action | Permission |
 |---|---|
 | View the live log, download, list destinations | `logs.read` |
-| Create, edit and delete destinations; rotate keys; accept host keys; test; ship now | `system.write` |
+| Create, edit and delete destinations; send a test message | `system.write` |
 
 ## Best practices
 
 - **Filter by Call-ID or IMSI** first, then widen. A copied Call-ID from the [call trace](/docs/operations/call-trace) gives every component's lines for that call; the trace's **Path & logs** view does this for you.
 - **Start at Warning and worse** when looking for a fault; drop to Info or Debug only for the components involved.
 - **Ship logs off the host** if you need more than a few days of history, for incident review or compliance.
-- **Use a dedicated, SFTP-only account** on the log server, one per appliance, and keep the host key pinned.
-- **Ship at Info** by default. Debug floods the server and the network.
-- **Treat log files as sensitive.** Secrets are masked, but logs still hold subscriber identities, numbers and addresses.
+- **Use TLS** when the receiver is not on a network you fully control, verify its certificate, and give the receiver a firewall rule that admits only the appliance.
+- **Ship at Info** by default. Debug floods the receiver and the network. Prefer TCP or TLS over UDP when no line may be lost.
+- **Treat shipped logs as sensitive.** Secrets are masked, but logs still hold subscriber identities, numbers and addresses.
 
 ## See also
 
 - [Call trace](/docs/operations/call-trace)
 - [Observability](/docs/operations/observability)
 - [Audit](/docs/operations/audit): downloads and shipping changes are audited
+- [Backup and restore](/docs/operations/backup-and-restore): backups can still go to SFTP
 - [Security best practices](/docs/operations/security-best-practices)

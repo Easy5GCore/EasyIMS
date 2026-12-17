@@ -2,18 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  CheckCircle2,
-  Copy,
-  Fingerprint,
-  KeyRound,
   MoreHorizontal,
   Pencil,
   PlugZap,
   Plus,
-  RefreshCw,
   Send,
-  ShieldAlert,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
@@ -38,14 +31,14 @@ import {
   Select,
   Spinner,
   Switch,
+  Textarea,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { PRIORITIES, useLogFunctions } from "./common";
 
 type Destination = Schemas["LogDestination"];
 type DestinationInput = Schemas["LogDestinationInput"];
-type HostKeyInfo = Schemas["LogHostKeyInfo"];
-type TestResult = Schemas["LogTestResult"];
+type TestResult = Schemas["LogTestMessageResult"];
 
 const destKey = ["log-destinations"] as const;
 
@@ -53,71 +46,57 @@ const STATE: Record<
   string,
   { label: string; tone: "ok" | "warn" | "err" | "neutral" | "info" }
 > = {
-  ok: { label: "Shipping", tone: "ok" },
+  ok: { label: "Sending", tone: "ok" },
   error: { label: "Failing", tone: "err" },
-  needs_host_key: { label: "Host key not accepted", tone: "warn" },
-  pending: { label: "Waiting for first run", tone: "info" },
+  needs_reconfiguration: { label: "Needs reconfiguration", tone: "warn" },
+  pending: { label: "Waiting for first message", tone: "info" },
   disabled: { label: "Disabled", tone: "neutral" },
 };
 
-const INTERVALS = [
-  { s: 60, label: "Every minute" },
-  { s: 300, label: "Every 5 minutes" },
-  { s: 900, label: "Every 15 minutes" },
-  { s: 3600, label: "Every hour" },
-  { s: 21600, label: "Every 6 hours" },
-  { s: 86400, label: "Every day" },
+const TRANSPORTS = [
+  { value: "udp", label: "UDP" },
+  { value: "tcp", label: "TCP" },
+  { value: "tls", label: "TLS" },
 ];
 
-function intervalLabel(s: number) {
-  return (
-    INTERVALS.find((i) => i.s === s)?.label ??
-    `Every ${Math.round(s / 60)} minutes`
-  );
-}
+const FORMATS = [
+  { value: "rfc5424", label: "RFC 5424" },
+  { value: "rfc3164", label: "RFC 3164" },
+  { value: "json", label: "JSON" },
+];
 
-function CopyBlock({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <div className="relative">
-      <pre
-        aria-label={label}
-        className="mono overflow-x-auto rounded-md border border-line bg-bg p-2.5 pr-10 text-[12px] leading-relaxed whitespace-pre-wrap break-all"
-      >
-        {text}
-      </pre>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="absolute top-1 right-1"
-        title="Copy"
-        aria-label={`Copy ${label}`}
-        onClick={() => {
-          void navigator.clipboard?.writeText(text);
-          setDone(true);
-          setTimeout(() => setDone(false), 1500);
-        }}
-      >
-        {done ? (
-          <CheckCircle2 className="size-3.5 text-ok" />
-        ) : (
-          <Copy className="size-3.5" />
-        )}
-      </Button>
-    </div>
-  );
-}
+const FACILITIES = [
+  "kern",
+  "user",
+  "mail",
+  "daemon",
+  "auth",
+  "syslog",
+  "lpr",
+  "news",
+  "uucp",
+  "cron",
+  "authpriv",
+  "ftp",
+  "ntp",
+  "audit",
+  "alert",
+  "clock",
+  "local0",
+  "local1",
+  "local2",
+  "local3",
+  "local4",
+  "local5",
+  "local6",
+  "local7",
+];
 
-/** fmtIn formats a future time as "in 4m" (or "due" once it has passed). */
-function fmtIn(ts: string) {
-  const s = Math.round((new Date(ts).getTime() - Date.now()) / 1000);
-  if (isNaN(s)) return "—";
-  if (s < 5) return "due";
-  if (s < 60) return `in ${s}s`;
-  if (s < 3600) return `in ${Math.round(s / 60)}m`;
-  if (s < 86400) return `in ${Math.round(s / 3600)}h`;
-  return `in ${Math.round(s / 86400)}d`;
-}
+const DEFAULT_PORT: Record<string, number> = { udp: 514, tcp: 514, tls: 6514 };
+
+const transportLabel = (t: string) => t.toUpperCase();
+const formatLabel = (f: string) =>
+  FORMATS.find((x) => x.value === f)?.label ?? f;
 
 /* ---------- create / edit ---------- */
 
@@ -125,16 +104,59 @@ function emptyInput(): DestinationInput {
   return {
     name: "",
     host: "",
-    port: 22,
-    user: "",
-    remote_dir: "easyims-logs",
+    port: 514,
+    transport: "tcp",
+    format: "rfc5424",
+    facility: 16,
+    app_name: "",
+    hostname: "",
     functions: [],
+    units: [],
     max_priority: 6,
-    interval_seconds: 300,
-    format: "jsonl",
-    gzip: true,
+    tls_server_name: "",
+    tls_verify: true,
+    max_backlog: 200000,
     enabled: true,
+    ca_pem: "",
+    client_cert_pem: "",
+    client_key_pem: "",
+    clear_ca: false,
+    clear_client_cert: false,
   };
+}
+
+function Chips({
+  items,
+  selected,
+  onToggle,
+}: {
+  items: { id: string; title: string }[];
+  selected: string[];
+  onToggle: (id: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {items.map((f) => {
+        const on = selected.includes(f.id);
+        return (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onToggle(f.id)}
+            className={cn(
+              "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+              on
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-line text-fg-muted hover:bg-surface-3 hover:text-fg",
+            )}
+          >
+            {f.title}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function DestinationDialog({
@@ -151,23 +173,35 @@ function DestinationDialog({
   const [v, setV] = useState<DestinationInput>(() =>
     dest
       ? {
+          ...emptyInput(),
           name: dest.name,
           host: dest.host,
           port: dest.port,
-          user: dest.user,
-          remote_dir: dest.remote_dir,
-          functions: dest.functions,
-          max_priority: dest.max_priority,
-          interval_seconds: dest.interval_seconds,
+          transport: dest.transport,
           format: dest.format,
-          gzip: dest.gzip,
-          enabled: dest.enabled,
+          facility: dest.facility,
+          app_name: dest.app_name,
+          hostname: dest.hostname,
+          functions: dest.functions,
+          units: dest.units,
+          max_priority: dest.max_priority,
+          tls_server_name: dest.tls_server_name,
+          tls_verify: dest.tls_verify,
+          max_backlog: dest.max_backlog,
+          // A migrated destination is enabled by saving it.
+          enabled: dest.needs_reconfiguration ? true : dest.enabled,
         }
       : emptyInput(),
   );
   const up = (patch: Partial<DestinationInput>) =>
     setV((x) => ({ ...x, ...patch }));
   const fns = v.functions ?? [];
+  const units = v.units ?? [];
+  const tls = v.transport === "tls";
+  const toggle = (key: "functions" | "units", list: string[], id: string) =>
+    up({
+      [key]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
+    });
   const save = useMutation({
     mutationFn: () =>
       dest
@@ -178,30 +212,25 @@ function DestinationDialog({
             }),
           )
         : unwrap(api.POST("/logs/destinations", { body: v })),
-    onSuccess: (d) => {
-      toast.success(
-        dest
-          ? "Destination saved"
-          : "Destination added: authorize its key on the server next",
-      );
-      if (dest && dest.host_key && !d.host_key) {
-        toast.warning(
-          "The host or port changed, so the accepted host key was cleared",
-        );
-      }
+    onSuccess: () => {
+      toast.success(dest ? "Destination saved" : "Destination added");
       void qc.invalidateQueries({ queryKey: destKey });
+      void qc.invalidateQueries({ queryKey: ["secrets"] });
       onOpenChange(false);
     },
   });
-  const valid =
-    v.name.trim() && v.host.trim() && v.user.trim() && v.remote_dir.trim();
+  const valid = v.name.trim() && v.host.trim();
+  const certMismatch = !!v.client_cert_pem !== !!v.client_key_pem;
+  const unitItems = (functions.data ?? [])
+    .filter((f) => !f.kernel)
+    .flatMap((f) => f.units.map((u) => ({ id: u, title: u })));
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       wide
-      title={dest ? `Edit ${dest.name}` : "New log destination"}
-      description="EasyIMS sends batches of log lines to this server over SFTP, with its own SSH key."
+      title={dest ? `Edit ${dest.name}` : "New syslog destination"}
+      description="EasyIMS sends each log line to this syslog receiver as it is logged."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -211,19 +240,46 @@ function DestinationDialog({
             variant="primary"
             onClick={() => save.mutate()}
             loading={save.isPending}
-            disabled={!valid}
+            disabled={!valid || certMismatch}
           >
             {dest ? "Save" : "Add destination"}
           </Button>
         </>
       }
     >
+      {dest?.needs_reconfiguration && (
+        <Callout
+          tone="warn"
+          title="Migrated from SFTP shipping"
+          className="mb-4"
+        >
+          Log shipping now uses syslog. This destination kept its name and
+          filters but is disabled: choose the receiver's address, transport and
+          message style, then save.
+        </Callout>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name">
           <Input
             value={v.name}
             onChange={(e) => up({ name: e.target.value })}
-            placeholder="Central log server"
+            placeholder="Central syslog"
+          />
+        </Field>
+        <Field label="Transport">
+          <Segmented
+            value={v.transport ?? "tcp"}
+            onChange={(t) => {
+              const transport = t as DestinationInput["transport"];
+              up({
+                transport,
+                port:
+                  v.port === DEFAULT_PORT[v.transport ?? "tcp"]
+                    ? DEFAULT_PORT[t]
+                    : v.port,
+              });
+            }}
+            options={TRANSPORTS}
           />
         </Field>
         <div className="grid grid-cols-[1fr_96px] gap-2">
@@ -244,23 +300,39 @@ function DestinationDialog({
             />
           </Field>
         </div>
-        <Field label="User">
-          <Input
-            value={v.user}
-            onChange={(e) => up({ user: e.target.value })}
-            placeholder="easyims"
+        <Field
+          label="Message style"
+          hint={
+            v.format === "json"
+              ? "One JSON object per message: timestamp, host, app, component, unit, severity, facility, message and fields."
+              : v.format === "rfc3164"
+                ? "Classic BSD syslog. The time has no zone and is sent in UTC."
+                : "Modern syslog with a time zone, the component and unit as structured data."
+          }
+        >
+          <Segmented
+            value={v.format ?? "rfc5424"}
+            onChange={(format) => up({ format: format as DestinationInput["format"] })}
+            options={FORMATS}
           />
         </Field>
         <Field
-          label="Remote directory"
-          hint="Absolute, or relative to the user's home. Created if missing."
+          label="Facility"
+          hint="What the receiver files the messages under."
         >
-          <Input
-            value={v.remote_dir}
-            onChange={(e) => up({ remote_dir: e.target.value })}
-          />
+          <Select
+            value={v.facility}
+            onChange={(e) => up({ facility: Number(e.target.value) })}
+          >
+            <option value={-1}>As logged (each entry's own)</option>
+            {FACILITIES.map((f, i) => (
+              <option key={f} value={i}>
+                {f} ({i})
+              </option>
+            ))}
+          </Select>
         </Field>
-        <Field label="Lowest priority to ship">
+        <Field label="Minimum severity">
           <Select
             value={v.max_priority}
             onChange={(e) => up({ max_priority: Number(e.target.value) })}
@@ -273,44 +345,40 @@ function DestinationDialog({
           </Select>
         </Field>
         <Field
-          label="Interval"
-          hint="Each run sends everything new since the last one."
+          label="App name"
+          hint="Empty: each message names its own program."
         >
-          <Select
-            value={v.interval_seconds}
-            onChange={(e) => up({ interval_seconds: Number(e.target.value) })}
-          >
-            {!INTERVALS.some((i) => i.s === v.interval_seconds) && (
-              <option value={v.interval_seconds}>
-                {intervalLabel(v.interval_seconds)}
-              </option>
-            )}
-            {INTERVALS.map((i) => (
-              <option key={i.s} value={i.s}>
-                {i.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Format">
-          <Segmented
-            value={v.format}
-            onChange={(format) => up({ format })}
-            options={[
-              { value: "jsonl", label: "JSON lines" },
-              { value: "syslog", label: "Syslog-style text" },
-            ]}
+          <Input
+            value={v.app_name ?? ""}
+            onChange={(e) => up({ app_name: e.target.value })}
+            placeholder="easyims"
+            maxLength={48}
           />
         </Field>
-        <div className="flex flex-col gap-3 pt-1">
-          <label className="flex items-center gap-2.5 text-sm">
-            <Switch
-              checked={!!v.gzip}
-              onCheckedChange={(gzip) => up({ gzip })}
-              label="Compress"
-            />
-            Compress files with gzip
-          </label>
+        <Field
+          label="Host name"
+          hint="Empty: this appliance's own name."
+        >
+          <Input
+            value={v.hostname ?? ""}
+            onChange={(e) => up({ hostname: e.target.value })}
+            maxLength={255}
+          />
+        </Field>
+        <Field
+          label="Backlog limit"
+          hint="Entries kept waiting while the receiver is unreachable. Beyond that the oldest are dropped and counted."
+        >
+          <Input
+            type="number"
+            min={1000}
+            max={5000000}
+            step={1000}
+            value={v.max_backlog}
+            onChange={(e) => up({ max_backlog: Number(e.target.value) })}
+          />
+        </Field>
+        <div className="flex flex-col justify-center gap-3 pt-1">
           <label className="flex items-center gap-2.5 text-sm">
             <Switch
               checked={!!v.enabled}
@@ -320,175 +388,147 @@ function DestinationDialog({
             Enabled
           </label>
         </div>
+
+        {tls && (
+          <div className="space-y-4 sm:col-span-2">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Server name"
+                hint="The name the receiver's certificate must carry. Empty: the host."
+              >
+                <Input
+                  value={v.tls_server_name ?? ""}
+                  onChange={(e) => up({ tls_server_name: e.target.value })}
+                />
+              </Field>
+              <div className="flex flex-col justify-center gap-1 pt-1">
+                <label className="flex items-center gap-2.5 text-sm">
+                  <Switch
+                    checked={!!v.tls_verify}
+                    onCheckedChange={(tls_verify) => up({ tls_verify })}
+                    label="Verify the server certificate"
+                  />
+                  Verify the server certificate and name
+                </label>
+              </div>
+            </div>
+            {!v.tls_verify && (
+              <Callout tone="warn" title="Verification is off">
+                Anyone who can intercept the connection can read the logs. Turn
+                this off for testing only.
+              </Callout>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="CA bundle (PEM)"
+                hint={
+                  dest?.has_ca && !v.clear_ca
+                    ? "A CA bundle is stored (never shown). Paste a new one to replace it."
+                    : "Certificates the server's must chain to. Empty: the system's CAs."
+                }
+              >
+                <Textarea
+                  rows={4}
+                  className="mono text-[12px]"
+                  value={v.ca_pem ?? ""}
+                  onChange={(e) => up({ ca_pem: e.target.value })}
+                  placeholder="-----BEGIN CERTIFICATE-----"
+                  spellCheck={false}
+                />
+                {dest?.has_ca && (
+                  <label className="mt-1 flex items-center gap-2 text-xs text-fg-muted">
+                    <input
+                      type="checkbox"
+                      checked={!!v.clear_ca}
+                      onChange={(e) => up({ clear_ca: e.target.checked })}
+                    />
+                    Remove the stored CA bundle
+                  </label>
+                )}
+              </Field>
+              <div className="space-y-2">
+                <Field
+                  label="Client certificate (PEM, optional)"
+                  hint={
+                    dest?.has_client_cert && !v.clear_client_cert
+                      ? "A client certificate and key are stored (never shown). Paste both to replace them."
+                      : "For receivers that require mutual TLS."
+                  }
+                  error={
+                    certMismatch
+                      ? "Give the certificate and its private key together."
+                      : undefined
+                  }
+                >
+                  <Textarea
+                    rows={3}
+                    className="mono text-[12px]"
+                    value={v.client_cert_pem ?? ""}
+                    onChange={(e) => up({ client_cert_pem: e.target.value })}
+                    placeholder="-----BEGIN CERTIFICATE-----"
+                    spellCheck={false}
+                  />
+                </Field>
+                <Field label="Client private key (PEM)">
+                  <Textarea
+                    rows={3}
+                    className="mono text-[12px]"
+                    value={v.client_key_pem ?? ""}
+                    onChange={(e) => up({ client_key_pem: e.target.value })}
+                    placeholder="-----BEGIN PRIVATE KEY-----"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </Field>
+                {dest?.has_client_cert && (
+                  <label className="flex items-center gap-2 text-xs text-fg-muted">
+                    <input
+                      type="checkbox"
+                      checked={!!v.clear_client_cert}
+                      onChange={(e) =>
+                        up({ clear_client_cert: e.target.checked })
+                      }
+                    />
+                    Remove the stored client certificate and key
+                  </label>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="sm:col-span-2">
           <Field
-            label="Functions"
+            label="Components"
             hint={
-              fns.length === 0
-                ? "None selected: every function is shipped."
+              fns.length === 0 && units.length === 0
+                ? "None selected: every component is sent, including the firewall log."
                 : undefined
             }
           >
-            <div className="flex flex-wrap gap-1.5">
-              {(functions.data ?? []).map((f) => {
-                const on = fns.includes(f.id);
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() =>
-                      up({
-                        functions: on
-                          ? fns.filter((x) => x !== f.id)
-                          : [...fns, f.id],
-                      })
-                    }
-                    className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-                      on
-                        ? "border-accent bg-accent-soft text-accent"
-                        : "border-line text-fg-muted hover:bg-surface-3 hover:text-fg",
-                    )}
-                  >
-                    {f.title}
-                  </button>
-                );
-              })}
-            </div>
+            <Chips
+              items={functions.data ?? []}
+              selected={fns}
+              onToggle={(id) => toggle("functions", fns, id)}
+            />
           </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <details>
+            <summary className="cursor-pointer text-xs font-medium text-fg-muted">
+              Individual units{units.length ? ` (${units.length})` : ""}
+            </summary>
+            <div className="mt-2">
+              <Chips
+                items={unitItems}
+                selected={units}
+                onToggle={(id) => toggle("units", units, id)}
+              />
+            </div>
+          </details>
         </div>
       </div>
       <ErrorBox error={save.error} className="mt-4" />
-    </Dialog>
-  );
-}
-
-/* ---------- host key ---------- */
-
-/** hostKeyFile maps an SSH key type to OpenSSH's host key file name part. */
-function hostKeyFile(type: string) {
-  if (type.startsWith("ecdsa")) return "ecdsa";
-  return type.replace(/^ssh-/, "");
-}
-
-function HostKeyDialog({
-  dest,
-  open,
-  onOpenChange,
-}: {
-  dest: Destination;
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-}) {
-  const qc = useQueryClient();
-  const fetchKey = useQuery({
-    queryKey: ["log-destination-host-key", dest.id],
-    queryFn: () =>
-      unwrap(
-        api.POST("/logs/destinations/{id}/host-key/fetch", {
-          params: { path: { id: dest.id } },
-        }),
-      ),
-    enabled: open,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const info: HostKeyInfo | undefined = fetchKey.data;
-  const accept = useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.POST("/logs/destinations/{id}/host-key/accept", {
-          params: { path: { id: dest.id } },
-          body: { fingerprint: info?.fingerprint ?? "" },
-        }),
-      ),
-    onSuccess: () => {
-      toast.success("Host key accepted");
-      void qc.invalidateQueries({ queryKey: destKey });
-      onOpenChange(false);
-    },
-  });
-  const changed = !!info && !!info.pinned && !info.matches;
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      wide
-      title={`Host key · ${dest.host}:${dest.port}`}
-      description="Compare the fingerprint with the server's own before accepting it. EasyIMS refuses to connect if the key changes later."
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => fetchKey.refetch()}
-            loading={fetchKey.isFetching}
-          >
-            <RefreshCw className="size-3.5" /> Fetch again
-          </Button>
-          <Button
-            variant={changed ? "danger" : "primary"}
-            disabled={!info || info.matches}
-            loading={accept.isPending}
-            onClick={() => accept.mutate()}
-          >
-            <ShieldCheck className="size-3.5" />
-            {changed ? "Replace the pinned key" : "Accept this key"}
-          </Button>
-        </>
-      }
-    >
-      {fetchKey.isLoading ? (
-        <div className="grid h-28 place-items-center">
-          <Spinner />
-        </div>
-      ) : fetchKey.error ? (
-        <ErrorBox error={fetchKey.error} />
-      ) : info ? (
-        <div className="space-y-3 text-sm">
-          {changed && (
-            <Callout
-              tone="err"
-              title="This is not the key EasyIMS accepted before"
-            >
-              The server was reinstalled or its keys were replaced, or someone
-              is intercepting the connection. Only replace the pinned key if you
-              know why it changed.
-            </Callout>
-          )}
-          {info.matches && (
-            <Callout tone="ok" title="This is the accepted key">
-              The server presents the key EasyIMS already trusts.
-            </Callout>
-          )}
-          <div className="grid grid-cols-[120px_1fr] gap-y-1.5">
-            <span className="text-fg-muted">Fingerprint</span>
-            <span className="mono break-all">{info.fingerprint}</span>
-            <span className="text-fg-muted">Key type</span>
-            <span className="mono">{info.type}</span>
-            {info.pinned && (
-              <>
-                <span className="text-fg-muted">Accepted key</span>
-                <span className="mono break-all">{info.pinned}</span>
-              </>
-            )}
-          </div>
-          <div>
-            <p className="mb-1.5 text-fg-muted">
-              On the server, this shows the fingerprint to compare:
-            </p>
-            <CopyBlock
-              label="fingerprint command"
-              text={`ssh-keygen -lf /etc/ssh/ssh_host_${hostKeyFile(info.type)}_key.pub`}
-            />
-          </div>
-        </div>
-      ) : null}
-      <ErrorBox error={accept.error} className="mt-3" />
     </Dialog>
   );
 }
@@ -521,12 +561,9 @@ function DestinationCard({
   const can = useCan();
   const admin = can("system.write");
   const [edit, setEdit] = useState(false);
-  const [hostKey, setHostKey] = useState(false);
-  const [rotate, setRotate] = useState(false);
   const [del, setDel] = useState(false);
   const [test, setTest] = useState<TestResult | null>(null);
   const path = { params: { path: { id: dest.id } } };
-  const refresh = () => qc.invalidateQueries({ queryKey: destKey });
 
   const testM = useMutation({
     mutationFn: () => unwrap(api.POST("/logs/destinations/{id}/test", path)),
@@ -534,40 +571,23 @@ function DestinationCard({
     onError: (e) =>
       setTest({ ok: false, message: errorMessage(e), duration_ms: 0 }),
   });
-  const ship = useMutation({
-    mutationFn: () => unwrap(api.POST("/logs/destinations/{id}/ship", path)),
-    onSuccess: () => {
-      toast.success(`Shipping to ${dest.name} started`);
-      void refresh();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const rotateM = useMutation({
-    mutationFn: () =>
-      unwrap(api.POST("/logs/destinations/{id}/rotate-key", path)),
-    onSuccess: () => {
-      toast.success(
-        "New key generated: replace the old line in the server's authorized_keys",
-      );
-      setRotate(false);
-      void refresh();
-    },
-  });
   const delM = useMutation({
     mutationFn: () => unwrap(api.DELETE("/logs/destinations/{id}", path)),
     onSuccess: () => {
       toast.success(`${dest.name} removed`);
       setDel(false);
-      void refresh();
+      void qc.invalidateQueries({ queryKey: destKey });
+      void qc.invalidateQueries({ queryKey: ["secrets"] });
     },
   });
 
   const st = dest.status;
   const state = STATE[st.state] ?? STATE.pending;
-  const fns =
-    dest.functions.length === 0
-      ? "All functions"
-      : dest.functions.map((f) => functionTitles.get(f) ?? f).join(", ");
+  const parts = [
+    ...(dest.functions ?? []).map((f) => functionTitles.get(f) ?? f),
+    ...(dest.units ?? []),
+  ];
+  const what = parts.length === 0 ? "All components" : parts.join(", ");
   const prio = PRIORITIES[dest.max_priority];
 
   return (
@@ -576,14 +596,12 @@ function DestinationCard({
         title={
           <span className="flex items-center gap-2">
             {dest.name}
-            <Badge tone={state.tone}>
-              {st.running ? "Shipping now…" : state.label}
-            </Badge>
+            <Badge tone={state.tone}>{state.label}</Badge>
           </span>
         }
         description={
           <span className="mono">
-            {dest.user}@{dest.host}:{dest.port} → {dest.remote_dir}
+            {transportLabel(dest.transport)} · {dest.host}:{dest.port}
           </span>
         }
         actions={
@@ -593,18 +611,14 @@ function DestinationCard({
                 size="sm"
                 onClick={() => testM.mutate()}
                 loading={testM.isPending}
-                disabled={!dest.host_key}
-                title={dest.host_key ? undefined : "Accept the host key first"}
+                disabled={dest.needs_reconfiguration}
+                title={
+                  dest.needs_reconfiguration
+                    ? "Edit and save the destination first"
+                    : undefined
+                }
               >
-                <PlugZap className="size-3.5" /> Test connection
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => ship.mutate()}
-                loading={ship.isPending}
-                disabled={!dest.host_key || st.running}
-              >
-                <Send className="size-3.5" /> Ship now
+                <PlugZap className="size-3.5" /> Send test message
               </Button>
               <Menu
                 trigger={
@@ -616,12 +630,6 @@ function DestinationCard({
                 <MenuItem onSelect={() => setEdit(true)}>
                   <Pencil className="size-3.5" /> Edit
                 </MenuItem>
-                <MenuItem onSelect={() => setHostKey(true)}>
-                  <Fingerprint className="size-3.5" /> Fetch host key
-                </MenuItem>
-                <MenuItem onSelect={() => setRotate(true)}>
-                  <KeyRound className="size-3.5" /> Rotate SSH key
-                </MenuItem>
                 <MenuSeparator />
                 <MenuItem danger onSelect={() => setDel(true)}>
                   <Trash2 className="size-3.5" /> Delete
@@ -632,15 +640,25 @@ function DestinationCard({
         }
       />
       <div className="space-y-4 p-4">
+        {dest.needs_reconfiguration && (
+          <Callout tone="warn" title="Migrated from SFTP shipping">
+            Log shipping now uses syslog. This destination kept its name and
+            filters but is disabled until you choose the receiver's transport,
+            port and message style.
+            {admin && (
+              <Button
+                size="sm"
+                variant="primary"
+                className="mt-2"
+                onClick={() => setEdit(true)}
+              >
+                <Pencil className="size-3.5" /> Reconfigure
+              </Button>
+            )}
+          </Callout>
+        )}
         {st.state === "error" && st.last_error && (
-          <Callout
-            tone="err"
-            title={
-              st.last_error.startsWith("HOST KEY MISMATCH")
-                ? "Host key mismatch: shipping stopped"
-                : "The last run failed"
-            }
-          >
+          <Callout tone="err" title="Delivery is failing">
             <span className="break-words">{st.last_error}</span>
             {st.last_error_at && (
               <span className="text-fg-muted">
@@ -653,144 +671,71 @@ function DestinationCard({
         {test && (
           <Callout
             tone={test.ok ? "ok" : "err"}
-            title={test.ok ? "Connection works" : "Connection test failed"}
+            title={test.ok ? "Test message sent" : "Test message failed"}
           >
             {test.message}
+            {test.sample && (
+              <pre className="mono mt-2 overflow-x-auto rounded-md border border-line bg-bg p-2 text-[12px] whitespace-pre-wrap break-all">
+                {test.sample}
+              </pre>
+            )}
           </Callout>
         )}
         <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           <Stat label="Last success">
             {st.last_success_at ? fmtRelative(st.last_success_at) : "Never"}
           </Stat>
-          <Stat label="Shipped through">
-            <span title={fmtTime(st.shipped_through)}>
-              {st.shipped_through ? fmtTime(st.shipped_through) : "—"}
+          <Stat label="Sent through">
+            <span title={fmtTime(st.sent_through)}>
+              {st.sent_through ? fmtTime(st.sent_through) : "—"}
             </span>
           </Stat>
           <Stat label="Backlog">
             {st.backlog.toLocaleString()}
             {st.backlog_capped && "+"} {st.backlog === 1 ? "line" : "lines"}
           </Stat>
-          <Stat label="Next run">
-            {dest.enabled && st.next_run_at ? fmtIn(st.next_run_at) : "—"}
-          </Stat>
-          <Stat label="Shipped">
-            {st.shipped_lines.toLocaleString()}{" "}
-            {st.shipped_lines === 1 ? "line" : "lines"} in{" "}
-            {st.shipped_files.toLocaleString()}{" "}
-            {st.shipped_files === 1 ? "file" : "files"}
-          </Stat>
-          <Stat label="Last file">
-            <span className="mono text-[12px]" title={st.last_file}>
-              {st.last_file || "—"}
+          <Stat label="Dropped">
+            <span className={st.dropped > 0 ? "text-warn" : undefined}>
+              {st.dropped.toLocaleString()}{" "}
+              {st.dropped === 1 ? "line" : "lines"}
             </span>
           </Stat>
-          <Stat label="What">
-            <span title={fns}>{fns}</span>
+          <Stat label="Sent">
+            {st.sent_messages.toLocaleString()}{" "}
+            {st.sent_messages === 1 ? "message" : "messages"}
           </Stat>
-          <Stat label="How">
+          <Stat label="Style">
+            {formatLabel(dest.format)} ·{" "}
+            {dest.facility < 0
+              ? "facility as logged"
+              : FACILITIES[dest.facility]}
+          </Stat>
+          <Stat label="Severity">
             {prio
               ? dest.max_priority === 7
-                ? "All priorities"
+                ? "All"
                 : `${prio.label} and worse`
-              : ""}{" "}
-            · {dest.format === "jsonl" ? "JSON lines" : "syslog text"}
-            {dest.gzip && ", gzip"} ·{" "}
-            {intervalLabel(dest.interval_seconds).toLowerCase()}
+              : ""}
+          </Stat>
+          <Stat label="What">
+            <span title={what}>{what}</span>
           </Stat>
         </div>
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div>
-            <div className="mb-1.5 flex items-center gap-2 text-sm font-medium">
-              <KeyRound className="size-3.5 text-fg-muted" /> 1. Authorize
-              EasyIMS on the server
-            </div>
-            <p className="mb-1.5 text-xs text-fg-muted">
-              Add this line to{" "}
-              <span className="mono">~{dest.user}/.ssh/authorized_keys</span> on{" "}
-              {dest.host}. The private key stays encrypted in EasyIMS.
-            </p>
-            <CopyBlock
-              label="authorized_keys line"
-              text={dest.authorized_keys_line}
-            />
-            <p className="mono mt-1 text-[11px] text-fg-subtle">
-              {dest.public_key_fingerprint}
-            </p>
-          </div>
-          <div>
-            <div className="mb-1.5 flex items-center gap-2 text-sm font-medium">
-              {dest.host_key ? (
-                <ShieldCheck className="size-3.5 text-ok" />
-              ) : (
-                <ShieldAlert className="size-3.5 text-warn" />
-              )}
-              2. Verify the server
-            </div>
-            {dest.host_key ? (
-              <div className="space-y-1 text-xs text-fg-muted">
-                <p>
-                  Accepted host key
-                  {dest.host_key_accepted_at &&
-                    ` (${fmtTime(dest.host_key_accepted_at)})`}
-                  :
-                </p>
-                <p className="mono text-[12px] break-all text-fg">
-                  {dest.host_key_fingerprint}
-                </p>
-                {admin && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="-ml-2.5"
-                    onClick={() => setHostKey(true)}
-                  >
-                    <Fingerprint className="size-3.5" /> Check again
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2 text-xs text-fg-muted">
-                <p>
-                  EasyIMS doesn't connect until you accept the server's SSH host
-                  key. Fetch it and compare the fingerprint with the one on the
-                  server.
-                </p>
-                {admin && (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => setHostKey(true)}
-                  >
-                    <Fingerprint className="size-3.5" /> Fetch host key
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+        {dest.transport === "tls" && (
+          <p className="text-xs text-fg-muted">
+            {dest.tls_verify
+              ? "Server certificate verified"
+              : "Server certificate NOT verified"}
+            {dest.tls_server_name && ` as ${dest.tls_server_name}`}
+            {dest.has_ca ? " against the stored CA bundle" : ""}
+            {dest.has_client_cert ? " · client certificate stored" : ""}.
+          </p>
+        )}
       </div>
 
       {edit && (
         <DestinationDialog dest={dest} open={edit} onOpenChange={setEdit} />
       )}
-      {hostKey && (
-        <HostKeyDialog dest={dest} open={hostKey} onOpenChange={setHostKey} />
-      )}
-      <Confirm
-        open={rotate}
-        onOpenChange={setRotate}
-        title={`Rotate the SSH key of ${dest.name}?`}
-        confirmLabel="Rotate key"
-        loading={rotateM.isPending}
-        onConfirm={() => rotateM.mutate()}
-      >
-        EasyIMS generates a new key pair and forgets the old private key.
-        Shipping fails until you replace the old line in the server's
-        authorized_keys with the new one.
-        <ErrorBox error={rotateM.error} className="mt-3" />
-      </Confirm>
       <Confirm
         open={del}
         onOpenChange={setDel}
@@ -800,8 +745,8 @@ function DestinationCard({
         loading={delM.isPending}
         onConfirm={() => delM.mutate()}
       >
-        Shipping stops and the destination's private key is deleted. Files
-        already on the server stay there.
+        Sending stops and the destination's stored certificates and keys are
+        deleted. Messages already delivered stay on the receiver.
         <ErrorBox error={delM.error} className="mt-3" />
       </Confirm>
     </Card>
@@ -817,18 +762,18 @@ export function ShippingPanel() {
   const dests = useQuery({
     queryKey: destKey,
     queryFn: () => unwrap(api.GET("/logs/destinations")),
-    refetchInterval: (q) =>
-      q.state.data?.some((d) => d.status.running) ? 2_000 : 10_000,
+    refetchInterval: 5_000,
   });
   const titles = new Map((functions.data ?? []).map((f) => [f.id, f.title]));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-3xl text-sm text-fg-muted">
-          Copy the central log to other servers over SSH. Each destination gets
-          its own key; files are written under a temporary name and renamed when
-          complete, and EasyIMS remembers its place in the journal, so nothing
-          is sent twice or skipped across restarts.
+          Forward the central log to syslog receivers over UDP, TCP or TLS, as
+          RFC 5424, RFC 3164 or JSON messages. EasyIMS remembers its place in
+          the journal for each destination, so an outage or a restart skips
+          nothing (at most one batch is repeated), and a dead destination never
+          slows the system down.
         </p>
         <div className="flex items-center gap-2">
           <HistoryButton kind="logship" />
@@ -847,8 +792,8 @@ export function ShippingPanel() {
       ) : (dests.data ?? []).length === 0 ? (
         <Card>
           <Empty icon={<Send className="size-6" />} title="No destinations">
-            Add a server to receive the logs: an SFTP account and a directory is
-            all it needs.
+            Add a syslog receiver (rsyslog, syslog-ng, a SIEM or a log
+            collector) to send the logs to.
           </Empty>
         </Card>
       ) : (

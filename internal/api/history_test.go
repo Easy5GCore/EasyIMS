@@ -38,12 +38,12 @@ func TestRedaction(t *testing.T) {
 
 func TestPlanLogShip(t *testing.T) {
 	d := func(id uint64, name, host string) logShipDest {
-		return logShipDest{ID: id, DestinationInput: logs.DestinationInput{Name: name, Host: host, Port: 22, User: "u", RemoteDir: "logs", Functions: []string{}}}
+		return logShipDest{ID: id, DestinationConfig: logs.DestinationConfig{Name: name, Host: host, Port: 514, Transport: "tcp", Functions: []string{}, Units: []string{}}}
 	}
 	cur := []logShipDest{d(1, "a", "h1"), d(3, "c", "h3"), d(4, "new", "h4")}
 	target := []logShipDest{d(1, "a", "h1-old"), d(2, "b", "h2"), d(3, "c", "h3")}
 	p := planLogShip(cur, target)
-	if len(p.update) != 1 || p.update[0].ID != 1 || !p.hostKey[1] {
+	if len(p.update) != 1 || p.update[0].ID != 1 {
 		t.Fatalf("update: %+v", p.update)
 	}
 	if len(p.recreate) != 1 || p.recreate[0].Name != "b" {
@@ -52,7 +52,7 @@ func TestPlanLogShip(t *testing.T) {
 	if len(p.remove) != 1 || p.remove[0].Name != "new" {
 		t.Fatalf("remove: %+v", p.remove)
 	}
-	if e := p.effects(); len(e) != 3 || !strings.Contains(e[1], "new SSH key pair") {
+	if e := p.effects(); len(e) != 3 || !strings.Contains(e[1], "created again") {
 		t.Fatalf("effects: %q", e)
 	}
 }

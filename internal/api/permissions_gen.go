@@ -5,7 +5,6 @@ package api
 // operationAuth maps operation IDs to the permissions their handlers check.
 var operationAuth = map[string]opAuth{
 	"acceptBackupTargetHostKey":    {Permissions: []string{"backup.full"}},
-	"acceptLogDestinationHostKey":  {Permissions: []string{"system.write"}},
 	"acknowledgeCrashes":           {Permissions: []string{"config.write"}},
 	"acknowledgeEmergency":         {Permissions: []string{"config.write"}},
 	"addPasskey":                   {},
@@ -71,7 +70,6 @@ var operationAuth = map[string]opAuth{
 	"exportChargingRecords":        {Permissions: []string{"logs.read"}},
 	"exportLogs":                   {Permissions: []string{"logs.read"}},
 	"fetchBackupTargetHostKey":     {Permissions: []string{"backup.full"}},
-	"fetchLogDestinationHostKey":   {Permissions: []string{"system.write"}},
 	"generateBackupAgeKey":         {Permissions: []string{"backup.full"}},
 	"getBGPNeighborRoutes":         {Permissions: []string{"network.read"}},
 	"getBackupSchedule":            {Permissions: []string{"backup.full"}},
@@ -248,7 +246,6 @@ var operationAuth = map[string]opAuth{
 	"rollbackHistory":              {Conditional: []string{"config.advanced", "config.write", "network.write", "system.write", "users.manage"}},
 	"rollbackSubscriberServices":   {Permissions: []string{"subscribers.write"}},
 	"rotateBackupTargetKey":        {Permissions: []string{"backup.full"}},
-	"rotateLogDestinationKey":      {Permissions: []string{"system.write"}},
 	"rotateSecret":                 {Permissions: []string{"config.advanced", "config.write"}},
 	"runBackupNow":                 {Permissions: []string{"backup.full"}, Conditional: []string{"backup.subscribers"}},
 	"runHistoryScrub":              {Permissions: []string{"config.advanced"}},
@@ -280,7 +277,6 @@ var operationAuth = map[string]opAuth{
 	"setSubscriberServicesXML":     {Permissions: []string{"subscribers.write"}},
 	"setSubscriberUtPassword":      {Permissions: []string{"subscribers.write"}},
 	"setUserPassword":              {Permissions: []string{"users.manage"}},
-	"shipLogDestination":           {Permissions: []string{"system.write"}},
 	"startTrace":                   {Permissions: []string{"services.control"}},
 	"stopTrace":                    {Permissions: []string{"services.control"}},
 	"suggestRouting":               {Permissions: []string{"network.read"}},

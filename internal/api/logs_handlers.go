@@ -63,7 +63,7 @@ func (s *Server) logsErr(err error) error {
 		return huma.Error422UnprocessableEntity(inv.Error())
 	case errors.Is(err, logs.ErrNotFound):
 		return huma.Error404NotFound(err.Error())
-	case errors.Is(err, logs.ErrDuplicateName), errors.Is(err, logs.ErrRunning), errors.Is(err, logs.ErrHostKeyChanged):
+	case errors.Is(err, logs.ErrDuplicateName):
 		return huma.Error409Conflict(err.Error())
 	case strings.Contains(err.Error(), "agent unavailable"):
 		return s.agentErr(err)
@@ -185,13 +185,15 @@ func (s *Server) registerLogs() {
 		})
 
 	destDetails := func(d *logs.Destination) map[string]any {
-		return map[string]any{"name": d.Name, "host": d.Host, "port": d.Port, "user": d.User, "remote_dir": d.RemoteDir,
-			"functions": d.Functions, "max_priority": d.MaxPriority, "interval_seconds": d.IntervalSeconds,
-			"format": d.Format, "gzip": d.Gzip, "enabled": d.Enabled}
+		return map[string]any{"name": d.Name, "host": d.Host, "port": d.Port, "transport": d.Transport, "format": d.Format,
+			"facility": d.Facility, "app_name": d.AppName, "hostname": d.Hostname,
+			"functions": d.Functions, "units": d.Units, "max_priority": d.MaxPriority, "max_backlog": d.MaxBacklog,
+			"tls_server_name": d.TLSServerName, "tls_verify": d.TLSVerify, "has_ca": d.HasCA, "has_client_cert": d.HasClientCert,
+			"enabled": d.Enabled}
 	}
 
 	huma.Register(s.api, huma.Operation{OperationID: "createLogDestination", Method: http.MethodPost, Path: "/logs/destinations",
-		Summary: "Add a log shipping destination (EasyIMS generates its SSH key pair)", Tags: tags, DefaultStatus: http.StatusCreated},
+		Summary: "Add a syslog destination (UDP, TCP or TLS); TLS certificates and keys are stored in the secret store and never returned", Tags: tags, DefaultStatus: http.StatusCreated},
 		func(ctx context.Context, in *struct{ Body logs.DestinationInput }) (*destBody, error) {
 			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
 				return nil, err
@@ -202,9 +204,7 @@ func (s *Server) registerLogs() {
 				return nil, s.logsErr(err)
 			}
 			s.recordLogShip(ctx, before, fmt.Sprintf("added %q", d.Name))
-			det := destDetails(d)
-			det["public_key_fingerprint"] = d.PublicKeyFingerprint
-			s.auditWrite(ctx, audit.Entry{Action: "logship.create", TargetType: "log_destination", TargetID: fmt.Sprint(d.ID), Details: det})
+			s.auditWrite(ctx, audit.Entry{Action: "logship.create", TargetType: "log_destination", TargetID: fmt.Sprint(d.ID), Details: destDetails(d)})
 			return &destBody{Body: d}, nil
 		})
 
@@ -213,7 +213,7 @@ func (s *Server) registerLogs() {
 		Body logs.DestinationInput
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "updateLogDestination", Method: http.MethodPut, Path: "/logs/destinations/{id}",
-		Summary: "Change a log shipping destination (a new host or port clears the accepted host key)", Tags: tags},
+		Summary: "Change a syslog destination; empty PEM fields keep the stored CA bundle and client certificate. Saving a destination migrated from SFTP shipping makes it a normal one", Tags: tags},
 		func(ctx context.Context, in *updateInput) (*destBody, error) {
 			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
 				return nil, err
@@ -223,18 +223,18 @@ func (s *Server) registerLogs() {
 				return nil, s.logsErr(err)
 			}
 			snap, _ := s.logShipValue(ctx)
-			d, cleared, err := s.d.Logs.UpdateDestination(ctx, in.ID, in.Body)
+			d, err := s.d.Logs.UpdateDestination(ctx, in.ID, in.Body)
 			if err != nil {
 				return nil, s.logsErr(err)
 			}
 			s.recordLogShip(ctx, snap, "")
 			s.auditWrite(ctx, audit.Entry{Action: "logship.update", TargetType: "log_destination", TargetID: fmt.Sprint(d.ID),
-				Details: map[string]any{"before": destDetails(before), "after": destDetails(d), "host_key_cleared": cleared}})
+				Details: map[string]any{"before": destDetails(before), "after": destDetails(d)}})
 			return &destBody{Body: d}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "deleteLogDestination", Method: http.MethodDelete, Path: "/logs/destinations/{id}",
-		Summary: "Remove a log shipping destination and its key pair", Tags: tags, DefaultStatus: http.StatusNoContent},
+		Summary: "Remove a syslog destination and its stored TLS material", Tags: tags, DefaultStatus: http.StatusNoContent},
 		func(ctx context.Context, in *destIDPath) (*struct{}, error) {
 			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
 				return nil, err
@@ -252,78 +252,9 @@ func (s *Server) registerLogs() {
 			return nil, nil
 		})
 
-	huma.Register(s.api, huma.Operation{OperationID: "rotateLogDestinationKey", Method: http.MethodPost, Path: "/logs/destinations/{id}/rotate-key",
-		Summary: "Replace the destination's SSH key pair (add the new public key to the remote before the next run)", Tags: tags},
-		func(ctx context.Context, in *destIDPath) (*destBody, error) {
-			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
-				return nil, err
-			}
-			before, err := s.d.Logs.Destination(ctx, in.ID)
-			if err != nil {
-				return nil, s.logsErr(err)
-			}
-			d, err := s.d.Logs.RotateKey(ctx, in.ID)
-			if err != nil {
-				return nil, s.logsErr(err)
-			}
-			s.auditWrite(ctx, audit.Entry{Action: "logship.rotate_key", TargetType: "log_destination", TargetID: fmt.Sprint(d.ID),
-				Details: map[string]any{"name": d.Name, "old_fingerprint": before.PublicKeyFingerprint, "new_fingerprint": d.PublicKeyFingerprint}})
-			return &destBody{Body: d}, nil
-		})
-
-	huma.Register(s.api, huma.Operation{OperationID: "fetchLogDestinationHostKey", Method: http.MethodPost, Path: "/logs/destinations/{id}/host-key/fetch",
-		Summary: "Connect to the destination and show its SSH host key (nothing is stored)", Tags: tags},
-		func(ctx context.Context, in *destIDPath) (*struct{ Body *logs.HostKeyInfo }, error) {
-			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
-				return nil, err
-			}
-			info, err := s.d.Logs.FetchHostKey(ctx, in.ID)
-			if errors.Is(err, logs.ErrNotFound) {
-				return nil, s.logsErr(err)
-			}
-			if err != nil {
-				return nil, huma.Error502BadGateway(err.Error())
-			}
-			return &struct{ Body *logs.HostKeyInfo }{Body: info}, nil
-		})
-
-	type acceptHostKeyInput struct {
-		ID   uint64 `path:"id"`
-		Body struct {
-			Fingerprint string `json:"fingerprint" minLength:"1" maxLength:"128" doc:"The SHA256 fingerprint the administrator verified"`
-		}
-	}
-	huma.Register(s.api, huma.Operation{OperationID: "acceptLogDestinationHostKey", Method: http.MethodPost, Path: "/logs/destinations/{id}/host-key/accept",
-		Summary: "Pin the destination's host key; the server must still present the key with this fingerprint", Tags: tags},
-		func(ctx context.Context, in *acceptHostKeyInput) (*destBody, error) {
-			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
-				return nil, err
-			}
-			before, err := s.d.Logs.Destination(ctx, in.ID)
-			if err != nil {
-				return nil, s.logsErr(err)
-			}
-			d, info, err := s.d.Logs.AcceptHostKey(ctx, in.ID, in.Body.Fingerprint)
-			e := audit.Entry{Action: "logship.accept_host_key", TargetType: "log_destination", TargetID: fmt.Sprint(in.ID),
-				Details: map[string]any{"name": before.Name, "fingerprint": in.Body.Fingerprint, "previous": before.HostKeyFingerprint}}
-			if info != nil {
-				e.Details["type"] = info.Type
-			}
-			if err != nil {
-				e.Result, e.Error = audit.ResultFailure, err.Error()
-				s.auditWrite(ctx, e)
-				if errors.Is(err, logs.ErrHostKeyChanged) || errors.Is(err, logs.ErrNotFound) {
-					return nil, s.logsErr(err)
-				}
-				return nil, huma.Error502BadGateway(err.Error())
-			}
-			s.auditWrite(ctx, e)
-			return &destBody{Body: d}, nil
-		})
-
 	huma.Register(s.api, huma.Operation{OperationID: "testLogDestination", Method: http.MethodPost, Path: "/logs/destinations/{id}/test",
-		Summary: "Connect with the pinned host key and the destination's key, and write a test file", Tags: tags},
-		func(ctx context.Context, in *destIDPath) (*struct{ Body *logs.TestResult }, error) {
+		Summary: "Send one test message to the destination (over UDP only the local send can be confirmed)", Tags: tags},
+		func(ctx context.Context, in *destIDPath) (*struct{ Body *logs.TestMessageResult }, error) {
 			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
 				return nil, err
 			}
@@ -331,18 +262,6 @@ func (s *Server) registerLogs() {
 			if err != nil {
 				return nil, s.logsErr(err)
 			}
-			return &struct{ Body *logs.TestResult }{Body: res}, nil
-		})
-
-	huma.Register(s.api, huma.Operation{OperationID: "shipLogDestination", Method: http.MethodPost, Path: "/logs/destinations/{id}/ship",
-		Summary: "Ship now instead of waiting for the interval (runs in the background)", Tags: tags, DefaultStatus: http.StatusAccepted},
-		func(ctx context.Context, in *destIDPath) (*struct{}, error) {
-			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
-				return nil, err
-			}
-			if err := s.d.Logs.ShipNow(ctx, in.ID); err != nil {
-				return nil, s.logsErr(err)
-			}
-			return nil, nil
+			return &struct{ Body *logs.TestMessageResult }{Body: res}, nil
 		})
 }

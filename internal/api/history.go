@@ -245,11 +245,11 @@ func changeSummary(before, after any) string {
 	return strings.Join(ch, "; ")
 }
 
-// logShipDest is a log shipping destination as versioned: its settings,
-// not its keys or state.
+// logShipDest is a log destination as versioned: its settings, not its
+// certificates, keys or state.
 type logShipDest struct {
 	ID uint64 `json:"id"`
-	logs.DestinationInput
+	logs.DestinationConfig
 }
 
 func (s *Server) logShipValue(ctx context.Context) ([]logShipDest, error) {
@@ -266,12 +266,14 @@ func (s *Server) logShipValue(ctx context.Context) ([]logShipDest, error) {
 }
 
 func logShipDestOf(d *logs.Destination) logShipDest {
-	fn := d.Functions
-	if fn == nil {
-		fn = []string{}
+	c := d.DestinationConfig
+	if c.Functions == nil {
+		c.Functions = []string{}
 	}
-	return logShipDest{ID: d.ID, DestinationInput: logs.DestinationInput{Name: d.Name, Host: d.Host, Port: d.Port, User: d.User, RemoteDir: d.RemoteDir,
-		Functions: fn, MaxPriority: d.MaxPriority, IntervalSeconds: d.IntervalSeconds, Format: d.Format, Gzip: d.Gzip, Enabled: d.Enabled}}
+	if c.Units == nil {
+		c.Units = []string{}
+	}
+	return logShipDest{ID: d.ID, DestinationConfig: c}
 }
 
 // recordLogShip records the destinations after a change; before is the
@@ -752,11 +754,10 @@ type logShipPlan struct {
 	update   []logShipDest // in both, settings differ
 	recreate []logShipDest // deleted since: created again (new ID and key pair)
 	remove   []logShipDest // added since
-	hostKey  map[uint64]bool
 }
 
 func planLogShip(cur, target []logShipDest) logShipPlan {
-	p := logShipPlan{hostKey: map[uint64]bool{}}
+	var p logShipPlan
 	byID := map[uint64]logShipDest{}
 	for _, d := range cur {
 		byID[d.ID] = d
@@ -773,9 +774,6 @@ func planLogShip(cur, target []logShipDest) logShipPlan {
 		b, _ := json.Marshal(t)
 		if string(a) != string(b) {
 			p.update = append(p.update, t)
-			if c.Host != t.Host || c.Port != t.Port {
-				p.hostKey[t.ID] = true
-			}
 		}
 	}
 	for _, c := range cur {
@@ -789,17 +787,13 @@ func planLogShip(cur, target []logShipDest) logShipPlan {
 func (p logShipPlan) effects() []string {
 	var out []string
 	for _, d := range p.update {
-		e := fmt.Sprintf("Destination %q is changed back.", d.Name)
-		if p.hostKey[d.ID] {
-			e += " Its host or port changes, so its server host key must be accepted again."
-		}
-		out = append(out, e)
+		out = append(out, fmt.Sprintf("Destination %q is changed back.", d.Name))
 	}
 	for _, d := range p.recreate {
-		out = append(out, fmt.Sprintf("Destination %q was removed since: it is created again with a new SSH key pair (add the new public key to %s@%s, then accept the server's host key).", d.Name, d.User, d.Host))
+		out = append(out, fmt.Sprintf("Destination %q was removed since: it is created again; its TLS certificates and keys are not part of a version, so upload them again if it uses any.", d.Name))
 	}
 	for _, d := range p.remove {
-		out = append(out, fmt.Sprintf("Destination %q was added since: it is removed with its key pair.", d.Name))
+		out = append(out, fmt.Sprintf("Destination %q was added since: it is removed with its TLS material.", d.Name))
 	}
 	return out
 }
@@ -809,7 +803,7 @@ func (s *Server) checkLogShip(p logShipPlan) []string {
 	var out []string
 	cat := s.d.Logs.Catalog()
 	for _, d := range append(append([]logShipDest{}, p.update...), p.recreate...) {
-		in := d.DestinationInput
+		in := d.DestinationConfig
 		if err := in.Validate(cat); err != nil {
 			out = append(out, fmt.Sprintf("%s: %v", d.Name, err))
 		}
@@ -827,17 +821,18 @@ func (s *Server) applyLogShip(ctx context.Context, p logShipPlan) ([]string, err
 		}
 	}
 	for _, d := range p.update {
-		if _, _, err := s.d.Logs.UpdateDestination(ctx, d.ID, d.DestinationInput); err != nil {
+		if _, err := s.d.Logs.UpdateDestination(ctx, d.ID, logs.DestinationInput{DestinationConfig: d.DestinationConfig}); err != nil {
 			return notes, fmt.Errorf("changing %q: %w", d.Name, err)
 		}
 	}
 	for _, d := range p.recreate {
-		nd, err := s.d.Logs.CreateDestination(ctx, d.DestinationInput)
+		nd, err := s.d.Logs.CreateDestination(ctx, logs.DestinationInput{DestinationConfig: d.DestinationConfig})
 		if err != nil {
 			return notes, fmt.Errorf("creating %q again: %w", d.Name, err)
 		}
-		notes = append(notes, fmt.Sprintf("%q was created again with a new SSH key (fingerprint %s): add its public key to %s@%s and accept the server's host key on the Logs page.",
-			nd.Name, nd.PublicKeyFingerprint, nd.User, nd.Host))
+		if nd.Transport == logs.TransportTLS {
+			notes = append(notes, fmt.Sprintf("%q was created again without its CA bundle and client certificate: upload them on the Logs page.", nd.Name))
+		}
 	}
 	return notes, nil
 }

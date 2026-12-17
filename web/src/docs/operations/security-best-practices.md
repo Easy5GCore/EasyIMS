@@ -22,7 +22,7 @@ An IMS holds the keys that authenticate every SIM, credentials that let anyone m
 
 ### Secrets
 
-Passwords and keys found in configuration files (database passwords, carrier passwords, the log-shipping SSH keys…) are moved into an encrypted secret store:
+Passwords and keys found in configuration files (database passwords, carrier passwords, the log-shipping TLS client keys…) are moved into an encrypted secret store:
 
 - A 256-bit key-encryption key is sealed with `systemd-creds`, bound to the host's TPM when it has one, in `/etc/easyims/credentials/`. Each secret is encrypted with its own data key (AES-256-GCM).
 - Files show `«secret:name»` placeholders, on screen and in every stored revision. The real value is written only into the file on disk.

@@ -152,7 +152,7 @@ export function SecretsPage() {
                       </span>
                     ) : s.name.startsWith('logship.') ? (
                       <Link to="/logs" className="text-[12.5px] text-accent hover:underline">
-                        Rotate in Logs → Shipping
+                        Replace in Logs → Shipping
                       </Link>
                     ) : s.name.startsWith('network.routing.pending.') ? (
                       <span className="text-[12.5px] text-fg-muted">entered for a network change awaiting Keep</span>

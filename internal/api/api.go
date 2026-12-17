@@ -258,6 +258,9 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
 				return "Log" + name
 			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
+				return "Ssh" + name
+			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/tracing") {
 				return "Trace" + name
 			}

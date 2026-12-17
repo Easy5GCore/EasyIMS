@@ -27,7 +27,7 @@ Actions recorded include:
 | Configuration | `config.apply`, `config.rollback`, `config.external_change`, `secret.set`, `secret.rotate`, `secret.history_scrub`, `ims.deploy`, `ims.emergency_ack` (the no-emergency-calling acknowledgement), `ims.addresses.*`, `pstn.save`, `pstn.deploy`, `sms.save`, `sms.deploy`, `mmtel.save`, `mmtel.deploy`, `mmtel.provision`, `wifi.save`, `wifi.deploy`, `charging.save`, `charging.deploy`, `charging.probe`, `packetcore.profile`, and `<kind>.rollback` for a settings version put back from its history |
 | Network | `network.apply`, `network.confirm`, `network.revert`, `network.firewall_refresh`, `network.firewall_restore`, `network.routing.disable` (`easyimsctl routing disable`), `network.routing.refresh` (a BGP soft refresh), `network.routing.neighbor` (a routing neighbour's state changed) |
 | Subscribers | `subscriber.create`, `subscriber.update`, `subscriber.delete`, `subscriber.import`, `subscriber.keys` and `subscriber.sim_secrets` (that keys changed, never their values), `subscriber.deregister`, `subscriber.services`, `subscriber.dnd`, `subscriber.services_rollback` (MMTel services), `subscriber.ut_password` |
-| System, logs and traces | `system.start`, service actions, `host.settings`, `host.time`, `tls.issue`, `tls.upload`, `logs.export`, `logship.*` (including `logship.host_key_mismatch`), `trace.start`, `trace.stop`, `trace.settings`, `trace.clear`, `ims.crash_ack` (a service's crashes acknowledged on the Health page, with the note), `sms.test.send`, `sms.content.reveal`, `sms.queue.retry`, `sms.queue.cancel`, `sms.send.start`, `sms.send.finish`, `sms.send.cancel`, `sms.send.settings`, `sms.list.create`, `sms.list.update`, `sms.list.delete`, `charging.records.export`, `charging.records.settings` |
+| System, logs and traces | `system.start`, service actions, `host.settings`, `host.time`, `tls.issue`, `tls.upload`, `logs.export`, `logship.*` (a destination created, updated or deleted), `trace.start`, `trace.stop`, `trace.settings`, `trace.clear`, `ims.crash_ack` (a service's crashes acknowledged on the Health page, with the note), `sms.test.send`, `sms.content.reveal`, `sms.queue.retry`, `sms.queue.cancel`, `sms.send.start`, `sms.send.finish`, `sms.send.cancel`, `sms.send.settings`, `sms.list.create`, `sms.list.update`, `sms.list.delete`, `charging.records.export`, `charging.records.settings` |
 
 Denied attempts are recorded too: a user trying an action their role doesn't allow appears with the result **denied**.
 
@@ -56,7 +56,7 @@ Audit records are kept indefinitely; nothing prunes them. There is no export in 
 - **Write a reason** when applying configuration; it is stored with the change.
 - **Use personal accounts and named tokens**, so actors identify people and integrations.
 - **Review regularly**: filter on `auth.` for failed and denied sign-ins, `network.` and `config.` for changes, `token.` for new tokens, `logs.export` for log downloads.
-- **Investigate `config.external_change`** (someone edited a managed file outside EasyIMS) and `logship.host_key_mismatch` (a log server's host key changed).
+- **Investigate `config.external_change`** (someone edited a managed file outside EasyIMS).
 - **Verify the chain** periodically and after any suspected incident.
 - **Restrict `audit.read`** to admins and auditors; the built-in viewer role doesn't have it.
 
