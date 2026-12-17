@@ -26,6 +26,7 @@ import {
   Database,
   Radio,
   Network,
+  BellRing,
   HeartPulse,
   Images,
   LineChart,
@@ -151,6 +152,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
     title: "Monitoring",
     items: [
       "/health",
+      "/alerts",
       "/dashboards",
       "/logs",
       "/trace",
@@ -403,6 +405,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Health",
       icon: <HeartPulse className="size-4" />,
       perm: "services.read",
+    },
+    {
+      to: "/alerts",
+      label: "Alerts",
+      icon: <BellRing className="size-4" />,
+      perm: "system.read",
     },
     {
       to: "/dashboards",

@@ -532,6 +532,54 @@
         ],
         "type": "object"
       },
+      "ActiveAlert": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "firing": {
+            "description": "The hold-down has passed and an alert was sent",
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "last_sent": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "rule_title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "since": {
+            "description": "When the condition was first seen",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_title",
+          "rule",
+          "key",
+          "title",
+          "detail",
+          "severity",
+          "since",
+          "firing",
+          "last_sent"
+        ],
+        "type": "object"
+      },
       "AddPasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -772,6 +820,385 @@
           "identity",
           "recipient",
           "file_name"
+        ],
+        "type": "object"
+      },
+      "AlertChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AlertChannel.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "chat_id": {
+            "description": "Telegram: the chat ID (or @channelname); the bot token is the channel's secret",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Disabled channels receive nothing (a test can still be sent)",
+            "type": "boolean"
+          },
+          "from": {
+            "description": "Email: the sender address",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "host": {
+            "description": "Email: the SMTP server",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "id": {
+            "description": "Assigned when created",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "port": {
+            "description": "Email: the SMTP port (587 for starttls, 465 for tls, 25 for none when 0)",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "secret_set": {
+            "description": "A secret is stored (read only)",
+            "type": "boolean"
+          },
+          "security": {
+            "description": "Email: starttls (upgrade the connection), tls (TLS from the start) or none",
+            "enum": [
+              "starttls",
+              "tls",
+              "none",
+              ""
+            ],
+            "type": "string"
+          },
+          "server": {
+            "description": "ntfy: the server URL (https://ntfy.sh when empty); an access token, if any, is the channel's secret",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "skip_verify": {
+            "description": "Email: don't check the server's certificate (self-signed servers)",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "Email: the recipients",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "topic": {
+            "description": "ntfy: the topic",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "email",
+              "webhook",
+              "slack",
+              "ntfy",
+              "telegram"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Email: the SMTP account (empty: no sign-in); its password is the channel's secret",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret_set",
+          "id",
+          "name",
+          "type",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "AlertChannelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AlertChannelInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "chat_id": {
+            "description": "Telegram: the chat ID (or @channelname); the bot token is the channel's secret",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Disabled channels receive nothing (a test can still be sent)",
+            "type": "boolean"
+          },
+          "from": {
+            "description": "Email: the sender address",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "host": {
+            "description": "Email: the SMTP server",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "id": {
+            "description": "Assigned when created",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "port": {
+            "description": "Email: the SMTP port (587 for starttls, 465 for tls, 25 for none when 0)",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "secret": {
+            "description": "Write-only. email: the SMTP password. webhook and slack: the webhook URL. ntfy: an access token (optional). telegram: the bot token",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "security": {
+            "description": "Email: starttls (upgrade the connection), tls (TLS from the start) or none",
+            "enum": [
+              "starttls",
+              "tls",
+              "none",
+              ""
+            ],
+            "type": "string"
+          },
+          "server": {
+            "description": "ntfy: the server URL (https://ntfy.sh when empty); an access token, if any, is the channel's secret",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "skip_verify": {
+            "description": "Email: don't check the server's certificate (self-signed servers)",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "Email: the recipients",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "topic": {
+            "description": "ntfy: the topic",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "email",
+              "webhook",
+              "slack",
+              "ntfy",
+              "telegram"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Email: the SMTP account (empty: no sign-in); its password is the channel's secret",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "AlertHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AlertHistory.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "AlertRule": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "description": "IDs of the channels that receive this rule's alerts (none listed: every enabled channel)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "event": {
+            "description": "One message per occurrence: no hold-down, repeat or resolved message",
+            "type": "boolean"
+          },
+          "hold_minutes": {
+            "description": "The condition must last this long before an alert is sent (0: at once)",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notify_resolved": {
+            "description": "Send a message when the condition clears",
+            "type": "boolean"
+          },
+          "repeat_minutes": {
+            "description": "Send a reminder this often while the condition lasts (0: never)",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "threshold": {
+            "description": "Only some rules. registered_drop: percent fewer phones than the recent peak; crash_loop: crashes",
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "threshold_label": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "window_label": {
+            "type": "string"
+          },
+          "window_minutes": {
+            "description": "Only some rules: the time the peak or the crashes are counted over",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "event",
+          "id",
+          "enabled",
+          "severity",
+          "hold_minutes",
+          "repeat_minutes",
+          "notify_resolved",
+          "channels"
+        ],
+        "type": "object"
+      },
+      "AlertRulesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AlertRulesBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "AlertRulesInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AlertRulesInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
         ],
         "type": "object"
       },
@@ -5809,6 +6236,92 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "Delivery": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Delivery.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "channel_name": {
+            "type": "string"
+          },
+          "channel_type": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "key": {
+            "description": "What the alert is about, for example the function or the target",
+            "type": "string"
+          },
+          "ok": {
+            "description": "The channel accepted the message",
+            "type": "boolean"
+          },
+          "rule": {
+            "description": "The rule's ID (empty for a test)",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "firing",
+              "reminder",
+              "resolved",
+              "event",
+              "test"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "state",
+          "severity",
+          "rule",
+          "key",
+          "title",
+          "detail",
+          "channel_id",
+          "channel_name",
+          "channel_type",
+          "ok"
         ],
         "type": "object"
       },
@@ -16775,6 +17288,74 @@
         ],
         "type": "object"
       },
+      "Rule": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "description": "IDs of the channels that receive this rule's alerts (none listed: every enabled channel)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hold_minutes": {
+            "description": "The condition must last this long before an alert is sent (0: at once)",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notify_resolved": {
+            "description": "Send a message when the condition clears",
+            "type": "boolean"
+          },
+          "repeat_minutes": {
+            "description": "Send a reminder this often while the condition lasts (0: never)",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "threshold": {
+            "description": "Only some rules. registered_drop: percent fewer phones than the recent peak; crash_loop: crashes",
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "window_minutes": {
+            "description": "Only some rules: the time the peak or the crashes are counted over",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "enabled",
+          "severity",
+          "hold_minutes",
+          "repeat_minutes",
+          "notify_resolved",
+          "channels"
+        ],
+        "type": "object"
+      },
       "RunInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -23625,6 +24206,407 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/alerts/active": {
+      "get": {
+        "operationId": "getActiveAlerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActiveAlert"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What the evaluator is tracking now: alerts that fired, and conditions waiting out their hold-down",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/alerts/channels": {
+      "get": {
+        "operationId": "listAlertChannels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlertChannel"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The notification channels (email, webhook, Slack, ntfy, Telegram); secrets are never returned",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.read"
+      },
+      "post": {
+        "operationId": "createAlertChannel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertChannelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a notification channel. The secret (password, webhook URL, bot token) is write-only",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/alerts/channels/{id}": {
+      "delete": {
+        "operationId": "deleteAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "pattern": "^c[0-9a-f]{8}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a channel and its stored secret; rules that named it fall back to every enabled channel when no other is named",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.write"
+      },
+      "put": {
+        "operationId": "updateAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "pattern": "^c[0-9a-f]{8}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertChannelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change a channel. An empty secret keeps the stored one",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/alerts/channels/{id}/test": {
+      "post": {
+        "operationId": "testAlertChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "pattern": "^c[0-9a-f]{8}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send a test message through a saved channel and return what happened. The attempt is added to the history",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/alerts/history": {
+      "get": {
+        "operationId": "listAlertHistory",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this kind of message",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "Only this kind of message",
+              "enum": [
+                "firing",
+                "reminder",
+                "resolved",
+                "event",
+                "test",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only deliveries that failed",
+            "explode": false,
+            "in": "query",
+            "name": "failed",
+            "schema": {
+              "description": "Only deliveries that failed",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The alerts sent: what, when, to which channel and whether the channel accepted it (newest first)",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/alerts/rules": {
+      "get": {
+        "operationId": "getAlertRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRulesBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The alert rules: what each watches and its settings (enabled, severity, hold-down, repeat, resolved message, channels)",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "operationId": "putAlertRules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRulesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRulesBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the alert rules' settings",
+        "tags": [
+          "alerts"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/audit": {
       "get": {
         "operationId": "listAudit",
