@@ -182,13 +182,12 @@ func (s *Sync) Once(ctx context.Context) (bool, error) {
 // Run checks until ctx ends: quickly until the agent was reached once, then
 // every Interval, so a restored database or a restarted agent is caught up.
 func (s *Sync) Run(ctx context.Context) {
-	wait := s.Retry
 	for {
 		reached, err := s.Once(ctx)
 		if err != nil {
 			s.Log.Debug("watchdog switches not synced", "err", err)
 		}
-		wait = s.Retry
+		wait := s.Retry
 		if reached {
 			wait = s.Interval
 		}

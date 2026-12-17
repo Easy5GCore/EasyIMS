@@ -70,7 +70,7 @@ func (r *fakeRows) Next(dst []driver.Value) error {
 
 type fakeDriver struct{ d *fakeDB }
 
-func (f fakeDriver) Open(string) (driver.Conn, error) { return fakeConn{f.d}, nil }
+func (f fakeDriver) Open(string) (driver.Conn, error) { return fakeConn(f), nil }
 
 func openFake(t *testing.T, d *fakeDB) *Store {
 	t.Helper()
