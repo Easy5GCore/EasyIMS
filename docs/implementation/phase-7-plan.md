@@ -81,7 +81,7 @@ Today's carriers and prefix routes with failover stay as they are. Added:
 
 As ADR-0030's decision:
 - VectorCore MMSC is vendored, pinned and patched (PNG token, group recipients, Content-Type parsing, metrics, logging, pure-Go SQLite, `-check`, SMPP alert_notification), and built static.
-- `easyims-mm1` is the MM1 front. It handles sender identity in token (default), static-IP or trusted-header mode, and applies rate and size limits.
+- `easyims-mm1` is the MMS phone gateway (MM1). It handles sender identity in token (default), static-IP or trusted-header mode, and applies rate and size limits.
 - WAP Push notifications travel over SMPP through our SMSC.
 - The rest of the decision: the MMS page, per-subscriber phone settings (MMSC URL, iPhone profile, Android APN values, QR), firewall and DNS, the requirements-sheet section, and the expiry and privacy rules.
 

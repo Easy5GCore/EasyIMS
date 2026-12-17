@@ -237,7 +237,7 @@ func DefaultComponents() []Component {
 			Validator:  "easyims-chfgw", Entry: "chfgw.yaml",
 			SecretKeys: []string{"client_secret"},
 		},
-		// MMS (ADR-0030): the MMSC and its MM1 front.
+		// MMS (ADR-0030): the MMSC and the MMS phone gateway (MM1).
 		{
 			Name: "mms", Title: "MMSC (VectorCore MMSC)", Group: "mms",
 			Root:       "/etc/vectorcore-mmsc",
@@ -248,7 +248,7 @@ func DefaultComponents() []Component {
 			Validator:  "vectorcore-mmsc", Entry: "mmsc.yaml",
 		},
 		{
-			Name: "mm1", Title: "MM1 front (easyims-mm1)", Group: "mms",
+			Name: "mm1", Title: "MMS phone gateway (MM1)", Group: "mms",
 			Root:       "/etc/easyims-mm1",
 			Files:      []string{"/etc/systemd/system/easyims-mm1.service"},
 			Units:      []string{"easyims-mm1.service"},

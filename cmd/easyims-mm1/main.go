@@ -1,4 +1,4 @@
-// Command easyims-mm1 is the MM1 front of EasyIMS's MMS service: the
+// Command easyims-mm1 is the MMS phone gateway (MM1) of EasyIMS's MMS service: the
 // UE-facing HTTP listener that identifies the sender of each multimedia
 // message, applies the limits and forwards to the MMSC on loopback
 // (ADR-0030).

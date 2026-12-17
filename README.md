@@ -59,7 +59,7 @@ the core.
 | **Voicemail** | Built-in mailboxes for busy, no answer and unreachable, with a pilot number, PINs, and the message-waiting indicator both by SIP NOTIFY and by SMS. Messages can be played in the GUI. |
 | **Video calls** | ViLTE and ViNR through the same path as voice, with video QoS requested over Rx and N5. PSTN, conference and voicemail legs fall back to audio. |
 | **SMS over IMS** | Built-in SMSC: SIP MESSAGE between phones, a queue and retries. Send messages to one number, a saved list or every subscriber from the GUI or the API. |
-| **MMS** | Picture and group messages through a VectorCore MMSC behind EasyIMS's own MM1 front, which identifies the sender. Phone settings per subscriber, with an iPhone profile and a QR code. |
+| **MMS** | Picture and group messages through a VectorCore MMSC behind EasyIMS's own MMS phone gateway (MM1), which identifies the sender. Phone settings per subscriber, with an iPhone profile and a QR code. |
 | **PSTN** | Asterisk 22 gateway to your SIP carriers: DIDs mapped to subscribers, number plans, routing rules with least-cost routing and failover, PBX links with extension dialling, caller ID. AMR and AMR-WB on the phone side. |
 | **Call records** | A record of every call (result, timings, access network, carrier, forwarding, voicemail, video), searchable and exportable, with usage reports. |
 | **Online charging** | Ro to an external OCS, or EasyIMS's own Ro→Nchf gateway to a 5G CHF. |

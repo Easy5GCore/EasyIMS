@@ -2075,7 +2075,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** MMS settings: the MMSC and its MM1 front for phones */
+        /** MMS settings: the MMSC and its MMS phone gateway (MM1) for phones */
         get: operations["getMMS"];
         /** Save the MMS settings without deploying. Once MMS is deployed, its MM1 address changes on Service addresses only */
         put: operations["saveMMS"];
@@ -2248,7 +2248,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The MMSC's and the MM1 front's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused */
+        /** The MMSC's and the MMS phone gateway's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused */
         get: operations["getMMSStatus"];
         put?: never;
         post?: never;
@@ -7837,7 +7837,7 @@ export interface components {
             delivery_reports: "requested_only" | "always_on_failure" | "disabled";
             /** @description The APN/DNN phones send MMS on (the requirements sheet asks the packet core to route its pool to MM1) */
             dnn: string;
-            /** @description Picture and group messages (MMS): the MMSC and its MM1 front for phones */
+            /** @description Picture and group messages (MMS): the MMSC and its MMS phone gateway (MM1) for phones */
             enabled: boolean;
             /**
              * Format: int64
@@ -8015,12 +8015,12 @@ export interface components {
             msisdn: string;
             /**
              * Format: int64
-             * @description Messages the MM1 front refused from this subscriber
+             * @description Messages the MMS phone gateway (MM1) refused from this subscriber
              */
             refused: number;
             /**
              * Format: int64
-             * @description Messages the MM1 front accepted from this subscriber
+             * @description Messages the MMS phone gateway (MM1) accepted from this subscriber
              */
             sent: number;
             static_ip?: string;
@@ -8035,7 +8035,7 @@ export interface components {
             error?: string;
             /**
              * Format: int64
-             * @description Subscribers with an MSISDN known to the MM1 front
+             * @description Subscribers with an MSISDN known to the MMS phone gateway (MM1)
              */
             phones: number;
         };

@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
@@ -26,6 +26,7 @@ import { SettingsView, type SettingChange } from '@/components/config/SettingsVi
 import { ReviewDialog } from '@/components/config/ReviewDialog'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
 import { FlowView, flowCapable, hasRoutes, isCscf, preferFlow } from '@/components/flow/lazy'
+import { tabbedPageOf } from '@/lib/componentNav'
 import { serviceLabel, serviceTone, useServices } from './services'
 
 type Mode = 'settings' | 'advanced' | 'flow'
@@ -86,8 +87,40 @@ function FileTree({ files, selected, onSelect }: { files: ManagedFile[]; selecte
   )
 }
 
+/**
+ * A component's page. Components that share a page (DNS and the hosts file;
+ * Redis and MariaDB) get tabs on top; each tab is the component's own URL.
+ */
 export function ComponentPage() {
   const { component } = useParams({ strict: false }) as { component: string }
+  const navigate = useNavigate()
+  const page = tabbedPageOf(component)
+  const comps = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')), staleTime: 15_000 })
+  if (!page) return <ComponentBody component={component} />
+  const present = new Set((comps.data ?? []).map((x) => x.name))
+  const tabs = page.tabs.filter((t) => !comps.data || present.has(t.name))
+  return (
+    <div className="flex h-full flex-col">
+      {tabs.length > 1 && (
+        <div className="flex shrink-0 justify-center border-b border-line bg-surface/50 px-5 py-2">
+          <Segmented<string>
+            value={component}
+            onChange={(name) => navigate({ to: '/config/$component', params: { component: name } })}
+            options={tabs.map((t) => {
+              const draft = comps.data?.find((x) => x.name === t.name)?.has_draft
+              return { value: t.name, label: <>{t.label}{draft && <span className="size-1.5 rounded-full bg-warn" title="Unapplied changes" />}</> }
+            })}
+          />
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        <ComponentBody key={component} component={component} />
+      </div>
+    </div>
+  )
+}
+
+function ComponentBody({ component }: { component: string }) {
   const can = useCan()
   const qc = useQueryClient()
   const canWrite = can('config.write')

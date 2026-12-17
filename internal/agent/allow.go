@@ -23,7 +23,7 @@ var allowedPathPrefixes = []string{
 	"/etc/easyims-mmtel/",
 	// The charging gateway (ADR-0031 amendment).
 	"/etc/easyims-chfgw/",
-	// The MM1 front (ADR-0030).
+	// The MMS phone gateway (MM1) (ADR-0030).
 	"/etc/easyims-mm1/",
 	"/etc/kamailio_sbc/",
 	"/etc/pyhss/",

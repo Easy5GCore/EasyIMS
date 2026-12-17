@@ -9,7 +9,7 @@ import (
 )
 
 // MMS (ADR-0030): phones send and fetch picture messages over HTTP on
-// their data APN/DNN, to the MM1 front on the IMS host; the notification
+// their data APN/DNN, to the MMS phone gateway (MM1) on the IMS host; the notification
 // is an SMS over IMS. The core only has to carry that traffic unchanged.
 
 // mmsRequirements adds the "MMS" rows.
@@ -27,7 +27,7 @@ func mmsRequirements(p Profile, in Inputs, add func(Requirement)) {
 	}
 
 	r := Requirement{Key: "mms_route", Title: fmt.Sprintf("MMS: the %s APN/DNN's pool reaches MM1 (%s:%d) without address translation", dnn, mm1, m.Port), NeededFor: need,
-		Why: "Phones post and fetch MMS over HTTP on their data session, not on the IMS one. The MM1 front knows the sender by its personal URL (token), its fixed address (static_ip) or a proxy's header, and EasyIMS's firewall opens MM1 to the declared UE pools only: so packets must arrive from the phone's own pool address."}
+		Why: "Phones post and fetch MMS over HTTP on their data session, not on the IMS one. The MMS phone gateway (MM1) knows the sender by its personal URL (token), its fixed address (static_ip) or a proxy's header, and EasyIMS's firewall opens MM1 to the declared UE pools only: so packets must arrive from the phone's own pool address."}
 	if o5 {
 		r.Snippets = append(r.Snippets,
 			Snippet{Title: "On the UPF/PGW-U host: a route to MM1 (if its default route doesn't reach the IMS host)", Language: "text",

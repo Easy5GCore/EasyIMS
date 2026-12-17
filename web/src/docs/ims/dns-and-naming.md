@@ -86,7 +86,7 @@ The EPC zone has `_diameter._tcp` for the PCRF when the Rx realm is the EPC real
 the zones before every deploy.
 
 **/etc/hosts.** Every name is written into a managed block of `/etc/hosts` and BIND isn't started.
-Nothing outside the host can resolve the names. Use it only when you can't run a DNS server.
+Nothing outside the host can resolve the names. Use it only when you can't run a DNS server. The block can be read and edited in Advanced mode on the **Hosts file** tab of **Configuration → DNS (BIND)**.
 
 In BIND mode, names outside the three zones (for example the Open5GS default PCRF identity
 `pcrf.localdomain`) still go into the `/etc/hosts` block, so the P-CSCF can resolve them.

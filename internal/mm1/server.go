@@ -31,7 +31,7 @@ type Phones interface {
 // mmsMediaType is the Content-Type of every MM1 request with a PDU.
 const mmsMediaType = "application/vnd.wap.mms-message"
 
-// Server is the MM1 front's HTTP handler.
+// Server is the MMS phone gateway's HTTP handler.
 type Server struct {
 	cfg     *Config
 	phones  Phones
