@@ -165,11 +165,11 @@ func TestRoutingNotesAndSnippet(t *testing.T) {
 
 func TestBGPSnippetLocalAddress(t *testing.T) {
 	r := UERouting{ASN: 64512, Neighbors: []BGPPeer{{Address: "192.0.2.1", RemoteASN: 64513}}}
-	got := bgpSnippet(Inputs{Routing: r, HostAddrs: []string{"198.51.100.5/24", "192.0.2.9/24"}}, []string{"10.46.0.0/16"})
+	got := bgpSnippet(Inputs{Routing: r, HostAddrs: []string{"198.51.100.5/24", "192.0.2.9/24"}}, []string{"10.200.0.0/16"})
 	if !strings.Contains(got, "neighbor 192.0.2.9 remote-as 64512") || strings.Contains(got, "<EasyIMS address") {
 		t.Errorf("want the host address in the neighbor's subnet:\n%s", got)
 	}
-	got = bgpSnippet(Inputs{Routing: r, HostAddrs: []string{"198.51.100.5/24"}}, []string{"10.46.0.0/16"})
+	got = bgpSnippet(Inputs{Routing: r, HostAddrs: []string{"198.51.100.5/24"}}, []string{"10.200.0.0/16"})
 	if !strings.Contains(got, "neighbor <EasyIMS address on the transit> remote-as") {
 		t.Errorf("want the placeholder when no address faces the neighbor:\n%s", got)
 	}

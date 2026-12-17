@@ -197,7 +197,8 @@ func TestServiceHostBothWithoutPracticeUsesOSPF(t *testing.T) {
 
 func TestServiceHostOtherInterfaceAndOutside(t *testing.T) {
 	m := plainModel()
-	p := PlanServiceHost(m, []ServiceAddr{{Address: "172.16.0.220"}, {Address: "10.100.0.5"}}, map[string]bool{"10.100.0.5": true})
+	onEth0, _, _ := strings.Cut(m.Find("eth0").Addresses[0], "/")
+	p := PlanServiceHost(m, []ServiceAddr{{Address: onEth0}, {Address: "10.100.0.5"}}, map[string]bool{"10.100.0.5": true})
 	if p.Changed || len(p.Notes) < 2 {
 		t.Fatalf("an address already on eth0 or outside the model is never added: %+v", p)
 	}
