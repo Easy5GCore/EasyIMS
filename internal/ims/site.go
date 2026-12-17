@@ -101,13 +101,13 @@ type SIPRole struct {
 
 // PCSCF is the UE-facing proxy.
 type PCSCF struct {
-	IP                  string `json:"ip" doc:"Address UEs reach the P-CSCF on (the address the core hands out as P-CSCF)"`
-	Port                int    `json:"port"`
-	DiameterPort        int    `json:"diameter_port"`
-	IPsec               bool   `json:"ipsec"`
-	IPsecClientPort     int    `json:"ipsec_client_port"`
-	IPsecServerPort     int    `json:"ipsec_server_port"`
-	IPsecMaxConn        int    `json:"ipsec_max_conn"`
+	IP              string `json:"ip" doc:"Address UEs reach the P-CSCF on (the address the core hands out as P-CSCF)"`
+	Port            int    `json:"port"`
+	DiameterPort    int    `json:"diameter_port"`
+	IPsec           bool   `json:"ipsec"`
+	IPsecClientPort int    `json:"ipsec_client_port"`
+	IPsecServerPort int    `json:"ipsec_server_port"`
+	IPsecMaxConn    int    `json:"ipsec_max_conn"`
 	// NATPing is the older on/off form of NATPingMode, kept in step with
 	// it (true unless the mode is off). A site saved before the mode
 	// existed has only this: on becomes "all", off stays "off".
@@ -115,7 +115,7 @@ type PCSCF struct {
 	// NATPingMode: which registered phones the P-CSCF pings with OPTIONS
 	// every 30 s (WITH_NATPING): off, auto (only phones registered without
 	// IPsec, such as softphones behind NAT) or all.
-	NATPingMode string `json:"nat_ping_mode" required:"false" enum:"off,auto,all" doc:"P-CSCF keepalive OPTIONS to registered phones: off; auto = only phones registered without IPsec (softphones behind NAT); all = every phone (wakes idle phones, costs battery)"`
+	NATPingMode         string `json:"nat_ping_mode" required:"false" enum:"off,auto,all" doc:"P-CSCF keepalive OPTIONS to registered phones: off; auto = only phones registered without IPsec (softphones behind NAT); all = every phone (wakes idle phones, costs battery)"`
 	TCPProcesses        int    `json:"tcp_processes"`
 	RegistrationExpires int    `json:"registration_expires"`
 	// CoreIP is the P-CSCF's address towards the packet core for Rx and
