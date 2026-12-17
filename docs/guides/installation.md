@@ -394,7 +394,7 @@ The [Open5GS integration guide](open5gs-integration.md) explains every value in 
 | | Accept AKAv2-MD5 phones | On |
 | | Maximum registration time (s) | `7200` |
 | | P-CSCF TCP workers, S-CSCF TCP workers | `8`, `3` |
-| | Keep NAT bindings open (OPTIONS pings to registered UEs) | Off |
+| | Keepalive pings (OPTIONS to registered phones: Off, Auto or All phones) | Auto |
 | Application server | AS address, AS port | Empty, `5060` |
 | SMS over IMS | Built-in SMSC or External SMSC | Built-in SMSC |
 | Monitoring | Monitoring, Keep metrics for (days), Scrape interval (s) | On, `15`, `15` |

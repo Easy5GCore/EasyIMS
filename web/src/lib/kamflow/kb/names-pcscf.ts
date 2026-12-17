@@ -5,7 +5,7 @@ import type { NameDoc } from "./types.ts";
 const SETUP = "IMS setup";
 const IPSEC = SETUP + " → Addresses → IPsec (3GPP TS 33.203) switch (site `pcscf.ipsec`, on by default)";
 const NATPING =
-  SETUP + " → Services → Registration → Keep NAT bindings open (OPTIONS pings to registered UEs) (site `pcscf.nat_ping`, off by default)";
+  SETUP + " → Services → Registration → Keepalive pings (site `pcscf.nat_ping_mode`: off, auto or all; auto by default)";
 const REG_EXPIRES = SETUP + " → Services → Registration → Maximum registration time (s) (site `pcscf.registration_expires`, default 7200)";
 const RX = SETUP + " → Packet core → Rx to the PCRF (4G) switch (site `rx.enabled`, on by default)";
 
@@ -742,6 +742,22 @@ export const pcscfNames: NameDoc[] = [
     component: "pcscf",
     summary: "How many of the preloaded contacts route preload_pcscf set up to be pinged through their IPsec tunnel; logged with the row count.",
     phrase: "the IPsec contact count",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "np_add",
+    component: "pcscf",
+    summary: "1 when route REGISTER's 200 OK makes a NAT-ping entry for the UE; keepalive mode auto (NATPING_SKIP_IPSEC) sets 0 for a UE that registered with IPsec.",
+    phrase: "whether the UE gets keepalives",
+    setting: NATPING,
+  },
+  {
+    type: "var",
+    name: "np_skip",
+    component: "pcscf",
+    summary: "1 when route preload_pcscf leaves a stored contact out of the NAT-ping tables after a restart: an IPsec contact (`security_type` 1) in keepalive mode auto (NATPING_SKIP_IPSEC).",
+    phrase: "whether the contact is left out",
     setting: NATPING,
   },
   {

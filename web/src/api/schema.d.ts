@@ -9519,7 +9519,13 @@ export interface components {
             ipsec_max_conn: number;
             /** Format: int64 */
             ipsec_server_port: number;
+            /** @description Older on/off form of nat_ping_mode, kept in step with it (true unless the mode is off) */
             nat_ping: boolean;
+            /**
+             * @description P-CSCF keepalive OPTIONS to registered phones: off; auto = only phones registered without IPsec (softphones behind NAT); all = every phone (wakes idle phones, costs battery)
+             * @enum {string}
+             */
+            nat_ping_mode?: "off" | "auto" | "all";
             /** Format: int64 */
             port: number;
             /** Format: int64 */

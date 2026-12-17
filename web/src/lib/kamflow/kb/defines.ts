@@ -67,7 +67,7 @@ export const defines: DefineDoc[] = [
     summary:
       "P-CSCF: keep UE NAT bindings and detect dead UEs. Loads uac (and turns on WITH_SQLOPS); the REGISTER 200 OK records each UE in the `natping` / `natpingfrom` tables, the rtimer route NATPING sends an OPTIONS to every entry every 30 s, and event_route[uac:reply] unregisters a UE (and removes its IPsec SAs) after more than 10 failed pings. route preload_pcscf rebuilds the table from pcscf_location after a restart.",
     setting:
-      SETUP + " → Services → Registration → Keep NAT bindings open (OPTIONS pings to registered UEs) (site `pcscf.nat_ping`, off by default)",
+      SETUP + " → Services → Registration → Keepalive pings (site `pcscf.nat_ping_mode`: off, auto or all; auto by default)",
   },
   {
     name: "WITH_PROMETHEUS",
@@ -120,6 +120,12 @@ export const defines: DefineDoc[] = [
     name: "WITH_PING_UDP",
     summary:
       "P-CSCF, with WITH_NATPING: always defined. Records UDP registrations in the NAT-ping tables (the target is the UE's protected server port when it registered with IPsec).",
+  },
+  {
+    name: "NATPING_SKIP_IPSEC",
+    summary:
+      "P-CSCF, with WITH_NATPING: keepalive mode auto. Route REGISTER makes no NAT-ping entry for a UE that registered with IPsec (Security-Verify ipsec-3gpp), and route preload_pcscf skips IPsec contacts (`security_type` 1) after a restart, so only UEs without IPsec, typically softphones behind NAT, are pinged. An IPsec UE is reached on its protected server port and its registration ends with its PDN/PDU session (Rx, N5).",
+    setting: SETUP + " → Services → Registration → Keepalive pings: Auto (site `pcscf.nat_ping_mode` auto, the default)",
   },
   {
     name: "WITH_PING_TCP",

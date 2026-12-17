@@ -1239,11 +1239,25 @@ function ServicesStep({ site, set }: StepProps) {
             />
           </Field>
           <div className="sm:col-span-2">
-            <Switch
-              checked={site.pcscf.nat_ping}
-              onCheckedChange={(v) => set((s) => void (s.pcscf.nat_ping = v))}
-              label="Keep NAT bindings open (OPTIONS pings to registered UEs)"
-            />
+            <Field
+              label="Keepalive pings"
+              hint="OPTIONS from the P-CSCF to registered phones every 30 s. Auto pings only phones registered without IPsec (softphones behind NAT); IPsec phones need no pings, and each ping wakes an idle phone. All pings every phone."
+            >
+              <Segmented
+                value={site.pcscf.nat_ping_mode ?? (site.pcscf.nat_ping ? "all" : "off")}
+                onChange={(v) =>
+                  set((s) => {
+                    s.pcscf.nat_ping_mode = v as "off" | "auto" | "all";
+                    s.pcscf.nat_ping = v !== "off";
+                  })
+                }
+                options={[
+                  { value: "off", label: "Off" },
+                  { value: "auto", label: "Auto (no IPsec only)" },
+                  { value: "all", label: "All phones" },
+                ]}
+              />
+            </Field>
           </div>
         </div>
       </Card>

@@ -14092,7 +14092,17 @@
             "type": "integer"
           },
           "nat_ping": {
+            "description": "Older on/off form of nat_ping_mode, kept in step with it (true unless the mode is off)",
             "type": "boolean"
+          },
+          "nat_ping_mode": {
+            "description": "P-CSCF keepalive OPTIONS to registered phones: off; auto = only phones registered without IPsec (softphones behind NAT); all = every phone (wakes idle phones, costs battery)",
+            "enum": [
+              "off",
+              "auto",
+              "all"
+            ],
+            "type": "string"
           },
           "port": {
             "format": "int64",

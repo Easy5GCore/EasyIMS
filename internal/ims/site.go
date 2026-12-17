@@ -108,7 +108,14 @@ type PCSCF struct {
 	IPsecClientPort     int    `json:"ipsec_client_port"`
 	IPsecServerPort     int    `json:"ipsec_server_port"`
 	IPsecMaxConn        int    `json:"ipsec_max_conn"`
-	NATPing             bool   `json:"nat_ping"`
+	// NATPing is the older on/off form of NATPingMode, kept in step with
+	// it (true unless the mode is off). A site saved before the mode
+	// existed has only this: on becomes "all", off stays "off".
+	NATPing bool `json:"nat_ping" doc:"Older on/off form of nat_ping_mode, kept in step with it (true unless the mode is off)"`
+	// NATPingMode: which registered phones the P-CSCF pings with OPTIONS
+	// every 30 s (WITH_NATPING): off, auto (only phones registered without
+	// IPsec, such as softphones behind NAT) or all.
+	NATPingMode string `json:"nat_ping_mode" required:"false" enum:"off,auto,all" doc:"P-CSCF keepalive OPTIONS to registered phones: off; auto = only phones registered without IPsec (softphones behind NAT); all = every phone (wakes idle phones, costs battery)"`
 	TCPProcesses        int    `json:"tcp_processes"`
 	RegistrationExpires int    `json:"registration_expires"`
 	// CoreIP is the P-CSCF's address towards the packet core for Rx and
@@ -117,6 +124,13 @@ type PCSCF struct {
 	// listener, and the source of its N5 requests to the SCP. Blank uses IP.
 	CoreIP string `json:"core_ip,omitempty" required:"false" doc:"Address the P-CSCF uses towards the packet core for Rx (Diameter to the PCRF) and N5 (requests to the SCP, the PCF's notifications); blank uses the P-CSCF address"`
 }
+
+// P-CSCF keepalive modes (PCSCF.NATPingMode).
+const (
+	NATPingOff  = "off"
+	NATPingAuto = "auto"
+	NATPingAll  = "all"
+)
 
 // CoreAddr is the P-CSCF's address towards the packet core (Rx, N5).
 func (p PCSCF) CoreAddr() string {
@@ -213,7 +227,7 @@ func Defaults() Site {
 	return Site{
 		MCC: "001", MNC: "01",
 		PCSCF: PCSCF{Port: 5060, DiameterPort: 3871, IPsec: true, IPsecClientPort: 5100, IPsecServerPort: 6100, IPsecMaxConn: 10,
-			NATPing: false, TCPProcesses: 8, RegistrationExpires: 7200},
+			NATPing: true, NATPingMode: NATPingAuto, TCPProcesses: 8, RegistrationExpires: 7200},
 		ICSCF: SIPRole{IP: "127.0.1.1", Port: 4060, DiameterPort: 3869},
 		SCSCF: SCSCF{SIPRole: SIPRole{IP: "127.0.1.2", Port: 6060, DiameterPort: 3870}, TCPProcesses: 3, AuthAlgorithm: "HSS-Selected", AllowAKAv2: true,
 			ASPort: 5060},
@@ -259,6 +273,14 @@ func (s *Site) Normalize() {
 	if s.DNS.Mode == "" {
 		s.DNS.Mode = "bind"
 	}
+	s.PCSCF.NATPingMode = strings.ToLower(strings.TrimSpace(s.PCSCF.NATPingMode))
+	if s.PCSCF.NATPingMode == "" {
+		s.PCSCF.NATPingMode = NATPingOff
+		if s.PCSCF.NATPing {
+			s.PCSCF.NATPingMode = NATPingAll
+		}
+	}
+	s.PCSCF.NATPing = s.PCSCF.NATPingMode != NATPingOff
 	if s.DNS.ServeIPs == nil {
 		s.DNS.ServeIPs = []string{}
 	}
@@ -368,6 +390,11 @@ func (s Site) Validate() error {
 	if s.PCSCF.IPsec {
 		port("IPsec client", s.PCSCF.IPsecClientPort)
 		port("IPsec server", s.PCSCF.IPsecServerPort)
+		switch s.PCSCF.NATPingMode {
+		case "", NATPingOff, NATPingAuto, NATPingAll:
+		default:
+			return fmt.Errorf("pcscf.nat_ping_mode must be off, auto or all")
+		}
 		if s.PCSCF.IPsecMaxConn < 1 || s.PCSCF.IPsecMaxConn > 1000 {
 			bad("IPsec connections must be 1–1000")
 		}

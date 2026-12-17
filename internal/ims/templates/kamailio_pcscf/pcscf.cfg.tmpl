@@ -84,7 +84,11 @@ alias=pcscf.[[.Domain]]
 #!define WITH_NAT
 #!define FORCE_RTPRELAY
 #!define WITH_TCP
+// Keepalive OPTIONS to registered phones (IMS setup → Keepalive pings,
+// site pcscf.nat_ping_mode): off; auto pings only phones registered
+// without IPsec (NATPING_SKIP_IPSEC); all pings every phone.
 [[if .PCSCF.NATPing]]#!define WITH_NATPING[[else]]##!define WITH_NATPING[[end]]
+[[if eq .PCSCF.NATPingMode "auto"]]#!define NATPING_SKIP_IPSEC[[else]]##!define NATPING_SKIP_IPSEC[[end]]
 [[if .PCSCF.IPsec]]#!define WITH_IPSEC[[else]]##!define WITH_IPSEC[[end]]
 #!define WITH_IMS_HDR_CACHE
 #!define WITH_PING_UDP
