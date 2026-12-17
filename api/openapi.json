@@ -279,30 +279,6 @@
         ],
         "type": "object"
       },
-      "AcceptHostKeyInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/AcceptHostKeyInputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "fingerprint": {
-            "description": "The SHA256 fingerprint the administrator verified",
-            "maxLength": 128,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "fingerprint"
-        ],
-        "type": "object"
-      },
       "AccessCalls": {
         "additionalProperties": false,
         "properties": {
@@ -9164,8 +9140,9 @@
             "readOnly": true,
             "type": "string"
           },
-          "authorized_keys_line": {
-            "description": "Line to add to the remote account's ~/.ssh/authorized_keys",
+          "app_name": {
+            "description": "Program name written into every message; empty uses each entry's own",
+            "maxLength": 48,
             "type": "string"
           },
           "created_at": {
@@ -9175,35 +9152,48 @@
           "enabled": {
             "type": "boolean"
           },
+          "facility": {
+            "default": 16,
+            "description": "Syslog facility number (16 is local0); -1 keeps each entry's own",
+            "format": "int64",
+            "maximum": 23,
+            "minimum": -1,
+            "type": "integer"
+          },
           "format": {
+            "default": "rfc5424",
+            "description": "Message style: RFC 5424 syslog, RFC 3164 (BSD) syslog, or one JSON object per message",
             "enum": [
-              "jsonl",
-              "syslog"
+              "rfc5424",
+              "rfc3164",
+              "json"
             ],
             "type": "string"
           },
           "functions": {
-            "description": "Function IDs to ship; empty ships every function",
+            "description": "Component (function) IDs to send; empty with no units sends everything",
             "items": {
               "type": "string"
             },
+            "maxItems": 64,
             "type": "array"
           },
-          "gzip": {
+          "has_ca": {
+            "description": "A CA bundle is stored",
+            "type": "boolean"
+          },
+          "has_client_cert": {
+            "description": "A client certificate and key are stored",
             "type": "boolean"
           },
           "host": {
+            "maxLength": 253,
+            "minLength": 1,
             "type": "string"
           },
-          "host_key": {
-            "description": "The accepted (pinned) server host key",
-            "type": "string"
-          },
-          "host_key_accepted_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "host_key_fingerprint": {
+          "hostname": {
+            "description": "Host name written into every message; empty uses this appliance's",
+            "maxLength": 255,
             "type": "string"
           },
           "id": {
@@ -9211,62 +9201,83 @@
             "minimum": 0,
             "type": "integer"
           },
-          "interval_seconds": {
+          "max_backlog": {
+            "default": 200000,
+            "description": "Entries kept waiting while the destination is unreachable; when more are waiting the oldest are dropped (and counted)",
             "format": "int64",
+            "maximum": 5000000,
+            "minimum": 1000,
             "type": "integer"
           },
           "max_priority": {
-            "description": "Ship entries with priority \u003c= this (0 emerg … 7 debug)",
+            "default": 6,
+            "description": "Send entries with priority \u003c= this (0 emerg ... 7 debug): the minimum severity",
             "format": "int64",
+            "maximum": 7,
+            "minimum": 0,
             "type": "integer"
           },
           "name": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
+          },
+          "needs_reconfiguration": {
+            "type": "boolean"
           },
           "port": {
+            "default": 514,
             "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
             "type": "integer"
-          },
-          "public_key": {
-            "description": "EasyIMS's ed25519 public key for this destination",
-            "type": "string"
-          },
-          "public_key_fingerprint": {
-            "type": "string"
-          },
-          "remote_dir": {
-            "type": "string"
           },
           "status": {
             "$ref": "#/components/schemas/LogDestinationStatus"
           },
-          "updated_at": {
-            "format": "date-time",
+          "tls_server_name": {
+            "description": "Name the server's certificate must carry; empty uses the host",
+            "maxLength": 253,
             "type": "string"
           },
-          "user": {
+          "tls_verify": {
+            "default": true,
+            "description": "Verify the server's certificate and name (turn off only for testing)",
+            "type": "boolean"
+          },
+          "transport": {
+            "default": "tcp",
+            "description": "udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)",
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "type": "string"
+          },
+          "units": {
+            "description": "Individual systemd units to send, in addition to the components",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
         "required": [
           "id",
-          "name",
-          "host",
-          "port",
-          "user",
-          "remote_dir",
-          "functions",
-          "max_priority",
-          "interval_seconds",
-          "format",
-          "gzip",
-          "enabled",
-          "public_key",
-          "public_key_fingerprint",
-          "authorized_keys_line",
+          "has_ca",
+          "has_client_cert",
+          "needs_reconfiguration",
           "status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "name",
+          "host"
         ],
         "type": "object"
       },
@@ -9282,41 +9293,84 @@
             "readOnly": true,
             "type": "string"
           },
+          "app_name": {
+            "description": "Program name written into every message; empty uses each entry's own",
+            "maxLength": 48,
+            "type": "string"
+          },
+          "ca_pem": {
+            "description": "CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "clear_ca": {
+            "description": "Remove the stored CA bundle (the system roots are used)",
+            "type": "boolean"
+          },
+          "clear_client_cert": {
+            "description": "Remove the stored client certificate and key",
+            "type": "boolean"
+          },
+          "client_cert_pem": {
+            "description": "Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "client_key_pem": {
+            "description": "Client private key (PEM); write-only, never shown again",
+            "maxLength": 65536,
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
+          "facility": {
+            "default": 16,
+            "description": "Syslog facility number (16 is local0); -1 keeps each entry's own",
+            "format": "int64",
+            "maximum": 23,
+            "minimum": -1,
+            "type": "integer"
+          },
           "format": {
-            "default": "jsonl",
+            "default": "rfc5424",
+            "description": "Message style: RFC 5424 syslog, RFC 3164 (BSD) syslog, or one JSON object per message",
             "enum": [
-              "jsonl",
-              "syslog"
+              "rfc5424",
+              "rfc3164",
+              "json"
             ],
             "type": "string"
           },
           "functions": {
+            "description": "Component (function) IDs to send; empty with no units sends everything",
             "items": {
               "type": "string"
             },
             "maxItems": 64,
             "type": "array"
           },
-          "gzip": {
-            "type": "boolean"
-          },
           "host": {
             "maxLength": 253,
             "minLength": 1,
             "type": "string"
           },
-          "interval_seconds": {
-            "default": 300,
+          "hostname": {
+            "description": "Host name written into every message; empty uses this appliance's",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "max_backlog": {
+            "default": 200000,
+            "description": "Entries kept waiting while the destination is unreachable; when more are waiting the oldest are dropped (and counted)",
             "format": "int64",
-            "maximum": 86400,
-            "minimum": 60,
+            "maximum": 5000000,
+            "minimum": 1000,
             "type": "integer"
           },
           "max_priority": {
             "default": 6,
+            "description": "Send entries with priority \u003c= this (0 emerg ... 7 debug): the minimum severity",
             "format": "int64",
             "maximum": 7,
             "minimum": 0,
@@ -9328,29 +9382,44 @@
             "type": "string"
           },
           "port": {
-            "default": 22,
+            "default": 514,
             "format": "int64",
             "maximum": 65535,
             "minimum": 1,
             "type": "integer"
           },
-          "remote_dir": {
-            "description": "Absolute, or relative to the account's home",
-            "maxLength": 512,
-            "minLength": 1,
+          "tls_server_name": {
+            "description": "Name the server's certificate must carry; empty uses the host",
+            "maxLength": 253,
             "type": "string"
           },
-          "user": {
-            "maxLength": 64,
-            "minLength": 1,
+          "tls_verify": {
+            "default": true,
+            "description": "Verify the server's certificate and name (turn off only for testing)",
+            "type": "boolean"
+          },
+          "transport": {
+            "default": "tcp",
+            "description": "udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)",
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
             "type": "string"
+          },
+          "units": {
+            "description": "Individual systemd units to send, in addition to the components",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 128,
+            "type": "array"
           }
         },
         "required": [
           "name",
-          "host",
-          "user",
-          "remote_dir"
+          "host"
         ],
         "type": "object"
       },
@@ -9358,7 +9427,7 @@
         "additionalProperties": false,
         "properties": {
           "backlog": {
-            "description": "Entries waiting to be shipped at the last run",
+            "description": "Entries waiting to be sent, as counted at the last failure or catch-up",
             "format": "int64",
             "type": "integer"
           },
@@ -9366,19 +9435,17 @@
             "description": "The backlog is at least this large",
             "type": "boolean"
           },
+          "dropped": {
+            "description": "Entries dropped because the backlog exceeded the limit",
+            "format": "int64",
+            "type": "integer"
+          },
           "last_error": {
             "type": "string"
           },
           "last_error_at": {
             "format": "date-time",
             "type": "string"
-          },
-          "last_file": {
-            "type": "string"
-          },
-          "last_lines": {
-            "format": "int64",
-            "type": "integer"
           },
           "last_run_at": {
             "format": "date-time",
@@ -9388,22 +9455,16 @@
             "format": "date-time",
             "type": "string"
           },
-          "next_run_at": {
-            "format": "date-time",
-            "type": "string"
-          },
           "running": {
+            "description": "A batch is being sent right now",
             "type": "boolean"
           },
-          "shipped_files": {
+          "sent_messages": {
+            "description": "Messages delivered so far",
             "format": "int64",
             "type": "integer"
           },
-          "shipped_lines": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "shipped_through": {
+          "sent_through": {
             "format": "date-time",
             "type": "string"
           },
@@ -9411,7 +9472,7 @@
             "description": "Summary state",
             "enum": [
               "disabled",
-              "needs_host_key",
+              "needs_reconfiguration",
               "pending",
               "ok",
               "error"
@@ -9422,10 +9483,9 @@
         "required": [
           "state",
           "running",
-          "last_lines",
-          "shipped_lines",
-          "shipped_files",
-          "backlog"
+          "sent_messages",
+          "backlog",
+          "dropped"
         ],
         "type": "object"
       },
@@ -9457,43 +9517,6 @@
           "title",
           "group",
           "units"
-        ],
-        "type": "object"
-      },
-      "LogHostKeyInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/LogHostKeyInfo.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "fingerprint": {
-            "type": "string"
-          },
-          "key": {
-            "description": "authorized_keys format",
-            "type": "string"
-          },
-          "matches": {
-            "type": "boolean"
-          },
-          "pinned": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "key",
-          "type",
-          "fingerprint",
-          "matches"
         ],
         "type": "object"
       },
@@ -9592,13 +9615,13 @@
         ],
         "type": "object"
       },
-      "LogTestResult": {
+      "LogTestMessageResult": {
         "additionalProperties": false,
         "properties": {
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "/api/v1/schemas/LogTestResult.json"
+              "/api/v1/schemas/LogTestMessageResult.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -9613,6 +9636,9 @@
           },
           "ok": {
             "type": "boolean"
+          },
+          "sample": {
+            "type": "string"
           }
         },
         "required": [
@@ -19386,6 +19412,73 @@
         ],
         "type": "object"
       },
+      "SshHostKeyInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SshHostKeyInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "key": {
+            "description": "authorized_keys format",
+            "type": "string"
+          },
+          "matches": {
+            "type": "boolean"
+          },
+          "pinned": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "fingerprint",
+          "matches"
+        ],
+        "type": "object"
+      },
+      "SshTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SshTestResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "message",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
       "StaticIP": {
         "additionalProperties": false,
         "properties": {
@@ -25075,7 +25168,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LogHostKeyInfo"
+                  "$ref": "#/components/schemas/SshHostKeyInfo"
                 }
               }
             },
@@ -25163,7 +25256,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LogTestResult"
+                  "$ref": "#/components/schemas/SshTestResult"
                 }
               }
             },
@@ -29471,7 +29564,7 @@
             "description": "Error"
           }
         },
-        "summary": "Add a log shipping destination (EasyIMS generates its SSH key pair)",
+        "summary": "Add a syslog destination (UDP, TCP or TLS); TLS certificates and keys are stored in the secret store and never returned",
         "tags": [
           "logs"
         ],
@@ -29508,7 +29601,7 @@
             "description": "Error"
           }
         },
-        "summary": "Remove a log shipping destination and its key pair",
+        "summary": "Remove a syslog destination and its stored TLS material",
         "tags": [
           "logs"
         ],
@@ -29602,186 +29695,7 @@
             "description": "Error"
           }
         },
-        "summary": "Change a log shipping destination (a new host or port clears the accepted host key)",
-        "tags": [
-          "logs"
-        ],
-        "x-permission": "system.write"
-      }
-    },
-    "/logs/destinations/{id}/host-key/accept": {
-      "post": {
-        "operationId": "acceptLogDestinationHostKey",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptHostKeyInputBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LogDestination"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Pin the destination's host key; the server must still present the key with this fingerprint",
-        "tags": [
-          "logs"
-        ],
-        "x-permission": "system.write"
-      }
-    },
-    "/logs/destinations/{id}/host-key/fetch": {
-      "post": {
-        "operationId": "fetchLogDestinationHostKey",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LogHostKeyInfo"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Connect to the destination and show its SSH host key (nothing is stored)",
-        "tags": [
-          "logs"
-        ],
-        "x-permission": "system.write"
-      }
-    },
-    "/logs/destinations/{id}/rotate-key": {
-      "post": {
-        "operationId": "rotateLogDestinationKey",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LogDestination"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Replace the destination's SSH key pair (add the new public key to the remote before the next run)",
-        "tags": [
-          "logs"
-        ],
-        "x-permission": "system.write"
-      }
-    },
-    "/logs/destinations/{id}/ship": {
-      "post": {
-        "operationId": "shipLogDestination",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Accepted"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Ship now instead of waiting for the interval (runs in the background)",
+        "summary": "Change a syslog destination; empty PEM fields keep the stored CA bundle and client certificate. Saving a destination migrated from SFTP shipping makes it a normal one",
         "tags": [
           "logs"
         ],
@@ -29808,7 +29722,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LogTestResult"
+                  "$ref": "#/components/schemas/LogTestMessageResult"
                 }
               }
             },
@@ -29825,7 +29739,7 @@
             "description": "Error"
           }
         },
-        "summary": "Connect with the pinned host key and the destination's key, and write a test file",
+        "summary": "Send one test message to the destination (over UDP only the local send can be confirmed)",
         "tags": [
           "logs"
         ],

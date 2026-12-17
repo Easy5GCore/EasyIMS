@@ -1,10 +1,6 @@
 package logs
 
 import (
-	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -135,50 +131,4 @@ func FileExt(format string, gz bool) string {
 		ext += ".gz"
 	}
 	return ext
-}
-
-// BatchFileName names a shipped batch after its first entry: the host, the
-// entry's time and a hash of its cursor. A batch that is re-sent after a
-// crash starts with the same entry, so it gets the same name and replaces
-// the earlier copy instead of duplicating it.
-func BatchFileName(host string, first Line, format string, gz bool) string {
-	h := sha256.Sum256([]byte(first.Cursor))
-	name := strings.Map(func(r rune) rune {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '.':
-			return r
-		}
-		return '_'
-	}, host)
-	if name == "" {
-		name = "easyims"
-	}
-	return fmt.Sprintf("%s_%s_%s.%s", name, first.TS.UTC().Format("20060102T150405.000000Z"),
-		hex.EncodeToString(h[:4]), FileExt(format, gz))
-}
-
-// EncodeBatch renders lines into a file body.
-func EncodeBatch(lines []Line, format, host string, gz bool) ([]byte, error) {
-	var buf bytes.Buffer
-	var w io.Writer = &buf
-	var zw *gzip.Writer
-	if gz {
-		zw = gzip.NewWriter(&buf)
-		w = zw
-	}
-	enc, err := NewEncoder(w, format, host)
-	if err != nil {
-		return nil, err
-	}
-	for _, l := range lines {
-		if err := enc.Write(l); err != nil {
-			return nil, err
-		}
-	}
-	if zw != nil {
-		if err := zw.Close(); err != nil {
-			return nil, err
-		}
-	}
-	return buf.Bytes(), nil
 }

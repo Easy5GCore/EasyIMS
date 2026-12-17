@@ -64,7 +64,7 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 | `fat-wifi` | Wi-Fi router: DHCP, DNS with the ePDG record (§1.5), NAT to the ePDGs | any (OpenWrt, Ubuntu + dnsmasq) | 1 vCPU, 1 GB | wifi, wifi-side |
 | `fat-ran4g` / `fat-ran5g` | eNB / gNB (§1.4) | per RAN | per RAN | ran |
 | `fat-tools` | Workstation browser, Wireshark, test tools (sipp_ipsec, a software SWu UE), FRR routers r1/r2 in containers | Ubuntu | 4 vCPU, 8 GB | mgmt, sig, route, wifi-side |
-| `fat-logsink` | SSH target for log shipping | Ubuntu | 1 vCPU, 1 GB | mgmt |
+| `fat-logsink` | Syslog receiver for log shipping (rsyslog or syslog-ng: UDP, TCP and TLS listeners) | Ubuntu | 1 vCPU, 1 GB | mgmt |
 | Wi-Fi AP | Physical access point bridged to `<WIFI_LAN>` | - | - | - |
 
 ### 1.2 Versions (record the exact build of each in §5.2)
@@ -85,7 +85,7 @@ One Proxmox host is enough if the radios are physical units or SDRs on passed-th
 
 | VLAN | Carries | Members |
 |---|---|---|
-| mgmt `<MGMT_NET>` | Web UI 8443, SSH, Grafana via `/grafana/`, log shipping | fat-ims, fat-core, fat-tools, fat-logsink |
+| mgmt `<MGMT_NET>` | Web UI 8443, SSH, Grafana via `/grafana/`, log shipping (syslog) | fat-ims, fat-core, fat-tools, fat-logsink |
 | sig `<SIG_NET>` | Gm from the UPF, RTP, Rx (3868), N5 (SCP 7777, P-CSCF notifications 7777), S2b/S6b/SWx between ePDG/AAA and core, Ro | fat-ims, fat-core, ePDGs, fat-ocs, fat-tools |
 | ran `<RAN_NET>` | S1-MME, S1-U, N2, N3 | fat-core, RAN |
 | trunk `<TRUNK_NET>` | SIP 5080/5081 and RTP 32000-35999 to the carrier | fat-ims, fat-carrier |
@@ -464,8 +464,8 @@ Online charging is built and off by default. Run the group with the charging sys
 | OBS-07 | - | Retention and clear | Retention settings work; "Delete every traced message?" clears; audited | S, A |
 | OBS-08 | R | Live logs | Filter by function, priority, regex, Call-ID/subscriber/IP; pause/resume | S |
 | OBS-09 | - | Log download | .jsonl and .log; secrets masked; audited `logs.export` | L, A |
-| OBS-10 | R | Log shipping over SSH to fat-logsink | Key set-up, host key pinned, **Test connection**, **Ship now**, files arrive (gzip if set), status "Shipping" | S, C on logsink |
-| OBS-11 | - | Shipping faults | Changed host key → "Host key not accepted" and `logship.host_key_mismatch`; sink down → Failing with backlog, catches up after | S, A |
+| OBS-10 | R | Log forwarding over syslog to fat-logsink | UDP, TCP and TLS destinations (CA bundle; mutual TLS if the sink asks), **Send test message**, RFC 5424, RFC 3164 and JSON lines arrive with the filters applied, status "Sending" | S, C on logsink |
+| OBS-11 | - | Shipping faults | Wrong CA or server name → Failing with the certificate error; sink down → Failing with backlog, catches up after, nothing skipped; backlog over the limit → oldest counted as Dropped; an SFTP destination from an earlier version shows Needs reconfiguration | S, A |
 | OBS-12 | R | Grafana dashboards | All ten embedded dashboards have data during SOAK for the features in use; **Open in Grafana** works | G |
 | OBS-13 | R | Grafana access | Roles map (Admin/Editor/Viewer); a user without `services.read` refused; no Grafana TCP port open | S, C nmap |
 | OBS-14 | R | Health page | Cards and states correct; stop each service in turn → "Down"/"Needs attention" with a useful reason; recovers | S |
@@ -584,7 +584,7 @@ Other dev-lab gaps carried here:
 | Non-IPsec TCP path | REG-07 |
 | Ut/XCAP and conference from handsets | MMT-08, MMT-11 |
 | A real SIP trunk | PSTN-02…18 |
-| OSPF/BGP against real routers and SSH log shipping | RTE, OBS-10, OBS-11 |
+| OSPF/BGP against real routers and syslog log shipping | RTE, OBS-10, OBS-11 |
 
 Known issues that were open at 2617e09, all fixed since; the cases named re-check them: HSS de-registration not reaching the S-CSCF (SUB-06), Advanced-mode iFC edit restarting only pyHSS (SUB-11), module rebuilds not restarting Kamailio (CFG-11), a dialog ref leaked per PCF-ended call (SOAK-03), FAILED_RESOURCES_ALLOCATION on a registration session only logged (REG-11), SMSC `sip:tel:` in 202 responses and SIP code lost after a 408 (SMS-01, SMS-05; SMSC patches 0014 and 0015), old BIND zone file left after a domain change (NET-16), rollback job counting no-op starts (CFG-05), no separate core-facing P-CSCF address for Rx/N5 (NET-12; now the optional core-facing address).
 

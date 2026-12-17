@@ -18,7 +18,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/backupfmt"
 	"github.com/paulmataruso/easyims/internal/backuptarget"
-	"github.com/paulmataruso/easyims/internal/logs"
+	"github.com/paulmataruso/easyims/internal/sshkeys"
 )
 
 // Scheduled, off-host backups (ADR-0034): the settings, targets, status
@@ -404,7 +404,7 @@ func (s *Server) registerBackupSchedule() {
 
 	huma.Register(s.api, huma.Operation{OperationID: "testBackupTarget", Method: http.MethodPost, Path: "/backup/targets/{id}/test",
 		Summary: "Test connection: log in, write and delete a small file, and list the backups there", Tags: tags},
-		func(ctx context.Context, in *targetIDPath) (*struct{ Body logs.TestResult }, error) {
+		func(ctx context.Context, in *targetIDPath) (*struct{ Body sshkeys.TestResult }, error) {
 			if _, err := require(ctx, auth.PermBackupFull); err != nil {
 				return nil, err
 			}
@@ -419,7 +419,7 @@ func (s *Server) registerBackupSchedule() {
 			start := time.Now()
 			tctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 			defer cancel()
-			res := logs.TestResult{}
+			res := sshkeys.TestResult{}
 			tg, err := s.openTarget(tctx, t)
 			if err == nil {
 				defer tg.Close()
@@ -440,12 +440,12 @@ func (s *Server) registerBackupSchedule() {
 				e.Result, e.Error = audit.ResultFailure, res.Message
 			}
 			s.auditWrite(ctx, e)
-			return &struct{ Body logs.TestResult }{Body: res}, nil
+			return &struct{ Body sshkeys.TestResult }{Body: res}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "fetchBackupTargetHostKey", Method: http.MethodPost, Path: "/backup/targets/{id}/host-key/fetch",
 		Summary: "Connect to the SFTP server and return the host key it presents, to compare its fingerprint with the server's", Tags: tags},
-		func(ctx context.Context, in *targetIDPath) (*struct{ Body logs.HostKeyInfo }, error) {
+		func(ctx context.Context, in *targetIDPath) (*struct{ Body sshkeys.HostKeyInfo }, error) {
 			if _, err := require(ctx, auth.PermBackupFull); err != nil {
 				return nil, err
 			}
@@ -453,7 +453,7 @@ func (s *Server) registerBackupSchedule() {
 			if err != nil {
 				return nil, err
 			}
-			return &struct{ Body logs.HostKeyInfo }{Body: *info}, nil
+			return &struct{ Body sshkeys.HostKeyInfo }{Body: *info}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "acceptBackupTargetHostKey", Method: http.MethodPost, Path: "/backup/targets/{id}/host-key/accept",
@@ -472,7 +472,7 @@ func (s *Server) registerBackupSchedule() {
 				return nil, err
 			}
 			if info.Fingerprint != strings.TrimSpace(in.Body.Fingerprint) {
-				return nil, huma.Error409Conflict(logs.ErrHostKeyChanged.Error())
+				return nil, huma.Error409Conflict(sshkeys.ErrHostKeyChanged.Error())
 			}
 			ts, _ := s.targetsOrErr(ctx)
 			t, i := findTarget(ts, t.ID)
@@ -615,7 +615,7 @@ func (s *Server) targetResponse(ctx context.Context, id string) (*backupTargetBo
 // newTargetKey generates an SSH key pair for t: the private half goes to
 // the secret store, the public half onto t.
 func (s *Server) newTargetKey(ctx context.Context, t *BackupTarget) error {
-	kp, err := logs.GenerateKey("easyims-backup-" + t.ID)
+	kp, err := sshkeys.GenerateKey("easyims-backup-" + t.ID)
 	if err != nil {
 		return err
 	}
@@ -628,7 +628,7 @@ func (s *Server) newTargetKey(ctx context.Context, t *BackupTarget) error {
 
 // fetchTargetHostKey connects to an SFTP target and returns the key it
 // presents (and the target).
-func (s *Server) fetchTargetHostKey(ctx context.Context, id string) (*logs.HostKeyInfo, BackupTarget, error) {
+func (s *Server) fetchTargetHostKey(ctx context.Context, id string) (*sshkeys.HostKeyInfo, BackupTarget, error) {
 	ts, err := s.targetsOrErr(ctx)
 	if err != nil {
 		return nil, BackupTarget{}, err
@@ -644,14 +644,14 @@ func (s *Server) fetchTargetHostKey(ctx context.Context, id string) (*logs.HostK
 	if port == 0 {
 		port = 22
 	}
-	addr := logs.HostAddr(t.Host, port)
+	addr := sshkeys.HostAddr(t.Host, port)
 	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	k, err := logs.FetchHostKey(tctx, addr)
+	k, err := sshkeys.FetchHostKey(tctx, addr)
 	if err != nil {
 		return nil, t, huma.Error502BadGateway(fmt.Sprintf("fetch the host key from %s: %v", addr, err))
 	}
-	info := &logs.HostKeyInfo{Key: logs.MarshalHostKey(k), Type: k.Type(), Fingerprint: ssh.FingerprintSHA256(k), Pinned: t.HostKeyFingerprint}
+	info := &sshkeys.HostKeyInfo{Key: sshkeys.MarshalHostKey(k), Type: k.Type(), Fingerprint: ssh.FingerprintSHA256(k), Pinned: t.HostKeyFingerprint}
 	info.Matches = info.Pinned == info.Fingerprint
 	return info, t, nil
 }

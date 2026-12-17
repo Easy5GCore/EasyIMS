@@ -6,34 +6,55 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
 	"strings"
 	"time"
 )
 
-// Destination is a remote server that receives log batches over SFTP.
+// DestinationConfig is the editable, versioned part of a destination: its
+// settings, not its credentials or state.
+type DestinationConfig struct {
+	Name      string `json:"name" minLength:"1" maxLength:"64"`
+	Host      string `json:"host" minLength:"1" maxLength:"253"`
+	Port      int    `json:"port" required:"false" minimum:"1" maximum:"65535" default:"514"`
+	Transport string `json:"transport" required:"false" enum:"udp,tcp,tls" default:"tcp" doc:"udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)"`
+	Format    string `json:"format" required:"false" enum:"rfc5424,rfc3164,json" default:"rfc5424" doc:"Message style: RFC 5424 syslog, RFC 3164 (BSD) syslog, or one JSON object per message"`
+	Facility  int    `json:"facility" required:"false" minimum:"-1" maximum:"23" default:"16" doc:"Syslog facility number (16 is local0); -1 keeps each entry's own"`
+	AppName   string `json:"app_name" required:"false" maxLength:"48" doc:"Program name written into every message; empty uses each entry's own"`
+	Hostname  string `json:"hostname" required:"false" maxLength:"255" doc:"Host name written into every message; empty uses this appliance's"`
+
+	Functions   []string `json:"functions" required:"false" maxItems:"64" doc:"Component (function) IDs to send; empty with no units sends everything"`
+	Units       []string `json:"units" required:"false" maxItems:"128" doc:"Individual systemd units to send, in addition to the components"`
+	MaxPriority int      `json:"max_priority" required:"false" minimum:"0" maximum:"7" default:"6" doc:"Send entries with priority <= this (0 emerg ... 7 debug): the minimum severity"`
+
+	TLSServerName string `json:"tls_server_name" required:"false" maxLength:"253" doc:"Name the server's certificate must carry; empty uses the host"`
+	TLSVerify     bool   `json:"tls_verify" required:"false" default:"true" doc:"Verify the server's certificate and name (turn off only for testing)"`
+
+	MaxBacklog int  `json:"max_backlog" required:"false" minimum:"1000" maximum:"5000000" default:"200000" doc:"Entries kept waiting while the destination is unreachable; when more are waiting the oldest are dropped (and counted)"`
+	Enabled    bool `json:"enabled" required:"false"`
+}
+
+// DestinationInput is a destination as submitted. The PEM fields are write
+// only: they go into the secret store and are never returned.
+type DestinationInput struct {
+	DestinationConfig
+	CAPEM         string `json:"ca_pem" required:"false" maxLength:"65536" doc:"CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one"`
+	ClientCertPEM string `json:"client_cert_pem" required:"false" maxLength:"65536" doc:"Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem"`
+	ClientKeyPEM  string `json:"client_key_pem" required:"false" maxLength:"65536" doc:"Client private key (PEM); write-only, never shown again"`
+	ClearCA       bool   `json:"clear_ca" required:"false" doc:"Remove the stored CA bundle (the system roots are used)"`
+	ClearClient   bool   `json:"clear_client_cert" required:"false" doc:"Remove the stored client certificate and key"`
+}
+
+// Destination is a syslog receiver of the central log.
 type Destination struct {
-	ID              uint64   `json:"id"`
-	Name            string   `json:"name"`
-	Host            string   `json:"host"`
-	Port            int      `json:"port"`
-	User            string   `json:"user"`
-	RemoteDir       string   `json:"remote_dir"`
-	Functions       []string `json:"functions" doc:"Function IDs to ship; empty ships every function"`
-	MaxPriority     int      `json:"max_priority" doc:"Ship entries with priority <= this (0 emerg … 7 debug)"`
-	IntervalSeconds int      `json:"interval_seconds"`
-	Format          string   `json:"format" enum:"jsonl,syslog"`
-	Gzip            bool     `json:"gzip"`
-	Enabled         bool     `json:"enabled"`
-
-	PublicKey            string `json:"public_key" doc:"EasyIMS's ed25519 public key for this destination"`
-	PublicKeyFingerprint string `json:"public_key_fingerprint"`
-	AuthorizedKeysLine   string `json:"authorized_keys_line" doc:"Line to add to the remote account's ~/.ssh/authorized_keys"`
-
-	HostKey            string     `json:"host_key,omitempty" doc:"The accepted (pinned) server host key"`
-	HostKeyFingerprint string     `json:"host_key_fingerprint,omitempty"`
-	HostKeyAcceptedAt  *time.Time `json:"host_key_accepted_at,omitempty"`
+	ID uint64 `json:"id"`
+	DestinationConfig
+	HasCA         bool `json:"has_ca" doc:"A CA bundle is stored"`
+	HasClientCert bool `json:"has_client_cert" doc:"A client certificate and key are stored"`
+	// NeedsReconfiguration marks a destination migrated from the SFTP
+	// shipping of earlier versions: it keeps its name and filters, is
+	// disabled, and ships nothing until it is saved again.
+	NeedsReconfiguration bool `json:"needs_reconfiguration"`
 
 	Status    DestinationStatus `json:"status"`
 	CreatedAt time.Time         `json:"created_at"`
@@ -43,79 +64,81 @@ type Destination struct {
 	startAt time.Time
 }
 
-// DestinationStatus is the shipping state of a destination.
+// DestinationStatus is the delivery state of a destination.
 type DestinationStatus struct {
-	State         string     `json:"state" enum:"disabled,needs_host_key,pending,ok,error" doc:"Summary state"`
-	Running       bool       `json:"running"`
+	State         string     `json:"state" enum:"disabled,needs_reconfiguration,pending,ok,error" doc:"Summary state"`
+	Running       bool       `json:"running" doc:"A batch is being sent right now"`
 	LastRunAt     *time.Time `json:"last_run_at,omitempty"`
 	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
 	LastError     string     `json:"last_error,omitempty"`
 	LastErrorAt   *time.Time `json:"last_error_at,omitempty"`
-	LastFile      string     `json:"last_file,omitempty"`
-	LastLines     int        `json:"last_lines"`
-	ShippedLines  int64      `json:"shipped_lines"`
-	ShippedFiles  int64      `json:"shipped_files"`
-	// ShippedThrough is the time of the newest entry shipped so far.
-	ShippedThrough *time.Time `json:"shipped_through,omitempty"`
-	Backlog        int        `json:"backlog" doc:"Entries waiting to be shipped at the last run"`
-	BacklogCapped  bool       `json:"backlog_capped,omitempty" doc:"The backlog is at least this large"`
-	NextRunAt      *time.Time `json:"next_run_at,omitempty"`
-}
-
-// DestinationInput is the editable part of a destination.
-type DestinationInput struct {
-	Name            string   `json:"name" minLength:"1" maxLength:"64"`
-	Host            string   `json:"host" minLength:"1" maxLength:"253"`
-	Port            int      `json:"port" required:"false" minimum:"1" maximum:"65535" default:"22"`
-	User            string   `json:"user" minLength:"1" maxLength:"64"`
-	RemoteDir       string   `json:"remote_dir" minLength:"1" maxLength:"512" doc:"Absolute, or relative to the account's home"`
-	Functions       []string `json:"functions" required:"false" maxItems:"64"`
-	MaxPriority     int      `json:"max_priority" required:"false" minimum:"0" maximum:"7" default:"6"`
-	IntervalSeconds int      `json:"interval_seconds" required:"false" minimum:"60" maximum:"86400" default:"300"`
-	Format          string   `json:"format" required:"false" enum:"jsonl,syslog" default:"jsonl"`
-	Gzip            bool     `json:"gzip" required:"false"`
-	Enabled         bool     `json:"enabled" required:"false"`
+	SentMessages  int64      `json:"sent_messages" doc:"Messages delivered so far"`
+	// SentThrough is the time of the newest entry sent so far.
+	SentThrough   *time.Time `json:"sent_through,omitempty"`
+	Backlog       int        `json:"backlog" doc:"Entries waiting to be sent, as counted at the last failure or catch-up"`
+	BacklogCapped bool       `json:"backlog_capped,omitempty" doc:"The backlog is at least this large"`
+	Dropped       int64      `json:"dropped" doc:"Entries dropped because the backlog exceeded the limit"`
 }
 
 var (
 	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,63}$`)
 	hostRe = regexp.MustCompile(`^(\[?[0-9A-Fa-f:.]+\]?|[A-Za-z0-9]([A-Za-z0-9\-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,62}))*\.?)$`)
-	userRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,63}$`)
+	// tokenRe is a syslog header token: printable ASCII, no spaces.
+	tokenRe = regexp.MustCompile(`^[!-~]{1,255}$`)
 )
 
-// Validate checks the input against the catalog.
-func (in *DestinationInput) Validate(c *Catalog) error {
-	in.Name = strings.TrimSpace(in.Name)
-	in.Host = strings.TrimSpace(in.Host)
-	in.RemoteDir = strings.TrimSpace(in.RemoteDir)
+// Normalize applies the defaults of omitted fields.
+func (c *DestinationConfig) Normalize() {
+	if c.Port == 0 {
+		c.Port = 514
+	}
+	if c.Transport == "" {
+		c.Transport = TransportTCP
+	}
+	if c.Format == "" {
+		c.Format = MsgRFC5424
+	}
+	if c.MaxBacklog == 0 {
+		c.MaxBacklog = 200000
+	}
+}
+
+// Validate checks the configuration against the catalog and normalizes it.
+func (c *DestinationConfig) Validate(cat *Catalog) error {
+	c.Normalize()
+	c.Name = strings.TrimSpace(c.Name)
+	c.Host = strings.TrimSpace(c.Host)
+	c.AppName = strings.TrimSpace(c.AppName)
+	c.Hostname = strings.TrimSpace(c.Hostname)
+	c.TLSServerName = strings.TrimSpace(c.TLSServerName)
 	switch {
-	case !nameRe.MatchString(in.Name):
+	case !nameRe.MatchString(c.Name):
 		return errors.New("name: letters, digits, spaces, '.', '_' and '-' (up to 64)")
-	case !hostRe.MatchString(in.Host):
+	case !hostRe.MatchString(c.Host):
 		return errors.New("host: a host name or IP address")
-	case in.Port < 1 || in.Port > 65535:
+	case c.Port < 1 || c.Port > 65535:
 		return errors.New("port: 1-65535")
-	case !userRe.MatchString(in.User):
-		return errors.New("user: letters, digits, '.', '_' and '-'")
-	case in.RemoteDir == "" || strings.ContainsAny(in.RemoteDir, "\x00\r\n"):
-		return errors.New("remote directory: required, one line")
-	case in.MaxPriority < 0 || in.MaxPriority > 7:
-		return errors.New("priority: 0-7")
-	case in.IntervalSeconds < 60 || in.IntervalSeconds > 86400:
-		return errors.New("interval: 60 seconds to 24 hours")
-	case in.Format != FormatJSONL && in.Format != FormatSyslog:
-		return errors.New("format: jsonl or syslog")
+	case c.Transport != TransportUDP && c.Transport != TransportTCP && c.Transport != TransportTLS:
+		return errors.New("transport: udp, tcp or tls")
+	case c.Format != MsgRFC5424 && c.Format != MsgRFC3164 && c.Format != MsgJSON:
+		return errors.New("format: rfc5424, rfc3164 or json")
+	case c.Facility < -1 || c.Facility > 23:
+		return errors.New("facility: 0-23, or -1 to keep each entry's own")
+	case c.AppName != "" && !(tokenRe.MatchString(c.AppName) && len(c.AppName) <= 48):
+		return errors.New("app name: up to 48 printable characters without spaces")
+	case c.Hostname != "" && !tokenRe.MatchString(c.Hostname):
+		return errors.New("hostname: printable characters without spaces")
+	case c.MaxPriority < 0 || c.MaxPriority > 7:
+		return errors.New("minimum severity: 0-7")
+	case c.MaxBacklog < 1000 || c.MaxBacklog > 5_000_000:
+		return errors.New("backlog limit: 1,000 to 5,000,000 entries")
+	case c.TLSServerName != "" && !hostRe.MatchString(c.TLSServerName):
+		return errors.New("server name: a host name or IP address")
 	}
-	for _, seg := range strings.Split(in.RemoteDir, "/") {
-		if seg == ".." {
-			return errors.New("remote directory: no '..'")
-		}
-	}
-	in.RemoteDir = path.Clean(in.RemoteDir)
 	seen := map[string]bool{}
-	var fns []string
-	for _, f := range in.Functions {
-		if _, ok := c.Function(f); !ok {
+	fns := []string{}
+	for _, f := range c.Functions {
+		if _, ok := cat.Function(f); !ok {
 			return fmt.Errorf("unknown function %q", f)
 		}
 		if !seen[f] {
@@ -123,10 +146,17 @@ func (in *DestinationInput) Validate(c *Catalog) error {
 			fns = append(fns, f)
 		}
 	}
-	if fns == nil {
-		fns = []string{}
+	units := []string{}
+	for _, u := range c.Units {
+		if _, ok := cat.byUnit[u]; !ok {
+			return fmt.Errorf("unit %q is not an EasyIMS log source", u)
+		}
+		if !seen["u:"+u] {
+			seen["u:"+u] = true
+			units = append(units, u)
+		}
 	}
-	in.Functions = fns
+	c.Functions, c.Units = fns, units
 	return nil
 }
 
@@ -144,28 +174,31 @@ type Store struct {
 // NewStore returns a store.
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
-const destColumns = `id, name, host, port, username, remote_dir, functions, max_priority, interval_seconds,
-	format, gzip, enabled, public_key, public_key_fp, host_key, host_key_fp, host_key_accepted_at,
+const destColumns = `id, name, host, port, transport, format, facility, app_name, hostname, functions, units, max_priority,
+	tls_server_name, tls_verify, has_ca, has_client_cert, max_backlog, enabled, needs_reconfig,
 	journal_cursor, start_at, shipped_through, last_run_at, last_success_at, last_error, last_error_at,
-	last_file, last_lines, shipped_lines, shipped_files, backlog, backlog_capped, created_at, updated_at`
+	shipped_lines, dropped_lines, backlog, backlog_capped, created_at, updated_at`
 
 type scanner interface{ Scan(...any) error }
 
 func scanDest(r scanner) (*Destination, error) {
 	var d Destination
 	var fns string
-	var lastErr sql.NullString
-	var accepted, through, lastRun, lastOK, lastErrAt sql.NullTime
-	err := r.Scan(&d.ID, &d.Name, &d.Host, &d.Port, &d.User, &d.RemoteDir, &fns, &d.MaxPriority, &d.IntervalSeconds,
-		&d.Format, &d.Gzip, &d.Enabled, &d.PublicKey, &d.PublicKeyFingerprint, &d.HostKey, &d.HostKeyFingerprint, &accepted,
+	var units, lastErr sql.NullString
+	var through, lastRun, lastOK, lastErrAt sql.NullTime
+	err := r.Scan(&d.ID, &d.Name, &d.Host, &d.Port, &d.Transport, &d.Format, &d.Facility, &d.AppName, &d.Hostname, &fns, &units, &d.MaxPriority,
+		&d.TLSServerName, &d.TLSVerify, &d.HasCA, &d.HasClientCert, &d.MaxBacklog, &d.Enabled, &d.NeedsReconfiguration,
 		&d.cursor, &d.startAt, &through, &lastRun, &lastOK, &lastErr, &lastErrAt,
-		&d.Status.LastFile, &d.Status.LastLines, &d.Status.ShippedLines, &d.Status.ShippedFiles, &d.Status.Backlog, &d.Status.BacklogCapped,
+		&d.Status.SentMessages, &d.Status.Dropped, &d.Status.Backlog, &d.Status.BacklogCapped,
 		&d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(fns), &d.Functions); err != nil || d.Functions == nil {
 		d.Functions = []string{}
+	}
+	if err := json.Unmarshal([]byte(units.String), &d.Units); err != nil || d.Units == nil {
+		d.Units = []string{}
 	}
 	tp := func(n sql.NullTime) *time.Time {
 		if !n.Valid {
@@ -174,8 +207,7 @@ func scanDest(r scanner) (*Destination, error) {
 		t := n.Time.UTC()
 		return &t
 	}
-	d.HostKeyAcceptedAt = tp(accepted)
-	d.Status.ShippedThrough = tp(through)
+	d.Status.SentThrough = tp(through)
 	d.Status.LastRunAt = tp(lastRun)
 	d.Status.LastSuccessAt = tp(lastOK)
 	d.Status.LastErrorAt = tp(lastErrAt)
@@ -217,13 +249,17 @@ func isDuplicate(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "Duplicate entry")
 }
 
-// Create inserts a destination and returns its ID.
-func (s *Store) Create(ctx context.Context, in DestinationInput, startAt time.Time) (uint64, error) {
-	fns, _ := json.Marshal(in.Functions)
+// Create inserts a destination and returns its ID. Shipping starts at
+// startAt (it doesn't send old history).
+func (s *Store) Create(ctx context.Context, c DestinationConfig, hasCA, hasClient bool, startAt time.Time) (uint64, error) {
+	fns, _ := json.Marshal(c.Functions)
+	units, _ := json.Marshal(c.Units)
 	r, err := s.db.ExecContext(ctx, `INSERT INTO log_destinations
-		(name, host, port, username, remote_dir, functions, max_priority, interval_seconds, format, gzip, enabled, start_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		in.Name, in.Host, in.Port, in.User, in.RemoteDir, string(fns), in.MaxPriority, in.IntervalSeconds, in.Format, in.Gzip, in.Enabled, startAt.UTC())
+		(name, host, port, transport, format, facility, app_name, hostname, functions, units, max_priority,
+		 tls_server_name, tls_verify, has_ca, has_client_cert, max_backlog, enabled, start_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.Name, c.Host, c.Port, c.Transport, c.Format, c.Facility, c.AppName, c.Hostname, string(fns), string(units), c.MaxPriority,
+		c.TLSServerName, c.TLSVerify, hasCA, hasClient, c.MaxBacklog, c.Enabled, startAt.UTC())
 	if isDuplicate(err) {
 		return 0, ErrDuplicateName
 	}
@@ -234,17 +270,16 @@ func (s *Store) Create(ctx context.Context, in DestinationInput, startAt time.Ti
 	return uint64(id), err
 }
 
-// Update changes the editable fields. If the host or port changed, the
-// pinned host key is cleared (it belongs to the old server).
-func (s *Store) Update(ctx context.Context, id uint64, in DestinationInput, clearHostKey bool) error {
-	fns, _ := json.Marshal(in.Functions)
-	q := `UPDATE log_destinations SET name=?, host=?, port=?, username=?, remote_dir=?, functions=?, max_priority=?,
-		interval_seconds=?, format=?, gzip=?, enabled=?`
-	if clearHostKey {
-		q += `, host_key='', host_key_fp='', host_key_accepted_at=NULL`
-	}
-	r, err := s.db.ExecContext(ctx, q+` WHERE id=?`,
-		in.Name, in.Host, in.Port, in.User, in.RemoteDir, string(fns), in.MaxPriority, in.IntervalSeconds, in.Format, in.Gzip, in.Enabled, id)
+// Update changes a destination. Saving clears the "needs reconfiguration"
+// flag of a migrated destination.
+func (s *Store) Update(ctx context.Context, id uint64, c DestinationConfig, hasCA, hasClient bool) error {
+	fns, _ := json.Marshal(c.Functions)
+	units, _ := json.Marshal(c.Units)
+	r, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET name=?, host=?, port=?, transport=?, format=?, facility=?,
+		app_name=?, hostname=?, functions=?, units=?, max_priority=?, tls_server_name=?, tls_verify=?, has_ca=?,
+		has_client_cert=?, max_backlog=?, enabled=?, needs_reconfig=FALSE WHERE id=?`,
+		c.Name, c.Host, c.Port, c.Transport, c.Format, c.Facility, c.AppName, c.Hostname, string(fns), string(units), c.MaxPriority,
+		c.TLSServerName, c.TLSVerify, hasCA, hasClient, c.MaxBacklog, c.Enabled, id)
 	if isDuplicate(err) {
 		return ErrDuplicateName
 	}
@@ -271,48 +306,42 @@ func (s *Store) Delete(ctx context.Context, id uint64) error {
 	return nil
 }
 
-// SetPublicKey records the destination's client public key.
-func (s *Store) SetPublicKey(ctx context.Context, id uint64, pub, fp string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET public_key=?, public_key_fp=? WHERE id=?`, pub, fp, id)
-	return err
-}
-
-// SetHostKey pins the server's host key.
-func (s *Store) SetHostKey(ctx context.Context, id uint64, key, fp string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET host_key=?, host_key_fp=?, host_key_accepted_at=?, last_error=NULL WHERE id=?`,
-		key, fp, at.UTC(), id)
-	return err
-}
-
-// SaveProgress records a shipped batch (or a cursor move past filtered entries).
+// SaveProgress records what a batch changed: the journal position, and when
+// lines were sent or dropped, the counters. A batch sent clears the last error.
 func (s *Store) SaveProgress(ctx context.Context, id uint64, p Progress) error {
-	if p.Lines == 0 {
+	if p.Lines == 0 && p.Dropped == 0 {
 		_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET journal_cursor=? WHERE id=?`, p.Cursor, id)
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET journal_cursor=?, shipped_through=?, last_file=?, last_lines=?,
-		shipped_lines=shipped_lines+?, shipped_files=shipped_files+1 WHERE id=?`,
-		p.Cursor, p.LastEntry.UTC(), p.File, p.Lines, p.Lines, id)
+	if p.Lines == 0 {
+		_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET journal_cursor=?, dropped_lines=dropped_lines+? WHERE id=?`,
+			p.Cursor, p.Dropped, id)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET journal_cursor=?, shipped_through=?, shipped_lines=shipped_lines+?,
+		last_run_at=?, last_success_at=?, last_error=NULL WHERE id=?`,
+		p.Cursor, p.LastEntry.UTC(), p.Lines, time.Now().UTC(), time.Now().UTC(), id)
 	return err
 }
 
-// SaveRun records the outcome of a run.
-func (s *Store) SaveRun(ctx context.Context, id uint64, at time.Time, res RunResult, runErr error) error {
-	if runErr != nil {
-		msg := runErr.Error()
-		if len(msg) > 2000 {
-			msg = msg[:2000]
-		}
-		if res.BacklogKnown {
-			_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET last_run_at=?, last_error=?, last_error_at=?,
-				backlog=?, backlog_capped=? WHERE id=?`, at.UTC(), msg, at.UTC(), res.Backlog, res.BacklogCapped, id)
-			return err
-		}
-		_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET last_run_at=?, last_error=?, last_error_at=? WHERE id=?`,
-			at.UTC(), msg, at.UTC(), id)
+// SaveFailure records a failed run and the backlog counted after it.
+func (s *Store) SaveFailure(ctx context.Context, id uint64, at time.Time, res RunResult, runErr error) error {
+	msg := runErr.Error()
+	if len(msg) > 2000 {
+		msg = msg[:2000]
+	}
+	if res.BacklogKnown {
+		_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET last_run_at=?, last_error=?, last_error_at=?,
+			backlog=?, backlog_capped=? WHERE id=?`, at.UTC(), msg, at.UTC(), res.Backlog, res.BacklogCapped, id)
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET last_run_at=?, last_success_at=?, last_error=NULL,
-		backlog=?, backlog_capped=? WHERE id=?`, at.UTC(), at.UTC(), res.Backlog, res.BacklogCapped, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET last_run_at=?, last_error=?, last_error_at=? WHERE id=?`,
+		at.UTC(), msg, at.UTC(), id)
+	return err
+}
+
+// SaveCaughtUp records that nothing is waiting any more.
+func (s *Store) SaveCaughtUp(ctx context.Context, id uint64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE log_destinations SET backlog=0, backlog_capped=FALSE WHERE id=?`, id)
 	return err
 }

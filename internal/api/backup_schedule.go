@@ -24,8 +24,8 @@ import (
 	"github.com/paulmataruso/easyims/internal/backuptarget"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
-	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/sshkeys"
 )
 
 // Scheduled, off-host backups (ADR-0034). The settings, the targets and
@@ -157,7 +157,7 @@ func backuptargetAddr(t BackupTarget) string {
 	if port == 0 {
 		port = 22
 	}
-	return logs.HostAddr(t.Host, port)
+	return sshkeys.HostAddr(t.Host, port)
 }
 
 // UploadResult is one target's outcome in a run.
@@ -323,7 +323,7 @@ func (s *Server) backupTargets(ctx context.Context) ([]BackupTarget, error) {
 	for i := range out {
 		t := &out[i]
 		if t.Type == backuptarget.KindSFTP && t.HostKey != "" {
-			if k, err := logs.ParseHostKey(t.HostKey); err == nil {
+			if k, err := sshkeys.ParseHostKey(t.HostKey); err == nil {
 				t.HostKeyFingerprint = fingerprintOf(k)
 			}
 		}
@@ -334,7 +334,7 @@ func (s *Server) backupTargets(ctx context.Context) ([]BackupTarget, error) {
 			t.SecretSet = e2 == nil
 		}
 		if t.Type == backuptarget.KindSFTP && t.Auth == "key" && t.PublicKey != "" {
-			t.AuthorizedKeysLine = logs.AuthorizedKeysLine(t.PublicKey, "easyims-backup-"+t.ID)
+			t.AuthorizedKeysLine = sshkeys.AuthorizedKeysLine(t.PublicKey, "easyims-backup-"+t.ID)
 		}
 	}
 	return out, nil
@@ -415,11 +415,11 @@ func explainTargetErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	var mm *logs.HostKeyMismatchError
+	var mm *sshkeys.HostKeyMismatchError
 	switch {
 	case errors.As(err, &mm):
 		return fmt.Errorf("%w (accept the new host key on the target's page after checking it is expected)", err)
-	case errors.Is(err, logs.ErrNoHostKey):
+	case errors.Is(err, sshkeys.ErrNoHostKey):
 		return fmt.Errorf("%w (use Fetch host key on the target)", err)
 	case strings.Contains(err.Error(), "unable to authenticate"):
 		return fmt.Errorf("the server refused the login (wrong user, password or SSH key): %w", err)

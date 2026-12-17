@@ -1939,7 +1939,7 @@ export interface paths {
         /** Log shipping destinations with their status */
         get: operations["listLogDestinations"];
         put?: never;
-        /** Add a log shipping destination (EasyIMS generates its SSH key pair) */
+        /** Add a syslog destination (UDP, TCP or TLS); TLS certificates and keys are stored in the secret store and never returned */
         post: operations["createLogDestination"];
         delete?: never;
         options?: never;
@@ -1956,79 +1956,11 @@ export interface paths {
         };
         /** A log shipping destination */
         get: operations["getLogDestination"];
-        /** Change a log shipping destination (a new host or port clears the accepted host key) */
+        /** Change a syslog destination; empty PEM fields keep the stored CA bundle and client certificate. Saving a destination migrated from SFTP shipping makes it a normal one */
         put: operations["updateLogDestination"];
         post?: never;
-        /** Remove a log shipping destination and its key pair */
+        /** Remove a syslog destination and its stored TLS material */
         delete: operations["deleteLogDestination"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/logs/destinations/{id}/host-key/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Pin the destination's host key; the server must still present the key with this fingerprint */
-        post: operations["acceptLogDestinationHostKey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/logs/destinations/{id}/host-key/fetch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Connect to the destination and show its SSH host key (nothing is stored) */
-        post: operations["fetchLogDestinationHostKey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/logs/destinations/{id}/rotate-key": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Replace the destination's SSH key pair (add the new public key to the remote before the next run) */
-        post: operations["rotateLogDestinationKey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/logs/destinations/{id}/ship": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ship now instead of waiting for the interval (runs in the background) */
-        post: operations["shipLogDestination"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2043,7 +1975,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Connect with the pinned host key and the destination's key, and write a test file */
+        /** Send one test message to the destination (over UDP only the local send can be confirmed) */
         post: operations["testLogDestination"];
         delete?: never;
         options?: never;
@@ -4470,16 +4402,6 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description SHA256:... as shown by the fetch */
-            fingerprint: string;
-        };
-        AcceptHostKeyInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/AcceptHostKeyInputBody.json
-             */
-            readonly $schema?: string;
-            /** @description The SHA256 fingerprint the administrator verified */
             fingerprint: string;
         };
         AccessCalls: {
@@ -7730,42 +7652,71 @@ export interface components {
              * @example /api/v1/schemas/LogDestination.json
              */
             readonly $schema?: string;
-            /** @description Line to add to the remote account's ~/.ssh/authorized_keys */
-            authorized_keys_line: string;
+            /** @description Program name written into every message; empty uses each entry's own */
+            app_name?: string;
             /** Format: date-time */
             created_at: string;
-            enabled: boolean;
-            /** @enum {string} */
-            format: "jsonl" | "syslog";
-            /** @description Function IDs to ship; empty ships every function */
-            functions: string[];
-            gzip: boolean;
-            host: string;
-            /** @description The accepted (pinned) server host key */
-            host_key?: string;
-            /** Format: date-time */
-            host_key_accepted_at?: string;
-            host_key_fingerprint?: string;
-            /** Format: int64 */
-            id: number;
-            /** Format: int64 */
-            interval_seconds: number;
+            enabled?: boolean;
             /**
              * Format: int64
-             * @description Ship entries with priority <= this (0 emerg … 7 debug)
+             * @description Syslog facility number (16 is local0); -1 keeps each entry's own
+             * @default 16
+             */
+            facility: number;
+            /**
+             * @description Message style: RFC 5424 syslog, RFC 3164 (BSD) syslog, or one JSON object per message
+             * @default rfc5424
+             * @enum {string}
+             */
+            format: "rfc5424" | "rfc3164" | "json";
+            /** @description Component (function) IDs to send; empty with no units sends everything */
+            functions?: string[];
+            /** @description A CA bundle is stored */
+            has_ca: boolean;
+            /** @description A client certificate and key are stored */
+            has_client_cert: boolean;
+            host: string;
+            /** @description Host name written into every message; empty uses this appliance's */
+            hostname?: string;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description Entries kept waiting while the destination is unreachable; when more are waiting the oldest are dropped (and counted)
+             * @default 200000
+             */
+            max_backlog: number;
+            /**
+             * Format: int64
+             * @description Send entries with priority <= this (0 emerg ... 7 debug): the minimum severity
+             * @default 6
              */
             max_priority: number;
             name: string;
-            /** Format: int64 */
+            needs_reconfiguration: boolean;
+            /**
+             * Format: int64
+             * @default 514
+             */
             port: number;
-            /** @description EasyIMS's ed25519 public key for this destination */
-            public_key: string;
-            public_key_fingerprint: string;
-            remote_dir: string;
             status: components["schemas"]["LogDestinationStatus"];
+            /** @description Name the server's certificate must carry; empty uses the host */
+            tls_server_name?: string;
+            /**
+             * @description Verify the server's certificate and name (turn off only for testing)
+             * @default true
+             */
+            tls_verify: boolean;
+            /**
+             * @description udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)
+             * @default tcp
+             * @enum {string}
+             */
+            transport: "udp" | "tcp" | "tls";
+            /** @description Individual systemd units to send, in addition to the components */
+            units?: string[];
             /** Format: date-time */
             updated_at: string;
-            user: string;
         };
         LogDestinationInput: {
             /**
@@ -7774,67 +7725,104 @@ export interface components {
              * @example /api/v1/schemas/LogDestinationInput.json
              */
             readonly $schema?: string;
+            /** @description Program name written into every message; empty uses each entry's own */
+            app_name?: string;
+            /** @description CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one */
+            ca_pem?: string;
+            /** @description Remove the stored CA bundle (the system roots are used) */
+            clear_ca?: boolean;
+            /** @description Remove the stored client certificate and key */
+            clear_client_cert?: boolean;
+            /** @description Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem */
+            client_cert_pem?: string;
+            /** @description Client private key (PEM); write-only, never shown again */
+            client_key_pem?: string;
             enabled?: boolean;
             /**
-             * @default jsonl
+             * Format: int64
+             * @description Syslog facility number (16 is local0); -1 keeps each entry's own
+             * @default 16
+             */
+            facility: number;
+            /**
+             * @description Message style: RFC 5424 syslog, RFC 3164 (BSD) syslog, or one JSON object per message
+             * @default rfc5424
              * @enum {string}
              */
-            format: "jsonl" | "syslog";
+            format: "rfc5424" | "rfc3164" | "json";
+            /** @description Component (function) IDs to send; empty with no units sends everything */
             functions?: string[];
-            gzip?: boolean;
             host: string;
+            /** @description Host name written into every message; empty uses this appliance's */
+            hostname?: string;
             /**
              * Format: int64
-             * @default 300
+             * @description Entries kept waiting while the destination is unreachable; when more are waiting the oldest are dropped (and counted)
+             * @default 200000
              */
-            interval_seconds: number;
+            max_backlog: number;
             /**
              * Format: int64
+             * @description Send entries with priority <= this (0 emerg ... 7 debug): the minimum severity
              * @default 6
              */
             max_priority: number;
             name: string;
             /**
              * Format: int64
-             * @default 22
+             * @default 514
              */
             port: number;
-            /** @description Absolute, or relative to the account's home */
-            remote_dir: string;
-            user: string;
+            /** @description Name the server's certificate must carry; empty uses the host */
+            tls_server_name?: string;
+            /**
+             * @description Verify the server's certificate and name (turn off only for testing)
+             * @default true
+             */
+            tls_verify: boolean;
+            /**
+             * @description udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)
+             * @default tcp
+             * @enum {string}
+             */
+            transport: "udp" | "tcp" | "tls";
+            /** @description Individual systemd units to send, in addition to the components */
+            units?: string[];
         };
         LogDestinationStatus: {
             /**
              * Format: int64
-             * @description Entries waiting to be shipped at the last run
+             * @description Entries waiting to be sent, as counted at the last failure or catch-up
              */
             backlog: number;
             /** @description The backlog is at least this large */
             backlog_capped?: boolean;
+            /**
+             * Format: int64
+             * @description Entries dropped because the backlog exceeded the limit
+             */
+            dropped: number;
             last_error?: string;
             /** Format: date-time */
             last_error_at?: string;
-            last_file?: string;
-            /** Format: int64 */
-            last_lines: number;
             /** Format: date-time */
             last_run_at?: string;
             /** Format: date-time */
             last_success_at?: string;
-            /** Format: date-time */
-            next_run_at?: string;
+            /** @description A batch is being sent right now */
             running: boolean;
-            /** Format: int64 */
-            shipped_files: number;
-            /** Format: int64 */
-            shipped_lines: number;
+            /**
+             * Format: int64
+             * @description Messages delivered so far
+             */
+            sent_messages: number;
             /** Format: date-time */
-            shipped_through?: string;
+            sent_through?: string;
             /**
              * @description Summary state
              * @enum {string}
              */
-            state: "disabled" | "needs_host_key" | "pending" | "ok" | "error";
+            state: "disabled" | "needs_reconfiguration" | "pending" | "ok" | "error";
         };
         LogFunction: {
             /** @description ims, hss, media, pstn, sms, data, host or management */
@@ -7843,20 +7831,6 @@ export interface components {
             kernel?: boolean;
             title: string;
             units: string[];
-        };
-        LogHostKeyInfo: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/LogHostKeyInfo.json
-             */
-            readonly $schema?: string;
-            fingerprint: string;
-            /** @description authorized_keys format */
-            key: string;
-            matches: boolean;
-            pinned?: string;
-            type: string;
         };
         LogLine: {
             cursor: string;
@@ -7889,17 +7863,18 @@ export interface components {
             skipped_units?: string[];
             truncated?: boolean;
         };
-        LogTestResult: {
+        LogTestMessageResult: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/LogTestResult.json
+             * @example /api/v1/schemas/LogTestMessageResult.json
              */
             readonly $schema?: string;
             /** Format: int64 */
             duration_ms: number;
             message: string;
             ok: boolean;
+            sample?: string;
         };
         LoginBody: {
             /**
@@ -11515,6 +11490,32 @@ export interface components {
             proto: "tcp" | "udp";
             unit: string;
         };
+        SshHostKeyInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SshHostKeyInfo.json
+             */
+            readonly $schema?: string;
+            fingerprint: string;
+            /** @description authorized_keys format */
+            key: string;
+            matches: boolean;
+            pinned?: string;
+            type: string;
+        };
+        SshTestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SshTestResult.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            duration_ms: number;
+            message: string;
+            ok: boolean;
+        };
         StaticIP: {
             apn: string | null;
             /** Format: int64 */
@@ -14206,7 +14207,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LogHostKeyInfo"];
+                    "application/json": components["schemas"]["SshHostKeyInfo"];
                 };
             };
             /** @description Error */
@@ -14268,7 +14269,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LogTestResult"];
+                    "application/json": components["schemas"]["SshTestResult"];
                 };
             };
             /** @description Error */
@@ -17174,132 +17175,6 @@ export interface operations {
             };
         };
     };
-    acceptLogDestinationHostKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptHostKeyInputBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LogDestination"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    fetchLogDestinationHostKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LogHostKeyInfo"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    rotateLogDestinationKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LogDestination"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    shipLogDestination: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Accepted */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
     testLogDestination: {
         parameters: {
             query?: never;
@@ -17317,7 +17192,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LogTestResult"];
+                    "application/json": components["schemas"]["LogTestMessageResult"];
                 };
             };
             /** @description Error */

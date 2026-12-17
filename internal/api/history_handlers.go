@@ -39,7 +39,7 @@ func (s *Server) historyErr(err error) error {
 		return huma.Error409Conflict(err.Error())
 	}
 	var inv *logs.InvalidError
-	if errors.As(err, &inv) || errors.Is(err, logs.ErrDuplicateName) || errors.Is(err, logs.ErrNotFound) || errors.Is(err, logs.ErrRunning) {
+	if errors.As(err, &inv) || errors.Is(err, logs.ErrDuplicateName) || errors.Is(err, logs.ErrNotFound) {
 		return s.logsErr(err)
 	}
 	return s.addrErr(err)

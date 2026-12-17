@@ -19,7 +19,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/paulmataruso/easyims/internal/backupfmt"
-	"github.com/paulmataruso/easyims/internal/logs"
+	"github.com/paulmataruso/easyims/internal/sshkeys"
 )
 
 // sshTimeout bounds connecting and the SSH handshake.
@@ -39,7 +39,7 @@ type SFTPConfig struct {
 }
 
 // Addr is host:port.
-func (c SFTPConfig) Addr() string { return logs.HostAddr(c.Host, c.Port) }
+func (c SFTPConfig) Addr() string { return sshkeys.HostAddr(c.Host, c.Port) }
 
 type sftpTarget struct {
 	cfg  SFTPConfig
@@ -52,9 +52,9 @@ type sftpTarget struct {
 // SFTP.
 func DialSFTP(ctx context.Context, cfg SFTPConfig) (Target, error) {
 	if cfg.HostKey == "" {
-		return nil, logs.ErrNoHostKey
+		return nil, sshkeys.ErrNoHostKey
 	}
-	want, err := logs.ParseHostKey(cfg.HostKey)
+	want, err := sshkeys.ParseHostKey(cfg.HostKey)
 	if err != nil {
 		return nil, fmt.Errorf("the pinned host key is unreadable: %w", err)
 	}
@@ -86,7 +86,7 @@ func DialSFTP(ctx context.Context, cfg SFTPConfig) (Target, error) {
 		HostKeyAlgorithms: hostKeyAlgorithms(want),
 		HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 			if !bytes.Equal(k.Marshal(), want.Marshal()) {
-				return &logs.HostKeyMismatchError{Addr: addr, Want: ssh.FingerprintSHA256(want), Got: ssh.FingerprintSHA256(k)}
+				return &sshkeys.HostKeyMismatchError{Addr: addr, Want: ssh.FingerprintSHA256(want), Got: ssh.FingerprintSHA256(k)}
 			}
 			return nil
 		},
