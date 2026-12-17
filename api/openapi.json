@@ -13976,22 +13976,15 @@
       "NetworkHostAnnounce": {
         "additionalProperties": false,
         "properties": {
-          "added": {
-            "description": "Protocols this change adds to an announcement that already existed",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "new": {
-            "description": "The announcement is created by this change",
+            "description": "The announcement is created by this change; false: it already existed and is left as it is",
             "type": "boolean"
           },
           "prefix": {
             "type": "string"
           },
           "via": {
-            "description": "All protocols that announce it after the change",
+            "description": "The protocols that announce it",
             "items": {
               "type": "string"
             },
@@ -14001,8 +13994,7 @@
         "required": [
           "prefix",
           "via",
-          "new",
-          "added"
+          "new"
         ],
         "type": "object"
       },
@@ -14063,7 +14055,7 @@
             "type": "array"
           },
           "routing": {
-            "description": "Which dynamic routing the model has (the plan uses all of it)",
+            "description": "Which dynamic routing the model has",
             "enum": [
               "none",
               "ospf",

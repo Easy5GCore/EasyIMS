@@ -147,12 +147,51 @@ func TestServiceHostDoesNotMutateInput(t *testing.T) {
 	}
 }
 
-func TestServiceHostExtendsExistingAnnouncement(t *testing.T) {
+func TestServiceHostLeavesExistingAnnouncement(t *testing.T) {
 	m := rtFixtureFor(t, "ospf-and-bgp")
 	m.Routing.Advertise[0].Via = []string{ProtoOSPF}
 	p := PlanServiceHost(m, []ServiceAddr{{Address: "10.250.0.1"}}, nil)
-	if !p.Changed || len(p.Announce) != 1 || !reflect.DeepEqual(p.Announce[0].Added, []string{ProtoBGP}) || p.Announce[0].New {
+	if p.Changed || len(p.Announce) != 1 || p.Announce[0].New || !reflect.DeepEqual(p.Announce[0].Via, []string{ProtoOSPF}) {
+		t.Fatalf("an existing announcement is never changed: %+v", p.Announce)
+	}
+	if !reflect.DeepEqual(p.Model.Routing.Advertise[0].Via, []string{ProtoOSPF}) {
+		t.Fatalf("model changed: %v", p.Model.Routing.Advertise[0].Via)
+	}
+}
+
+func TestServiceHostNewFollowsExistingPractice(t *testing.T) {
+	// OSPF and BGP are both set up, but the existing service addresses are
+	// announced over OSPF only: a new one follows them.
+	m := rtFixtureFor(t, "ospf-and-bgp")
+	for i := range m.Routing.Advertise {
+		if m.Routing.Advertise[i].Kind == AdvServiceAddress {
+			m.Routing.Advertise[i].Via = []string{ProtoOSPF}
+		}
+	}
+	p := PlanServiceHost(m, []ServiceAddr{{Address: "10.250.0.9"}}, nil)
+	if len(p.Announce) != 1 || !p.Announce[0].New || !reflect.DeepEqual(p.Announce[0].Via, []string{ProtoOSPF}) {
 		t.Fatalf("%+v", p.Announce)
+	}
+	if len(p.Notes) != 0 {
+		t.Fatalf("no note when following existing announcements: %v", p.Notes)
+	}
+}
+
+func TestServiceHostBothWithoutPracticeUsesOSPF(t *testing.T) {
+	m := rtFixtureFor(t, "ospf-and-bgp")
+	var keep []Advertised
+	for _, a := range m.Routing.Advertise {
+		if a.Kind != AdvServiceAddress {
+			keep = append(keep, a)
+		}
+	}
+	m.Routing.Advertise = keep
+	p := PlanServiceHost(m, []ServiceAddr{{Address: "10.250.0.9"}}, nil)
+	if len(p.Announce) != 1 || !reflect.DeepEqual(p.Announce[0].Via, []string{ProtoOSPF}) {
+		t.Fatalf("%+v", p.Announce)
+	}
+	if len(p.Notes) != 1 || !strings.Contains(p.Notes[0], "OSPF only") {
+		t.Fatalf("notes: %v", p.Notes)
 	}
 }
 

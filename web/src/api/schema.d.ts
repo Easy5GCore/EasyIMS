@@ -9831,12 +9831,10 @@ export interface components {
             new: boolean;
         };
         NetworkHostAnnounce: {
-            /** @description Protocols this change adds to an announcement that already existed */
-            added: string[];
-            /** @description The announcement is created by this change */
+            /** @description The announcement is created by this change; false: it already existed and is left as it is */
             new: boolean;
             prefix: string;
-            /** @description All protocols that announce it after the change */
+            /** @description The protocols that announce it */
             via: string[];
         };
         NetworkHostPlan: {
@@ -9861,7 +9859,7 @@ export interface components {
             /** @description What the network model's own validation says about the result; a plan with problems can't be applied */
             problems: string[];
             /**
-             * @description Which dynamic routing the model has (the plan uses all of it)
+             * @description Which dynamic routing the model has
              * @enum {string}
              */
             routing: "none" | "ospf" | "bgp" | "ospf+bgp";

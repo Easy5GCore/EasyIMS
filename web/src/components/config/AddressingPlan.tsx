@@ -400,7 +400,7 @@ function HostChanges({
   if (error) return <ErrorBox error={error} />;
   if (!host) return <Spinner />;
   const newAddrs = host.addresses.filter((a) => a.new);
-  const newAnn = host.announce.filter((a) => a.new || a.added.length > 0);
+  const newAnn = host.announce.filter((a) => a.new);
   return (
     <Callout
       tone={host.problems.length ? "err" : host.changed ? "info" : "ok"}
@@ -429,9 +429,8 @@ function HostChanges({
           )}
           {newAnn.map((a) => (
             <li key={a.prefix}>
-              {a.new ? "Announce" : "Also announce"}{" "}
-              <code className="mono">{a.prefix}</code> over{" "}
-              {(a.new ? a.via : a.added).join(" and ").toUpperCase()}
+              Announce <code className="mono">{a.prefix}</code> over{" "}
+              {a.via.join(" and ").toUpperCase()}
             </li>
           ))}
         </ul>

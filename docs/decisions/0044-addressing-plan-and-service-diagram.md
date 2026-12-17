@@ -46,8 +46,10 @@ the host, the packet core or the UE pools, and nothing showed how an address is 
      are per prefix, not per interface). An existing `ims0` dummy is reused; if the name belongs to
      another kind of link the next free `imsN` is used.
    - **Announcements** use the existing `Routing.Advertise` entries (`service-address`, on the holding
-     interface) over every protocol the model has: OSPF, and BGP when it has an IPv4 neighbor.
-     No raw FRR text. An existing entry missing a protocol gets it added.
+     interface). A new entry uses the protocols of the existing `service-address` entries (the
+     operator's practice); with none, OSPF when set up (the interior protocol carries host routes;
+     the BGP session is often only the one that learns the UE pools), else BGP with an IPv4
+     neighbor. No raw FRR text. Existing entries are never changed.
    - **No routing configured:** the dummy and addresses are still created, `no_routing` is set and the
      wizard says in plain words that the upstream router needs static routes to the `/32`s.
    - **Idempotent:** an address already on an interface of the model, and an announcement already

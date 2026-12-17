@@ -36,9 +36,8 @@ type HostAddress struct {
 // HostAnnounce is one announcement of the plan.
 type HostAnnounce struct {
 	Prefix string   `json:"prefix"`
-	Via    []string `json:"via" doc:"All protocols that announce it after the change"`
-	New    bool     `json:"new" doc:"The announcement is created by this change"`
-	Added  []string `json:"added" doc:"Protocols this change adds to an announcement that already existed"`
+	Via    []string `json:"via" doc:"The protocols that announce it"`
+	New    bool     `json:"new" doc:"The announcement is created by this change; false: it already existed and is left as it is"`
 }
 
 // HostPlan is what the plan changes on the host.
@@ -48,7 +47,7 @@ type HostPlan struct {
 	NewInterface bool           `json:"new_interface"`
 	Addresses    []HostAddress  `json:"addresses"`
 	Announce     []HostAnnounce `json:"announce"`
-	Routing      string         `json:"routing" enum:"none,ospf,bgp,ospf+bgp" doc:"Which dynamic routing the model has (the plan uses all of it)"`
+	Routing      string         `json:"routing" enum:"none,ospf,bgp,ospf+bgp" doc:"Which dynamic routing the model has"`
 	NoRouting    bool           `json:"no_routing" doc:"Nothing can announce the /32s (no OSPF, no BGP with an IPv4 neighbor): the upstream router needs static routes to them"`
 	Notes        []string       `json:"notes"`
 	Problems     []string       `json:"problems" doc:"What the network model's own validation says about the result; a plan with problems can't be applied"`
@@ -63,24 +62,47 @@ func cloneModel(m Model) Model {
 	return out
 }
 
-// announceVia are the protocols the model can announce a /32 over.
-func announceVia(m Model) []string {
-	var v []string
-	if r := m.Routing; r != nil {
-		if r.OSPF != nil {
-			v = append(v, ProtoOSPF)
+// announceVia picks the protocols a new /32's announcement uses. The
+// model's existing service-address announcements set the practice: a new
+// one uses the protocols they use, of those the model can still announce
+// over. With none yet: OSPF when it is set up (an interior protocol is
+// what carries host routes; the BGP session is often only the one that
+// learns the UE pools from the core), else BGP when it has an IPv4
+// neighbor. Existing announcements are never changed. fromPractice is
+// false when the choice was not taken from existing announcements.
+func announceVia(m Model) (via []string, fromPractice bool) {
+	r := m.Routing
+	if r == nil {
+		return nil, false
+	}
+	can := map[string]bool{ProtoOSPF: r.OSPF != nil, ProtoBGP: r.BGP != nil && m.bgpFamily(true)}
+	for _, ad := range r.Advertise {
+		if ad.Kind != AdvServiceAddress {
+			continue
 		}
-		if r.BGP != nil && m.bgpFamily(true) {
-			v = append(v, ProtoBGP)
+		for _, p := range ad.Via {
+			if can[p] && !slices.Contains(via, p) {
+				via = append(via, p)
+			}
 		}
 	}
-	slices.Sort(v) // Normalize keeps announcements sorted
-	return v
+	if len(via) > 0 {
+		slices.Sort(via) // Normalize keeps announcements sorted
+		return via, true
+	}
+	switch {
+	case can[ProtoOSPF]:
+		return []string{ProtoOSPF}, false
+	case can[ProtoBGP]:
+		return []string{ProtoBGP}, false
+	}
+	return nil, false
 }
 
 // PlanServiceHost derives the host changes for the plan's /32s. Addresses
-// already on an interface of the model, and announcements already there,
-// are left alone, so running it twice changes nothing the second time.
+// already on an interface of the model, and announcements already there
+// (whatever their protocols), are left alone, so running it twice changes
+// nothing the second time.
 // outside lists plan addresses that are on the host but not in the model
 // (an interface EasyIMS does not manage): they are not added, to never put
 // one address on two links.
@@ -162,8 +184,8 @@ func PlanServiceHost(m Model, addrs []ServiceAddr, outside map[string]bool) Host
 		plan.Changed = true
 	}
 
-	// Announcements, over whatever routing the model already has.
-	via := announceVia(m)
+	// Announcements, over the protocols announceVia picks.
+	via, fromPractice := announceVia(m)
 	if r := m.Routing; r != nil {
 		switch {
 		case r.OSPF != nil && r.BGP != nil:
@@ -185,22 +207,14 @@ func PlanServiceHost(m Model, addrs []ServiceAddr, outside map[string]bool) Host
 			if i < 0 {
 				r.Advertise = append(r.Advertise, Advertised{Prefix: prefix, Kind: AdvServiceAddress, Interface: holder(a), Via: slices.Clone(via),
 					Description: strings.TrimSpace("IMS " + label[a])})
-				plan.Announce = append(plan.Announce, HostAnnounce{Prefix: prefix, Via: slices.Clone(via), New: true, Added: []string{}})
+				plan.Announce = append(plan.Announce, HostAnnounce{Prefix: prefix, Via: slices.Clone(via), New: true})
 				plan.Changed = true
 				continue
 			}
-			ad := &r.Advertise[i]
-			added := []string{}
-			for _, v := range via {
-				if !slices.Contains(ad.Via, v) {
-					ad.Via = append(ad.Via, v)
-					added = append(added, v)
-				}
-			}
-			if len(added) > 0 {
-				plan.Changed = true
-			}
-			plan.Announce = append(plan.Announce, HostAnnounce{Prefix: prefix, Via: slices.Clone(ad.Via), Added: added})
+			plan.Announce = append(plan.Announce, HostAnnounce{Prefix: prefix, Via: slices.Clone(r.Advertise[i].Via)})
+		}
+		if !fromPractice && r.OSPF != nil && r.BGP != nil && m.bgpFamily(true) && slices.ContainsFunc(plan.Announce, func(a HostAnnounce) bool { return a.New }) {
+			plan.Notes = append(plan.Notes, "The new /32s are announced over OSPF only. If the BGP peer needs them too, add BGP to their announcements on the Network page's Routing tab.")
 		}
 	}
 	if len(via) == 0 {
