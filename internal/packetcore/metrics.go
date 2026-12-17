@@ -90,7 +90,7 @@ func validateMetricsAddr(a string) error {
 	}
 	host, port, err := net.SplitHostPort(a)
 	if err != nil {
-		return errors.New("enter host:port, for example 10.0.50.30:9090 or [2001:db8::30]:9090")
+		return errors.New("enter host:port, for example 10.100.0.30:9090 or [2001:db8::30]:9090")
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {

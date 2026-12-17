@@ -35,10 +35,10 @@ const net = (o: Partial<NetIn> = {}): NetIn => ({
 });
 
 test("cidrContains", () => {
-  assert.ok(cidrContains("10.0.50.0/24", "10.0.50.9"));
-  assert.ok(!cidrContains("10.0.50.0/24", "10.0.51.9"));
-  assert.ok(cidrContains("10.0.50.9/32", "10.0.50.9"));
-  assert.ok(!cidrContains("nope", "10.0.50.9"));
+  assert.ok(cidrContains("10.100.0.0/24", "10.100.0.9"));
+  assert.ok(!cidrContains("10.100.0.0/24", "10.0.51.9"));
+  assert.ok(cidrContains("10.100.0.9/32", "10.100.0.9"));
+  assert.ok(!cidrContains("nope", "10.100.0.9"));
 });
 
 test("shortLabel", () => {
@@ -49,19 +49,19 @@ test("shortLabel", () => {
 
 test("L3: services on a dummy interface are grouped, routed and announced", () => {
   const slots = [
-    slot({ id: "pcscf", component: "P-CSCF", address: "10.0.50.1" }),
-    slot({ id: "pcscf.ipsec", follows: "pcscf", address: "10.0.50.1", ports: "5100-5109" }),
-    slot({ id: "media", component: "rtpengine", address: "10.0.50.2", ports: "20000-30000" }),
-    slot({ id: "pcscf.rx", face: "core", address: "10.0.50.3", inherited: false }),
+    slot({ id: "pcscf", component: "P-CSCF", address: "10.100.0.1" }),
+    slot({ id: "pcscf.ipsec", follows: "pcscf", address: "10.100.0.1", ports: "5100-5109" }),
+    slot({ id: "media", component: "rtpengine", address: "10.100.0.2", ports: "20000-30000" }),
+    slot({ id: "pcscf.rx", face: "core", address: "10.100.0.3", inherited: false }),
     slot({ id: "icscf", face: "internal", editable: false, address: "127.0.1.1" }),
   ];
   const hosts = [
     host({ interface: "eth0", address: "192.0.2.10", management: true, kind: "ethernet", gateway: "192.0.2.1" }),
-    host({ interface: "svc0", address: "10.0.50.1", prefix: 32, kind: "dummy" }),
-    host({ interface: "svc0", address: "10.0.50.2", prefix: 32, kind: "dummy" }),
-    host({ interface: "svc0", address: "10.0.50.3", prefix: 32, kind: "dummy" }),
+    host({ interface: "svc0", address: "10.100.0.1", prefix: 32, kind: "dummy" }),
+    host({ interface: "svc0", address: "10.100.0.2", prefix: 32, kind: "dummy" }),
+    host({ interface: "svc0", address: "10.100.0.3", prefix: 32, kind: "dummy" }),
   ];
-  const m = buildServiceMap(slots, hosts, net({ ospf: true, advertised: [{ prefix: "10.0.50.0/24", via: ["ospf"] }] }));
+  const m = buildServiceMap(slots, hosts, net({ ospf: true, advertised: [{ prefix: "10.100.0.0/24", via: ["ospf"] }] }));
   assert.equal(m.mode, "l3");
   assert.equal(m.groups.length, 1);
   const g = m.groups[0];

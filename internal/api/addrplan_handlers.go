@@ -59,7 +59,7 @@ func (s *Server) planAddresses(ctx context.Context, in *addrPlanBody) (*AddrPlan
 	if b.Subnet != "" {
 		p, err := netip.ParsePrefix(b.Subnet)
 		if err != nil {
-			return nil, huma.Error422UnprocessableEntity("the subnet must be CIDR, such as 10.0.50.0/24")
+			return nil, huma.Error422UnprocessableEntity("the subnet must be CIDR, such as 10.100.0.0/24")
 		}
 		in2.Subnet = p
 	}
@@ -106,7 +106,7 @@ func (s *Server) planAddresses(ctx context.Context, in *addrPlanBody) (*AddrPlan
 			}
 		}
 	} else if !in2.Subnet.IsValid() {
-		return nil, huma.Error422UnprocessableEntity("enter the subnet the service addresses are taken from, such as 10.0.50.0/24")
+		return nil, huma.Error422UnprocessableEntity("enter the subnet the service addresses are taken from, such as 10.100.0.0/24")
 	}
 	plan, err := ims.PlanAddresses(in2)
 	if err != nil {

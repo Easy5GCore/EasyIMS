@@ -162,7 +162,7 @@ func PlanAddresses(in AddrPlanInput) (AddrPlan, error) {
 		return AddrPlan{}, fmt.Errorf("%w: mode must be l3 or l2", ErrAddrPlan)
 	}
 	if !in.Subnet.IsValid() || !in.Subnet.Addr().Is4() {
-		return AddrPlan{}, fmt.Errorf("%w: the subnet must be an IPv4 prefix such as 10.0.50.0/24", ErrAddrPlan)
+		return AddrPlan{}, fmt.Errorf("%w: the subnet must be an IPv4 prefix such as 10.100.0.0/24", ErrAddrPlan)
 	}
 	if in.Subnet.Bits() < 16 {
 		return AddrPlan{}, fmt.Errorf("%w: a subnet larger than a /16 is almost certainly a mistake", ErrAddrPlan)

@@ -195,7 +195,7 @@ test("the profile PUT changes only Wi-Fi calling, the ePDG or the confirmations"
   const kept = { core: "open5gs", version: "2.7", volte: true, vonr: false };
   assert.deepEqual(profileBody(p, { vowifi: true }), { ...kept, vowifi: true, epdg: "osmo", acks: ["ims_voice", "wifi_dns"], metrics: [] });
   assert.deepEqual(profileBody(p, { epdg: "vectorcore" }), { ...kept, vowifi: false, epdg: "vectorcore", acks: ["ims_voice", "wifi_dns"], metrics: [] });
-  const m = [{ nf: "mme" as const, address: "10.0.50.30:9090" }];
+  const m = [{ nf: "mme" as const, address: "10.100.0.30:9090" }];
   assert.deepEqual(profileBody({ ...p, metrics: m }).metrics, m, "the metrics endpoints are sent back as they are");
   assert.deepEqual(profileBody(p, { metrics: m }).metrics, m);
   assert.deepEqual(profileBody(p, { acks: ["ims_voice"] }).acks, ["ims_voice"]);

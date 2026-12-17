@@ -32,7 +32,7 @@ func (d *diagFake) DiagPeers(_ context.Context, req agentapi.DiagRequest) (*agen
 func TestDiameterTargets(t *testing.T) {
 	s := Defaults()
 	s.Domain = "ims.example.net"
-	s.Rx = Rx{Enabled: true, PeerFQDN: "pcrf.epc.example.net", PeerIP: "10.0.50.5", Port: 3870}
+	s.Rx = Rx{Enabled: true, PeerFQDN: "pcrf.epc.example.net", PeerIP: "10.100.0.5", Port: 3870}
 	if h, p, pr := diameterTarget(s, "PCRF.epc.example.net"); h != "pcrf.epc.example.net" || p != 3870 || pr != "tcp" {
 		t.Fatalf("%s %d %s", h, p, pr)
 	}
@@ -47,8 +47,8 @@ func TestDiameterTargets(t *testing.T) {
 func TestDiagnosePeersWritesTheCauseNextToTheSymptom(t *testing.T) {
 	s := Defaults()
 	s.Domain = "ims.example.net"
-	s.Rx = Rx{Enabled: true, PeerFQDN: "pcrf.epc.example.net", PeerIP: "10.0.50.5", Port: 3868}
-	s.N5 = N5{Enabled: true, SCPIP: "10.0.50.6", SCPPort: 7777}
+	s.Rx = Rx{Enabled: true, PeerFQDN: "pcrf.epc.example.net", PeerIP: "10.100.0.5", Port: 3868}
+	s.N5 = N5{Enabled: true, SCPIP: "10.100.0.6", SCPPort: 7777}
 	pc := &NFHealth{Key: "pcscf", Name: "P-CSCF", Units: []UnitBrief{{Name: "kamailio-pcscf.service", Active: "active"}},
 		Problems: []string{"Diameter peer pcrf.epc.example.net is Closed"}}
 	// The N5 line is only added while the function itself runs, so the
@@ -72,7 +72,7 @@ func TestDiagnosePeersWritesTheCauseNextToTheSymptom(t *testing.T) {
 	if len(h.HTTPPeers) != 1 || h.HTTPPeers[0].Up || h.HTTPPeers[0].Diagnosis == nil {
 		t.Fatalf("%+v", h.HTTPPeers)
 	}
-	if len(pc2.Problems) != 1 || !strings.Contains(pc2.Problems[0], "N5 SCP 10.0.50.6:7777") {
+	if len(pc2.Problems) != 1 || !strings.Contains(pc2.Problems[0], "N5 SCP 10.100.0.6:7777") {
 		t.Fatalf("%v", pc2.Problems)
 	}
 	// The peer's own problem line carries the cause.
@@ -87,15 +87,15 @@ func TestDiagnosePeersWritesTheCauseNextToTheSymptom(t *testing.T) {
 
 func TestEPDGCauses(t *testing.T) {
 	def := &agentapi.DiagRoute{Interface: "eth0", Gateway: "192.0.2.1", Source: "default", ViaMgmt: true}
-	d := epdgCause(&IKEPing{Address: "10.0.50.9:500", Result: "unreachable"}, def)
+	d := epdgCause(&IKEPing{Address: "10.100.0.9:500", Result: "unreachable"}, def)
 	if !strings.Contains(d.Cause, "nothing listens on UDP 500") || !strings.Contains(d.Cause, "management") {
 		t.Fatal(d.Cause)
 	}
-	d = epdgCause(&IKEPing{Address: "10.0.50.9:500", Result: "no_answer"}, nil)
+	d = epdgCause(&IKEPing{Address: "10.100.0.9:500", Result: "no_answer"}, nil)
 	if !strings.Contains(d.Cause, "No answer") || !strings.Contains(d.Cause, "firewall") {
 		t.Fatal(d.Cause)
 	}
-	d = epdgCause(&IKEPing{Address: "10.0.50.9:500", Result: "no_route"}, &agentapi.DiagRoute{Error: "Network is unreachable"})
+	d = epdgCause(&IKEPing{Address: "10.100.0.9:500", Result: "no_route"}, &agentapi.DiagRoute{Error: "Network is unreachable"})
 	if !strings.HasPrefix(d.Cause, "No route") {
 		t.Fatal(d.Cause)
 	}

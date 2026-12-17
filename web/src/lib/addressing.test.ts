@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { interfaceSubnets, maskSubnet, subnetProblem } from "./addressing.ts";
 
 test("maskSubnet normalises and rejects", () => {
-  assert.equal(maskSubnet("10.0.50.7/24"), "10.0.50.0/24");
+  assert.equal(maskSubnet("10.100.0.7/24"), "10.100.0.0/24");
   assert.equal(maskSubnet("192.168.1.130/25"), "192.168.1.128/25");
   assert.equal(maskSubnet("10.0.0.1/32"), "10.0.0.1/32");
   assert.equal(maskSubnet("10.0.0.1"), null);
@@ -15,8 +15,8 @@ test("maskSubnet normalises and rejects", () => {
 });
 
 test("subnetProblem", () => {
-  assert.equal(subnetProblem("10.0.50.0/24"), "");
-  assert.equal(subnetProblem("10.0.50.0/30"), "");
+  assert.equal(subnetProblem("10.100.0.0/24"), "");
+  assert.equal(subnetProblem("10.100.0.0/30"), "");
   assert.match(subnetProblem(""), /Enter the subnet/);
   assert.match(subnetProblem("banana"), /Not an IPv4/);
   assert.match(subnetProblem("10.0.0.0/8"), /larger than a \/16/);

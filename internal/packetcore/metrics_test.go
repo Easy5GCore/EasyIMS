@@ -46,7 +46,7 @@ func TestParseMetrics(t *testing.T) {
 }
 
 func TestValidateMetrics(t *testing.T) {
-	ok := []MetricsTarget{{NF: "mme", Address: "10.0.50.30:9090"}, {NF: "amf", Address: "amf.core.example:9090"}, {NF: "smf", Address: "[2001:db8::4]:9090"}}
+	ok := []MetricsTarget{{NF: "mme", Address: "10.100.0.30:9090"}, {NF: "amf", Address: "amf.core.example:9090"}, {NF: "smf", Address: "[2001:db8::4]:9090"}}
 	if err := validateMetrics(ok); err != nil {
 		t.Fatal(err)
 	}

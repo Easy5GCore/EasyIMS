@@ -25,7 +25,7 @@ const fromInt = (n: number) =>
   [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
 
 /** maskSubnet returns the network address and length of an IPv4 CIDR
- * (10.0.50.7/24 gives 10.0.50.0/24), or null when it isn't one. */
+ * (10.100.0.7/24 gives 10.100.0.0/24), or null when it isn't one. */
 export function maskSubnet(cidr: string): string | null {
   const [a, len, extra] = cidr.trim().split("/");
   if (extra !== undefined || len === undefined || !/^\d{1,2}$/.test(len)) return null;
@@ -40,9 +40,9 @@ export function maskSubnet(cidr: string): string | null {
  * Mirrors the server: IPv4, CIDR, not larger than a /16. */
 export function subnetProblem(s: string): string {
   const t = s.trim();
-  if (t === "") return "Enter the subnet, such as 10.0.50.0/24.";
+  if (t === "") return "Enter the subnet, such as 10.100.0.0/24.";
   const m = maskSubnet(t);
-  if (m === null) return "Not an IPv4 subnet. Write it as 10.0.50.0/24.";
+  if (m === null) return "Not an IPv4 subnet. Write it as 10.100.0.0/24.";
   if (Number(m.split("/")[1]) < 16) return "A subnet larger than a /16 is almost certainly a mistake.";
   return "";
 }

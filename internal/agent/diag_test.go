@@ -13,7 +13,7 @@ import (
 
 func route(t *testing.T, get, match, def string) *agentapi.DiagRoute {
 	t.Helper()
-	rt := &agentapi.DiagRoute{Address: "10.0.50.5"}
+	rt := &agentapi.DiagRoute{Address: "10.100.0.5"}
 	parseRoute(rt, json.RawMessage(get), json.RawMessage(match), json.RawMessage(def))
 	return rt
 }
@@ -23,14 +23,14 @@ const defRoute = `[{"dst":"default","gateway":"192.0.2.1","dev":"eth0","protocol
 func TestRouteSources(t *testing.T) {
 	// The incident: no route to the peer's /32, so the default route on
 	// the management interface carries it.
-	rt := route(t, `[{"dst":"10.0.50.5","gateway":"192.0.2.1","dev":"eth0"}]`,
+	rt := route(t, `[{"dst":"10.100.0.5","gateway":"192.0.2.1","dev":"eth0"}]`,
 		`[{"dst":"default","gateway":"192.0.2.1","dev":"eth0","protocol":"static","metric":100}]`, defRoute)
 	if rt.Source != "default" || !rt.Default || !rt.ViaMgmt || rt.MgmtInterface != "eth0" {
 		t.Fatalf("default route: %+v", rt)
 	}
 	// Learned over OSPF on a transit interface.
-	rt = route(t, `[{"dst":"10.0.50.5","gateway":"10.9.0.1","dev":"vlan253"}]`,
-		`[{"dst":"default","gateway":"192.0.2.1","dev":"eth0","protocol":"static","metric":100},{"dst":"10.0.50.5","gateway":"10.9.0.1","dev":"vlan253","protocol":"ospf","metric":20}]`, defRoute)
+	rt = route(t, `[{"dst":"10.100.0.5","gateway":"10.9.0.1","dev":"vlan253"}]`,
+		`[{"dst":"default","gateway":"192.0.2.1","dev":"eth0","protocol":"static","metric":100},{"dst":"10.100.0.5","gateway":"10.9.0.1","dev":"vlan253","protocol":"ospf","metric":20}]`, defRoute)
 	if rt.Source != "ospf" || rt.Default || rt.ViaMgmt || rt.Interface != "vlan253" || rt.Gateway != "10.9.0.1" {
 		t.Fatalf("ospf route: %+v", rt)
 	}
@@ -41,21 +41,21 @@ func TestRouteSources(t *testing.T) {
 		t.Fatalf("connected route: %+v", rt)
 	}
 	// The longest prefix wins, BGP.
-	rt = route(t, `[{"dst":"10.0.50.5","gateway":"10.9.0.1","dev":"vlan253"}]`,
-		`[{"dst":"10.0.0.0/8","gateway":"10.9.0.1","dev":"vlan253","protocol":"static"},{"dst":"10.0.50.0/24","gateway":"10.9.0.1","dev":"vlan253","protocol":"bgp"}]`, defRoute)
-	if rt.Source != "bgp" || rt.Prefix != "10.0.50.0/24" {
+	rt = route(t, `[{"dst":"10.100.0.5","gateway":"10.9.0.1","dev":"vlan253"}]`,
+		`[{"dst":"10.0.0.0/8","gateway":"10.9.0.1","dev":"vlan253","protocol":"static"},{"dst":"10.100.0.0/24","gateway":"10.9.0.1","dev":"vlan253","protocol":"bgp"}]`, defRoute)
+	if rt.Source != "bgp" || rt.Prefix != "10.100.0.0/24" {
 		t.Fatalf("bgp route: %+v", rt)
 	}
 }
 
 func TestDiagCause(t *testing.T) {
 	tg := agentapi.DiagTarget{ID: "x", Host: "pcrf.epc.example.net", Port: 3868, Proto: "tcp"}
-	def := &agentapi.DiagRoute{Address: "10.0.50.5", Interface: "eth0", Gateway: "192.0.2.1", Source: "default", Default: true, ViaMgmt: true, MgmtInterface: "eth0"}
+	def := &agentapi.DiagRoute{Address: "10.100.0.5", Interface: "eth0", Gateway: "192.0.2.1", Source: "default", Default: true, ViaMgmt: true, MgmtInterface: "eth0"}
 	lvl, c := diagCause(agentapi.DiagResult{Route: def, Connect: &agentapi.DiagConnect{Proto: "tcp", Port: 3868, Result: "timeout"}}, tg)
 	if lvl != "err" || !strings.Contains(c, "default route") || !strings.Contains(c, "management") || !strings.Contains(c, "OSPF") {
 		t.Fatalf("%s %s", lvl, c)
 	}
-	ospf := &agentapi.DiagRoute{Address: "10.0.50.5", Interface: "vlan253", Gateway: "10.9.0.1", Source: "ospf"}
+	ospf := &agentapi.DiagRoute{Address: "10.100.0.5", Interface: "vlan253", Gateway: "10.9.0.1", Source: "ospf"}
 	_, c = diagCause(agentapi.DiagResult{Route: ospf, Connect: &agentapi.DiagConnect{Proto: "tcp", Port: 3868, Result: "refused"}}, tg)
 	if !strings.Contains(c, "nothing listens") {
 		t.Fatal(c)
@@ -72,7 +72,7 @@ func TestDiagCause(t *testing.T) {
 	if !strings.Contains(c, "does not resolve") || !strings.Contains(c, "dns 10.0.0.2") {
 		t.Fatal(c)
 	}
-	_, c = diagCause(agentapi.DiagResult{Route: &agentapi.DiagRoute{Address: "10.0.50.5", Error: "Network is unreachable"}}, tg)
+	_, c = diagCause(agentapi.DiagResult{Route: &agentapi.DiagRoute{Address: "10.100.0.5", Error: "Network is unreachable"}}, tg)
 	if !strings.HasPrefix(c, "No route to") {
 		t.Fatal(c)
 	}

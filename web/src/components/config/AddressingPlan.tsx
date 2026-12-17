@@ -141,13 +141,13 @@ export function AddressingPlan({
           {mode === "l3" ? (
             <Field
               label="Service subnet"
-              hint="For example 10.0.50.0/24. Network and broadcast addresses and addresses already in use are skipped."
+              hint="For example 10.100.0.0/24. Network and broadcast addresses and addresses already in use are skipped."
               error={subnet !== "" && l3Problem ? l3Problem : undefined}
             >
               <Input
                 className="mono"
                 value={subnet}
-                placeholder="10.0.50.0/24"
+                placeholder="10.100.0.0/24"
                 onChange={(e) => setSubnet(e.target.value.trim())}
               />
             </Field>

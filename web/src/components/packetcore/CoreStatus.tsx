@@ -227,7 +227,7 @@ export function MetricsEditor({
           <Input
             aria-label={`${nfNames[r.nf]} metrics address`}
             className="mono max-w-64 flex-1"
-            placeholder="10.0.50.30:9090"
+            placeholder="10.100.0.30:9090"
             value={r.address}
             onChange={(e) => set(i, { address: e.target.value.trim() })}
           />
