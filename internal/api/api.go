@@ -26,6 +26,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/callrecords"
 	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/devices"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logs"
@@ -70,6 +71,8 @@ type Deps struct {
 	ChargingRecords *chargingrec.Service
 	// CallRecords builds and lists call records (ADR-0036).
 	CallRecords *callrecords.Service
+	// Devices keeps the last device seen behind each subscriber identity.
+	Devices *devices.Service
 	// TestPhone is the built-in test phone (ADR-0037).
 	TestPhone *testphone.Service
 	Log       *slog.Logger
@@ -292,6 +295,7 @@ func (s *Server) handler() http.Handler {
 		s.registerCharging()
 		s.registerChargingRecords()
 		s.registerCallRecords()
+		s.registerDevices()
 		s.registerTestPhone()
 		s.registerBindings()
 		s.registerSubscribers()

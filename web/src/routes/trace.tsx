@@ -37,6 +37,7 @@ import {
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { AccessFilter, DialogAccess } from "@/components/trace/Access";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import { formatAccessParam, parseAccessParam } from "@/lib/access";
 import { patchTraceSearch, type TraceSearch } from "@/lib/tracesearch";
 
@@ -362,11 +363,13 @@ export function TracePage() {
                       {kindLabel[d.kind] ?? d.kind}
                     </span>
                   </Td>
-                  <Td className="mono truncate text-[12px]" title={d.from}>
-                    {d.from}
+                  <Td className="truncate" title={d.from}>
+                    <div className="mono truncate text-[12px]">{d.from}</div>
+                    <DeviceLabel ids={[d.from]} className="block truncate" />
                   </Td>
-                  <Td className="mono truncate text-[12px]" title={d.to}>
-                    {d.to}
+                  <Td className="truncate" title={d.to}>
+                    <div className="mono truncate text-[12px]">{d.to}</div>
+                    <DeviceLabel ids={[d.to]} className="block truncate" />
                   </Td>
                   <Td>
                     <DialogAccess

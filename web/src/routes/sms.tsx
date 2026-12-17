@@ -27,6 +27,7 @@ import {
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtDuration, fmtRelative, fmtTime } from "@/lib/utils";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import { smsCost } from "@/lib/sms";
 import { Page } from "@/components/layout/AppShell";
 import {
@@ -619,14 +620,20 @@ function MessageTable({ rows, onOpen, queue }: { rows: Message[]; onOpen: (m: Me
             <Td className="whitespace-nowrap" title={fmtTime(m.submitted_at)}>
               {fmtRelative(m.submitted_at)}
             </Td>
-            <Td className="mono">{number(m.from)}</Td>
-            <Td className="mono">
+            <Td>
+              <div className="mono">{number(m.from)}</div>
+              <DeviceLabel ids={[m.from]} className="block" />
+            </Td>
+            <Td>
+              <div className="mono">
               {number(m.to)}
               {m.kind === "status_report" && (
                 <Badge className="ml-1.5" title="A status report the SMSC sent to the sender">
                   report
                 </Badge>
               )}
+              </div>
+              <DeviceLabel ids={[m.to]} className="block" />
             </Td>
             <Td>
               <StatusBadge m={m} />
@@ -874,6 +881,7 @@ function RegistrationsSection() {
             <tr>
               <Th>MSISDN</Th>
               <Th>IMSI</Th>
+              <Th>Device</Th>
               <Th className="hidden lg:table-cell">Public identity</Th>
               <Th>Registration ends</Th>
             </tr>
@@ -890,6 +898,9 @@ function RegistrationsSection() {
                   ) : (
                     "—"
                   )}
+                </Td>
+                <Td>
+                  <DeviceLabel ids={[r.imsi, r.msisdn]} empty="—" />
                 </Td>
                 <Td className="mono hidden break-all lg:table-cell">{r.aor}</Td>
                 <Td className="whitespace-nowrap" title={fmtTime(r.expires)}>

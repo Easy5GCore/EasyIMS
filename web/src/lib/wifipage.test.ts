@@ -129,7 +129,7 @@ test("deep links: Health, Overview, subscriber badges, Packet core and IMS setup
   assert.ok(traffic.includes('to="/wifi"'), "Overview: the Access card");
   assert.ok(!/to="\/health"\s+hash="wifi"/.test(traffic), "Overview still points to Health for Wi-Fi");
   const access = read("components/wifi/access.tsx");
-  assert.ok(access.includes('<Link to="/wifi"'), "access badge");
+  assert.ok(read("components/AccessBadge.tsx").includes('<Link to="/wifi"'), "access badge");
   assert.match(access, /<AccessBadge access=\{u\.access\} linked \/>/, "subscriber registrations");
   assert.match(read("routes/subscriber-detail.tsx"), /<AccessBadge key=\{a\} access=\{a\} linked \/>/, "subscriber header badges");
   assert.match(read("routes/packet-core.tsx"), /to="\/wifi"\s+search=\{\{ section: "core" \}\}/, "Packet core: the Wi-Fi row");

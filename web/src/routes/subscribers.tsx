@@ -18,6 +18,7 @@ import {
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtRelative } from "@/lib/utils";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import { Page } from "@/components/layout/AppShell";
 import { ImportOpen5GS } from "@/components/subscribers/ImportOpen5GS";
 import { SubscriberBackups } from "@/components/subscribers/SubscriberBackups";
@@ -158,6 +159,7 @@ export function SubscribersPage() {
               <tr>
                 <Th>IMSI</Th>
                 <Th>MSISDN</Th>
+                <Th>Device</Th>
                 <Th className="hidden md:table-cell">ICCID</Th>
                 <Th>Status</Th>
                 <Th>IMS registration</Th>
@@ -188,6 +190,12 @@ export function SubscribersPage() {
                         +{s.extra_msisdns.length}
                       </span>
                     )}
+                  </Td>
+                  <Td>
+                    <DeviceLabel
+                      ids={[s.imsi, s.msisdn, ...s.extra_msisdns]}
+                      empty="—"
+                    />
                   </Td>
                   <Td className="mono hidden text-fg-muted md:table-cell">
                     {s.iccid || "—"}

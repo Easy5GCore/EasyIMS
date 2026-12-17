@@ -166,6 +166,7 @@ var operationAuth = map[string]opAuth{
 	"listChanges":                  {Permissions: []string{"config.read"}},
 	"listChargingRecords":          {Permissions: []string{"logs.read"}},
 	"listComponents":               {Permissions: []string{"config.read"}},
+	"listDevices":                  {Permissions: []string{"subscribers.read"}},
 	"listFullBackups":              {Permissions: []string{"backup.full"}},
 	"listHistory":                  {Conditional: []string{"cdr.read", "config.read", "logs.read", "network.read", "users.manage"}},
 	"listJobs":                     {Permissions: []string{"jobs.read"}},

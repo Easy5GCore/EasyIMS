@@ -25,9 +25,10 @@ import { api, ApiError, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { AccessBadge } from "@/components/AccessBadge";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import { SubscriberDIDs } from "@/components/pstn/dids";
 import {
-  AccessBadge,
   RegistrationAccess,
   useUEAccess,
   WrongAPNPanel,
@@ -421,6 +422,7 @@ export function SubscriberDetailPage() {
               <Badge>not registered</Badge>
             )}
             <HeaderAccess s={s} />
+            <DeviceLabel ids={[s.imsi, s.msisdn, ...s.extra_msisdns]} />
           </span>
         }
         actions={
@@ -597,6 +599,14 @@ function OverviewTab({
           items={[
             ["IMSI", <Val key="i" v={s.imsi} />],
             ["MSISDN", <Val key="m" v={s.msisdn} />],
+            [
+              "Device",
+              <DeviceLabel
+                key="dev"
+                ids={[s.imsi, s.msisdn, ...s.extra_msisdns]}
+                empty="never seen registering"
+              />,
+            ],
             [
               "Additional MSISDNs",
               s.extra_msisdns.length ? (

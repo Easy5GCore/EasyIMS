@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
+import { AccessBadges } from "@/components/AccessBadge";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import { cn, fmtRelative, fmtTime } from "@/lib/utils";
 import {
   ACCESS,
@@ -290,10 +292,16 @@ function Records({ canExport, admin }: { canExport: boolean; admin: boolean }) {
                         {open === r.id ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                       </Td>
                       <Td className="whitespace-nowrap">{fmtTime(r.started_at)}</Td>
-                      <Td className="mono max-w-[12rem] truncate" title={r.from}>{r.from || "—"}</Td>
-                      <Td className="mono max-w-[12rem] truncate" title={r.to}>
-                        {r.to || "—"}
-                        {r.forwarded_to && <span className="text-fg-muted" title="Forwarded to"> → {r.forwarded_to}</span>}
+                      <Td className="max-w-[12rem]">
+                        <div className="mono truncate" title={r.from}>{r.from || "—"}</div>
+                        <DeviceLabel ids={[r.from]} className="block truncate" />
+                      </Td>
+                      <Td className="max-w-[12rem]">
+                        <div className="mono truncate" title={r.to}>
+                          {r.to || "—"}
+                          {r.forwarded_to && <span className="text-fg-muted" title="Forwarded to"> → {r.forwarded_to}</span>}
+                        </div>
+                        <DeviceLabel ids={[r.to]} className="block truncate" />
                       </Td>
                       <Td className="whitespace-nowrap">
                         {DIRECTIONS[r.direction]?.label ?? r.direction}
@@ -301,7 +309,7 @@ function Records({ canExport, admin }: { canExport: boolean; admin: boolean }) {
                         {r.video && <Video className="ml-1 inline size-3.5 text-fg-muted" aria-label="Video" />}
                       </Td>
                       <Td className="whitespace-nowrap">
-                        {accessLabel(r.access_from)} → {accessLabel(r.access_to)}
+                        <AccessBadges list={r.access_from} /> <span className="text-fg-subtle">→</span> <AccessBadges list={r.access_to} />
                       </Td>
                       <Td className="mono text-right whitespace-nowrap">
                         {r.state === "open" ? "in progress" : durationLabel(r.duration_s)}

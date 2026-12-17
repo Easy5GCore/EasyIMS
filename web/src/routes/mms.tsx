@@ -28,6 +28,7 @@ import {
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn, fmtBytes, fmtRelative, fmtTime } from "@/lib/utils";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import { Page } from "@/components/layout/AppShell";
 import {
   Badge,
@@ -697,14 +698,20 @@ function MessagesSection() {
                   <Td className="whitespace-nowrap" title={fmtTime(m.received)}>
                     {fmtRelative(m.received)}
                   </Td>
-                  <Td className="mono">{number(m.from)}</Td>
-                  <Td className="mono">
-                    {number(m.to[0] ?? "")}
-                    {others > 0 && (
-                      <Badge className="ml-1.5" title="A group message">
-                        +{others}
-                      </Badge>
-                    )}
+                  <Td>
+                    <div className="mono">{number(m.from)}</div>
+                    <DeviceLabel ids={[m.from]} className="block" />
+                  </Td>
+                  <Td>
+                    <div className="mono">
+                      {number(m.to[0] ?? "")}
+                      {others > 0 && (
+                        <Badge className="ml-1.5" title="A group message">
+                          +{others}
+                        </Badge>
+                      )}
+                    </div>
+                    <DeviceLabel ids={[m.to[0]]} className="block" />
                   </Td>
                   <Td>
                     <StateBadge m={m} />
