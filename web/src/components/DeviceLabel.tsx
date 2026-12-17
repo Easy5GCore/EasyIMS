@@ -15,16 +15,17 @@ import {
 // last seen are on hover. Without a stored device it shows nothing.
 
 /** useDevices lists the devices seen, by identity. A user without the right
- * to read subscribers gets none. */
-export function useDevices() {
+ * to read subscribers gets none, unless the page supplies the devices. */
+export function useDevices(provided?: readonly DeviceInfo[]) {
   const q = useQuery({
+    enabled: provided === undefined,
     queryKey: ["devices"],
     queryFn: () => unwrap(api.GET("/devices")),
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: false,
   });
-  return deviceIndex((q.data?.devices ?? []) as DeviceInfo[]);
+  return deviceIndex(provided ?? ((q.data?.devices ?? []) as DeviceInfo[]));
 }
 
 /** DeviceText shows one known device: its label, dimmed when not registered. */
@@ -61,13 +62,17 @@ export function DeviceLabel({
   ids,
   className,
   empty,
+  devices,
 }: {
+  /** Devices the page already has (the call records carry theirs, so a user
+   * without subscribers.read still sees them); omitted: GET /devices. */
+  devices?: readonly DeviceInfo[];
   ids: (string | null | undefined)[];
   className?: string;
   /** What to show when no device was seen for the identities. */
   empty?: ReactNode;
 }) {
-  const idx = useDevices();
+  const idx = useDevices(devices);
   const d = findDevice(idx, ...ids);
   if (!d)
     return empty == null ? null : (

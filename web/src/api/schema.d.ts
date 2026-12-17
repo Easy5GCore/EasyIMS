@@ -5818,6 +5818,8 @@ export interface components {
              */
             readonly $schema?: string;
             collector: components["schemas"]["CollectorStatus"];
+            /** @description The last device seen behind each number named by the records of this page, not the whole device list */
+            devices: components["schemas"]["Device"][];
             /** Format: int64 */
             limit: number;
             /** Format: int64 */

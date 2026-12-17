@@ -49,6 +49,8 @@ Records are kept for 365 days by default (1 to 3,650). Older records are removed
 > [!NOTE]
 > Reading call records needs `cdr.read`, because they name callers and the numbers they called. See [Users, roles and tokens](/docs/operations/users-roles-and-tokens).
 
+Under the caller and the called number the table shows the phone model, read from its last registration. It needs only `cdr.read`: the page gets the devices of the numbers shown, not the device list, which stays with `subscribers.read`.
+
 ## If no calls appear
 
 Deploy the IMS configuration once after an upgrade, so the S-CSCF runs the configuration that writes the extras. **Collect now** reads the accounting immediately, and the Retention card shows when the collector last ran and why it could not.

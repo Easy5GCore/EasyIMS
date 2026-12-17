@@ -8,7 +8,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/callrecords"
 	"github.com/paulmataruso/easyims/internal/devices"
+	"github.com/paulmataruso/easyims/internal/ims"
 )
 
 // DevicesOutput is the devices seen, and where the models come from.
@@ -30,24 +32,50 @@ func (s *Server) registerDevices() {
 				return nil, err
 			}
 			out := DevicesOutput{Devices: []devices.Device{}, Source: "User-Agent"}
-			svc := s.d.Devices
-			if svc == nil {
-				return &struct{ Body DevicesOutput }{Body: out}, nil
-			}
-			// Take the P-CSCF's current view first, so a phone that just
-			// registered shows at once; an unreadable P-CSCF only means the
-			// stored devices are listed as not registered.
-			st, err := s.d.IMS.UEAccess(ctx, s.d.Agent)
-			if err == nil {
-				_ = svc.Observe(ctx, st, time.Now())
-			} else {
-				st = nil
-			}
-			list, err := svc.List(ctx, st)
+			list, err := s.deviceList(ctx)
 			if err != nil {
 				return nil, s.internal(err)
 			}
 			out.Devices = list
 			return &struct{ Body DevicesOutput }{Body: out}, nil
 		})
+}
+
+// deviceList is the last device of every identity, after taking the P-CSCF's
+// current view first so a phone that just registered shows at once; an
+// unreadable P-CSCF only means the stored devices are listed as not
+// registered. Without the devices service it is empty.
+func (s *Server) deviceList(ctx context.Context) ([]devices.Device, error) {
+	svc := s.d.Devices
+	if svc == nil {
+		return []devices.Device{}, nil
+	}
+	st, err := s.d.IMS.UEAccess(ctx, s.d.Agent)
+	if err == nil {
+		_ = svc.Observe(ctx, st, time.Now())
+	} else {
+		st = nil
+	}
+	return svc.List(ctx, st)
+}
+
+// devicesForRecords are the devices of the numbers a page of call records
+// names, and no others: a user with cdr.read but not subscribers.read gets
+// the device label of the calls it can already see, not the device list.
+func devicesForRecords(all []devices.Device, recs []callrecords.CallRecord) []devices.Device {
+	want := map[string]bool{}
+	for _, r := range recs {
+		for _, n := range []string{r.From, r.To, r.ForwardedTo} {
+			if id := ims.IMPUUser(n); id != "" {
+				want[id] = true
+			}
+		}
+	}
+	out := []devices.Device{}
+	for _, d := range all {
+		if want[d.Identity] {
+			out = append(out, d)
+		}
+	}
+	return out
 }
