@@ -1623,6 +1623,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/addressing/host-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Derive the network changes (dummy interface, addresses, routing announcements) an L3 addressing plan needs; saves and applies nothing */
+        post: operations["planAddressingHost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/addressing/plan": {
         parameters: {
             query?: never;
@@ -8241,6 +8258,16 @@ export interface components {
             name: string;
             up: boolean;
         };
+        HostPlanBodyBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostPlanBodyBody.json
+             */
+            readonly $schema?: string;
+            /** @description The plan's L3 service addresses (/32 each) */
+            addresses: components["schemas"]["NetworkServiceAddr"][];
+        };
         HostTime: {
             /**
              * Format: uri
@@ -9794,6 +9821,49 @@ export interface components {
             mode: string;
             warnings: string[];
         };
+        NetworkHostAddress: {
+            /** @description CIDR, always a /32 */
+            address: string;
+            interface: string;
+            /** @description Created by this change; false: already in the network model */
+            new: boolean;
+        };
+        NetworkHostAnnounce: {
+            /** @description Protocols this change adds to an announcement that already existed */
+            added: string[];
+            /** @description The announcement is created by this change */
+            new: boolean;
+            prefix: string;
+            /** @description All protocols that announce it after the change */
+            via: string[];
+        };
+        NetworkHostPlan: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkHostPlan.json
+             */
+            readonly $schema?: string;
+            addresses: components["schemas"]["NetworkHostAddress"][];
+            announce: components["schemas"]["NetworkHostAnnounce"][];
+            /** @description false: the model already has everything (nothing to stage) */
+            changed: boolean;
+            /** @description The dummy interface that holds the /32s */
+            interface: string;
+            /** @description The network model with the plan applied: stage it on the Network page (review and apply) */
+            model: components["schemas"]["NetworkModel"];
+            new_interface: boolean;
+            /** @description Nothing can announce the /32s (no OSPF, no BGP with an IPv4 neighbor): the upstream router needs static routes to them */
+            no_routing: boolean;
+            notes: string[];
+            /** @description What the network model's own validation says about the result; a plan with problems can't be applied */
+            problems: string[];
+            /**
+             * @description Which dynamic routing the model has (the plan uses all of it)
+             * @enum {string}
+             */
+            routing: "none" | "ospf" | "bgp" | "ospf+bgp";
+        };
         NetworkImportPolicy: {
             /** @description custom: CIDR, optionally followed by 'le N' and/or 'ge N' */
             accept: string[];
@@ -10267,6 +10337,12 @@ export interface components {
             ports: string;
             proto: string;
             service: string;
+        };
+        NetworkServiceAddr: {
+            /** @description IPv4 address, no prefix length */
+            address: string;
+            /** @description The service, for the announcement's description */
+            label?: string;
         };
         NetworkServiceRule: {
             address?: string;
@@ -17526,6 +17602,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryRollbackResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    planAddressingHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostPlanBodyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkHostPlan"];
                 };
             };
             /** @description Error */

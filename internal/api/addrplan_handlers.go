@@ -10,6 +10,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/ims"
+	"github.com/paulmataruso/easyims/internal/network"
 )
 
 // The IMS setup wizard's Addressing card: from one subnet (L3) or an
@@ -164,5 +165,37 @@ func (s *Server) registerAddrPlan() {
 				return nil, err
 			}
 			return &struct{ Body AddrPlanResult }{Body: *r}, nil
+		})
+}
+
+type hostPlanBody struct {
+	Body struct {
+		Addresses []network.ServiceAddr `json:"addresses" maxItems:"64" doc:"The plan's L3 service addresses (/32 each)"`
+	}
+}
+
+// registerAddrPlanHost derives the host side of an L3 plan: the network model
+// with the /32s on a dummy interface and announced by the routing that is
+// configured. It saves and applies nothing; the Network page stages the
+// returned model for review and apply (ADR-0044).
+func (s *Server) registerAddrPlanHost() {
+	huma.Register(s.api, huma.Operation{OperationID: "planAddressingHost", Method: http.MethodPost, Path: "/ims/addressing/host-plan",
+		Summary: "Derive the network changes (dummy interface, addresses, routing announcements) an L3 addressing plan needs; saves and applies nothing", Tags: []string{"ims"}},
+		func(ctx context.Context, in *hostPlanBody) (*struct{ Body network.HostPlan }, error) {
+			if _, err := require(ctx, auth.PermNetworkRead); err != nil {
+				return nil, err
+			}
+			if s.d.Network == nil {
+				return nil, huma.Error503ServiceUnavailable("the network service is not available")
+			}
+			cur, err := s.d.Network.Current(ctx)
+			if err != nil {
+				return nil, netErr(err)
+			}
+			outside := map[string]bool{}
+			for _, h := range s.bindingHosts(ctx) {
+				outside[h.Address] = true
+			}
+			return &struct{ Body network.HostPlan }{Body: network.PlanServiceHost(cur, in.Body.Addresses, outside)}, nil
 		})
 }

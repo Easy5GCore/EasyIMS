@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
+import { takeStagedNetwork } from "@/lib/networkstage";
 import { cn, fmtBytes, fmtRelative, fmtTime } from "@/lib/utils";
 import { isChangeMine, markChangeMine } from "@/lib/history";
 import { Page } from "@/components/layout/AppShell";
@@ -181,6 +182,19 @@ export function NetworkPage() {
     mutationFn: () => unwrap(api.DELETE("/network/restored")),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["network"] }),
   });
+
+  // A model staged by the IMS setup wizard (its addressing plan's host
+  // changes) becomes the draft and opens the usual review: nothing is
+  // applied before it is validated and confirmed here.
+  const loaded = !!st;
+  useEffect(() => {
+    if (!loaded || !writable) return;
+    const staged = takeStagedNetwork<Model>();
+    if (staged) {
+      setDraft(staged);
+      setReviewing(staged);
+    }
+  }, [loaded, writable]);
 
   const model = draft ?? st?.model;
   const dirty =

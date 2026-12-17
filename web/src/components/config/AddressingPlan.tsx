@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { Copy, Wand2 } from "lucide-react";
+import { Copy, Network, Wand2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useCan } from "@/lib/auth";
+import { stageNetworkModel } from "@/lib/networkstage";
 import { interfaceSubnets, subnetProblem } from "@/lib/addressing";
 import {
   Badge,
@@ -33,7 +35,9 @@ type Mode = "l3" | "l2";
  * service; the /32s go on a dummy interface and OSPF or BGP announces them.
  * Shared subnet (L2) suggests free addresses of an interface's subnet. The
  * addresses stay editable in the cards below; the plan only fills them in.
- * Nothing is configured on the host from here.
+ * Nothing is configured from here: for a routed plan the host changes (the
+ * dummy interface, its /32s, the routing announcements) are derived by the
+ * API and handed to the Network page's review and apply.
  */
 export function AddressingPlan({
   site,
@@ -99,6 +103,41 @@ export function AddressingPlan({
   });
 
   const plan: Plan | undefined = ready ? check.data : undefined;
+
+  // L3: what the host needs so the /32s exist and are reachable.
+  const can = useCan();
+  const navigate = useNavigate();
+  const l3Addrs = useMemo(
+    () =>
+      mode === "l3" && plan
+        ? plan.assignments.map((a) => ({
+            address: a.address,
+            label: `${a.component} ${a.purpose}`,
+          }))
+        : [],
+    [mode, plan],
+  );
+  const hostPlan = useQuery({
+    queryKey: ["addressing-host-plan", JSON.stringify(l3Addrs)],
+    queryFn: () =>
+      unwrap(
+        api.POST("/ims/addressing/host-plan", {
+          body: { addresses: l3Addrs },
+        }),
+      ),
+    enabled: l3Addrs.length > 0 && can("network.read"),
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+  const host = mode === "l3" && l3Addrs.length > 0 ? hostPlan.data : undefined;
+  const stage = () => {
+    if (!host) return;
+    const { $schema: _ignored, ...model } = host.model as typeof host.model & {
+      $schema?: string;
+    };
+    stageNetworkModel(model);
+    void navigate({ to: "/network" });
+  };
   const errors = plan?.issues.filter((i) => i.severity === "error") ?? [];
   const warnings = plan?.issues.filter((i) => i.severity === "warning") ?? [];
   const copy = (t: string) => void navigator.clipboard?.writeText(t);
@@ -126,9 +165,10 @@ export function AddressingPlan({
         {mode === "l3" ? (
           <p className="text-[13px] text-fg-muted">
             Every service gets a /32 from one subnet you reserve for them.
-            The /32s sit on a dummy interface and OSPF or BGP announces them,
-            so the subnet must not be a network that is connected to this
-            host or one of the UE pools.
+            The /32s sit on a dummy interface and OSPF or BGP announces them
+            (the host changes are worked out below and applied through the
+            Network page's review), so the subnet must not be a network that
+            is connected to this host or one of the UE pools.
           </p>
         ) : (
           <p className="text-[13px] text-fg-muted">
@@ -266,7 +306,15 @@ export function AddressingPlan({
                 </tbody>
               </Table>
             )}
-            {plan.configure.length > 0 && (
+            {mode === "l3" && can("network.read") && (
+              <HostChanges
+                host={host}
+                error={hostPlan.error}
+                canStage={can("network.write")}
+                onStage={stage}
+              />
+            )}
+            {(mode === "l2" || !can("network.read")) && plan.configure.length > 0 && (
               <Callout
                 tone="info"
                 title={
@@ -327,5 +375,107 @@ export function AddressingPlan({
         )}
       </div>
     </Card>
+  );
+}
+
+type HostPlan = Schemas["NetworkHostPlan"];
+
+/**
+ * HostChanges shows exactly what the routed plan adds to the host's network
+ * (interface, addresses, announcements) and hands it to the Network page,
+ * where it is validated, applied and reverted automatically unless
+ * confirmed. Nothing here changes the host.
+ */
+function HostChanges({
+  host,
+  error,
+  canStage,
+  onStage,
+}: {
+  host?: HostPlan;
+  error: unknown;
+  canStage: boolean;
+  onStage: () => void;
+}) {
+  if (error) return <ErrorBox error={error} />;
+  if (!host) return <Spinner />;
+  const newAddrs = host.addresses.filter((a) => a.new);
+  const newAnn = host.announce.filter((a) => a.new || a.added.length > 0);
+  return (
+    <Callout
+      tone={host.problems.length ? "err" : host.changed ? "info" : "ok"}
+      title={
+        host.changed
+          ? "Network changes this plan needs on the host"
+          : "The host's network already has everything this plan needs"
+      }
+    >
+      {host.changed && (
+        <ul className="list-disc space-y-0.5 pl-5 text-[13px]">
+          {host.new_interface && (
+            <li>
+              Create the dummy interface{" "}
+              <code className="mono">{host.interface}</code>
+            </li>
+          )}
+          {newAddrs.length > 0 && (
+            <li>
+              Put {newAddrs.length === 1 ? "this address" : "these addresses"}{" "}
+              on <code className="mono">{host.interface}</code>:{" "}
+              <span className="mono">
+                {newAddrs.map((a) => a.address).join(", ")}
+              </span>
+            </li>
+          )}
+          {newAnn.map((a) => (
+            <li key={a.prefix}>
+              {a.new ? "Announce" : "Also announce"}{" "}
+              <code className="mono">{a.prefix}</code> over{" "}
+              {(a.new ? a.via : a.added).join(" and ").toUpperCase()}
+            </li>
+          ))}
+        </ul>
+      )}
+      {host.no_routing && (
+        <p className="mt-1.5 text-[13px]">
+          <strong>Nothing announces these addresses.</strong> No OSPF or BGP is
+          set up, so the router upstream needs static routes to each /32 (via
+          this host's address on the shared link), or set up routing on the
+          Network page's Routing tab first.
+        </p>
+      )}
+      {host.problems.length > 0 && (
+        <ul className="mt-1.5 list-disc pl-5 text-[13px]">
+          {host.problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      {host.notes
+        .filter((n) => !n.startsWith("Nothing announces"))
+        .map((n) => (
+          <p key={n} className="mt-1.5 text-[12.5px]">
+            {n}
+          </p>
+        ))}
+      {host.changed && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!canStage || host.problems.length > 0}
+            onClick={onStage}
+          >
+            <Network className="size-4" />
+            Review and apply on the Network page
+          </Button>
+          <span className="text-[12px] text-fg-subtle">
+            {canStage
+              ? "Opens the same review as the Network page: the change is validated, applied, and reverted unless you confirm it."
+              : "Applying network changes needs the network.write permission."}
+          </span>
+        </div>
+      )}
+    </Callout>
   );
 }
