@@ -211,6 +211,7 @@ var operationAuth = map[string]opAuth{
 	"openSubscriberBackup":         {Permissions: []string{"backup.subscribers", "subscribers.write"}},
 	"passkeySignIn":                {Public: true},
 	"passkeySignInOptions":         {Public: true},
+	"planAddresses":                {Permissions: []string{"config.read"}, Conditional: []string{"config.write"}},
 	"previewHistoryRollback":       {Conditional: []string{"config.write", "network.write", "system.write", "users.manage"}},
 	"previewIMSSite":               {Permissions: []string{"config.read"}},
 	"previewNetwork":               {Permissions: []string{"network.read"}},

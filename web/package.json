@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build && touch dist/.keep",
     "lint": "tsc -b --noEmit",
-    "test": "node --test src/lib/explain/*.test.ts src/lib/docs/*.test.ts src/lib/history.test.ts src/lib/sms.test.ts src/lib/charging.test.ts src/lib/chargingrecords.test.ts src/lib/callrecords.test.ts src/lib/testphone.test.ts src/lib/alerts.test.ts src/lib/wifi.test.ts src/lib/wifipage.test.ts src/lib/access.test.ts src/lib/devices.test.ts src/lib/deregister.test.ts src/lib/crashes.test.ts src/lib/healthpage.test.ts src/lib/secretkey.test.ts src/lib/emergency.test.ts src/lib/networktabs.test.ts src/lib/listfield.test.ts src/lib/routing.test.ts src/lib/diffmodels.test.ts src/lib/sidepanel.test.ts src/lib/apidocs/*.test.ts src/lib/kamflow/*.test.ts src/lib/flowlayout/*.test.ts",
+    "test": "node --test src/lib/explain/*.test.ts src/lib/docs/*.test.ts src/lib/history.test.ts src/lib/sms.test.ts src/lib/charging.test.ts src/lib/chargingrecords.test.ts src/lib/callrecords.test.ts src/lib/testphone.test.ts src/lib/alerts.test.ts src/lib/wifi.test.ts src/lib/wifipage.test.ts src/lib/access.test.ts src/lib/devices.test.ts src/lib/deregister.test.ts src/lib/crashes.test.ts src/lib/healthpage.test.ts src/lib/secretkey.test.ts src/lib/emergency.test.ts src/lib/networktabs.test.ts src/lib/listfield.test.ts src/lib/routing.test.ts src/lib/diffmodels.test.ts src/lib/sidepanel.test.ts src/lib/apidocs/*.test.ts src/lib/kamflow/*.test.ts src/lib/flowlayout/*.test.ts src/lib/addressing.test.ts src/lib/servicemap.test.ts",
     "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts",
     "preview": "vite preview",
     "flow:metrics": "node scripts/flow-metrics.mjs"

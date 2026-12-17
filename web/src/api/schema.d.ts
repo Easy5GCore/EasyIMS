@@ -1623,6 +1623,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/addressing/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest service addresses from one subnet (L3 /32s) or an interface's subnet (L2) and check them; saves nothing */
+        post: operations["planAddresses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/bindings": {
         parameters: {
             query?: never;
@@ -4640,6 +4657,61 @@ export interface components {
             /** @description A name to tell your passkeys apart, e.g. the device */
             name?: string;
         };
+        AddrAssignment: {
+            address: string;
+            component: string;
+            face: string;
+            kept: boolean;
+            on_host: boolean;
+            /**
+             * Format: int64
+             * @description 32 in L3; the subnet's length in L2
+             */
+            prefix: number;
+            purpose: string;
+            slot: string;
+        };
+        AddrPlanBodyBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AddrPlanBodyBody.json
+             */
+            readonly $schema?: string;
+            /** @description Fill the services that have no address in the subnet; false only checks */
+            assign: boolean;
+            /** @description l2: the interface the services share */
+            interface?: string;
+            /** @enum {string} */
+            mode: "l3" | "l2";
+            /** @description l2: ask the host which candidate addresses answer ARP (read-only; needs config.write) */
+            probe: boolean;
+            /** @description The wizard's site, as edited so far */
+            site: components["schemas"]["Site"];
+            subnet?: string;
+        };
+        AddrPlanResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AddrPlanResult.json
+             */
+            readonly $schema?: string;
+            assignments: components["schemas"]["AddrAssignment"][];
+            configure: string[];
+            free: string[];
+            gateway?: string;
+            interface?: string;
+            issues: components["schemas"]["BindingIssue"][];
+            /** @enum {string} */
+            mode: "l3" | "l2";
+            probe_note?: string;
+            probed: string[];
+            /** @description The site with the plan applied (unchanged when assign is false) */
+            site: components["schemas"]["Site"];
+            subnet: string;
+            ue_pools: string[];
+        };
         AddressOption: {
             address: string;
             /** @enum {string} */
@@ -5289,7 +5361,11 @@ export interface components {
             address: string;
             /** @enum {string} */
             family: "ipv4" | "ipv6";
+            /** @description The interface's default gateway, when it has one */
+            gateway?: string;
             interface: string;
+            /** @description The interface's kind: ethernet, dummy, vlan, bridge, bond */
+            kind?: string;
             /** @description The interface carries the web UI's address or the address this browser connected to */
             management: boolean;
             /** Format: int64 */
@@ -5330,6 +5406,11 @@ export interface components {
             public_supported: boolean;
             purpose: string;
         };
+        BindingsAdvert: {
+            interface?: string;
+            prefix: string;
+            via: string[];
+        };
         BindingsBodyBody: {
             /**
              * Format: uri
@@ -5338,6 +5419,21 @@ export interface components {
              */
             readonly $schema?: string;
             changes: components["schemas"]["BindingChange"][];
+        };
+        BindingsNetwork: {
+            /** @description Prefixes this host announces */
+            advertised: components["schemas"]["BindingsAdvert"][];
+            bgp: boolean;
+            /** Format: int32 */
+            bgp_asn?: number;
+            /** @description BGP neighbors, as address (AS number) */
+            bgp_peers: string[];
+            ospf: boolean;
+            ospf_areas: string[];
+            /** @description Interfaces that speak a routing protocol */
+            transits: string[];
+            /** @description Declared UE address pools */
+            ue_pools: string[];
         };
         BindingsState: {
             /**
@@ -5351,6 +5447,7 @@ export interface components {
             deployed: boolean;
             hosts: components["schemas"]["BindingHost"][];
             issues: components["schemas"]["BindingIssue"][];
+            network: components["schemas"]["BindingsNetwork"];
             site_problems: string[];
             slots: components["schemas"]["BindingSlot"][];
             tx?: components["schemas"]["AddressTx"];
@@ -16744,6 +16841,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryRollbackResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    planAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddrPlanBodyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddrPlanResult"];
                 };
             };
             /** @description Error */

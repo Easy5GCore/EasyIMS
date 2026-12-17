@@ -67,6 +67,8 @@ type BindingHost struct {
 	Family     string `json:"family" enum:"ipv4,ipv6"`
 	Up         bool   `json:"up"`
 	Management bool   `json:"management" doc:"The interface carries the web UI's address or the address this browser connected to"`
+	Kind       string `json:"kind,omitempty" required:"false" doc:"The interface's kind: ethernet, dummy, vlan, bridge, bond"`
+	Gateway    string `json:"gateway,omitempty" required:"false" doc:"The interface's default gateway, when it has one"`
 }
 
 // BindingIssue is a problem (blocks saving) or a warning about a slot.

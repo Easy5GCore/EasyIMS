@@ -614,6 +614,182 @@
         ],
         "type": "object"
       },
+      "AddrAssignment": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "face": {
+            "type": "string"
+          },
+          "kept": {
+            "type": "boolean"
+          },
+          "on_host": {
+            "type": "boolean"
+          },
+          "prefix": {
+            "description": "32 in L3; the subnet's length in L2",
+            "format": "int64",
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "component",
+          "purpose",
+          "face",
+          "address",
+          "prefix",
+          "kept",
+          "on_host"
+        ],
+        "type": "object"
+      },
+      "AddrPlanBodyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AddrPlanBodyBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "assign": {
+            "description": "Fill the services that have no address in the subnet; false only checks",
+            "type": "boolean"
+          },
+          "interface": {
+            "description": "l2: the interface the services share",
+            "maxLength": 15,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "l3",
+              "l2"
+            ],
+            "type": "string"
+          },
+          "probe": {
+            "description": "l2: ask the host which candidate addresses answer ARP (read-only; needs config.write)",
+            "type": "boolean"
+          },
+          "site": {
+            "$ref": "#/components/schemas/Site",
+            "description": "The wizard's site, as edited so far"
+          },
+          "subnet": {
+            "maxLength": 43,
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "mode",
+          "assign",
+          "probe"
+        ],
+        "type": "object"
+      },
+      "AddrPlanResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AddrPlanResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/AddrAssignment"
+            },
+            "type": "array"
+          },
+          "configure": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "free": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/BindingIssue"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "l3",
+              "l2"
+            ],
+            "type": "string"
+          },
+          "probe_note": {
+            "type": "string"
+          },
+          "probed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "site": {
+            "$ref": "#/components/schemas/Site",
+            "description": "The site with the plan applied (unchanged when assign is false)"
+          },
+          "subnet": {
+            "type": "string"
+          },
+          "ue_pools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "probed",
+          "ue_pools",
+          "mode",
+          "subnet",
+          "assignments",
+          "configure",
+          "free",
+          "issues",
+          "site"
+        ],
+        "type": "object"
+      },
       "AddressOption": {
         "additionalProperties": false,
         "properties": {
@@ -2310,7 +2486,15 @@
             ],
             "type": "string"
           },
+          "gateway": {
+            "description": "The interface's default gateway, when it has one",
+            "type": "string"
+          },
           "interface": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "The interface's kind: ethernet, dummy, vlan, bridge, bond",
             "type": "string"
           },
           "management": {
@@ -2455,6 +2639,28 @@
         ],
         "type": "object"
       },
+      "BindingsAdvert": {
+        "additionalProperties": false,
+        "properties": {
+          "interface": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "via": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "prefix",
+          "via"
+        ],
+        "type": "object"
+      },
       "BindingsBodyBody": {
         "additionalProperties": false,
         "properties": {
@@ -2477,6 +2683,66 @@
         },
         "required": [
           "changes"
+        ],
+        "type": "object"
+      },
+      "BindingsNetwork": {
+        "additionalProperties": false,
+        "properties": {
+          "advertised": {
+            "description": "Prefixes this host announces",
+            "items": {
+              "$ref": "#/components/schemas/BindingsAdvert"
+            },
+            "type": "array"
+          },
+          "bgp": {
+            "type": "boolean"
+          },
+          "bgp_asn": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bgp_peers": {
+            "description": "BGP neighbors, as address (AS number)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ospf": {
+            "type": "boolean"
+          },
+          "ospf_areas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transits": {
+            "description": "Interfaces that speak a routing protocol",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ue_pools": {
+            "description": "Declared UE address pools",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ue_pools",
+          "ospf",
+          "ospf_areas",
+          "bgp",
+          "bgp_peers",
+          "transits",
+          "advertised"
         ],
         "type": "object"
       },
@@ -2511,6 +2777,9 @@
             },
             "type": "array"
           },
+          "network": {
+            "$ref": "#/components/schemas/BindingsNetwork"
+          },
           "site_problems": {
             "items": {
               "type": "string"
@@ -2540,7 +2809,8 @@
           "site_problems",
           "deployed",
           "unapplied",
-          "browser_address"
+          "browser_address",
+          "network"
         ],
         "type": "object"
       },
@@ -29185,6 +29455,49 @@
         ],
         "x-permission": "",
         "x-permission-conditional": "config.advanced config.write network.write system.write users.manage"
+      }
+    },
+    "/ims/addressing/plan": {
+      "post": {
+        "operationId": "planAddresses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddrPlanBodyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddrPlanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Suggest service addresses from one subnet (L3 /32s) or an interface's subnet (L2) and check them; saves nothing",
+        "tags": [
+          "ims"
+        ],
+        "x-permission": "config.read",
+        "x-permission-conditional": "config.write"
       }
     },
     "/ims/bindings": {
