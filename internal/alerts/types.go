@@ -1,5 +1,5 @@
 // Package alerts sends notifications when something EasyIMS watches goes
-// wrong and when it recovers (docs/decisions/alerts-notifications.md). Channels (email, webhook, Slack,
+// wrong and when it recovers (ADR-0042). Channels (email, webhook, Slack,
 // ntfy, Telegram) and rules are settings; a background evaluator in the API
 // server turns what the health checks, backups, test phone and jobs report
 // into alerts, with a hold-down, repeat reminders and a resolved message.

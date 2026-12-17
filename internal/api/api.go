@@ -97,7 +97,7 @@ type Server struct {
 	bk backupRuntime
 	// mms is MMS's phones database and reconciler (ADR-0030).
 	mms mmsRuntime
-	// alerts is the alert evaluator (docs/decisions/alerts-notifications.md).
+	// alerts is the alert evaluator (ADR-0042).
 	alerts alertRuntime
 }
 

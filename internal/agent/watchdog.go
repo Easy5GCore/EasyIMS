@@ -16,7 +16,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/agentapi"
 )
 
-// The watchdog recovers the services EasyIMS runs (ADR-0040). systemd already
+// The watchdog recovers the services EasyIMS runs (ADR-0043). systemd already
 // restarts a service that exits (Restart=on-failure, see restartpolicy.go);
 // the watchdog covers what systemd does not: a unit it gave up on (failed,
 // start limit reached), a unit that stopped without anybody asking, and a

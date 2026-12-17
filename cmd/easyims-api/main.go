@@ -346,7 +346,7 @@ func run(cfgPath string) error {
 	go func() { defer bg.Done(); logSvc.Run(ctx) }()
 	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedules.
 	go func() { defer bg.Done(); apiServer.RunBackupSchedule(ctx) }()
-	// Alerts (docs/decisions/alerts-notifications.md): evaluates the alert rules and sends notifications.
+	// Alerts (ADR-0042): evaluates the alert rules and sends notifications.
 	go func() { defer bg.Done(); apiServer.RunAlerts(ctx) }()
 	// MMS (ADR-0030): the MMSC's SMPP link to the SMSC and the MMS phone gateway's
 	// subscriber list, kept in step.

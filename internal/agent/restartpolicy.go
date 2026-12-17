@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Restart and start-limit policy of every service EasyIMS runs (ADR-0040).
+// Restart and start-limit policy of every service EasyIMS runs (ADR-0043).
 // The rendered units of the CSCFs, pyHSS and the add-on services carry
 // Restart=on-failure already, but nothing set a start limit and the
 // packages' own units (MariaDB, Redis, BIND, rtpengine, Asterisk, the

@@ -1,4 +1,4 @@
-// Alerts (docs/decisions/alerts-notifications.md): where EasyIMS sends a message when something it
+// Alerts (ADR-0042): where EasyIMS sends a message when something it
 // watches fails or recovers. Channels are where messages go, rules say what
 // raises one and how, History lists what was sent.
 import { useEffect, useState } from "react";

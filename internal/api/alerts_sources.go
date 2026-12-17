@@ -14,7 +14,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/testphone"
 )
 
-// The alert evaluator's inputs (docs/decisions/alerts-notifications.md): the Health page's checks, the
+// The alert evaluator's inputs (ADR-0042): the Health page's checks, the
 // Overview's registered count, the scheduled backups' last runs, the test
 // phone's status and failed jobs. It only reads what those pages read.
 

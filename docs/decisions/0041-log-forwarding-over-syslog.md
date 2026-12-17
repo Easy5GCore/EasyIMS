@@ -1,4 +1,4 @@
-# ADR-0040: Log forwarding over syslog (UDP, TCP, TLS) instead of SSH/SFTP
+# ADR-0041: Log forwarding over syslog (UDP, TCP, TLS) instead of SSH/SFTP
 
 - **Status:** Accepted (owner item 13). Built; tested against local UDP, TCP and TLS listeners (see below).
 - **Date:** 2026-12-17

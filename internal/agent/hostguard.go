@@ -21,7 +21,7 @@ import (
 )
 
 // The host guard watches for changes made to the host underneath EasyIMS
-// (ADR-0040): a Proxmox VM rename makes cloud-init treat the VM as a new
+// (ADR-0043): a Proxmox VM rename makes cloud-init treat the VM as a new
 // instance, which sets a new hostname, regenerates the SSH host keys, can
 // dist-upgrade the packages and rewrites /etc/hosts, deleting EasyIMS's
 // managed block. The guard

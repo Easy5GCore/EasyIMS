@@ -44,10 +44,10 @@ type Health struct {
 	WiFi WiFiHealth `json:"wifi"`
 	// Host is the host card: load, memory, disks, kernel and chrony.
 	Host HostDetail `json:"host"`
-	// Watchdog is self-recovery (ADR-0040): the switches, each service's
+	// Watchdog is self-recovery (ADR-0043): the switches, each service's
 	// state and the log of what it recovered. Absent when the agent can't say.
 	Watchdog *agentapi.WatchdogState `json:"watchdog,omitempty" required:"false"`
-	// HostGuard is what changed on the host underneath EasyIMS (ADR-0040).
+	// HostGuard is what changed on the host underneath EasyIMS (ADR-0043).
 	HostGuard *agentapi.HostGuardState `json:"host_guard,omitempty" required:"false"`
 }
 

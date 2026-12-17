@@ -133,7 +133,7 @@ func (s *Server) registerIMS() {
 			return out, nil
 		})
 
-	// Self-recovery (ADR-0040): the switches live in the agent, which keeps
+	// Self-recovery (ADR-0043): the switches live in the agent, which keeps
 	// working while the API is down.
 	huma.Register(s.api, huma.Operation{OperationID: "setWatchdog", Method: http.MethodPut, Path: "/ims/watchdog",
 		Summary: "Turn automatic recovery of failed or stuck services on or off, globally and per service. Audited (ims.watchdog_config)",

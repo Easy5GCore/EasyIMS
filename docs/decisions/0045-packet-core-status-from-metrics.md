@@ -1,4 +1,4 @@
-# 0040: Packet core status from the core's Prometheus metrics
+# ADR-0045: Packet core status from the core's Prometheus metrics
 
 Status: accepted (descriptive filename; the number may be taken by another branch).
 

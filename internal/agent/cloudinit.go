@@ -15,7 +15,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/agentapi"
 )
 
-// cloud-init and the host EasyIMS runs on (ADR-0040).
+// cloud-init and the host EasyIMS runs on (ADR-0043).
 //
 // On Proxmox, cloud-init's user-data sets manage_etc_hosts: true and
 // package_upgrade: true. Cloud-init (checked against its source, 26.2):

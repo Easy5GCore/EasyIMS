@@ -1,5 +1,5 @@
 -- +goose Up
--- Log shipping moves from SFTP to syslog (ADR 0040). A destination is now a
+-- Log shipping moves from SFTP to syslog (ADR-0041). A destination is now a
 -- syslog receiver (UDP, TCP or TLS) with a message style, facility and
 -- filters. Existing SFTP destinations are kept by name and filters, but
 -- disabled and flagged needs_reconfig: their server, port and transport

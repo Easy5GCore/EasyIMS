@@ -16,7 +16,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/auth"
 )
 
-// Alerts (docs/decisions/alerts-notifications.md): notification channels, rules, the active alerts and
+// Alerts (ADR-0042): notification channels, rules, the active alerts and
 // the history of what was sent. Reading needs system.read, changing and
 // testing need system.write. A channel's secret is write-only.
 

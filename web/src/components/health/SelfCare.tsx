@@ -30,7 +30,7 @@ type Watchdog = Schemas["WatchdogState"];
 type Guard = Schemas["HostGuardState"];
 
 /**
- * SelfRecoveryCard shows what the agent's watchdog does (ADR-0040): each
+ * SelfRecoveryCard shows what the agent's watchdog does (ADR-0043): each
  * service's state, the log of what it recovered and why, and the switches
  * (global, and per service). The switches are saved on their own (they take
  * effect at once and are not part of the IMS configuration).

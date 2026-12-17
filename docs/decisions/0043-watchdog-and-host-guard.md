@@ -1,4 +1,4 @@
-# ADR-0040: Watchdog (self-recovery) and host guard (changes made underneath EasyIMS)
+# ADR-0043: Watchdog (self-recovery) and host guard (changes made underneath EasyIMS)
 
 (File name is descriptive in case another branch also takes number 0040.)
 

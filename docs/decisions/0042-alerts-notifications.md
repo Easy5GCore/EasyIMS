@@ -1,4 +1,4 @@
-# ADR (number to be assigned; next after 0039): Alerts and notifications
+# ADR-0042: Alerts and notifications
 
 - **Status:** Built, with unit tests. Not exercised against the lab or real notification services.
 - **Date:** 2026-12-17

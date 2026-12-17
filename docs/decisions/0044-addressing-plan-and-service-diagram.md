@@ -1,4 +1,4 @@
-# ADR-0040: Addressing plan in the IMS setup wizard and the Service bindings diagram
+# ADR-0044: Addressing plan in the IMS setup wizard and the Service bindings diagram
 
 - **Status:** Accepted (owner request, 2026-12-17). Built; unit tested. Not yet exercised on a live host.
 - **Date:** 2026-12-17

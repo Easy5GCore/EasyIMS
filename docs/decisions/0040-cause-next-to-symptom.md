@@ -1,4 +1,4 @@
-# ADR-0040 (descriptive filename: cause-next-to-symptom): Show the cause next to the symptom
+# ADR-0040: Show the cause next to the symptom
 
 - **Status:** Accepted (owner item 7, 2026-12-17). Built; not yet verified on a live lab.
 - **Date:** 2026-12-17

@@ -1,4 +1,4 @@
-// Self-recovery and host changes on the Health page (ADR-0040;
+// Self-recovery and host changes on the Health page (ADR-0043;
 // internal/agent/watchdog.go, internal/agent/hostguard.go).
 
 export type WatchState =

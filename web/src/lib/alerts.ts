@@ -1,4 +1,4 @@
-// Alerts (docs/decisions/alerts-notifications.md): wording and checks for the Alerts page. The server
+// Alerts (ADR-0042): wording and checks for the Alerts page. The server
 // decides what fires; this turns its answers into words and checks the
 // channel form before it is sent.
 import type { Schemas } from "@/lib/api";
