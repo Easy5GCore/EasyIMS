@@ -89,7 +89,7 @@ Many phones send no RTCP. Then what the phone received is not known; listen on t
 
 Calls are kept in the **Runs** tab with the scheduled runs. They are marked **Call to** with the number, and you can filter by **Self-tests** or **Calls to phones**. They follow the same retention. A call to a phone never changes the test phone's state, its Health card, its metrics or the 24-hour pass count: those describe the scheduled test of the IMS core only.
 
-A call names a subscriber, and its SIP messages carry the phone's identity. So the number called, who answered and the SIP messages are shown only to users who also have `subscribers.read`; others see "Call to a phone". Every call is written to the [audit log](/docs/operations/audit) once, as `testphone.call` with the line, the number and the times; pressing **Hang up** adds `testphone.call.hangup`.
+A call names a subscriber, and its SIP messages carry the phone's identity. So the number called, who answered and the SIP messages are shown only to users who also have `subscribers.read`; others see "Call to a phone". Every call is written to the [audit log](/docs/operations/audit) once, as `testphone.call` with the line, the number (masked to its last four digits) and the times; pressing **Hang up** adds `testphone.call.hangup`.
 
 ### Not supported
 

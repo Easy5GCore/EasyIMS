@@ -104,11 +104,17 @@ const (
 
 var longDigits = regexp.MustCompile(`\d{9,}`)
 
+// MaskDigits hides every run of 9 or more digits (IMSI, MSISDN) in s, keeping
+// the last four digits ("…1234"), the format the trace pages and logs use.
+func MaskDigits(s string) string {
+	return longDigits.ReplaceAllStringFunc(s, func(d string) string { return "…" + d[len(d)-4:] })
+}
+
 // maskIdentities hides subscriber numbers (IMSI, MSISDN, any run of 9 or
 // more digits) in a log line, keeping the last four digits the way the
 // trace pages do.
 func maskIdentities(s string) string {
-	s = longDigits.ReplaceAllStringFunc(s, func(d string) string { return "…" + d[len(d)-4:] })
+	s = MaskDigits(s)
 	if r := []rune(s); len(r) > logLineMax {
 		s = string(r[:logLineMax]) + "…"
 	}
