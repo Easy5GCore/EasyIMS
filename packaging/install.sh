@@ -266,7 +266,7 @@ if [ "$OBSERVABILITY" -eq 1 ] && [ -f "$HERE/packaging/observability/install-obs
 	run bash "$HERE/packaging/observability/install-observability.sh"
 fi
 run systemctl daemon-reload
-run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-agent.service easyims-api.service
+run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-host-guard.service easyims-agent.service easyims-api.service
 run systemctl restart easyims-agent.service
 run systemctl restart easyims-api.service
 

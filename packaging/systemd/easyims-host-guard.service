@@ -1,0 +1,16 @@
+[Unit]
+Description=EasyIMS host guard (puts EasyIMS's /etc/hosts block back after cloud-init rewrote the file)
+Documentation=https://github.com/paulmataruso/EasyIMS
+# cloud-init's update_etc_hosts runs every boot, and its final stage runs late:
+# the guard runs after it. Both units are optional: on a host without cloud-init
+# the ordering has no effect.
+After=cloud-init.service cloud-config.service cloud-final.service local-fs.target
+Before=easyims-api.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/easyims-agent host-guard
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

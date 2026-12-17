@@ -32,6 +32,8 @@ type Server struct {
 	units       *unitManager
 	captures    *captureMgr
 	backup      *backup.Engine
+	wd          *watchdog
+	guard       *hostGuard
 }
 
 // New returns an agent server.
@@ -111,6 +113,10 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/capture/pcap", s.handleCapturePcap)
 	mux.HandleFunc("POST /v1/charging/records", s.handleChargingRecords)
 	mux.HandleFunc("POST /v1/calls/accounting", s.handleCallAccounting)
+	mux.HandleFunc("GET /v1/watchdog", s.handleWatchdog)
+	mux.HandleFunc("POST /v1/watchdog/config", s.handleWatchdogConfig)
+	mux.HandleFunc("GET /v1/host/guard", s.handleHostGuard)
+	mux.HandleFunc("POST /v1/host/guard/accept", s.handleHostGuardAccept)
 	s.backupRoutes(mux)
 	s.voicemailRoutes(mux)
 
@@ -131,6 +137,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 		_ = srv.Shutdown(sctx)
 		s.units.close()
 	}()
+	s.startSelfCare(ctx)
 	s.log.Info("agent listening", "socket", socketPath)
 	if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

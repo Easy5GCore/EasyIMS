@@ -5,6 +5,7 @@ package api
 // operationAuth maps operation IDs to the permissions their handlers check.
 var operationAuth = map[string]opAuth{
 	"acceptBackupTargetHostKey":    {Permissions: []string{"backup.full"}},
+	"acceptHostChanges":            {Permissions: []string{"config.write"}},
 	"acceptLogDestinationHostKey":  {Permissions: []string{"system.write"}},
 	"acknowledgeCrashes":           {Permissions: []string{"config.write"}},
 	"acknowledgeEmergency":         {Permissions: []string{"config.write"}},
@@ -280,6 +281,7 @@ var operationAuth = map[string]opAuth{
 	"setSubscriberServicesXML":     {Permissions: []string{"subscribers.write"}},
 	"setSubscriberUtPassword":      {Permissions: []string{"subscribers.write"}},
 	"setUserPassword":              {Permissions: []string{"users.manage"}},
+	"setWatchdog":                  {Permissions: []string{"config.write"}},
 	"shipLogDestination":           {Permissions: []string{"system.write"}},
 	"startTrace":                   {Permissions: []string{"services.control"}},
 	"stopTrace":                    {Permissions: []string{"services.control"}},

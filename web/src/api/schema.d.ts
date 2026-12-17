@@ -1673,6 +1673,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/host-guard/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept the host as it is now as the reference state: clears the host-change findings on Health (changed host name, new cloud-init instance, SSH host keys, packages EasyIMS owns, restored /etc/hosts block). Audited (ims.host_guard_accept) */
+        post: operations["acceptHostChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/overview": {
         parameters: {
             query?: never;
@@ -1769,6 +1786,23 @@ export interface paths {
         /** Deployed-configuration history: every IMS or PSTN deployment, service-address change and rollback, newest first */
         get: operations["listSiteVersions"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/watchdog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn automatic recovery of failed or stuck services on or off, globally and per service. Audited (ims.watchdog_config) */
+        put: operations["setWatchdog"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7104,7 +7138,9 @@ export interface components {
             dns: components["schemas"]["NameCheck"][];
             functions: components["schemas"]["NFHealth"][];
             host: components["schemas"]["HostDetail"];
+            host_guard?: components["schemas"]["HostGuardState"];
             peers: components["schemas"]["DiameterPeer"][];
+            watchdog?: components["schemas"]["WatchdogState"];
             wifi: components["schemas"]["WiFiHealth"];
         };
         HealthCheck: {
@@ -7290,6 +7326,51 @@ export interface components {
             mount: string;
             /** Format: int64 */
             total: number;
+        };
+        HostGuardCloudInit: {
+            detail?: string;
+            neutralized: boolean;
+            /** @description cloud-init is installed on this host */
+            present: boolean;
+        };
+        HostGuardFinding: {
+            /**
+             * Format: date-time
+             * @description When the agent noticed it
+             */
+            at: string;
+            detail?: string;
+            /** @enum {string} */
+            kind: "hostname" | "new_instance" | "ssh_keys" | "packages" | "hosts_block";
+            /** @description EasyIMS undid it */
+            restored: boolean;
+            summary: string;
+        };
+        HostGuardPackage: {
+            name: string;
+            version: string;
+        };
+        HostGuardState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostGuardState.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the reference state was taken (install, or the last time an operator accepted the changes)
+             */
+            baseline: string;
+            /** Format: date-time */
+            checked_at?: string;
+            cloud_init: components["schemas"]["HostGuardCloudInit"];
+            /** @description Changes not accepted yet, newest first */
+            findings: components["schemas"]["HostGuardFinding"][];
+            hostname: string;
+            hosts_block_known: boolean;
+            /** @description The packages EasyIMS owns, as installed now */
+            packages: components["schemas"]["HostGuardPackage"][];
         };
         HostInBody: {
             /**
@@ -12774,6 +12855,81 @@ export interface components {
              */
             waiting: number;
         };
+        WatchdogComponent: {
+            /**
+             * Format: int64
+             * @description Recovery attempts in the last hour
+             */
+            attempts: number;
+            /** @description The service's own liveness check, if it has one */
+            check?: string;
+            check_ok?: boolean;
+            /**
+             * Format: date-time
+             * @description When it was last recovered or tried
+             */
+            last_at?: string;
+            /** @description Whether the last attempt left the service running */
+            last_ok?: boolean;
+            /** @description Why it was last recovered or tried */
+            last_reason?: string;
+            /**
+             * Format: int64
+             * @description Attempts allowed per hour before the watchdog gives up
+             */
+            max_attempts: number;
+            /** @description What is wrong now */
+            reason?: string;
+            /** @description Automatic recovery is on for it (global switch and its own) */
+            recovery: boolean;
+            /** @enum {string} */
+            state: "ok" | "settling" | "problem" | "gave_up" | "held" | "off" | "not_in_use" | "recovering";
+            /** @description The systemd service */
+            unit: string;
+        };
+        WatchdogConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/WatchdogConfig.json
+             */
+            readonly $schema?: string;
+            /** @description Recover failed or stuck services automatically */
+            enabled: boolean;
+            /** @description Services automatic recovery is turned off for */
+            off: string[];
+        };
+        WatchdogEvent: {
+            /** @description What it did (restart, reset-failed and start) */
+            action?: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: int64
+             * @description Which attempt in the hour
+             */
+            attempt?: number;
+            /** @enum {string} */
+            kind: "recovered" | "failed" | "gave_up" | "config";
+            /** @description Why */
+            reason: string;
+            unit: string;
+        };
+        WatchdogState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/WatchdogState.json
+             */
+            readonly $schema?: string;
+            components: components["schemas"]["WatchdogComponent"][];
+            config: components["schemas"]["WatchdogConfig"];
+            /** @description Newest first */
+            events: components["schemas"]["WatchdogEvent"][];
+            running: boolean;
+            /** Format: date-time */
+            updated_at?: string;
+        };
         WiFi: {
             /**
              * Format: uri
@@ -16297,6 +16453,35 @@ export interface operations {
             };
         };
     };
+    acceptHostChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostGuardState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getIMSOverview: {
         parameters: {
             query?: never;
@@ -16507,6 +16692,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteVersionMeta"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setWatchdog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchdogConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchdogState"];
                 };
             };
             /** @description Error */

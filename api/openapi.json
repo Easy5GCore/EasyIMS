@@ -7431,11 +7431,17 @@
           "host": {
             "$ref": "#/components/schemas/HostDetail"
           },
+          "host_guard": {
+            "$ref": "#/components/schemas/HostGuardState"
+          },
           "peers": {
             "items": {
               "$ref": "#/components/schemas/DiameterPeer"
             },
             "type": "array"
+          },
+          "watchdog": {
+            "$ref": "#/components/schemas/WatchdogState"
           },
           "wifi": {
             "$ref": "#/components/schemas/WiFiHealth"
@@ -7990,6 +7996,134 @@
           "mount",
           "total",
           "free"
+        ],
+        "type": "object"
+      },
+      "HostGuardCloudInit": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "neutralized": {
+            "type": "boolean"
+          },
+          "present": {
+            "description": "cloud-init is installed on this host",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "present",
+          "neutralized"
+        ],
+        "type": "object"
+      },
+      "HostGuardFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the agent noticed it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "hostname",
+              "new_instance",
+              "ssh_keys",
+              "packages",
+              "hosts_block"
+            ],
+            "type": "string"
+          },
+          "restored": {
+            "description": "EasyIMS undid it",
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "at",
+          "summary",
+          "restored"
+        ],
+        "type": "object"
+      },
+      "HostGuardPackage": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
+      "HostGuardState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostGuardState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "baseline": {
+            "description": "When the reference state was taken (install, or the last time an operator accepted the changes)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cloud_init": {
+            "$ref": "#/components/schemas/HostGuardCloudInit"
+          },
+          "findings": {
+            "description": "Changes not accepted yet, newest first",
+            "items": {
+              "$ref": "#/components/schemas/HostGuardFinding"
+            },
+            "type": "array"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "hosts_block_known": {
+            "type": "boolean"
+          },
+          "packages": {
+            "description": "The packages EasyIMS owns, as installed now",
+            "items": {
+              "$ref": "#/components/schemas/HostGuardPackage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hostname",
+          "baseline",
+          "cloud_init",
+          "hosts_block_known",
+          "packages",
+          "findings"
         ],
         "type": "object"
       },
@@ -22977,6 +23111,189 @@
         ],
         "type": "object"
       },
+      "WatchdogComponent": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "description": "Recovery attempts in the last hour",
+            "format": "int64",
+            "type": "integer"
+          },
+          "check": {
+            "description": "The service's own liveness check, if it has one",
+            "type": "string"
+          },
+          "check_ok": {
+            "type": "boolean"
+          },
+          "last_at": {
+            "description": "When it was last recovered or tried",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_ok": {
+            "description": "Whether the last attempt left the service running",
+            "type": "boolean"
+          },
+          "last_reason": {
+            "description": "Why it was last recovered or tried",
+            "type": "string"
+          },
+          "max_attempts": {
+            "description": "Attempts allowed per hour before the watchdog gives up",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "What is wrong now",
+            "type": "string"
+          },
+          "recovery": {
+            "description": "Automatic recovery is on for it (global switch and its own)",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "settling",
+              "problem",
+              "gave_up",
+              "held",
+              "off",
+              "not_in_use",
+              "recovering"
+            ],
+            "type": "string"
+          },
+          "unit": {
+            "description": "The systemd service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "state",
+          "recovery",
+          "attempts",
+          "max_attempts"
+        ],
+        "type": "object"
+      },
+      "WatchdogConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/WatchdogConfig.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Recover failed or stuck services automatically",
+            "type": "boolean"
+          },
+          "off": {
+            "description": "Services automatic recovery is turned off for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "off"
+        ],
+        "type": "object"
+      },
+      "WatchdogEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "What it did (restart, reset-failed and start)",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "attempt": {
+            "description": "Which attempt in the hour",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "recovered",
+              "failed",
+              "gave_up",
+              "config"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "unit",
+          "kind",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "WatchdogState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/WatchdogState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/WatchdogComponent"
+            },
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/components/schemas/WatchdogConfig"
+          },
+          "events": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/WatchdogEvent"
+            },
+            "type": "array"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "config",
+          "components",
+          "events",
+          "running"
+        ],
+        "type": "object"
+      },
       "WiFi": {
         "additionalProperties": false,
         "properties": {
@@ -28151,6 +28468,38 @@
         "x-permission": "config.write"
       }
     },
+    "/ims/host-guard/accept": {
+      "post": {
+        "operationId": "acceptHostChanges",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostGuardState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Accept the host as it is now as the reference state: clears the host-change findings on Health (changed host name, new cloud-init instance, SSH host keys, packages EasyIMS owns, restored /etc/hosts block). Audited (ims.host_guard_accept)",
+        "tags": [
+          "ims"
+        ],
+        "x-permission": "config.write"
+      }
+    },
     "/ims/overview": {
       "get": {
         "operationId": "getIMSOverview",
@@ -28447,6 +28796,48 @@
           "ims"
         ],
         "x-permission": "config.read"
+      }
+    },
+    "/ims/watchdog": {
+      "put": {
+        "operationId": "setWatchdog",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchdogConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchdogState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn automatic recovery of failed or stuck services on or off, globally and per service. Audited (ims.watchdog_config)",
+        "tags": [
+          "ims"
+        ],
+        "x-permission": "config.write"
       }
     },
     "/jobs": {

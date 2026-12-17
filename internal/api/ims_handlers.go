@@ -133,6 +133,50 @@ func (s *Server) registerIMS() {
 			return out, nil
 		})
 
+	// Self-recovery (ADR-0040): the switches live in the agent, which keeps
+	// working while the API is down.
+	huma.Register(s.api, huma.Operation{OperationID: "setWatchdog", Method: http.MethodPut, Path: "/ims/watchdog",
+		Summary: "Turn automatic recovery of failed or stuck services on or off, globally and per service. Audited (ims.watchdog_config)",
+		Tags:    tags},
+		func(ctx context.Context, in *struct{ Body agentapi.WatchdogConfig }) (*struct{ Body agentapi.WatchdogState }, error) {
+			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+				return nil, err
+			}
+			if in.Body.Off == nil {
+				in.Body.Off = []string{}
+			}
+			st, err := s.d.Agent.SetWatchdog(ctx, in.Body)
+			e := audit.Entry{Actor: actorOf(ctx), Action: "ims.watchdog_config", TargetType: "watchdog", TargetID: "self-recovery",
+				Details: map[string]any{"enabled": in.Body.Enabled, "off": in.Body.Off}, Result: audit.ResultSuccess}
+			if err != nil {
+				e.Result, e.Error = audit.ResultFailure, err.Error()
+			}
+			s.auditWrite(ctx, e)
+			if err != nil {
+				return nil, s.imsErr(err)
+			}
+			return &struct{ Body agentapi.WatchdogState }{Body: *st}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "acceptHostChanges", Method: http.MethodPost, Path: "/ims/host-guard/accept",
+		Summary: "Accept the host as it is now as the reference state: clears the host-change findings on Health (changed host name, new cloud-init instance, SSH host keys, packages EasyIMS owns, restored /etc/hosts block). Audited (ims.host_guard_accept)",
+		Tags:    tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body agentapi.HostGuardState }, error) {
+			if _, err := require(ctx, auth.PermConfigWrite); err != nil {
+				return nil, err
+			}
+			st, err := s.d.Agent.HostGuardAccept(ctx)
+			e := audit.Entry{Actor: actorOf(ctx), Action: "ims.host_guard_accept", TargetType: "host", TargetID: "host-guard", Result: audit.ResultSuccess}
+			if err != nil {
+				e.Result, e.Error = audit.ResultFailure, err.Error()
+			}
+			s.auditWrite(ctx, e)
+			if err != nil {
+				return nil, s.imsErr(err)
+			}
+			return &struct{ Body agentapi.HostGuardState }{Body: *st}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "getUEAccess", Method: http.MethodGet, Path: "/ims/ue-access",
 		Summary: "Each registered UE's access (LTE, NR or Wi-Fi) as the P-CSCF saw its last REGISTER, and Wi-Fi registrations refused for coming from outside the UE pools",
 		Tags:    tags},

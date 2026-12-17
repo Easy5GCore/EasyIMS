@@ -60,6 +60,26 @@ func crashUnits() []string {
 	return append(u, MMTelUnits...)
 }
 
+// WatchedUnits are the services the agent's watchdog watches and recovers:
+// everything EasyIMS runs on this host except the EasyIMS API and agent
+// themselves (systemd restarts those without limit) and the routing daemon
+// (never reloaded or restarted behind an operator's back).
+func WatchedUnits() []string {
+	u := crashUnits()
+	for _, p := range platformUnits {
+		if !strings.HasPrefix(p.unit, "easyims-") && !slices.Contains(u, p.unit) {
+			u = append(u, p.unit)
+		}
+	}
+	var out []string
+	for _, n := range u {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // newCrashAcks checks an acknowledgement and returns the records to store
 // (an existing later acknowledgement of a unit is kept).
 func newCrashAcks(cur map[string]CrashAck, in CrashAckInput, actor audit.Actor, now time.Time) ([]CrashAck, error) {

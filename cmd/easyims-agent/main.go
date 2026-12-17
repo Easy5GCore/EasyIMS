@@ -31,6 +31,9 @@ func main() {
 	case "net-rollback":
 		exitOn(agent.NetRollbackCommand(flag.Arg(1)))
 		return
+	case "host-guard":
+		exitOn(agent.HostGuardCommand())
+		return
 	case "net-guard":
 		exitOn(agent.NetGuardCommand())
 		return

@@ -3,6 +3,8 @@ Description=EasyIMS management API and web UI
 Documentation=https://github.com/paulmataruso/EasyIMS
 Wants=easyims-agent.service mariadb.service
 After=network-online.target easyims-agent.service mariadb.service
+# Never give up restarting: nothing else would bring these back.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
