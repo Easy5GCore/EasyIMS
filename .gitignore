@@ -3,6 +3,15 @@ passwords.txt
 *.local.txt
 docs/research/
 
+# Claude, design and planning material: stays on the dev host. The repository
+# holds the code, deployment guides (docs/guides/) and their images only.
+CLAUDE.md
+.claude/
+HANDOVER*.md
+/docs/*
+!/docs/guides/
+!/docs/images/
+
 # Build output
 /bin/
 /dist/

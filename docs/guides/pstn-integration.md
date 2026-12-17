@@ -309,8 +309,7 @@ version changes the statement, it asks again.
 > such a country. Never test with 911: a phone that falls back to another network reaches a real
 > PSAP.
 
-Details: [Emergency calls](../../web/src/docs/pstn/emergency.md),
-[ADR-0020](../decisions/0020-emergency-calls-unsupported.md).
+Details: [Emergency calls](../../web/src/docs/pstn/emergency.md).
 
 ## Toll-fraud protection
 
@@ -375,5 +374,3 @@ More in [Troubleshooting: PSTN calls fail](../../web/src/docs/operations/trouble
   [Numbering and routes](../../web/src/docs/pstn/numbering-and-routes.md),
   [DIDs](../../web/src/docs/pstn/dids.md), [Short codes](../../web/src/docs/pstn/short-codes.md),
   [Emergency calls](../../web/src/docs/pstn/emergency.md)
-- Decisions: [ADR-0025 Asterisk gateway](../decisions/0025-pstn-asterisk-gateway.md),
-  [ADR-0020 emergency calls](../decisions/0020-emergency-calls-unsupported.md)

@@ -4,7 +4,7 @@ This guide turns on MMS: picture, video and group messages from the phones' own 
 EasyIMS runs the MMSC, VectorCore MMSC with EasyIMS's patches, behind its own MMS phone gateway (MM1),
 `easyims-mm1`. Notifications to recipients go through the built-in SMSC as SMS over IMS. The packet
 core only has to carry the phones' HTTP traffic to the MM1 address. All settings are on the **MMS**
-page of the GUI. The design is [ADR-0030](../decisions/0030-mms.md).
+page of the GUI.
 
 **Status (December 2026):** built; tested end to end in the dev lab with simulated phones: sending
 from the `internet` data session, the notification as SMS over IMS, fetching, a group message (see

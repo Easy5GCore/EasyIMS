@@ -18,8 +18,7 @@
 [Install](docs/guides/installation.md) ·
 [Connect Open5GS](docs/guides/open5gs-integration.md) ·
 [All guides](docs/guides/README.md) ·
-[Built-in docs](web/src/docs/README.md) ·
-[Architecture](docs/architecture/01-system-overview.md)
+[Built-in docs](web/src/docs/README.md)
 
 ![EasyIMS overview dashboard](docs/images/screenshots/overview.png)
 
@@ -139,9 +138,6 @@ flowchart LR
 EasyIMS runs one Kamailio instance per role, each with its own config, database and Diameter
 identity. They bind to loopback addresses, and only the P-CSCF and the PSTN gateway face the
 network. The privileged agent applies configuration. The API and GUI never touch the system directly.
-Details: [system overview](docs/architecture/01-system-overview.md) ·
-[network functions](docs/architecture/02-network-function-inventory.md) ·
-[decision records](docs/decisions/README.md).
 
 ## Quick start
 
@@ -229,7 +225,7 @@ and its licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 | `web/` | The React GUI and the built-in documentation (`web/src/docs`) |
 | `packaging/` | The installer and how each component is built, patched and installed |
 | `api/openapi.json` | The REST API description (also served at `/api/v1/openapi.json`, with a browser in the GUI) |
-| `docs/` | Architecture, decision records, guides, implementation notes |
+| `docs/` | Deployment guides (`docs/guides`) and images |
 
 ## Development
 
@@ -245,5 +241,4 @@ with IPsec, a PSTN carrier simulator, ePDGs and an OCS) before it reaches real r
 ## Contributing
 
 Work on feature branches and open pull requests into `main`. Use
-[Conventional Commits](https://www.conventionalcommits.org/) for commit messages. Design changes
-start with an [architecture decision record](docs/decisions/README.md).
+[Conventional Commits](https://www.conventionalcommits.org/) for commit messages.

@@ -1,13 +1,12 @@
 # Sending SMS from EasyIMS
 
 How to message subscribers from the **SMS** page or the API: one number, a saved list or everyone,
-with limits, per-recipient delivery results and an audit trail. The decision record is
-[ADR-0039](../decisions/0039-sending-sms-from-easyims.md); the in-app page is **SMS → Send SMS**
-and `/docs/ims/sending-sms`.
+with limits, per-recipient delivery results and an audit trail. The in-app page is
+**SMS → Send SMS** and `/docs/ims/sending-sms`.
 
 ## Before you start
 
-- The built-in SMSC is turned on and deployed (**SMS → Settings → Deploy**; see ADR-0027).
+- The built-in SMSC is turned on and deployed (**SMS → Settings → Deploy**).
 - Your user, role or API token holds `sms.send`. Administrators have it; give it to others on purpose.
 - Test with a recipient list of simulated or test phones first. A send to **Every subscriber**
   reaches every enabled subscriber that has a number.
@@ -60,4 +59,4 @@ the text or the recipients' numbers. Revealing a send's text needs `sms.content`
 
 - Delivery means the phone acknowledged the message over IMS, not that someone read it.
 - A phone that is not registered keeps its message in the SMSC's queue; the send shows it as waiting.
-- Numbers outside the IMS are not routed (ADR-0027, decision 5).
+- Numbers outside the IMS are not routed.

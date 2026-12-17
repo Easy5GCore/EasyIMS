@@ -74,5 +74,3 @@ lines** does the same and turns the schedule off.
 | `POST /api/v1/testphone/run` | `testphone.manage` |
 | `GET /api/v1/testphone/runs`, `GET /api/v1/testphone/runs/{id}` | `testphone.read` |
 | `POST /api/v1/testphone/reset-lines`, `DELETE /api/v1/testphone/lines` | `testphone.manage` |
-
-The decision record is [ADR-0037](../decisions/0037-test-phone.md).

@@ -480,4 +480,3 @@ authenticates or builds a tunnel. It runs with the deployed settings: after chan
 - In-app guide: [Wi-Fi calling](../../web/src/docs/ims/wifi-calling.md) (every detail, including how
   EasyIMS tracks each phone's access)
 - [Open5GS integration](open5gs-integration.md), [QoS and policy](../../web/src/docs/ims/qos-and-policy.md)
-- Decision record: [ADR-0028 VoWiFi](../decisions/0028-vowifi.md)

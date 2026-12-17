@@ -2,8 +2,7 @@
 
 This guide extends the [PSTN integration guide](pstn-integration.md). It assumes a carrier already
 works and the prefix routes carry your calls. Everything here is optional and off until you add it:
-a site that uses none of it behaves exactly as before. The design is
-[ADR-0035](../decisions/0035-pstn-routing-rules-lcr-pbx.md); the in-app page is
+a site that uses none of it behaves exactly as before. The in-app page is
 [web/src/docs/pstn/rules-and-pbx.md](../../web/src/docs/pstn/rules-and-pbx.md).
 
 ## Contents

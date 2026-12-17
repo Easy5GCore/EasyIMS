@@ -2,7 +2,7 @@
 
 This guide turns on EasyIMS's built-in voicemail, sets up mailboxes, and makes phones find it: the
 voicemail number on Android, on iPhone and on the SIM, and the two ways phones learn that messages
-are waiting. The design is in [ADR-0033](../decisions/0033-voicemail-and-mwi.md); every setting is
+are waiting. Every setting is
 also explained in the GUI (Docs → IMS → Voicemail and message waiting).
 
 **Status (December 2026):** verified in the dev lab with simulated IMS phones (deposit, retrieval,

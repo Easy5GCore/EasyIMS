@@ -1,8 +1,7 @@
 # Call records and usage reports guide
 
 This guide shows how to see every call the IMS handled, export the list, and read usage reports.
-Everything is on the **Call records** page of the GUI. The design is
-[ADR-0036](../decisions/0036-call-records.md).
+Everything is on the **Call records** page of the GUI.
 
 ## What is recorded
 

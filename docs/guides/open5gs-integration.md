@@ -804,7 +804,3 @@ warning about Gy ([online charging guide](charging.md)).
   [Registration and security](../../web/src/docs/ims/registration-and-security.md),
   [Routing](../../web/src/docs/network/routing.md),
   [Call trace](../../web/src/docs/operations/call-trace.md)
-- Architecture: [packet core integration](../architecture/08-core-network-integration.md),
-  [ADR-0008 packet core boundary](../decisions/0008-packet-core-boundary.md),
-  [ADR-0009 Rx and N5](../decisions/0009-policy-rx-n5.md),
-  [ADR-0023 dynamic routing](../decisions/0023-dynamic-routing-frr.md)

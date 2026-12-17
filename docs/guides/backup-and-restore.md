@@ -88,7 +88,7 @@ what they hold and the SHA-256 of the file. **Download** copies one to your comp
 ## Scheduled and off-host backups
 
 System → **Backup & restore → Scheduled backups** makes full and subscriber backups on a schedule
-without anyone present, and copies them to targets off the host ([ADR-0034](../decisions/0034-scheduled-off-host-backups.md)).
+without anyone present, and copies them to targets off the host.
 Everything needs `backup.full`; subscriber schedules and runs also need `backup.subscribers`.
 
 **Schedules.** Each kind is off by default; switch it on, choose daily or weekly (and the weekday),
@@ -296,5 +296,3 @@ holds `subscribers.json`.
 
 - [Installation](installation.md)
 - [Open5GS integration](open5gs-integration.md)
-- Decision records: [ADR-0032 Backup and restore](../decisions/0032-backup-and-restore.md),
-  [ADR-0034 Scheduled, off-host backups](../decisions/0034-scheduled-off-host-backups.md)

@@ -22,5 +22,3 @@ these guides mention is also documented inside the GUI.
 More reading:
 
 - The in-app guides, also readable here: [web/src/docs/](../../web/src/docs/getting-started/overview.md)
-- The architecture: [docs/architecture/](../architecture/)
-- The decision records: [docs/decisions/](../decisions/)

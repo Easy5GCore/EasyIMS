@@ -618,6 +618,3 @@ VM snapshot taken before the installation).
   [Building a test lab](../../web/src/docs/getting-started/lab.md) (in-app guides)
 - [Security best practices](../../web/src/docs/operations/security-best-practices.md)
 - [Troubleshooting](../../web/src/docs/operations/troubleshooting.md)
-- Architecture: [installation and upgrades](../architecture/14-installation-and-upgrades.md),
-  [ADR-0018 packaging](../decisions/0018-packaging-and-upgrades.md),
-  [ADR-0024 P-CSCF modules from upstream](../decisions/0024-pcscf-modules-from-upstream-master.md)
