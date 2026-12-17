@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,6 +37,64 @@ type BindingsState struct {
 	// Tx is the last service-address change.
 	Tx             *ims.AddressTx `json:"tx,omitempty" required:"false"`
 	BrowserAddress string         `json:"browser_address" doc:"The host address this browser connected to"`
+	// Network is what the service-bindings diagram draws around the
+	// addresses: UE pools, routing protocols and what they announce.
+	Network BindingsNetwork `json:"network"`
+}
+
+// BindingsNetwork is the host's routing context for the service diagram.
+type BindingsNetwork struct {
+	UEPools []string `json:"ue_pools" doc:"Declared UE address pools"`
+	OSPF    bool     `json:"ospf"`
+	// OSPFAreas are the areas of the transit links.
+	OSPFAreas  []string         `json:"ospf_areas"`
+	BGP        bool             `json:"bgp"`
+	BGPASN     uint32           `json:"bgp_asn,omitempty" required:"false"`
+	BGPPeers   []string         `json:"bgp_peers" doc:"BGP neighbors, as address (AS number)"`
+	Transits   []string         `json:"transits" doc:"Interfaces that speak a routing protocol"`
+	Advertised []BindingsAdvert `json:"advertised" doc:"Prefixes this host announces"`
+}
+
+// BindingsAdvert is one prefix announced by a routing protocol.
+type BindingsAdvert struct {
+	Prefix    string   `json:"prefix"`
+	Interface string   `json:"interface,omitempty" required:"false"`
+	Via       []string `json:"via"`
+}
+
+// bindingsNetwork reads the routing context; a failure leaves it empty,
+// the diagram then shows addresses only.
+func (s *Server) bindingsNetwork(ctx context.Context) BindingsNetwork {
+	out := BindingsNetwork{UEPools: []string{}, OSPFAreas: []string{}, BGPPeers: []string{}, Transits: []string{}, Advertised: []BindingsAdvert{}}
+	if s.d.Network == nil {
+		return out
+	}
+	m, err := s.d.Network.Current(ctx)
+	if err != nil {
+		return out
+	}
+	out.UEPools = m.UEPools()
+	r := m.Routing
+	if r == nil {
+		return out
+	}
+	out.OSPF, out.BGP = r.OSPF != nil, r.BGP != nil
+	for _, t := range r.Transits {
+		out.Transits = append(out.Transits, t.Interface)
+		if t.OSPF != nil && !slices.Contains(out.OSPFAreas, t.OSPF.Area) {
+			out.OSPFAreas = append(out.OSPFAreas, t.OSPF.Area)
+		}
+	}
+	if r.BGP != nil {
+		out.BGPASN = r.BGP.ASN
+		for _, n := range r.BGP.Neighbors {
+			out.BGPPeers = append(out.BGPPeers, fmt.Sprintf("%s (AS%d)", n.Address, n.RemoteASN))
+		}
+	}
+	for _, a := range r.Advertise {
+		out.Advertised = append(out.Advertised, BindingsAdvert{Prefix: a.Prefix, Interface: a.Interface, Via: append([]string{}, a.Via...)})
+	}
+	return out
 }
 
 type bindingsBody struct {
@@ -52,6 +111,19 @@ func (s *Server) bindingHosts(ctx context.Context) []ims.BindingHost {
 	if err != nil {
 		return out
 	}
+	// The kind of each interface and its default gateway come from the
+	// live network; without them the addresses are still listed.
+	kind, gateway := map[string]string{}, map[string]string{}
+	if st, err := s.d.Agent.NetState(ctx); err == nil {
+		for _, l := range st.Links {
+			kind[l.Name] = l.Kind
+		}
+		for _, r := range st.Routes {
+			if r.Table == 254 && r.Family == 4 && r.Destination == "0.0.0.0/0" && r.Gateway != "" && gateway[r.Interface] == "" {
+				gateway[r.Interface] = r.Gateway
+			}
+		}
+	}
 	mgmt := map[string]bool{}
 	ui, _, _ := net.SplitHostPort(s.d.Config.HTTP.Listen)
 	srv := adminOf(ctx).ServerAddr
@@ -67,7 +139,7 @@ func (s *Server) bindingHosts(ctx context.Context) []ims.BindingHost {
 		}
 	}
 	for _, a := range hostAddresses(h) {
-		out = append(out, ims.BindingHost{Interface: a.Interface, Address: a.Address, Prefix: a.Prefix, Family: a.Family, Up: a.Up, Management: mgmt[a.Interface]})
+		out = append(out, ims.BindingHost{Interface: a.Interface, Address: a.Address, Prefix: a.Prefix, Family: a.Family, Up: a.Up, Management: mgmt[a.Interface], Kind: kind[a.Interface], Gateway: gateway[a.Interface]})
 	}
 	return out
 }
@@ -92,7 +164,7 @@ func (s *Server) bindingsFor(ctx context.Context, st ims.State, site ims.Site, h
 		slots = append(slots, *w)
 	}
 	out := BindingsState{Slots: slots, Hosts: hosts, Issues: ims.CheckBindings(slots, hosts), SiteProblems: eff.Problems(),
-		Deployed: st.Deployed, Unapplied: []ims.BindingDiff{}, BrowserAddress: adminOf(ctx).ServerAddr}
+		Deployed: st.Deployed, Unapplied: []ims.BindingDiff{}, BrowserAddress: adminOf(ctx).ServerAddr, Network: s.bindingsNetwork(ctx)}
 	if st.Deployed {
 		out.Unapplied = ims.DiffBindings(st.Live(), eff)
 	}

@@ -294,6 +294,7 @@ func (s *Server) handler() http.Handler {
 		s.registerCallRecords()
 		s.registerTestPhone()
 		s.registerBindings()
+		s.registerAddrPlan()
 		s.registerSubscribers()
 		s.registerOpen5GS()
 		s.registerBackup()

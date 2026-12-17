@@ -101,7 +101,8 @@ two review and deploy them. **Save draft** keeps your progress without checking 
 | 4. Services | Authentication, registration time, workers, NAT pings, application server, SMS, monitoring | [Registration and security](/docs/ims/registration-and-security), [Architecture](/docs/ims/architecture) |
 
 The only value without a default is the **P-CSCF address**: pick the host address on the network
-that the UE pool is routed to. Everything else has a working default for a lab on PLMN 001/01.
+that the UE pool is routed to, or let the **Addressing** card at the top of step 2 hand out every
+service address from one subnet (see [Service addresses](/docs/network/service-addresses)). Everything else has a working default for a lab on PLMN 001/01.
 
 If the wizard shows **Software missing on this host**, rerun the installer before deploying.
 

@@ -44,6 +44,7 @@ import {
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
+import { AddressingPlan } from "@/components/config/AddressingPlan";
 import {
   EmergencyAckCard,
   emergencyAckKey,
@@ -275,7 +276,12 @@ label: (
             </div>
           )}
           {step === 1 && (
-            <AddressStep site={site} set={set} addresses={data.addresses} />
+            <AddressStep
+              site={site}
+              set={set}
+              addresses={data.addresses}
+              writable={writable}
+            />
           )}
           {step === 2 && <CoreStep site={site} set={set} />}
           {step === 3 && <ServicesStep site={site} set={set} />}
@@ -582,10 +588,17 @@ function AddressStep({
   site,
   set,
   addresses,
-}: StepProps & { addresses: AddressOption[] }) {
+  writable,
+}: StepProps & { addresses: AddressOption[]; writable: boolean }) {
   const known = addresses.some((a) => a.address === site.pcscf.ip);
   return (
     <div className="space-y-4">
+      <AddressingPlan
+        site={site as ApiSite}
+        addresses={addresses}
+        canProbe={writable}
+        onApply={(planned) => set((s) => void Object.assign(s, strip(planned)))}
+      />
       <Card>
         <CardHeader
           title="UE-facing address"

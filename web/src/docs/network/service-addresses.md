@@ -4,7 +4,7 @@ summary: Which component listens on which address and port, who it faces (phones
 order: 2
 routes: [/network, /ims]
 settings: ["pcscf.ip", "pcscf.port", "pcscf.ipsec_*", "pcscf.diameter_port", "media.*", "icscf.*", "scscf.ip", "scscf.port", "hss.ip", "hss.diameter_port", "dns.serve_ips", "pstn.carriers.*.bind_*"]
-tags: [binding, listen address, loopback, P-CSCF address, media address, IPsec ports, Rx, N5, exposure, UE-facing, core-facing, carrier-facing]
+tags: [addressing, subnet planning, L3, L2, /32, dummy interface, diagram, binding, listen address, loopback, P-CSCF address, media address, IPsec ports, Rx, N5, exposure, UE-facing, core-facing, carrier-facing]
 ---
 
 Every IMS component listens on an address and port. Which address it uses decides who can reach it. EasyIMS keeps everything that only talks to other components on loopback, and gives a routable address only to what phones, the packet core, carriers or administrators must reach.
@@ -82,6 +82,27 @@ The **Service bindings** tab of the [Network](/network?tab=bindings) page shows 
 
 The **Exposure** card on the Network page's Firewall tab lists every port a program listens on, which service it belongs to, and who can reach it under the rules in force. Use it to check that nothing unexpected is reachable.
 
+## Planning the addresses
+
+The **Addressing** card, at the top of step 2 (**Addresses**) of the IMS setup wizard, fills in the service addresses for you. It changes only the wizard's values: nothing is saved or configured on the host until you deploy, and every address stays editable in the cards below. Choose how the services are reached:
+
+- **Routed (L3)**: each service gets its own `/32`, taken in order from one subnet you reserve (for example `10.0.50.0/24`). The `/32`s go on a dummy interface and OSPF or BGP announces them (see [Routing](/docs/network/routing)). The plan skips the subnet's network and broadcast addresses, the host's own addresses and the addresses of the packet core peers and OCS named in the site. Services that already have an address in the subnet keep it, so running the plan again changes nothing. A subnet that overlaps a UE pool or a directly connected network is refused: a routed `/32` inside a connected network is never routed.
+- **Shared subnet (L2)**: the services share the subnet of an interface this host already has. The plan suggests free addresses of that subnet, leaving out the host's addresses and the interface's default gateway. **Check which addresses answer** also sends one empty UDP packet to each candidate so the host resolves it with ARP, then skips the ones a machine answered for. It is read-only and needs the config.write permission.
+
+The services it places are the P-CSCF, media, Rx and N5 (core-facing), Ut (XCAP) and MMS (MM1) when on, the PSTN media address and each SIP trunk when PSTN is on. The loopback services (CSCFs, HSS, SMSC, MMSC) stay on loopback, and DNS answers where you list it in **Also answer on**.
+
+The card checks the addresses as you edit them and reports, as problems (red) or warnings (amber): an address outside the subnet, the subnet's network or broadcast address, the gateway, an address inside a UE pool, a subnet overlapping a UE pool or a connected network, an address another machine answers for, and, in the routed layout, two services sharing one `/32`. It lists the addresses that are not on this host yet: add them to an interface on the [Network](/network) page (in the routed layout, on a dummy interface announced under **Dynamic routing**) before you deploy.
+
+## The Service bindings diagram
+
+The [Service bindings](/network?tab=bindings) tab draws the real bindings as a network diagram. Each interface that carries a service address is a card with the services as bubbles: the address, then the service. The colour of a bubble says who must reach it, as in the legend under the diagram.
+
+- In the **routed** layout the card is a dummy interface of `/32`s and says which protocol announces them (OSPF, BGP, or none yet, which is a problem: the router never learns them). The router box shows the transit link and the protocols; the UE pools sit beside it, with how they are learned (BGP from the core, or static routes), since they never go into OSPF.
+- In the **flat** layout the card is an interface's subnet with its gateway; services are found by ARP.
+- A card named **Not on this host** holds services whose address is on no interface.
+
+**Click a bubble** (or focus it and press Enter) to change the service's address, port or public address. A dashed outline is a change not saved yet and a red outline a problem. Use **Save**, then **Review and apply**, exactly as described below. **By address** shows the same bindings as a list where you can also drag a service to another address. The diagram scrolls sideways on a narrow screen, adapts to the light and dark themes, and a text description of every card is available to screen readers.
+
 ## Changing a service address
 
 Changing a service address is disruptive. The P-CSCF address is in the packet core's configuration (it hands it to phones at attach), in the phones' registrations and IPsec security associations, and in DNS. A trunk address is on the carrier's allow-list.
@@ -90,7 +111,7 @@ Changing a service address is disruptive. The P-CSCF address is in the packet co
 
 The **Service addresses** card, on the Network page's [Service bindings](/network?tab=bindings) tab, lists each address of the host with the services that listen on it: the component, its purpose (for example "SIP from phones (Gm)" or "Diameter Rx towards the PCRF") and the port. Colours show who has to reach the address: **Phones (UE side)**, **Packet core**, **Carriers**, **Administration** or **This host only**.
 
-- **Drag** a service to another address, or pick one from its menu. The menu can also stop a service answering on an address it doesn't need.
+- **Click** a service in the diagram, or **drag** it to another address in the **By address** view, or pick one from its menu. The menu can also stop a service answering on an address it doesn't need.
 - **Public address** applies only when the far end reaches the service through NAT; leave it blank otherwise.
 - Changes are checked as you go; problems appear before you can save.
 - **Save** stores the change in the IMS site draft (**Saved, not applied yet**); **Discard** drops it.

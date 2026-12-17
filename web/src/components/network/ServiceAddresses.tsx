@@ -29,6 +29,7 @@ import {
   ErrorBox,
   Field,
   Input,
+  Segmented,
   Select,
   Spinner,
   Table,
@@ -37,6 +38,7 @@ import {
 } from "@/components/ui";
 import { ReviewStep } from "@/components/config/SiteDeploy";
 import { JobSteps, useJob } from "@/components/config/JobProgress";
+import { ServiceDiagram } from "@/components/network/ServiceDiagram";
 
 // Service addresses: which host address each IMS component listens on.
 // The host's addresses are lanes; components are chips in the lane of the
@@ -90,6 +92,7 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
   const [editing, setEditing] = useState<Slot | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [showInternal, setShowInternal] = useState(false);
+  const [view, setView] = useState<"diagram" | "lanes">("diagram");
 
   const base = useQuery({
     queryKey: ["bindings"],
@@ -384,7 +387,7 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
     <Card className="mb-4">
       <CardHeader
         title="Service addresses"
-        description="The host address each IMS component listens on. Drag a component to another address, or pick one from its menu. Changes are checked as you go, saved to the draft, then applied with a confirmation window."
+        description="Which host address each IMS component listens on, and how that address is reached. Click a service in the diagram to change it (or drag it between addresses in the list view). Changes are checked as you go, saved to the draft, then applied with a confirmation window."
         actions={
           <>
             {errors.length > 0 && (
@@ -468,7 +471,47 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
             Colours show who has to reach the address.
           </span>
         </div>
-        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="flex justify-center">
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "diagram", label: "Diagram" },
+              { value: "lanes", label: "By address" },
+            ]}
+          />
+        </div>
+        {view === "diagram" && (
+          <div className="rounded-lg border border-line bg-surface p-2">
+            <ServiceDiagram
+              slots={data.slots}
+              hosts={data.hosts}
+              net={data.network}
+              pending={new Set(Object.keys(changes))}
+              errors={
+                new Set(
+                  data.issues.filter((i) => i.severity === "error").map((i) => i.slot),
+                )
+              }
+              warnings={
+                new Set(
+                  data.issues.filter((i) => i.severity === "warning").map((i) => i.slot),
+                )
+              }
+              canEdit={canEdit}
+              onSelect={(id) => {
+                const sl = data.slots.find((x) => x.id === id);
+                if (sl) setEditing(sl);
+              }}
+            />
+          </div>
+        )}
+        <div
+          className={cn(
+            "grid gap-3 md:grid-cols-2 2xl:grid-cols-3",
+            view !== "lanes" && "hidden",
+          )}
+        >
           {data.hosts.map((h) =>
             lane(h.interface + h.address, h, inLane(h.address)),
           )}
@@ -547,9 +590,11 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
       {editing && (
         <SlotDialog
           slot={data.slots.find((s) => s.id === editing.id) ?? editing}
+          hosts={data.hosts}
+          slots={data.slots}
           onClose={() => setEditing(null)}
           onSave={(patch) => {
-            change(editing.id, patch);
+            if (Object.keys(patch).length > 0) change(editing.id, patch);
             setEditing(null);
           }}
         />
@@ -571,15 +616,24 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
 
 function SlotDialog({
   slot,
+  hosts,
+  slots,
   onClose,
   onSave,
 }: {
   slot: Slot;
+  hosts: Host[];
+  slots: Slot[];
   onClose: () => void;
   onSave: (patch: Partial<Change>) => void;
 }) {
   const [port, setPort] = useState(String(slot.port ?? ""));
   const [pub, setPub] = useState(slot.public ?? "");
+  // A blank address makes an inheriting slot follow its parent again.
+  const [addr, setAddr] = useState(slot.inherited ? "" : slot.address);
+  const [addrs, setAddrs] = useState<string[]>(slot.addresses ?? []);
+  const listId = `hosts-${slot.id}`;
+  const parent = slots.find((x) => x.id === slot.inherit);
   return (
     <Dialog
       open
@@ -595,8 +649,13 @@ function SlotDialog({
             variant="primary"
             onClick={() => {
               const patch: Partial<Change> = {};
-              if (slot.port_editable) patch.port = parseInt(port, 10) || 0;
-              if (slot.public_supported) patch.public = pub.trim();
+              if (slot.editable && slot.multi) patch.addresses = addrs;
+              else if (slot.editable && addr.trim() !== (slot.inherited ? "" : slot.address))
+                patch.address = addr.trim();
+              const np = parseInt(port, 10) || 0;
+              if (slot.port_editable && np !== (slot.port ?? 0)) patch.port = np;
+              if (slot.public_supported && pub.trim() !== (slot.public ?? ""))
+                patch.public = pub.trim();
               onSave(patch);
             }}
           >
@@ -606,6 +665,55 @@ function SlotDialog({
       }
     >
       <div className="space-y-3">
+        {slot.editable && !slot.multi && (
+          <Field
+            label="Address"
+            hint={
+              slot.inherit
+                ? `Leave blank to use ${inheritLabel(slot.inherit)}'s address${parent?.address ? ` (${parent.address})` : ""}. Choose one of this host's addresses or type another.`
+                : "Choose one of this host's addresses or type another; it must be configured on this host before you apply."
+            }
+          >
+            <Input
+              className="mono"
+              list={listId}
+              value={addr}
+              placeholder={parent?.address || ""}
+              onChange={(e) => setAddr(e.target.value)}
+            />
+            <datalist id={listId}>
+              {hosts.map((h) => (
+                <option key={h.address} value={h.address}>
+                  {h.interface}
+                  {h.kind === "dummy" ? " (dummy)" : ""}
+                </option>
+              ))}
+            </datalist>
+          </Field>
+        )}
+        {slot.editable && slot.multi && (
+          <Field label="Answers on" hint="Tick every host address that should answer. 127.0.0.1 always does.">
+            <div className="max-h-48 space-y-1 overflow-auto rounded-md border border-line p-2">
+              {hosts.map((h) => (
+                <label key={h.address} className="flex items-center gap-2 text-[13px]">
+                  <input
+                    type="checkbox"
+                    checked={addrs.includes(h.address)}
+                    onChange={(e) =>
+                      setAddrs((cur) =>
+                        e.target.checked
+                          ? [...cur, h.address]
+                          : cur.filter((x) => x !== h.address),
+                      )
+                    }
+                  />
+                  <span className="mono">{h.address}</span>
+                  <span className="text-fg-muted">{h.interface}</span>
+                </label>
+              ))}
+            </div>
+          </Field>
+        )}
         {slot.port_editable && (
           <Field label="Port" hint={`Protocol: ${slot.proto}`}>
             <Input
@@ -627,6 +735,11 @@ function SlotDialog({
               onChange={(e) => setPub(e.target.value)}
             />
           </Field>
+        )}
+        {!slot.editable && !slot.port_editable && !slot.public_supported && (
+          <p className="text-[13px] text-fg-muted">
+            This address is not changed here.
+          </p>
         )}
       </div>
     </Dialog>
