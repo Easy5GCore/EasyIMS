@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Signal, Wifi } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { ageText, cellAccessLabel } from "@/lib/wifi";
 import { Badge, Callout } from "@/components/ui";
+import { AccessBadge } from "@/components/AccessBadge";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import {
   accessLabel,
-  accessTone,
   isAccessSource,
   noPolicyText,
   policyText,
@@ -21,49 +21,9 @@ import {
 export type AccessState = Schemas["AccessState"];
 export type UEAccess = Schemas["UEAccess"];
 export type WrongAPN = Schemas["WrongAPN"];
-type Access = UEAccess["access"];
 
 // The words and tones are lib/access's, shared with the SIP trace.
 export { accessLabel };
-
-const accessTitle: Record<Access, string> = {
-  lte: "Registered over LTE (4G radio), through the packet core",
-  nr: "Registered over 5G NR (New Radio), through the packet core",
-  wifi: "Registered over Wi-Fi, through the packet core's ePDG (evolved Packet Data Gateway): an encrypted tunnel from the phone over the internet",
-};
-
-/** AccessBadge says how a phone reached the IMS: LTE, 5G NR or Wi-Fi.
- * With linked, a Wi-Fi badge leads to the Wi-Fi Calling page. */
-export function AccessBadge({
-  access,
-  linked,
-}: {
-  access: Access;
-  linked?: boolean;
-}) {
-  const Icon = access === "wifi" ? Wifi : Signal;
-  const badge = (
-    <Badge
-      tone={accessTone[access]}
-      title={
-        linked && access === "wifi"
-          ? `${accessTitle[access]}. Open the Wi-Fi Calling page.`
-          : accessTitle[access]
-      }
-      className={linked && access === "wifi" ? "hover:underline" : undefined}
-    >
-      <Icon className="size-3" aria-hidden />
-      {accessLabel[access]}
-    </Badge>
-  );
-  return linked && access === "wifi" ? (
-    <Link to="/wifi" className="inline-flex">
-      {badge}
-    </Link>
-  ) : (
-    badge
-  );
-}
 
 /** useUEAccess asks the P-CSCF which access the phones registered with
  * these identities use (IMSI or MSISDN; see identityKeys). */
@@ -170,6 +130,10 @@ export function RegistrationAccess({ ues }: { ues: UEAccess[] }) {
             <OutsidePools u={u} />
           </div>
           <dl className="mt-2 grid grid-cols-[minmax(110px,max-content)_1fr] gap-x-6 gap-y-1.5 text-[13px]">
+            <dt className="text-fg-muted">Device</dt>
+            <dd className="min-w-0">
+              <DeviceLabel ids={[u.impu]} empty="not reported" />
+            </dd>
             <dt className="text-fg-muted">Phone&apos;s IP address</dt>
             <dd className="mono min-w-0 break-all">{u.ue_ip}</dd>
             {u.access === "wifi" ? (

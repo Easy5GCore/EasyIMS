@@ -5973,6 +5973,92 @@
         ],
         "type": "object"
       },
+      "Device": {
+        "additionalProperties": false,
+        "properties": {
+          "first_seen": {
+            "description": "When this device was first seen for the identity",
+            "format": "date-time",
+            "type": "string"
+          },
+          "identity": {
+            "description": "The identity it registered as: an IMSI or an MSISDN without +",
+            "type": "string"
+          },
+          "label": {
+            "description": "Vendor, model and OS in one line; the (clipped) User-Agent when nothing was recognised",
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "When it was last seen registering",
+            "format": "date-time",
+            "type": "string"
+          },
+          "model": {
+            "description": "The model (name and code when known); empty when the User-Agent names none",
+            "type": "string"
+          },
+          "os": {
+            "description": "The operating system and version when the User-Agent gives them",
+            "type": "string"
+          },
+          "recognised": {
+            "description": "True when a vendor or model was read from the User-Agent",
+            "type": "boolean"
+          },
+          "registered": {
+            "description": "True while the identity is registered now",
+            "type": "boolean"
+          },
+          "user_agent": {
+            "description": "The User-Agent of its last REGISTER, as sent",
+            "type": "string"
+          },
+          "vendor": {
+            "description": "The maker, or the app's name for a softphone; empty when not recognised",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity",
+          "user_agent",
+          "first_seen",
+          "last_seen",
+          "registered",
+          "label",
+          "recognised"
+        ],
+        "type": "object"
+      },
+      "DevicesOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DevicesOutput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "What the device is read from: the REGISTER's User-Agent (no TAC database is used)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "devices",
+          "source"
+        ],
+        "type": "object"
+      },
       "DiameterPeer": {
         "additionalProperties": false,
         "properties": {
@@ -22021,6 +22107,10 @@
             "description": "Its last REGISTER's 200 OK",
             "format": "date-time",
             "type": "string"
+          },
+          "user_agent": {
+            "description": "The User-Agent of the UE's last REGISTER",
+            "type": "string"
           }
         },
         "required": [
@@ -27386,6 +27476,38 @@
           "config"
         ],
         "x-permission": "config.write"
+      }
+    },
+    "/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicesOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The last device (vendor, model, OS, from the REGISTER's User-Agent) seen behind each subscriber identity, with when it was last seen and whether it is registered now",
+        "tags": [
+          "subscribers"
+        ],
+        "x-permission": "subscribers.read"
       }
     },
     "/history/{kind}": {

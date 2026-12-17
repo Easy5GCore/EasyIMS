@@ -94,6 +94,9 @@ type UEAccess struct {
 	LastCell           string `json:"last_cell,omitempty" required:"false"`
 	LastCellAccess     string `json:"last_cell_access,omitempty" required:"false"`
 	LastCellAgeSeconds int    `json:"last_cell_age_seconds,omitempty" required:"false" doc:"cell-info-age: how long ago the UE saw that cell; 0 when not given"`
+	// UserAgent is the User-Agent of its last REGISTER (htable ue_dev); empty
+	// when the P-CSCF did not record one.
+	UserAgent string `json:"user_agent,omitempty" required:"false" doc:"The User-Agent of the UE's last REGISTER"`
 	// InUEPool is false for a UE outside every declared UE pool (only set
 	// when pools are declared).
 	InUEPool *bool `json:"in_ue_pool,omitempty" required:"false"`
@@ -483,6 +486,8 @@ func ReadAccess(ctx context.Context, ag KamRPC, s Site, pools []string, now time
 		return st
 	}
 	st.Available = true
+	// The devices: absent on a P-CSCF deployed before the table existed.
+	dev, _ := readHTable(ctx, ag, "ue_dev")
 	for ip, v := range acc {
 		u, ok := ParseUEAccess(ip, v)
 		if !ok || (!u.ExpiresAt.IsZero() && u.ExpiresAt.Before(now)) {
@@ -492,6 +497,7 @@ func ReadAccess(ctx context.Context, ag KamRPC, s Site, pools []string, now time
 			in := inPools(ip, prefixes)
 			u.InUEPool = &in
 		}
+		u.UserAgent = strings.TrimSpace(dev[ip])
 		st.count(u)
 		st.UEs = append(st.UEs, u)
 	}
@@ -571,3 +577,6 @@ func (p *Provisioner) UEAccess(ctx context.Context, ag KamRPC) (*AccessState, er
 	}
 	return ReadAccess(ctx, ag, s, pools, time.Now()), nil
 }
+
+// IMPUUser is an IMPU's user part (the IMSI, or the MSISDN without "+").
+func IMPUUser(impu string) string { return impuUser(impu) }

@@ -42,7 +42,7 @@ var kamMethods = map[string]bool{
 // Nothing secret is in them; other tables (IPsec clients, N5 sessions)
 // stay closed.
 var kamTables = map[string]map[string]bool{
-	"pcscf": {"ue_acc": true, "ue_access": true, "wifi_bad_apn": true},
+	"pcscf": {"ue_acc": true, "ue_access": true, "ue_dev": true, "wifi_bad_apn": true},
 }
 
 var rtpCommands = map[string]bool{"ping": true, "statistics": true, "list": true}

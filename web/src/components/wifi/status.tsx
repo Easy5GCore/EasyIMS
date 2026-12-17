@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { type Schemas } from "@/lib/api";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Badge, Callout, Table, Td, Th } from "@/components/ui";
+import { AccessBadge } from "@/components/AccessBadge";
+import { DeviceLabel } from "@/components/DeviceLabel";
 import {
-  AccessBadge,
   AccessSourceText,
   LastCell,
   OutsidePools,
@@ -281,8 +282,11 @@ export function AccessTable({
             <Td>
               <AccessBadge access={u.access} linked={linkWiFi} />
             </Td>
-            <Td className="mono max-w-80 truncate text-[12.5px]" title={u.impu}>
-              {u.impu}
+            <Td className="max-w-80 text-[12.5px]">
+              <div className="mono truncate" title={u.impu}>
+                {u.impu}
+              </div>
+              <DeviceLabel ids={[u.impu]} className="block truncate" />
             </Td>
             <Td className="text-[12.5px]">
               <span className="mono">{u.ue_ip}</span> <OutsidePools u={u} />

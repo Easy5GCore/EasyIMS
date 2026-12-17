@@ -31,6 +31,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/db"
+	"github.com/paulmataruso/easyims/internal/devices"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logging"
@@ -266,8 +267,11 @@ func run(cfgPath string) error {
 	callRecs := callrecords.New(database, agent, log)
 	// Calls to or from a test line are flagged synthetic and left out of usage reports.
 	callRecs.Synthetic = testPhone.IsSyntheticNumber
+	devs := devices.New(database, log)
+	devs.Read = func(ctx context.Context) (*ims.AccessState, error) { return provisioner.UEAccess(ctx, agent) }
 	deps := api.Deps{
-		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
+		Devices: devs,
+		Config:  cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
@@ -281,9 +285,10 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(10)
+	bg.Add(11)
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
+	go func() { defer bg.Done(); devs.Run(ctx) }()
 	go func() { defer bg.Done(); testPhone.Loop(ctx) }()
 	// Voicemail: heard messages past the site's retention, hourly.
 	go func() { defer bg.Done(); api.VoicemailRetention(ctx, deps) }()

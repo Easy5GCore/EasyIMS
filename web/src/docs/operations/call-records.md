@@ -34,7 +34,7 @@ On-net (between two subscribers), PSTN out and PSTN in (through the gateway and 
 
 ## Finding and exporting calls
 
-Filter by number, dates, result, direction, access network (VoLTE, VoNR, VoWiFi, either side) and carrier. A row opens to show every field. **Open SIP trace** appears while the trace still holds the call; **Charging record** appears when the call was charged (see [Charging](/docs/ims/charging)).
+Filter by number, dates, result, direction, access network (VoLTE, VoNR, VoWiFi, either side) and carrier. A row opens to show every field. The Access column shows the same VoLTE, VoNR and VoWiFi badges as the SIP trace, caller side then answering side, and the caller and called numbers show the phone model when it is known (see [Subscribers and the HSS](/docs/ims/subscribers-and-hss)). **Open SIP trace** appears while the trace still holds the call; **Charging record** appears when the call was charged (see [Charging](/docs/ims/charging)).
 
 **Export CSV** downloads the calls matching the filter, at most 100,000, newest first. It needs `cdr.export`, and every download is written to the [audit log](/docs/operations/audit). Cells a spreadsheet would read as formulas are defused with a leading apostrophe.
 

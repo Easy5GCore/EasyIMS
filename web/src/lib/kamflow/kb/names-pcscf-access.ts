@@ -49,6 +49,16 @@ export const pcscfAccessNames: NameDoc[] = [
   },
   {
     type: "htable",
+    name: "ue_dev",
+    component: P,
+    summary:
+      "The device behind each registered UE, by UE IP address: the User-Agent of its last REGISTER, as sent.",
+    details:
+      "Written by route UE_ACCESS_RECORD on the 200 OK of a REGISTER, only when the REGISTER carried a User-Agent (`$T_req($hdr(User-Agent))`), with the registration's expiry (`$shtex`) so it goes when the UE's other records go; removed with them by route UE_ACCESS_FORGET (`sht_rm`). Not saved to the database: easyims-api reads it with the `htable.dump` RPC (only this table, `ue_acc`, `ue_access` and `wifi_bad_apn`), names the vendor, model and operating system from it, and keeps the last device it saw for each identity in its own database, so the GUI can still show the device (with when it was last seen) after the phone left. `size=8;autoexpire=UE_REGISTRATION_EXPIRES`. Only the User-Agent is read: no IMEI or TAC is stored.",
+    ref: "RFC 3261 20.41",
+  },
+  {
+    type: "htable",
     name: "wifi_bad_apn",
     component: P,
     summary:

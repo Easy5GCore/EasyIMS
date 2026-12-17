@@ -1,12 +1,11 @@
 import { Fragment } from "react";
 import { Signal, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui";
+import { AccessBadge } from "@/components/AccessBadge";
 import {
   ACCESSES,
   accessLabel,
   accessSummary,
-  accessTone,
   isAccess,
   serviceLabel,
   toggleAccess,
@@ -129,9 +128,7 @@ export function DialogAccess({
                   +
                 </span>
               )}
-              <Badge tone={accessTone[a]} className="px-1.5">
-                {serviceLabel[a]}
-              </Badge>
+              <AccessBadge access={a} title={serviceTitle(a)} />
             </Fragment>
           ))}
         </Fragment>
@@ -139,6 +136,8 @@ export function DialogAccess({
     </span>
   );
 }
+
+const serviceTitle = (a: Access) => `${serviceLabel[a]}: ${accessLabel[a]}`;
 
 const radios = (l: readonly string[]) =>
   l

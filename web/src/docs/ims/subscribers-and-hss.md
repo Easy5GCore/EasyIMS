@@ -221,6 +221,14 @@ choice, the S-CSCF the RTR went to, and the identities ended at the S-CSCF direc
 > Change **SQN** by hand only to recover a SIM or after moving subscribers from another HSS. pyHSS
 > advances it by itself and resynchronises when a SIM reports it out of range.
 
+## The device behind a subscriber
+
+Next to a subscriber, wherever a table shows one, the GUI names the phone: vendor, model and operating system (for example "Samsung Galaxy S24 (SM-S921B) · Android 14" or "iPhone · iOS 17.4"). These tables show it: Subscribers, a subscriber's page, Call records (caller and called), SMS and MMS lists, the SIP trace list and the Wi-Fi Calling and Health registration lists. Hover the text to see the raw User-Agent and when the device was last seen.
+
+The device is read from the **User-Agent** of the phone's SIP REGISTER. The P-CSCF records it (htable `ue_dev`) when the registration succeeds, and EasyIMS keeps the last device it saw for each identity (IMSI or MSISDN) in its own database. A phone that is not registered keeps its last device, shown dimmed with "last seen". A subscriber that never registered shows nothing, or "never seen registering" on its own page.
+
+The names come from a small built-in mapping of common vendors and model codes (Samsung "SM-" codes, Pixel, iPhone and iPad, Motorola, OnePlus, Xiaomi, Huawei, Sony, Nokia and common softphones). A User-Agent the mapping does not know is shown as sent. EasyIMS does **not** look up the IMEI's TAC (the +sip.instance of the Contact) in a model database: no TAC list that may be bundled offline was verified, so the model comes from the User-Agent only. Some phones put no model in their User-Agent; those show the vendor or the raw text.
+
 ## Best practices
 
 - **Import from Open5GS** whenever the core already has the subscriber. It guarantees identical

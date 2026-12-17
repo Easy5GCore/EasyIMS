@@ -1410,6 +1410,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last device (vendor, model, OS, from the REGISTER's User-Agent) seen behind each subscriber identity, with when it was last seen and whether it is registered now */
+        get: operations["listDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history/{kind}": {
         parameters: {
             query?: never;
@@ -6564,6 +6581,45 @@ export interface components {
             sent_to: string;
             /** @description The HSS had an S-CSCF serving the subscriber when asked */
             was_registered: boolean;
+        };
+        Device: {
+            /**
+             * Format: date-time
+             * @description When this device was first seen for the identity
+             */
+            first_seen: string;
+            /** @description The identity it registered as: an IMSI or an MSISDN without + */
+            identity: string;
+            /** @description Vendor, model and OS in one line; the (clipped) User-Agent when nothing was recognised */
+            label: string;
+            /**
+             * Format: date-time
+             * @description When it was last seen registering
+             */
+            last_seen: string;
+            /** @description The model (name and code when known); empty when the User-Agent names none */
+            model?: string;
+            /** @description The operating system and version when the User-Agent gives them */
+            os?: string;
+            /** @description True when a vendor or model was read from the User-Agent */
+            recognised: boolean;
+            /** @description True while the identity is registered now */
+            registered: boolean;
+            /** @description The User-Agent of its last REGISTER, as sent */
+            user_agent: string;
+            /** @description The maker, or the app's name for a softphone; empty when not recognised */
+            vendor?: string;
+        };
+        DevicesOutput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DevicesOutput.json
+             */
+            readonly $schema?: string;
+            devices: components["schemas"]["Device"][];
+            /** @description What the device is read from: the REGISTER's User-Agent (no TAC database is used) */
+            source: string;
         };
         DiameterPeer: {
             apps: string[];
@@ -12369,6 +12425,8 @@ export interface components {
              * @description Its last REGISTER's 200 OK
              */
             updated_at: string;
+            /** @description The User-Agent of the UE's last REGISTER */
+            user_agent?: string;
         };
         UnitActionResponse: {
             /**
@@ -15745,6 +15803,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevisionMeta"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicesOutput"];
                 };
             };
             /** @description Error */
