@@ -65,7 +65,7 @@ func TestServiceHostOSPF(t *testing.T) {
 
 func TestServiceHostBGP(t *testing.T) {
 	m := plainModel()
-	m.Routing = &Routing{Transits: []Transit{{Interface: "vlan100"}}, BGP: &BGP{ASN: 65010, Neighbors: []Neighbor{neighbor("10.0.100.1", 65001)}}, Import: ImportPolicy{Preset: ImportDefaultAndPool}}
+	m.Routing = &Routing{Transits: []Transit{{Interface: "vlan100"}}, BGP: &BGP{ASN: 64512, Neighbors: []Neighbor{neighbor("10.0.100.1", 65001)}}, Import: ImportPolicy{Preset: ImportDefaultAndPool}}
 	p := PlanServiceHost(m, svcAddrs(), nil)
 	if p.Routing != "bgp" || len(p.Announce) != 3 || !reflect.DeepEqual(p.Announce[0].Via, []string{ProtoBGP}) {
 		t.Fatalf("%+v", p)
@@ -77,7 +77,7 @@ func TestServiceHostBGP(t *testing.T) {
 
 func TestServiceHostBGPWithoutIPv4NeighborIsNotRouted(t *testing.T) {
 	m := plainModel()
-	m.Routing = &Routing{Transits: []Transit{{Interface: "vlan100"}}, BGP: &BGP{ASN: 65010}}
+	m.Routing = &Routing{Transits: []Transit{{Interface: "vlan100"}}, BGP: &BGP{ASN: 64512}}
 	p := PlanServiceHost(m, svcAddrs(), nil)
 	if !p.NoRouting || len(p.Announce) != 0 {
 		t.Fatalf("%+v", p)
