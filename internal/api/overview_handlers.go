@@ -31,20 +31,31 @@ func (s *Server) registerOverview() {
 			if _, err := require(ctx, auth.PermServicesRead); err != nil {
 				return nil, err
 			}
-			c := &s.overview
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			if c.val == nil || time.Since(c.at) > overviewTTL {
-				// Not the request's context: a client going away mustn't
-				// leave a half-read result in the cache.
-				gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
-				o, err := s.d.IMS.Overview(gctx, s.d.Agent)
-				cancel()
-				if err != nil {
-					return nil, s.internal(err)
-				}
-				c.val, c.at = o, time.Now()
+			o, err := s.overviewCached(ctx)
+			if err != nil {
+				return nil, s.internal(err)
 			}
-			return &struct{ Body ims.IMSOverview }{Body: *c.val}, nil
+			return &struct{ Body ims.IMSOverview }{Body: *o}, nil
 		})
+}
+
+// overviewCached returns the Overview figures, reading them again when the
+// cached ones are older than overviewTTL. The Overview page and the alert
+// evaluator share it.
+func (s *Server) overviewCached(ctx context.Context) (*ims.IMSOverview, error) {
+	c := &s.overview
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.val == nil || time.Since(c.at) > overviewTTL {
+		// Not the request's context: a client going away mustn't
+		// leave a half-read result in the cache.
+		gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+		o, err := s.d.IMS.Overview(gctx, s.d.Agent)
+		cancel()
+		if err != nil {
+			return nil, err
+		}
+		c.val, c.at = o, time.Now()
+	}
+	return c.val, nil
 }

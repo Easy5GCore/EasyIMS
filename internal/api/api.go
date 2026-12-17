@@ -94,6 +94,8 @@ type Server struct {
 	bk backupRuntime
 	// mms is MMS's phones database and reconciler (ADR-0030).
 	mms mmsRuntime
+	// alerts is the alert evaluator (docs/decisions/alerts-notifications.md).
+	alerts alertRuntime
 }
 
 func init() {
@@ -191,6 +193,7 @@ func New(d Deps) http.Handler { return NewServer(d).Handler() }
 func NewServer(d Deps) *Server {
 	s := &Server{d: d}
 	s.mms.kick = make(chan struct{}, 1)
+	s.initAlerts()
 	return s
 }
 
@@ -298,6 +301,7 @@ func (s *Server) handler() http.Handler {
 		s.registerOpen5GS()
 		s.registerBackup()
 		s.registerBackupSchedule()
+		s.registerAlerts()
 		s.registerNetwork()
 		s.registerRouting()
 		s.registerPacketCore()

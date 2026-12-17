@@ -281,7 +281,7 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(10)
+	bg.Add(11)
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
 	go func() { defer bg.Done(); testPhone.Loop(ctx) }()
@@ -338,6 +338,8 @@ func run(cfgPath string) error {
 	go func() { defer bg.Done(); logSvc.Run(ctx) }()
 	// Scheduled backups (ADR-0034): starts the jobs of the Backup & restore schedules.
 	go func() { defer bg.Done(); apiServer.RunBackupSchedule(ctx) }()
+	// Alerts (docs/decisions/alerts-notifications.md): evaluates the alert rules and sends notifications.
+	go func() { defer bg.Done(); apiServer.RunAlerts(ctx) }()
 	// MMS (ADR-0030): the MMSC's SMPP link to the SMSC and the MM1 front's
 	// subscriber list, kept in step.
 	go func() { defer bg.Done(); apiServer.RunMMS(ctx) }()

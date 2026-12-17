@@ -38,6 +38,7 @@ import { NetworkPage } from "@/routes/network";
 import { validateNetworkSearch } from "@/lib/networktabs";
 import { validateTraceSearch } from "@/lib/tracesearch";
 import { HealthPage } from "@/routes/health";
+import { AlertsPage, validateAlertsSearch } from "@/routes/alerts";
 import { DashboardsPage } from "@/routes/dashboards";
 import { PacketCorePage } from "@/routes/packet-core";
 import { SystemPage, validateSystemSearch } from "@/routes/system";
@@ -222,6 +223,12 @@ export function makeRouter(qc: QueryClient) {
         validateSearch: validateNetworkSearch,
       }),
       route("/health", HealthPage),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/alerts",
+        component: AlertsPage,
+        validateSearch: validateAlertsSearch,
+      }),
       route("/dashboards", DashboardsPage),
       route("/packet-core", PacketCorePage),
       createRoute({
