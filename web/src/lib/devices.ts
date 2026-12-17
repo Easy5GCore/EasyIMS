@@ -12,6 +12,8 @@ export interface DeviceInfo {
   recognised: boolean;
   last_seen: string;
   registered: boolean;
+  /** On the call records page: the record numbers the device was matched for. */
+  numbers?: string[];
 }
 
 /**
@@ -31,7 +33,16 @@ export function identityOf(v: string | null | undefined): string {
 
 /** deviceIndex keys the devices by identity. */
 export function deviceIndex(list: readonly DeviceInfo[]): Map<string, DeviceInfo> {
-  return new Map(list.map((d) => [d.identity, d]));
+  const m = new Map<string, DeviceInfo>();
+  for (const d of list) m.set(d.identity, d);
+  // A device stored under an IMSI is also found by the numbers it was matched for.
+  for (const d of list) {
+    for (const n of d.numbers ?? []) {
+      const have = m.get(n);
+      if (!have || d.last_seen > have.last_seen) m.set(n, d);
+    }
+  }
+  return m;
 }
 
 /**

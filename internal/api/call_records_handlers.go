@@ -12,7 +12,6 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/callrecords"
-	"github.com/paulmataruso/easyims/internal/devices"
 	"github.com/paulmataruso/easyims/internal/settingsver"
 )
 
@@ -50,7 +49,7 @@ type CallRecordPage struct {
 	Settings  callrecords.CallRecordSettings `json:"settings"`
 	// Devices are the devices behind the numbers on this page only, so the
 	// page shows device labels without subscribers.read.
-	Devices []devices.Device `json:"devices" doc:"The last device seen behind each number named by the records of this page, not the whole device list"`
+	Devices []RecordDevice `json:"devices" doc:"The last device seen behind each number named by the records of this page, not the whole device list"`
 }
 
 func (s *Server) callRecordsErr(err error) error {
@@ -91,10 +90,10 @@ func (s *Server) registerCallRecords() {
 			if err != nil {
 				return nil, s.callRecordsErr(err)
 			}
-			devs := []devices.Device{}
+			devs := []RecordDevice{}
 			if len(p.Records) > 0 {
 				if all, err := s.deviceList(ctx); err == nil {
-					devs = devicesForRecords(all, p.Records)
+					devs = devicesForRecords(all, p.Records, s.imsiOfNumber(ctx))
 				}
 			}
 			return &struct{ Body CallRecordPage }{Body: CallRecordPage{CallRecordList: *p, Collector: svc().Status(), Settings: st, Devices: devs}}, nil
@@ -232,4 +231,24 @@ func (s *Server) registerCallRecords() {
 			svc().Collect(ctx)
 			return nil, nil
 		})
+}
+
+// imsiOfNumber looks a record number up among the subscribers (read-only)
+// and gives its IMSI; each number is looked up once per page.
+func (s *Server) imsiOfNumber(ctx context.Context) func(string) string {
+	if s.d.Subscribers == nil {
+		return nil
+	}
+	seen := map[string]string{}
+	return func(n string) string {
+		if v, ok := seen[n]; ok {
+			return v
+		}
+		imsi := ""
+		if sub, err := s.d.Subscribers.Find(ctx, n); err == nil {
+			imsi = sub.IMSI
+		}
+		seen[n] = imsi
+		return imsi
+	}
 }

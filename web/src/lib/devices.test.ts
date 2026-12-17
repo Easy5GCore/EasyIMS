@@ -36,3 +36,10 @@ test("every table with a subscriber shows the device, every access the one badge
   for (const f of ["components/wifi/access.tsx", "components/trace/Access.tsx"])
     assert.doesNotMatch(read(f), /export function AccessBadge\b/, "no second badge in " + f);
 });
+
+test("a device stored under an IMSI is found by the record numbers it was matched for", () => {
+  const d = { ...dev("001010000000001", "2026-12-01T00:00:00Z"), numbers: ["15550001111"] };
+  const idx = deviceIndex([d]);
+  assert.equal(findDevice(idx, "+15550001111")?.identity, "001010000000001");
+  assert.equal(findDevice(idx, "15559999999"), undefined);
+});
