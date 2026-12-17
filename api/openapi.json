@@ -24573,6 +24573,54 @@
         "x-permission": "backup.full"
       }
     },
+    "/backup/targets/{id}/files/{name}/download": {
+      "get": {
+        "operationId": "downloadBackupTargetFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "pattern": "^t[0-9a-f]{8}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "pattern": "^easyims-[A-Za-z0-9-]+\\.easyims-(backup|subscribers)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a backup file from a target, read back from it and streamed as stored (encrypted)",
+        "tags": [
+          "backup"
+        ],
+        "x-permission": "backup.full",
+        "x-permission-conditional": "backup.subscribers"
+      }
+    },
     "/backup/targets/{id}/host-key/accept": {
       "post": {
         "operationId": "acceptBackupTargetHostKey",

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,6 +40,20 @@ func TestLocalTarget(t *testing.T) {
 	ents, _ := os.ReadDir(dir)
 	if len(ents) != 1 {
 		t.Fatalf("leftovers: %v", ents)
+	}
+	f, size, err := e.TargetOpen(dir, name)
+	if err != nil || size != int64(len(data)) {
+		t.Fatalf("open: %d %v", size, err)
+	}
+	if b, _ := io.ReadAll(f); string(b) != string(data) {
+		t.Fatal("open returned different content")
+	}
+	f.Close()
+	if _, _, err := e.TargetOpen(dir, "easyims-ims1-20261214T040000Z.easyims-backup"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("open missing: %v", err)
+	}
+	if _, _, err := e.TargetOpen(dir, "../etc/passwd"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("open odd name: %v", err)
 	}
 	// Only backup file names are written or deleted; system and store
 	// directories and odd paths are refused.

@@ -178,6 +178,28 @@ func (e *Engine) TargetList(dir string) ([]LocalFile, error) {
 	return out, nil
 }
 
+// TargetOpen opens one backup file in dir for streaming and returns its
+// size. Only regular files named like backups are opened.
+func (e *Engine) TargetOpen(dir, name string) (*os.File, int64, error) {
+	p, err := e.targetFile(dir, name)
+	if err != nil {
+		return nil, 0, err
+	}
+	f, err := os.Open(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, 0, ErrNotFound
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, 0, ErrNotFound
+	}
+	return f, fi.Size(), nil
+}
+
 // TargetDelete removes one backup file from dir.
 func (e *Engine) TargetDelete(dir, name string) error {
 	p, err := e.targetFile(dir, name)

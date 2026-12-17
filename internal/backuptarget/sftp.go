@@ -234,6 +234,22 @@ func (t *sftpTarget) List(_ context.Context) ([]Object, error) {
 	return out, nil
 }
 
+func (t *sftpTarget) Open(_ context.Context, name string) (io.ReadCloser, int64, error) {
+	if !backupfmt.ValidName(name) {
+		return nil, 0, fmt.Errorf("%q is not a backup file name", name)
+	}
+	f, err := t.cl.Open(path.Join(t.dir(), name))
+	if err != nil {
+		return nil, 0, fmt.Errorf("open %s: %w", name, err)
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, 0, err
+	}
+	return f, fi.Size(), nil
+}
+
 func (t *sftpTarget) Delete(_ context.Context, name string) error {
 	if !backupfmt.ValidName(name) {
 		return fmt.Errorf("%q is not a backup file name", name)

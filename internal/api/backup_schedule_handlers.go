@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strconv"
 	"slices"
 	"strings"
 	"time"
@@ -513,6 +515,60 @@ func (s *Server) registerBackupSchedule() {
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "backup.target.rotate_key", TargetType: "backup_target", TargetID: t.ID, Details: map[string]any{"name": t.Name}})
 			return s.targetResponse(ctx, t.ID)
+		})
+
+	type targetFilePath struct {
+		ID   string `path:"id" maxLength:"16" pattern:"^t[0-9a-f]{8}$"`
+		Name string `path:"name" maxLength:"200" pattern:"^easyims-[A-Za-z0-9-]+\\.easyims-(backup|subscribers)$"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "downloadBackupTargetFile", Method: http.MethodGet, Path: "/backup/targets/{id}/files/{name}/download",
+		Summary: "Download a backup file from a target, read back from it and streamed as stored (encrypted)", Tags: tags},
+		func(ctx context.Context, in *targetFilePath) (*huma.StreamResponse, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			if !backupfmt.ValidName(in.Name) {
+				return nil, huma.Error404NotFound("not a backup file name")
+			}
+			if backupfmt.KindOfName(in.Name) == backupfmt.KindSubscribers {
+				// The file holds every subscriber's keys.
+				if _, err := require(ctx, auth.PermBackupSubscribers); err != nil {
+					return nil, err
+				}
+			}
+			ts, err := s.targetsOrErr(ctx)
+			if err != nil {
+				return nil, err
+			}
+			t, i := findTarget(ts, in.ID)
+			if i < 0 {
+				return nil, huma.Error404NotFound("no such target")
+			}
+			// The connection lives as long as the stream, not the 60 s a
+			// listing gets; the request context ends it when the client goes.
+			tg, err := s.openTarget(ctx, t)
+			if err != nil {
+				return nil, huma.Error502BadGateway(err.Error())
+			}
+			body, size, err := tg.Open(ctx, in.Name)
+			if err != nil {
+				tg.Close()
+				s.auditWrite(ctx, audit.Entry{Action: "backup.download", TargetType: "backup", TargetID: in.Name, Result: audit.ResultFailure, Error: err.Error(),
+					Details: map[string]any{"target": t.Name}})
+				return nil, huma.Error502BadGateway(err.Error())
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "backup.download", TargetType: "backup", TargetID: in.Name, Details: map[string]any{"size": size, "target": t.Name}})
+			return &huma.StreamResponse{Body: func(hc huma.Context) {
+				defer tg.Close()
+				defer body.Close()
+				hc.SetHeader("Content-Type", "application/octet-stream")
+				hc.SetHeader("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, in.Name))
+				hc.SetHeader("Cache-Control", "no-store")
+				if size > 0 {
+					hc.SetHeader("Content-Length", strconv.FormatInt(size, 10))
+				}
+				_, _ = io.Copy(hc.BodyWriter(), body)
+			}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "listBackupTargetFiles", Method: http.MethodGet, Path: "/backup/targets/{id}/files",

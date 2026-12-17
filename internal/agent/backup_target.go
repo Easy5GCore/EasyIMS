@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/backup"
@@ -11,6 +13,7 @@ import (
 // sandboxed, so the agent writes the copies.
 func (s *Server) targetRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backup/target/put", s.withBackup(s.handleTargetPut))
+	mux.HandleFunc("GET /v1/backup/target/get", s.withBackup(s.handleTargetGet))
 	mux.HandleFunc("POST /v1/backup/target/test", s.withBackup(s.handleTargetDir("test")))
 	mux.HandleFunc("POST /v1/backup/target/list", s.withBackup(s.handleTargetDir("list")))
 	mux.HandleFunc("POST /v1/backup/target/delete", s.withBackup(s.handleTargetDir("delete")))
@@ -30,6 +33,18 @@ func (s *Server) handleTargetPut(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("agent: backup copied to a target directory", "dir", q.Get("dir"), "name", q.Get("name"))
 	writeJSON(w, agentapi.TargetPutResult{SHA256: sum})
+}
+
+func (s *Server) handleTargetGet(w http.ResponseWriter, r *http.Request) {
+	f, size, err := s.backup.TargetOpen(r.URL.Query().Get("dir"), r.URL.Query().Get("name"))
+	if err != nil {
+		backupErr(w, err)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	_, _ = io.Copy(w, f)
 }
 
 func (s *Server) handleTargetDir(op string) http.HandlerFunc {

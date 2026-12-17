@@ -215,6 +215,21 @@ func (t *s3Target) List(ctx context.Context) ([]Object, error) {
 	return out, nil
 }
 
+func (t *s3Target) Open(ctx context.Context, name string) (io.ReadCloser, int64, error) {
+	if !backupfmt.ValidName(name) {
+		return nil, 0, fmt.Errorf("%q is not a backup file name", name)
+	}
+	st, err := t.cl.StatObject(ctx, t.cfg.Bucket, t.key(name), minio.StatObjectOptions{})
+	if err != nil {
+		return nil, 0, fmt.Errorf("open %s: %w", name, explainS3(err))
+	}
+	o, err := t.cl.GetObject(ctx, t.cfg.Bucket, t.key(name), minio.GetObjectOptions{})
+	if err != nil {
+		return nil, 0, fmt.Errorf("open %s: %w", name, explainS3(err))
+	}
+	return o, st.Size, nil
+}
+
 func (t *s3Target) Delete(ctx context.Context, name string) error {
 	if !backupfmt.ValidName(name) {
 		return fmt.Errorf("%q is not a backup file name", name)

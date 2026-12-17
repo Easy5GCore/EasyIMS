@@ -13,6 +13,7 @@ import (
 type LocalAgent interface {
 	TargetTest(ctx context.Context, dir string) error
 	TargetList(ctx context.Context, dir string) ([]agentapi.TargetFile, error)
+	TargetOpen(ctx context.Context, dir, name string) (io.ReadCloser, int64, error)
 	TargetDelete(ctx context.Context, dir, name string) error
 	TargetPut(ctx context.Context, dir, name string, size int64, sha256 string, body io.Reader) (*agentapi.TargetPutResult, error)
 }
@@ -56,6 +57,10 @@ func (t *pathTarget) List(ctx context.Context) ([]Object, error) {
 		out = append(out, Object{Name: f.Name, Size: f.Size, ModTime: f.ModTime})
 	}
 	return out, nil
+}
+
+func (t *pathTarget) Open(ctx context.Context, name string) (io.ReadCloser, int64, error) {
+	return t.ag.TargetOpen(ctx, t.dir, name)
 }
 
 func (t *pathTarget) Delete(ctx context.Context, name string) error {

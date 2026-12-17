@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -200,6 +201,19 @@ func TestSFTPTarget(t *testing.T) {
 	got, _ := os.ReadFile(filepath.Join(srv.root, "backups", names[0]))
 	if !bytes.Equal(got, data) {
 		t.Fatal("stored content differs")
+	}
+	// A stored file reads back byte for byte, streamed.
+	rc, rsize, err := tg.Open(ctx, names[0])
+	if err != nil || rsize != int64(len(data)) {
+		t.Fatalf("open: %d %v", rsize, err)
+	}
+	back, _ := io.ReadAll(rc)
+	rc.Close()
+	if !bytes.Equal(back, data) {
+		t.Fatal("open returned different content")
+	}
+	if _, _, err := tg.Open(ctx, "passwd"); err == nil {
+		t.Fatal("opened a non-backup name")
 	}
 	// A source that doesn't match the announced size or SHA-256 is refused, leaving nothing.
 	bad := name(host, backupfmt.KindFull, base.AddDate(0, 0, 9))
