@@ -47,7 +47,7 @@ var hostFunctions = []Function{
 	{ID: "routing", Title: "Dynamic routing", Group: "host", Units: []string{"frr.service"}},
 	{ID: "firewall", Title: "Firewall", Group: "host", Kernel: true},
 	{ID: "easyims", Title: "EasyIMS", Group: "management",
-		Units: []string{"easyims-api.service", "easyims-agent.service", "easyims-net-guard.service", "easyims-firewall.service"}},
+		Units: []string{"easyims-api.service", "easyims-agent.service", "easyims-net-guard.service", "easyims-firewall.service", "easyims-host-guard.service"}},
 }
 
 // Catalog maps functions to their units and back.

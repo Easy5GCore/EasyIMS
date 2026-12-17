@@ -63,7 +63,7 @@ ssh "${ssh_opts[@]}" "$target" 'bash -s' <<'REMOTE'
 set -euo pipefail
 d=$(mktemp -d); tar -C "$d" -xzf /tmp/easyims-bundle.tgz; rm -f /tmp/easyims-bundle.tgz
 sudo install -m 0755 "$d"/easyims-api "$d"/easyims-agent "$d"/easyimsctl "$d"/easyims-mmtel "$d"/easyims-chfgw "$d"/easyims-mm1 /usr/bin/
-sudo install -m 0644 "$d"/easyims-api.service "$d"/easyims-agent.service "$d"/easyims-net-guard.service "$d"/easyims-firewall.service /etc/systemd/system/
+sudo install -m 0644 "$d"/easyims-api.service "$d"/easyims-agent.service "$d"/easyims-net-guard.service "$d"/easyims-firewall.service "$d"/easyims-host-guard.service /etc/systemd/system/
 getent group easyims >/dev/null || sudo groupadd --system easyims
 getent passwd easyims >/dev/null || sudo useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims
 sudo install -d -m 0750 -o root -g easyims /etc/easyims
@@ -82,7 +82,7 @@ sudo bash "$d"/install-mmsc.sh "$d"/vectorcore-mmsc
 sudo bash "$d"/install-frr.sh
 rm -rf "$d"
 sudo systemctl daemon-reload
-sudo systemctl enable easyims-net-guard.service easyims-firewall.service
+sudo systemctl enable easyims-net-guard.service easyims-firewall.service easyims-host-guard.service
 sudo systemctl enable --now easyims-agent.service
 sudo systemctl restart easyims-agent.service
 sudo systemctl enable easyims-api.service
