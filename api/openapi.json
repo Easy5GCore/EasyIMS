@@ -9838,6 +9838,32 @@
         ],
         "type": "object"
       },
+      "HostPlanBodyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostPlanBodyBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addresses": {
+            "description": "The plan's L3 service addresses (/32 each)",
+            "items": {
+              "$ref": "#/components/schemas/NetworkServiceAddr"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "addresses"
+        ],
+        "type": "object"
+      },
       "HostTime": {
         "additionalProperties": false,
         "properties": {
@@ -13917,6 +13943,142 @@
         ],
         "type": "object"
       },
+      "NetworkHostAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "CIDR, always a /32",
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "new": {
+            "description": "Created by this change; false: already in the network model",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "interface",
+          "new"
+        ],
+        "type": "object"
+      },
+      "NetworkHostAnnounce": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "Protocols this change adds to an announcement that already existed",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "new": {
+            "description": "The announcement is created by this change",
+            "type": "boolean"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "via": {
+            "description": "All protocols that announce it after the change",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "prefix",
+          "via",
+          "new",
+          "added"
+        ],
+        "type": "object"
+      },
+      "NetworkHostPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetworkHostPlan.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkHostAddress"
+            },
+            "type": "array"
+          },
+          "announce": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkHostAnnounce"
+            },
+            "type": "array"
+          },
+          "changed": {
+            "description": "false: the model already has everything (nothing to stage)",
+            "type": "boolean"
+          },
+          "interface": {
+            "description": "The dummy interface that holds the /32s",
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/NetworkModel",
+            "description": "The network model with the plan applied: stage it on the Network page (review and apply)"
+          },
+          "new_interface": {
+            "type": "boolean"
+          },
+          "no_routing": {
+            "description": "Nothing can announce the /32s (no OSPF, no BGP with an IPv4 neighbor): the upstream router needs static routes to them",
+            "type": "boolean"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "description": "What the network model's own validation says about the result; a plan with problems can't be applied",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "routing": {
+            "description": "Which dynamic routing the model has (the plan uses all of it)",
+            "enum": [
+              "none",
+              "ospf",
+              "bgp",
+              "ospf+bgp"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "interface",
+          "new_interface",
+          "addresses",
+          "announce",
+          "routing",
+          "no_routing",
+          "notes",
+          "problems",
+          "changed"
+        ],
+        "type": "object"
+      },
       "NetworkImportPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -15231,6 +15393,23 @@
           "proto",
           "ports",
           "from"
+        ],
+        "type": "object"
+      },
+      "NetworkServiceAddr": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "IPv4 address, no prefix length",
+            "type": "string"
+          },
+          "label": {
+            "description": "The service, for the announcement's description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
         ],
         "type": "object"
       },
@@ -30659,6 +30838,48 @@
         ],
         "x-permission": "",
         "x-permission-conditional": "config.advanced config.write network.write system.write users.manage"
+      }
+    },
+    "/ims/addressing/host-plan": {
+      "post": {
+        "operationId": "planAddressingHost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostPlanBodyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkHostPlan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Derive the network changes (dummy interface, addresses, routing announcements) an L3 addressing plan needs; saves and applies nothing",
+        "tags": [
+          "ims"
+        ],
+        "x-permission": "network.read"
       }
     },
     "/ims/addressing/plan": {

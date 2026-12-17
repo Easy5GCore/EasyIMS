@@ -305,6 +305,7 @@ func (s *Server) handler() http.Handler {
 		s.registerTestPhone()
 		s.registerBindings()
 		s.registerAddrPlan()
+		s.registerAddrPlanHost()
 		s.registerSubscribers()
 		s.registerOpen5GS()
 		s.registerBackup()

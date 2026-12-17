@@ -1,6 +1,6 @@
 # ADR-0044: Addressing plan in the IMS setup wizard and the Service bindings diagram
 
-- **Status:** Accepted (owner request, 2026-12-17). Built; unit tested. Not yet exercised on a live host.
+- **Status:** Accepted (owner request, 2026-12-17). Built; unit tested. Not yet exercised on a live host (the host side, decision 5, added the same day).
 - **Date:** 2026-12-17
 - **Relates to:** ADR-0011 (service addresses), ADR-0010 (network transactions), ADR-0023 (dynamic routing)
 - **Numbering:** descriptive filename; another branch may also take 0040.
@@ -35,9 +35,39 @@ the host, the packet core or the UE pools, and nothing showed how an address is 
    design. Editing goes through the existing change, save, review and apply flow; the lanes view stays
    as "By address" for drag and drop.
 
+5. **Host side of an L3 plan (added 2026-12-17).** Accepting an L3 plan also stages the network changes
+   that make the `/32`s real, through the Network page's own path; the wizard never applies anything.
+   - `network.PlanServiceHost` (`internal/network/servicehost.go`) takes the current network model and
+     the plan's addresses and returns an edited copy plus a description of what changed. It is pure.
+   - **One shared dummy, `ims0`** holds every service `/32`. Reasons: the model already gives a dummy
+     any number of addresses (`Interface.Addresses`), the Network page proposes `ims0` and its lanes view
+     groups addresses per interface, a service moving to another address needs no new link, and
+     one dummy per service would add about ten networkd units for no routing benefit (announcements
+     are per prefix, not per interface). An existing `ims0` dummy is reused; if the name belongs to
+     another kind of link the next free `imsN` is used.
+   - **Announcements** use the existing `Routing.Advertise` entries (`service-address`, on the holding
+     interface) over every protocol the model has: OSPF, and BGP when it has an IPv4 neighbor.
+     No raw FRR text. An existing entry missing a protocol gets it added.
+   - **No routing configured:** the dummy and addresses are still created, `no_routing` is set and the
+     wizard says in plain words that the upstream router needs static routes to the `/32`s.
+   - **Idempotent:** an address already on an interface of the model, and an announcement already
+     present, are skipped; a second run returns `changed=false` and an identical model. A plan
+     address on the host outside the model (an unmanaged interface) is not added, with a note.
+   - **Flow:** `POST /ims/addressing/host-plan` (network.read) derives the model from `Service.Current`,
+     validates it with `Model.Validate` (problems block the button) and returns it. The wizard
+     lists the interface, addresses and announcements, then stores the model in `sessionStorage` and
+     opens the Network page, which takes it as its draft and opens the standard review (preview,
+     `nft -c`, `vtysh -C`, apply, confirm-or-rollback; network.write). The wizard's site (IMS
+     config) deploys separately, as before.
+   - L2 is unchanged: the addresses live on the interface's subnet and are only listed.
+
 ## Consequences
 
-- The wizard cannot create the dummy interface or the routing announcement; it lists the addresses to
-  add and links to the Network page. A later step could stage them in the network model.
+- Deploying the IMS site and applying the network change are two reviewed steps (two permissions,
+  two histories). The wizard does not order them; the `/32`s should be on the host before phones
+  register, and the card keeps showing "to add" until they are.
+- The staged model is a whole-model draft derived at the click. If the network changed in between,
+  the Network page's review shows the difference as usual.
+
 - The diagram shows one layout (L3 if any service sits on a dummy interface, else L2); mixed hosts
   show per-card reach.

@@ -217,6 +217,7 @@ var operationAuth = map[string]opAuth{
 	"passkeySignInOptions":         {Public: true},
 	"placeTestPhoneCall":           {Permissions: []string{"testphone.manage"}},
 	"planAddresses":                {Permissions: []string{"config.read"}, Conditional: []string{"config.write"}},
+	"planAddressingHost":           {Permissions: []string{"network.read"}},
 	"previewHistoryRollback":       {Conditional: []string{"config.write", "network.write", "system.write", "users.manage"}},
 	"previewIMSSite":               {Permissions: []string{"config.read"}},
 	"previewNetwork":               {Permissions: []string{"network.read"}},
