@@ -16,6 +16,7 @@ import {
 import { jobStatusLabel, jobTone } from "@/components/config/JobProgress";
 import { AccessSection } from "@/components/overview/AccessCard";
 import { Activity } from "@/components/overview/Activity";
+import { CoreCard } from "@/components/overview/CoreCard";
 import { Functions } from "@/components/overview/Functions";
 import { Kpis } from "@/components/overview/Kpis";
 import { Cell, Meter, N, Split, SplitCard } from "@/components/overview/parts";
@@ -65,6 +66,7 @@ export function OverviewPage() {
       <AccessSection />
       <Activity />
       <Functions />
+      <CoreCard />
 
       <SplitCard
         className="mb-4"

@@ -39,7 +39,19 @@ mobile access use the PCO.
 
 The P-CSCF must see each phone's real address: it binds IPsec tunnels and media to it and reports
 it to the policy function. The UPF (or PGW-U) must therefore **route** the UE IMS pool to EasyIMS,
-not masquerade it, and EasyIMS needs a route back to the pool via the UPF's host.
+not masquerade it, and EasyIMS needs a route back to the pool via the UPF's host. Routing must work both ways, and
+there are two ways to give EasyIMS the route to the pool:
+
+- **Static routes.** A route to each UE pool via the UPF's N6/SGi address on EasyIMS (**Network →
+  Routes → UE pool routing**), and a route back to the P-CSCF and media addresses on the core or the
+  router between, unless they share a subnet.
+- **BGP.** The core announces its UE pools to EasyIMS over a BGP session (see **Network → Dynamic
+  routing**); EasyIMS gives that neighbor its own import policy, UE pools only. A pool can be learned
+  with a static fallback that takes over while the session is down.
+
+The core requirements row for routing shows both, and says what is configured on this EasyIMS: each
+pool's declared source, the BGP neighbor and its state (up or not), and which pool the routing
+table holds now, learned or static.
 
 ## How EasyIMS handles the boundary
 
@@ -73,6 +85,21 @@ the [Wi-Fi Calling](/wifi) page; the Core card shows them with a link there. Wit
 the requirements and checks include the Wi-Fi calling (ePDG) rows, which the Wi-Fi Calling page's
 setup checklist also shows. See [Wi-Fi Calling](/docs/ims/wifi-calling#the-wi-fi-calling-page).
 
+### Core status
+
+A read-only card from the core's own Prometheus metrics: the radios connected (eNBs on the MME,
+gNBs on the AMF), the phones attached or registered, and the data sessions at the SMF, UPF and PCF.
+The same figures are on the Overview, with the signals worth a look, for example "a 4G radio is
+connected to the MME, but no phone has been seen through it for 15 minutes", which usually means the
+cell is off air rather than an IMS problem.
+
+**Metrics endpoints** sets, per function (MME, AMF, SMF, UPF, PCF), the `host:port` of its `metrics:`
+server in the core's yaml (Open5GS default port 9090). The address must be one EasyIMS can reach: the
+packaged default `127.0.0.x` only listens on the core host. EasyIMS reads `/metrics` over HTTP every
+30 seconds with a short timeout and never changes anything on the core. Open5GS's metrics are
+totals, with no per-radio label, so the counts aren't split per radio, and the "no phone for N
+minutes" signal comes from EasyIMS's own observations since it started or the endpoints changed.
+
 ### This side of the connection
 
 A summary of EasyIMS's own values that the core needs: the P-CSCF address (for the SMF), the media
@@ -82,7 +109,10 @@ SCP, and the UE IMS pools. **Edit in IMS setup** leads to the wizard; the pools 
 
 ### Core requirements
 
-The numbered list of what the core needs. With Open5GS, each item has snippets to copy, and the
+The numbered list of what the core needs, collapsed at first: open one requirement, or use **Expand
+all** and **Collapse all**. Each requirement about the network (routing with static routes or BGP,
+P-CSCF discovery, Rx, N5, the Wi-Fi calling interfaces and DNS, charging and MMS routing) opens with
+a diagram of what must happen on the network, drawn with this installation's addresses and pools. With Open5GS, each item has snippets to copy, and the
 whole list can be copied as Markdown or downloaded.
 
 | Requirement | What to do in Open5GS |

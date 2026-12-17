@@ -285,7 +285,7 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(14) // one per goroutine below that defers bg.Done()
+	bg.Add(15) // one per goroutine below that defers bg.Done()
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
 	go func() { defer bg.Done(); devs.Run(ctx) }()
@@ -322,6 +322,9 @@ func run(cfgPath string) error {
 	// Routing neighbor states, for the events list and the pending
 	// change's job log.
 	go func() { defer bg.Done(); netSvc.WatchRouting(ctx) }()
+	// Packet core metrics (read-only), so "no phone for 15 minutes" is
+	// known when nobody has the page open.
+	go func() { defer bg.Done(); deps.PacketCore.RunMetricsWatcher(ctx) }()
 	// Re-mask secret values stored in the history under older masking
 	// rules, once per rules version (counts only in the log and audit).
 	go func() {
