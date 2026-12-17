@@ -106,6 +106,9 @@ type SiteInfo struct {
 	ProxyAddr   string // the P-CSCF, ip:port
 	SMSCBuiltin bool
 	SMSCNumber  string
+	// EmergencyNumbers are the site's emergency numbers: the test phone
+	// never calls them.
+	EmergencyNumbers []string
 }
 
 // SiteFunc returns the site in force.
@@ -142,6 +145,8 @@ type Service struct {
 	mu      sync.Mutex
 	running bool
 	startAt time.Time
+	call    *liveCall // the call to a phone in progress, or the last one
+	notify  func()    // told of every change of the call (the GUI's live view)
 
 	synth atomic.Pointer[[]string]
 	nums  *synthSet // cache of IsSyntheticNumber, guarded by synthMu
@@ -391,7 +396,10 @@ type TestPhoneRun struct {
 	FinishedAt  time.Time       `json:"finished_at"`
 	DurationMS  int64           `json:"duration_ms"`
 	OK          bool            `json:"ok"`
-	By          string          `json:"by" doc:"schedule, or the user who pressed Run now"`
+	By          string          `json:"by" doc:"schedule, or the user who pressed Run now or placed the call"`
+	Kind        string          `json:"kind" enum:"self_test,call" doc:"self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone"`
+	Target      string          `json:"target,omitempty" required:"false" doc:"Who a call went to, as given"`
+	Hidden      bool            `json:"target_hidden,omitempty" required:"false" doc:"Who was called is hidden: it needs subscribers.read"`
 	FailedStep  string          `json:"failed_step,omitempty" required:"false"`
 	FailedLabel string          `json:"failed_label,omitempty" required:"false"`
 	Error       string          `json:"error,omitempty" required:"false"`
@@ -401,7 +409,9 @@ type TestPhoneRun struct {
 // TestPhoneRunDetail is a run with the SIP messages of its test lines.
 type TestPhoneRunDetail struct {
 	TestPhoneRun
-	Trace []TraceMessage `json:"trace"`
+	Trace       []TraceMessage `json:"trace"`
+	TraceHidden bool           `json:"trace_hidden,omitempty" required:"false" doc:"The SIP messages of a call to a phone are hidden: they need subscribers.read"`
+	Call        *TestPhoneCall `json:"call,omitempty" required:"false" doc:"A call to a phone: progress, codec, who answered, audio both ways"`
 }
 
 func summarise(id uint64, by string, r *Result, steps []TestPhoneStep) TestPhoneRun {
@@ -421,7 +431,7 @@ func (s *Service) Running() bool {
 // RunNow starts a run in the background.
 func (s *Service) RunNow(by string) error {
 	s.mu.Lock()
-	if s.running {
+	if s.running || s.callActiveLocked() {
 		s.mu.Unlock()
 		return ErrBusy
 	}
@@ -493,6 +503,20 @@ func (s *Service) execute(ctx context.Context, by string) (*TestPhoneRun, error)
 }
 
 func (s *Service) store(ctx context.Context, by string, r *Result, steps []TestPhoneStep, trace []TraceMessage) (*TestPhoneRun, error) {
+	return s.storeRun(ctx, runRecord{by: by, kind: KindSelfTest, res: r, steps: steps, trace: trace})
+}
+
+// runRecord is a finished run to store.
+type runRecord struct {
+	by, kind, target string
+	res              *Result
+	steps            []TestPhoneStep
+	trace            []TraceMessage
+	call             *TestPhoneCall // a call to a phone: its summary
+}
+
+func (s *Service) storeRun(ctx context.Context, rr runRecord) (*TestPhoneRun, error) {
+	r, by, steps, trace := rr.res, rr.by, rr.steps, rr.trace
 	r.OK = r.FailedStep == ""
 	sb, _ := json.Marshal(steps)
 	if trace == nil {
@@ -507,21 +531,38 @@ func (s *Service) store(ctx context.Context, by string, r *Result, steps []TestP
 	ok := 0
 	if r.OK {
 		ok = 1
-		s.okRuns.Add(1)
-	} else {
-		s.failedRuns.Add(1)
+	}
+	if rr.kind == KindSelfTest {
+		// The counters (easyims_testphone_runs_total) are the self-test's.
+		if r.OK {
+			s.okRuns.Add(1)
+		} else {
+			s.failedRuns.Add(1)
+		}
 	}
 	if len(by) > 64 {
 		by = by[:64]
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO testphone_runs (started_at, finished_at, trigger_by, ok, failed_step, error, duration_ms, steps, trace) VALUES (?,?,?,?,?,?,?,?,?)`,
-		r.StartedAt, r.FinishedAt, by, ok, r.FailedStep, errText, dur, string(sb), string(tb))
+	target := rr.target
+	if len(target) > 255 {
+		target = target[:255]
+	}
+	var call any
+	if rr.call != nil {
+		c := *rr.call
+		c.Trace, c.Active = nil, false
+		cb, _ := json.Marshal(c)
+		call = string(cb)
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO testphone_runs (started_at, finished_at, trigger_by, kind, target, ok, failed_step, error, duration_ms, steps, trace, call_info) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		r.StartedAt, r.FinishedAt, by, rr.kind, target, ok, r.FailedStep, errText, dur, string(sb), string(tb), call)
 	if err != nil {
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
 	sum := summarise(uint64(id), by, r, steps)
-	s.log.Info("test phone run", "ok", r.OK, "failed_step", r.FailedStep, "duration_ms", dur)
+	sum.Kind, sum.Target = rr.kind, target
+	s.log.Info("test phone run", "kind", rr.kind, "ok", r.OK, "failed_step", r.FailedStep, "duration_ms", dur)
 	go s.prune(context.WithoutCancel(ctx))
 	return &sum, nil
 }
@@ -542,8 +583,15 @@ func scanRun(sc scanner, withTrace bool) (*TestPhoneRunDetail, error) {
 	var d TestPhoneRunDetail
 	var ok int
 	var steps, trace string
-	if err := sc.Scan(&d.ID, &d.StartedAt, &d.FinishedAt, &d.By, &ok, &d.FailedStep, &d.Error, &d.DurationMS, &steps, &trace); err != nil {
+	var call sql.NullString
+	if err := sc.Scan(&d.ID, &d.StartedAt, &d.FinishedAt, &d.By, &d.Kind, &d.Target, &ok, &d.FailedStep, &d.Error, &d.DurationMS, &steps, &trace, &call); err != nil {
 		return nil, err
+	}
+	if withTrace && call.Valid && call.String != "" {
+		var c TestPhoneCall
+		if json.Unmarshal([]byte(call.String), &c) == nil {
+			d.Call = &c
+		}
 	}
 	d.OK = ok == 1
 	d.StartedAt, d.FinishedAt = d.StartedAt.UTC(), d.FinishedAt.UTC()
@@ -557,19 +605,29 @@ func scanRun(sc scanner, withTrace bool) (*TestPhoneRunDetail, error) {
 	return &d, nil
 }
 
-const runCols = `id, started_at, finished_at, trigger_by, ok, failed_step, error, duration_ms, steps, trace`
+const runCols = `id, started_at, finished_at, trigger_by, kind, target, ok, failed_step, error, duration_ms, steps, trace, call_info`
 
-// Runs lists the runs, newest first; onlyFailed leaves out the green ones.
-func (s *Service) Runs(ctx context.Context, limit, offset int, onlyFailed bool) ([]TestPhoneRun, int, error) {
-	where := ""
+// Runs lists the runs, newest first; onlyFailed leaves out the green ones,
+// kind (self_test or call) the other kind.
+func (s *Service) Runs(ctx context.Context, limit, offset int, onlyFailed bool, kind string) ([]TestPhoneRun, int, error) {
+	var conds []string
+	var args []any
 	if onlyFailed {
-		where = " WHERE ok = 0"
+		conds = append(conds, "ok = 0")
+	}
+	if kind != "" {
+		conds = append(conds, "kind = ?")
+		args = append(args, kind)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
 	}
 	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM testphone_runs`+where).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM testphone_runs`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+runCols+` FROM testphone_runs`+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+runCols+` FROM testphone_runs`+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -618,16 +676,17 @@ type TestPhoneLine struct {
 // Status is everything the Test phone page, the Health page and the
 // Overview show.
 type TestPhoneStatus struct {
-	Settings  TestPhoneSettings `json:"settings"`
-	State     string            `json:"state" enum:"disabled,never_run,ok,failing,stale" doc:"disabled; never_run; ok (the last run passed and is recent); failing (the last run failed); stale (no run for three intervals)"`
-	Running   bool              `json:"running"`
-	Last      *TestPhoneRun     `json:"last,omitempty" required:"false"`
-	LastOKAt  *time.Time        `json:"last_ok_at,omitempty" required:"false" doc:"When the last passing run finished"`
-	NextRunAt *time.Time        `json:"next_run_at,omitempty" required:"false"`
-	Runs24h   int               `json:"runs_24h"`
-	OK24h     int               `json:"ok_24h"`
-	Lines     []TestPhoneLine   `json:"lines"`
-	Message   string            `json:"message" doc:"One line for the Health page"`
+	Settings   TestPhoneSettings `json:"settings"`
+	State      string            `json:"state" enum:"disabled,never_run,ok,failing,stale" doc:"disabled; never_run; ok (the last run passed and is recent); failing (the last run failed); stale (no run for three intervals)"`
+	Running    bool              `json:"running" doc:"The test between lines A and B is running"`
+	CallActive bool              `json:"call_active" doc:"A test line is calling a phone"`
+	Last       *TestPhoneRun     `json:"last,omitempty" required:"false"`
+	LastOKAt   *time.Time        `json:"last_ok_at,omitempty" required:"false" doc:"When the last passing run finished"`
+	NextRunAt  *time.Time        `json:"next_run_at,omitempty" required:"false"`
+	Runs24h    int               `json:"runs_24h" doc:"Runs of the test between lines A and B in the last 24 hours (calls to phones are not counted)"`
+	OK24h      int               `json:"ok_24h"`
+	Lines      []TestPhoneLine   `json:"lines"`
+	Message    string            `json:"message" doc:"One line for the Health page"`
 }
 
 // Status returns the current state.
@@ -636,13 +695,13 @@ func (s *Service) Status(ctx context.Context) (*TestPhoneStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &TestPhoneStatus{Settings: set, Running: s.Running(), Lines: []TestPhoneLine{}}
+	out := &TestPhoneStatus{Settings: set, Running: s.Running(), CallActive: s.CallActive(), Lines: []TestPhoneLine{}}
 	st, _ := s.loadState(ctx)
 	out.Lines = []TestPhoneLine{
 		{Name: "A", IMSI: st.A.IMSI, MSISDN: set.MSISDNA, Source: set.SourceA, Provisioned: st.A.IMSI != ""},
 		{Name: "B", IMSI: st.B.IMSI, MSISDN: set.MSISDNB, Source: set.SourceB, Provisioned: st.B.IMSI != ""},
 	}
-	runs, _, err := s.Runs(ctx, 1, 0, false)
+	runs, _, err := s.Runs(ctx, 1, 0, false, KindSelfTest)
 	if err != nil {
 		return nil, err
 	}
@@ -650,11 +709,11 @@ func (s *Service) Status(ctx context.Context) (*TestPhoneStatus, error) {
 		out.Last = &runs[0]
 	}
 	var lastOK sql.NullTime
-	if err := s.db.QueryRowContext(ctx, `SELECT MAX(finished_at) FROM testphone_runs WHERE ok = 1`).Scan(&lastOK); err == nil && lastOK.Valid {
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(finished_at) FROM testphone_runs WHERE ok = 1 AND kind = 'self_test'`).Scan(&lastOK); err == nil && lastOK.Valid {
 		t := lastOK.Time.UTC()
 		out.LastOKAt = &t
 	}
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(ok),0) FROM testphone_runs WHERE started_at > ?`, time.Now().UTC().Add(-24*time.Hour)).Scan(&out.Runs24h, &out.OK24h)
+	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(ok),0) FROM testphone_runs WHERE started_at > ? AND kind = 'self_test'`, time.Now().UTC().Add(-24*time.Hour)).Scan(&out.Runs24h, &out.OK24h)
 	interval := time.Duration(set.IntervalMinutes) * time.Minute
 	if out.Last != nil && set.Enabled {
 		t := out.Last.StartedAt.Add(interval)
@@ -701,7 +760,7 @@ func (s *Service) Loop(ctx context.Context) {
 			continue
 		}
 		var last sql.NullTime
-		if err := s.db.QueryRowContext(ctx, `SELECT MAX(started_at) FROM testphone_runs`).Scan(&last); err != nil {
+		if err := s.db.QueryRowContext(ctx, `SELECT MAX(started_at) FROM testphone_runs WHERE kind = 'self_test'`).Scan(&last); err != nil {
 			continue
 		}
 		if last.Valid && time.Since(last.Time) < time.Duration(set.IntervalMinutes)*time.Minute {

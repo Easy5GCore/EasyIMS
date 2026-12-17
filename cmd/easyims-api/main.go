@@ -261,8 +261,11 @@ func run(cfgPath string) error {
 		site := st.Live()
 		return testphone.SiteInfo{Deployed: st.Applied != nil, Domain: site.Domain, MCC: site.MCC, MNC: site.MNC,
 			ProxyAddr:   net.JoinHostPort(site.PCSCF.IP, strconv.Itoa(site.PCSCF.Port)),
-			SMSCBuiltin: site.SMSC.Builtin(), SMSCNumber: site.SMSC.SCAddress}, nil
+			SMSCBuiltin: site.SMSC.Builtin(), SMSCNumber: site.SMSC.SCAddress, EmergencyNumbers: site.PSTN.Emergency.Numbers}, nil
 	}, log)
+	// A call from a test line to a phone: its progress on the websocket
+	// ("testphone" topic; the page then reads GET /testphone/calls/current).
+	testPhone.SetNotify(func() { hub.Publish(ws.Event{Topic: "testphone", Type: "update"}) })
 	subs.SetSynthetic(testPhone.Synthetic)
 	callRecs := callrecords.New(database, agent, log)
 	// Calls to or from a test line are flagged synthetic and left out of usage reports.

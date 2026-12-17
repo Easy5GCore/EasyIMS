@@ -142,3 +142,42 @@ and the steps after it are "skipped".
 - The first run failed at `call_setup` with 477: the P-CSCF sends a request over `udp_mtu` (1300 bytes) by TCP to the contact port. The probe now also listens on TCP on each line port, as a phone does.
 - Failure naming was seen on `call_setup` (the 477) and `provision` (an HSS delete timed out). Changing a line MSISDN deletes and re-creates it in pyHSS, and that delete timed out twice on the dev host; the run reports a `provision` failure and the next run with unchanged numbers recovers.
 - The scheduler ran by itself, and the `easyims_testphone_*` metrics are served on the loopback port.
+
+## Amendment: calls to real phones (2026-12-17)
+
+Either test line can now call any phone on demand (owner item 12), from the Test phone page or
+`POST /testphone/calls`, so a subscriber's calls and audio can be checked without a second handset.
+
+- **Same lines, same core path.** The call uses line A or B as a normal originating UE: provision,
+  REGISTER with IMS-AKA, INVITE to the P-CSCF, de-register at the end. Only one test runs at a time:
+  a call refuses to start during a scheduled run and the other way round; a scheduled run that falls
+  due during a call starts after it.
+- **What a VoLTE/VoNR/Wi-Fi calling phone needs.** The INVITE carries the MMTel ICSI
+  (P-Preferred-Service and Accept-Contact) and `Supported: 100rel`. Reliable 18x responses are
+  answered with a PRACK in the early dialog (RFC 3262); a phone's UPDATE or re-INVITE is answered with
+  an SDP answer. Preconditions are not offered: the P-CSCF removes them towards the phone and handles
+  them itself, so the line does not need them. The SDP offer is AMR-WB and AMR, each in the
+  bandwidth-efficient and octet-aligned formats, then PCMA, PCMU and telephone-event.
+- **No EVS, no encoder at run time.** The tone (1 kHz, 0.4 s every second) is committed as AMR-WB and
+  AMR storage files in every mode, made once with the Apache-2.0 VisualOn and OpenCORE libraries and
+  checked by decoding (`internal/testphone/tones/gen_tones.py`). At run time the line only packs these
+  frames into RTP (RFC 4867), at the highest mode the answer's mode-set allows (up to 12.65 and
+  12.2 kbit/s), and follows CMR when the answer allows mode changes. G.711 is generated. EVS has no
+  free encoder, so it is not offered; an EVS-only phone answers 488.
+- **Measured, not assumed.** The line measures what the phone sends (RFC 3550 loss, interarrival
+  jitter, first packet after the answer, longest gap, AMR speech and SID frames, CMR). It sends RTCP
+  sender reports and reads the phone's receiver reports, for what reached the phone and the round trip.
+  A phone that sends no RTCP leaves the far side unknown, and the step says so instead of passing a guess.
+- **History, not health.** A call is stored in `testphone_runs` with `kind = 'call'` and its target
+  and call summary (migration 00017). The status, Health card, metrics, 24-hour counts and scheduler
+  count `self_test` rows only, so a busy or unanswered phone never turns the test phone red.
+- **Privacy and permissions.** Placing or hanging up a call needs `testphone.manage`; each call is
+  audited once (`testphone.call`, plus `testphone.call.hangup` when a user hangs up). The number called,
+  who answered and the SIP messages (which carry the phone's instance ID) are shown only with
+  `subscribers.read`.
+- **Live updates.** The server publishes `update` on the `testphone` websocket topic whenever a call
+  changes; the page refetches `GET /testphone/calls/current` and polls each second while a call is up.
+- **Needs a live test.** Real phones on VoLTE, VoNR and Wi-Fi calling (PRACK, UPDATE, the tone being
+  heard, RTCP), the originating test line's missing Rx/N5 session with a real terminating leg, numbers
+  that are not subscribers (PSTN), and forwarding or voicemail being reported as such have only been
+  tested against fake peers.

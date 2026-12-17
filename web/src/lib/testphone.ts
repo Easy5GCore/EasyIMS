@@ -96,3 +96,143 @@ export function settingsError(s: TestPhoneSettings): string {
 export function firstFailed(r: TestPhoneRun): TestPhoneStep | undefined {
   return r.steps.find((x) => x.status === "failed");
 }
+
+/* ---------- Calls from a test line to a phone ---------- */
+
+export type TestPhoneCall = Schemas["TestPhoneCall"];
+export type TestPhoneCallRequest = Schemas["TestPhoneCallRequest"];
+export type CallMediaStats = Schemas["CallMediaStats"];
+export type CallCodec = Schemas["CallCodec"];
+
+/** The limits the server checks (internal/testphone/outcall.go). */
+export const callLimits = {
+  durationMin: 5,
+  durationMax: 600,
+  durationDefault: 20,
+  ringMin: 5,
+  ringMax: 120,
+  ringDefault: 45,
+};
+
+/**
+ * subscriberSearchTerm turns what was typed in the subscriber search (an
+ * IMPU such as sip:+15550001234@ims.example or tel:+15550001234, or a
+ * number with spaces) into what the subscriber list matches: the user part,
+ * without + and separators.
+ */
+export function subscriberSearchTerm(q: string): string {
+  let s = q.trim();
+  const m = /^(sips?|tel):/i.exec(s);
+  if (m) s = s.slice(m[0].length);
+  s = s.split(/[@;]/)[0];
+  s = s.replace(/^\+/, "");
+  if (/^[\d\s().-]+$/.test(s)) s = s.replace(/[\s().-]/g, "");
+  return s;
+}
+
+/** dialledNumber reads a number the way the server does: digits, * and #, an optional +. */
+function dialledNumber(s: string): string | undefined {
+  const n = s.replace(/[\s().-]/g, "").replace(/^\+/, "");
+  return /^[0-9*#]{2,32}$/.test(n) ? n : undefined;
+}
+
+/** callTargetError checks who to call like the server does; "" when it is fine. */
+export function callTargetError(target: string, testLines: string[]): string {
+  const t = target.trim();
+  if (!t) return "Pick a subscriber or type a number or URI.";
+  if (/^(sips?|tel):/i.test(t)) {
+    if (t.length > 256 || /[\s<>"]/.test(t)) return "The URI has spaces or characters a SIP URI cannot have.";
+    const user = t.slice(t.indexOf(":") + 1);
+    if (!user || user.startsWith("@")) return "The URI has no user part.";
+    if (testLines.includes(subscriberSearchTerm(t))) return "That is a test line: call a real phone.";
+    return "";
+  }
+  if (/^urn:/i.test(t)) return "The test phone calls numbers and SIP or tel URIs only.";
+  const n = dialledNumber(t);
+  if (!n) return "Give a number (digits, * or #, an optional leading +) or a sip: or tel: URI.";
+  if (testLines.includes(n))
+    return "That is a test line: call a real phone (the scheduled run tests the lines with each other).";
+  return "";
+}
+
+/** callRequestError checks the whole form; "" when it is fine. */
+export function callRequestError(r: TestPhoneCallRequest, testLines: string[]): string {
+  const t = callTargetError(r.target, testLines);
+  if (t) return t;
+  const d = r.duration_s ?? 0;
+  const g = r.ring_s ?? 0;
+  if (!Number.isInteger(d) || d < callLimits.durationMin || d > callLimits.durationMax)
+    return `The call lasts ${callLimits.durationMin} to ${callLimits.durationMax} seconds.`;
+  if (!Number.isInteger(g) || g < callLimits.ringMin || g > callLimits.ringMax)
+    return `The test line waits ${callLimits.ringMin} to ${callLimits.ringMax} seconds for the answer.`;
+  return "";
+}
+
+/** callStateLabel is the badge of a call. */
+export function callStateLabel(c: Pick<TestPhoneCall, "state" | "ok" | "line">): string {
+  switch (c.state) {
+    case "starting":
+      return "Starting";
+    case "registering":
+      return `Registering line ${c.line}`;
+    case "calling":
+      return "Calling";
+    case "ringing":
+      return "Ringing";
+    case "answered":
+      return "Connected";
+    case "ending":
+      return "Hanging up";
+    default:
+      return c.ok ? "Passed" : "Failed";
+  }
+}
+
+/** callStateTone is the colour of a call's badge. */
+export function callStateTone(c: Pick<TestPhoneCall, "state" | "ok">): "ok" | "err" | "info" | "accent" {
+  if (c.state === "ended") return c.ok ? "ok" : "err";
+  return c.state === "answered" ? "accent" : "info";
+}
+
+/** codecText names the codec: "AMR-WB 12.65 kbit/s, bandwidth-efficient (payload type 104)". */
+export function codecText(c?: CallCodec | null): string {
+  if (!c) return "not negotiated";
+  const amr = c.name === "AMR" || c.name === "AMR-WB";
+  const pack = amr ? (c.octet_align ? ", octet-aligned" : ", bandwidth-efficient") : "";
+  return `${c.name} ${c.bitrate}${pack} (payload type ${c.payload_type})`;
+}
+
+/** lossText: "3 lost (1.2%)". */
+export function lossText(s: Pick<CallMediaStats, "lost" | "loss_percent">): string {
+  return `${s.lost} lost (${s.loss_percent.toFixed(1)}%)`;
+}
+
+/** firstPacketText says when the first packet from the phone came. */
+export function firstPacketText(s: Pick<CallMediaStats, "first_packet_ms" | "packets">): string {
+  if (!s.packets || s.first_packet_ms == null) return "none yet";
+  if (s.first_packet_ms < 0) return "before the answer (early media)";
+  return `${ms(s.first_packet_ms)} after the answer`;
+}
+
+/** hangupText says who ended a call. */
+export function hangupText(c: Pick<TestPhoneCall, "hangup_by" | "hangup_user">): string {
+  switch (c.hangup_by) {
+    case "timer":
+      return "the test line, when the time was up";
+    case "user":
+      return `${c.hangup_user || "a user"}, with Hang up`;
+    case "callee":
+      return "the callee";
+    case "error":
+      return "stopped by EasyIMS";
+    default:
+      return "";
+  }
+}
+
+/** runKindLabel is what the run list says a run was. */
+export function runKindLabel(r: Pick<TestPhoneRun, "kind" | "target" | "target_hidden">): string {
+  if (r.kind !== "call") return "Self-test A ↔ B";
+  if (r.target_hidden) return "Call to a phone";
+  return `Call to ${r.target}`;
+}
