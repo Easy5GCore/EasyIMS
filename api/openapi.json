@@ -38138,7 +38138,8 @@
         "summary": "Call a phone from a test line: register the line, call the number or URI, play the test tone, measure the audio both ways, hang up after the time set, de-register; the result is kept in the run history",
         "tags": [
           "test phone"
-        ]
+        ],
+        "x-permission": "testphone.manage"
       }
     },
     "/testphone/calls/current": {
@@ -38169,7 +38170,8 @@
         "summary": "The call to a phone in progress (live: state, SIP progress, codec, audio counters both ways), or the last one",
         "tags": [
           "test phone"
-        ]
+        ],
+        "x-permission": "testphone.read"
       }
     },
     "/testphone/calls/{id}/hangup": {
@@ -38211,7 +38213,8 @@
         "summary": "Hang up the call to a phone (or cancel it while it rings)",
         "tags": [
           "test phone"
-        ]
+        ],
+        "x-permission": "testphone.manage"
       }
     },
     "/testphone/lines": {
