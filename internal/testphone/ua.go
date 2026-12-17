@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -89,6 +90,9 @@ type UA struct {
 	mu      sync.Mutex
 	waiters map[string]chan *Msg
 	inbox   chan *Msg
+	// inCall: a call to a phone is up, and handles the phone's UPDATEs
+	// (an SDP offer needs an answer) itself.
+	inCall atomic.Bool
 
 	regCallID    string
 	regCSeq      int
@@ -194,9 +198,9 @@ func (u *UA) handle(raw []byte) {
 	}
 	u.rec.add(u.Name, "recv", raw)
 	if m.Method == "" {
-		_, meth := m.CSeq()
+		n, meth := m.CSeq()
 		u.mu.Lock()
-		ch := u.waiters[m.Get("Call-ID")+"|"+meth]
+		ch := u.waiters[waiterKey(m.Get("Call-ID"), n, meth)]
 		u.mu.Unlock()
 		if ch != nil {
 			select {
@@ -206,8 +210,9 @@ func (u *UA) handle(raw []byte) {
 		}
 		return
 	}
-	switch m.Method {
-	case "INVITE", "ACK", "BYE", "CANCEL", "MESSAGE":
+	switch {
+	case m.Method == "INVITE" || m.Method == "ACK" || m.Method == "BYE" || m.Method == "CANCEL" || m.Method == "MESSAGE",
+		m.Method == "UPDATE" && u.inCall.Load():
 		select {
 		case u.inbox <- m:
 		default:
@@ -215,6 +220,12 @@ func (u *UA) handle(raw []byte) {
 	default: // NOTIFY, OPTIONS, UPDATE, INFO: politely accepted
 		u.reply(m, 200, "OK", "", nil)
 	}
+}
+
+// waiterKey names a client transaction: responses are matched on the
+// Call-ID and the CSeq, number and method.
+func waiterKey(callID string, cseq int, method string) string {
+	return callID + "|" + strconv.Itoa(cseq) + "|" + method
 }
 
 func (u *UA) send(m *Msg) {
@@ -247,8 +258,8 @@ func (u *UA) request(method, uri string) *Msg {
 // something answers.
 func (u *UA) transact(ctx context.Context, m *Msg, timeout time.Duration, prov func(*Msg)) (*Msg, error) {
 	callID := m.Get("Call-ID")
-	_, meth := m.CSeq()
-	key := callID + "|" + meth
+	n, meth := m.CSeq()
+	key := waiterKey(callID, n, meth)
 	ch := make(chan *Msg, 16)
 	u.mu.Lock()
 	u.waiters[key] = ch

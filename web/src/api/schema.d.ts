@@ -3908,6 +3908,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/testphone/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Call a phone from a test line: register the line, call the number or URI, play the test tone, measure the audio both ways, hang up after the time set, de-register; the result is kept in the run history */
+        post: operations["placeTestPhoneCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/calls/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The call to a phone in progress (live: state, SIP progress, codec, audio counters both ways), or the last one */
+        get: operations["getTestPhoneCall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/calls/{id}/hangup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hang up the call to a phone (or cancel it while it rings) */
+        post: operations["hangUpTestPhoneCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/testphone/lines": {
         parameters: {
             query?: never;
@@ -5119,6 +5170,16 @@ export interface components {
             readonly $schema?: string;
             tx?: components["schemas"]["AddressTx"];
         };
+        CallAnsweredBy: {
+            /** @description The answering device's Contact */
+            contact?: string;
+            /** @description The answer carries History-Info or Diversion: the call was forwarded (for example to voicemail) */
+            diverted: boolean;
+            /** @description P-Asserted-Identity of the answer, else its To */
+            identity: string;
+            /** @description The answering device's User-Agent or Server */
+            user_agent?: string;
+        };
         CallCarrierUsage: {
             /** Format: int64 */
             answered: number;
@@ -5140,6 +5201,33 @@ export interface components {
              */
             seconds: number;
         };
+        CallCodec: {
+            /** @description What the test line sends, in words (12.65 kbit/s) */
+            bitrate: string;
+            /**
+             * Format: int64
+             * @description RTP clock rate, Hz
+             */
+            clock_rate: number;
+            /** @description The answer's format parameters */
+            fmtp?: string;
+            /**
+             * Format: int64
+             * @description AMR mode the test line sends in (AMR only)
+             */
+            mode: number;
+            /** @description AMR modes the phone accepts (empty: all) */
+            mode_set?: number[];
+            /** @description AMR-WB, AMR, PCMA or PCMU */
+            name: string;
+            /** @description AMR packing: octet-aligned (true) or bandwidth-efficient (RFC 4867) */
+            octet_align: boolean;
+            /**
+             * Format: int64
+             * @description RTP payload type the phone's answer gave it
+             */
+            payload_type: number;
+        };
         CallDayUsage: {
             /** Format: int64 */
             answered: number;
@@ -5149,6 +5237,107 @@ export interface components {
             day: string;
             /** Format: int64 */
             seconds: number;
+        };
+        CallFarEnd: {
+            /**
+             * Format: double
+             * @description Loss in the last report interval, percent
+             */
+            fraction_lost_percent: number;
+            /**
+             * Format: double
+             * @description Jitter the phone measured, ms
+             */
+            jitter_ms: number;
+            /**
+             * Format: int64
+             * @description Cumulative packets lost, by the phone's last report
+             */
+            lost: number;
+            /**
+             * Format: int64
+             * @description Packets the phone says it sent (its sender report)
+             */
+            phone_sent?: number;
+            /**
+             * Format: int64
+             * @description Packets the phone received, by its last report
+             */
+            received?: number;
+            /**
+             * Format: int64
+             * @description RTCP receiver reports the phone sent about the line's audio
+             */
+            reports: number;
+            /**
+             * Format: int64
+             * @description Round-trip time from the line's sender reports (RFC 3550 6.4.1)
+             */
+            rtt_ms?: number;
+        };
+        CallMediaStats: {
+            /**
+             * Format: int64
+             * @description RTP payload bytes
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description The last codec mode the phone asked for (AMR CMR), when it asked
+             */
+            cmr?: number;
+            /**
+             * Format: int64
+             * @description Packets the sequence numbers say were sent (received direction)
+             */
+            expected?: number;
+            /**
+             * Format: int64
+             * @description Milliseconds from the answer to the first packet (negative: early media, before the answer)
+             */
+            first_packet_ms?: number;
+            /**
+             * Format: double
+             * @description Interarrival jitter (RFC 3550 6.4.1), ms
+             */
+            jitter_ms: number;
+            /**
+             * Format: double
+             * @description Lost as a percentage of expected
+             */
+            loss_percent: number;
+            /**
+             * Format: int64
+             * @description Packets lost: expected minus received, or as the phone reported
+             */
+            lost: number;
+            /**
+             * Format: int64
+             * @description Longest pause between two packets, ms (a phone that stops sending in silence has long ones)
+             */
+            max_gap_ms?: number;
+            /**
+             * Format: int64
+             * @description RTP packets sent (to the callee) or received (from the callee)
+             */
+            packets: number;
+            /** @description RTP payload types seen */
+            payload_types?: number[];
+            /**
+             * Format: int64
+             * @description AMR comfort-noise (SID) frames: the phone's microphone heard silence
+             */
+            sid_frames?: number;
+            /**
+             * Format: int64
+             * @description AMR frames with speech
+             */
+            speech_frames?: number;
+            /**
+             * Format: int64
+             * @description Distinct RTP sources seen
+             */
+            ssrcs?: number;
         };
         CallRecord: {
             /**
@@ -11683,6 +11872,138 @@ export interface components {
             /** @description A number as a subscriber would dial it */
             number: string;
         };
+        TestPhoneCall: {
+            /** @description The call is still in progress */
+            active: boolean;
+            /**
+             * Format: int64
+             * @description INVITE to the 200 OK
+             */
+            answer_ms?: number;
+            /** Format: date-time */
+            answered_at?: string;
+            answered_by?: components["schemas"]["CallAnsweredBy"];
+            /** @description The user who placed the call */
+            by: string;
+            codec?: components["schemas"]["CallCodec"];
+            /** Format: int64 */
+            duration_s: number;
+            /** Format: date-time */
+            ended_at?: string;
+            error?: string;
+            events: components["schemas"]["TestPhoneCallEvent"][];
+            failed_step?: string;
+            /** @description The phone's RTCP reports, when it sent any */
+            far_end?: components["schemas"]["CallFarEnd"];
+            /** @description The calling test line's number */
+            from: string;
+            /** @description The audio the test line received from the phone */
+            from_callee: components["schemas"]["CallMediaStats"];
+            /**
+             * @description Who ended the call
+             * @enum {string}
+             */
+            hangup_by?: "timer" | "user" | "callee" | "error";
+            /** @description The user who pressed Hang up */
+            hangup_user?: string;
+            id: string;
+            /** @enum {string} */
+            line: "A" | "B";
+            ok: boolean;
+            /**
+             * Format: int64
+             * @description INVITE to the first 183 Session Progress
+             */
+            progress_ms?: number;
+            /** @description The Reason or Warning header of a failure response */
+            reason?: string;
+            /** @description The INVITE's Request-URI */
+            request_uri: string;
+            /** Format: int64 */
+            ring_s: number;
+            /**
+             * Format: int64
+             * @description INVITE to the first 180 Ringing
+             */
+            ringing_ms?: number;
+            /**
+             * Format: int64
+             * @description The run in the history, once the call has ended and been stored
+             */
+            run_id?: number;
+            sip_reason?: string;
+            /**
+             * Format: int64
+             * @description The INVITE's final response
+             */
+            sip_status?: number;
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            state: "starting" | "registering" | "calling" | "ringing" | "answered" | "ending" | "ended";
+            steps: components["schemas"]["TestPhoneStep"][];
+            /**
+             * Format: int64
+             * @description How long the call has been (was) up
+             */
+            talk_ms: number;
+            /** @description Who was called, as given */
+            target: string;
+            /** @description Who was called and who answered are hidden: they need subscribers.read */
+            target_hidden?: boolean;
+            /** @description The tone the test line sent; loss and jitter as the phone reported them over RTCP */
+            to_callee: components["schemas"]["CallMediaStats"];
+            /** @description The SIP messages so far (live view only) */
+            trace?: components["schemas"]["TraceMessage"][];
+        };
+        TestPhoneCallEvent: {
+            /**
+             * Format: int64
+             * @description Milliseconds since the call was placed
+             */
+            at_ms: number;
+            /**
+             * @description info; send or recv (a SIP message); ok; error
+             * @enum {string}
+             */
+            kind: "info" | "send" | "recv" | "ok" | "error";
+            text: string;
+        };
+        TestPhoneCallRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TestPhoneCallRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Seconds the call stays up after the answer before the test line hangs up (5 to 600; 0 means 20)
+             */
+            duration_s?: number;
+            /**
+             * @description The test line that calls
+             * @enum {string}
+             */
+            line: "A" | "B";
+            /**
+             * Format: int64
+             * @description Seconds to wait for the answer before the test line cancels (5 to 120; 0 means 45)
+             */
+            ring_s?: number;
+            /** @description Who to call: a number (digits, * and #, an optional leading +), or a sip:, sips: or tel: URI such as a subscriber's IMPU */
+            target: string;
+        };
+        TestPhoneCallState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TestPhoneCallState.json
+             */
+            readonly $schema?: string;
+            /** @description The call in progress, or the last one since easyims-api started; absent when there has been none */
+            call?: components["schemas"]["TestPhoneCall"];
+        };
         TestPhoneLine: {
             imsi?: string;
             msisdn: string;
@@ -11692,7 +12013,7 @@ export interface components {
             source: string;
         };
         TestPhoneRun: {
-            /** @description schedule, or the user who pressed Run now */
+            /** @description schedule, or the user who pressed Run now or placed the call */
             by: string;
             /** Format: int64 */
             duration_ms: number;
@@ -11703,10 +12024,19 @@ export interface components {
             finished_at: string;
             /** Format: int64 */
             id: number;
+            /**
+             * @description self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone
+             * @enum {string}
+             */
+            kind: "self_test" | "call";
             ok: boolean;
             /** Format: date-time */
             started_at: string;
             steps: components["schemas"]["TestPhoneStep"][];
+            /** @description Who a call went to, as given */
+            target?: string;
+            /** @description Who was called is hidden: it needs subscribers.read */
+            target_hidden?: boolean;
         };
         TestPhoneRunList: {
             /**
@@ -11726,8 +12056,10 @@ export interface components {
              * @example /api/v1/schemas/TestPhoneRunView.json
              */
             readonly $schema?: string;
-            /** @description schedule, or the user who pressed Run now */
+            /** @description schedule, or the user who pressed Run now or placed the call */
             by: string;
+            /** @description A call to a phone: progress, codec, who answered, audio both ways */
+            call?: components["schemas"]["TestPhoneCall"];
             /** Format: int64 */
             duration_ms: number;
             error?: string;
@@ -11737,11 +12069,22 @@ export interface components {
             finished_at: string;
             /** Format: int64 */
             id: number;
+            /**
+             * @description self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone
+             * @enum {string}
+             */
+            kind: "self_test" | "call";
             ok: boolean;
             /** Format: date-time */
             started_at: string;
             steps: components["schemas"]["TestPhoneStep"][];
+            /** @description Who a call went to, as given */
+            target?: string;
+            /** @description Who was called is hidden: it needs subscribers.read */
+            target_hidden?: boolean;
             trace: components["schemas"]["TraceMessage"][];
+            /** @description The SIP messages of a call to a phone are hidden: they need subscribers.read */
+            trace_hidden?: boolean;
             /** @description SIP trace dialog id by Call-ID, for the dialogs the SIP trace captured */
             trace_links: {
                 [key: string]: number;
@@ -11784,6 +12127,8 @@ export interface components {
              * @example /api/v1/schemas/TestPhoneStatus.json
              */
             readonly $schema?: string;
+            /** @description A test line is calling a phone */
+            call_active: boolean;
             last?: components["schemas"]["TestPhoneRun"];
             /**
              * Format: date-time
@@ -11797,8 +12142,12 @@ export interface components {
             next_run_at?: string;
             /** Format: int64 */
             ok_24h: number;
+            /** @description The test between lines A and B is running */
             running: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Runs of the test between lines A and B in the last 24 hours (calls to phones are not counted)
+             */
             runs_24h: number;
             settings: components["schemas"]["TestPhoneSettings"];
             /**
@@ -21222,6 +21571,99 @@ export interface operations {
             };
         };
     };
+    placeTestPhoneCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestPhoneCallRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneCallState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTestPhoneCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneCallState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    hangUpTestPhoneCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestPhoneCallState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     removeTestPhoneLines: {
         parameters: {
             query?: never;
@@ -21316,6 +21758,8 @@ export interface operations {
                 limit?: number;
                 /** @description Only runs that failed */
                 failed?: boolean;
+                /** @description Only one kind: self_test (lines A and B call each other) or call (a test line called a phone) */
+                kind?: "self_test" | "call";
             };
             header?: never;
             path?: never;

@@ -15,6 +15,7 @@ import {
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { subscriberSearchTerm } from "@/lib/testphone";
 import {
   Badge,
   Button,
@@ -102,18 +103,22 @@ const pickerTrigger =
 
 /**
  * SubscriberPicker picks a subscriber's MSISDN from the HSS (GET /subscribers
- * with a search). Without subscribers.read it falls back to typing the MSISDN.
+ * with a search by MSISDN, IMSI, ICCID or a pasted IMPU). Without
+ * subscribers.read it falls back to typing the MSISDN. showRegistered adds
+ * whether each subscriber is IMS-registered now (the Test phone's calls).
  */
 export function SubscriberPicker({
   value,
   onChange,
   index,
   invalid,
+  showRegistered,
 }: {
   value: string;
   onChange: (msisdn: string) => void;
-  index: Map<string, SubscriberRef>;
+  index?: Map<string, SubscriberRef>;
   invalid?: boolean;
+  showRegistered?: boolean;
 }) {
   const can = useCan();
   const canRead = can("subscribers.read");
@@ -132,7 +137,7 @@ export function SubscriberPicker({
     queryFn: ({ signal }) =>
       unwrap(
         api.GET("/subscribers", {
-          params: { query: { q: search, limit: 25 } },
+          params: { query: { q: subscriberSearchTerm(search), limit: 25 } },
           signal,
         }),
       ),
@@ -151,7 +156,7 @@ export function SubscriberPicker({
       />
     );
   }
-  const sel = value ? index.get(value) : undefined;
+  const sel = value ? index?.get(value) : undefined;
   const choices = (res.data?.items ?? []).flatMap((s) =>
     [s.msisdn, ...(s.extra_msisdns ?? [])]
       .filter(Boolean)
@@ -192,7 +197,7 @@ export function SubscriberPicker({
             <Input
               autoFocus
               className="pl-8"
-              placeholder="Search MSISDN or IMSI"
+              placeholder="Search MSISDN, IMSI or IMPU"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -224,6 +229,8 @@ export function SubscriberPicker({
                 >
                   <span className="mono text-[13px]">{c.msisdn}</span>
                   {c.extra && <Badge>extra</Badge>}
+                  {showRegistered &&
+                    (c.sub.registered ? <Badge tone="ok">registered</Badge> : <Badge>not registered</Badge>)}
                   <span className="mono ml-auto truncate text-[11.5px] text-fg-subtle">
                     {c.sub.imsi}
                   </span>

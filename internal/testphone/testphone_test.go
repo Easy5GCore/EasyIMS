@@ -178,6 +178,8 @@ type fakeIMS struct {
 	rand  [16]byte
 	state map[string]string
 	log   []string
+	// other gets every message that is not a REGISTER (a call's).
+	other func(m *Msg, from *net.UDPAddr)
 }
 
 func newFakeIMS(t *testing.T, sqn uint64) *fakeIMS {
@@ -200,7 +202,16 @@ func (f *fakeIMS) serve(t *testing.T) {
 			return
 		}
 		m, err := ParseMsg(buf[:n])
-		if err != nil || m.Method != "REGISTER" {
+		if err != nil {
+			continue
+		}
+		if m.Method != "REGISTER" {
+			f.mu.Lock()
+			other := f.other
+			f.mu.Unlock()
+			if other != nil {
+				other(m, from)
+			}
 			continue
 		}
 		reply := func(status int, reason string, extra ...Header) {

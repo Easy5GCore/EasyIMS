@@ -1,9 +1,9 @@
 ---
 title: Test phone
-summary: The built-in synthetic phone pair that registers, calls, talks, hangs up and reports which step failed, on a schedule, with no real phone involved.
+summary: The built-in synthetic phone pair that registers, calls, talks, hangs up and reports which step failed, on a schedule; and that calls a real phone on demand and measures the audio both ways.
 order: 3.5
 routes: [/testphone]
-tags: [test phone, synthetic subscriber, probe, test call, monitoring, health, AKA, Milenage, RTP, canary]
+tags: [test phone, synthetic subscriber, probe, test call, call a phone, monitoring, health, AKA, Milenage, RTP, RTCP, jitter, packet loss, AMR-WB, PRACK, canary]
 ---
 
 A VoLTE outage is usually noticed by a customer. The **Test phone** finds it first: two synthetic IMS lines, **A** and **B**, run inside EasyIMS and place a real call between themselves through the same P-CSCF, S-CSCF and media proxy a customer's phone uses, every few minutes. When a step fails it says which one.
@@ -37,6 +37,66 @@ The run list shows a red badge with the step that failed, such as **Failed: Call
 
 Where the SIP trace was capturing during the run, the step links to the dialog there.
 
+## Call a phone
+
+The **Call a phone** tab places a call from a test line to any phone, on demand, to check a subscriber's calls and audio without a second handset. It works while the schedule is off, and it needs the `testphone.manage` permission.
+
+### Options
+
+- **Who to call.** **Subscriber** searches the HSS by number, IMSI, ICCID, or a pasted IMPU such as `sip:+15550001234@ims.example` or `tel:+15550001234` (the search uses its number). The list shows whether each subscriber is IMS-registered now. **Number or URI** takes a number as a phone would dial it (digits, `*` and `#`, an optional leading `+`, spaces and dashes ignored) or a `sip:`, `sips:` or `tel:` URI. A number is sent as `sip:<number>@<IMS domain>`, the way the test lines call each other; a URI is sent as given.
+- **Calling line.** A or B. Its number is the caller ID the phone shows.
+- **Seconds connected** (5 to 600, 20 by default). The line hangs up after this.
+- **Seconds to wait for the answer** (5 to 120, 45 by default). If nobody answers by then, the line cancels the call.
+
+Emergency numbers (the ones set on the PSTN page) and `urn:service:sos` are refused, and so are the test lines' own numbers. Only one test runs at a time: **Call** is refused while the scheduled test runs, and **Run now** while a call is up; a scheduled run that falls due during a call starts after it.
+
+### What the call does
+
+1. **Test lines in the HSS** and **Register A** (or B), as in a scheduled run. Only the calling line registers.
+2. **Call set-up.** The line sends the INVITE to the P-CSCF as a VoLTE phone does. It advertises the MMTel service and reliable provisional responses (100rel). The SDP offer lists AMR-WB, AMR, PCMA and PCMU. AMR-WB and AMR are each offered in both payload formats (bandwidth-efficient and octet-aligned), and DTMF events are offered as well. When the phone sends 183 Session Progress or 180 Ringing reliably, the line answers each with a PRACK. The step passes at the first 183 or 180, or at the answer itself when a phone answers without ringing.
+3. **Call answered.** The phone answers with 200 OK and the line sends the ACK. The tab shows who answered: the identity the network asserted (P-Asserted-Identity), the phone's software (User-Agent), and **forwarded** when the network says the call was diverted, for example to voicemail.
+4. **Tone to the callee.** The line plays a beep every second: 1 kHz for 0.4 s, at a comfortable level. It uses the codec the phone chose. For AMR-WB and AMR it uses the phone's payload format and the highest rate the phone's mode-set allows, up to 12.65 kbit/s (AMR-WB) or 12.2 kbit/s (AMR). It follows the phone's codec mode requests (CMR) when the answer allows mode changes. The step reports how many packets were sent. When the phone sends RTCP reports, the step also reports what the phone received, lost, its jitter and the round trip. A phone that reports it received nothing fails the step.
+5. **Audio from the callee.** The line measures what the phone sends, from the RTP sequence numbers and timestamps (RFC 3550): packets, packets lost, jitter, the first packet's time after the answer, and the longest gap. For AMR it also counts speech and silence (SID) frames. The step fails when nothing arrives.
+6. **Hang up.** The line sends BYE when the time is up or you press **Hang up**. If the phone hangs up first, the line answers its BYE.
+7. **De-register.**
+
+If the phone changes the session mid-call (an UPDATE or re-INVITE with a new SDP offer), the line answers it and carries on. Preconditions are not needed: the P-CSCF removes them on the way to the phone and handles them itself.
+
+### Live progress
+
+While the call is up, the tab shows it as it happens:
+
+- each SIP message sent and received: the INVITE, 100 Trying, 183 or 180, PRACK, 200 OK, ACK, BYE;
+- the call's state;
+- the codec;
+- the audio counters both ways, refreshed every second;
+- a **Hang up** button.
+
+A failed call shows the SIP code, the reason the network gave (its Reason header, often with a Q.850 cause) and a hint, such as "INVITE answered 486 Busy Here: the callee is busy" or "INVITE answered 480 Temporarily Unavailable: the callee is not registered (phone off, no IMS registration) or not reachable". A call nobody answers in time is cancelled and fails at **Call answered**.
+
+### Reading the audio
+
+| Measure | Tone to the callee | Audio from the callee |
+|---|---|---|
+| Packets | Sent by the line; received, from the phone's RTCP | Received by the line; sent, from the phone's RTCP |
+| Loss and jitter | From the phone's RTCP reports | Measured by the line |
+| First packet | | Time after the answer; "before the answer" means early media |
+| Round trip | From the line's sender reports echoed by the phone | |
+
+Many phones send no RTCP. Then what the phone received is not known; listen on the phone for the beep. A phone also sends few packets while its microphone hears silence, so low packet counts with SID frames are normal.
+
+### Who sees what
+
+Calls are kept in the **Runs** tab with the scheduled runs. They are marked **Call to** with the number, and you can filter by **Self-tests** or **Calls to phones**. They follow the same retention. A call to a phone never changes the test phone's state, its Health card, its metrics or the 24-hour pass count: those describe the scheduled test of the IMS core only.
+
+A call names a subscriber, and its SIP messages carry the phone's identity. So the number called, who answered and the SIP messages are shown only to users who also have `subscribers.read`; others see "Call to a phone". Every call is written to the [audit log](/docs/operations/audit) once, as `testphone.call` with the line, the number and the times; pressing **Hang up** adds `testphone.call.hangup`.
+
+### Not supported
+
+- **EVS.** EasyIMS has no EVS encoder. A phone that accepts only EVS refuses the call with 488 Not Acceptable Here. Phones on VoLTE, VoNR and Wi-Fi calling also accept AMR-WB.
+- **Spoken announcements and video.** The line plays the beep and sends audio only.
+- **Calls to the test lines.** A test line takes no calls: it is registered only while it runs a test, and a call that reaches it then is refused with 486 Busy Here.
+
 ## Where it shows
 
 - **Overview** and **Health** show it: the Overview's **Test phone** tile has the state, the runs that passed in 24 hours and when the last one finished; Health has a card: "Test call OK 2 min ago", or the failed step.
@@ -58,4 +118,4 @@ They are flagged **synthetic**: they are left out of the subscriber list, subscr
 
 ## Needs real phones
 
-The test phone proves the IMS core, its media proxy and the SMSC. It does not prove the radio, the packet core's IMS bearer or a handset's behaviour; those still need a real phone.
+The scheduled test proves the IMS core, its media proxy and the SMSC. It does not prove the radio, the packet core's IMS bearer or a handset's behaviour. **Call a phone** reaches those from one side: it exercises the phone's terminating leg, including the phone's dedicated bearer and its QoS set-up, and the radio. The calling side is still a test line with no data session.

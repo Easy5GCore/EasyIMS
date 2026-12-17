@@ -320,6 +320,9 @@ func topicAllowed(p *auth.Principal, topic string) bool {
 		return p.Can(auth.PermLogsRead)
 	case "services":
 		return p.Can(auth.PermServicesRead)
+	case "testphone":
+		// "update" only, with no data: the page reads the call itself.
+		return p.Can(auth.PermTestPhoneRead)
 	}
 	return false
 }

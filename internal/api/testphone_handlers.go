@@ -39,6 +39,8 @@ func (s *Server) testPhoneErr(err error) error {
 		return huma.Error404NotFound("run not found")
 	case errors.Is(err, testphone.ErrBusy):
 		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, testphone.ErrNoCall):
+		return huma.Error404NotFound(err.Error())
 	}
 	return s.internal(err)
 }
@@ -147,19 +149,26 @@ func (s *Server) registerTestPhone() {
 		})
 
 	type listInput struct {
-		Offset     int  `query:"offset" minimum:"0" maximum:"1000000" default:"0"`
-		Limit      int  `query:"limit" minimum:"1" maximum:"200" default:"30"`
-		OnlyFailed bool `query:"failed" doc:"Only runs that failed"`
+		Offset     int    `query:"offset" minimum:"0" maximum:"1000000" default:"0"`
+		Limit      int    `query:"limit" minimum:"1" maximum:"200" default:"30"`
+		OnlyFailed bool   `query:"failed" doc:"Only runs that failed"`
+		Kind       string `query:"kind" enum:"self_test,call" doc:"Only one kind: self_test (lines A and B call each other) or call (a test line called a phone)"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "listTestPhoneRuns", Method: http.MethodGet, Path: "/testphone/runs",
 		Summary: "Runs of the test phone, newest first, with each step's result and timing", Tags: tags},
 		func(ctx context.Context, in *listInput) (*struct{ Body TestPhoneRunList }, error) {
-			if _, err := require(ctx, auth.PermTestPhoneRead); err != nil {
+			p, err := require(ctx, auth.PermTestPhoneRead)
+			if err != nil {
 				return nil, err
 			}
-			items, total, err := svc().Runs(ctx, in.Limit, in.Offset, in.OnlyFailed)
+			items, total, err := svc().Runs(ctx, in.Limit, in.Offset, in.OnlyFailed, in.Kind)
 			if err != nil {
 				return nil, s.testPhoneErr(err)
+			}
+			if !p.Can(auth.PermSubscribersRead) {
+				for i := range items {
+					items[i].HideIdentities()
+				}
 			}
 			return &struct{ Body TestPhoneRunList }{Body: TestPhoneRunList{Items: items, Total: total}}, nil
 		})
@@ -169,12 +178,16 @@ func (s *Server) registerTestPhone() {
 		func(ctx context.Context, in *struct {
 			ID uint64 `path:"id"`
 		}) (*struct{ Body TestPhoneRunView }, error) {
-			if _, err := require(ctx, auth.PermTestPhoneRead); err != nil {
+			p, err := require(ctx, auth.PermTestPhoneRead)
+			if err != nil {
 				return nil, err
 			}
 			d, err := svc().Run(ctx, in.ID)
 			if err != nil {
 				return nil, s.testPhoneErr(err)
+			}
+			if !p.Can(auth.PermSubscribersRead) {
+				d.HideIdentities()
 			}
 			v := TestPhoneRunView{TestPhoneRunDetail: *d, TraceLinks: map[string]uint64{}}
 			if s.d.Trace != nil {
@@ -188,5 +201,75 @@ func (s *Server) registerTestPhone() {
 				}
 			}
 			return &struct{ Body TestPhoneRunView }{Body: v}, nil
+		})
+
+	s.registerTestPhoneCalls()
+}
+
+// TestPhoneCallState is the call to a phone in progress, or the last one.
+type TestPhoneCallState struct {
+	Call *testphone.TestPhoneCall `json:"call,omitempty" required:"false" doc:"The call in progress, or the last one since easyims-api started; absent when there has been none"`
+}
+
+// registerTestPhoneCalls: a test line calls a phone (Test phone page, "Call
+// a phone"). Placing and hanging up need testphone.manage and are audited;
+// who was called, who answered and the call's SIP messages need
+// subscribers.read as well.
+func (s *Server) registerTestPhoneCalls() {
+	svc := func() *testphone.Service { return s.d.TestPhone }
+	tags := []string{"test phone"}
+	view := func(p *auth.Principal, c *testphone.TestPhoneCall) TestPhoneCallState {
+		if c != nil && !p.Can(auth.PermSubscribersRead) {
+			c.HideIdentities()
+		}
+		return TestPhoneCallState{Call: c}
+	}
+
+	huma.Register(s.api, huma.Operation{OperationID: "placeTestPhoneCall", Method: http.MethodPost, Path: "/testphone/calls",
+		Summary: "Call a phone from a test line: register the line, call the number or URI, play the test tone, measure the audio both ways, hang up after the time set, de-register; the result is kept in the run history",
+		Tags:    tags, DefaultStatus: http.StatusAccepted},
+		func(ctx context.Context, in *struct {
+			Body testphone.TestPhoneCallRequest
+		}) (*struct{ Body TestPhoneCallState }, error) {
+			p, err := require(ctx, auth.PermTestPhoneManage)
+			if err != nil {
+				return nil, err
+			}
+			details := map[string]any{"line": in.Body.Line, "target": in.Body.Target, "duration_s": in.Body.DurationS, "ring_s": in.Body.RingS}
+			c, err := svc().PlaceCall(ctx, p.Username, in.Body)
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "testphone.call", TargetType: "testphone", Result: audit.ResultFailure, Error: err.Error(), Details: details})
+				return nil, s.testPhoneErr(err)
+			}
+			details["duration_s"], details["ring_s"], details["request_uri"] = c.DurationS, c.RingS, c.RequestURI
+			s.auditWrite(ctx, audit.Entry{Action: "testphone.call", TargetType: "testphone", TargetID: c.ID, Result: audit.ResultSuccess, Details: details})
+			return &struct{ Body TestPhoneCallState }{Body: view(p, c)}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "getTestPhoneCall", Method: http.MethodGet, Path: "/testphone/calls/current",
+		Summary: "The call to a phone in progress (live: state, SIP progress, codec, audio counters both ways), or the last one", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body TestPhoneCallState }, error) {
+			p, err := require(ctx, auth.PermTestPhoneRead)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body TestPhoneCallState }{Body: view(p, svc().CurrentCall())}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "hangUpTestPhoneCall", Method: http.MethodPost, Path: "/testphone/calls/{id}/hangup",
+		Summary: "Hang up the call to a phone (or cancel it while it rings)", Tags: tags, DefaultStatus: http.StatusAccepted},
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"64"`
+		}) (*struct{ Body TestPhoneCallState }, error) {
+			p, err := require(ctx, auth.PermTestPhoneManage)
+			if err != nil {
+				return nil, err
+			}
+			if err := svc().HangUp(in.ID, p.Username); err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "testphone.call.hangup", TargetType: "testphone", TargetID: in.ID, Result: audit.ResultFailure, Error: err.Error()})
+				return nil, s.testPhoneErr(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "testphone.call.hangup", TargetType: "testphone", TargetID: in.ID, Result: audit.ResultSuccess})
+			return &struct{ Body TestPhoneCallState }{Body: view(p, svc().CurrentCall())}, nil
 		})
 }

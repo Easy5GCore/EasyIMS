@@ -2159,6 +2159,32 @@
         },
         "type": "object"
       },
+      "CallAnsweredBy": {
+        "additionalProperties": false,
+        "properties": {
+          "contact": {
+            "description": "The answering device's Contact",
+            "type": "string"
+          },
+          "diverted": {
+            "description": "The answer carries History-Info or Diversion: the call was forwarded (for example to voicemail)",
+            "type": "boolean"
+          },
+          "identity": {
+            "description": "P-Asserted-Identity of the answer, else its To",
+            "type": "string"
+          },
+          "user_agent": {
+            "description": "The answering device's User-Agent or Server",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity",
+          "diverted"
+        ],
+        "type": "object"
+      },
       "CallCarrierUsage": {
         "additionalProperties": false,
         "properties": {
@@ -2195,6 +2221,59 @@
         ],
         "type": "object"
       },
+      "CallCodec": {
+        "additionalProperties": false,
+        "properties": {
+          "bitrate": {
+            "description": "What the test line sends, in words (12.65 kbit/s)",
+            "type": "string"
+          },
+          "clock_rate": {
+            "description": "RTP clock rate, Hz",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fmtp": {
+            "description": "The answer's format parameters",
+            "type": "string"
+          },
+          "mode": {
+            "description": "AMR mode the test line sends in (AMR only)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode_set": {
+            "description": "AMR modes the phone accepts (empty: all)",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "AMR-WB, AMR, PCMA or PCMU",
+            "type": "string"
+          },
+          "octet_align": {
+            "description": "AMR packing: octet-aligned (true) or bandwidth-efficient (RFC 4867)",
+            "type": "boolean"
+          },
+          "payload_type": {
+            "description": "RTP payload type the phone's answer gave it",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "payload_type",
+          "clock_rate",
+          "octet_align",
+          "mode",
+          "bitrate"
+        ],
+        "type": "object"
+      },
       "CallDayUsage": {
         "additionalProperties": false,
         "properties": {
@@ -2220,6 +2299,134 @@
           "calls",
           "answered",
           "seconds"
+        ],
+        "type": "object"
+      },
+      "CallFarEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "fraction_lost_percent": {
+            "description": "Loss in the last report interval, percent",
+            "format": "double",
+            "type": "number"
+          },
+          "jitter_ms": {
+            "description": "Jitter the phone measured, ms",
+            "format": "double",
+            "type": "number"
+          },
+          "lost": {
+            "description": "Cumulative packets lost, by the phone's last report",
+            "format": "int64",
+            "type": "integer"
+          },
+          "phone_sent": {
+            "description": "Packets the phone says it sent (its sender report)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "received": {
+            "description": "Packets the phone received, by its last report",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reports": {
+            "description": "RTCP receiver reports the phone sent about the line's audio",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rtt_ms": {
+            "description": "Round-trip time from the line's sender reports (RFC 3550 6.4.1)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reports",
+          "lost",
+          "fraction_lost_percent",
+          "jitter_ms"
+        ],
+        "type": "object"
+      },
+      "CallMediaStats": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "RTP payload bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cmr": {
+            "description": "The last codec mode the phone asked for (AMR CMR), when it asked",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expected": {
+            "description": "Packets the sequence numbers say were sent (received direction)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_packet_ms": {
+            "description": "Milliseconds from the answer to the first packet (negative: early media, before the answer)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "jitter_ms": {
+            "description": "Interarrival jitter (RFC 3550 6.4.1), ms",
+            "format": "double",
+            "type": "number"
+          },
+          "loss_percent": {
+            "description": "Lost as a percentage of expected",
+            "format": "double",
+            "type": "number"
+          },
+          "lost": {
+            "description": "Packets lost: expected minus received, or as the phone reported",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_gap_ms": {
+            "description": "Longest pause between two packets, ms (a phone that stops sending in silence has long ones)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "packets": {
+            "description": "RTP packets sent (to the callee) or received (from the callee)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "payload_types": {
+            "description": "RTP payload types seen",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "sid_frames": {
+            "description": "AMR comfort-noise (SID) frames: the phone's microphone heard silence",
+            "format": "int64",
+            "type": "integer"
+          },
+          "speech_frames": {
+            "description": "AMR frames with speech",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ssrcs": {
+            "description": "Distinct RTP sources seen",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "packets",
+          "bytes",
+          "lost",
+          "loss_percent",
+          "jitter_ms"
         ],
         "type": "object"
       },
@@ -20125,6 +20332,291 @@
         ],
         "type": "object"
       },
+      "TestPhoneCall": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The call is still in progress",
+            "type": "boolean"
+          },
+          "answer_ms": {
+            "description": "INVITE to the 200 OK",
+            "format": "int64",
+            "type": "integer"
+          },
+          "answered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "answered_by": {
+            "$ref": "#/components/schemas/CallAnsweredBy"
+          },
+          "by": {
+            "description": "The user who placed the call",
+            "type": "string"
+          },
+          "codec": {
+            "$ref": "#/components/schemas/CallCodec"
+          },
+          "duration_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TestPhoneCallEvent"
+            },
+            "type": "array"
+          },
+          "failed_step": {
+            "type": "string"
+          },
+          "far_end": {
+            "$ref": "#/components/schemas/CallFarEnd",
+            "description": "The phone's RTCP reports, when it sent any"
+          },
+          "from": {
+            "description": "The calling test line's number",
+            "type": "string"
+          },
+          "from_callee": {
+            "$ref": "#/components/schemas/CallMediaStats",
+            "description": "The audio the test line received from the phone"
+          },
+          "hangup_by": {
+            "description": "Who ended the call",
+            "enum": [
+              "timer",
+              "user",
+              "callee",
+              "error"
+            ],
+            "type": "string"
+          },
+          "hangup_user": {
+            "description": "The user who pressed Hang up",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "line": {
+            "enum": [
+              "A",
+              "B"
+            ],
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "progress_ms": {
+            "description": "INVITE to the first 183 Session Progress",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "The Reason or Warning header of a failure response",
+            "type": "string"
+          },
+          "request_uri": {
+            "description": "The INVITE's Request-URI",
+            "type": "string"
+          },
+          "ring_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ringing_ms": {
+            "description": "INVITE to the first 180 Ringing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "run_id": {
+            "description": "The run in the history, once the call has ended and been stored",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sip_reason": {
+            "type": "string"
+          },
+          "sip_status": {
+            "description": "The INVITE's final response",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "starting",
+              "registering",
+              "calling",
+              "ringing",
+              "answered",
+              "ending",
+              "ended"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TestPhoneStep"
+            },
+            "type": "array"
+          },
+          "talk_ms": {
+            "description": "How long the call has been (was) up",
+            "format": "int64",
+            "type": "integer"
+          },
+          "target": {
+            "description": "Who was called, as given",
+            "type": "string"
+          },
+          "target_hidden": {
+            "description": "Who was called and who answered are hidden: they need subscribers.read",
+            "type": "boolean"
+          },
+          "to_callee": {
+            "$ref": "#/components/schemas/CallMediaStats",
+            "description": "The tone the test line sent; loss and jitter as the phone reported them over RTCP"
+          },
+          "trace": {
+            "description": "The SIP messages so far (live view only)",
+            "items": {
+              "$ref": "#/components/schemas/TraceMessage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "active",
+          "state",
+          "by",
+          "line",
+          "from",
+          "target",
+          "request_uri",
+          "duration_s",
+          "ring_s",
+          "started_at",
+          "talk_ms",
+          "to_callee",
+          "from_callee",
+          "ok",
+          "steps",
+          "events"
+        ],
+        "type": "object"
+      },
+      "TestPhoneCallEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at_ms": {
+            "description": "Milliseconds since the call was placed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "info; send or recv (a SIP message); ok; error",
+            "enum": [
+              "info",
+              "send",
+              "recv",
+              "ok",
+              "error"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
+      "TestPhoneCallRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TestPhoneCallRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "duration_s": {
+            "description": "Seconds the call stays up after the answer before the test line hangs up (5 to 600; 0 means 20)",
+            "format": "int64",
+            "maximum": 600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "line": {
+            "description": "The test line that calls",
+            "enum": [
+              "A",
+              "B"
+            ],
+            "type": "string"
+          },
+          "ring_s": {
+            "description": "Seconds to wait for the answer before the test line cancels (5 to 120; 0 means 45)",
+            "format": "int64",
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "description": "Who to call: a number (digits, * and #, an optional leading +), or a sip:, sips: or tel: URI such as a subscriber's IMPU",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "target"
+        ],
+        "type": "object"
+      },
+      "TestPhoneCallState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TestPhoneCallState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "call": {
+            "$ref": "#/components/schemas/TestPhoneCall",
+            "description": "The call in progress, or the last one since easyims-api started; absent when there has been none"
+          }
+        },
+        "type": "object"
+      },
       "TestPhoneLine": {
         "additionalProperties": false,
         "properties": {
@@ -20157,7 +20649,7 @@
         "additionalProperties": false,
         "properties": {
           "by": {
-            "description": "schedule, or the user who pressed Run now",
+            "description": "schedule, or the user who pressed Run now or placed the call",
             "type": "string"
           },
           "duration_ms": {
@@ -20182,6 +20674,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "kind": {
+            "description": "self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone",
+            "enum": [
+              "self_test",
+              "call"
+            ],
+            "type": "string"
+          },
           "ok": {
             "type": "boolean"
           },
@@ -20194,6 +20694,14 @@
               "$ref": "#/components/schemas/TestPhoneStep"
             },
             "type": "array"
+          },
+          "target": {
+            "description": "Who a call went to, as given",
+            "type": "string"
+          },
+          "target_hidden": {
+            "description": "Who was called is hidden: it needs subscribers.read",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20203,6 +20711,7 @@
           "duration_ms",
           "ok",
           "by",
+          "kind",
           "steps"
         ],
         "type": "object"
@@ -20249,8 +20758,12 @@
             "type": "string"
           },
           "by": {
-            "description": "schedule, or the user who pressed Run now",
+            "description": "schedule, or the user who pressed Run now or placed the call",
             "type": "string"
+          },
+          "call": {
+            "$ref": "#/components/schemas/TestPhoneCall",
+            "description": "A call to a phone: progress, codec, who answered, audio both ways"
           },
           "duration_ms": {
             "format": "int64",
@@ -20274,6 +20787,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "kind": {
+            "description": "self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone",
+            "enum": [
+              "self_test",
+              "call"
+            ],
+            "type": "string"
+          },
           "ok": {
             "type": "boolean"
           },
@@ -20287,11 +20808,23 @@
             },
             "type": "array"
           },
+          "target": {
+            "description": "Who a call went to, as given",
+            "type": "string"
+          },
+          "target_hidden": {
+            "description": "Who was called is hidden: it needs subscribers.read",
+            "type": "boolean"
+          },
           "trace": {
             "items": {
               "$ref": "#/components/schemas/TraceMessage"
             },
             "type": "array"
+          },
+          "trace_hidden": {
+            "description": "The SIP messages of a call to a phone are hidden: they need subscribers.read",
+            "type": "boolean"
           },
           "trace_links": {
             "additionalProperties": {
@@ -20312,6 +20845,7 @@
           "duration_ms",
           "ok",
           "by",
+          "kind",
           "steps"
         ],
         "type": "object"
@@ -20391,6 +20925,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "call_active": {
+            "description": "A test line is calling a phone",
+            "type": "boolean"
+          },
           "last": {
             "$ref": "#/components/schemas/TestPhoneRun"
           },
@@ -20418,9 +20956,11 @@
             "type": "integer"
           },
           "running": {
+            "description": "The test between lines A and B is running",
             "type": "boolean"
           },
           "runs_24h": {
+            "description": "Runs of the test between lines A and B in the last 24 hours (calls to phones are not counted)",
             "format": "int64",
             "type": "integer"
           },
@@ -20443,6 +20983,7 @@
           "settings",
           "state",
           "running",
+          "call_active",
           "runs_24h",
           "ok_24h",
           "lines",
@@ -35069,6 +35610,123 @@
         "x-permission": "testphone.manage"
       }
     },
+    "/testphone/calls": {
+      "post": {
+        "operationId": "placeTestPhoneCall",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestPhoneCallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneCallState"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Call a phone from a test line: register the line, call the number or URI, play the test tone, measure the audio both ways, hang up after the time set, de-register; the result is kept in the run history",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.manage"
+      }
+    },
+    "/testphone/calls/current": {
+      "get": {
+        "operationId": "getTestPhoneCall",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneCallState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The call to a phone in progress (live: state, SIP progress, codec, audio counters both ways), or the last one",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.read"
+      }
+    },
+    "/testphone/calls/{id}/hangup": {
+      "post": {
+        "operationId": "hangUpTestPhoneCall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPhoneCallState"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Hang up the call to a phone (or cancel it while it rings)",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.manage"
+      }
+    },
     "/testphone/lines": {
       "delete": {
         "operationId": "removeTestPhoneLines",
@@ -35201,6 +35859,20 @@
             "schema": {
               "description": "Only runs that failed",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only one kind: self_test (lines A and B call each other) or call (a test line called a phone)",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only one kind: self_test (lines A and B call each other) or call (a test line called a phone)",
+              "enum": [
+                "self_test",
+                "call"
+              ],
+              "type": "string"
             }
           }
         ],
