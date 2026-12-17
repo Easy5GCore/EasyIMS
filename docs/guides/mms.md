@@ -1,7 +1,7 @@
 # MMS guide: picture and group messages
 
 This guide turns on MMS: picture, video and group messages from the phones' own messaging apps.
-EasyIMS runs the MMSC, VectorCore MMSC with EasyIMS's patches, behind its own MM1 front,
+EasyIMS runs the MMSC, VectorCore MMSC with EasyIMS's patches, behind its own MMS phone gateway (MM1),
 `easyims-mm1`. Notifications to recipients go through the built-in SMSC as SMS over IMS. The packet
 core only has to carry the phones' HTTP traffic to the MM1 address. All settings are on the **MMS**
 page of the GUI. The design is [ADR-0030](../decisions/0030-mms.md).
@@ -33,7 +33,7 @@ A picture message never travels inside SIP. The phone sends it over HTTP on its 
 sequenceDiagram
   autonumber
   participant A as Sender's phone
-  participant F as easyims-mm1 (MM1 front)
+  participant F as easyims-mm1 (MMS phone gateway)
   participant M as MMSC
   participant S as SMSC
   participant B as Recipient's phone
@@ -51,7 +51,7 @@ sequenceDiagram
 
 | Part | What it is | Listens on |
 |---|---|---|
-| `easyims-mm1` | EasyIMS's MM1 front: identifies the sender, strips headers phones could forge, checks recipients and limits, logs every request | The MM1 address, port 8002 (phones); 127.0.0.1:9168 (status and metrics) |
+| `easyims-mm1` | EasyIMS's MMS phone gateway (MM1): identifies the sender, strips headers phones could forge, checks recipients and limits, logs every request | The MM1 address, port 8002 (phones); 127.0.0.1:9168 (status and metrics) |
 | `vectorcore-mmsc` | The MMSC: stores messages, sends notifications, serves retrievals, expires messages | Loopback only: MM1 18002, API and metrics 8093, MM3 2026, MM4 2025, MM7 8007 |
 | The built-in SMSC | Delivers the notification (a binary SMS) over IMS, with its store and forward | Loopback SMPP 2775 for the MMSC |
 

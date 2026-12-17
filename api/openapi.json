@@ -9485,7 +9485,7 @@
             "type": "string"
           },
           "enabled": {
-            "description": "Picture and group messages (MMS): the MMSC and its MM1 front for phones",
+            "description": "Picture and group messages (MMS): the MMSC and its MMS phone gateway (MM1) for phones",
             "type": "boolean"
           },
           "expiry_hours": {
@@ -9919,12 +9919,12 @@
             "type": "string"
           },
           "refused": {
-            "description": "Messages the MM1 front refused from this subscriber",
+            "description": "Messages the MMS phone gateway (MM1) refused from this subscriber",
             "format": "int64",
             "type": "integer"
           },
           "sent": {
-            "description": "Messages the MM1 front accepted from this subscriber",
+            "description": "Messages the MMS phone gateway (MM1) accepted from this subscriber",
             "format": "int64",
             "type": "integer"
           },
@@ -9962,7 +9962,7 @@
             "type": "string"
           },
           "phones": {
-            "description": "Subscribers with an MSISDN known to the MM1 front",
+            "description": "Subscribers with an MSISDN known to the MMS phone gateway (MM1)",
             "format": "int64",
             "type": "integer"
           }
@@ -29586,7 +29586,7 @@
             "description": "Error"
           }
         },
-        "summary": "MMS settings: the MMSC and its MM1 front for phones",
+        "summary": "MMS settings: the MMSC and its MMS phone gateway (MM1) for phones",
         "tags": [
           "mms"
         ],
@@ -30170,7 +30170,7 @@
             "description": "Error"
           }
         },
-        "summary": "The MMSC's and the MM1 front's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused",
+        "summary": "The MMSC's and the MMS phone gateway's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused",
         "tags": [
           "mms"
         ],

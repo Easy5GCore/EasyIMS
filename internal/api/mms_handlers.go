@@ -52,7 +52,7 @@ type mmsRuntime struct {
 // MMSC's SMPP connection to the SMSC and the subscriber list.
 type MMSReconcile struct {
 	At     *time.Time `json:"at,omitempty" required:"false"`
-	Phones int        `json:"phones" doc:"Subscribers with an MSISDN known to the MM1 front"`
+	Phones int        `json:"phones" doc:"Subscribers with an MSISDN known to the MMS phone gateway (MM1)"`
 	Error  string     `json:"error,omitempty" required:"false"`
 }
 
@@ -191,7 +191,7 @@ func mmsErr(err error) error {
 	return huma.Error502BadGateway("MMSC: " + err.Error())
 }
 
-// MMSStatus is the MMSC's and the MM1 front's live state.
+// MMSStatus is the MMSC's and the MMS phone gateway's live state.
 type MMSStatus struct {
 	// Running is false when the MMSC's API does not answer.
 	Running   bool            `json:"running"`
@@ -290,7 +290,7 @@ type MMSStaticIPRequest struct {
 func (s *Server) registerMMS() {
 	tags := []string{"mms"}
 	huma.Register(s.api, huma.Operation{OperationID: "getMMS", Method: http.MethodGet, Path: "/mms",
-		Summary: "MMS settings: the MMSC and its MM1 front for phones", Tags: tags},
+		Summary: "MMS settings: the MMSC and its MMS phone gateway (MM1) for phones", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body MMSState }, error) {
 			if _, err := require(ctx, auth.PermMMSRead); err != nil {
 				return nil, err
@@ -356,7 +356,7 @@ func (s *Server) registerMMS() {
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "getMMSStatus", Method: http.MethodGet, Path: "/mms/status",
-		Summary: "The MMSC's and the MM1 front's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused", Tags: tags},
+		Summary: "The MMSC's and the MMS phone gateway's live state: messages waiting, the SMPP link to the SMSC, messages phones sent and refused", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body MMSStatus }, error) {
 			if _, err := require(ctx, auth.PermMMSRead); err != nil {
 				return nil, err

@@ -1,5 +1,5 @@
 // Package store keeps the MMS sender identities in the "mms" MariaDB
-// database (ADR-0030 decision 3). easyims-mm1, the MM1 front, reads it to
+// database (ADR-0030 decision 3). easyims-mm1, the MMS phone gateway (MM1), reads it to
 // learn who sends a message (a per-subscriber token in the MMSC URL, or a
 // static UE address) and whether a number is a local subscriber;
 // easyims-api mirrors the HSS's subscribers into it and sets the tokens
@@ -54,8 +54,8 @@ type MMSPhone struct {
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty" required:"false"`
 	LastSeenIP string     `json:"last_seen_ip,omitempty" required:"false"`
 	LastAgent  string     `json:"last_seen_agent,omitempty" required:"false"`
-	Sent       int        `json:"sent" doc:"Messages the MM1 front accepted from this subscriber"`
-	Refused    int        `json:"refused" doc:"Messages the MM1 front refused from this subscriber"`
+	Sent       int        `json:"sent" doc:"Messages the MMS phone gateway (MM1) accepted from this subscriber"`
+	Refused    int        `json:"refused" doc:"Messages the MMS phone gateway (MM1) refused from this subscriber"`
 }
 
 // Store is the database handle.

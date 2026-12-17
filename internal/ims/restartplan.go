@@ -60,7 +60,7 @@ var unitNames = map[string]string{
 	VoicemailUnit:                        "Voicemail (Asterisk)",
 	CHFGWUnit:                            "Charging gateway (easyims-chfgw)",
 	MMSCUnit:                             "MMSC (VectorCore MMSC)",
-	MM1Unit:                              "MM1 front (easyims-mm1)",
+	MM1Unit:                              "MMS phone gateway (MM1, easyims-mm1)",
 	"pyhss-metric.service":               "HSS metrics (pyHSS)",
 	"prometheus-node-exporter.service":   "Node exporter",
 	"prometheus-mysqld-exporter.service": "MariaDB exporter",

@@ -32,7 +32,7 @@ func MM1Status(ctx context.Context, m MMS) (mm1.FrontStatus, error) {
 	return st, err
 }
 
-// mmsHealth reads the MMSC and the MM1 front: messages waiting, the SMPP
+// mmsHealth reads the MMSC and the MMS phone gateway (MM1): messages waiting, the SMPP
 // link to the SMSC, and what the front accepted and refused.
 func mmsHealth(ctx context.Context, m MMS, f *NFHealth) {
 	c := mms.NewClient(m.APIPort)

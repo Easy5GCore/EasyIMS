@@ -1,6 +1,6 @@
 // Package pdu encodes and decodes the MMS PDUs EasyIMS handles itself
 // (OMA-MMS-ENC 1.2/1.3 in the WSP binary encoding of WAP-230-WSP): the
-// MM1 front reads the headers of what phones send (message type,
+// MMS phone gateway (MM1) reads the headers of what phones send (message type,
 // transaction, sender, recipients) and answers refusals with an
 // m-send-conf; the GUI's test tool builds an m-send-req; the SMS trace
 // and the lab tools read the WAP Push that carries an m-notification-ind.
@@ -341,7 +341,7 @@ func EncodeSendReq(s SendReq) []byte {
 	return w.b.Bytes()
 }
 
-// EncodeSendConf builds the m-send-conf the MM1 front answers a refused
+// EncodeSendConf builds the m-send-conf the MMS phone gateway (MM1) answers a refused
 // m-send-req with.
 func EncodeSendConf(transactionID string, status byte, text string) []byte {
 	var w writer

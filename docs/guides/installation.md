@@ -451,7 +451,7 @@ by its MSISDN.
 | MMTel services | The TAS: forwarding, barring, caller ID, Ut/XCAP, star codes, conferences | [MMTel](../../web/src/docs/ims/mmtel.md) |
 | Wi-Fi Calling | IMS side of VoWiFi through an external ePDG | [Wi-Fi calling](wifi-calling.md) |
 | Charging | Online charging to an external OCS or CHF | [Online charging](charging.md) |
-| MMS | Picture and group messages: the MMSC and its MM1 front | [MMS](mms.md) |
+| MMS | Picture and group messages: the MMSC and its MMS phone gateway (MM1) | [MMS](mms.md) |
 
 ## Upgrading
 
@@ -549,7 +549,7 @@ changes, so a rule that locks out your browser is undone at the deadline. See
 | `/opt/pyhss/`, `/etc/pyhss/` | pyHSS and its virtualenv; its configuration (units `pyhss-hss`, `pyhss-diameter`, `pyhss-api`, `pyhss-metric`) |
 | `/usr/lib/easyims/bin/vectorcore-smsc`, `/etc/vectorcore-smsc/` | The SMSC and its configuration |
 | `/usr/lib/easyims/bin/vectorcore-mmsc`, `/etc/vectorcore-mmsc/`, `/var/lib/vectorcore-mmsc/` | The MMSC, its configuration, its database and its content store (MMS on) |
-| `/etc/easyims-mm1/` | The MM1 front's configuration (MMS on) |
+| `/etc/easyims-mm1/` | The MMS phone gateway's configuration (MMS on) |
 | `/var/lib/easyims-chfgw/` | The Ro→Nchf gateway's saved sessions and charging records (CHF mode) |
 | `/var/log/asterisk/cdr-csv/` | The PSTN gateway's call records (when on) |
 | `/etc/systemd/network/05-easyims-*` | The host network, once EasyIMS manages it |

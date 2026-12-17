@@ -18,7 +18,7 @@ import (
 //   - the MMSC's SMPP account on the SMSC and the MMSC's upstream to it
 //     (both are records in those daemons' databases, set through their
 //     loopback APIs; a new database starts without them);
-//   - the MM1 front's list of subscribers (the senders and recipients
+//   - the MMS phone gateway's list of subscribers (the senders and recipients
 //     it accepts), from the HSS.
 
 // kickMMS asks the reconciler to run now.

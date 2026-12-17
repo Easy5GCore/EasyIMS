@@ -1,6 +1,6 @@
 ---
 title: MMS (picture and group messages)
-summary: How phones send and fetch picture and group messages through the MMSC EasyIMS runs, how the MM1 front knows who sends, and what phones and the packet core need.
+summary: How phones send and fetch picture and group messages through the MMSC EasyIMS runs, how the MMS phone gateway (MM1) knows who sends, and what phones and the packet core need.
 order: 18
 routes: [/mms]
 settings: ["yaml:mm1.*", "yaml:mm3.*", "yaml:mm4.*", "yaml:mm7.*", "yaml:store.*", "yaml:adapt.*", "yaml:billing.*", "yaml:identity.*", "yaml:limits.*", "yaml:upstream"]
@@ -42,10 +42,10 @@ packet core (a header added by a proxy, or the phone's address). EasyIMS support
 | Part | What it is |
 |---|---|
 | `vectorcore-mmsc` | **VectorCore MMSC** (Apache-2.0), pinned to one version and patched by EasyIMS (group MMS to every recipient, a trusted sender header, fixes for real phones, a pure-Go SQLite build). It stores messages in SQLite and their content in a file store under `/var/lib/vectorcore-mmsc`. Everything it listens on is on `127.0.0.1`. |
-| `easyims-mm1` | EasyIMS's **MM1 front**: the only part phones reach. It works out the sender, removes any sender header the phone sent, checks recipients and limits, and hands the message to the MMSC. |
+| `easyims-mm1` | EasyIMS's **MMS phone gateway (MM1)**: the only part phones reach. It works out the sender, removes any sender header the phone sent, checks recipients and limits, and hands the message to the MMSC. |
 | The built-in SMSC | Carries the notifications. The MMSC binds to it over SMPP (account `mmsc`, password in the secret store) and the SMSC delivers each WAP Push as SMS over IMS. |
 
-The MM1 front listens on the **MM1 address** (default: the P-CSCF address, port 8002). EasyIMS's
+The MMS phone gateway (MM1) listens on the **MM1 address** (default: the P-CSCF address, port 8002). EasyIMS's
 firewall admits the sources in **Network → Firewall → UE pools**, like the P-CSCF's rule; an empty
 list admits any address, so fill it in. Once MMS is deployed, the address changes on
 **Network → Service addresses**, where the change is confirmed or rolled back like the others.
@@ -127,7 +127,7 @@ EasyIMS never changes the core. The **Packet core** page lists, with snippets fo
 ### Overview
 
 The MMSC's state and version, messages waiting to be fetched, delivered and failed, and the SMPP link
-that carries notifications. Below, the MM1 front's counters since it started (sent, refused, failed,
+that carries notifications. Below, the MMS phone gateway's counters since it started (sent, refused, failed,
 fetched), its last error reaching the MMSC, the number of subscribers it knows, and its newest
 requests: address, request type, sender and how it was identified, and the result with the reason
 for a refusal. Personal links are never shown.
@@ -157,7 +157,7 @@ the notification on the **SMS** page, where it shows as "MMS notification".
 
 | Setting | Default | Meaning |
 |---|---|---|
-| MMS | off | Runs the MMSC and the MM1 front. Needs SMS over IMS on the built-in SMSC. |
+| MMS | off | Runs the MMSC and the MMS phone gateway (MM1). Needs SMS over IMS on the built-in SMSC. |
 | MM1 address and port | P-CSCF address, 8002 | Where phones reach MM1; part of the MMSC URL. |
 | The MMSC URL names | the address | The address, or `mms.<domain>` (the data APN's DNS must then resolve the IMS zone). |
 | Data APN | `internet` | The APN phones use for MMS; used in phone settings and the core requirements. |

@@ -42,6 +42,7 @@ import { useCan, useLogout, useMe } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { socket } from "@/lib/ws";
 import { cn } from "@/lib/utils";
+import { groupComponents, type NavEntry } from "@/lib/componentNav";
 import { Badge, Dot, Tip } from "@/components/ui";
 
 type NavItem = {
@@ -212,15 +213,18 @@ function NavGroup({
   title,
   open,
   onToggle,
+  nested = false,
   children,
 }: {
   title: string;
   open: boolean;
   onToggle: () => void;
+  /** A section inside another one: closer to its neighbours. */
+  nested?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="mt-3">
+    <div className={nested ? "mt-1.5" : "mt-3"}>
       <button
         type="button"
         onClick={onToggle}
@@ -252,9 +256,13 @@ function NavLink({ item }: { item: NavItem }) {
 function ComponentNav({
   collapsed,
   onToggle,
+  isSubCollapsed,
+  onToggleSub,
 }: {
   collapsed: boolean;
   onToggle: () => void;
+  isSubCollapsed: (key: string) => boolean;
+  onToggleSub: (key: string) => void;
 }) {
   const can = useCan();
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -265,43 +273,63 @@ function ComponentNav({
     staleTime: 15_000,
   });
   if (!can("config.read")) return null;
+  const byName = new Map((data ?? []).map((c) => [c.name, c]));
+  const groups = groupComponents(data ?? []);
+  const isCurrent = (e: NavEntry) =>
+    e.names.some(
+      (n) => path === `/config/${n}` || path.startsWith(`/config/${n}/`),
+    );
   return (
     <NavGroup
       title="Components"
       open={!collapsed || path.startsWith("/config/")}
       onToggle={onToggle}
     >
-      {(data ?? []).map((c) => {
-        const to = `/config/${c.name}`;
-        const active = path === to || path.startsWith(to + "/");
-        return (
-          <Link
-            key={c.name}
-            to="/config/$component"
-            params={{ component: c.name }}
-            className={cn(
-              "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm transition-colors",
-              active
-                ? "bg-sidebar-active font-medium text-white"
-                : "hover:bg-sidebar-active/60 hover:text-white",
-            )}
-          >
-            <span className={active ? "text-white" : "text-sidebar-fg/70"}>
-              {groupIcon[c.group] ?? <FileCog className="size-3.5" />}
-            </span>
-            <span className="flex-1 truncate">{c.title}</span>
-            {/* The sidebar is dark in both themes, so its status dots take the dark tones. */}
-            {c.has_draft && (
-              <Tip content="Unapplied changes">
-                <span className="dark size-1.5 rounded-full bg-warn" />
-              </Tip>
-            )}
-            {c.busy && (
-              <span className="dark size-1.5 animate-pulse rounded-full bg-info" />
-            )}
-          </Link>
-        );
-      })}
+      {groups.map((g) => (
+        <NavGroup
+          key={g.key}
+          nested
+          title={g.title}
+          open={!isSubCollapsed(g.key) || g.entries.some(isCurrent)}
+          onToggle={() => onToggleSub(g.key)}
+        >
+          {g.entries.map((e) => {
+            const active = isCurrent(e);
+            const members = e.names.map((n) => byName.get(n)!);
+            const draft = members.some((c) => c.has_draft);
+            const busy = members.some((c) => c.busy);
+            return (
+              <Link
+                key={e.name}
+                to="/config/$component"
+                params={{ component: e.name }}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm transition-colors",
+                  active
+                    ? "bg-sidebar-active font-medium text-white"
+                    : "hover:bg-sidebar-active/60 hover:text-white",
+                )}
+              >
+                <span className={active ? "text-white" : "text-sidebar-fg/70"}>
+                  {groupIcon[members[0].group] ?? (
+                    <FileCog className="size-3.5" />
+                  )}
+                </span>
+                <span className="flex-1 truncate">{e.title}</span>
+                {/* The sidebar is dark in both themes, so its status dots take the dark tones. */}
+                {draft && (
+                  <Tip content="Unapplied changes">
+                    <span className="dark size-1.5 rounded-full bg-warn" />
+                  </Tip>
+                )}
+                {busy && (
+                  <span className="dark size-1.5 animate-pulse rounded-full bg-info" />
+                )}
+              </Link>
+            );
+          })}
+        </NavGroup>
+      ))}
     </NavGroup>
   );
 }
@@ -564,6 +592,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <ComponentNav
           collapsed={collapsed.has("components")}
           onToggle={() => toggleSection("components")}
+          isSubCollapsed={(k) => collapsed.has(`components.${k}`)}
+          onToggleSub={(k) => toggleSection(`components.${k}`)}
         />
       </div>
       <div className="border-t border-white/10 px-2 py-2">

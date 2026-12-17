@@ -1,4 +1,4 @@
-// Package mm1 is easyims-mm1, the MM1 front of EasyIMS's MMS service
+// Package mm1 is easyims-mm1, the MMS phone gateway (MM1) of EasyIMS's MMS service
 // (ADR-0030 decision 3). Phones send and fetch multimedia messages over
 // HTTP on their data APN/DNN; easyims-mm1 owns that public listener and
 // forwards to the MMSC (VectorCore MMSC) on loopback. On the way it

@@ -119,15 +119,15 @@ const number = (n: string) => (n && /^\d+$/.test(n) ? `+${n}` : n || "—");
 const identityText: Record<MMS["identity"], { label: string; text: string }> = {
   token: {
     label: "Personal link (token)",
-    text: "Each subscriber gets a personal MMSC URL with a secret token at its end. The MM1 front knows the sender by the token. Tokens are stored hashed: a link is shown once, when it is issued, and a new one replaces the old.",
+    text: "Each subscriber gets a personal MMSC URL with a secret token at its end. The MMS phone gateway (MM1) knows the sender by the token. Tokens are stored hashed: a link is shown once, when it is issued, and a new one replaces the old.",
   },
   static_ip: {
     label: "Fixed address",
-    text: "Each subscriber's phone has a fixed address on the data network (set per phone below, matching the core's static IP for that subscriber). The MM1 front knows the sender by the address its request comes from. Everyone uses the same MMSC URL.",
+    text: "Each subscriber's phone has a fixed address on the data network (set per phone below, matching the core's static IP for that subscriber). The MMS phone gateway (MM1) knows the sender by the address its request comes from. Everyone uses the same MMSC URL.",
   },
   trusted_header: {
     label: "Header from a trusted proxy",
-    text: "A proxy or UPF in front of EasyIMS adds the sender's number in a header. The MM1 front believes that header only from the listed proxy addresses. Everyone uses the same MMSC URL.",
+    text: "A proxy or UPF in front of EasyIMS adds the sender's number in a header. The MMS phone gateway (MM1) believes that header only from the listed proxy addresses. Everyone uses the same MMSC URL.",
   },
 };
 
@@ -217,7 +217,7 @@ export function MMSPage() {
       <PageHeader
         icon={<Images className="size-4.5" />}
         title="MMS"
-        description="Picture and group messages. Phones post MMS over HTTP on their data APN to the MM1 front, which checks who sends and hands the message to the MMSC; the MMSC tells each recipient by an SMS notification (WAP Push over SMS over IMS), and the recipient's phone fetches the message. Settings are part of the IMS site; nothing is live until it is deployed."
+        description="Picture and group messages. Phones post MMS over HTTP on their data APN to the MMS phone gateway (MM1), which checks who sends and hands the message to the MMSC; the MMSC tells each recipient by an SMS notification (WAP Push over SMS over IMS), and the recipient's phone fetches the message. Settings are part of the IMS site; nothing is live until it is deployed."
         actions={<HistoryButton kind="site" />}
       />
       <ErrorBox error={save.error} className="mb-4" />
@@ -477,7 +477,7 @@ function OverviewSection({
       <Card>
         <CardHeader
           title="MMSC"
-          description="Live state of the MMSC and its MM1 front, refreshed every 10 seconds."
+          description="Live state of the MMSC and its MMS phone gateway (MM1), refreshed every 10 seconds."
           actions={fetching && <Spinner className="size-3.5" />}
         />
         <div className="grid grid-cols-2 lg:grid-cols-4">
@@ -514,11 +514,11 @@ function OverviewSection({
       </Card>
       <Card>
         <CardHeader
-          title="MM1 front (easyims-mm1)"
+          title="MMS phone gateway (MM1, easyims-mm1)"
           description={`What phones sent to ${state.address} since the front started${f ? ` (${fmtRelative(f.started)})` : ""}. Identity: ${identityText[state.mms.identity]?.label ?? state.mms.identity}.`}
         />
         {status?.front_error && state.live && (
-          <Callout tone="err" title="The MM1 front is not answering" className="m-3">
+          <Callout tone="err" title="The MMS phone gateway (MM1) is not answering" className="m-3">
             {status.front_error}
           </Callout>
         )}
@@ -604,7 +604,7 @@ function OverviewSection({
         <ol className="list-decimal space-y-1.5 py-3 pr-4 pl-9 text-[13px] text-fg/90">
           <li>
             The sender's phone posts the message (<span className="mono">m-send-req</span>) over HTTP on its data APN to
-            the MMSC URL, which points at MM1 (<span className="mono">{state.address}</span>). The MM1 front works out who
+            the MMSC URL, which points at MM1 (<span className="mono">{state.address}</span>). The MMS phone gateway (MM1) works out who
             sends it, checks the recipients and the limits, and hands it to the MMSC; the phone shows it as sent.
           </li>
           <li>
@@ -954,7 +954,7 @@ function PhonesSection({ state }: { state: MMSState }) {
     <Card>
       <CardHeader
         title="Phones"
-        description={`Subscribers with an MSISDN, as the MM1 front knows them. ${identityText[mode]?.text ?? ""}`}
+        description={`Subscribers with an MSISDN, as the MMS phone gateway (MM1) knows them. ${identityText[mode]?.text ?? ""}`}
         actions={
           <>
             <Input
@@ -1396,7 +1396,7 @@ function SettingsSection({ c, set, state }: { c: MMS; set: (fn: (c: MMS) => void
       <Card>
         <CardHeader
           title="MMS"
-          description="When on, EasyIMS runs the MMSC (VectorCore MMSC) and its MM1 front (easyims-mm1). Notifications go as SMS over IMS through the built-in SMSC, so SMS must run on the built-in SMSC."
+          description="When on, EasyIMS runs the MMSC (VectorCore MMSC) and its MMS phone gateway (MM1, easyims-mm1). Notifications go as SMS over IMS through the built-in SMSC, so SMS must run on the built-in SMSC."
           actions={<Switch checked={c.enabled} onCheckedChange={(v) => set((x) => void (x.enabled = v))} label="MMS" />}
         />
         {c.enabled && !state.sms_builtin && (
@@ -1560,7 +1560,7 @@ function SettingsSection({ c, set, state }: { c: MMS; set: (fn: (c: MMS) => void
             </Link>{" "}
             and{" "}
             <Link to="/config/$component" params={{ component: "mm1" }} className="text-accent hover:underline">
-              MM1 front
+              MMS phone gateway (MM1)
             </Link>
             . What the packet core must do is on the{" "}
             <Link to="/packet-core" className="text-accent hover:underline">
@@ -1606,7 +1606,7 @@ function ReviewSection({
   return (
     <div className="space-y-4">
       <Callout tone="info" title="Deploys the saved IMS site">
-        The MMS settings are part of the IMS site. A change to MMS alone restarts the MMSC and its MM1 front and leaves
+        The MMS settings are part of the IMS site. A change to MMS alone restarts the MMSC and its MMS phone gateway (MM1) and leaves
         the IMS running; turning MMS on also opens MM1 in the firewall and adds <span className="mono">mms.</span> to the
         DNS zone.
       </Callout>

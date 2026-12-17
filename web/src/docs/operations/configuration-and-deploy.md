@@ -40,7 +40,7 @@ Every file EasyIMS manages can be seen and changed in the GUI, either as individ
 | Charging gateway (`easyims-chfgw`) | Restart | `easyims-chfgw -check` |
 | Dashboards (Grafana) | Restart | None |
 
-On the Configuration index (and under **Components** in the navigation) they are grouped as IMS core, Subscriber data, Media, PSTN Breakout, SMS, MMTel services, Charging, Databases, Host and Monitoring. Each card shows badges such as **unapplied draft**, **changed outside EasyIMS**, **applying** or **not provisioned**.
+On the Configuration index (and under **Components** in the navigation) they are grouped as IMS core, Subscriber data, Media, PSTN Breakout, SMS, MMTel services, Charging, Databases, Host and Monitoring. Under **Components** in the navigation they are sorted into folding groups: **SIP core** (the CSCFs, the TAS and the MMTel services), **Subscriber data & Diameter** (HSS, charging gateway), **Media & voice** (RTPengine, the PSTN gateway, voicemail, conference), **Messaging** (SMSC, MMSC and the MMS phone gateway (MM1)), **Data stores** and **Platform** (DNS, host time, monitoring, dashboards). Two pages hold two components as tabs: **DNS (BIND)** with the **Hosts file**, and **Redis & MariaDB**. Each tab is still its own component with its own draft, review and history, and keeps its own address (for example `/config/hosts`), so older links work. Each card shows badges such as **unapplied draft**, **changed outside EasyIMS**, **applying** or **not provisioned**.
 
 ### The draft
 
