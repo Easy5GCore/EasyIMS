@@ -5963,6 +5963,61 @@
         ],
         "type": "object"
       },
+      "CoreCoreRouting": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CoreCoreRouting.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "announces_bgp": {
+            "description": "The core announces its UE pools to this host over BGP; no static routes are proposed",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "The core's networking mode",
+            "enum": [
+              "l2",
+              "l3"
+            ],
+            "type": "string"
+          },
+          "next_hop": {
+            "description": "The core's UPF address: the next hop for every pool",
+            "maxLength": 45,
+            "type": "string"
+          },
+          "pools": {
+            "description": "The core's UE pools (CIDR)",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "revision": {
+            "description": "The manifest revision this was read from",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seen_at": {
+            "description": "When it was recorded (RFC 3339)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "announces_bgp",
+          "next_hop",
+          "pools"
+        ],
+        "type": "object"
+      },
       "CoreCoreStatus": {
         "additionalProperties": false,
         "properties": {
@@ -6298,6 +6353,150 @@
         ],
         "type": "object"
       },
+      "CorePoolRouteChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "add: no route yet; ok: already routed as proposed; update: routed through another next hop; remove: the core no longer has the pool",
+            "enum": [
+              "add",
+              "ok",
+              "update",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "current": {
+            "description": "The next hop of the route that exists now",
+            "type": "string"
+          },
+          "gateway": {
+            "description": "The proposed next hop",
+            "type": "string"
+          },
+          "interface": {
+            "description": "The interface the route leaves from",
+            "type": "string"
+          },
+          "note": {
+            "description": "Why, when it needs saying",
+            "type": "string"
+          },
+          "pool": {
+            "description": "The UE pool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pool",
+          "action"
+        ],
+        "type": "object"
+      },
+      "CorePoolRoutePlan": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "The model differs from the saved one: stage it on the Network page",
+            "type": "boolean"
+          },
+          "changes": {
+            "description": "One line per pool, and per route to remove",
+            "items": {
+              "$ref": "#/components/schemas/CorePoolRouteChange"
+            },
+            "type": "array"
+          },
+          "in_sync": {
+            "description": "Nothing to add, update or remove",
+            "type": "boolean"
+          },
+          "model": {
+            "$ref": "#/components/schemas/NetworkModel",
+            "description": "The network model with the proposal applied: stage it on the Network page (review and apply)"
+          },
+          "needed": {
+            "description": "The core does not announce its pools, so EasyIMS needs static routes for them",
+            "type": "boolean"
+          },
+          "next_hop": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "description": "What the network model's validation says about the result; a plan with problems can't be applied",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reach": {
+            "description": "How the UPF is reached: directly on a subnet of this host, through this host's gateway, or only by the default route",
+            "enum": [
+              "on-link",
+              "gateway",
+              "default",
+              ""
+            ],
+            "type": "string"
+          },
+          "router_needs": {
+            "description": "What the site router (not this host) must route: each UE pool via the UPF. Read-only",
+            "items": {
+              "$ref": "#/components/schemas/CoreRouterNeed"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "needed",
+          "changes",
+          "in_sync",
+          "changed",
+          "router_needs",
+          "notes",
+          "problems",
+          "model"
+        ],
+        "type": "object"
+      },
+      "CorePoolRoutes": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CorePoolRoutes.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "core": {
+            "$ref": "#/components/schemas/CoreCoreRouting",
+            "description": "What the core's manifest says about its UE pools"
+          },
+          "known": {
+            "description": "The core's UE routing has been recorded (from the link's manifest)",
+            "type": "boolean"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/CorePoolRoutePlan",
+            "description": "The static routes proposed for them, compared with the network model"
+          }
+        },
+        "required": [
+          "known",
+          "core",
+          "plan"
+        ],
+        "type": "object"
+      },
       "CoreProfile": {
         "additionalProperties": false,
         "properties": {
@@ -6401,6 +6600,23 @@
           "why",
           "snippets",
           "notes"
+        ],
+        "type": "object"
+      },
+      "CoreRouterNeed": {
+        "additionalProperties": false,
+        "properties": {
+          "next_hop": {
+            "description": "The UPF's address",
+            "type": "string"
+          },
+          "pool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pool",
+          "next_hop"
         ],
         "type": "object"
       },
@@ -34885,6 +35101,80 @@
           "packet-core"
         ],
         "x-permission": "config.read"
+      }
+    },
+    "/packet-core/core-routing": {
+      "put": {
+        "operationId": "putPacketCoreRouting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoreCoreRouting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorePoolRoutes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record the core's UE routing (mode, whether it announces its pools over BGP, the UPF address and the pools) as the link's manifest gives it. Changes no route: the proposal is read from /packet-core/pool-routes",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "network.write"
+      }
+    },
+    "/packet-core/pool-routes": {
+      "get": {
+        "operationId": "getPacketCorePoolRoutes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorePoolRoutes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The static UE pool routes proposed for a core that does not announce its pools over BGP (L2, or L3 with BGP off), compared with the network model, and the routes the site router must carry. Saves and applies nothing: stage the model on the Network page",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "network.read"
       }
     },
     "/packet-core/profile": {

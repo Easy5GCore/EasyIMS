@@ -40,6 +40,7 @@ import {
   CoreStatusCard,
   useCoreStatus,
 } from "@/components/packetcore/CoreStatus";
+import { PoolRoutesCard } from "@/components/packetcore/PoolRoutes";
 import {
   RequirementBody,
   ResultIcon,
@@ -363,6 +364,8 @@ export function PacketCorePage() {
               )}
             </Card>
           </div>
+
+          <PoolRoutesCard />
 
           <DNSCard dns={d.dns} copied={copied} onCopy={doCopy} />
 
