@@ -9,15 +9,15 @@ is yours and runs on another host. Connecting it is covered in the
 [Open5GS integration guide](open5gs-integration.md).
 
 > [!NOTE]
-> **Status (December 2026):** EasyIMS is under active development and not yet released. There is no
-> package repository yet: you build a release tarball from this repository and install it with
-> `install.sh`. See [what has been verified](open5gs-integration.md#status).
+> **Status (December 2026):** EasyIMS is under active development. There is no package repository:
+> you download a release tarball from [GitHub Releases](https://github.com/Easy5GCore/EasyIMS/releases)
+> (or build it from this repository) and install it with `install.sh`. See [what has been verified](open5gs-integration.md#status).
 
 ## Contents
 
 - [How installation works](#how-installation-works)
 - [Requirements](#requirements)
-- [Build the release tarball](#build-the-release-tarball)
+- [Get the release tarball](#get-the-release-tarball)
 - [Run the installer](#run-the-installer)
 - [What the installer installs and builds](#what-the-installer-installs-and-builds)
 - [First login and the setup token](#first-login-and-the-setup-token)
@@ -33,7 +33,7 @@ is yours and runs on another host. Connecting it is covered in the
 
 ```mermaid
 flowchart LR
-  A["Build machine<br/>make dist"] -->|"easyims-VERSION-linux-amd64.tar.gz"| B["Target host<br/>sudo ./install.sh"]
+  A["GitHub Release<br/>(or make dist)"] -->|"easyims-VERSION-linux-amd64.tar.gz"| B["Target host<br/>sudo ./install.sh"]
   B --> C["Installer prints<br/>web UI address + setup token"]
   C --> D["Browser: create the<br/>first administrator"]
   D --> E["IMS setup wizard<br/>review and deploy"]
@@ -96,7 +96,25 @@ dummy interfaces from **Network → Interfaces**. See
 - `git`, `make`, `patch` and `tar`;
 - internet access: npm fetches the GUI's packages and the Go toolchain fetches Go modules.
 
-## Build the release tarball
+## Get the release tarball
+
+### Download a release (recommended)
+
+Each release on [GitHub Releases](https://github.com/Easy5GCore/EasyIMS/releases) has the tarball
+`easyims-<version>-linux-amd64.tar.gz` and a `SHA256SUMS` file. Download both onto the target host,
+check the tarball, then extract it:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf easyims-<version>-linux-amd64.tar.gz
+cd easyims-<version>-linux-amd64
+sudo ./install.sh
+```
+
+`sha256sum` must print `OK` for the tarball. If it does not, download it again and do not install it.
+Then go on with [Run the installer](#run-the-installer).
+
+### Build it from source (alternative)
 
 ```sh
 git clone https://github.com/Easy5GCore/EasyIMS.git
@@ -115,7 +133,7 @@ make dist
    `packaging/vectorcore-mmsc/patches/`.
 
 It then packs `dist/easyims-<VERSION>-linux-amd64.tar.gz` and prints its path. `<VERSION>` is
-`git describe --tags --always --dirty`, or `dev` outside a git checkout.
+`git describe --tags --match "v*" --always --dirty` (so a checkout of tag `v1.2.3` builds `v1.2.3`, and anything else gets the tag plus commit or just the commit), or `dev` outside a git checkout.
 
 | In the tarball | What it is |
 |---|---|
@@ -455,8 +473,9 @@ by its MSISDN.
 
 ## Upgrading
 
-Upgrading is the same as installing: build the new tarball, copy it to the host, extract it and run
-the installer again.
+Upgrading is the same as installing: download the new release (see
+[Get the release tarball](#get-the-release-tarball)), check it against `SHA256SUMS`, extract it and
+run the installer again. See [Upgrade and roll back](upgrading.md) for the short version.
 
 ```sh
 tar -xzf easyims-<new-version>-linux-amd64.tar.gz

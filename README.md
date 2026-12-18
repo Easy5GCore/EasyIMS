@@ -193,13 +193,15 @@ It then prints the web GUI's address and a one-time setup token. Everything else
 browser: network, IMS identity, subscribers and the packet-core connection. Running the installer
 again upgrades EasyIMS in place and keeps the configuration, the database and the deployed IMS.
 
-Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
+Download a tarball from [Releases](https://github.com/Easy5GCore/EasyIMS/releases), check it against
+`SHA256SUMS`, and run `install.sh`. Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 
 ## Guides
 
 | Guide | What it covers |
 |---|---|
 | [Installation](docs/guides/installation.md) | Requirements, building, installing, the first-setup wizard, upgrades, ports, troubleshooting |
+| [Upgrade and roll back](docs/guides/upgrading.md) | Updating to a new release, what restarts, rolling back |
 | [Open5GS integration](docs/guides/open5gs-integration.md) | 4G VoLTE and 5G VoNR with Open5GS: ims APN, P-CSCF address, Rx/PCRF, N5/PCF, routing, verification |
 | [PSTN integration](docs/guides/pstn-integration.md) | SIP carriers, DIDs, number routing, caller ID, emergency-number handling |
 | [Wi-Fi calling](docs/guides/wifi-calling.md) | VoWiFi through an external ePDG (VectorCore, osmo-epdg) |
