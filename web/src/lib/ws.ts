@@ -5,13 +5,21 @@
 export type WsEvent = { topic: string; type: string; ts: string; data?: unknown }
 type Handler = (e: WsEvent) => void
 
+/** The link's state: idle (nobody subscribed, no socket), connecting (before
+ * the first open), up, or reconnecting (it was up and dropped, or the server
+ * closed it; retries back off up to 15 s). */
+export type SocketState = 'idle' | 'connecting' | 'up' | 'reconnecting'
+
 class Socket {
   private ws: WebSocket | null = null
   private handlers = new Map<string, Set<Handler>>()
   private retry = 0
   private timer: number | undefined
   private statusListeners = new Set<(up: boolean) => void>()
+  private stateListeners = new Set<(s: SocketState) => void>()
+  private opened = false
   up = false
+  state: SocketState = 'idle'
 
   private url() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -22,8 +30,10 @@ class Socket {
     if (this.ws || this.handlers.size === 0) return
     const ws = new WebSocket(this.url())
     this.ws = ws
+    this.setState(this.opened ? 'reconnecting' : 'connecting')
     ws.onopen = () => {
       this.retry = 0
+      this.opened = true
       this.setUp(true)
       for (const topic of this.handlers.keys()) this.send({ op: 'subscribe', topics: [topic] })
     }
@@ -38,9 +48,10 @@ class Socket {
       exact?.forEach((h) => h(e))
     }
     ws.onclose = () => {
+      if (this.ws !== ws) return // closed on purpose (the last unsubscribe)
       this.ws = null
       this.setUp(false)
-      if (this.handlers.size === 0) return
+      if (this.handlers.size === 0) return this.setState('idle')
       const delay = Math.min(15000, 500 * 2 ** this.retry++)
       this.timer = window.setTimeout(() => this.connect(), delay)
     }
@@ -49,6 +60,14 @@ class Socket {
   private setUp(v: boolean) {
     this.up = v
     this.statusListeners.forEach((l) => l(v))
+    if (v) this.setState('up')
+    else if (this.state === 'up') this.setState('reconnecting')
+  }
+
+  private setState(s: SocketState) {
+    if (this.state === s) return
+    this.state = s
+    this.stateListeners.forEach((l) => l(s))
   }
 
   private send(msg: unknown) {
@@ -75,8 +94,18 @@ class Socket {
       if (this.handlers.size === 0) {
         window.clearTimeout(this.timer)
         this.ws?.close()
+        this.ws = null
+        this.opened = false
+        this.setUp(false)
+        this.setState('idle')
       }
     }
+  }
+
+  /** onState reports idle, connecting, up and reconnecting changes. */
+  onState(l: (s: SocketState) => void) {
+    this.stateListeners.add(l)
+    return () => this.stateListeners.delete(l)
   }
 
   onStatus(l: (up: boolean) => void) {

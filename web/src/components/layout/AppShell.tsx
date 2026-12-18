@@ -41,7 +41,7 @@ import {
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
-import { socket } from "@/lib/ws";
+import { socket, type SocketState } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { groupComponents, type NavEntry } from "@/lib/componentNav";
 import { Badge, Dot, Tip } from "@/components/ui";
@@ -337,22 +337,31 @@ function ComponentNav({
 }
 
 function SocketStatus() {
-  const [up, setUp] = useState(socket.up);
+  const [state, setState] = useState<SocketState>(socket.state);
   useEffect(() => {
-    const off = socket.onStatus(setUp);
+    // The header's own subscription keeps the shared socket open while the
+    // app is open (pages subscribe only to their own topics). "jobs" is
+    // allowed to anyone who may read jobs; for anyone else the hub answers
+    // "forbidden" on that topic and leaves the socket open, so the dot still
+    // shows the link.
+    const offTopic = socket.subscribe("jobs", () => {});
+    const off = socket.onState(setState);
+    setState(socket.state);
     return () => {
       off();
+      offTopic();
     };
   }, []);
+  const view = {
+    idle: { tone: "neutral", tip: "Live updates are off: the page is not connected to the appliance" },
+    connecting: { tone: "neutral", tip: "Connecting to live updates" },
+    up: { tone: "ok", tip: "Live updates connected: job progress, logs and status arrive as they happen" },
+    reconnecting: { tone: "warn", tip: "Live updates dropped; reconnecting. Pages still refresh on their own timers" },
+  }[state] as { tone: "neutral" | "ok" | "warn"; tip: string };
   return (
-    <Tip
-      content={
-        up ? "Live updates connected" : "Live updates idle or reconnecting"
-      }
-      side="bottom"
-    >
-      <span className="flex items-center gap-1.5 text-xs text-fg-muted">
-        <Dot tone={up ? "ok" : "neutral"} />
+    <Tip content={view.tip} side="bottom">
+      <span className="flex items-center gap-1.5 text-xs text-fg-muted" data-socket-state={state}>
+        <Dot tone={view.tone} pulse={state === "reconnecting"} />
         live
       </span>
     </Tip>
