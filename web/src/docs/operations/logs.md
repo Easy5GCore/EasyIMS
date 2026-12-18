@@ -31,7 +31,7 @@ Logs leave the appliance for two reasons: to keep them longer than the host's di
 | **Priority** | All priorities, a level and worse (Emergency, Alert, Critical, Error, Warning, Notice, Info, Debug), or Emergency only |
 | **Search** | Literal text, or a regular expression (RE2 syntax) |
 | **Time range** | Live, Last 15 minutes, Last hour, Last 6 hours, Last 24 hours, Last 7 days, or a custom range |
-| **Quick filters** | A Call-ID; an IMSI, MSISDN or IMPU; an IP address |
+| **Match** (Call-ID, subscriber, IP; the active filters show as chips below, each removable, with **Reset filters**) | A Call-ID; an IMSI, MSISDN or IMPU; an IP address |
 | **Pause / Resume** | Freezes the live view without losing lines |
 | **Download** | As JSON lines or syslog-style text; 100,000 entries by default, up to 1,000,000. Every download is recorded in the audit log (`logs.export`) |
 

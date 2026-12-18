@@ -352,7 +352,7 @@ export function PageActionBar({
  * The documentation for the current page, beside its title: a link to the
  * page whose front matter lists this route, or a menu when several do.
  */
-function PageDocs() {
+export function PageDocs() {
   const docs = useDocsForRoute();
   const router = useRouter();
   if (docs.length === 0) return null;
