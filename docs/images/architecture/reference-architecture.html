@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMS reference network architecture</title>
+<meta name="claude:search" content="The network design of a private LTE/5G lab with an IMS. First a logical L3 routing diagram: the internet upstream of an OSPF router pair, Wi-Fi phones, the RAN and a management network downstream, and an OSPF transit segment with three VMs (IMS, 4G/5G core, ePDG) that advertise only their service /32s, plus an eBGP session with BFD between dedicated loopback /32s that carries the core's UE pools to the IMS alone. Then a virtual switch topology of the routed design: each VM is a card with every service address as a small bubble, wired to a switch trunk and a router, in the style of a vSphere virtual switch view. Also called a lab topology, logical routing diagram or network reference architecture.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Open+Sans:wght@400;600&family=Roboto+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#eef1f3,#15222a);--panel:light-dark(#fff,#1d2d35);--pg:light-dark(#f3f5f6,#23343d);
+--line:light-dark(#c9d0d4,#3a4f5a);--ink:light-dark(#1b2a32,#e4e9ec);--mute:light-dark(#5d6a71,#9db0bb);
+--wire:light-dark(#56656d,#a3b4be);--blue:light-dark(#0072a3,#49aed9);--bfill:light-dark(#e2f2f8,#0f3b50);
+--btext:light-dark(#00567a,#b3e2f5);--amber:light-dark(#8f4f00,#ffc670);--afill:light-dark(#fff2d4,#47330f);
+--ok:light-dark(#2f8400,#7fd34e);--bgp:light-dark(#7b3fb5,#cfa8f5);--pfill:light-dark(#f3ebfc,#2f2342);--head:#1b2a32}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Open Sans",system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--head);color:#dfe7eb;padding:10px max(4vw,16px);display:flex;align-items:center;gap:10px;font:600 13px Montserrat,system-ui,sans-serif}
+.top i{width:18px;height:18px;border-radius:3px;background:#49aed9;display:inline-block}
+main{padding:24px max(2vw,16px) 48px}
+h1{font:700 clamp(30px,4vw,40px)/1.05 Montserrat,system-ui,sans-serif;margin:8px 0 6px}
+.lede{margin:0 0 22px;color:var(--mute)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;margin-bottom:22px}
+.ph{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.ph h2{font:600 18px Montserrat,system-ui,sans-serif;margin:0}
+.ph span{color:var(--mute);font-size:13px}
+figure{margin:0;padding:8px 8px 0}
+svg{display:block;width:100%;height:auto}
+figcaption{padding:10px 10px 14px;color:var(--mute);font-size:14px;max-width:110ch}
+svg text{fill:var(--ink);font:12px "Open Sans",system-ui,sans-serif}
+svg .nm{font:700 13.5px Montserrat,system-ui,sans-serif}
+svg .t{font:600 15px Montserrat,system-ui,sans-serif}
+svg .m{fill:var(--mute)}
+svg .rl{font:400 12px "Open Sans",system-ui,sans-serif;fill:var(--mute)}
+svg .mono{font:500 11.5px "Roboto Mono",ui-monospace,monospace}
+svg .ip{font:500 11.5px "Roboto Mono",ui-monospace,monospace;fill:var(--btext)}
+svg .lb{fill:var(--btext);font-size:11.5px}
+svg .am{fill:var(--amber);font-size:11.5px}
+svg .rt{fill:var(--mute);font-size:11.5px}
+svg .bg{fill:var(--bgp);font:600 11.5px "Open Sans",system-ui,sans-serif}
+svg .pb{fill:var(--bgp)}
+svg .tg text{fill:var(--panel);font:600 11px "Open Sans",system-ui,sans-serif}
+h3{font:600 18px Montserrat,system-ui,sans-serif;margin:30px 0 12px}
+.vms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.vm{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px 14px}
+.vm b{font:700 15px Montserrat,system-ui,sans-serif;display:block}
+.vm p{margin:4px 0 10px;color:var(--mute);font-size:13.5px;line-height:1.45}
+.vm span{display:inline-block;font:500 12px "Roboto Mono",ui-monospace,monospace;background:var(--pg);border:1px solid var(--line);border-radius:10px;padding:1px 8px;margin:0 4px 4px 0}
+</style>
+</head>
+<body>
+<div class="top"><i></i>Lab network · virtual switches</div>
+<main>
+<h1>IMS reference network</h1>
+<p class="lede">Three VMs and 28 routed /32s (26 services and 2 BGP loopbacks), as rebuilt on 2026-12-17: the routed design as a logical L3 diagram, then wired on the virtual switch. Each product has its own /24 for its service /32s, handed out from .30 upwards.</p>
+
+<section class="panel" aria-labelledby="h-lg">
+<div class="ph"><h2 id="h-lg">L3 · logical</h2><span>Who routes what: OSPF for every service /32, BGP for the UE pools</span></div>
+<figure><div id="lg"></div>
+<figcaption>Every VM is an OSPF host on the transit that advertises only its own /32s; the Nexus pair learns all 28 and reaches Wi-Fi, RAN and the internet. The UE pools never enter OSPF: the core announces them to EasyIMS alone over an eBGP session with BFD between dedicated loopbacks (dummy-bgp: 10.0.51.47 on the core, 10.0.50.36 on EasyIMS), which OSPF advertises like every other /32: multihop 2, each side's loopback as update source. EasyIMS keeps a static route to the core as fallback.</figcaption></figure>
+</section>
+
+<section class="panel" aria-labelledby="h-l3">
+<div class="ph"><h2 id="h-l3">L3 · routed</h2><span>Every service is a /32 on a dummy interface, carried by OSPF</span></div>
+<figure><div id="l3"></div>
+<figcaption>Each VM advertises its service /32s over the transit VLAN, and the Nexus pair learns all 28. The UE pools never enter OSPF: the core announces them to EasyIMS alone over BGP between the two purple loopbacks, and EasyIMS keeps a static route to the core as fallback.</figcaption></figure>
+</section>
+
+<h3>Virtual machines</h3>
+<div class="vms" id="vms"></div>
+</main>
+<script>
+{
+const vms=[
+ {n:'EasyIMS',r:'IMS',id:125,net:'10.0.50',tr:220,size:'8 vCPU · 16 GB',runs:'P-, I- and S-CSCF, HSS, rtpengine media, IMS DNS, SMSC, MMTel/Ut, PSTN gateway',
+  s:[[30,'P-CSCF','SIP 5060, IPsec 5100–5109 and 6100–6109; the P-CSCF the core hands out'],[31,'media','rtpengine, RTP 20000–30000'],[32,'IMS DNS','DNS 53, the ims zone, queried by the core'],[33,'XCAP','Ut, HTTP 80'],[34,'Rx · N5','Diameter 3871 to the PCRF, N5 7777 to the SCP/PCF'],[35,'PSTN gateway','Asterisk media, RTP'],[36,'BGP loopback','dummy-bgp: source of the eBGP session to the core (10.0.51.47), multihop 2, BFD','bgp']],
+  rt:['UE pools ← BGP from 10.0.51.47 (static fallback via .229)']},
+ {n:'Core',r:'EasyOpen5GS 4G · 5G',id:124,net:'10.0.51',tr:229,size:'8 vCPU · 16 GB',runs:'MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, MongoDB, DNS for phones',
+  s:[[30,'MME','S1AP 36412: eNB S1-MME'],[31,'SGW-U','GTP-U 2152: eNB S1-U'],[32,'AMF','NGAP 38412: gNB N2'],[33,'UPF','GTP-U 2152: gNB N3 and ePDG S2b-U'],[34,'PCRF','Diameter 3868: Rx from EasyIMS'],[35,'SCP','SBI 7777: N5 from EasyIMS; the core sends from here'],[36,'HSS','Diameter 3868: SWx from the AAA'],[37,'SMF','PGW-C: GTP-C 2123 S2b from the ePDG, Diameter 3868 S6b'],[38,'SGW-C','GTP-C 2123'],[39,'DNS','DNS 53 for UEs and the lab; forwards the ims zone to 10.0.50.32; wo.vzwwo.com → 10.0.52.30'],
+   [40,'NRF','SBI 7777'],[41,'AUSF','SBI 7777'],[42,'UDM','SBI 7777'],[43,'UDR','SBI 7777'],[44,'PCF','SBI 7777'],[45,'NSSF','SBI 7777'],[46,'BSF','SBI 7777'],[47,'BGP loopback','dummy-bgp: source of the eBGP session to EasyIMS (10.0.50.36), multihop 2, BFD','bgp']],
+  pools:[['10.45.0.0/24','internet'],['10.46.0.0/24','ims'],['10.47.0.0/24','xcap']],rt:['BGP 10.0.51.47 → 10.0.50.36: UE pools only','learned routes src .35']},
+ {n:'VoWiFi',r:'ePDG · AAA',id:126,net:'10.0.52',tr:223,size:'8 vCPU · 16 GB',runs:'VectorCore ePDG and 3GPP AAA in containers (active), or osmo-epdg (switchable); transit MTU 3000',
+  s:[[30,'ePDG','VectorCore: IKEv2 and ESP on UDP 500/4500; S2b 2123/2152; phones find it as wo.vzwwo.com'],[31,'AAA','VectorCore AAA, Diameter 3868: SWm, SWx, S6b'],[32,'osmo-epdg','osmo-epdg and its AAA, only while switched to osmo']],
+  rt:['Wi-Fi 172.16.4.0/24 → via .1 src 10.0.52.30']}
+];
+const total=vms.reduce((n,v)=>n+v.s.length,0);
+const up=[['Wi-Fi phones','172.16.4.0/24'],['RAN','10.0.2.47 · 10.0.2.48']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tw=(s,mono)=>mono?s.length*7:[...s].reduce((n,c)=>n+(/[A-Z0-9]/.test(c)?7.8:/[ .·]/.test(c)?3.6:6.3),0);
+
+function pill(x,y,w,body,fill,stroke,dash,tip){
+  return `<g>${tip?`<title>${esc(tip)}</title>`:''}<rect x="${x}" y="${y}" width="${w}" height="22" rx="11" fill="${fill}" stroke="${stroke}"${dash?' stroke-dasharray="4 3"':''}/>${body}</g>`;
+}
+function flow(items,x0,x1,y){
+  let x=x0,yy=y,out='';
+  for(const it of items){if(x+it.w>x1&&x>x0){x=x0;yy+=28}out+=it.draw(x,yy);x+=it.w+6}
+  return {out,h:items.length?yy-y+22:0};
+}
+const bub=(x,y,w,a,lb,tip,k)=>pill(x,y,w,`<text class="ip${k?' pb':''}" x="${x+10}" y="${y+15}">${a}</text><text class="lb${k?' pb':''}" x="${x+w-11}" y="${y+15}" text-anchor="end">${esc(lb)}</text>`,
+  k?'var(--pfill)':'var(--bfill)',k?'var(--bgp)':'var(--blue)',0,`${a} · ${lb} · ${tip}`);
+const amb=(x,y,w,t,tip)=>pill(x,y,w,`<text class="am" x="${x+11}" y="${y+15}">${esc(t)}</text>`,'var(--afill)','var(--amber)',0,tip);
+const vmIcon=(x,y)=>`<rect x="${x}" y="${y}" width="16" height="12" rx="2" fill="none" stroke="var(--blue)" stroke-width="1.6"/><line x1="${x+4}" y1="${y+15}" x2="${x+12}" y2="${y+15}" stroke="var(--blue)" stroke-width="1.6"/>`;
+const rIcon=(cx,cy)=>`<circle cx="${cx}" cy="${cy}" r="10" fill="none" stroke="var(--blue)" stroke-width="1.6"/><path d="M${cx-6} ${cy}h12M${cx} ${cy-6}v12" stroke="var(--blue)" stroke-width="1.6"/>`;
+const globe=(cx,cy)=>`<circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="var(--blue)" stroke-width="1.6"/><ellipse cx="${cx}" cy="${cy}" rx="4" ry="9" fill="none" stroke="var(--blue)" stroke-width="1.3"/><line x1="${cx-9}" y1="${cy}" x2="${cx+9}" y2="${cy}" stroke="var(--blue)" stroke-width="1.3"/>`;
+const poolTip='UE pool on ogstun: never in OSPF; the core announces it to EasyIMS alone over BGP';
+
+function draw(){
+  const W=1290,PX=12,PY=12,PW=860,RX=PX+16,RW=PW-32,TX=RX+RW+70,BX=TX+56,BW=W-BX-12;
+  const bw=Math.ceil(Math.max(...vms.flatMap(v=>v.s.map(([ip,lb])=>tw(`${v.net}.${ip}/32`,1)+tw(lb)+31))));
+  let rows='',wires='',y=PY+66;const mids=[];
+  for(const v of vms){
+    let list='',ly=y+36;
+    for(const [ip,lb,tip,k] of v.s){const a=`${v.net}.${ip}/32`;
+      list+=bub(RX+36,ly,bw,a,lb,tip,k)+`<text class="rt" x="${RX+36+bw+14}" y="${ly+15}">${esc(tip)}</text>`;ly+=28}
+    const extra=[];
+    if(v.pools)for(const [p,n] of v.pools){const t=`${p} ${n}`,w=tw(t)+22;extra.push({w,draw:(x,yy)=>amb(x,yy,w,t,poolTip)})}
+    for(const rt of v.rt||[]){const w=tw(rt)+22;extra.push({w,draw:(x,yy)=>pill(x,yy,w,`<text class="rt" x="${x+11}" y="${yy+15}">${esc(rt)}</text>`,'none','var(--wire)',1,'')})}
+    const b=flow(extra,RX+36,RX+RW-12,ly+6);
+    const h=ly-y+(b.h?b.h+6:0)+12,mid=y+h/2;mids.push(mid);
+    rows+=`<rect x="${RX}" y="${y}" width="${RW}" height="${h}" rx="4" fill="var(--panel)" stroke="var(--line)"/>
+${vmIcon(RX+12,y+12)}
+<text class="nm" x="${RX+36}" y="${y+23}">${esc(v.n)}<tspan class="rl" dx="9">${esc(v.r)} · VM ${v.id} · ${v.net}.0/24</tspan></text>${list}${b.out}
+<rect x="${RX+RW-4}" y="${mid-4}" width="8" height="8" fill="var(--blue)"/>`;
+    wires+=`<line x1="${RX+RW+4}" y1="${mid}" x2="${TX}" y2="${mid}" stroke="var(--wire)" stroke-width="1.5"/>
+<text class="mono" x="${(RX+RW+TX)/2+2}" y="${mid-6}" text-anchor="middle">.${v.tr}</text><text class="m" x="${(RX+RW+TX)/2+2}" y="${mid+15}" text-anchor="middle">${v.s.length} × /32</text>
+<circle cx="${TX}" cy="${mid}" r="4" fill="var(--blue)"/>`;
+    y+=h+10;
+  }
+  const pgH=y-PY+4,ym=(mids[0]+mids[mids.length-1])/2;
+  const pg=`<rect x="${PX}" y="${PY}" width="${PW}" height="${pgH}" rx="5" fill="var(--pg)" stroke="var(--line)"/>
+<rect x="${PX+16}" y="${PY+14}" width="18" height="18" rx="3" fill="none" stroke="var(--blue)" stroke-width="1.6"/><line x1="${PX+20}" y1="${PY+20}" x2="${PX+30}" y2="${PY+20}" stroke="var(--blue)" stroke-width="1.6"/><line x1="${PX+20}" y1="${PY+26}" x2="${PX+30}" y2="${PY+26}" stroke="var(--blue)" stroke-width="1.6"/>
+<text class="t" x="${PX+44}" y="${PY+28}">Transit · VLAN 253 · 192.168.253.0/24</text>
+<text class="m" x="${PX+PW-16}" y="${PY+28}" text-anchor="end">Virtual machines (${vms.length})</text>
+<text class="m" x="${PX+44}" y="${PY+48}">service /32s on dummy interfaces · OSPF area 0 · VMs priority 0 · MTU 9000 (ePDG 3000)</text>`;
+  const trunk=`<line x1="${TX}" y1="${mids[0]}" x2="${TX}" y2="${mids[mids.length-1]}" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>`;
+  const IH=44,IG=50,bh=76+up.length*40+8;let by=Math.max(PY+IH+IG,ym-bh/2);const iy=by-IG-IH;
+  let rb=`<line x1="${TX}" y1="${ym}" x2="${BX}" y2="${ym}" stroke="var(--blue)" stroke-width="2.5"/>
+<text class="mono" x="${(TX+BX)/2}" y="${ym-7}" text-anchor="middle">.1</text>
+<rect x="${BX}" y="${iy}" width="${BW}" height="${IH}" rx="22" fill="var(--pg)" stroke="var(--line)"/>${globe(BX+25,iy+22)}
+<text class="nm" x="${BX+44}" y="${iy+27}">Internet</text><text class="mono m" x="${BX+BW-20}" y="${iy+27}" text-anchor="end">your edge</text>
+<line x1="${BX+25}" y1="${iy+IH}" x2="${BX+25}" y2="${by}" stroke="var(--wire)" stroke-width="2"/>
+<text class="m" x="${BX+37}" y="${iy+IH+IG/2+4}">upstream · default route</text>
+<rect x="${BX}" y="${by}" width="${BW}" height="${bh}" rx="5" fill="var(--pg)" stroke="var(--line)"/>
+${rIcon(BX+25,by+24)}
+<text class="t" x="${BX+44}" y="${by+29}">Nexus core pair</text>
+<text class="mono" x="${BX+16}" y="${by+54}">.1 OSPF DR · .2 BDR</text><text class="m" x="${BX+16}" y="${by+70}">learns all ${total} /32s, never the UE pools</text>`;
+  up.forEach(([a,b],i)=>{const yy=by+82+i*40;
+    rb+=`<rect x="${BX+12}" y="${yy}" width="${BW-24}" height="32" rx="3" fill="var(--panel)" stroke="var(--line)"/><circle cx="${BX+28}" cy="${yy+16}" r="4" fill="var(--ok)"/>
+<text class="nm" x="${BX+42}" y="${yy+20}" style="font-size:12.5px">${esc(a)}</text><text class="mono m" x="${BX+BW-24}" y="${yy+20}" text-anchor="end">${esc(b)}</text>`});
+  const my=by+bh+18,mh=74;
+  rb+=`<rect x="${BX}" y="${my}" width="${BW}" height="${mh}" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
+<text class="nm" x="${BX+16}" y="${my+23}">MGMT · 172.16.0.0/24</text><text class="m" x="${BX+16}" y="${my+43}">every VM's eth0 · gateway .1</text><text class="m" x="${BX+16}" y="${my+60}">web GUIs on :8443, no service traffic</text>`;
+  const H=Math.max(PY+pgH,my+mh)+12;
+  const label=`L3 routed topology: three VMs advertise ${total} service /32s over the transit VLAN to the Nexus pair, which has the internet upstream and Wi-Fi phones and the RAN downstream; the core announces its UE pools to EasyIMS alone over BGP.`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${pg}${rows}${wires}${trunk}${rb}</svg>`;
+}
+
+function drawLogical(){
+  const W=1140,M=14,BY=232,BL=BY+62,NY=BY+110,NH=46,G1=170;
+  const RX0=445,RW0=250,RY=110,RH=66,rc=RX0+RW0/2,LY=RY+RH/2,DH=78,DY=LY-DH/2,WX=40,WW=230,NX=846,NW=W-M-NX;
+  let s=`<rect x="${M}" y="14" width="286" height="50" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
+<text class="nm m" x="${M+16}" y="35">MGMT · 172.16.0.0/24</text><text class="m" x="${M+16}" y="54">every VM's eth0 · GUIs on :8443</text>
+<path d="M${M+286} 39H${RX0+15}V${RY}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="${rc-75}" y="14" width="150" height="44" rx="22" fill="var(--pg)" stroke="var(--line)"/>${globe(rc-48,36)}
+<text class="nm" x="${rc-30}" y="41">Internet</text>
+<line x1="${rc}" y1="58" x2="${rc}" y2="${RY}" stroke="var(--wire)" stroke-width="2"/>
+<text class="m" x="${rc+10}" y="${(58+RY)/2+4}">upstream · default route</text>
+<line x1="${WX+WW}" y1="${LY}" x2="${RX0}" y2="${LY}" stroke="var(--wire)" stroke-width="2"/>
+<line x1="${RX0+RW0}" y1="${LY}" x2="${NX}" y2="${LY}" stroke="var(--wire)" stroke-width="2"/>
+<rect x="${RX0}" y="${RY}" width="${RW0}" height="${RH}" rx="5" fill="var(--pg)" stroke="var(--line)"/>${rIcon(RX0+25,RY+24)}
+<text class="nm" x="${RX0+44}" y="${RY+29}">Nexus pair · OSPF</text><text class="mono" x="${RX0+16}" y="${RY+52}">DR · BDR · area 0</text>
+<rect x="${WX}" y="${DY}" width="${WW}" height="${DH}" rx="4" fill="var(--pg)" stroke="var(--line)"/><circle cx="${WX+16}" cy="${DY+20}" r="4" fill="var(--ok)"/>
+<text class="nm" x="${WX+28}" y="${DY+25}">Wi-Fi phones</text><text class="mono" x="${WX+28}" y="${DY+46}">172.16.4.0/24</text><text class="m" x="${WX+28}" y="${DY+65}">to ePDG 10.0.52.30</text>
+<rect x="${NX}" y="${DY}" width="${NW}" height="${DH}" rx="4" fill="var(--pg)" stroke="var(--line)"/><circle cx="${NX+16}" cy="${DY+20}" r="4" fill="var(--ok)"/>
+<text class="nm" x="${NX+28}" y="${DY+25}">RAN<tspan class="rl" dx="9">eNB 10.0.2.47 · gNB 10.0.2.48</tspan></text><text class="m" x="${NX+28}" y="${DY+46}">to MME 10.0.51.30 · AMF 10.0.51.32</text><text class="m" x="${NX+28}" y="${DY+65}">GTP-U to SGW-U .31 · UPF .33</text>
+<line x1="${rc}" y1="${RY+RH}" x2="${rc}" y2="${BY}" stroke="var(--blue)" stroke-width="2.5"/><text class="mono" x="${rc+8}" y="${RY+RH+15}">192.168.253.1</text>
+<line x1="${M}" y1="${BY}" x2="${W-M}" y2="${BY}" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+<text x="${M}" y="${BY-12}"><tspan class="nm">Transit 192.168.253.0/24</tspan><tspan class="rl" dx="8">VLAN 253 · OSPF area 0 · MTU 9000</tspan></text>
+<text class="m" x="${W-M}" y="${BY-12}" text-anchor="end">VMs priority 0 · advertise only their /32s</text>`;
+  // VM columns hanging off the transit; a long address list wraps into two columns
+  const cols=vms.map(v=>{
+    const items=v.s.map(([ip,lb,tip,k])=>{const a=`${v.net}.${ip}/32`;return {a,lb,tip,k,w:tw(a,1)+tw(lb)+31}});
+    const nc=items.length>9?2:1,iw=Math.ceil(Math.max(...items.map(i=>i.w)));
+    let w=Math.max(nc*iw+(nc-1)*6,36+Math.max(tw(v.n)*1.25,tw(v.r),tw(`VM ${v.id} · ${v.net}.0/24`))+12);
+    if(v.pools)w=Math.max(w,...v.pools.map(([p,n])=>tw(`${p} ${n}`)+22+16));
+    return {v,items,nc,iw:nc>1?(w-6)/2:w,w:Math.ceil(w)};
+  });
+  const g=(W-2*M-cols.reduce((n,c)=>n+c.w,0)-G1)/Math.max(1,cols.length-2);
+  let x=M,bot=0;
+  cols.forEach((c,i)=>{c.x=Math.round(x);x+=c.w+(i===0?G1:g)});
+  for(const c of cols){
+    const {v,x}=c,cx=x+Math.round(c.w/2),nr=Math.ceil(c.items.length/c.nc);
+    s+=`<line x1="${cx}" y1="${BY}" x2="${cx}" y2="${NY}" stroke="var(--wire)" stroke-width="1.5"/><circle cx="${cx}" cy="${BY}" r="4" fill="var(--panel)" stroke="var(--blue)" stroke-width="2"/>
+<text class="mono" x="${cx+8}" y="${BY+20}">.${v.tr}</text>
+<rect x="${x}" y="${NY}" width="${c.w}" height="${NH}" rx="4" fill="var(--pg)" stroke="var(--line)"/>${vmIcon(x+12,NY+12)}
+<text class="nm" x="${x+36}" y="${NY+20}">${esc(v.n)}<tspan class="rl" dx="8">${esc(v.r)}</tspan></text><text class="rl" x="${x+36}" y="${NY+37}">VM ${v.id} · ${v.net}.0/24</text>`;
+    const y0=NY+NH+10;
+    c.items.forEach((it,i)=>{const col=Math.floor(i/nr),row=i%nr;s+=bub(Math.round(x+col*(c.iw+6)),y0+row*28,Math.floor(c.iw),it.a,it.lb,it.tip,it.k)});
+    let yy=y0+nr*28;
+    if(v.pools){
+      const py=yy+8,ph=28+v.pools.length*28+30,tt='not in OSPF',tw2=Math.ceil(tw(tt)+20);
+      s+=`<rect x="${x}" y="${py}" width="${c.w}" height="${ph}" rx="5" fill="none" stroke="var(--amber)" stroke-dasharray="4 3"/>
+<text class="am" x="${x+10}" y="${py+18}" style="font-weight:600">UE pools · ogstun</text>`;
+      v.pools.forEach(([p,n],i)=>{s+=amb(x+8,py+28+i*28,c.w-16,`${p} ${n}`,poolTip)});
+      const ty=py+28+v.pools.length*28;
+      s+=`<g class="tg"><title>The core announces its UE pools to EasyIMS alone over eBGP; they never enter OSPF</title><rect x="${x+8}" y="${ty}" width="${tw2}" height="20" rx="10" fill="var(--amber)"/><text x="${x+18}" y="${ty+14}">${tt}</text></g>`;
+      yy=py+ph;
+    }
+    bot=Math.max(bot,yy);
+  }
+  // eBGP session: core (AS 65030) announces the UE pools to EasyIMS (AS 65010)
+  const e=cols[0],k=cols[1],x1=e.x+Math.round(e.w/2),x2=k.x+Math.round(k.w/2),mx=(x1+x2)/2;
+  s+=`<line x1="${x2}" y1="${BL}" x2="${x1+12}" y2="${BL}" stroke="var(--bgp)" stroke-width="2" stroke-dasharray="6 4"/><polygon points="${x1+2},${BL} ${x1+12},${BL-5} ${x1+12},${BL+5}" fill="var(--bgp)"/>
+<circle cx="${x1}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--bgp)" stroke-width="2"/><circle cx="${x2}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--bgp)" stroke-width="2"/>
+<g><title>EasyIMS end of the BGP session: its loopback dummy-bgp 10.0.50.36 (AS 65010), advertised into OSPF</title><text class="bg" x="${x1+10}" y="${BL-9}">src dummy-bgp · 10.0.50.36</text></g>
+<g><title>Core end of the BGP session: its loopback dummy-bgp 10.0.51.47 (AS 65030), advertised into OSPF</title><text class="bg" x="${x2-10}" y="${BL-9}" text-anchor="end">src dummy-bgp · 10.0.51.47</text></g>
+<text class="bg" x="${mx}" y="${BL+18}" text-anchor="middle">eBGP loopback to loopback · AS 65030 → 65010 · multihop 2 · BFD</text>
+<text class="m" x="${mx}" y="${BL+34}" text-anchor="middle">UE pools only · loopbacks reached over OSPF · static fallback via .229</text>`;
+  const H=bot+16;
+  const label=`Logical L3 diagram: the Nexus pair, OSPF DR at 192.168.253.1 and BDR at .2, has the internet upstream and Wi-Fi phones 172.16.4.0/24, the RAN and MGMT 172.16.0.0/24 downstream. Three VMs on transit 192.168.253.0/24 advertise only their ${total} service /32s in OSPF area 0: EasyIMS 10.0.50.30-35, the core 10.0.51.30-46, the ePDG 10.0.52.30-32. The core announces its UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 (xcap, for Ut) to EasyIMS alone over a multihop eBGP session with BFD between dedicated loopbacks, dummy-bgp 10.0.51.47 and dummy-bgp 10.0.50.36, both advertised into OSPF; the pools never enter OSPF.`;
+  return `<svg class="lg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${s}</svg>`;
+}
+document.getElementById('lg').innerHTML=drawLogical();
+document.getElementById('l3').innerHTML=draw();
+document.getElementById('vms').innerHTML=vms.map(v=>`<div class="vm"><b>${esc(v.n)} · VM ${v.id}</b><p>${esc(v.runs)}</p><span>${esc(v.size)}</span><span>MGMT 172.16.0.${v.tr}</span><span>transit .${v.tr}</span><span>${v.net}.${v.s[0][0]}–${v.s[v.s.length-1][0]}</span></div>`).join('');
+}
+</script>
+</body>
+</html>

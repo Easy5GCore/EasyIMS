@@ -69,6 +69,26 @@ the core.
 | **Networking** | Interfaces, addresses, static routes, OSPF and BGP (FRR) with an import guard, an nftables firewall, and BIND DNS for the IMS names. Changes are reviewed, confirmed and rolled back if you don't confirm. |
 | **Security** | Roles and permissions, two-factor sign-in, API tokens, an audit log of every change, an encrypted secret store, and secrets masked everywhere. |
 
+## Reference architecture
+
+![L3 logical: OSPF for every service /32, BGP for the UE pools](docs/images/architecture/architecture-logical.png)
+
+**L3 routed:** every service address on each VM, carried by OSPF.
+
+![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](docs/images/architecture/architecture-routed.png)
+
+**The virtual machines:** EasyIMS, the EasyOpen5GS core and the VoWiFi ePDG.
+
+![The three virtual machines](docs/images/architecture/architecture-vms.png)
+
+The full stack is EasyIMS (voice and messaging), [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS)
+(the 4G and 5G packet core) and an ePDG for Wi-Fi calling. It is routed at layer 3 by default: every
+service is a /32 on the VM, advertised over OSPF, so a site only has to add the stack as an OSPF
+neighbor. Read the [reference architecture guide](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/guides/reference-architecture.md)
+for the full design. An interactive version with tooltips is in
+[reference-architecture.html](docs/images/architecture/reference-architecture.html) (download it and
+open it in a browser).
+
 ## Screenshots
 
 | | |
