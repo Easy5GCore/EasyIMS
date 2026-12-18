@@ -4149,6 +4149,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/testphone/forwarding/{imsi}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read-only: a subscriber's forwarding settings as the Ut (XCAP) server holds them, whether each rule is in force, who last changed them (a phone over XCAP, or EasyIMS), and an XCAP GET of the document. Changes nothing and calls nobody */
+        get: operations["getTestPhoneForwarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/testphone/lines": {
         parameters: {
             query?: never;
@@ -4228,6 +4245,58 @@ export interface paths {
         get: operations["getTestPhoneRun"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/services-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The supplementary-services test in progress (live: each step, the evidence), or the last one, and whether a restore of a subscriber's settings is outstanding */
+        get: operations["getTestPhoneServicesTest"];
+        put?: never;
+        /** Start the supplementary-services test for a subscriber: save its settings, set forward-all to test line B, call the subscriber from test line A through the network, look for the diversion in the SIP messages, check line B got the call, and always restore the settings. The settings are set through EasyIMS's own store (the one the Ut server serves), not by an XCAP PUT, because a phone's XCAP PUT needs the subscriber's own registration or Ut password */
+        post: operations["startTestPhoneServicesTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/services-test/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put back the settings of a subscriber that a supplementary-services test changed and did not finish restoring (easyims-api stopped in between). Does nothing when none is outstanding. It never overwrites a change made since by someone else */
+        post: operations["restoreTestPhoneServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testphone/services-test/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel the supplementary-services test in progress; it still restores the subscriber's settings */
+        post: operations["cancelTestPhoneServicesTest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7473,6 +7542,14 @@ export interface components {
             state: string;
             up: boolean;
         };
+        DiversionEntry: {
+            /** @description How many diversions the call has had */
+            counter: string;
+            /** @description Why: unconditional, user-busy, no-answer, unavailable... */
+            reason: string;
+            /** @description Who the call was diverted from */
+            uri: string;
+        };
         Draft: {
             /**
              * Format: uri
@@ -7704,6 +7781,20 @@ export interface components {
             last: number;
             more: boolean;
         };
+        Evidence: {
+            /** @description Diversion headers on the INVITE the forward target received */
+            diversions: components["schemas"]["DiversionEntry"][];
+            /** @description At least one piece of evidence shows the call was forwarded */
+            diverted: boolean;
+            /** @description History-Info entries on the INVITE the forward target received */
+            history: components["schemas"]["HistoryEntry"][];
+            /** @description What was seen, in words */
+            items: string[];
+            /** @description The caller was sent 181 Call Is Being Forwarded */
+            saw_181: boolean;
+            /** @description The Request-URI of the INVITE the forward target received; blank when it received none */
+            target_ruri: string;
+        };
         Failover: {
             /** @description A carrier that is at its channel limit */
             channel_limit: boolean;
@@ -7892,6 +7983,76 @@ export interface components {
             /** @description Forward-to number or SIP/tel URI; blank when none is registered */
             target: string;
         };
+        ForwardRow: {
+            /** @description The rule is switched on in the document */
+            active: boolean;
+            /** @description A target is stored or the rule is on */
+            configured: boolean;
+            /** @description The network will apply it: the rule is on, has a target, and the forwarding service is on for this subscriber and for the whole network */
+            in_force: boolean;
+            /** @description What the rule does, in words */
+            label: string;
+            /** @description Why the rule is not in force, or what it applies to; blank when there is nothing to add */
+            note: string;
+            /** @description CFU, CFB, CFNRy, CFNRc or CFNL */
+            service: string;
+            /** @description The forward-to number or URI stored; blank when none */
+            target: string;
+        };
+        ForwardingView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ForwardingView.json
+             */
+            readonly $schema?: string;
+            /** @description Other settings that stop or change calls: Do Not Disturb, barring incoming calls, anonymous call rejection, call waiting */
+            blocks: string[];
+            /** @description The subscriber has a services document (a phone or EasyIMS has saved one) */
+            exists: boolean;
+            /** @description The last saved versions, newest first */
+            history: components["schemas"]["ServicesChange"][];
+            imsi: string;
+            /** @description At least one forwarding rule will be applied */
+            in_force: boolean;
+            /** @description The User-Agent that last used Ut for this subscriber */
+            last_ut_agent: string;
+            /**
+             * Format: date-time
+             * @description The last time a phone asked the Ut server for this document
+             */
+            last_ut_at?: string;
+            /** @description The address that last used Ut for this subscriber */
+            last_ut_ip: string;
+            msisdn: string;
+            /** @description MMTel and its forwarding service are on in this IMS */
+            network_on: boolean;
+            /**
+             * Format: int64
+             * @description Seconds of ringing before a no-reply forward
+             */
+            no_reply_timer: number;
+            rows: components["schemas"]["ForwardRow"][];
+            /** @description The communication-diversion service is switched on in this subscriber's document */
+            service_on: boolean;
+            /**
+             * Format: date-time
+             * @description When it was last saved
+             */
+            updated_at?: string;
+            /** @description Who last changed it: source:actor (ut means a phone, over XCAP) */
+            updated_by: string;
+            ut: components["schemas"]["UtProbe"];
+            /** @description One sentence: what happens to a call to this subscriber */
+            verdict: string;
+            /**
+             * Format: int64
+             * @description The document's version number
+             */
+            version: number;
+            /** @description The services document as the Ut server holds it */
+            xml: string;
+        };
         FrontEvent: {
             /** Format: int64 */
             bytes: number;
@@ -8061,6 +8222,16 @@ export interface components {
             previous: string;
             value: string;
             version: components["schemas"]["HistoryVersion"];
+        };
+        HistoryEntry: {
+            /** @description The diversion cause (RFC 4458): 302 for unconditional, 486 busy, 408 no reply, 503 not reachable; blank when the entry records no diversion */
+            cause: string;
+            /** @description The entry's index, such as 1 or 1.1 */
+            index: string;
+            /** @description The Reason header the entry carries, decoded; blank when none */
+            reason: string;
+            /** @description The Request-URI the call had at this step */
+            uri: string;
         };
         HistoryFile: {
             after: string;
@@ -12308,6 +12479,24 @@ export interface components {
             title: string;
             unit_file_state: string;
         };
+        ServicesChange: {
+            /** @description The user or phone address that made the change */
+            actor: string;
+            /**
+             * Format: date-time
+             * @description When it was saved
+             */
+            at: string;
+            /** @description Who changed it: ut (a phone over XCAP), gui, provision, rollback, code or restore */
+            source: string;
+            /** @description What changed, in words */
+            summary: string;
+            /**
+             * Format: int64
+             * @description The version number of the saved document
+             */
+            version: number;
+        };
         ServicesDNDInputBody: {
             /**
              * Format: uri
@@ -12353,6 +12542,69 @@ export interface components {
             expect: number;
             /** Format: int64 */
             version: number;
+        };
+        ServicesTestRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ServicesTestRequest.json
+             */
+            readonly $schema?: string;
+            /** @description The subscriber whose forwarding is tested. Its settings are changed for about 15 seconds and restored; the test lines cannot be chosen */
+            imsi: string;
+            /**
+             * Format: int64
+             * @description Seconds the test call may ring before the test gives up and cancels it. If forwarding does not work, the subscriber's phone rings for this long
+             * @default 10
+             */
+            ring_s: number;
+        };
+        ServicesTestState: {
+            /** @description The test is running */
+            active: boolean;
+            /** @description The user who started it */
+            by: string;
+            /** @description The test was cancelled */
+            cancelled: boolean;
+            /** @description The step in progress, in words */
+            current: string;
+            /** Format: date-time */
+            ended_at?: string;
+            /** @description What went wrong, in words */
+            error?: string;
+            /** @description What the SIP messages showed about the forward */
+            evidence?: components["schemas"]["Evidence"];
+            failed_step?: string;
+            id: string;
+            imsi: string;
+            /** @description The subscriber's number */
+            msisdn: string;
+            /** @description Every step passed, including restoring the settings */
+            ok: boolean;
+            /** @description The subscriber's original settings are back (or were never changed) */
+            restored: boolean;
+            /**
+             * Format: int64
+             * @description The run in the history, with the SIP messages
+             */
+            run_id?: number;
+            /** Format: date-time */
+            started_at: string;
+            /** @description Every step with its result so far; steps not reached yet are skipped */
+            steps: components["schemas"]["TestPhoneStep"][];
+        };
+        ServicesTestStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ServicesTestStatus.json
+             */
+            readonly $schema?: string;
+            pending_imsi?: string;
+            /** @description A subscriber's settings were changed by a test that did not finish restoring them; press Restore settings, or the next start does it */
+            pending_restore: boolean;
+            /** @description The test in progress, or the last one since easyims-api started; absent when there has been none */
+            test?: components["schemas"]["ServicesTestState"];
         };
         ServicesVersion: {
             actor: string;
@@ -13086,10 +13338,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
-             * @description self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone
+             * @description self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone; services: the supplementary-services test (a forward set, a call placed, the settings restored)
              * @enum {string}
              */
-            kind: "self_test" | "call";
+            kind: "self_test" | "call" | "services";
             ok: boolean;
             /** Format: date-time */
             started_at: string;
@@ -13131,10 +13383,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
-             * @description self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone
+             * @description self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone; services: the supplementary-services test (a forward set, a call placed, the settings restored)
              * @enum {string}
              */
-            kind: "self_test" | "call";
+            kind: "self_test" | "call" | "services";
             ok: boolean;
             /** Format: date-time */
             started_at: string;
@@ -14026,6 +14278,21 @@ export interface components {
             readonly $schema?: string;
             /** @description New Ut password (8–128 characters); empty removes it */
             password: string;
+        };
+        UtProbe: {
+            /** @description A GET was sent to the Ut server */
+            checked: boolean;
+            /** @description The document the Ut server returned has the same settings as the stored one */
+            matches: boolean;
+            /** @description What the answer means */
+            note: string;
+            /**
+             * Format: int64
+             * @description The HTTP status the Ut server answered (0: no answer)
+             */
+            status: number;
+            /** @description The XCAP document URL asked for */
+            url?: string;
         };
         ValidateResponse: {
             command: string;
@@ -23242,6 +23509,37 @@ export interface operations {
             };
         };
     };
+    getTestPhoneForwarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imsi: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForwardingView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     removeTestPhoneLines: {
         parameters: {
             query?: never;
@@ -23336,8 +23634,8 @@ export interface operations {
                 limit?: number;
                 /** @description Only runs that failed */
                 failed?: boolean;
-                /** @description Only one kind: self_test (lines A and B call each other) or call (a test line called a phone) */
-                kind?: "self_test" | "call";
+                /** @description Only one kind: self_test (lines A and B call each other), call (a test line called a phone) or services (the supplementary-services test) */
+                kind?: "self_test" | "call" | "services";
             };
             header?: never;
             path?: never;
@@ -23383,6 +23681,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestPhoneRunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTestPhoneServicesTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesTestStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    startTestPhoneServicesTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServicesTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesTestStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    restoreTestPhoneServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesTestStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelTestPhoneServicesTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesTestStatus"];
                 };
             };
             /** @description Error */

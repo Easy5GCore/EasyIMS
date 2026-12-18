@@ -13,6 +13,7 @@ import {
   ListChecks,
   PhoneCall,
   PhoneOff,
+  PhoneForwarded,
   PhoneOutgoing,
   Play,
   Save,
@@ -46,6 +47,7 @@ import {
 } from "@/components/ui";
 import { SubscriberPicker } from "@/components/pstn/dids";
 import { useTestPhone } from "@/components/testphone/TestPhoneCard";
+import { ServicesTab } from "@/components/testphone/ServicesTab";
 import {
   CallEvents,
   CallFacts,
@@ -76,6 +78,7 @@ import {
 const tabs = [
   { key: "status", title: "Status", icon: Activity },
   { key: "call", title: "Call a phone", icon: PhoneOutgoing },
+  { key: "services", title: "Supplementary services", icon: PhoneForwarded },
   { key: "runs", title: "Runs", icon: ListChecks },
   { key: "settings", title: "Settings", icon: SlidersHorizontal },
 ] as const;
@@ -102,6 +105,7 @@ export function TestPhonePage() {
     () =>
       socket.subscribe("testphone", () => {
         void qc.invalidateQueries({ queryKey: ["testphone-call"] });
+        void qc.invalidateQueries({ queryKey: ["testphone-services"] });
         void qc.invalidateQueries({ queryKey: ["testphone"] });
       }),
     [qc],
@@ -132,7 +136,7 @@ export function TestPhonePage() {
       <PageHeader
         icon={<PhoneCall className="size-4.5" />}
         title="Test phone"
-        description="Two synthetic IMS lines, A and B, test the whole voice path from the inside: both register through the P-CSCF with IMS-AKA, A calls B, audio flows both ways through the media proxy, A hangs up. A failure names the step. Either line can also call a real phone on demand, to check a subscriber's calls and audio."
+        description="Two synthetic IMS lines, A and B, test the whole voice path from the inside: both register through the P-CSCF with IMS-AKA, A calls B, audio flows both ways through the media proxy, A hangs up. A failure names the step. Either line can also call a real phone on demand, to check a subscriber's calls and audio, and the Supplementary services tab shows a subscriber's forwarding settings and proves the network applies them."
       />
       <ErrorBox error={q.error} className="mb-4" />
       {q.isPending && (
@@ -163,6 +167,17 @@ export function TestPhonePage() {
           {tab === "status" && <StatusCard manage={manage} />}
           {tab === "call" && (
             <CallTab
+              manage={manage}
+              testLines={st.lines.map((l) => l.msisdn)}
+              busy={st.running}
+              openRun={(id) => {
+                setOpenRun(id);
+                setTab("runs");
+              }}
+            />
+          )}
+          {tab === "services" && (
+            <ServicesTab
               manage={manage}
               testLines={st.lines.map((l) => l.msisdn)}
               busy={st.running}
@@ -658,7 +673,7 @@ function SettingsCard({
 
 /* ---------- Runs ---------- */
 
-type KindFilter = "all" | "self_test" | "call";
+type KindFilter = "all" | "self_test" | "call" | "services";
 
 function RunsCard({ open, setOpen }: { open?: number; setOpen: (id?: number) => void }) {
   const can = useCan();
@@ -691,6 +706,7 @@ function RunsCard({ open, setOpen }: { open?: number; setOpen: (id?: number) => 
                 { value: "all", label: "All" },
                 { value: "self_test", label: "Self-tests" },
                 { value: "call", label: "Calls to phones" },
+                { value: "services", label: "Services tests" },
               ]}
             />
             <label className="flex items-center gap-2 text-[12.5px] text-fg-muted">
@@ -723,7 +739,7 @@ function RunsCard({ open, setOpen }: { open?: number; setOpen: (id?: number) => 
                     <Td className="whitespace-nowrap" title={fmtTime(r.started_at)}>
                       {ago(r.started_at)}
                     </Td>
-                    <Td className={r.kind === "call" ? "mono text-[12.5px]" : "text-fg-muted"}>{runKindLabel(r)}</Td>
+                    <Td className={r.kind !== "self_test" ? "mono text-[12.5px]" : "text-fg-muted"}>{runKindLabel(r)}</Td>
                     <Td>
                       {r.ok ? <Badge tone="ok">Passed</Badge> : <Badge tone="err">Failed: {r.failed_label}</Badge>}
                     </Td>

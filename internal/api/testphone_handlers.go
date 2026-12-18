@@ -10,6 +10,8 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/ims"
+	"github.com/paulmataruso/easyims/internal/mmtel/admin"
+	"github.com/paulmataruso/easyims/internal/subscribers"
 	"github.com/paulmataruso/easyims/internal/testphone"
 	"github.com/paulmataruso/easyims/internal/tracing"
 )
@@ -40,8 +42,11 @@ func (s *Server) testPhoneErr(err error) error {
 		return huma.Error404NotFound("run not found")
 	case errors.Is(err, testphone.ErrBusy):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, testphone.ErrNoCall):
+	case errors.Is(err, testphone.ErrNoCall), errors.Is(err, testphone.ErrNoServicesTest):
 		return huma.Error404NotFound(err.Error())
+	case errors.Is(err, admin.ErrNotDeployed), errors.Is(err, admin.ErrConflict), errors.Is(err, admin.ErrInvalid),
+		errors.Is(err, admin.ErrNotFound), errors.Is(err, subscribers.ErrNotFound):
+		return mmtelErr(err)
 	}
 	return s.internal(err)
 }
@@ -153,7 +158,7 @@ func (s *Server) registerTestPhone() {
 		Offset     int    `query:"offset" minimum:"0" maximum:"1000000" default:"0"`
 		Limit      int    `query:"limit" minimum:"1" maximum:"200" default:"30"`
 		OnlyFailed bool   `query:"failed" doc:"Only runs that failed"`
-		Kind       string `query:"kind" enum:"self_test,call" doc:"Only one kind: self_test (lines A and B call each other) or call (a test line called a phone)"`
+		Kind       string `query:"kind" enum:"self_test,call,services" doc:"Only one kind: self_test (lines A and B call each other), call (a test line called a phone) or services (the supplementary-services test)"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "listTestPhoneRuns", Method: http.MethodGet, Path: "/testphone/runs",
 		Summary: "Runs of the test phone, newest first, with each step's result and timing", Tags: tags},
@@ -205,6 +210,7 @@ func (s *Server) registerTestPhone() {
 		})
 
 	s.registerTestPhoneCalls()
+	s.registerTestPhoneServices()
 }
 
 // TestPhoneCallState is the call to a phone in progress, or the last one.

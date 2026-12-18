@@ -35,6 +35,7 @@ func init() {
 const (
 	KindSelfTest = "self_test"
 	KindCall     = "call"
+	KindServices = "services"
 )
 
 // Call states, in order.

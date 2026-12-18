@@ -149,6 +149,8 @@ type CallResult struct {
 	Ringing   time.Duration // INVITE to the first 180 or 183
 	Answered  time.Duration // INVITE to the 200 OK
 	RingingOK bool
+	// Invite is the request sent, kept so the caller can CANCEL it.
+	Invite *Msg
 }
 
 // ErrCall is a call that failed, with the answer that ended it.
@@ -167,6 +169,12 @@ func (e *ErrCall) Error() string {
 
 // Invite calls the number and waits for the answer; it sends the ACK.
 func (u *UA) Invite(ctx context.Context, callee string, media *Media, timeout time.Duration) (*CallResult, error) {
+	return u.InviteWith(ctx, callee, media, timeout, nil)
+}
+
+// InviteWith is Invite that also hands every provisional response (180,
+// 181, 183...) to onProv, in order.
+func (u *UA) InviteWith(ctx context.Context, callee string, media *Media, timeout time.Duration, onProv func(*Msg)) (*CallResult, error) {
 	toURI := "sip:" + callee + "@" + u.Domain
 	d := &Dialog{callID: token(8) + "@" + u.ip, localTag: token(4), cseq: 1, localURI: u.pubURI(), remoteURI: toURI}
 	m := u.request("INVITE", toURI)
@@ -189,8 +197,11 @@ func (u *UA) Invite(ctx context.Context, callee string, media *Media, timeout ti
 	m.Body = sdpOffer(u.ip, media.Port)
 
 	start := time.Now()
-	res := &CallResult{Dialog: d}
+	res := &CallResult{Dialog: d, Invite: m}
 	resp, err := u.transact(ctx, m, timeout, func(p *Msg) {
+		if onProv != nil {
+			onProv(p)
+		}
 		if (p.Status == 180 || p.Status == 183) && !res.RingingOK {
 			res.RingingOK, res.Ringing = true, time.Since(start)
 		}
@@ -273,6 +284,12 @@ func (u *UA) sendDialogRequestPrepared(d *Dialog, method string, cseq int) *Msg 
 // Answer waits for an INVITE, rings, answers it with the line's media and
 // waits for the ACK. It returns the dialog the callee holds.
 func (u *UA) AnswerCall(ctx context.Context, media *Media, timeout time.Duration) (*Dialog, error) {
+	return u.AnswerCallWith(ctx, media, timeout, nil)
+}
+
+// AnswerCallWith is AnswerCall that hands the INVITE it received to onInvite
+// before it answers.
+func (u *UA) AnswerCallWith(ctx context.Context, media *Media, timeout time.Duration, onInvite func(*Msg)) (*Dialog, error) {
 	deadline := time.After(timeout)
 	var inv *Msg
 	for inv == nil {
@@ -288,6 +305,9 @@ func (u *UA) AnswerCall(ctx context.Context, media *Media, timeout time.Duration
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+	}
+	if onInvite != nil {
+		onInvite(inv)
 	}
 	tag := token(4)
 	d := &Dialog{callID: inv.Get("Call-ID"), localTag: tag, remoteTag: Param(inv.Get("From"), "tag"), cseq: 0,
@@ -347,4 +367,26 @@ func (u *UA) WaitBye(ctx context.Context, d *Dialog, timeout time.Duration) erro
 			return ctx.Err()
 		}
 	}
+}
+
+// Cancel sends a CANCEL for an INVITE that has no final answer yet (RFC 3261
+// 9.1: same Via, Route, Request-URI, From, To and CSeq number) and waits for
+// its 200 OK.
+func (u *UA) Cancel(ctx context.Context, inv *Msg, timeout time.Duration) error {
+	if inv == nil {
+		return nil
+	}
+	c := &Msg{Method: "CANCEL", URI: inv.URI}
+	c.Add("Via", inv.Get("Via"))
+	c.Add("Max-Forwards", "70")
+	for _, r := range inv.GetAll("Route") {
+		c.Add("Route", r)
+	}
+	c.Add("From", inv.Get("From"))
+	c.Add("To", inv.Get("To"))
+	c.Add("Call-ID", inv.Get("Call-ID"))
+	c.Add("CSeq", "1 CANCEL")
+	c.Add("User-Agent", "EasyIMS-TestPhone/1")
+	_, err := u.transact(ctx, c, timeout, nil)
+	return err
 }
