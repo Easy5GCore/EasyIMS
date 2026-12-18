@@ -6,7 +6,10 @@ docs/research/
 # Claude, design and planning material: stays on the dev host. The repository
 # holds the code, deployment guides (docs/guides/) and their images only.
 CLAUDE.md
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/deploy-easycore-stack/
 HANDOVER*.md
 /docs/*
 !/docs/guides/
