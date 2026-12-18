@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sort"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/paulmataruso/easyims/internal/agentapi"
@@ -26,8 +27,11 @@ type addrPlanBody struct {
 		// interface's subnet (blank: the interface's own).
 		Subnet    string `json:"subnet,omitempty" required:"false" maxLength:"43"`
 		Interface string `json:"interface,omitempty" required:"false" maxLength:"15" doc:"l2: the interface the services share"`
-		Assign    bool   `json:"assign" doc:"Fill the services that have no address in the subnet; false only checks"`
-		Probe     bool   `json:"probe" doc:"l2: ask the host which candidate addresses answer ARP (read-only; needs config.write)"`
+		// Start is required: the first address handed out. Never .1, the
+		// network or broadcast address or the gateway.
+		Start  string `json:"start" required:"false" maxLength:"45" doc:"The address to start handing out from (required; never the subnet's .1, its network or broadcast address, or the gateway). Services that already have an address in the subnet keep it"`
+		Assign bool   `json:"assign" doc:"Fill the services that have no address in the subnet; false only checks"`
+		Probe  bool   `json:"probe" doc:"l2: ask the host which candidate addresses answer ARP (read-only; needs config.write)"`
 	}
 }
 
@@ -108,6 +112,15 @@ func (s *Server) planAddresses(ctx context.Context, in *addrPlanBody) (*AddrPlan
 		}
 	} else if !in2.Subnet.IsValid() {
 		return nil, huma.Error422UnprocessableEntity("enter the subnet the service addresses are taken from, such as 10.100.0.0/24")
+	}
+	if st := strings.TrimSpace(b.Start); st != "" {
+		a, err := netip.ParseAddr(st)
+		if err != nil {
+			return nil, huma.Error422UnprocessableEntity("the start address must be an IPv4 address such as 10.100.0.30")
+		}
+		in2.Start = a
+	} else {
+		return nil, huma.Error422UnprocessableEntity("enter the address to start from: a plan never starts at the first address of the subnet")
 	}
 	plan, err := ims.PlanAddresses(in2)
 	if err != nil {
@@ -197,5 +210,42 @@ func (s *Server) registerAddrPlanHost() {
 				outside[h.Address] = true
 			}
 			return &struct{ Body network.HostPlan }{Body: network.PlanServiceHost(cur, in.Body.Addresses, outside)}, nil
+		})
+}
+
+type l2HostPlanBody struct {
+	Body struct {
+		Interface string                `json:"interface" maxLength:"15" doc:"The interface the services share"`
+		Subnet    string                `json:"subnet" maxLength:"43" doc:"The shared subnet (CIDR); its prefix length is put on every address"`
+		Addresses []network.ServiceAddr `json:"addresses" maxItems:"64" doc:"The plan's L2 service addresses"`
+	}
+}
+
+// registerAddrPlanHostL2 derives the host side of an L2 plan: the model with
+// the service addresses on the shared interface, carrying the subnet's
+// prefix. Like the L3 one it saves and applies nothing.
+func (s *Server) registerAddrPlanHostL2() {
+	huma.Register(s.api, huma.Operation{OperationID: "planAddressingHostL2", Method: http.MethodPost, Path: "/ims/addressing/host-plan-l2",
+		Summary: "Derive the network changes (addresses on the shared interface, with the subnet's prefix) an L2 addressing plan needs, and list the static UE pool routes; saves and applies nothing", Tags: []string{"ims"}},
+		func(ctx context.Context, in *l2HostPlanBody) (*struct{ Body network.L2HostPlan }, error) {
+			if _, err := require(ctx, auth.PermNetworkRead); err != nil {
+				return nil, err
+			}
+			if s.d.Network == nil {
+				return nil, huma.Error503ServiceUnavailable("the network service is not available")
+			}
+			p, err := netip.ParsePrefix(in.Body.Subnet)
+			if err != nil || !p.Addr().Is4() {
+				return nil, huma.Error422UnprocessableEntity("the subnet must be CIDR, such as 10.100.0.0/24")
+			}
+			cur, err := s.d.Network.Current(ctx)
+			if err != nil {
+				return nil, netErr(err)
+			}
+			outside := map[string]bool{}
+			for _, h := range s.bindingHosts(ctx) {
+				outside[h.Address] = true
+			}
+			return &struct{ Body network.L2HostPlan }{Body: network.PlanServiceHostL2(cur, in.Body.Interface, p.Bits(), in.Body.Addresses, outside)}, nil
 		})
 }

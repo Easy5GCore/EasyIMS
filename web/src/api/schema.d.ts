@@ -1640,6 +1640,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/addressing/host-plan-l2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Derive the network changes (addresses on the shared interface, with the subnet's prefix) an L2 addressing plan needs, and list the static UE pool routes; saves and applies nothing */
+        post: operations["planAddressingHostL2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ims/addressing/plan": {
         parameters: {
             query?: never;
@@ -4807,6 +4824,8 @@ export interface components {
             probe: boolean;
             /** @description The wizard's site, as edited so far */
             site: components["schemas"]["Site"];
+            /** @description The address to start handing out from (required; never the subnet's .1, its network or broadcast address, or the gateway). Services that already have an address in the subnet keep it */
+            start?: string;
             subnet?: string;
         };
         AddrPlanResult: {
@@ -4818,18 +4837,29 @@ export interface components {
             readonly $schema?: string;
             assignments: components["schemas"]["AddrAssignment"][];
             configure: string[];
+            /** @description Lowest address the plan consumes */
+            first?: string;
             free: string[];
             gateway?: string;
             interface?: string;
             issues: components["schemas"]["BindingIssue"][];
+            /** @description Highest address the plan consumes */
+            last?: string;
             /** @enum {string} */
             mode: "l3" | "l2";
             probe_note?: string;
             probed: string[];
             /** @description The site with the plan applied (unchanged when assign is false) */
             site: components["schemas"]["Site"];
+            /** @description Where handing out began (the operator's choice) */
+            start: string;
             subnet: string;
             ue_pools: string[];
+            /**
+             * Format: int64
+             * @description How many addresses the plan consumes, including the ones services already had in the subnet
+             */
+            uses: number;
         };
         AddressOption: {
             address: string;
@@ -8501,6 +8531,20 @@ export interface components {
              */
             sqn?: number;
         };
+        L2HostPlanBodyBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/L2HostPlanBodyBody.json
+             */
+            readonly $schema?: string;
+            /** @description The plan's L2 service addresses */
+            addresses: components["schemas"]["NetworkServiceAddr"][];
+            /** @description The interface the services share */
+            interface: string;
+            /** @description The shared subnet (CIDR); its prefix length is put on every address */
+            subnet: string;
+        };
         LastRestoreOutputBody: {
             /**
              * Format: uri
@@ -9911,6 +9955,27 @@ export interface components {
             /** Format: int64 */
             vlan_id?: number;
         };
+        NetworkL2HostPlan: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkL2HostPlan.json
+             */
+            readonly $schema?: string;
+            /** @description Each service address in CIDR form with the subnet's prefix length */
+            addresses: components["schemas"]["NetworkHostAddress"][];
+            /** @description false: the model already has every address (nothing to stage) */
+            changed: boolean;
+            /** @description The interface that holds the service addresses */
+            interface: string;
+            /** @description The network model with the plan applied: stage it on the Network page (review and apply) */
+            model: components["schemas"]["NetworkModel"];
+            notes: string[];
+            /** @description What the network model's own validation says about the result; a plan with problems can't be applied */
+            problems: string[];
+            /** @description The static UE pool routes the model already has (Purpose ue_pool, Source static), via the core's UPF address */
+            ue_routes: components["schemas"]["NetworkUERoute"][];
+        };
         NetworkModel: {
             /**
              * Format: uri
@@ -10418,6 +10483,15 @@ export interface components {
             status: "pending" | "committed" | "rolled_back" | "failed";
             summary: string;
             takeover: boolean;
+        };
+        NetworkUERoute: {
+            /** @description The UE address pool (CIDR) */
+            destination: string;
+            /** @description The core's UPF address the pool is routed through */
+            gateway?: string;
+            interface: string;
+            /** @description static, or learned-with-fallback (this route is only a floating static) */
+            source: string;
         };
         NumberingPlan: {
             /** @description Country calling code, such as 1 (NANP) or 44 */
@@ -17665,6 +17739,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetworkHostPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    planAddressingHostL2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["L2HostPlanBodyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkL2HostPlan"];
                 };
             };
             /** @description Error */

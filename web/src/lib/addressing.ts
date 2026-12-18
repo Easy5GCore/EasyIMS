@@ -47,6 +47,29 @@ export function subnetProblem(s: string): string {
   return "";
 }
 
+/** startProblem says why start can't be where a plan begins handing out
+ * addresses of subnet (CIDR), or "" when it can. Mirrors the server: a plan
+ * never starts at the subnet's first host (.1), its network or broadcast
+ * address. Without a usable subnet only the address itself is checked; the
+ * gateway is checked by the server, which knows it. */
+export function startProblem(start: string, subnet: string): string {
+  const t = start.trim();
+  if (t === "") return "Enter the address to start from, such as 10.100.0.30. A plan never starts at .1.";
+  const a = toInt(t);
+  if (a === null) return "Not an IPv4 address.";
+  const m = maskSubnet(subnet);
+  if (m === null) return "";
+  const net = toInt(m.split("/")[0]) as number;
+  const bits = Number(m.split("/")[1]);
+  const size = 2 ** (32 - bits);
+  if (a < net || a >= net + size) return `${t} is outside ${m}.`;
+  if (bits >= 31) return "";
+  if (a === net) return `${t} is the network address of ${m}.`;
+  if (a === net + size - 1) return `${t} is the broadcast address of ${m}.`;
+  if (a === net + 1) return `${t} is the first address (.1) of ${m}, normally the router's. Choose a later one.`;
+  return "";
+}
+
 /** interfaceSubnets lists each interface's IPv4 subnets (masked), for the
  * L2 picker, interfaces in the order they appear. */
 export function interfaceSubnets(addrs: HostAddr[]): { interface: string; subnets: string[]; up: boolean }[] {

@@ -35,7 +35,12 @@ type AddrPlanInput struct {
 	Subnet netip.Prefix
 	// Gateway is the subnet's router (L2), never handed out.
 	Gateway netip.Addr
-	Hosts   []BindingHost
+	// Start is where handing out begins, required in both modes. It is never
+	// the subnet's first host (.1, the router's usual address), the network
+	// or broadcast address, or the gateway. Services that already have an
+	// address in the subnet keep it, wherever it is.
+	Start netip.Addr
+	Hosts []BindingHost
 	// Used are addresses seen answering on the network (a probe), never
 	// handed out.
 	Used []netip.Addr
@@ -65,6 +70,10 @@ type AddrAssignment struct {
 type AddrPlan struct {
 	Mode        string           `json:"mode" enum:"l3,l2"`
 	Subnet      string           `json:"subnet"`
+	Start       string           `json:"start" doc:"Where handing out began (the operator's choice)"`
+	Uses        int              `json:"uses" doc:"How many addresses the plan consumes, including the ones services already had in the subnet"`
+	First       string           `json:"first,omitempty" required:"false" doc:"Lowest address the plan consumes"`
+	Last        string           `json:"last,omitempty" required:"false" doc:"Highest address the plan consumes"`
 	Assignments []AddrAssignment `json:"assignments"`
 	// Configure are the addresses (CIDR) still to put on an interface.
 	Configure []string `json:"configure"`
@@ -155,6 +164,31 @@ func usableIn(p netip.Prefix, a netip.Addr) bool {
 	return a != p.Addr() && a != lastAddr(p)
 }
 
+// StartProblem says why start can't be the first address handed out of sub,
+// or "" when it can. gateway may be the zero Addr.
+func StartProblem(sub netip.Prefix, start, gateway netip.Addr) string {
+	if !start.IsValid() {
+		return "Enter the address to start from, such as 10.100.0.30: a plan never starts at the first address of the subnet"
+	}
+	start = start.Unmap()
+	sub = sub.Masked()
+	switch {
+	case !start.Is4():
+		return "The start address must be IPv4"
+	case !sub.Contains(start):
+		return fmt.Sprintf("The start address %s is outside %s", start, sub)
+	case sub.Bits() < 31 && start == sub.Addr():
+		return fmt.Sprintf("The start address %s is the network address of %s", start, sub)
+	case sub.Bits() < 31 && start == lastAddr(sub):
+		return fmt.Sprintf("The start address %s is the broadcast address of %s", start, sub)
+	case sub.Bits() < 31 && start == sub.Addr().Next():
+		return fmt.Sprintf("The start address %s is the first address (.1) of %s, which is normally the router's: choose a later address", start, sub)
+	case gateway.IsValid() && start == gateway.Unmap():
+		return fmt.Sprintf("The start address %s is the gateway", start)
+	}
+	return ""
+}
+
 // PlanAddresses checks the site's service addresses against the subnet
 // and, when asked, gives the services without one the next free address.
 func PlanAddresses(in AddrPlanInput) (AddrPlan, error) {
@@ -168,7 +202,10 @@ func PlanAddresses(in AddrPlanInput) (AddrPlan, error) {
 		return AddrPlan{}, fmt.Errorf("%w: a subnet larger than a /16 is almost certainly a mistake", ErrAddrPlan)
 	}
 	sub := in.Subnet.Masked()
-	plan := AddrPlan{Mode: in.Mode, Subnet: sub.String(), Assignments: []AddrAssignment{}, Configure: []string{}, Free: []string{}, Issues: []BindingIssue{}}
+	if msg := StartProblem(sub, in.Start, in.Gateway); msg != "" {
+		return AddrPlan{}, fmt.Errorf("%w: %s", ErrAddrPlan, msg)
+	}
+	plan := AddrPlan{Mode: in.Mode, Subnet: sub.String(), Start: in.Start.Unmap().String(), Assignments: []AddrAssignment{}, Configure: []string{}, Free: []string{}, Issues: []BindingIssue{}}
 	bad := func(slot, f string, a ...any) {
 		plan.Issues = append(plan.Issues, BindingIssue{Slot: slot, Severity: "error", Message: fmt.Sprintf(f, a...)})
 	}
@@ -246,12 +283,7 @@ func PlanAddresses(in AddrPlanInput) (AddrPlan, error) {
 		owner[a] = sl.ID
 	}
 	// Pass 2: the others take the next free address.
-	start := func() netip.Addr {
-		if sub.Bits() < 31 {
-			return sub.Addr().Next()
-		}
-		return sub.Addr()
-	}
+	start := func() netip.Addr { return in.Start.Unmap() }
 	next := start()
 	free := func() (netip.Addr, bool) {
 		for n := 0; n < 1<<16 && sub.Contains(next); n++ {
@@ -290,6 +322,13 @@ func PlanAddresses(in AddrPlanInput) (AddrPlan, error) {
 			changes = append(changes, BindingChange{ID: sl.ID, Address: &v})
 		}
 		_, on := hostAddr[a]
+		plan.Uses++
+		if plan.First == "" || a.Less(netip.MustParseAddr(plan.First)) {
+			plan.First = a.String()
+		}
+		if plan.Last == "" || netip.MustParseAddr(plan.Last).Less(a) {
+			plan.Last = a.String()
+		}
 		plan.Assignments = append(plan.Assignments, AddrAssignment{Slot: sl.ID, Component: sl.Component, Purpose: sl.Purpose, Face: sl.Face,
 			Address: a.String(), Prefix: prefix, Kept: kept, OnHost: on})
 		if !on {

@@ -309,6 +309,7 @@ func (s *Server) handler() http.Handler {
 		s.registerBindings()
 		s.registerAddrPlan()
 		s.registerAddrPlanHost()
+		s.registerAddrPlanHostL2()
 		s.registerSubscribers()
 		s.registerOpen5GS()
 		s.registerBackup()

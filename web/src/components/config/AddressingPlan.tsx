@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Copy, Network, Wand2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { stageNetworkModel } from "@/lib/networkstage";
-import { interfaceSubnets, subnetProblem } from "@/lib/addressing";
+import { interfaceSubnets, startProblem, subnetProblem } from "@/lib/addressing";
 import {
   Badge,
   Button,
@@ -53,23 +53,37 @@ export function AddressingPlan({
   const ifaces = useMemo(() => interfaceSubnets(addresses), [addresses]);
   const [mode, setMode] = useState<Mode>("l3");
   const [subnet, setSubnet] = useState("");
+  const [start, setStart] = useState("");
   const [iface, setIface] = useState("");
   const [probe, setProbe] = useState(false);
   const [probed, setProbed] = useState<{ addrs: string[]; note?: string } | null>(null);
 
   const l3Problem = subnetProblem(subnet);
-  const ready = mode === "l3" ? l3Problem === "" : iface !== "";
+  // The subnet the start is checked against: the typed one (L3) or the
+  // interface's (L2, when it has exactly one).
+  const startSubnet =
+    mode === "l3"
+      ? subnet
+      : (ifaces.find((i) => i.interface === iface)?.subnets ?? []).length === 1
+        ? ifaces.find((i) => i.interface === iface)!.subnets[0]
+        : "";
+  const startErr = startProblem(start, startSubnet);
+  const ready =
+    (mode === "l3" ? l3Problem === "" : iface !== "") && startErr === "";
   const body = (assign: boolean, doProbe: boolean) => ({
     site,
     mode,
     assign,
     probe: doProbe,
+    start: start.trim(),
     subnet: mode === "l3" ? subnet.trim() : undefined,
     interface: mode === "l2" ? iface : undefined,
   });
 
-  // The check re-runs whenever an address in the site changes, so typos in
-  // the cards below show up here.
+  // The preview: what assigning would do, worked out up front and shown
+  // before anything is applied. It re-runs whenever the start, the subnet
+  // or an address in the site changes, so typos in the cards below show up
+  // here too.
   const addrKey = JSON.stringify([
     site.pcscf.ip,
     site.pcscf.core_ip,
@@ -82,27 +96,27 @@ export function AddressingPlan({
     site.rx.enabled,
     site.n5.enabled,
   ]);
+  const withProbe = mode === "l2" && probe && canProbe;
   const check = useQuery({
-    queryKey: ["addressing-plan", mode, subnet.trim(), iface, addrKey],
+    queryKey: ["addressing-plan", mode, subnet.trim(), iface, start.trim(), withProbe, addrKey],
     queryFn: () =>
-      unwrap(api.POST("/ims/addressing/plan", { body: body(false, false) })),
+      unwrap(api.POST("/ims/addressing/plan", { body: body(true, withProbe) })),
     enabled: ready,
     placeholderData: keepPreviousData,
     retry: false,
   });
-  const assign = useMutation({
-    mutationFn: () =>
-      unwrap(api.POST("/ims/addressing/plan", { body: body(true, probe) })),
-    onSuccess: (p) => {
-      const { $schema: _ignored, ...rest } = p.site as ApiSite & {
-        $schema?: string;
-      };
-      onApply(rest as ApiSite);
-      setProbed(probe ? { addrs: p.probed, note: p.probe_note } : null);
-    },
-  });
-
   const plan: Plan | undefined = ready ? check.data : undefined;
+  const planErrors = plan?.issues.filter((i) => i.severity === "error") ?? [];
+  // Putting the previewed addresses into the site's cards below. Nothing is
+  // saved or configured on the host.
+  const applyToSite = () => {
+    if (!plan) return;
+    const { $schema: _ignored, ...rest } = plan.site as ApiSite & {
+      $schema?: string;
+    };
+    onApply(rest as ApiSite);
+    setProbed(withProbe ? { addrs: plan.probed, note: plan.probe_note } : null);
+  };
 
   // L3: what the host needs so the /32s exist and are reachable.
   const can = useCan();
@@ -130,9 +144,34 @@ export function AddressingPlan({
     retry: false,
   });
   const host = mode === "l3" && l3Addrs.length > 0 ? hostPlan.data : undefined;
+  // L2: the same addresses on the shared interface, with the subnet's prefix.
+  const l2Addrs = useMemo(
+    () =>
+      mode === "l2" && plan
+        ? plan.assignments.map((a) => ({
+            address: a.address,
+            label: `${a.component} ${a.purpose}`,
+          }))
+        : [],
+    [mode, plan],
+  );
+  const l2Plan = useQuery({
+    queryKey: ["addressing-host-plan-l2", plan?.interface, plan?.subnet, JSON.stringify(l2Addrs)],
+    queryFn: () =>
+      unwrap(
+        api.POST("/ims/addressing/host-plan-l2", {
+          body: { interface: plan!.interface!, subnet: plan!.subnet, addresses: l2Addrs },
+        }),
+      ),
+    enabled: l2Addrs.length > 0 && !!plan?.interface && can("network.read"),
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+  const hostL2 = mode === "l2" && l2Addrs.length > 0 ? l2Plan.data : undefined;
   const stage = () => {
-    if (!host) return;
-    const { $schema: _ignored, ...model } = host.model as typeof host.model & {
+    const h = host ?? hostL2;
+    if (!h) return;
+    const { $schema: _ignored, ...model } = h.model as typeof h.model & {
       $schema?: string;
     };
     stageNetworkModel(model);
@@ -173,8 +212,9 @@ export function AddressingPlan({
         ) : (
           <p className="text-[13px] text-fg-muted">
             The services share the subnet of an interface this host already
-            has. Free addresses are suggested; add them to the interface
-            before you deploy.
+            has. Free addresses are suggested from the start address on and
+            previewed first; the addresses are then added to that interface,
+            with the subnet's prefix, through the Network page's review.
           </p>
         )}
         <div className="grid items-end gap-4 sm:grid-cols-2">
@@ -211,6 +251,18 @@ export function AddressingPlan({
               </Select>
             </Field>
           )}
+          <Field
+            label="Start address"
+            hint="The first address to hand out, for example 10.100.0.30. It is required and never the subnet's first address (.1), its network or broadcast address, or the gateway: that range is usually the router's. Addresses a service already has in the subnet are kept."
+            error={start !== "" && startErr ? startErr : undefined}
+          >
+            <Input
+              className="mono"
+              value={start}
+              placeholder="10.100.0.30"
+              onChange={(e) => setStart(e.target.value.trim())}
+            />
+          </Field>
           <div className="flex flex-wrap items-center gap-3">
             {mode === "l2" && canProbe && (
               <label className="flex items-center gap-2 text-[13px] text-fg-muted">
@@ -224,12 +276,11 @@ export function AddressingPlan({
             )}
             <Button
               variant="primary"
-              disabled={!ready || !canProbe || assign.isPending}
-              loading={assign.isPending}
-              onClick={() => assign.mutate()}
+              disabled={!plan || !canProbe || planErrors.length > 0 || check.isFetching}
+              onClick={applyToSite}
             >
               <Wand2 className="size-4" />
-              {mode === "l3" ? "Assign addresses" : "Suggest addresses"}
+              Use these addresses in the site
             </Button>
           </div>
         </div>
@@ -240,7 +291,13 @@ export function AddressingPlan({
             changes nothing.
           </p>
         )}
-        <ErrorBox error={assign.error ?? (ready ? check.error : null)} />
+        {!ready && startErr && start === "" && (
+          <p className="text-[12.5px] text-fg-muted">
+            Enter where to start first: the plan then shows the addresses it
+            would use before anything is applied.
+          </p>
+        )}
+        <ErrorBox error={ready ? check.error : null} />
         {probed && (
           <Callout
             tone={probed.note ? "warn" : "info"}
@@ -272,6 +329,17 @@ export function AddressingPlan({
                   ))}
                 </ul>
               </Callout>
+            )}
+            {plan.assignments.length > 0 && (
+              <p
+                className="text-[13px] font-medium"
+                data-testid="addr-preview"
+                title="The plan only previews these addresses. Nothing is applied until you use them in the site, and the host's network is changed only through the Network page's review."
+              >
+                Uses {plan.uses} {plan.uses === 1 ? "address" : "addresses"}:{" "}
+                <span className="mono">{plan.first}</span> to{" "}
+                <span className="mono">{plan.last}</span>
+              </p>
             )}
             {plan.assignments.length > 0 && (
               <Table>
@@ -314,7 +382,15 @@ export function AddressingPlan({
                 onStage={stage}
               />
             )}
-            {(mode === "l2" || !can("network.read")) && plan.configure.length > 0 && (
+            {mode === "l2" && can("network.read") && (
+              <HostChangesL2
+                host={hostL2}
+                error={l2Plan.error}
+                canStage={can("network.write")}
+                onStage={stage}
+              />
+            )}
+            {(!can("network.read")) && plan.configure.length > 0 && (
               <Callout
                 tone="info"
                 title={
@@ -370,7 +446,7 @@ export function AddressingPlan({
         )}
         {!canProbe && (
           <p className="text-[12.5px] text-fg-muted">
-            Read-only: assigning addresses needs the config.write permission.
+            Read-only: using the addresses in the site needs the config.write permission.
           </p>
         )}
       </div>
@@ -379,6 +455,105 @@ export function AddressingPlan({
 }
 
 type HostPlan = Schemas["NetworkHostPlan"];
+type HostPlanL2 = Schemas["NetworkL2HostPlan"];
+
+/**
+ * HostChangesL2 is HostChanges for a shared-subnet plan: the addresses go on
+ * the shared interface with the subnet's prefix length, nothing else is
+ * created. It also lists the static UE pool routes the site relies on (the
+ * phones' addresses, reached via the core's UPF address). Nothing here
+ * changes the host: the model is staged for the Network page's review.
+ */
+function HostChangesL2({
+  host,
+  error,
+  canStage,
+  onStage,
+}: {
+  host?: HostPlanL2;
+  error: unknown;
+  canStage: boolean;
+  onStage: () => void;
+}) {
+  if (error) return <ErrorBox error={error} />;
+  if (!host) return <Spinner />;
+  const newAddrs = host.addresses.filter((a) => a.new);
+  return (
+    <Callout
+      tone={host.problems.length ? "err" : host.changed ? "info" : "ok"}
+      title={
+        host.changed
+          ? `Network changes this plan needs on ${host.interface}`
+          : `${host.interface} already has every address this plan needs`
+      }
+    >
+      {newAddrs.length > 0 && (
+        <p className="text-[13px]">
+          Put {newAddrs.length === 1 ? "this address" : "these addresses"} on{" "}
+          <code className="mono">{host.interface}</code>, with the subnet's
+          prefix length:{" "}
+          <span className="mono">{newAddrs.map((a) => a.address).join(", ")}</span>
+        </p>
+      )}
+      {host.problems.length > 0 && (
+        <ul className="mt-1.5 list-disc pl-5 text-[13px]">
+          {host.problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      {host.notes.map((n) => (
+        <p key={n} className="mt-1.5 text-[12.5px]">
+          {n}
+        </p>
+      ))}
+      <div className="mt-2 text-[13px]">
+        {host.ue_routes.length > 0 ? (
+          <>
+            <p>
+              Static UE pool routes this site needs (phones are reached via the
+              core's UPF address):
+            </p>
+            <ul className="list-disc pl-5">
+              {host.ue_routes.map((r) => (
+                <li key={r.destination}>
+                  <span className="mono">{r.destination}</span> via{" "}
+                  <span className="mono">{r.gateway || "no gateway"}</span> on{" "}
+                  <code className="mono">{r.interface}</code>
+                  {r.source === "learned-with-fallback" ? " (floating fallback)" : ""}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-[12.5px] text-fg-muted">
+            The network model has no static UE pool route yet. Add one per UE
+            pool on the Network page's Routes tab (purpose UE pool) so the IMS
+            can reach the phones, or learn them over OSPF or BGP.
+          </p>
+        )}
+      </div>
+      {host.changed && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!canStage || host.problems.length > 0}
+            onClick={onStage}
+          >
+            <Network className="size-4" />
+            Review and apply on the Network page
+          </Button>
+          <span className="text-[12px] text-fg-subtle">
+            {canStage
+              ? "Opens the same review as the Network page: the change is validated, applied, and reverted unless you confirm it."
+              : "Applying network changes needs the network.write permission."}
+          </span>
+        </div>
+      )}
+    </Callout>
+  );
+}
 
 /**
  * HostChanges shows exactly what the routed plan adds to the host's network

@@ -1,7 +1,7 @@
 // Run: npm --prefix web test. The wizard's addressing helpers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { interfaceSubnets, maskSubnet, subnetProblem } from "./addressing.ts";
+import { interfaceSubnets, maskSubnet, startProblem, subnetProblem } from "./addressing.ts";
 
 test("maskSubnet normalises and rejects", () => {
   assert.equal(maskSubnet("10.100.0.7/24"), "10.100.0.0/24");
@@ -33,4 +33,18 @@ test("interfaceSubnets groups IPv4 addresses by interface", () => {
     { interface: "eth0", subnets: ["192.0.2.0/24"], up: true },
     { interface: "eth1", subnets: ["198.51.100.0/25"], up: false },
   ]);
+});
+
+test("startProblem requires an address and refuses .1, network and broadcast", () => {
+  assert.match(startProblem("", "10.100.0.0/24"), /Enter the address/);
+  assert.match(startProblem("abc", "10.100.0.0/24"), /Not an IPv4/);
+  assert.match(startProblem("10.100.0.1", "10.100.0.0/24"), /\(\.1\)/);
+  assert.match(startProblem("10.100.0.0", "10.100.0.0/24"), /network address/);
+  assert.match(startProblem("10.100.0.255", "10.100.0.0/24"), /broadcast/);
+  assert.match(startProblem("10.200.0.30", "10.100.0.0/24"), /outside/);
+});
+
+test("startProblem accepts a later address, and any while the subnet is unknown", () => {
+  assert.equal(startProblem("10.100.0.30", "10.100.0.0/24"), "");
+  assert.equal(startProblem("10.100.0.30", ""), "");
 });
