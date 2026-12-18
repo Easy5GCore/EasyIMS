@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/paulmataruso/easyims/internal/osupdate"
 )
 
 // Client talks to easyims-agent over its Unix socket.
@@ -251,6 +253,13 @@ func (c *Client) Asterisk(ctx context.Context, command, arg string) (string, err
 func (c *Client) IPsec(ctx context.Context, req IPsecRequest) (*IPsecCounts, error) {
 	var out IPsecCounts
 	return &out, c.do(ctx, "POST", "/v1/ims/ipsec", req, &out)
+}
+
+// OSUpdates returns the pending-restart report: services on outdated
+// libraries (needrestart), the reboot flag and the update policy's state.
+func (c *Client) OSUpdates(ctx context.Context) (*osupdate.Report, error) {
+	var out osupdate.Report
+	return &out, c.do(ctx, "GET", "/v1/host/os-updates", nil, &out)
 }
 
 // TimeState returns the host's clock state.

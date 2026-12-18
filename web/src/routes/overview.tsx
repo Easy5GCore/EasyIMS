@@ -14,6 +14,7 @@ import {
   PageHeader,
 } from "@/components/ui";
 import { jobStatusLabel, jobTone } from "@/components/config/JobProgress";
+import { OSUpdatesBanner } from "@/components/system/OSUpdates";
 import { AccessSection } from "@/components/overview/AccessCard";
 import { Activity } from "@/components/overview/Activity";
 import { CoreCard } from "@/components/overview/CoreCard";
@@ -61,6 +62,7 @@ export function OverviewPage() {
         description="Health of the IMS services on this host."
       />
       <ErrorBox error={sys.error} className="mb-4" />
+      <OSUpdatesBanner />
 
       <Kpis />
       <AccessSection />

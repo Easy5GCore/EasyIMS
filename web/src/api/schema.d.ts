@@ -4027,6 +4027,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/os-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Services running on outdated libraries and whether a reboot is pending
+         * @description Ubuntu installs security updates by itself, but EasyIMS stops it from restarting services or rebooting: a needrestart drop-in lists instead of restarting, and unattended-upgrades never reboots. This reports what is waiting: the root agent runs `needrestart -b -r l` (list only) and reads /var/run/reboot-required. Needs system.read.
+         */
+        get: operations["getOSUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-updates/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart the services that run on outdated libraries (a job)
+         * @description Starts a job (kind os.restart) that restarts the units in the report's restart_order one by one, databases before the functions that use them, and stops at the first failure. Subscribers' calls end and registrations are lost, until the phones register again; acknowledge must be true. The unit list is checked against a fresh report, so only services that really run on outdated libraries and that the action covers can be restarted. Audited as os.restart. Needs services.control.
+         */
+        post: operations["restartOSUpdateServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/time": {
         parameters: {
             query?: never;
@@ -8778,6 +8818,18 @@ export interface components {
             title: string;
             trigger?: string;
         };
+        JobOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/JobOutBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            job_id: number;
+            /** @description The units the job restarts, in order. */
+            units: string[];
+        };
         JobStep: {
             detail?: string;
             error?: string;
@@ -10820,6 +10872,47 @@ export interface components {
              */
             transport: "tcp" | "sctp";
         };
+        OSUpdateUnit: {
+            /** @description True for a unit EasyIMS manages. */
+            managed: boolean;
+            /** @description Why the restart action leaves the unit alone, or what to do instead. */
+            note?: string;
+            /** @description True when the restart action includes this unit. */
+            restartable: boolean;
+            /** @description The component that owns the unit (empty for host services EasyIMS does not manage). */
+            title?: string;
+            /** @description The systemd unit. */
+            unit: string;
+            /** @description Why the unit is listed. */
+            why: string;
+        };
+        OSUpdates: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OSUpdates.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            checked_at: string;
+            containers: string[];
+            error?: string;
+            kernel_expected?: string;
+            kernel_running?: string;
+            kernel_state: string;
+            microcode_pending: boolean;
+            needrestart_missing?: boolean;
+            policy_ok: boolean;
+            policy_problems: string[];
+            reboot_packages: string[];
+            reboot_required: boolean;
+            /** @description The units the restart action would restart, in the order it restarts them. */
+            restart_order: string[];
+            services: string[];
+            sessions: string[];
+            /** @description Services on outdated libraries, with what can be done about each. */
+            units: components["schemas"]["OSUpdateUnit"][];
+        };
         Object: {
             /** Format: date-time */
             mod_time: string;
@@ -11518,6 +11611,20 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
+        };
+        RestartInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RestartInBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: confirms you know the restart drops every active call and registration until the phones register again. */
+            acknowledge: boolean;
+            /** @description Recorded in the audit log. */
+            reason?: string;
+            /** @description Units to restart (default: every restartable unit in the report). Each must be in the report's restart_order. */
+            units?: string[];
         };
         RestorePhase: {
             detail?: string;
@@ -23309,6 +23416,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HostTime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getOSUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSUpdates"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    restartOSUpdateServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestartInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOutBody"];
                 };
             };
             /** @description Error */
