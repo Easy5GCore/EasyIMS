@@ -113,9 +113,12 @@ What it does not cover:
 - Calls to the PSTN: the carrier's own ringback arrives as early media, and the `P-Early-Media` of the
   gateway's provisional answers tells the phone to play it. The network adds none.
 - Voicemail and the gateway's test services play their own early media and are left alone.
-- rtpengine encodes the tone into the call's codec. A call that negotiated AMR or AMR-WB needs an
-  rtpengine that can encode it; if the host's build only decodes it, the file is refused, the caller's
-  phone keeps its own tone, and the deployment's log says so. EVS has no encoder in rtpengine at all.
+- rtpengine encodes the tone into the call's codec. Ubuntu's own libavcodec only decodes AMR and
+  AMR-WB, so the installer adds `libavcodec-extra` (the same library with the AMR encoders), and the
+  deployment warns when the host lacks it or rtpengine still runs the old library (restart
+  `rtpengine-daemon`; calls in progress lose their media). Without the encoders the file is refused,
+  the caller's phone keeps its own tone, and the log says so. EVS has no encoder in rtpengine: it needs
+  3GPP's reference EVS library, which no package provides.
 - Forwarded calls, and calls diverted to voicemail, follow the same rules: the tone is the caller's
   while the first phone rings and stops when the answer or the voicemail's early media arrives.
 

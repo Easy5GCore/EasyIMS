@@ -1143,7 +1143,10 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 				return fmt.Errorf("ringback tone %q: %w", s.PSTN.ToneZone, err)
 			}
 			if len(res.NoEncoder) > 0 {
-				sc.Log.Warn("rtpengine on this host cannot encode " + strings.Join(res.NoEncoder, ", ") + ", so a call that uses it cannot be played the network ringback (the caller's phone then makes its own tone); this is rtpengine's build, not a setting")
+				sc.Log.Warn("rtpengine on this host cannot encode " + strings.Join(res.NoEncoder, ", ") + ", so a call that uses it cannot be played the network ringback (the caller's phone then makes its own tone): install libavcodec-extra (the EasyIMS installer does) and restart rtpengine")
+			}
+			if res.RtpengineStale {
+				sc.Log.Warn("rtpengine still runs the libavcodec that was replaced after it started: restart rtpengine-daemon.service (calls in progress lose their media) for the ringback to reach AMR calls")
 			}
 			if res.Changed {
 				sc.Detail(fmt.Sprintf("wrote the %q ringback tone to %s (%d bytes)", s.PSTN.ToneZone, res.Path, res.Bytes))

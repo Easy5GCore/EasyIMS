@@ -179,6 +179,11 @@ IMS_PKGS=(
 	kamailio-xml-modules kamailio-json-modules kamailio-presence-modules
 	kamailio-utils-modules kamailio-extra-modules kamailio-sctp-modules
 	rtpengine-daemon rtpengine-utils
+	# Ubuntu's libavcodec decodes AMR and AMR-WB but cannot encode them; the
+	# -extra build (the same soname, it replaces libavcodec62) has the
+	# opencore-amrnb and vo-amrwbenc encoders. rtpengine needs them to play
+	# the network ringback and the out-of-credit tone into an AMR call.
+	libavcodec-extra
 	bind9 bind9-utils
 	# The PSTN gateway (research note 14): Asterisk 22 with AMR transcoding
 	# and the English prompts its short codes use.

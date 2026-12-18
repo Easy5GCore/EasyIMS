@@ -3,6 +3,7 @@ package agent
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"net/http"
 	"os"
 	"os/user"
@@ -35,6 +36,7 @@ func (s *Server) handlePrereqs(w http.ResponseWriter, _ *http.Request) {
 		file("kamailio", "/usr/sbin/kamailio", "install the kamailio packages"),
 		file("kamailio IMS modules", "/usr/lib/x86_64-linux-gnu/kamailio/modules/ims_registrar_pcscf.so", "install kamailio-ims-modules"),
 		pcscfModules(),
+		rtpengineCodecs(),
 		file("kamailio MySQL schemas", kamailioSchemaDir+"/standard-create.sql", "install kamailio-mysql-modules"),
 		file("rtpengine", "/usr/bin/rtpengine", "install rtpengine-daemon"),
 		file("mariadb", "/usr/bin/mariadb", "install mariadb-server"),
@@ -132,5 +134,16 @@ func pcscfModules() agentapi.Prerequisite {
 		pin = pin[:10]
 	}
 	p.Detail = "EasyIMS build of Kamailio master " + pin + " for kamailio " + kv["kamailio_deb"]
+	return p
+}
+
+// rtpengineCodecs reports whether rtpengine can encode AMR and AMR-WB (it
+// needs libavcodec-extra). It never blocks a deployment: without it calls
+// work, only the network's ringback and tones cannot be played into AMR calls.
+func rtpengineCodecs() agentapi.Prerequisite {
+	p := agentapi.Prerequisite{Name: "rtpengine AMR encoding", Installed: true, Detail: "AMR and AMR-WB can be encoded (ringback and tones play into AMR calls)"}
+	if no := rtpengineNoEncoder(context.Background()); len(no) > 0 {
+		p.Detail = "rtpengine cannot encode " + strings.Join(no, ", ") + ": the network's ringback and tones cannot be played into such calls (install libavcodec-extra, then restart rtpengine)"
+	}
 	return p
 }

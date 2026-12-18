@@ -80,6 +80,8 @@ sudo bash "$d"/pyhss/install-pyhss.sh
 sudo bash "$d"/install-smsc.sh "$d"/vectorcore-smsc
 sudo bash "$d"/install-mmsc.sh "$d"/vectorcore-mmsc
 sudo bash "$d"/install-frr.sh
+# AMR and AMR-WB encoding for rtpengine (ringback, tones): the installer's package.
+dpkg-query -W -f='${Status}' libavcodec-extra 2>/dev/null | grep -q '^install ok installed$' || sudo DEBIAN_FRONTEND=noninteractive apt-get -y -q install libavcodec-extra
 rm -rf "$d"
 sudo systemctl daemon-reload
 sudo systemctl enable easyims-net-guard.service easyims-firewall.service easyims-host-guard.service

@@ -26,6 +26,7 @@ func (s *Server) handleRingback(w http.ResponseWriter, r *http.Request) {
 	res, err := writeRingback(agentapi.RingbackFile, req.Zone)
 	if err == nil {
 		res.NoEncoder = rtpengineNoEncoder(r.Context())
+		res.RtpengineStale = rtpengineStaleLib(rtpengineMaps())
 	}
 	if err != nil {
 		if !tones.Has(req.Zone) {
@@ -90,7 +91,8 @@ func rtpengineNoEncoder(ctx context.Context) []string {
 }
 
 // parseNoEncoder reads the output of "rtpengine --codecs": lines such as
-// "AMR-WB: supported for decoding only".
+// "AMR-WB: supported for decoding only". EVS is left out: no package gives
+// rtpengine an EVS encoder, so it is not something the host can be missing.
 func parseNoEncoder(out string) []string {
 	var missing []string
 	for _, l := range strings.Split(out, "\n") {
@@ -99,9 +101,34 @@ func parseNoEncoder(out string) []string {
 			continue
 		}
 		name, state = strings.TrimSpace(name), strings.TrimSpace(state)
-		if (name == "AMR" || name == "AMR-WB" || name == "EVS") && state != "fully supported" {
+		if (name == "AMR" || name == "AMR-WB") && state != "fully supported" {
 			missing = append(missing, name)
 		}
 	}
 	return missing
+}
+
+// rtpengineMaps is the memory map of the running rtpengine ("" when it does not run).
+func rtpengineMaps() string {
+	pid, err := os.ReadFile("/run/rtpengine/rtpengine-daemon.pid")
+	if err != nil {
+		return ""
+	}
+	b, err := os.ReadFile("/proc/" + strings.TrimSpace(string(pid)) + "/maps")
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// rtpengineStaleLib reports whether the running rtpengine still uses a
+// libavcodec that has since been replaced on disk (a package swapped it):
+// it keeps the old one's codecs until it restarts.
+func rtpengineStaleLib(maps string) bool {
+	for _, l := range strings.Split(maps, "\n") {
+		if strings.Contains(l, "libavcodec") && strings.HasSuffix(strings.TrimSpace(l), "(deleted)") {
+			return true
+		}
+	}
+	return false
 }

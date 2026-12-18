@@ -586,4 +586,7 @@ type RingbackResponse struct {
 	// can decode but not encode: a call that negotiated one of them cannot
 	// be played the ringback, and its caller's phone keeps its own tone.
 	NoEncoder []string `json:"no_encoder,omitempty"`
+	// RtpengineStale: the running rtpengine still uses a libavcodec a package
+	// has replaced since it started (restart it to get the new codecs).
+	RtpengineStale bool `json:"rtpengine_stale,omitempty"`
 }
