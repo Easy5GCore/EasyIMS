@@ -9,12 +9,13 @@ import { Badge, Button, Callout, Dialog, ErrorBox, Input, Spinner } from '@/comp
 import { DiffViewer } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { JobSteps, JobSummary, useJob } from './JobProgress'
+import { REBASED_NOTE, anyRebased, choiceFor, resolutionsFor, withChoice, type Choice, type Choices } from '@/lib/stalefile'
 
-export function ReviewDialog({ component, open, onOpenChange, onJump }: { component: ComponentInfo; open: boolean; onOpenChange: (v: boolean) => void; onJump?: (path: string, line: number) => void }) {
+export function ReviewDialog({ component, open, onOpenChange, onJump, onOpenHistory }: { component: ComponentInfo; open: boolean; onOpenChange: (v: boolean) => void; onJump?: (path: string, line: number) => void; onOpenHistory?: () => void }) {
   const qc = useQueryClient()
   const [sel, setSel] = useState(0)
   const [reason, setReason] = useState('')
-  const [force, setForce] = useState(false)
+  const [choices, setChoices] = useState<Choices>({})
   const [jobId, setJobId] = useState<number>()
 
   const review = useQuery({
@@ -29,14 +30,14 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
     if (open) {
       setSel(0)
       setReason('')
-      setForce(false)
+      setChoices({})
       setJobId(undefined)
     }
   }, [open])
 
   const apply = useMutation({
     mutationFn: () =>
-      unwrap(api.POST('/config/components/{component}/apply', { params: { path: { component: component.name } }, body: { reason: reason || undefined, force: force || undefined } })),
+      unwrap(api.POST('/config/components/{component}/apply', { params: { path: { component: component.name } }, body: { reason: reason || undefined, resolutions: resolutionsFor(r?.files, choices) } })),
     onSuccess: (r) => setJobId(r.job_id),
     onError: (e) => toast.error(errorMessage(e)),
   })
@@ -58,7 +59,7 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
   const files = r?.files ?? []
   const f = files[Math.min(sel, Math.max(0, files.length - 1))]
   const v = r?.validation
-  const blocked = (v && !v.ok) || (r?.conflicts && !force)
+  const blocked = v && !v.ok
 
   return (
     <Dialog
@@ -157,16 +158,24 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
               <Callout tone="info" title="No service restart needed" />
             )}
           </div>
-          {r.conflicts && (
-            <div className="flex items-center gap-3 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-[12.5px]">
-              <ShieldAlert className="size-4 shrink-0 text-warn" />
-              <p className="flex-1 text-fg">
-                Some live files changed outside EasyIMS after this draft was started. Applying overwrites those changes (they stay in the revision history).
-              </p>
-              <label className="flex items-center gap-2 text-fg">
-                <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Overwrite
-              </label>
-            </div>
+          {anyRebased(files) && (
+            <Callout tone="info" title="Your edits were merged onto a change made outside EasyIMS">
+              {REBASED_NOTE}
+              {onOpenHistory && (
+                <>
+                  {' '}
+                  <button
+                    className="text-accent hover:underline"
+                    onClick={() => {
+                      onOpenChange(false)
+                      onOpenHistory()
+                    }}
+                  >
+                    Open the history
+                  </button>
+                </>
+              )}
+            </Callout>
           )}
           <div className="flex min-h-0 flex-1 overflow-hidden rounded-md border border-line">
             <SideNav count={files.length} className="border-r border-line bg-surface-2/50">
@@ -194,11 +203,22 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
                     {f.delete && <Badge tone="err">deleted</Badge>}
                     {f.conflict && (
                       <Badge tone="warn">
-                        <AlertTriangle className="size-3" /> changed on disk
+                        <AlertTriangle className="size-3" /> changed outside EasyIMS
                       </Badge>
                     )}
                     <span className="ml-auto">live ← → draft</span>
                   </div>
+                  {f.rebased && !f.conflicts?.length && (
+                    <div className="border-b border-info/30 bg-info-soft px-3 py-1.5 text-[12.5px] text-fg">{REBASED_NOTE}</div>
+                  )}
+                  {!!f.conflicts?.length && (
+                    <ConflictChoices
+                      path={f.path}
+                      conflicts={f.conflicts}
+                      choices={choices}
+                      onChoose={(id, c) => setChoices((x) => withChoice(x, f.path, id, c))}
+                    />
+                  )}
                   <div className="min-h-0 flex-1">
                     <DiffViewer original={f.original} modified={f.modified} language={f.language} path={f.path} />
                   </div>
@@ -213,5 +233,55 @@ export function ReviewDialog({ component, open, onOpenChange, onJump }: { compon
         </div>
       ) : null}
     </Dialog>
+  )
+}
+
+type ReviewConflict = { id: string; line: number; live: string; mine: string; delete?: boolean }
+
+/**
+ * ConflictChoices: both the live file (a hand edit) and the draft changed
+ * these lines. Each conflict keeps the live lines unless the admin chooses
+ * their own edit.
+ */
+function ConflictChoices({
+  path,
+  conflicts,
+  choices,
+  onChoose,
+}: {
+  path: string
+  conflicts: ReviewConflict[]
+  choices: Choices
+  onChoose: (id: string, c: Choice) => void
+}) {
+  return (
+    <div className="max-h-[45%] space-y-2 overflow-auto border-b border-warn/30 bg-warn-soft px-3 py-2 text-[12.5px]">
+      <p className="flex items-center gap-1.5 text-fg">
+        <ShieldAlert className="size-4 shrink-0 text-warn" />
+        This file was changed outside EasyIMS after you started editing, on lines you also changed. Choose what each place becomes; keeping the live lines keeps the hand edit.
+      </p>
+      {conflicts.map((c) => {
+        const pick = choiceFor(choices, path, c.id)
+        return (
+          <div key={c.id} className="rounded-md border border-line bg-surface p-2">
+            <p className="mb-1 text-[11.5px] text-fg-muted">{c.delete ? 'Your draft removes this file' : `Near line ${c.line} of the file you started from`}</p>
+            <div className="grid gap-2 md:grid-cols-2">
+              {(['live', 'mine'] as const).map((k) => (
+                <label
+                  key={k}
+                  className={cn('block cursor-pointer rounded-md border px-2 py-1.5', pick === k ? 'border-accent bg-accent-soft' : 'border-line hover:bg-surface-2')}
+                >
+                  <span className="flex items-center gap-2 font-medium text-fg">
+                    <input type="radio" name={`${path}:${c.id}`} checked={pick === k} onChange={() => onChoose(c.id, k)} />
+                    {k === 'live' ? (c.delete ? 'Keep the file' : 'Keep the live lines (hand edit)') : c.delete ? 'Remove the file' : 'Use my edit'}
+                  </span>
+                  <pre className="mono mt-1 max-h-28 overflow-auto whitespace-pre-wrap text-[11.5px] text-fg-muted">{(k === 'live' ? c.live : c.mine) || '(nothing)'}</pre>
+                </label>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
   )
 }

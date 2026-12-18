@@ -1169,6 +1169,16 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 						} else {
 							sc.Log.File(jobs.FileDiff{Component: f.Component, Path: f.Path, Language: languageOf(f.Path), Unchanged: true,
 								Note: "already as rendered"})
+							// A file with no base yet (written before bases were
+							// kept, or by hand) gets one now, so the next
+							// deployment can tell the admin's edits from its own.
+							if _, hasBase, err := p.engine.LastBase(sc, f.Component, f.Path); err != nil {
+								return err
+							} else if !hasBase {
+								if err := p.engine.RecordWrite(sc, f.Component, f.Path, f.Content, x.SHA256, configengine.SourceBase, req.ActorName, req.ActorID, "IMS setup (already as rendered)"); err != nil {
+									return err
+								}
+							}
 							continue // already as rendered
 						}
 					}

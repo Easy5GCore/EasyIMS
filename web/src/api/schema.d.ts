@@ -5335,9 +5335,13 @@ export interface components {
              * @example /api/v1/schemas/ApplyInputBody.json
              */
             readonly $schema?: string;
-            /** @description Apply even though a live file changed since the draft started */
-            force?: boolean;
             reason?: string;
+            /** @description Answers for the draft's conflicts with changes made to the live file outside EasyIMS: file path, then conflict id (from the review), then live (keep the live lines) or mine (use the draft's). Every conflict needs an answer. */
+            resolutions?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
         };
         ApplyOutputBody: {
             /**
@@ -7914,6 +7918,7 @@ export interface components {
             base_raw_sha: string;
             content: string;
             delete?: boolean;
+            rebased?: boolean;
         };
         DumpScanInputBody: {
             /**
@@ -8233,6 +8238,7 @@ export interface components {
             /** Format: int64 */
             added: number;
             conflict?: boolean;
+            conflicts?: components["schemas"]["FileConflict"][];
             delete?: boolean;
             diff: string;
             language: string;
@@ -8240,9 +8246,24 @@ export interface components {
             new?: boolean;
             original: string;
             path: string;
+            rebased?: boolean;
             rel: string;
             /** Format: int64 */
             removed: number;
+        };
+        FileConflict: {
+            delete?: boolean;
+            /** @description Identifies the conflict; send it back with the choice */
+            id: string;
+            /**
+             * Format: int64
+             * @description Line of the file the draft started from where the conflict begins
+             */
+            line: number;
+            /** @description The live file's lines (the hand edit) */
+            live: string;
+            /** @description The draft's lines; empty when the draft removes the file */
+            mine: string;
         };
         FileContent: {
             /**
@@ -8252,6 +8273,7 @@ export interface components {
              */
             readonly $schema?: string;
             catalog?: components["schemas"]["FileCatalog"];
+            conflicts?: components["schemas"]["FileConflict"][];
             draft?: string;
             drift: boolean;
             exists: boolean;
@@ -8264,6 +8286,7 @@ export interface components {
             live_sha: string;
             parse_error?: string;
             path: string;
+            rebased?: boolean;
             rel: string;
             revisions?: components["schemas"]["RevisionMeta"][];
             secrets?: string[];
@@ -12015,6 +12038,7 @@ export interface components {
             /** Format: int64 */
             added: number;
             conflict?: boolean;
+            conflicts?: components["schemas"]["FileConflict"][];
             delete?: boolean;
             diff: string;
             external?: boolean;
@@ -12025,6 +12049,7 @@ export interface components {
             new?: boolean;
             original: string;
             path: string;
+            rebased?: boolean;
             rel: string;
             /** Format: int64 */
             removed: number;

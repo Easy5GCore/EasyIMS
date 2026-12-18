@@ -29,7 +29,13 @@ type FileChange struct {
 	Removed  int    `json:"removed"`
 	New      bool   `json:"new,omitempty"`
 	Delete   bool   `json:"delete,omitempty"`
-	Conflict bool   `json:"conflict,omitempty"` // live file changed since the draft started
+	Conflict bool   `json:"conflict,omitempty"` // live file changed since the draft started and the change couldn't be merged
+	// Rebased: the live file changed outside EasyIMS after the draft was
+	// started and the draft's edits were merged onto it.
+	Rebased bool `json:"rebased,omitempty" required:"false"`
+	// Conflicts are the places where the draft and that change clash: each
+	// needs an answer (keep the live lines, or use the draft's) to apply.
+	Conflicts []FileConflict `json:"conflicts,omitempty" required:"false"`
 
 	liveSHA string // sha256 of the live file the review read ("" if absent)
 }
@@ -70,18 +76,33 @@ func diffStats(d string) (added, removed int) {
 // Review builds the review of the component's draft, including native
 // validation of the draft.
 func (e *Engine) Review(ctx context.Context, name string) (*Review, error) {
+	return e.review(ctx, name, false)
+}
+
+// review is Review; locked says the caller holds the component (an apply).
+// The draft first follows the live files (see draftFor).
+func (e *Engine) review(ctx context.Context, name string, locked bool) (*Review, error) {
 	c, err := e.Component(name)
 	if err != nil {
 		return nil, err
 	}
-	d, err := e.loadDraft(ctx, name)
+	d, conflicts, err := e.draftFor(ctx, c, locked)
 	if err != nil {
 		return nil, err
 	}
 	if d == nil || len(d.Files) == 0 {
 		return nil, ErrNoChanges
 	}
-	return e.reviewFiles(ctx, c, d.Files)
+	r, err := e.reviewFiles(ctx, c, d.Files)
+	if err != nil {
+		return nil, err
+	}
+	for i := range r.Files {
+		f := &r.Files[i]
+		f.Rebased = d.Files[f.Path].Rebased
+		f.Conflicts = conflicts[f.Path]
+	}
+	return r, nil
 }
 
 // reviewFiles diffs the given file contents against the live files and runs
@@ -220,9 +241,10 @@ type ApplyRequest struct {
 	ActorID   uint64
 	ActorName string
 	ActorIP   string
-	// Force applies even if the live file changed since the draft started
-	// (after the admin reviewed the three-way situation).
-	Force bool
+	// Resolutions answer the draft's conflicts with the live file, by
+	// path and conflict id: ChoiceLive or ChoiceMine. Every conflict needs
+	// an answer.
+	Resolutions map[string]map[string]string
 }
 
 type snapshotFile struct {
@@ -246,16 +268,34 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 	// The review (live files read, native validation) runs before the job
 	// exists; its events become the job's first ones.
 	pre := jobs.NewPrelude()
-	rev, err := e.Review(jobs.WithLog(ctx, pre), c.Name)
+	rev, err := e.review(jobs.WithLog(ctx, pre), c.Name, true)
 	if err != nil {
 		release()
 		return 0, err
 	}
-	if rev.Conflicts && !req.Force {
-		release()
-		return 0, ErrConflict
+	if rev.Conflicts {
+		// Settle the conflicts with the admin's choices (the default in
+		// the review is to keep the live lines), then review what that
+		// leaves.
+		if err := e.resolveDraft(ctx, c, req.Resolutions, req.ActorID); err != nil {
+			release()
+			return 0, err
+		}
+		if rev, err = e.review(jobs.WithLog(ctx, pre), c.Name, true); err != nil {
+			release()
+			return 0, err
+		}
+		if rev.Conflicts {
+			release()
+			return 0, ErrConflict
+		}
 	}
 	logReview(pre, c, rev)
+	for _, f := range rev.Files {
+		if f.Rebased {
+			pre.Infof("%s changed outside EasyIMS after the draft was started; the draft's edits were merged onto it", f.Path)
+		}
+	}
 	if rev.Validation != nil && !rev.Validation.OK {
 		release()
 		return 0, fmt.Errorf("%w: %s", ErrValidation, firstLine(rev.Validation.Output))
@@ -274,8 +314,7 @@ func (e *Engine) Apply(ctx context.Context, req ApplyRequest) (uint64, error) {
 		trigger += ": " + req.Reason
 	}
 	return e.runPlan(ctx, &applyPlan{
-		c: c, files: rev.Files, content: d.Files, force: req.Force,
-		since: "the draft was started", basis: "the draft started from",
+		c: c, files: rev.Files, content: d.Files, since: "the draft was started", basis: "the draft started from",
 		source: SourceEasyIMS, reason: req.Reason,
 		actorID: req.ActorID, actorName: req.ActorName, actorIP: req.ActorIP,
 		kind: "config.apply", title: "Apply " + c.Title + " configuration", trigger: trigger,
@@ -686,7 +725,7 @@ func logReview(pre *jobs.Log, c Component, rev *Review) {
 	pre.Record(jobs.Event{Kind: jobs.KindInfo, Level: jobs.LevelInfo, Output: list.String(),
 		Message: fmt.Sprintf("Reviewed the %s draft: %d files differ from the live configuration", c.Title, len(rev.Files))})
 	if rev.Conflicts {
-		pre.Warn("A live file changed on disk since the draft was started; applying anyway (forced after review)")
+		pre.Warn("A live file changed on disk since the draft was started")
 	}
 	if c.Validator == "" {
 		pre.Info("This component has no native validator; the files are written as reviewed")

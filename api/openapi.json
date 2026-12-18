@@ -1481,13 +1481,19 @@
             "readOnly": true,
             "type": "string"
           },
-          "force": {
-            "description": "Apply even though a live file changed since the draft started",
-            "type": "boolean"
-          },
           "reason": {
             "maxLength": 512,
             "type": "string"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "description": "Answers for the draft's conflicts with changes made to the live file outside EasyIMS: file path, then conflict id (from the review), then live (keep the live lines) or mine (use the draft's). Every conflict needs an answer.",
+            "type": "object"
           }
         },
         "type": "object"
@@ -8118,6 +8124,9 @@
           },
           "delete": {
             "type": "boolean"
+          },
+          "rebased": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8959,6 +8968,12 @@
           "conflict": {
             "type": "boolean"
           },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/FileConflict"
+            },
+            "type": "array"
+          },
           "delete": {
             "type": "boolean"
           },
@@ -8980,6 +8995,9 @@
           "path": {
             "type": "string"
           },
+          "rebased": {
+            "type": "boolean"
+          },
           "rel": {
             "type": "string"
           },
@@ -9000,6 +9018,38 @@
         ],
         "type": "object"
       },
+      "FileConflict": {
+        "additionalProperties": false,
+        "properties": {
+          "delete": {
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Identifies the conflict; send it back with the choice",
+            "type": "string"
+          },
+          "line": {
+            "description": "Line of the file the draft started from where the conflict begins",
+            "format": "int64",
+            "type": "integer"
+          },
+          "live": {
+            "description": "The live file's lines (the hand edit)",
+            "type": "string"
+          },
+          "mine": {
+            "description": "The draft's lines; empty when the draft removes the file",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "line",
+          "live",
+          "mine"
+        ],
+        "type": "object"
+      },
       "FileContent": {
         "additionalProperties": false,
         "properties": {
@@ -9014,6 +9064,12 @@
           },
           "catalog": {
             "$ref": "#/components/schemas/FileCatalog"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/FileConflict"
+            },
+            "type": "array"
           },
           "draft": {
             "type": "string"
@@ -9049,6 +9105,9 @@
           },
           "path": {
             "type": "string"
+          },
+          "rebased": {
+            "type": "boolean"
           },
           "rel": {
             "type": "string"
@@ -19256,6 +19315,12 @@
           "conflict": {
             "type": "boolean"
           },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/FileConflict"
+            },
+            "type": "array"
+          },
           "delete": {
             "type": "boolean"
           },
@@ -19285,6 +19350,9 @@
           },
           "path": {
             "type": "string"
+          },
+          "rebased": {
+            "type": "boolean"
           },
           "rel": {
             "type": "string"

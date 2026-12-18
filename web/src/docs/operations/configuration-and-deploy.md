@@ -80,7 +80,11 @@ A Kamailio CSCF is never stopped or restarted within 10 seconds of its last star
 
 ### Conflicts and outside edits
 
-A **conflict** on a component page means a live file changed after your draft was started: someone applied another change, or edited the file outside EasyIMS. Review says so: "Some live files changed outside EasyIMS after this draft was started. Applying overwrites those changes (they stay in the revision history)." You must tick **Overwrite** before Apply is enabled.
+Your draft follows the live file. If a file was changed outside EasyIMS after you started editing it (a hand edit over SSH, or a deployment that rendered it again), EasyIMS merges your draft onto the live file as soon as the draft is read, reviewed or applied, and records the new live file as the draft's starting point. Applying never writes back the old content of a hand edit. The file page and Review then say "This file was changed outside EasyIMS after you started editing; your edits were merged onto it." with a link to the history, where the change is recorded as a revision.
+
+The merge works line by line. Changes to different lines never conflict, even when they sit next to each other (you changed `backend`, someone else changed the two lines below it: both stay). Only a line that you and the outside change both edited, differently, is a **conflict**. Review then shows each conflict with the live lines (the hand edit) and your lines side by side. **Keep the live lines (hand edit)** is the default; **Use my edit** is a choice you make for that place. Apply asks for an answer to every conflict, and an apply that arrives without them is refused.
+
+The same rule holds for deployments from IMS setup and the feature pages: every file a deployment writes has a recorded starting point (what EasyIMS last wrote), so your hand edits are kept or merged, and only a real conflict stops the deploy. A file that EasyIMS has no record of yet is written as before, and the deployment records it, so the next one protects it.
 
 EasyIMS checks managed files every 20 seconds. An outside change is recorded as a revision marked "outside EasyIMS", raises a notice, is written to the audit log (`config.external_change`), and the file shows "This file was changed outside EasyIMS. The change is being recorded as a revision; EasyIMS never reverts it automatically."
 
@@ -122,7 +126,7 @@ Every apply, outside edit and rollback is recorded, and the history is never rew
 1. compares the live files with that version, file by file, and says which already match it and which weren't recorded then (those are left as they are);
 2. runs the native validator on the old version and shows what restarts or reloads;
 3. if the draft has unapplied edits to the same files, asks whether to **Discard those edits** or **Keep them in the draft**; draft edits to other files are not affected;
-4. if a live file was changed outside EasyIMS since, warns that the change would be overwritten and asks you to confirm;
+4. if a live file was changed outside EasyIMS since, warns that the rollback would replace that change and asks you to confirm;
 5. asks for a reason ("Reason for the rollback (recorded in the audit log)") and rolls back.
 
 The rollback runs as a job with the same health check and automatic restore on failure as an apply. It is recorded as a **new version** and in the audit log (`config.rollback`). If something blocks it, the dialog says "This rollback can't run" and why.
@@ -147,7 +151,7 @@ See [Users, roles and tokens](/docs/operations/users-roles-and-tokens).
 - **Make site-wide changes in IMS setup or PSTN Breakout**, and use the Configuration pages for what they don't cover. Otherwise the next wizard run puts the wizard's value back.
 - **Always write a reason.** It is the first thing you will want when reading the audit log months later.
 - **Read the impact line before applying.** A CSCF restart drops calls and makes phones re-register; do it in a quiet period.
-- **Don't edit managed files over SSH.** It works, and EasyIMS records it, but the next apply asks you to overwrite it. Make the change in Advanced mode instead.
+- **Don't edit managed files over SSH.** It works, and EasyIMS records it and keeps it: drafts and deployments merge onto it, and only a change to the very same line asks you to choose. Advanced mode is still the better place, because the change is reviewed and validated before it goes live.
 - **Keep drafts short-lived.** A shared draft left open collects other people's edits and conflicts with outside changes.
 - **After every apply, test**: a registration, a call, and for the PSTN gateway a short code.
 

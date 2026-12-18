@@ -232,6 +232,12 @@ type FileContent struct {
 	ParseErr  string               `json:"parse_error,omitempty"`
 	Secrets   []string             `json:"secrets,omitempty"`
 	Revisions []RevisionMeta       `json:"revisions,omitempty"`
+	// Rebased: the file was changed outside EasyIMS after the draft was
+	// started and the draft's edits were merged onto it.
+	Rebased bool `json:"rebased,omitempty" required:"false"`
+	// Conflicts are the places where the draft and such a change clash;
+	// Review settles them.
+	Conflicts []FileConflict `json:"conflicts,omitempty" required:"false"`
 }
 
 // FileOptions select optional parts of a file view.
@@ -268,13 +274,15 @@ func (e *Engine) FileWith(ctx context.Context, name, path string, opts FileOptio
 	if f := formatFor(c.Name, path); f != nil {
 		out.Format = f.Name()
 	}
-	d, err := e.loadDraft(ctx, name)
+	d, conflicts, err := e.draftFor(ctx, c, false)
 	if err != nil {
 		return nil, err
 	}
 	effective := live
 	if d != nil {
 		if df, ok := d.Files[path]; ok {
+			out.Rebased = df.Rebased
+			out.Conflicts = conflicts[path]
 			s := df.Content
 			out.Draft = &s
 			out.InDraft = true
@@ -336,6 +344,10 @@ type DraftFile struct {
 	Content    string `json:"content"`
 	BaseRawSHA string `json:"base_raw_sha"` // live file sha when the draft started ("" = new file)
 	Delete     bool   `json:"delete,omitempty"`
+	// Rebased: the live file was changed outside the draft (a hand edit, a
+	// deployment) after the draft was started, and the draft's edits were
+	// merged onto it.
+	Rebased bool `json:"rebased,omitempty" required:"false"`
 }
 
 // Draft is a component's shared draft.
@@ -395,7 +407,9 @@ func (e *Engine) GetDraft(ctx context.Context, name string) (*Draft, error) {
 	if _, err := e.Component(name); err != nil {
 		return nil, err
 	}
-	return e.loadDraft(ctx, name)
+	c, _ := e.Component(name)
+	d, _, err := e.draftFor(ctx, c, false)
+	return d, err
 }
 
 // PutDraftFile sets a file's draft content (Advanced mode).
@@ -413,7 +427,7 @@ func (e *Engine) PutDraftFile(ctx context.Context, name, path, content string, u
 	if len(content) > 4<<20 {
 		return errors.New("file too large")
 	}
-	d, err := e.loadDraft(ctx, name)
+	d, _, err := e.draftFor(ctx, c, false)
 	if err != nil {
 		return err
 	}
@@ -461,7 +475,7 @@ func (e *Engine) ApplySettings(ctx context.Context, name, path string, changes [
 	if f == nil {
 		return nil, nil, errors.New("this file has no GUI settings view; use Advanced mode")
 	}
-	d, err := e.loadDraft(ctx, name)
+	d, _, err := e.draftFor(ctx, c, false)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   History,
+  Info,
   Save,
   SlidersHorizontal,
   Trash2,
@@ -26,6 +27,7 @@ import { ComponentDocs } from '@/components/config/ComponentDocs'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
 import { ReviewDialog } from '@/components/config/ReviewDialog'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
+import { REBASED_NOTE } from '@/lib/stalefile'
 import { FlowView, flowCapable, hasRoutes, isCscf, preferFlow } from '@/components/flow/lazy'
 import { tabbedPageOf } from '@/lib/componentNav'
 import { serviceLabel, serviceTone, useServices } from './services'
@@ -403,6 +405,20 @@ function ComponentBody({ component }: { component: string }) {
                 </Button>
               </div>
             </div>
+            {file.data?.rebased && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-info/30 bg-info-soft px-4 py-1.5 text-[12.5px] text-fg">
+                <Info className="size-3.5 shrink-0 text-info" />
+                <span className="min-w-0 flex-1">{REBASED_NOTE}</span>
+                <Button variant="ghost" size="sm" onClick={() => openHistory('file')}>
+                  <History className="size-3.5" /> Open the history
+                </Button>
+              </div>
+            )}
+            {!!file.data?.conflicts?.length && (
+              <div className="flex items-center gap-2 border-b border-warn/30 bg-warn-soft px-4 py-1.5 text-[12.5px] text-warn">
+                <AlertTriangle className="size-3.5 shrink-0" /> This file was changed outside EasyIMS on lines your draft also changes ({file.data.conflicts.length} place{file.data.conflicts.length === 1 ? '' : 's'}). Review &amp; apply asks which lines to keep; the live (hand-edited) lines are the default.
+              </div>
+            )}
             {file.data?.drift && (
               <div className="flex items-center gap-2 border-b border-warn/30 bg-warn-soft px-4 py-1.5 text-[12.5px] text-warn">
                 <AlertTriangle className="size-3.5" /> This file was changed outside EasyIMS. The change is being recorded as a revision; EasyIMS never reverts it automatically.
@@ -469,7 +485,7 @@ function ComponentBody({ component }: { component: string }) {
       </Button>
       </PageActionBar>
 
-      {reviewOpen && <ReviewDialog component={c} open={reviewOpen} onOpenChange={setReviewOpen} onJump={jumpToFile} />}
+      {reviewOpen && <ReviewDialog component={c} open={reviewOpen} onOpenChange={setReviewOpen} onJump={jumpToFile} onOpenHistory={() => openHistory('file')} />}
       {historyOpen && (
         <HistoryDialog
           component={component}

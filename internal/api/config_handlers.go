@@ -21,7 +21,7 @@ func (s *Server) configErr(err error) error {
 	case errors.Is(err, configengine.ErrNoChanges):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, configengine.ErrConflict):
-		return huma.Error409Conflict(err.Error() + "; review the live file and apply with force, or discard the draft")
+		return huma.Error409Conflict(err.Error() + "; review the draft again")
 	case errors.Is(err, configengine.ErrValidation), errors.Is(err, cfgformat.ErrUnknownSetting), errors.Is(err, configengine.ErrReservedSecret):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, configengine.ErrBadTarget):
@@ -29,6 +29,8 @@ func (s *Server) configErr(err error) error {
 	case errors.Is(err, configengine.ErrStalePreview), errors.Is(err, configengine.ErrExternalChanges),
 		errors.Is(err, configengine.ErrDraftChoice), errors.Is(err, configengine.ErrBusy):
 		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, configengine.ErrUnresolved):
+		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, configengine.ErrMissingSecrets), errors.Is(err, configengine.ErrNotRestorable), errors.Is(err, configengine.ErrTargetRequired):
 		return huma.Error422UnprocessableEntity(err.Error())
 	}
@@ -258,8 +260,8 @@ func (s *Server) registerConfig() {
 	type applyInput struct {
 		Component string `path:"component"`
 		Body      struct {
-			Reason string `json:"reason,omitempty" maxLength:"512"`
-			Force  bool   `json:"force,omitempty" doc:"Apply even though a live file changed since the draft started"`
+			Reason      string                       `json:"reason,omitempty" maxLength:"512"`
+			Resolutions map[string]map[string]string `json:"resolutions,omitempty" required:"false" doc:"Answers for the draft's conflicts with changes made to the live file outside EasyIMS: file path, then conflict id (from the review), then live (keep the live lines) or mine (use the draft's). Every conflict needs an answer."`
 		}
 	}
 	type applyOutput struct {
@@ -275,7 +277,7 @@ func (s *Server) registerConfig() {
 				return nil, err
 			}
 			id, err := eng.Apply(ctx, configengine.ApplyRequest{Component: in.Component, Reason: in.Body.Reason,
-				ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx), Force: in.Body.Force})
+				ActorID: p.UserID, ActorName: p.Username, ActorIP: clientIP(ctx), Resolutions: in.Body.Resolutions})
 			if err != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "config.apply", TargetType: "component", TargetID: in.Component, Result: audit.ResultFailure, Error: err.Error()})
 				return nil, s.configErr(err)
