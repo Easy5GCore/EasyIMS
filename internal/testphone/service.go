@@ -148,6 +148,9 @@ type Service struct {
 	call    *liveCall // the call to a phone in progress, or the last one
 	notify  func()    // told of every change of the call (the GUI's live view)
 
+	services ServicesAccess // the subscribers' supplementary services (SetServices)
+	ss       *liveSS        // the supplementary-services test in progress, or the last one
+
 	synth atomic.Pointer[[]string]
 	nums  *synthSet // cache of IsSyntheticNumber, guarded by synthMu
 
@@ -397,7 +400,7 @@ type TestPhoneRun struct {
 	DurationMS  int64           `json:"duration_ms"`
 	OK          bool            `json:"ok"`
 	By          string          `json:"by" doc:"schedule, or the user who pressed Run now or placed the call"`
-	Kind        string          `json:"kind" enum:"self_test,call" doc:"self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone"`
+	Kind        string          `json:"kind" enum:"self_test,call,services" doc:"self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone; services: the supplementary-services test (a forward set, a call placed, the settings restored)"`
 	Target      string          `json:"target,omitempty" required:"false" doc:"Who a call went to, as given"`
 	Hidden      bool            `json:"target_hidden,omitempty" required:"false" doc:"Who was called is hidden: it needs subscribers.read"`
 	FailedStep  string          `json:"failed_step,omitempty" required:"false"`
@@ -749,6 +752,9 @@ func humanAge(d time.Duration) string {
 func (s *Service) Loop(ctx context.Context) {
 	t := time.NewTicker(15 * time.Second)
 	defer t.Stop()
+	// A services test cut short by a restart left the subscriber's settings
+	// changed: put them back first.
+	s.RecoverServices(ctx)
 	for {
 		select {
 		case <-ctx.Done():

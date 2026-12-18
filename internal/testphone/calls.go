@@ -193,15 +193,24 @@ func (c *TestPhoneCall) HideIdentities() {
 
 // HideIdentities removes who a call went to.
 func (r *TestPhoneRun) HideIdentities() {
-	if r.Kind == KindCall {
+	if r.Kind == KindCall || r.Kind == KindServices {
 		r.Target, r.Hidden = "", true
+	}
+	if r.Kind == KindServices {
+		// The steps' details name the subscriber and the forward target.
+		steps := make([]TestPhoneStep, len(r.Steps))
+		copy(steps, r.Steps)
+		for i := range steps {
+			steps[i].Detail = ""
+		}
+		r.Steps, r.Error = steps, ""
 	}
 }
 
 // HideIdentities removes who a call went to, who answered and the call's
 // SIP messages.
 func (d *TestPhoneRunDetail) HideIdentities() {
-	if d.Kind != KindCall {
+	if d.Kind == KindSelfTest {
 		return
 	}
 	d.TestPhoneRun.HideIdentities()

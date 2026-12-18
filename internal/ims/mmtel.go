@@ -889,3 +889,29 @@ func tasLayout() []mapping {
 		{"systemd/kamailio-tas.service", "/etc/systemd/system/kamailio-tas.service", TASComponent, 0o644, "root", "root"},
 	}
 }
+
+// MMTelEnv is what a check of a subscriber's forwarding needs to know of the
+// site: whether the TAS and its forwarding service are on, what the TAS
+// tells the caller, and where phones reach Ut.
+type MMTelEnv struct {
+	Domain string
+	// Enabled is the MMTel application server; CDIV the communication
+	// diversion service network-wide.
+	Enabled, CDIV bool
+	// Notify181 and DiversionHeader are what the TAS adds to a forwarded call.
+	Notify181, DiversionHeader bool
+	// UtBase is the base URL of the Ut (XCAP) server ("http://ip:port"),
+	// blank when Ut is off.
+	UtBase string
+}
+
+// MMTelEnvOf reads the MMTel environment from a site.
+func MMTelEnvOf(s Site) MMTelEnv {
+	s.Normalize()
+	m := s.MMTel
+	e := MMTelEnv{Domain: s.Domain, Enabled: m.Enabled, CDIV: m.Services.CDIV, Notify181: m.Services.Notify181, DiversionHeader: m.Services.DiversionHeader}
+	if m.Enabled && m.Ut.Enabled {
+		e.UtBase = "http://" + netJoin(utIP(s), m.Ut.Port)
+	}
+	return e
+}

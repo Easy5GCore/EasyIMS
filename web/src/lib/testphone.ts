@@ -232,7 +232,116 @@ export function hangupText(c: Pick<TestPhoneCall, "hangup_by" | "hangup_user">):
 
 /** runKindLabel is what the run list says a run was. */
 export function runKindLabel(r: Pick<TestPhoneRun, "kind" | "target" | "target_hidden">): string {
+  if (r.kind === "services") return r.target_hidden ? "Supplementary services test" : `Services test of ${r.target}`;
   if (r.kind !== "call") return "Self-test A ↔ B";
   if (r.target_hidden) return "Call to a phone";
   return `Call to ${r.target}`;
+}
+
+/* ---------- Supplementary services (forwarding) ---------- */
+
+export type ForwardingView = Schemas["ForwardingView"];
+export type ForwardRow = Schemas["ForwardRow"];
+export type ServicesTestStatus = Schemas["ServicesTestStatus"];
+export type ServicesTestState = Schemas["ServicesTestState"];
+export type ServicesTestEvidence = Schemas["Evidence"];
+
+/** The limits the server checks (internal/testphone/services_run.go). */
+export const servicesLimits = { ringMin: 3, ringMax: 30, ringDefault: 10 };
+
+/** servicesRequestError checks the form like the server does; "" when it is fine. */
+export function servicesRequestError(imsi: string, ringS: number, testLines: string[] = [], msisdn = ""): string {
+  if (!/^[0-9]{15}$/.test(imsi)) return "Pick the subscriber to test.";
+  if (msisdn && testLines.includes(msisdn)) return "That is a test line: pick a real subscriber.";
+  if (!Number.isInteger(ringS) || ringS < servicesLimits.ringMin || ringS > servicesLimits.ringMax)
+    return `The test call rings ${servicesLimits.ringMin} to ${servicesLimits.ringMax} seconds.`;
+  return "";
+}
+
+/** changedByText says who last changed a subscriber's settings, from the server's "source:actor". */
+export function changedByText(updatedBy: string): string {
+  if (!updatedBy) return "nobody yet";
+  const [src, ...rest] = updatedBy.split(":");
+  const who = rest.join(":");
+  switch (src) {
+    case "ut":
+      return who ? `a phone, over XCAP (from ${who})` : "a phone, over XCAP";
+    case "gui":
+      return who ? `EasyIMS (${who})` : "EasyIMS";
+    case "provision":
+      return "default provisioning";
+    case "rollback":
+      return who ? `a rollback in EasyIMS (${who})` : "a rollback in EasyIMS";
+    case "restore":
+      return "a restore of the settings";
+    default:
+      return updatedBy;
+  }
+}
+
+/** phoneHasUsedUt says whether any phone has ever asked the Ut server for the document. */
+export function phoneHasUsedUt(v: Pick<ForwardingView, "last_ut_at" | "updated_by">): boolean {
+  return !!v.last_ut_at || v.updated_by.startsWith("ut:");
+}
+
+/** forwardTone is the colour of a forwarding rule: in force, stored but not in force, or empty. */
+export function forwardTone(r: Pick<ForwardRow, "in_force" | "configured">): "ok" | "warn" | "neutral" {
+  return r.in_force ? "ok" : r.configured ? "warn" : "neutral";
+}
+
+/** forwardLabel is the badge text of a forwarding rule. */
+export function forwardLabel(r: Pick<ForwardRow, "in_force" | "configured">): string {
+  return r.in_force ? "In force" : r.configured ? "Not in force" : "Not set";
+}
+
+/** servicesStateLabel is the badge of the services test. */
+export function servicesStateLabel(t: Pick<ServicesTestState, "active" | "ok" | "cancelled">): string {
+  if (t.active) return t.cancelled ? "Cancelling" : "Running";
+  if (t.cancelled) return "Cancelled";
+  return t.ok ? "Passed" : "Failed";
+}
+
+/** servicesStateTone is the colour of that badge. */
+export function servicesStateTone(t: Pick<ServicesTestState, "active" | "ok" | "cancelled">): "ok" | "err" | "info" | "warn" {
+  if (t.active) return "info";
+  if (t.cancelled) return "warn";
+  return t.ok ? "ok" : "err";
+}
+
+/** servicesProgress says how far the test is: "5 of 12 steps". */
+export function servicesProgress(steps: Pick<TestPhoneStep, "status">[]): string {
+  const done = steps.filter((s) => s.status !== "skipped").length;
+  return `${done} of ${steps.length} steps`;
+}
+
+/** restoreText says whether the subscriber's settings are back, for a finished test. */
+export function restoreText(t: Pick<ServicesTestState, "active" | "restored" | "steps">): string {
+  if (t.active) return "The original settings are put back when the test ends.";
+  const r = t.steps.find((s) => s.name === "ss_restore");
+  if (t.restored) return r?.status === "skipped" ? "Nothing was changed." : "The original settings are back.";
+  return "The original settings were NOT put back. Press Restore settings.";
+}
+
+/** evidenceRows turns the evidence into labelled lines for the result card. */
+export function evidenceRows(ev: ServicesTestEvidence | undefined | null): { label: string; value: string; ok: boolean }[] {
+  if (!ev) return [];
+  const rows = [
+    { label: "181 Call Is Being Forwarded to the caller", value: ev.saw_181 ? "seen" : "not seen", ok: ev.saw_181 },
+    {
+      label: "Diversion header at the forward target",
+      value: ev.diversions.length ? ev.diversions.map((d) => `${d.uri} (${d.reason || "no reason"}, counter ${d.counter || "none"})`).join("; ") : "none",
+      ok: ev.diversions.length > 0,
+    },
+    {
+      label: "History-Info diversion at the forward target",
+      value: ev.history.some((h) => h.cause)
+        ? ev.history.filter((h) => h.cause).map((h) => `${h.index || "?"} cause ${h.cause}`).join("; ")
+        : ev.history.length
+          ? "entries without a diversion cause"
+          : "none",
+      ok: ev.history.some((h) => h.cause),
+    },
+  ];
+  if (ev.target_ruri) rows.push({ label: "Request-URI the forward target received", value: ev.target_ruri, ok: true });
+  return rows;
 }

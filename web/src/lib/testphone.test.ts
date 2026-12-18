@@ -118,3 +118,57 @@ test("call wording", () => {
   assert.equal(runKindLabel({ kind: "call", target: "15550001234" }), "Call to 15550001234");
   assert.equal(runKindLabel({ kind: "call", target: "", target_hidden: true }), "Call to a phone");
 });
+
+test("services request and wording", async () => {
+  const m = await import("./testphone.ts");
+  assert.equal(m.servicesRequestError("", 10), "Pick the subscriber to test.");
+  assert.equal(m.servicesRequestError("00101000000000", 10), "Pick the subscriber to test.");
+  assert.equal(m.servicesRequestError("001010000000001", 10), "");
+  assert.match(m.servicesRequestError("001010000000001", 2), /3 to 30 seconds/);
+  assert.match(m.servicesRequestError("001010000000001", 31), /3 to 30 seconds/);
+  assert.match(m.servicesRequestError("001010000000001", 10, ["99900000001"], "99900000001"), /test line/);
+  assert.equal(m.changedByText("ut:10.45.0.9"), "a phone, over XCAP (from 10.45.0.9)");
+  assert.equal(m.changedByText("gui:admin"), "EasyIMS (admin)");
+  assert.equal(m.changedByText("provision:"), "default provisioning");
+  assert.equal(m.changedByText(""), "nobody yet");
+  assert.equal(m.phoneHasUsedUt({ last_ut_at: undefined, updated_by: "ut:1.2.3.4" }), true);
+  assert.equal(m.phoneHasUsedUt({ last_ut_at: undefined, updated_by: "gui:a" }), false);
+  assert.equal(m.phoneHasUsedUt({ last_ut_at: "2026-12-01T00:00:00Z", updated_by: "gui:a" }), true);
+  assert.equal(m.forwardLabel({ in_force: true, configured: true }), "In force");
+  assert.equal(m.forwardLabel({ in_force: false, configured: true }), "Not in force");
+  assert.equal(m.forwardLabel({ in_force: false, configured: false }), "Not set");
+  assert.equal(m.forwardTone({ in_force: false, configured: true }), "warn");
+  assert.equal(m.servicesStateLabel({ active: true, ok: false, cancelled: false }), "Running");
+  assert.equal(m.servicesStateLabel({ active: true, ok: false, cancelled: true }), "Cancelling");
+  assert.equal(m.servicesStateLabel({ active: false, ok: true, cancelled: false }), "Passed");
+  assert.equal(m.servicesStateTone({ active: false, ok: false, cancelled: false }), "err");
+  assert.equal(m.servicesProgress([{ status: "ok" }, { status: "failed" }, { status: "skipped" }]), "2 of 3 steps");
+  assert.equal(m.runKindLabel({ kind: "services", target: "15125550100", target_hidden: false }), "Services test of 15125550100");
+  assert.equal(m.runKindLabel({ kind: "services", target: "", target_hidden: true }), "Supplementary services test");
+});
+
+test("restoreText and evidenceRows", async () => {
+  const m = await import("./testphone.ts");
+  const step = (name: string, status: string) => ({ name, label: name, status, duration_ms: 0 }) as never;
+  assert.match(m.restoreText({ active: true, restored: false, steps: [] }), /put back when the test ends/);
+  assert.equal(m.restoreText({ active: false, restored: true, steps: [step("ss_restore", "ok")] }), "The original settings are back.");
+  assert.equal(m.restoreText({ active: false, restored: true, steps: [step("ss_restore", "skipped")] }), "Nothing was changed.");
+  assert.match(m.restoreText({ active: false, restored: false, steps: [step("ss_restore", "failed")] }), /NOT put back/);
+  assert.deepEqual(m.evidenceRows(undefined), []);
+  const rows = m.evidenceRows({
+    saw_181: true,
+    diversions: [{ uri: "sip:+1555@x", reason: "unconditional", counter: "1" }],
+    history: [{ uri: "u", index: "1.1", cause: "302", reason: "" }],
+    target_ruri: "sip:+999@x",
+    diverted: true,
+    items: [],
+  });
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every((r) => r.ok));
+  assert.match(rows[1].value, /unconditional, counter 1/);
+  assert.equal(rows[2].value, "1.1 cause 302");
+  const none = m.evidenceRows({ saw_181: false, diversions: [], history: [], target_ruri: "", diverted: false, items: [] });
+  assert.equal(none.length, 3);
+  assert.ok(none.every((r) => !r.ok));
+  assert.equal(none[2].value, "none");
+});

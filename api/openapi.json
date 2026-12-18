@@ -7797,6 +7797,29 @@
         ],
         "type": "object"
       },
+      "DiversionEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "counter": {
+            "description": "How many diversions the call has had",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why: unconditional, user-busy, no-answer, unavailable...",
+            "type": "string"
+          },
+          "uri": {
+            "description": "Who the call was diverted from",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "reason",
+          "counter"
+        ],
+        "type": "object"
+      },
       "Draft": {
         "additionalProperties": false,
         "properties": {
@@ -8376,6 +8399,53 @@
         ],
         "type": "object"
       },
+      "Evidence": {
+        "additionalProperties": false,
+        "properties": {
+          "diversions": {
+            "description": "Diversion headers on the INVITE the forward target received",
+            "items": {
+              "$ref": "#/components/schemas/DiversionEntry"
+            },
+            "type": "array"
+          },
+          "diverted": {
+            "description": "At least one piece of evidence shows the call was forwarded",
+            "type": "boolean"
+          },
+          "history": {
+            "description": "History-Info entries on the INVITE the forward target received",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            },
+            "type": "array"
+          },
+          "items": {
+            "description": "What was seen, in words",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "saw_181": {
+            "description": "The caller was sent 181 Call Is Being Forwarded",
+            "type": "boolean"
+          },
+          "target_ruri": {
+            "description": "The Request-URI of the INVITE the forward target received; blank when it received none",
+            "type": "string"
+          }
+        },
+        "required": [
+          "saw_181",
+          "diversions",
+          "history",
+          "target_ruri",
+          "diverted",
+          "items"
+        ],
+        "type": "object"
+      },
       "Failover": {
         "additionalProperties": false,
         "properties": {
@@ -8913,6 +8983,168 @@
         ],
         "type": "object"
       },
+      "ForwardRow": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The rule is switched on in the document",
+            "type": "boolean"
+          },
+          "configured": {
+            "description": "A target is stored or the rule is on",
+            "type": "boolean"
+          },
+          "in_force": {
+            "description": "The network will apply it: the rule is on, has a target, and the forwarding service is on for this subscriber and for the whole network",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "What the rule does, in words",
+            "type": "string"
+          },
+          "note": {
+            "description": "Why the rule is not in force, or what it applies to; blank when there is nothing to add",
+            "type": "string"
+          },
+          "service": {
+            "description": "CFU, CFB, CFNRy, CFNRc or CFNL",
+            "type": "string"
+          },
+          "target": {
+            "description": "The forward-to number or URI stored; blank when none",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "label",
+          "target",
+          "active",
+          "in_force",
+          "note",
+          "configured"
+        ],
+        "type": "object"
+      },
+      "ForwardingView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ForwardingView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "blocks": {
+            "description": "Other settings that stop or change calls: Do Not Disturb, barring incoming calls, anonymous call rejection, call waiting",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "exists": {
+            "description": "The subscriber has a services document (a phone or EasyIMS has saved one)",
+            "type": "boolean"
+          },
+          "history": {
+            "description": "The last saved versions, newest first",
+            "items": {
+              "$ref": "#/components/schemas/ServicesChange"
+            },
+            "type": "array"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "in_force": {
+            "description": "At least one forwarding rule will be applied",
+            "type": "boolean"
+          },
+          "last_ut_agent": {
+            "description": "The User-Agent that last used Ut for this subscriber",
+            "type": "string"
+          },
+          "last_ut_at": {
+            "description": "The last time a phone asked the Ut server for this document",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_ut_ip": {
+            "description": "The address that last used Ut for this subscriber",
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "network_on": {
+            "description": "MMTel and its forwarding service are on in this IMS",
+            "type": "boolean"
+          },
+          "no_reply_timer": {
+            "description": "Seconds of ringing before a no-reply forward",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ForwardRow"
+            },
+            "type": "array"
+          },
+          "service_on": {
+            "description": "The communication-diversion service is switched on in this subscriber's document",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "description": "When it was last saved",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_by": {
+            "description": "Who last changed it: source:actor (ut means a phone, over XCAP)",
+            "type": "string"
+          },
+          "ut": {
+            "$ref": "#/components/schemas/UtProbe"
+          },
+          "verdict": {
+            "description": "One sentence: what happens to a call to this subscriber",
+            "type": "string"
+          },
+          "version": {
+            "description": "The document's version number",
+            "format": "int64",
+            "type": "integer"
+          },
+          "xml": {
+            "description": "The services document as the Ut server holds it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdn",
+          "verdict",
+          "in_force",
+          "exists",
+          "version",
+          "updated_by",
+          "last_ut_ip",
+          "last_ut_agent",
+          "service_on",
+          "network_on",
+          "no_reply_timer",
+          "rows",
+          "blocks",
+          "history",
+          "ut",
+          "xml"
+        ],
+        "type": "object"
+      },
       "FrontEvent": {
         "additionalProperties": false,
         "properties": {
@@ -9401,6 +9633,34 @@
           "value",
           "previous",
           "current"
+        ],
+        "type": "object"
+      },
+      "HistoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "cause": {
+            "description": "The diversion cause (RFC 4458): 302 for unconditional, 486 busy, 408 no reply, 503 not reachable; blank when the entry records no diversion",
+            "type": "string"
+          },
+          "index": {
+            "description": "The entry's index, such as 1 or 1.1",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The Reason header the entry carries, decoded; blank when none",
+            "type": "string"
+          },
+          "uri": {
+            "description": "The Request-URI the call had at this step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri",
+          "index",
+          "cause",
+          "reason"
         ],
         "type": "object"
       },
@@ -20821,6 +21081,41 @@
         ],
         "type": "object"
       },
+      "ServicesChange": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "description": "The user or phone address that made the change",
+            "type": "string"
+          },
+          "at": {
+            "description": "When it was saved",
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "description": "Who changed it: ut (a phone over XCAP), gui, provision, rollback, code or restore",
+            "type": "string"
+          },
+          "summary": {
+            "description": "What changed, in words",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version number of the saved document",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "source",
+          "actor",
+          "summary",
+          "at"
+        ],
+        "type": "object"
+      },
       "ServicesDNDInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -20926,6 +21221,151 @@
         "required": [
           "version",
           "expect"
+        ],
+        "type": "object"
+      },
+      "ServicesTestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServicesTestRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "imsi": {
+            "description": "The subscriber whose forwarding is tested. Its settings are changed for about 15 seconds and restored; the test lines cannot be chosen",
+            "pattern": "^[0-9]{15}$",
+            "type": "string"
+          },
+          "ring_s": {
+            "default": 10,
+            "description": "Seconds the test call may ring before the test gives up and cancels it. If forwarding does not work, the subscriber's phone rings for this long",
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 3,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "imsi"
+        ],
+        "type": "object"
+      },
+      "ServicesTestState": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The test is running",
+            "type": "boolean"
+          },
+          "by": {
+            "description": "The user who started it",
+            "type": "string"
+          },
+          "cancelled": {
+            "description": "The test was cancelled",
+            "type": "boolean"
+          },
+          "current": {
+            "description": "The step in progress, in words",
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "description": "What went wrong, in words",
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/Evidence",
+            "description": "What the SIP messages showed about the forward"
+          },
+          "failed_step": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "msisdn": {
+            "description": "The subscriber's number",
+            "type": "string"
+          },
+          "ok": {
+            "description": "Every step passed, including restoring the settings",
+            "type": "boolean"
+          },
+          "restored": {
+            "description": "The subscriber's original settings are back (or were never changed)",
+            "type": "boolean"
+          },
+          "run_id": {
+            "description": "The run in the history, with the SIP messages",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Every step with its result so far; steps not reached yet are skipped",
+            "items": {
+              "$ref": "#/components/schemas/TestPhoneStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "active",
+          "by",
+          "imsi",
+          "msisdn",
+          "started_at",
+          "current",
+          "steps",
+          "ok",
+          "restored",
+          "cancelled"
+        ],
+        "type": "object"
+      },
+      "ServicesTestStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServicesTestStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "pending_imsi": {
+            "type": "string"
+          },
+          "pending_restore": {
+            "description": "A subscriber's settings were changed by a test that did not finish restoring them; press Restore settings, or the next start does it",
+            "type": "boolean"
+          },
+          "test": {
+            "$ref": "#/components/schemas/ServicesTestState",
+            "description": "The test in progress, or the last one since easyims-api started; absent when there has been none"
+          }
+        },
+        "required": [
+          "pending_restore"
         ],
         "type": "object"
       },
@@ -23096,10 +23536,11 @@
             "type": "integer"
           },
           "kind": {
-            "description": "self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone",
+            "description": "self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone; services: the supplementary-services test (a forward set, a call placed, the settings restored)",
             "enum": [
               "self_test",
-              "call"
+              "call",
+              "services"
             ],
             "type": "string"
           },
@@ -23209,10 +23650,11 @@
             "type": "integer"
           },
           "kind": {
-            "description": "self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone",
+            "description": "self_test: lines A and B call each other (on the schedule or Run now); call: a test line called a phone; services: the supplementary-services test (a forward set, a call placed, the settings restored)",
             "enum": [
               "self_test",
-              "call"
+              "call",
+              "services"
             ],
             "type": "string"
           },
@@ -25602,6 +26044,39 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "UtProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "A GET was sent to the Ut server",
+            "type": "boolean"
+          },
+          "matches": {
+            "description": "The document the Ut server returned has the same settings as the stored one",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "What the answer means",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status the Ut server answered (0: no answer)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "description": "The XCAP document URL asked for",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked",
+          "status",
+          "matches",
+          "note"
         ],
         "type": "object"
       },
@@ -38986,6 +39461,49 @@
         "x-permission": "testphone.manage"
       }
     },
+    "/testphone/forwarding/{imsi}": {
+      "get": {
+        "operationId": "getTestPhoneForwarding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imsi",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardingView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read-only: a subscriber's forwarding settings as the Ut (XCAP) server holds them, whether each rule is in force, who last changed them (a phone over XCAP, or EasyIMS), and an XCAP GET of the document. Changes nothing and calls nobody",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "subscribers.read testphone.read"
+      }
+    },
     "/testphone/lines": {
       "delete": {
         "operationId": "removeTestPhoneLines",
@@ -39121,15 +39639,16 @@
             }
           },
           {
-            "description": "Only one kind: self_test (lines A and B call each other) or call (a test line called a phone)",
+            "description": "Only one kind: self_test (lines A and B call each other), call (a test line called a phone) or services (the supplementary-services test)",
             "explode": false,
             "in": "query",
             "name": "kind",
             "schema": {
-              "description": "Only one kind: self_test (lines A and B call each other) or call (a test line called a phone)",
+              "description": "Only one kind: self_test (lines A and B call each other), call (a test line called a phone) or services (the supplementary-services test)",
               "enum": [
                 "self_test",
-                "call"
+                "call",
+                "services"
               ],
               "type": "string"
             }
@@ -39206,6 +39725,153 @@
           "test phone"
         ],
         "x-permission": "testphone.read"
+      }
+    },
+    "/testphone/services-test": {
+      "get": {
+        "operationId": "getTestPhoneServicesTest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesTestStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The supplementary-services test in progress (live: each step, the evidence), or the last one, and whether a restore of a subscriber's settings is outstanding",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "subscribers.read testphone.read"
+      },
+      "post": {
+        "operationId": "startTestPhoneServicesTest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServicesTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesTestStatus"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start the supplementary-services test for a subscriber: save its settings, set forward-all to test line B, call the subscriber from test line A through the network, look for the diversion in the SIP messages, check line B got the call, and always restore the settings. The settings are set through EasyIMS's own store (the one the Ut server serves), not by an XCAP PUT, because a phone's XCAP PUT needs the subscriber's own registration or Ut password",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "subscribers.write testphone.manage"
+      }
+    },
+    "/testphone/services-test/restore": {
+      "post": {
+        "operationId": "restoreTestPhoneServices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesTestStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put back the settings of a subscriber that a supplementary-services test changed and did not finish restoring (easyims-api stopped in between). Does nothing when none is outstanding. It never overwrites a change made since by someone else",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "subscribers.write testphone.manage"
+      }
+    },
+    "/testphone/services-test/{id}/cancel": {
+      "post": {
+        "operationId": "cancelTestPhoneServicesTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesTestStatus"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel the supplementary-services test in progress; it still restores the subscriber's settings",
+        "tags": [
+          "test phone"
+        ],
+        "x-permission": "testphone.manage"
       }
     },
     "/tokens": {
