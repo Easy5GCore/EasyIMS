@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/paulmataruso/easyims/internal/corelink"
@@ -64,7 +63,6 @@ func (f *fakeCore) IMSAccess(_ context.Context, imsis []string) (*corelink.IMSAc
 }
 
 type fakeHSS struct {
-	mu        sync.Mutex
 	subs      map[string]*subscribers.Subscriber
 	created   []subscribers.Input
 	over      []subscribers.OverwriteInput

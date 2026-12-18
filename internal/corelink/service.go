@@ -141,12 +141,23 @@ func (s *Service) instanceID(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if ok && v != "" {
+		// app_settings.value is a JSON column: the id is stored as a JSON
+		// string. An unquoted value (never accepted by MariaDB, but possible
+		// in other stores) is used as it is.
+		var id string
+		if json.Unmarshal([]byte(v), &id) == nil && id != "" {
+			return id, nil
+		}
 		return v, nil
 	}
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	id := hex.EncodeToString(b)
-	return id, s.put(ctx, instanceSetting, id)
+	enc, err := json.Marshal(id)
+	if err != nil {
+		return "", err
+	}
+	return id, s.put(ctx, instanceSetting, string(enc))
 }
 
 var badName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
