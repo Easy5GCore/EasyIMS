@@ -11280,6 +11280,37 @@
         ],
         "type": "object"
       },
+      "JobOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/JobOutBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "units": {
+            "description": "The units the job restarts, in order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "job_id",
+          "units"
+        ],
+        "type": "object"
+      },
       "JobStep": {
         "additionalProperties": false,
         "properties": {
@@ -16677,6 +16708,143 @@
         ],
         "type": "object"
       },
+      "OSUpdateUnit": {
+        "additionalProperties": false,
+        "properties": {
+          "managed": {
+            "description": "True for a unit EasyIMS manages.",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "Why the restart action leaves the unit alone, or what to do instead.",
+            "type": "string"
+          },
+          "restartable": {
+            "description": "True when the restart action includes this unit.",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "The component that owns the unit (empty for host services EasyIMS does not manage).",
+            "type": "string"
+          },
+          "unit": {
+            "description": "The systemd unit.",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why the unit is listed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "managed",
+          "restartable",
+          "why"
+        ],
+        "type": "object"
+      },
+      "OSUpdates": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OSUpdates.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "containers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "kernel_expected": {
+            "type": "string"
+          },
+          "kernel_running": {
+            "type": "string"
+          },
+          "kernel_state": {
+            "type": "string"
+          },
+          "microcode_pending": {
+            "type": "boolean"
+          },
+          "needrestart_missing": {
+            "type": "boolean"
+          },
+          "policy_ok": {
+            "type": "boolean"
+          },
+          "policy_problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reboot_packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reboot_required": {
+            "type": "boolean"
+          },
+          "restart_order": {
+            "description": "The units the restart action would restart, in the order it restarts them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "units": {
+            "description": "Services on outdated libraries, with what can be done about each.",
+            "items": {
+              "$ref": "#/components/schemas/OSUpdateUnit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "units",
+          "restart_order",
+          "checked_at",
+          "services",
+          "sessions",
+          "containers",
+          "kernel_state",
+          "microcode_pending",
+          "reboot_required",
+          "reboot_packages",
+          "policy_ok",
+          "policy_problems"
+        ],
+        "type": "object"
+      },
       "Object": {
         "additionalProperties": false,
         "properties": {
@@ -18502,6 +18670,41 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "RestartInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RestartInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge": {
+            "description": "Must be true: confirms you know the restart drops every active call and registration until the phones register again.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Recorded in the audit log.",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "units": {
+            "description": "Units to restart (default: every restartable unit in the report). Each must be in the report's restart_order.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "acknowledge"
         ],
         "type": "object"
       },
@@ -39549,6 +39752,82 @@
           "system"
         ],
         "x-permission": "system.write"
+      }
+    },
+    "/system/os-updates": {
+      "get": {
+        "description": "Ubuntu installs security updates by itself, but EasyIMS stops it from restarting services or rebooting: a needrestart drop-in lists instead of restarting, and unattended-upgrades never reboots. This reports what is waiting: the root agent runs `needrestart -b -r l` (list only) and reads /var/run/reboot-required. Needs system.read.",
+        "operationId": "getOSUpdates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSUpdates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Services running on outdated libraries and whether a reboot is pending",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/system/os-updates/restart": {
+      "post": {
+        "description": "Starts a job (kind os.restart) that restarts the units in the report's restart_order one by one, databases before the functions that use them, and stops at the first failure. Subscribers' calls end and registrations are lost, until the phones register again; acknowledge must be true. The unit list is checked against a fresh report, so only services that really run on outdated libraries and that the action covers can be restarted. Audited as os.restart. Needs services.control.",
+        "operationId": "restartOSUpdateServices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestartInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restart the services that run on outdated libraries (a job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "services.control"
       }
     },
     "/system/time": {

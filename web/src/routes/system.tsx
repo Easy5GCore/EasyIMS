@@ -12,6 +12,7 @@ import {
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { ComponentHistoryButton } from "@/components/config/HistoryDialog";
+import { OSUpdatesCard } from "@/components/system/OSUpdates";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
@@ -385,6 +386,7 @@ function HostTab({ write }: { write: boolean }) {
     ...(zone !== q.data.state.timezone ? { timezone: zone } : {}),
   };
   return (
+    <div className="space-y-4">
     <Card className="max-w-2xl">
       <CardHeader title="Host" />
       <div className="space-y-4 px-4 py-4">
@@ -430,6 +432,8 @@ function HostTab({ write }: { write: boolean }) {
         )}
       </div>
     </Card>
+    <OSUpdatesCard />
+    </div>
   );
 }
 

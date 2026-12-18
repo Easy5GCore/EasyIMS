@@ -1,0 +1,213 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PackageCheck, RefreshCw } from "lucide-react";
+import { api, unwrap } from "@/lib/api";
+import { useCan } from "@/lib/auth";
+import {
+  osPolicyWarning,
+  osUpdatePending,
+  osUpdateSummary,
+  rebootReason,
+  restartableCount,
+} from "@/lib/osupdates";
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CardHeader,
+  Confirm,
+  ErrorBox,
+  Spinner,
+  Table,
+  Td,
+  Th,
+} from "@/components/ui";
+
+/** useOSUpdates reads GET /system/os-updates (needs system.read). */
+export function useOSUpdates() {
+  const can = useCan();
+  return useQuery({
+    queryKey: ["os-updates"],
+    queryFn: () => unwrap(api.GET("/system/os-updates")),
+    enabled: can("system.read"),
+    staleTime: 60_000,
+    refetchInterval: 300_000,
+  });
+}
+
+/**
+ * OSUpdatesBanner is the Overview's one-line notice; nothing when the host
+ * has nothing pending.
+ */
+export function OSUpdatesBanner() {
+  const q = useOSUpdates();
+  if (!q.data) return null;
+  const warn = osPolicyWarning(q.data);
+  if (!osUpdatePending(q.data) && !warn) return null;
+  return (
+    <Callout tone="warn" title="Operating system updates are waiting for you" className="mb-4">
+      {osUpdatePending(q.data) && (
+        <p>
+          Ubuntu installed updates on its own, and EasyIMS holds back every restart so no call ends at a random
+          hour: {osUpdateSummary(q.data)}.{" "}
+          <Link to="/system" className="text-accent hover:underline">
+            Choose when on System
+          </Link>
+          .
+        </p>
+      )}
+      {warn && <p>{warn}</p>}
+    </Callout>
+  );
+}
+
+/**
+ * OSUpdatesCard (System, Host) shows what waits for a restart or reboot and
+ * restarts the affected services when the operator says so.
+ */
+export function OSUpdatesCard() {
+  const can = useCan();
+  const qc = useQueryClient();
+  const q = useOSUpdates();
+  const [confirm, setConfirm] = useState(false);
+  const [jobId, setJobId] = useState<number>();
+  const restart = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/system/os-updates/restart", {
+          body: { acknowledge: true, reason: "Operator restarted services on outdated libraries" },
+        }),
+      ),
+    onSuccess: (r) => {
+      setConfirm(false);
+      setJobId(r.job_id);
+      void qc.invalidateQueries({ queryKey: ["os-updates"] });
+      void qc.invalidateQueries({ queryKey: ["services"] });
+    },
+  });
+  const d = q.data;
+  const canRestart = can("services.control");
+  const n = d ? restartableCount(d) : 0;
+  const warn = d ? osPolicyWarning(d) : "";
+  return (
+    <Card>
+      <CardHeader
+        title="Operating system updates"
+        description="Ubuntu installs security updates by itself, but never restarts a service or reboots the host on its own: a restart ends active calls and drops registrations. What an update leaves waiting is listed here, and you choose when to act."
+        actions={
+          <Button
+            title="Run needrestart again now (list only; nothing is restarted)"
+            loading={q.isFetching}
+            onClick={() => void q.refetch()}
+          >
+            <RefreshCw className="size-3.5" /> Check now
+          </Button>
+        }
+      />
+      <div className="space-y-3 px-4 pb-4 text-[13px]">
+        {!d ? (
+          q.error ? <ErrorBox error={q.error} /> : <Spinner />
+        ) : (
+          <>
+            {warn && <Callout tone="warn" title="Update policy not in place">{warn}</Callout>}
+            {d.needrestart_missing && (
+              <Callout tone="warn" title="needrestart is not installed">
+                Without it the services on outdated libraries cannot be listed. Run install.sh again.
+              </Callout>
+            )}
+            {d.error && <Callout tone="err" title="The check failed">{d.error}</Callout>}
+            {!osUpdatePending(d) && !d.error && !d.needrestart_missing ? (
+              <p className="flex items-center gap-2 text-fg-muted">
+                <PackageCheck className="size-4 text-ok" /> Nothing is waiting: every service runs the installed
+                libraries and no reboot is pending.
+              </p>
+            ) : (
+              <p>{osUpdateSummary(d)}.</p>
+            )}
+            {d.units.length > 0 && (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Service</Th>
+                    <Th>Why it is listed</Th>
+                    <Th>Restart action</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.units.map((u) => (
+                    <tr key={u.unit}>
+                      <Td className="mono">{u.unit}</Td>
+                      <Td className="text-fg-muted">{u.why}</Td>
+                      <Td>
+                        {u.restartable ? (
+                          <Badge tone="warn">included</Badge>
+                        ) : (
+                          <span className="text-fg-muted">{u.note}</span>
+                        )}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+            {(d.reboot_required || d.kernel_state === "version-update" || d.kernel_state === "abi-update" || d.microcode_pending) && (
+              <Callout tone="info" title="A reboot is pending">
+                {rebootReason(d)}. Reboot from the console or your hypervisor when it suits you: EasyIMS has no
+                reboot button, and the host never reboots by itself. Calls end and registrations drop during a reboot.
+              </Callout>
+            )}
+            {n > 0 && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="danger"
+                  disabled={!canRestart}
+                  title={canRestart ? undefined : "Needs the services.control permission"}
+                  onClick={() => setConfirm(true)}
+                >
+                  Restart affected services now
+                </Button>
+                <span className="text-fg-muted">
+                  Restarts {n} service{n === 1 ? "" : "s"} one by one, databases first, and stops at the first
+                  failure. Active calls end and phones must register again.
+                </span>
+              </div>
+            )}
+            {jobId && (
+              <p className="text-fg-muted">
+                Restart started:{" "}
+                <Link to="/jobs/$id" params={{ id: String(jobId) }} className="text-accent hover:underline">
+                  Job {jobId}
+                </Link>
+                .
+              </p>
+            )}
+            <ErrorBox error={restart.error} />
+            <p className="text-xs text-fg-muted">
+              The policy lives in /etc/needrestart/conf.d/50-easyims.conf and
+              /etc/apt/apt.conf.d/52easyims-os-updates; install.sh restores them. Services EasyIMS does not
+              manage (dbus, logind) and FRR are listed but left out of the action.
+            </p>
+          </>
+        )}
+      </div>
+      <Confirm
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Restart the affected services?"
+        confirmLabel="Restart now"
+        danger
+        loading={restart.isPending}
+        onConfirm={() => restart.mutate()}
+      >
+        <p>
+          This restarts {n} service{n === 1 ? "" : "s"} in dependency order: {d?.restart_order.join(", ")}.
+        </p>
+        <p className="mt-2 font-medium text-warn">
+          Active calls end and every phone loses its registration until it registers again.
+        </p>
+      </Confirm>
+    </Card>
+  );
+}

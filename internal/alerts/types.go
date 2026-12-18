@@ -235,6 +235,8 @@ var Catalog = []struct {
 		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 3, RepeatMinutes: 60, NotifyResolved: true, Threshold: 50, WindowMinutes: 60}},
 	{RuleInfo{ID: "crash_loop", Title: "Component crashing repeatedly", Description: "A component crashed several times in a short time (crashes nobody acknowledged on the Health page).", ThresholdLabel: "Crashes", WindowLabel: "Within (minutes)"},
 		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 0, RepeatMinutes: 120, NotifyResolved: true, Threshold: 3, WindowMinutes: 60}},
+	{RuleInfo{ID: "os_restart_pending", Title: "OS update waiting for a restart or reboot", Description: "Ubuntu installed updates, but EasyIMS holds back every restart: services still run on outdated libraries, or a reboot is pending. Restart them from System, Host, Operating system updates when calls may end."},
+		Rule{Enabled: true, Severity: SevInfo, HoldMinutes: 0, RepeatMinutes: 1440, NotifyResolved: true}},
 	{RuleInfo{ID: "job_failed", Title: "Job failed", Description: "A job (deploy, restore, import, ...) failed. Scheduled and manual backups are covered by the backup rule.", Event: true},
 		Rule{Enabled: true, Severity: SevWarning}},
 }

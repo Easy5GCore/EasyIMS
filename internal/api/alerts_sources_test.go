@@ -9,6 +9,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/alerts"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/osupdate"
 	"github.com/paulmataruso/easyims/internal/testphone"
 )
 
@@ -130,5 +131,19 @@ func TestFailedJobEvents(t *testing.T) {
 	// The same jobs are not reported twice.
 	if ev, _, _ = failedJobEvents(list, now.Add(time.Minute), cur, true); len(ev) != 0 {
 		t.Fatalf("reported again: %+v", ev)
+	}
+}
+
+func TestOSUpdateConditions(t *testing.T) {
+	if got := osUpdateConditions(osupdate.Report{PolicyOK: true}); len(got) != 0 {
+		t.Fatalf("clean host raised %v", got)
+	}
+	got := osUpdateConditions(osupdate.Report{Services: []string{"kamailio-pcscf.service"}, RebootRequired: true, PolicyOK: false,
+		PolicyProblems: []string{"/etc/needrestart/conf.d/50-easyims.conf is missing"}})
+	if len(got) != 2 || got[0].Rule != "os_restart_pending" || got[0].Key != "pending" || got[1].Key != "policy" {
+		t.Fatalf("%+v", got)
+	}
+	if !strings.Contains(got[0].Detail, "kamailio-pcscf.service") || !strings.Contains(got[0].Detail, "reboot") {
+		t.Fatalf("detail %q", got[0].Detail)
 	}
 }

@@ -49,3 +49,41 @@ from before the upgrade too:
 
 If the new release only misbehaves and the data is fine, installing the old tarball without the
 restore can work when the release notes list no database migration. When in doubt, restore.
+
+## OS updates
+
+Ubuntu's own automatic updates (`unattended-upgrades`, run daily by `apt-daily-upgrade.timer`) stay on:
+security fixes install by themselves. What EasyIMS changes is what happens after an update, because a
+restart of Kamailio, rtpengine, Asterisk or the database ends calls and drops every registration.
+
+- **No automatic restarts.** `install.sh` drops `/etc/needrestart/conf.d/50-easyims.conf`. It sets
+  needrestart to list-only (`$nrconf{restart} = 'l'`), and also lists the units EasyIMS owns (`kamailio*`,
+  `rtpengine*`, `asterisk`, `pyhss*`, `vectorcore-*`, MariaDB, Redis, BIND, chrony, FRR, the monitoring
+  stack, `easyims-*`) in `override_rc`, so they are never restarted even if someone later switches
+  needrestart to automatic mode.
+- **No automatic reboots.** `/etc/apt/apt.conf.d/52easyims-os-updates` sets
+  `Unattended-Upgrade::Automatic-Reboot "false"`. Ubuntu's own files are never edited.
+- **Idempotent.** Re-running `install.sh` rewrites both files with the same content. The files are written
+  before any package is installed, because apt runs needrestart after every install.
+
+When an update leaves something waiting, **System > Host > Operating system updates** shows it, and the
+**Overview** shows a notice. The page runs `needrestart -b -r l` (list only) and reads
+`/var/run/reboot-required`, and shows the services running on outdated libraries and why, the kernel that is
+installed versus running, and the packages that asked for a reboot. It also warns if the two policy files are
+missing or were changed. The alert rule **OS update waiting for a restart or reboot** (Alerts, informational
+by default, one reminder a day) sends the same news to your channels, for example Telegram, and also fires
+while the policy files are damaged.
+
+**Restart affected services now** restarts the listed services you manage, one by one, in dependency order
+(MariaDB and Redis, DNS, pyHSS, the S-CSCF and I-CSCF, the P-CSCF and TAS, rtpengine, then Asterisk and the
+SMSC/MMSC) and stops at the first failure. It needs `services.control`, asks for confirmation (active calls
+end and phones must register again), runs as a job and is audited as `os.restart`. FRR, the host network and
+firewall units and EasyIMS's own services are listed but left out: restart FRR yourself on Services when
+dropping routes is acceptable; `install.sh` restarts the API and agent. Services EasyIMS does not manage
+(dbus, logind) pick up their updates at the next reboot.
+
+EasyIMS has no reboot button. A pending reboot (for example a new kernel) is shown with its reason; reboot
+from the console or your hypervisor in your own maintenance window. A scheduled maintenance window for the
+restart is not built yet.
+
+Re-running `install.sh` for an upgrade restarts only the EasyIMS API and agent, never the IMS services.

@@ -295,6 +295,7 @@ func (s *Server) handler() http.Handler {
 		s.registerMFA()
 		s.registerUsers()
 		s.registerSystem()
+		s.registerOSUpdates()
 		s.registerSecrets()
 		s.registerServices()
 		s.registerJobs()

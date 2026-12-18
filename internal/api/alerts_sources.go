@@ -11,6 +11,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/alerts"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/osupdate"
 	"github.com/paulmataruso/easyims/internal/testphone"
 )
 
@@ -93,6 +94,16 @@ func (s *Server) alertGather(ctx context.Context, rules []alerts.Rule, jobCursor
 		}
 	}
 
+	if s.d.Agent != nil {
+		octx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		rep, err := s.d.Agent.OSUpdates(octx)
+		cancel()
+		if err == nil && rep.Error == "" && !rep.NeedrestartMissing {
+			known("os_restart_pending")
+			obs.Conditions = append(obs.Conditions, osUpdateConditions(*rep)...)
+		}
+	}
+
 	if s.d.DB != nil {
 		if st, err := s.backupStatus(ctx, now); err == nil {
 			known("backup_failed")
@@ -114,6 +125,28 @@ func (s *Server) alertGather(ctx context.Context, rules []alerts.Rule, jobCursor
 		}
 	}
 	return obs, nil
+}
+
+// osUpdateConditions raises one alert while updates wait for a restart or a
+// reboot (and one while the update policy files are damaged).
+func osUpdateConditions(rep osupdate.Report) []alerts.Condition {
+	var out []alerts.Condition
+	if rep.Pending() {
+		var what []string
+		if n := len(rep.Services); n > 0 {
+			what = append(what, fmt.Sprintf("%d service(s) run on outdated libraries (%s)", n, strings.Join(rep.Services, ", ")))
+		}
+		if rep.RebootRequired || rep.KernelState == osupdate.KernelVersionPending || rep.KernelState == osupdate.KernelABIUpdate || rep.MicrocodePending {
+			what = append(what, "a reboot is pending")
+		}
+		out = append(out, alerts.Condition{Rule: "os_restart_pending", Key: "pending", Title: "OS updates wait for a restart or reboot",
+			Detail: strings.Join(what, "; ") + ". Restart them from System, Host, Operating system updates when calls may end."})
+	}
+	if !rep.PolicyOK {
+		out = append(out, alerts.Condition{Rule: "os_restart_pending", Key: "policy", Title: "The OS update policy is not in place",
+			Detail: strings.Join(rep.PolicyProblems, "; ") + ". Run install.sh again: until then Ubuntu may restart services by itself."})
+	}
+	return out
 }
 
 func healthConditions(h *ims.Health, now time.Time, crash alerts.Rule) []alerts.Condition {

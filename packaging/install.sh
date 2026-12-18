@@ -13,7 +13,12 @@
 #   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes]
 #
 # Running it again upgrades EasyIMS in place: configuration, the database,
-# the encryption key and a deployed IMS are kept.
+# the encryption key and a deployed IMS are kept. Only the EasyIMS API and
+# agent restart; running IMS services are not touched.
+#
+# OS updates: Ubuntu keeps installing security updates by itself, but the
+# installer makes needrestart list instead of restart and stops unattended-
+# upgrades from rebooting. The operator restarts services (System > Host).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -144,6 +149,22 @@ if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	read -r -p "Continue? [y/N] " ok
 	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
 fi
+
+# ------------------------------------------------------------- OS update policy
+
+# Ubuntu's automatic updates keep installing security fixes, but nothing may
+# restart the IMS's services or reboot the host on its own (it ends calls and
+# drops registrations): needrestart only lists, unattended-upgrades never
+# reboots. Done before any package is installed, because apt runs needrestart
+# after each install. Both files are rewritten on every run (idempotent) and
+# sit next to the distribution's files without editing them.
+step "Setting the OS update policy (updates install, nothing restarts or reboots by itself)"
+for f in packaging/etc/needrestart-easyims.conf packaging/etc/apt-easyims-os-updates; do
+	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
+done
+run install -d -m 0755 /etc/needrestart/conf.d /etc/apt/apt.conf.d
+run install -m 0644 "$HERE/packaging/etc/needrestart-easyims.conf" /etc/needrestart/conf.d/50-easyims.conf
+run install -m 0644 "$HERE/packaging/etc/apt-easyims-os-updates" /etc/apt/apt.conf.d/52easyims-os-updates
 
 # ------------------------------------------------------------------ packages
 
