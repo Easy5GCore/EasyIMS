@@ -2925,6 +2925,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/packet-core/core-routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Record the core's UE routing (mode, whether it announces its pools over BGP, the UPF address and the pools) as the link's manifest gives it. Changes no route: the proposal is read from /packet-core/pool-routes */
+        put: operations["putPacketCoreRouting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/packet-core/pool-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The static UE pool routes proposed for a core that does not announce its pools over BGP (L2, or L3 with BGP off), compared with the network model, and the routes the site router must carry. Saves and applies nothing: stage the model on the Network page */
+        get: operations["getPacketCorePoolRoutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/packet-core/profile": {
         parameters: {
             query?: never;
@@ -6860,6 +6894,32 @@ export interface components {
             /** @enum {string} */
             status: "ready" | "degraded" | "not_ready";
         };
+        CoreCoreRouting: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreCoreRouting.json
+             */
+            readonly $schema?: string;
+            /** @description The core announces its UE pools to this host over BGP; no static routes are proposed */
+            announces_bgp: boolean;
+            /**
+             * @description The core's networking mode
+             * @enum {string}
+             */
+            mode: "l2" | "l3";
+            /** @description The core's UPF address: the next hop for every pool */
+            next_hop: string;
+            /** @description The core's UE pools (CIDR) */
+            pools: string[];
+            /**
+             * Format: int64
+             * @description The manifest revision this was read from
+             */
+            revision?: number;
+            /** @description When it was recorded (RFC 3339) */
+            seen_at?: string;
+        };
         CoreCoreStatus: {
             /**
              * Format: uri
@@ -7010,6 +7070,60 @@ export interface components {
             /** @description The next hop of that route */
             via?: string;
         };
+        CorePoolRouteChange: {
+            /**
+             * @description add: no route yet; ok: already routed as proposed; update: routed through another next hop; remove: the core no longer has the pool
+             * @enum {string}
+             */
+            action: "add" | "ok" | "update" | "remove";
+            /** @description The next hop of the route that exists now */
+            current?: string;
+            /** @description The proposed next hop */
+            gateway?: string;
+            /** @description The interface the route leaves from */
+            interface?: string;
+            /** @description Why, when it needs saying */
+            note?: string;
+            /** @description The UE pool */
+            pool: string;
+        };
+        CorePoolRoutePlan: {
+            /** @description The model differs from the saved one: stage it on the Network page */
+            changed: boolean;
+            /** @description One line per pool, and per route to remove */
+            changes: components["schemas"]["CorePoolRouteChange"][];
+            /** @description Nothing to add, update or remove */
+            in_sync: boolean;
+            /** @description The network model with the proposal applied: stage it on the Network page (review and apply) */
+            model: components["schemas"]["NetworkModel"];
+            /** @description The core does not announce its pools, so EasyIMS needs static routes for them */
+            needed: boolean;
+            next_hop?: string;
+            notes: string[];
+            /** @description What the network model's validation says about the result; a plan with problems can't be applied */
+            problems: string[];
+            /**
+             * @description How the UPF is reached: directly on a subnet of this host, through this host's gateway, or only by the default route
+             * @enum {string}
+             */
+            reach?: "on-link" | "gateway" | "default" | "";
+            /** @description What the site router (not this host) must route: each UE pool via the UPF. Read-only */
+            router_needs: components["schemas"]["CoreRouterNeed"][];
+        };
+        CorePoolRoutes: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CorePoolRoutes.json
+             */
+            readonly $schema?: string;
+            /** @description What the core's manifest says about its UE pools */
+            core: components["schemas"]["CoreCoreRouting"];
+            /** @description The core's UE routing has been recorded (from the link's manifest) */
+            known: boolean;
+            /** @description The static routes proposed for them, compared with the network model */
+            plan: components["schemas"]["CorePoolRoutePlan"];
+        };
         CoreProfile: {
             acks: {
                 [key: string]: components["schemas"]["CoreAck"];
@@ -7043,6 +7157,11 @@ export interface components {
             snippets: components["schemas"]["CoreSnippet"][];
             title: string;
             why: string;
+        };
+        CoreRouterNeed: {
+            /** @description The UPF's address */
+            next_hop: string;
+            pool: string;
         };
         CoreSignal: {
             /** @enum {string} */
@@ -20444,6 +20563,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoreChecks"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putPacketCoreRouting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoreCoreRouting"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorePoolRoutes"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPacketCorePoolRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorePoolRoutes"];
                 };
             };
             /** @description Error */

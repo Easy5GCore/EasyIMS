@@ -113,4 +113,38 @@ func (s *Server) registerPacketCore() {
 			}
 			return &struct{ Body packetcore.Checks }{Body: *c}, nil
 		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "getPacketCorePoolRoutes", Method: http.MethodGet, Path: "/packet-core/pool-routes",
+		Summary: "The static UE pool routes proposed for a core that does not announce its pools over BGP (L2, or L3 with BGP off), compared with the network model, and the routes the site router must carry. Saves and applies nothing: stage the model on the Network page", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body packetcore.PoolRoutes }, error) {
+			if _, err := require(ctx, auth.PermNetworkRead); err != nil {
+				return nil, err
+			}
+			r, err := svc.PoolRoutes(ctx)
+			if err != nil {
+				return nil, netErr(err)
+			}
+			return &struct{ Body packetcore.PoolRoutes }{Body: *r}, nil
+		})
+
+	type coreRoutingIn struct {
+		Body packetcore.CoreRouting
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "putPacketCoreRouting", Method: http.MethodPut, Path: "/packet-core/core-routing",
+		Summary: "Record the core's UE routing (mode, whether it announces its pools over BGP, the UPF address and the pools) as the link's manifest gives it. Changes no route: the proposal is read from /packet-core/pool-routes", Tags: tags},
+		func(ctx context.Context, in *coreRoutingIn) (*struct{ Body packetcore.PoolRoutes }, error) {
+			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
+				return nil, err
+			}
+			if err := svc.SetCoreRouting(ctx, in.Body); err != nil {
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "packetcore.core_routing", TargetType: "packet-core", Result: audit.ResultSuccess,
+				Details: map[string]any{"mode": in.Body.Mode, "announces_bgp": in.Body.AnnouncesBGP, "next_hop": in.Body.NextHop, "pools": in.Body.Pools}})
+			r, err := svc.PoolRoutes(ctx)
+			if err != nil {
+				return nil, netErr(err)
+			}
+			return &struct{ Body packetcore.PoolRoutes }{Body: *r}, nil
+		})
 }

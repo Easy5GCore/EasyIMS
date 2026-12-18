@@ -54,6 +54,9 @@ type HostPlan struct {
 	Changed      bool           `json:"changed" doc:"false: the model already has everything (nothing to stage)"`
 }
 
+// CloneModel is a deep copy of m.
+func CloneModel(m Model) Model { return cloneModel(m) }
+
 func cloneModel(m Model) Model {
 	b, _ := json.Marshal(m)
 	var out Model
