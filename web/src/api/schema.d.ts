@@ -2942,6 +2942,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/packet-core/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The link to an EasyOpen5GS core: whether EasyIMS is paired, what the core granted (scopes), the last heartbeat. Never the link token */
+        get: operations["getCoreLink"];
+        put?: never;
+        post?: never;
+        /** Unlink from the core: tells the core (detach), then forgets the link token and the import history. Subscribers already imported stay */
+        delete: operations["unlinkCoreLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/packet-core/link/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pair EasyIMS with an EasyOpen5GS core (subscribers only): checks the core's CA against the link's pin, exchanges the code for the link token and stores it encrypted. No IMS settings are sent, so the core's IMS section stays editable */
+        post: operations["pairCoreLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/packet-core/link/subscribers/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import the core's subscribers into the HSS as a job. New subscribers are created with the IMS profile (ims APN, IMS subscription, default iFC and Sh, MMTel); existing ones are skipped unless overwrite is set. SIM keys go from the core to the HSS, 100 at a time, and are never logged or shown */
+        post: operations["startCoreImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/packet-core/link/subscribers/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What importing the core's subscribers would do: which are new, already in EasyIMS (skipped, or overwritten by a force overwrite), not IMS subscribers (no MSISDN, no keys) or in conflict over a phone number. Reads the core's list only; no SIM keys are fetched */
+        get: operations["previewCoreImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/packet-core/pool-routes": {
         parameters: {
             query?: never;
@@ -7075,6 +7144,53 @@ export interface components {
             /** @description What the quiet figures are based on */
             watching: string;
         };
+        CoreCounts: {
+            /**
+             * Format: int64
+             * @description Existing subscribers that differ on the core since the last import
+             */
+            changed_on_core: number;
+            /**
+             * Format: int64
+             * @description A phone number belongs to a different EasyIMS subscriber
+             */
+            conflict: number;
+            /**
+             * Format: int64
+             * @description Subscribers on the core
+             */
+            core: number;
+            /**
+             * Format: int64
+             * @description Already in EasyIMS: an import skips them, a force overwrite replaces their SIM keys and numbers
+             */
+            existing: number;
+            /**
+             * Format: int64
+             * @description Subscribers without an ims session on the core
+             */
+            needs_ims_access: number;
+            /**
+             * Format: int64
+             * @description Eligible and not in EasyIMS: an import creates them
+             */
+            new: number;
+            /**
+             * Format: int64
+             * @description Of the not eligible: without a phone number (IMS has no number to give them)
+             */
+            no_msisdn: number;
+            /**
+             * Format: int64
+             * @description Not IMS subscribers: no MSISDN, no keys or a bad IMSI
+             */
+            not_eligible: number;
+            /**
+             * Format: int64
+             * @description In EasyIMS but not on the core: never touched
+             */
+            only_in_easyims: number;
+        };
         CoreDNSGuide: {
             core_names: components["schemas"]["CoreDNSRecord"][];
             delegation: string;
@@ -7105,6 +7221,57 @@ export interface components {
             /** @description e.g. BIND, dnsmasq, Unbound */
             server: string;
             text: string;
+        };
+        CoreEntry: {
+            /** @description Existing: the core's subscriber differs from what was imported (or it was not imported from the core) */
+            changed_on_core: boolean;
+            /** @description For msisdn_in_use: the IMSI of the EasyIMS subscriber that has the number */
+            holder?: string;
+            imsi: string;
+            key_type?: string;
+            msisdns: string[];
+            /** @description The core subscriber has no session on the IMS data network yet */
+            needs_ims_access: boolean;
+            /** @enum {string} */
+            reason?: "" | "no_msisdn" | "bad_msisdn" | "no_keys" | "bad_imsi" | "msisdn_in_use";
+            /** @enum {string} */
+            status: "new" | "existing" | "not_eligible" | "conflict";
+        };
+        CoreLinkState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreLinkState.json
+             */
+            readonly $schema?: string;
+            /** @description The link may copy SIM keys (subscribers.keys): needed to import. Fixed when the pairing link was made */
+            can_copy_keys: boolean;
+            /** @description The link may give subscribers the ims session on the core (subscribers.ims_access) */
+            can_give_ims_access: boolean;
+            /** @description The link may list the core's subscribers (subscribers.read) */
+            can_read_subscribers: boolean;
+            /** @description The core's web UI */
+            core_ui_url?: string;
+            /** @description The core's API address */
+            core_url?: string;
+            core_version?: string;
+            /** @description A subscriber import is running */
+            import_running: boolean;
+            /**
+             * Format: date-time
+             * @description The last heartbeat the core accepted
+             */
+            last_contact?: string;
+            /** @description Why the last heartbeat failed, if it did */
+            last_error?: string;
+            link_id?: string;
+            /** @description EasyIMS is paired with an EasyOpen5GS core */
+            linked: boolean;
+            /** Format: date-time */
+            paired_at?: string;
+            paired_by?: string;
+            /** @description What the core granted this link */
+            scopes: string[];
         };
         CoreManualItem: {
             detail: string;
@@ -7192,6 +7359,24 @@ export interface components {
             known: boolean;
             /** @description The static routes proposed for them, compared with the network model */
             plan: components["schemas"]["CorePoolRoutePlan"];
+        };
+        CorePreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CorePreview.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            at: string;
+            core_version?: string;
+            counts: components["schemas"]["CoreCounts"];
+            entries: components["schemas"]["CoreEntry"][];
+            /** @description The core's IMS data network */
+            ims_dnn: string;
+            /** @description The link may copy SIM keys (subscribers.keys). Off: the preview works, an import does not */
+            keys_scope: boolean;
+            link_id: string;
         };
         CoreProfile: {
             acks: {
@@ -8676,6 +8861,20 @@ export interface components {
             problems: string[];
             site: components["schemas"]["Site"];
         };
+        ImportInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ImportInBody.json
+             */
+            readonly $schema?: string;
+            /** @description Also give the subscribers the ims (and xcap) sessions on the core; phones re-attach to get them */
+            ims_access?: boolean;
+            /** @description Import only these subscribers. Empty: every new subscriber. Required with overwrite */
+            imsis?: string[];
+            /** @description Force overwrite: replace the SIM keys, AMF and phone numbers of the listed subscribers that already exist with the core's. Everything else (enabled, ICCID, SIM secrets, iFC/Sh/XCAP data, call settings, voicemail, SQN) is kept. Needs imsis */
+            overwrite?: boolean;
+        };
         ImportInputBody: {
             /**
              * Format: uri
@@ -8689,6 +8888,19 @@ export interface components {
             dump?: string;
             imsis: string[];
             uri?: string;
+        };
+        ImportOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ImportOutBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The import's job: progress and the summary (created, overwritten, skipped, failed) are on it
+             */
+            job_id: number;
         };
         ImportOutputBody: {
             /**
@@ -11129,6 +11341,16 @@ export interface components {
             items: components["schemas"]["Subscriber"][];
             /** Format: int64 */
             total: number;
+        };
+        PairInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PairInBody.json
+             */
+            readonly $schema?: string;
+            /** @description The eo5glink:// text made on EasyOpen5GS (IMS, Pair with EasyIMS). One use; it holds the core's address, a one-time code and the CA pin */
+            pairing_link: string;
         };
         Passkey: {
             /**
@@ -14208,6 +14430,16 @@ export interface components {
             replaced_modules?: string[];
             sub_state: string;
             unit_file_state: string;
+        };
+        UnlinkOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UnlinkOutBody.json
+             */
+            readonly $schema?: string;
+            /** @description Set when the core could not be told: remove the link on EasyOpen5GS too */
+            note?: string;
         };
         UnsetItem: {
             addable: boolean;
@@ -20863,6 +21095,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CorePoolRoutes"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getCoreLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreLinkState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    unlinkCoreLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnlinkOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    pairCoreLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairInBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreLinkState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    startCoreImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportInBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewCoreImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorePreview"];
                 };
             };
             /** @description Error */

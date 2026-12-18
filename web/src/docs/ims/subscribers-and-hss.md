@@ -4,7 +4,7 @@ summary: What the HSS stores for a subscriber, how identities and SIM keys are h
 order: 5
 routes: [/subscribers, /subscribers/$imsi]
 settings: ["yaml:hss.*", "yaml:database.*", "yaml:redis.*"]
-tags: [hss, pyhss, subscriber, imsi, msisdn, impi, impu, ki, opc, op, amf, sqn, milenage, ifc, sh, import, open5gs, mongodump, dump, bson, backup, iccid, sim, deregister, de-register, RTR, reg-event, deactivated, rejected]
+tags: [easyopen5gs, corelink, pairing, force-overwrite, hss, pyhss, subscriber, imsi, msisdn, impi, impu, ki, opc, op, amf, sqn, milenage, ifc, sh, import, open5gs, mongodump, dump, bson, backup, iccid, sim, deregister, de-register, RTR, reg-event, deactivated, rejected]
 ---
 
 The HSS is the subscriber database of the IMS. Every registration and every call between your
@@ -110,6 +110,55 @@ A three-step dialog.
 
 SQN starts at 1. **Review** shows the identities that will be created and reminds you to add the
 same subscriber, with the same keys and the `ims` APN, to the packet core.
+
+### Import from an EasyOpen5GS core
+
+When the packet core is **EasyOpen5GS**, EasyIMS imports its subscribers over the core's API, with
+no database access and no dump file, and creates the IMS profile for each one.
+
+**Link the core once.** On EasyOpen5GS open IMS, Pair with EasyIMS, tick **Let EasyIMS copy SIM
+keys**, and copy the pairing link. On EasyIMS open Packet core, **Link an EasyOpen5GS core**, paste
+the link and press **Connect**. EasyIMS checks the core's certificate authority against the pin in
+the link, exchanges the one-time code for a link token and stores it encrypted. The pairing only
+reads subscribers: the core's IMS settings stay editable on the core. What the link may do is fixed
+when the pairing link is made: if **Let EasyIMS copy SIM keys** was not ticked, the preview works
+but an import does not, and the only fix is a new pairing link, **Unlink** here and **Connect**
+again.
+
+**Import in one click.** Once linked, the Subscribers page shows "EasyOpen5GS has N subscribers
+not in EasyIMS" with **Import N**, and an **Import from core** button. Both open a preview before
+anything is written:
+
+| In the preview | Meaning |
+|---|---|
+| will be added | Not in EasyIMS yet. The import creates it: AuC record with its keys, subscriber with the `ims` APN, IMS subscription with the default iFC and Sh templates, and its MMTel services. |
+| skipped (already there) | Already in EasyIMS. An import never changes it. |
+| no MSISDN | The core has no phone number for the SIM (tablets, data-only devices). IMS has no number to give it, so it is not an IMS subscriber and is not imported. |
+| number in use | A phone number belongs to a different EasyIMS subscriber. It is named; neither the import nor a force overwrite takes another subscriber's number. |
+| no keys, bad IMSI, bad MSISDN | The core holds no OPc or OP for it, or an identity is malformed. |
+
+**Also give them IMS access on the core** (on by default) adds the `ims` and `xcap` sessions to
+the imported subscribers on the core, because VoLTE needs both halves. Phones re-attach (toggle
+airplane mode) to get the new APN.
+
+**Force overwrite** replaces subscribers that already exist. It sits behind a confirmation that
+lists what it replaces and what it keeps, and you choose the subscribers (those the core changed
+since the last import are chosen already). It replaces the SIM keys, the AMF and the phone numbers
+with the core's, and re-checks the IMS profile (`ims` APN, IMS subscription, default iFC and Sh
+where missing). It keeps enabled or disabled, the ICCID, SIM secrets, custom iFC, Sh and XCAP data,
+call forwarding and other call settings, voicemail (messages follow a changed number) and the SQN.
+Subscribers only in EasyIMS are never touched or deleted.
+
+The import runs as a job, so the dialog can be closed and the result found under Jobs. The summary
+counts created, overwritten, skipped and failed subscribers, with a reason for each failure; one
+subscriber failing never stops the others. SIM keys are fetched from the core 100 at a time and go
+to the HSS on the server: they are in no log, job result, audit entry or API answer. The core
+audits every subscriber whose keys it hands out; EasyIMS audits `subscriber.import`,
+`subscriber.import.overwrite` and `corelink.keys_read`.
+
+The same steps by API: `GET /packet-core/link`, `POST /packet-core/link/pair`,
+`GET /packet-core/link/subscribers/preview`, `POST /packet-core/link/subscribers/import`
+(`overwrite` needs the list of `imsis`), `DELETE /packet-core/link`.
 
 ### Import from Open5GS
 

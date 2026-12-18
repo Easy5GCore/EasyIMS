@@ -236,3 +236,21 @@ test("the API's own document: every operation documents and generates", () => {
   assert.equal(site.pcscf.ip, "192.0.2.10");
   assert.equal(typeof site.pcscf.tcp_processes, "number", "generated fields kept under the curated patch");
 });
+
+test("the core subscriber import operations are documented with curated examples", () => {
+  const real = JSON.parse(readFileSync(new URL("../../../../api/openapi.json", import.meta.url), "utf8")) as Spec;
+  const ops = listOperations(real);
+  for (const id of ["getCoreLink", "pairCoreLink", "unlinkCoreLink", "previewCoreImport", "startCoreImport"]) {
+    const o = ops.find((x) => x.id === id);
+    assert.ok(o, `${id} is an operation`);
+    assert.ok(CURATED[id]?.note && CURATED[id].note!.length > 40, `${id} has a note`);
+    assert.ok(o!.op.summary && o!.op.summary.length > 40, `${id} has a summary`);
+    assert.ok(o!.public || o!.op["x-permission"], `${id} names its permission`);
+  }
+  const start = operationExamples(real, ops.find((o) => o.id === "startCoreImport")!);
+  assert.equal((start.request as { overwrite: boolean }).overwrite, false);
+  // Keys never appear in an example of these operations.
+  for (const id of ["getCoreLink", "previewCoreImport", "startCoreImport"]) {
+    assert.ok(!/"(ki|opc|k)":/.test(JSON.stringify(CURATED[id])), `${id} shows no key fields`);
+  }
+});

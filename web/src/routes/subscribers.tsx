@@ -21,6 +21,8 @@ import { fmtRelative } from "@/lib/utils";
 import { DeviceLabel } from "@/components/DeviceLabel";
 import { Page } from "@/components/layout/AppShell";
 import { ImportOpen5GS } from "@/components/subscribers/ImportOpen5GS";
+import { CoreImportBanner, ImportFromCore } from "@/components/subscribers/ImportFromCore";
+import { useCoreLink } from "@/components/packetcore/CoreLinkCard";
 import { SubscriberBackups } from "@/components/subscribers/SubscriberBackups";
 import {
   emptyKeys,
@@ -67,6 +69,8 @@ export function SubscribersPage() {
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importingCore, setImportingCore] = useState(false);
+  const { data: coreLink } = useCoreLink();
   const [backups, setBackups] = useState(false);
   const open = (imsi: string) =>
     navigate({ to: "/subscribers/$imsi", params: { imsi } });
@@ -108,6 +112,15 @@ export function SubscribersPage() {
               )}
               {can("subscribers.write") && (
                 <>
+                  {coreLink?.linked && (
+                    <Button
+                      variant="outline"
+                      onClick={() => setImportingCore(true)}
+                      title="Import every subscriber with a phone number from the linked EasyOpen5GS core: a preview first, existing subscribers are skipped."
+                    >
+                      <Download className="size-4" /> Import from core
+                    </Button>
+                  )}
                   <Button variant="outline" onClick={() => setImporting(true)}>
                     <Download className="size-4" /> Import from Open5GS
                   </Button>
@@ -120,6 +133,7 @@ export function SubscribersPage() {
           )
         }
       />
+      <CoreImportBanner onOpen={() => setImportingCore(true)} />
       <div className="mb-3 flex items-center gap-3">
         <div className="relative w-80">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-subtle" />
@@ -256,6 +270,7 @@ export function SubscribersPage() {
         </Card>
       )}
       {importing && <ImportOpen5GS onClose={() => setImporting(false)} />}
+      {importingCore && <ImportFromCore onClose={() => setImportingCore(false)} />}
       {backups && <SubscriberBackups onClose={() => setBackups(false)} />}
       {adding && (
         <AddSubscriber onClose={() => setAdding(false)} onCreated={open} />

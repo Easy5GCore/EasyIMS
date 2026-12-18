@@ -41,6 +41,7 @@ import {
   useCoreStatus,
 } from "@/components/packetcore/CoreStatus";
 import { PoolRoutesCard } from "@/components/packetcore/PoolRoutes";
+import { CoreLinkCard } from "@/components/packetcore/CoreLinkCard";
 import {
   RequirementBody,
   ResultIcon,
@@ -364,6 +365,8 @@ export function PacketCorePage() {
               )}
             </Card>
           </div>
+
+          <CoreLinkCard />
 
           <PoolRoutesCard />
 

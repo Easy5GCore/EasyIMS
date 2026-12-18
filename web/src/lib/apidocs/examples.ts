@@ -120,6 +120,67 @@ export const CURATED: Record<string, CuratedExample> = {
     query: { q: "00101", limit: "50", offset: "0" },
     response: { status: 200, body: { items: [SUBSCRIBER], total: 1 } },
   },
+  getCoreLink: {
+    note:
+      "The link to an EasyOpen5GS core. Never carries the link token. can_copy_keys is false when the pairing link was made without \"Let EasyIMS copy SIM keys\": the preview works, an import does not, and the scope can only be added by pairing again with a new link.",
+    response: {
+      status: 200,
+      body: {
+        linked: true,
+        core_url: "https://core.example.net:8443",
+        core_version: "1.0.0",
+        link_id: "lnk_01JFX3M7Q2",
+        scopes: ["link.peer", "subscribers.read", "subscribers.keys", "subscribers.ims_access"],
+        can_read_subscribers: true,
+        can_copy_keys: true,
+        can_give_ims_access: true,
+        paired_at: "2026-01-15T09:30:00Z",
+        paired_by: "operator",
+        last_contact: "2026-01-15T09:41:00Z",
+        import_running: false,
+      },
+    },
+  },
+  pairCoreLink: {
+    note:
+      "Paste the eo5glink:// text made on EasyOpen5GS (IMS, Pair with EasyIMS). It works once. EasyIMS checks the core's CA against the pin in the link before sending the code. No IMS settings are sent.",
+    request: { pairing_link: "eo5glink://core.example.net:8443?v=1&code=K7QF-9MZD-2WXC-HT4N-PV8R-6JLA&pin=sha256:3q2-7wQ9uYdM0kW1Z1o1n7b6q6m1e9cX0kq2b3b4d5c&exp=2026-01-15T09:45:00Z" },
+  },
+  previewCoreImport: {
+    note:
+      "Reads the core's subscriber list only: no SIM keys are fetched. new = would be created; existing = skipped by an import, replaced by a force overwrite; not_eligible = not an IMS subscriber (no_msisdn, no_keys, bad_imsi, bad_msisdn); conflict = a phone number belongs to another subscriber.",
+    response: {
+      status: 200,
+      body: {
+        link_id: "lnk_01JFX3M7Q2",
+        ims_dnn: "ims",
+        keys_scope: true,
+        counts: { core: 14, new: 3, existing: 8, not_eligible: 3, no_msisdn: 3, conflict: 0, needs_ims_access: 1, changed_on_core: 2, only_in_easyims: 0 },
+        entries: [
+          { imsi: "001010000000001", msisdns: ["12025550101"], status: "existing", needs_ims_access: false, changed_on_core: false, key_type: "opc" },
+          { imsi: "001010000000002", msisdns: [], status: "not_eligible", reason: "no_msisdn", needs_ims_access: false, changed_on_core: false, key_type: "opc" },
+        ],
+        at: "2026-01-15T09:30:00Z",
+      },
+    },
+  },
+  startCoreImport: {
+    note:
+      "Starts the import as a job (progress and the summary are on the job: created, overwritten, skipped, failed). Without imsis it creates every new subscriber and skips the ones already there. overwrite=true is the force overwrite: it needs the imsis it replaces. SIM keys go from the core to the HSS, 100 at a time, and appear in no log, result or audit entry. 409 when the link may not copy keys, or an import is running.",
+    request: { overwrite: false, ims_access: true },
+    response: { status: 202, body: { job_id: 42 } },
+    more: [
+      {
+        title: "The link may not copy SIM keys",
+        status: 409,
+        body: { title: "Conflict", status: 409, detail: "the link may not copy SIM keys: on EasyOpen5GS make a new pairing link with \"Let EasyIMS copy SIM keys\" ticked, unlink here and pair again" },
+      },
+    ],
+  },
+  unlinkCoreLink: {
+    note: "Tells the core (detach), then forgets the link token and the import history. Subscribers already imported stay.",
+    response: { status: 200, body: {} },
+  },
   createSubscriber: {
     note:
       "K and OPc (or OP) are written to the HSS only and are never returned. Give OPc when you know it, otherwise OP.",

@@ -26,6 +26,8 @@ import (
 	"github.com/paulmataruso/easyims/internal/callrecords"
 	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/coreimport"
+	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/devices"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
@@ -64,10 +66,12 @@ type Deps struct {
 	Subscribers *subscribers.Service
 	Network     *network.Service
 	PacketCore  *packetcore.Service
-	TLS         *tlsutil.Store
-	Logs        *logs.Service // central logging and log shipping
-	Trace       *tracing.Service
-	MMTel       *admin.Service // subscribers' supplementary services (MMTel)
+	// CoreLink is the link to an EasyOpen5GS core (subscriber import).
+	CoreLink *corelink.Service
+	TLS      *tlsutil.Store
+	Logs     *logs.Service // central logging and log shipping
+	Trace    *tracing.Service
+	MMTel    *admin.Service // subscribers' supplementary services (MMTel)
 	// ChargingRecords stores and lists charged calls and SMS (ADR-0031).
 	ChargingRecords *chargingrec.Service
 	// CallRecords builds and lists call records (ADR-0036).
@@ -96,6 +100,8 @@ type Server struct {
 	// keys, so they stay in memory only, for a while.
 	subOpen *held[*subOpened]
 	dumps   *held[*heldDump]
+	// coreGate lets one import from the linked core run at a time.
+	coreGate coreimport.Gate
 	// bk is the scheduled backups' runtime state (ADR-0034).
 	bk backupRuntime
 	// mms is MMS's phones database and reconciler (ADR-0030).
@@ -318,6 +324,7 @@ func (s *Server) handler() http.Handler {
 		s.registerNetwork()
 		s.registerRouting()
 		s.registerPacketCore()
+		s.registerCoreLink()
 		s.registerHost()
 		s.registerLogs()
 		s.registerTrace()

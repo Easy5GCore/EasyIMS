@@ -1,0 +1,359 @@
+package corelink
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/paulmataruso/easyims/internal/secretstore"
+	"github.com/paulmataruso/easyims/internal/version"
+)
+
+const (
+	linkSetting     = "corelink.link"
+	instanceSetting = "corelink.instance_id"
+	tokenSecret     = "corelink.token"
+)
+
+// Scopes the import cares about.
+const (
+	ScopeRead   = "subscribers.read"
+	ScopeKeys   = "subscribers.keys"
+	ScopeAccess = "subscribers.ims_access"
+)
+
+// Errors of the service.
+var (
+	ErrNotLinked = errors.New("EasyIMS is not linked to a core")
+	ErrPin       = errors.New("the core's certificate authority does not match the pin in the pairing link: this is not the core the link was made for")
+)
+
+// Link is the stored link (no token).
+type Link struct {
+	LinkID      string    `json:"link_id"`
+	Base        string    `json:"base_url" doc:"https://host:port of the core's API"`
+	CAPEM       string    `json:"-"`
+	Pin         string    `json:"pin"`
+	CoreID      string    `json:"core_instance_id"`
+	CoreVersion string    `json:"core_version,omitempty"`
+	CoreUI      string    `json:"core_ui_url,omitempty"`
+	Scopes      []string  `json:"scopes"`
+	PairedAt    time.Time `json:"paired_at"`
+	PairedBy    string    `json:"paired_by"`
+	LastContact time.Time `json:"last_contact,omitempty"`
+	LastError   string    `json:"last_error,omitempty"`
+	// CoreMode and ManifestRevision are from the last manifest refresh.
+	CoreMode         string `json:"core_mode,omitempty"`
+	ManifestRevision int64  `json:"manifest_revision,omitempty"`
+}
+
+// Has reports whether the link was granted a scope.
+func (l *Link) Has(scope string) bool {
+	for _, s := range l.Scopes {
+		if s == scope {
+			return true
+		}
+	}
+	return false
+}
+
+// Service holds the link and talks to the core.
+type Service struct {
+	db      *sql.DB
+	secrets *secretstore.Store
+	log     *slog.Logger
+	// HTTP builds the pinned client (tests replace it); nil: PinnedHTTP.
+	HTTP func(caPEM []byte) (*http.Client, error)
+	// Hello fetches the public greeting (tests replace it).
+	Hello func(ctx context.Context, host string) (*Hello, error)
+	// Sleep is passed to the clients.
+	Sleep func(time.Duration)
+	// Routing receives the core's UE pool routing view from every
+	// heartbeat's manifest refresh (the Packet core "Core UE pool routes"
+	// card); nil: not wired.
+	Routing func(ctx context.Context, r Routing) error
+
+	mu sync.Mutex
+}
+
+// New returns the service.
+func New(db *sql.DB, secrets *secretstore.Store, log *slog.Logger) *Service {
+	return &Service{db: db, secrets: secrets, log: log}
+}
+
+func (s *Service) setting(ctx context.Context, name string) (string, bool, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE name = ?`, name).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return v, err == nil, err
+}
+
+func (s *Service) put(ctx context.Context, name, v string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)`, name, v)
+	return err
+}
+
+// Link returns the stored link, or nil.
+func (s *Service) Link(ctx context.Context) (*Link, error) {
+	raw, ok, err := s.setting(ctx, linkSetting)
+	if err != nil || !ok || raw == "" {
+		return nil, err
+	}
+	var l struct {
+		Link
+		CAPEM string `json:"ca_pem"`
+	}
+	if err := json.Unmarshal([]byte(raw), &l); err != nil {
+		return nil, err
+	}
+	l.Link.CAPEM = l.CAPEM
+	return &l.Link, nil
+}
+
+func (s *Service) save(ctx context.Context, l *Link) error {
+	b, err := json.Marshal(struct {
+		Link
+		CAPEM string `json:"ca_pem"`
+	}{*l, l.CAPEM})
+	if err != nil {
+		return err
+	}
+	return s.put(ctx, linkSetting, string(b))
+}
+
+// instanceID is EasyIMS's stable identity towards the core.
+func (s *Service) instanceID(ctx context.Context) (string, error) {
+	v, ok, err := s.setting(ctx, instanceSetting)
+	if err != nil {
+		return "", err
+	}
+	if ok && v != "" {
+		return v, nil
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	id := hex.EncodeToString(b)
+	return id, s.put(ctx, instanceSetting, id)
+}
+
+var badName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
+
+func peerName() string {
+	h, _ := os.Hostname()
+	h = strings.Trim(badName.ReplaceAllString(h, "-"), "-._")
+	if h == "" {
+		h = "easyims"
+	}
+	if len(h) > 59 {
+		h = h[:59]
+	}
+	return h
+}
+
+func (s *Service) newClient(l *Link, token string) (*Client, error) {
+	mk := s.HTTP
+	if mk == nil {
+		mk = PinnedHTTP
+	}
+	hc, err := mk([]byte(l.CAPEM))
+	if err != nil {
+		return nil, err
+	}
+	return &Client{Base: l.Base, Token: token, HTTP: hc, Sleep: s.Sleep}, nil
+}
+
+// Client returns a client with the link token, and the link.
+func (s *Service) Client(ctx context.Context) (*Client, *Link, error) {
+	l, err := s.Link(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if l == nil {
+		return nil, nil, ErrNotLinked
+	}
+	tok, err := s.secrets.Get(ctx, tokenSecret)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the link token is missing: unlink and pair again (%w)", err)
+	}
+	c, err := s.newClient(l, tok)
+	return c, l, err
+}
+
+// Pair connects to the core with a pairing link: it checks the CA against
+// the link's pin, then exchanges the code for the link token (subscribers
+// only: no IMS manifest is sent, so the core's IMS settings stay its own).
+func (s *Service) Pair(ctx context.Context, pairing, by string) (*Link, error) {
+	pl, err := ParsePairingLink(pairing)
+	if err != nil {
+		return nil, err
+	}
+	if !pl.Exp.IsZero() && time.Now().After(pl.Exp) {
+		return nil, fmt.Errorf("%w: it expired at %s; make a new one on EasyOpen5GS", ErrPairingLink, pl.Exp.UTC().Format(time.RFC3339))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur, err := s.Link(ctx); err != nil {
+		return nil, err
+	} else if cur != nil {
+		return nil, errors.New("EasyIMS is already linked to a core: unlink it first")
+	}
+	hello := s.Hello
+	if hello == nil {
+		hello = HelloUnverified
+	}
+	h, err := hello(ctx, pl.Host)
+	if err != nil {
+		return nil, fmt.Errorf("reach the core at %s: %w", pl.Host, err)
+	}
+	if h.Product != "EasyOpen5GS" {
+		return nil, fmt.Errorf("%s is not an EasyOpen5GS core", pl.Host)
+	}
+	pin, err := Pin([]byte(h.TLS.CAPEM))
+	if err != nil || pin != pl.Pin || h.TLS.Pin != pl.Pin {
+		return nil, ErrPin
+	}
+	id, err := s.instanceID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l := &Link{Base: "https://" + pl.Host, CAPEM: h.TLS.CAPEM, Pin: pl.Pin, CoreID: h.InstanceID, PairedBy: by, PairedAt: time.Now().UTC()}
+	c, err := s.newClient(l, "")
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.Pair(ctx, pl.Code, Peer{Kind: "easyims", InstanceID: id, Name: peerName(), Version: version.Version, LinkAPI: []int{1}})
+	if err != nil {
+		return nil, err
+	}
+	l.LinkID, l.Scopes = res.LinkID, res.Scopes
+	l.CoreVersion, l.CoreUI = res.CoreManifest.Product.Version, res.CoreManifest.UIURL
+	l.LastContact = time.Now().UTC()
+	if _, err := s.secrets.Put(ctx, tokenSecret, res.Token, "EasyOpen5GS link token"); err != nil {
+		return nil, err
+	}
+	res.Token = ""
+	if err := s.save(ctx, l); err != nil {
+		_ = s.secrets.Delete(ctx, tokenSecret)
+		return nil, err
+	}
+	return l, nil
+}
+
+// Unlink tells the core (best effort), then forgets the link and the token.
+// The returned note says what the core answered when it could not be told.
+func (s *Service) Unlink(ctx context.Context) (note string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, l, err := s.Client(ctx)
+	if errors.Is(err, ErrNotLinked) {
+		return "", err
+	}
+	if err == nil {
+		if uerr := c.Unpair(ctx); uerr != nil && Code(uerr) != "link.token_revoked" {
+			note = "the core could not be told (" + uerr.Error() + "): remove the link on EasyOpen5GS too"
+		}
+	}
+	if l == nil {
+		l, _ = s.Link(ctx)
+	}
+	if err := s.secrets.Delete(ctx, tokenSecret); err != nil && !errors.Is(err, secretstore.ErrNotFound) {
+		return note, err
+	}
+	if _, derr := s.db.ExecContext(ctx, `DELETE FROM app_settings WHERE name = ?`, linkSetting); derr != nil {
+		return note, derr
+	}
+	if l != nil {
+		_, _ = s.db.ExecContext(ctx, `DELETE FROM core_subscriber_sync WHERE link_id = ?`, l.LinkID)
+	}
+	return note, nil
+}
+
+// Routing is the core's UE routing as its manifest states it.
+type Routing struct {
+	Mode         string
+	AnnouncesBGP bool
+	NextHop      string
+	Pools        []string
+	Revision     int64
+}
+
+// Refresh reads the core manifest and hands its UE routing on (Routing).
+func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
+	m, err := c.Manifest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.Routing != nil {
+		pools := m.UERouting.Pools
+		if pools == nil {
+			pools = []string{}
+		}
+		if err := s.Routing(ctx, Routing{Mode: m.Mode, AnnouncesBGP: m.UERouting.AnnouncesBGP, NextHop: m.UERouting.NextHop, Pools: pools, Revision: m.Revision}); err != nil && s.log != nil {
+			s.log.Warn("core link: UE pool routing view not recorded", "err", err)
+		}
+	}
+	return m, nil
+}
+
+// Beat sends one heartbeat and records the contact (or the failure).
+func (s *Service) Beat(ctx context.Context) error {
+	c, l, err := s.Client(ctx)
+	if err != nil {
+		return err
+	}
+	var mode string
+	var rev int64
+	err = c.Heartbeat(ctx, map[string]any{"mode": "subscribers_only"})
+	if err == nil {
+		// The manifest refresh feeds the pool routes card; its failure is
+		// the heartbeat's failure too, so it shows on the link.
+		m, rerr := s.Refresh(ctx, c)
+		err = rerr
+		if m != nil {
+			mode, rev = m.Mode, m.Revision
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur, gerr := s.Link(ctx); gerr == nil && cur != nil && cur.LinkID == l.LinkID {
+		if err != nil {
+			cur.LastError = err.Error()
+		} else {
+			cur.LastError, cur.LastContact, cur.CoreMode, cur.ManifestRevision = "", time.Now().UTC(), mode, rev
+		}
+		_ = s.save(ctx, cur)
+	}
+	return err
+}
+
+// Run sends a heartbeat every minute while linked, so the core does not
+// show the link as unreachable.
+func (s *Service) Run(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if l, err := s.Link(ctx); err == nil && l != nil {
+			if err := s.Beat(ctx); err != nil && s.log != nil {
+				s.log.Warn("core link: heartbeat", "err", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}

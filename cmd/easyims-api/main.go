@@ -30,6 +30,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/callrecords"
 	"github.com/paulmataruso/easyims/internal/chargingrec"
 	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/db"
 	"github.com/paulmataruso/easyims/internal/devices"
 	"github.com/paulmataruso/easyims/internal/ims"
@@ -274,10 +275,15 @@ func run(cfgPath string) error {
 	devs := devices.New(database, log)
 	devs.Read = func(ctx context.Context) (*ims.AccessState, error) { return provisioner.UEAccess(ctx, agent) }
 	wdSync := watchdogcfg.NewSync(watchdogcfg.NewStore(database), agent, log)
+	coreLink := corelink.New(database, store, log)
+	packetCore := packetcore.NewService(database, provisioner, netSvc, agent)
+	coreLink.Routing = func(ctx context.Context, r corelink.Routing) error {
+		return packetCore.SetCoreRouting(ctx, packetcore.CoreRouting{Mode: r.Mode, AnnouncesBGP: r.AnnouncesBGP, NextHop: r.NextHop, Pools: r.Pools, Revision: r.Revision})
+	}
 	deps := api.Deps{
 		Devices: devs, WatchdogSync: wdSync,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
-		PacketCore: packetcore.NewService(database, provisioner, netSvc, agent), TLS: tlsStore,
+		PacketCore: packetCore, CoreLink: coreLink, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
 	}
@@ -290,7 +296,7 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(16) // one per goroutine below that defers bg.Done()
+	bg.Add(17) // one per goroutine below that defers bg.Done()
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
 	go func() { defer bg.Done(); devs.Run(ctx) }()
@@ -332,6 +338,8 @@ func run(cfgPath string) error {
 	// Packet core metrics (read-only), so "no phone for 15 minutes" is
 	// known when nobody has the page open.
 	go func() { defer bg.Done(); deps.PacketCore.RunMetricsWatcher(ctx) }()
+	// The link to an EasyOpen5GS core: a heartbeat every minute while linked.
+	go func() { defer bg.Done(); coreLink.Run(ctx) }()
 	// Re-mask secret values stored in the history under older masking
 	// rules, once per rules version (counts only in the log and audit).
 	go func() {

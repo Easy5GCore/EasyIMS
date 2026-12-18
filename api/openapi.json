@@ -6134,6 +6134,68 @@
         ],
         "type": "object"
       },
+      "CoreCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_on_core": {
+            "description": "Existing subscribers that differ on the core since the last import",
+            "format": "int64",
+            "type": "integer"
+          },
+          "conflict": {
+            "description": "A phone number belongs to a different EasyIMS subscriber",
+            "format": "int64",
+            "type": "integer"
+          },
+          "core": {
+            "description": "Subscribers on the core",
+            "format": "int64",
+            "type": "integer"
+          },
+          "existing": {
+            "description": "Already in EasyIMS: an import skips them, a force overwrite replaces their SIM keys and numbers",
+            "format": "int64",
+            "type": "integer"
+          },
+          "needs_ims_access": {
+            "description": "Subscribers without an ims session on the core",
+            "format": "int64",
+            "type": "integer"
+          },
+          "new": {
+            "description": "Eligible and not in EasyIMS: an import creates them",
+            "format": "int64",
+            "type": "integer"
+          },
+          "no_msisdn": {
+            "description": "Of the not eligible: without a phone number (IMS has no number to give them)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "not_eligible": {
+            "description": "Not IMS subscribers: no MSISDN, no keys or a bad IMSI",
+            "format": "int64",
+            "type": "integer"
+          },
+          "only_in_easyims": {
+            "description": "In EasyIMS but not on the core: never touched",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "core",
+          "new",
+          "existing",
+          "not_eligible",
+          "no_msisdn",
+          "conflict",
+          "needs_ims_access",
+          "changed_on_core",
+          "only_in_easyims"
+        ],
+        "type": "object"
+      },
       "CoreDNSGuide": {
         "additionalProperties": false,
         "properties": {
@@ -6257,6 +6319,143 @@
         "required": [
           "server",
           "text"
+        ],
+        "type": "object"
+      },
+      "CoreEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_on_core": {
+            "description": "Existing: the core's subscriber differs from what was imported (or it was not imported from the core)",
+            "type": "boolean"
+          },
+          "holder": {
+            "description": "For msisdn_in_use: the IMSI of the EasyIMS subscriber that has the number",
+            "type": "string"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "key_type": {
+            "type": "string"
+          },
+          "msisdns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "needs_ims_access": {
+            "description": "The core subscriber has no session on the IMS data network yet",
+            "type": "boolean"
+          },
+          "reason": {
+            "enum": [
+              "",
+              "no_msisdn",
+              "bad_msisdn",
+              "no_keys",
+              "bad_imsi",
+              "msisdn_in_use"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "existing",
+              "not_eligible",
+              "conflict"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "imsi",
+          "msisdns",
+          "status",
+          "needs_ims_access",
+          "changed_on_core"
+        ],
+        "type": "object"
+      },
+      "CoreLinkState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CoreLinkState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "can_copy_keys": {
+            "description": "The link may copy SIM keys (subscribers.keys): needed to import. Fixed when the pairing link was made",
+            "type": "boolean"
+          },
+          "can_give_ims_access": {
+            "description": "The link may give subscribers the ims session on the core (subscribers.ims_access)",
+            "type": "boolean"
+          },
+          "can_read_subscribers": {
+            "description": "The link may list the core's subscribers (subscribers.read)",
+            "type": "boolean"
+          },
+          "core_ui_url": {
+            "description": "The core's web UI",
+            "type": "string"
+          },
+          "core_url": {
+            "description": "The core's API address",
+            "type": "string"
+          },
+          "core_version": {
+            "type": "string"
+          },
+          "import_running": {
+            "description": "A subscriber import is running",
+            "type": "boolean"
+          },
+          "last_contact": {
+            "description": "The last heartbeat the core accepted",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_error": {
+            "description": "Why the last heartbeat failed, if it did",
+            "type": "string"
+          },
+          "link_id": {
+            "type": "string"
+          },
+          "linked": {
+            "description": "EasyIMS is paired with an EasyOpen5GS core",
+            "type": "boolean"
+          },
+          "paired_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "paired_by": {
+            "type": "string"
+          },
+          "scopes": {
+            "description": "What the core granted this link",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "linked",
+          "scopes",
+          "can_read_subscribers",
+          "can_copy_keys",
+          "can_give_ims_access",
+          "import_running"
         ],
         "type": "object"
       },
@@ -6494,6 +6693,56 @@
           "known",
           "core",
           "plan"
+        ],
+        "type": "object"
+      },
+      "CorePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CorePreview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "core_version": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CoreCounts"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CoreEntry"
+            },
+            "type": "array"
+          },
+          "ims_dnn": {
+            "description": "The core's IMS data network",
+            "type": "string"
+          },
+          "keys_scope": {
+            "description": "The link may copy SIM keys (subscribers.keys). Off: the preview works, an import does not",
+            "type": "boolean"
+          },
+          "link_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "link_id",
+          "ims_dnn",
+          "keys_scope",
+          "counts",
+          "entries",
+          "at"
         ],
         "type": "object"
       },
@@ -10707,6 +10956,37 @@
         ],
         "type": "object"
       },
+      "ImportInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ImportInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ims_access": {
+            "description": "Also give the subscribers the ims (and xcap) sessions on the core; phones re-attach to get them",
+            "type": "boolean"
+          },
+          "imsis": {
+            "description": "Import only these subscribers. Empty: every new subscriber. Required with overwrite",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100000,
+            "type": "array"
+          },
+          "overwrite": {
+            "description": "Force overwrite: replace the SIM keys, AMF and phone numbers of the listed subscribers that already exist with the core's. Everything else (enabled, ICCID, SIM secrets, iFC/Sh/XCAP data, call settings, voicemail, SQN) is kept. Needs imsis",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ImportInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -10744,6 +11024,30 @@
         },
         "required": [
           "imsis"
+        ],
+        "type": "object"
+      },
+      "ImportOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ImportOutBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The import's job: progress and the summary (created, overwritten, skipped, failed) are on it",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
         ],
         "type": "object"
       },
@@ -17201,6 +17505,30 @@
         "required": [
           "items",
           "total"
+        ],
+        "type": "object"
+      },
+      "PairInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PairInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "pairing_link": {
+            "description": "The eo5glink:// text made on EasyOpen5GS (IMS, Pair with EasyIMS). One use; it holds the core's address, a one-time code and the CA pin",
+            "maxLength": 2048,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "pairing_link"
         ],
         "type": "object"
       },
@@ -25604,6 +25932,25 @@
           "fragment_path",
           "can_reload"
         ],
+        "type": "object"
+      },
+      "UnlinkOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UnlinkOutBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "note": {
+            "description": "Set when the core could not be told: remove the link on EasyOpen5GS too",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UnsetItem": {
@@ -35618,6 +35965,184 @@
           "packet-core"
         ],
         "x-permission": "network.write"
+      }
+    },
+    "/packet-core/link": {
+      "delete": {
+        "operationId": "unlinkCoreLink",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlinkOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Unlink from the core: tells the core (detach), then forgets the link token and the import history. Subscribers already imported stay",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "config.write"
+      },
+      "get": {
+        "operationId": "getCoreLink",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreLinkState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The link to an EasyOpen5GS core: whether EasyIMS is paired, what the core granted (scopes), the last heartbeat. Never the link token",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/packet-core/link/pair": {
+      "post": {
+        "operationId": "pairCoreLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreLinkState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pair EasyIMS with an EasyOpen5GS core (subscribers only): checks the core's CA against the link's pin, exchanges the code for the link token and stores it encrypted. No IMS settings are sent, so the core's IMS section stays editable",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/packet-core/link/subscribers/import": {
+      "post": {
+        "operationId": "startCoreImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOutBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Import the core's subscribers into the HSS as a job. New subscribers are created with the IMS profile (ims APN, IMS subscription, default iFC and Sh, MMTel); existing ones are skipped unless overwrite is set. SIM keys go from the core to the HSS, 100 at a time, and are never logged or shown",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "subscribers.write"
+      }
+    },
+    "/packet-core/link/subscribers/preview": {
+      "get": {
+        "operationId": "previewCoreImport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorePreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What importing the core's subscribers would do: which are new, already in EasyIMS (skipped, or overwritten by a force overwrite), not IMS subscribers (no MSISDN, no keys) or in conflict over a phone number. Reads the core's list only; no SIM keys are fetched",
+        "tags": [
+          "packet-core"
+        ],
+        "x-permission": "subscribers.read"
       }
     },
     "/packet-core/pool-routes": {
