@@ -77,6 +77,14 @@ the core.
 
 ![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](docs/images/architecture/architecture-routed.png)
 
+**L2 alternative, logical:** the same addresses, each product's range a flat subnet with the router as .1; UE pools by static route, no OSPF or BGP.
+
+![L2 logical: the same addresses on flat subnets, UE pools by static route on the router](docs/images/architecture/architecture-l2-logical.png)
+
+**L2 alternative, physical:** every service is a plain host address on its product's VLAN.
+
+![L2 physical: every service is a host address on its product's subnet, router .1 on each](docs/images/architecture/architecture-l2-physical.png)
+
 **The virtual machines:** EasyIMS, the EasyOpen5GS core and the VoWiFi ePDG.
 
 ![The three virtual machines](docs/images/architecture/architecture-vms.png)
