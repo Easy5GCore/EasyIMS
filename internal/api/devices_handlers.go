@@ -18,7 +18,7 @@ import (
 type DevicesOutput struct {
 	Devices []devices.Device `json:"devices"`
 	// Source says where the model comes from.
-	Source string `json:"source" doc:"What the device is read from: the REGISTER's User-Agent (no TAC database is used)"`
+	Source string `json:"source" doc:"What the device is read from: the REGISTER's User-Agent (no TAC database is used; the TAC is kept beside it)"`
 }
 
 // registerDevices serves the device behind each subscriber identity: read

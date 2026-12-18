@@ -97,6 +97,9 @@ type UEAccess struct {
 	// UserAgent is the User-Agent of its last REGISTER (htable ue_dev); empty
 	// when the P-CSCF did not record one.
 	UserAgent string `json:"user_agent,omitempty" required:"false" doc:"The User-Agent of the UE's last REGISTER"`
+	// IMEITAC is the first 8 digits of the IMEI in the REGISTER's
+	// +sip.instance (htable ue_imei); empty when the phone sent none.
+	IMEITAC string `json:"imei_tac,omitempty" required:"false" doc:"The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none"`
 	// InUEPool is false for a UE outside every declared UE pool (only set
 	// when pools are declared).
 	InUEPool *bool `json:"in_ue_pool,omitempty" required:"false"`
@@ -488,6 +491,7 @@ func ReadAccess(ctx context.Context, ag KamRPC, s Site, pools []string, now time
 	st.Available = true
 	// The devices: absent on a P-CSCF deployed before the table existed.
 	dev, _ := readHTable(ctx, ag, "ue_dev")
+	imei, _ := readHTable(ctx, ag, "ue_imei")
 	for ip, v := range acc {
 		u, ok := ParseUEAccess(ip, v)
 		if !ok || (!u.ExpiresAt.IsZero() && u.ExpiresAt.Before(now)) {
@@ -498,6 +502,9 @@ func ReadAccess(ctx context.Context, ag KamRPC, s Site, pools []string, now time
 			u.InUEPool = &in
 		}
 		u.UserAgent = strings.TrimSpace(dev[ip])
+		if tac := strings.TrimSpace(imei[ip]); len(tac) == 8 && strings.Trim(tac, "0123456789") == "" {
+			u.IMEITAC = tac
+		}
 		st.count(u)
 		st.UEs = append(st.UEs, u)
 	}

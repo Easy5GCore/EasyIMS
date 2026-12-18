@@ -7804,6 +7804,8 @@ export interface components {
             was_registered: boolean;
         };
         Device: {
+            /** @description Vendor and model without the OS; empty when nothing was recognised */
+            device?: string;
             /**
              * Format: date-time
              * @description When this device was first seen for the identity
@@ -7811,6 +7813,8 @@ export interface components {
             first_seen: string;
             /** @description The identity it registered as: an IMSI or an MSISDN without + */
             identity: string;
+            /** @description The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none */
+            imei_tac?: string;
             /** @description Vendor, model and OS in one line; the (clipped) User-Agent when nothing was recognised */
             label: string;
             /**
@@ -7839,7 +7843,7 @@ export interface components {
              */
             readonly $schema?: string;
             devices: components["schemas"]["Device"][];
-            /** @description What the device is read from: the REGISTER's User-Agent (no TAC database is used) */
+            /** @description What the device is read from: the REGISTER's User-Agent (no TAC database is used; the TAC is kept beside it) */
             source: string;
         };
         DiagConnect: {
@@ -11776,6 +11780,8 @@ export interface components {
             ts: string;
         };
         RecordDevice: {
+            /** @description Vendor and model without the OS; empty when nothing was recognised */
+            device?: string;
             /**
              * Format: date-time
              * @description When this device was first seen for the identity
@@ -11783,6 +11789,8 @@ export interface components {
             first_seen: string;
             /** @description The identity it registered as: an IMSI or an MSISDN without + */
             identity: string;
+            /** @description The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none */
+            imei_tac?: string;
             /** @description Vendor, model and OS in one line; the (clipped) User-Agent when nothing was recognised */
             label: string;
             /**
@@ -14478,6 +14486,8 @@ export interface components {
             confirmed_at: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none */
+            imei_tac?: string;
             /** @description The public identity it registered (the REGISTER's To URI) */
             impu: string;
             in_ue_pool?: boolean;

@@ -3,10 +3,11 @@
 // the last device seen for each subscriber identity so the GUI can show it
 // when the phone is not registered.
 //
-// Only the User-Agent is used. A model database keyed by the IMEI's TAC (the
-// +sip.instance of the Contact) is not included: no TAC list that may be
-// bundled offline was verified, so a phone whose User-Agent names no model
-// shows the User-Agent's own words.
+// The model comes from the User-Agent only. A model database keyed by the
+// IMEI's TAC is not included: no TAC list that may be bundled offline was
+// verified, so a phone whose User-Agent names no model shows the User-Agent's
+// own words. The TAC (from the Contact's +sip.instance) is kept beside the
+// device and reported to a linked core, which learns TAC to model from it.
 package devices
 
 import (
@@ -19,6 +20,8 @@ type Info struct {
 	Vendor string `json:"vendor,omitempty" required:"false" doc:"The maker, or the app's name for a softphone; empty when not recognised"`
 	Model  string `json:"model,omitempty" required:"false" doc:"The model (name and code when known); empty when the User-Agent names none"`
 	OS     string `json:"os,omitempty" required:"false" doc:"The operating system and version when the User-Agent gives them"`
+	// Device is Label without the OS: what every phone of this model is called.
+	Device string `json:"device,omitempty" required:"false" doc:"Vendor and model without the OS; empty when nothing was recognised"`
 	Label  string `json:"label" doc:"Vendor, model and OS in one line; the (clipped) User-Agent when nothing was recognised"`
 	// Recognised is true when a vendor or model was read from the User-Agent.
 	Recognised bool `json:"recognised" doc:"True when a vendor or model was read from the User-Agent"`
@@ -31,13 +34,28 @@ type rule struct {
 	model func(g string) string
 }
 
+// motorolaModel drops an OS word the model's second token may have caught.
+func motorolaModel(g string) string {
+	f := strings.Fields(g)
+	if n := len(f); n > 1 && (strings.EqualFold(f[n-1], "android") || strings.EqualFold(f[n-1], "ios")) {
+		f = f[:n-1]
+	}
+	return strings.Join(f, " ")
+}
+
 func lit(s string) func(string) string { return func(string) string { return s } }
 func same(g string) string             { return g }
 
+// lb is the start of a token: a word boundary where an underscore also
+// counts as a separator (Google_Pixel7_Android 17). It consumes one character,
+// so the patterns read their data from the groups only.
+const lb = `(?:^|[^A-Za-z0-9])`
+
 var (
-	osAndroid = regexp.MustCompile(`(?i)\bAndroid[ /_-]?(\d+(?:\.\d+)*)`)
-	osIOS     = regexp.MustCompile(`(?i)\biOS[ /_-]?(\d+(?:[._]\d+)*)`)
-	samsungSM = regexp.MustCompile(`(?i)\b(SM-[A-Z]\d{3,4}[A-Z0-9]{0,3})\b`)
+	osAndroid   = regexp.MustCompile(`(?i)` + lb + `Android[ /_-]?(\d+(?:\.\d+)*)`)
+	osIOS       = regexp.MustCompile(`(?i)` + lb + `iOS[ /_-]?(\d+(?:[._]\d+)*)`)
+	samsungWord = regexp.MustCompile(`(?i)` + lb + `Samsung([^A-Za-z0-9]|$)`)
+	samsungSM   = regexp.MustCompile(`(?i)` + lb + `(SM-[A-Z]\d{3,4}[A-Z0-9]{0,3})(?:[^A-Za-z0-9]|$)`)
 )
 
 // samsungNames maps the family part of a Samsung model code (SM-S921B ->
@@ -56,36 +74,53 @@ var samsungNames = map[string]string{
 	"A145": "Galaxy A14", "A155": "Galaxy A15", "A256": "Galaxy A25", "A526": "Galaxy A52", "A515": "Galaxy A51",
 }
 
+// pixelRe reads "Pixel 8 Pro", "Pixel7", "Pixel_9_Pro_XL", "Pixel 7a", "Pixel Fold".
+var pixelRe = regexp.MustCompile(`(?i)` + lb + `Pixel[ _-]?(\d+a?(?:[ _-]?(?:Pro(?:[ _-]?(?:XL|Fold))?|XL))?|Fold|Tablet)`)
+
+// pixelModel spells the matched part the way Google does.
+func pixelModel(g string) string {
+	f := pixelTokens.FindAllString(strings.ToLower(g), -1)
+	for i, w := range f {
+		switch w {
+		case "pro", "fold", "tablet":
+			f[i] = strings.ToUpper(w[:1]) + w[1:]
+		case "xl":
+			f[i] = "XL"
+		}
+	}
+	return "Pixel " + strings.Join(f, " ")
+}
+
+var pixelTokens = regexp.MustCompile(`\d+a?|pro|xl|fold|tablet`)
+
 var rules = []rule{
-	{regexp.MustCompile(`(?i)\bPixel[ _-]?(\d+(?:[ _-]?(?:Pro(?:[ _-]?XL|[ _-]?Fold)?|XL|a))?)`), "Google", func(g string) string {
-		return "Pixel " + strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(g))
-	}},
-	{regexp.MustCompile(`(?i)\biPad(\d+,\d+)?`), "Apple", func(g string) string {
+	{pixelRe, "Google", pixelModel},
+	{regexp.MustCompile(`(?i)` + lb + `iPad(\d+,\d+)?`), "Apple", func(g string) string {
 		if g != "" {
 			return "iPad (iPad" + g + ")"
 		}
 		return "iPad"
 	}},
-	{regexp.MustCompile(`(?i)\biPhone(\d+,\d+)?`), "Apple", func(g string) string {
+	{regexp.MustCompile(`(?i)` + lb + `iPhone(\d+,\d+)?`), "Apple", func(g string) string {
 		if g != "" {
 			return "iPhone (iPhone" + g + ")"
 		}
 		return "iPhone"
 	}},
-	{regexp.MustCompile(`(?i)\bmotorola[ _-]?([\w]+(?: [\w]+)?)`), "Motorola", same},
-	{regexp.MustCompile(`(?i)\bOnePlus[ _-]?([A-Z0-9]{4,8})?`), "OnePlus", same},
-	{regexp.MustCompile(`(?i)\b(?:Xiaomi|Redmi|POCO)[ _-]?([\w-]*)`), "Xiaomi", same},
-	{regexp.MustCompile(`(?i)\b(?:HUAWEI|HONOR)[ _-]?([\w-]*)`), "Huawei", same},
-	{regexp.MustCompile(`(?i)\bXperia[ _-]?([\w]*)`), "Sony", func(g string) string { return strings.TrimSpace("Xperia " + g) }},
-	{regexp.MustCompile(`(?i)\bOPPO[ _-]?([A-Z0-9]*)`), "OPPO", same},
-	{regexp.MustCompile(`(?i)\bvivo[ _-]?([A-Z0-9]*)`), "vivo", same},
-	{regexp.MustCompile(`(?i)\bNokia[ _-]?([A-Z0-9.]*)`), "Nokia", same},
-	{regexp.MustCompile(`(?i)\bFRITZ!?Box[ _-]?(\w*)`), "AVM", func(g string) string { return strings.TrimSpace("FRITZ!Box " + g) }},
-	{regexp.MustCompile(`(?i)\bEasyIMS-TestPhone`), "EasyIMS", lit("Test phone")},
-	{regexp.MustCompile(`(?i)\bLinphone`), "Linphone", nil},
-	{regexp.MustCompile(`(?i)\bZoiper`), "Zoiper", nil},
-	{regexp.MustCompile(`(?i)\bMicroSIP`), "MicroSIP", nil},
-	{regexp.MustCompile(`(?i)\bsipp\b`), "SIPp", nil},
+	{regexp.MustCompile(`(?i)` + lb + `motorola[ _-]?([A-Za-z0-9]+(?: [A-Za-z0-9]+)?)`), "Motorola", motorolaModel},
+	{regexp.MustCompile(`(?i)` + lb + `OnePlus[ _-]?([A-Z0-9]{4,8})?`), "OnePlus", same},
+	{regexp.MustCompile(`(?i)` + lb + `(?:Xiaomi|Redmi|POCO)[ _-]?([A-Za-z0-9-]*)`), "Xiaomi", same},
+	{regexp.MustCompile(`(?i)` + lb + `(?:HUAWEI|HONOR)[ _-]?([A-Za-z0-9-]*)`), "Huawei", same},
+	{regexp.MustCompile(`(?i)` + lb + `Xperia[ _-]?([A-Za-z0-9]*)`), "Sony", func(g string) string { return strings.TrimSpace("Xperia " + g) }},
+	{regexp.MustCompile(`(?i)` + lb + `OPPO[ _-]?([A-Z0-9]*)`), "OPPO", same},
+	{regexp.MustCompile(`(?i)` + lb + `vivo[ _-]?([A-Z0-9]*)`), "vivo", same},
+	{regexp.MustCompile(`(?i)` + lb + `Nokia[ _-]?([A-Z0-9.]*)`), "Nokia", same},
+	{regexp.MustCompile(`(?i)` + lb + `FRITZ!?Box[ _-]?([A-Za-z0-9]*)`), "AVM", func(g string) string { return strings.TrimSpace("FRITZ!Box " + g) }},
+	{regexp.MustCompile(`(?i)` + lb + `EasyIMS-TestPhone`), "EasyIMS", lit("Test phone")},
+	{regexp.MustCompile(`(?i)` + lb + `Linphone`), "Linphone", nil},
+	{regexp.MustCompile(`(?i)` + lb + `Zoiper`), "Zoiper", nil},
+	{regexp.MustCompile(`(?i)` + lb + `MicroSIP`), "MicroSIP", nil},
+	{regexp.MustCompile(`(?i)` + lb + `sipp\b`), "SIPp", nil},
 }
 
 // Parse names the device behind a User-Agent. An empty User-Agent gives an
@@ -104,7 +139,7 @@ func Parse(ua string) Info {
 				in.Model = n + " (" + code + ")"
 			}
 		}
-	} else if regexp.MustCompile(`(?i)\bSamsung\b`).MatchString(ua) {
+	} else if samsungWord.MatchString(ua) {
 		in.Vendor = "Samsung"
 	} else {
 		for _, r := range rules {
@@ -134,8 +169,8 @@ func Parse(ua string) Info {
 		return in
 	}
 	var parts []string
-	// Apple's and Google's model names already carry the maker.
-	if in.Vendor != "" && in.Vendor != "Apple" && in.Vendor != "Google" {
+	// Apple's model names already carry the maker.
+	if in.Vendor != "" && in.Vendor != "Apple" {
 		parts = append(parts, in.Vendor)
 	}
 	if in.Model != "" {
@@ -145,6 +180,9 @@ func Parse(ua string) Info {
 		parts = append(parts, in.Vendor)
 	}
 	label := strings.Join(parts, " ")
+	if in.Recognised {
+		in.Device = label
+	}
 	if in.OS != "" {
 		if label != "" {
 			label += " · "

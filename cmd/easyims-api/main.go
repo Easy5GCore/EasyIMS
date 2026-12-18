@@ -276,6 +276,31 @@ func run(cfgPath string) error {
 	devs.Read = func(ctx context.Context) (*ims.AccessState, error) { return provisioner.UEAccess(ctx, agent) }
 	wdSync := watchdogcfg.NewSync(watchdogcfg.NewStore(database), agent, log)
 	coreLink := corelink.New(database, store, log)
+	// The device of each subscriber, for the core's Subscribers page.
+	coreLink.Devices = func(ctx context.Context) ([]corelink.DeviceReport, error) {
+		live, err := provisioner.UEAccess(ctx, agent)
+		if err == nil {
+			_ = devs.Observe(ctx, live, time.Now())
+		} else {
+			live = nil
+		}
+		list, err := devs.List(ctx, live)
+		if err != nil {
+			return nil, err
+		}
+		cache := map[string]string{}
+		return corelink.ReportsFrom(list, func(id string) string {
+			if v, ok := cache[id]; ok {
+				return v
+			}
+			imsi := ""
+			if sub, err := subs.Find(ctx, id); err == nil && !sub.Synthetic {
+				imsi = sub.IMSI
+			}
+			cache[id] = imsi
+			return imsi
+		}), nil
+	}
 	packetCore := packetcore.NewService(database, provisioner, netSvc, agent)
 	coreLink.Routing = func(ctx context.Context, r corelink.Routing) error {
 		return packetCore.SetCoreRouting(ctx, packetcore.CoreRouting{Mode: r.Mode, AnnouncesBGP: r.AnnouncesBGP, NextHop: r.NextHop, Pools: r.Pools, Revision: r.Revision})

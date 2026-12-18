@@ -15,6 +15,7 @@ type Device struct {
 	// Identity is the IMPU's user part: an IMSI, or an MSISDN without "+".
 	Identity  string    `json:"identity" doc:"The identity it registered as: an IMSI or an MSISDN without +"`
 	UserAgent string    `json:"user_agent" doc:"The User-Agent of its last REGISTER, as sent"`
+	IMEITAC   string    `json:"imei_tac,omitempty" required:"false" doc:"The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none"`
 	Info                // vendor, model, OS and the one-line label
 	FirstSeen time.Time `json:"first_seen" doc:"When this device was first seen for the identity"`
 	LastSeen  time.Time `json:"last_seen" doc:"When it was last seen registering"`
@@ -53,10 +54,11 @@ func (s *Service) Observe(ctx context.Context, st *ims.AccessState, now time.Tim
 			ua = ua[:512]
 		}
 		// first_seen restarts when the device (User-Agent) changes.
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO ue_devices (identity, user_agent, impu, first_seen, last_seen) VALUES (?,?,?,?,?)
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO ue_devices (identity, user_agent, impu, tac, first_seen, last_seen) VALUES (?,?,?,?,?,?)
 ON DUPLICATE KEY UPDATE first_seen = IF(user_agent = VALUES(user_agent), first_seen, VALUES(first_seen)),
+ tac = IF(VALUES(tac) <> '', VALUES(tac), IF(user_agent = VALUES(user_agent), tac, '')),
  user_agent = VALUES(user_agent), impu = VALUES(impu), last_seen = VALUES(last_seen)`,
-			id, ua, clip(u.IMPU, 255), now.UTC(), now.UTC()); err != nil {
+			id, ua, clip(u.IMPU, 255), u.IMEITAC, now.UTC(), now.UTC()); err != nil {
 			return err
 		}
 	}
@@ -74,7 +76,7 @@ func clip(s string, n int) string {
 // P-CSCF's current state, used to say who is registered now (nil: unknown,
 // all false).
 func (s *Service) List(ctx context.Context, live *ims.AccessState) ([]Device, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT identity, user_agent, first_seen, last_seen FROM ue_devices ORDER BY last_seen DESC`)
+	rows, err := s.db.QueryContext(ctx, `SELECT identity, user_agent, tac, first_seen, last_seen FROM ue_devices ORDER BY last_seen DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +90,7 @@ func (s *Service) List(ctx context.Context, live *ims.AccessState) ([]Device, er
 	out := []Device{}
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.Identity, &d.UserAgent, &d.FirstSeen, &d.LastSeen); err != nil {
+		if err := rows.Scan(&d.Identity, &d.UserAgent, &d.IMEITAC, &d.FirstSeen, &d.LastSeen); err != nil {
 			return nil, err
 		}
 		d.Info = Parse(d.UserAgent)

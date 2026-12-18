@@ -54,8 +54,18 @@ export const pcscfAccessNames: NameDoc[] = [
     summary:
       "The device behind each registered UE, by UE IP address: the User-Agent of its last REGISTER, as sent.",
     details:
-      "Written by route UE_ACCESS_RECORD on the 200 OK of a REGISTER, only when the REGISTER carried a User-Agent (`$T_req($hdr(User-Agent))`), with the registration's expiry (`$shtex`) so it goes when the UE's other records go; removed with them by route UE_ACCESS_FORGET (`sht_rm`). Not saved to the database: easyims-api reads it with the `htable.dump` RPC (only this table, `ue_acc`, `ue_access` and `wifi_bad_apn`), names the vendor, model and operating system from it, and keeps the last device it saw for each identity in its own database, so the GUI can still show the device (with when it was last seen) after the phone left. `size=8;autoexpire=UE_REGISTRATION_EXPIRES`. Only the User-Agent is read: no IMEI or TAC is stored.",
+      "Written by route UE_ACCESS_RECORD on the 200 OK of a REGISTER, only when the REGISTER carried a User-Agent (`$T_req($hdr(User-Agent))`), with the registration's expiry (`$shtex`) so it goes when the UE's other records go; removed with them by route UE_ACCESS_FORGET (`sht_rm`). Not saved to the database: easyims-api reads it with the `htable.dump` RPC (only this table, `ue_acc`, `ue_access` and `wifi_bad_apn`), names the vendor, model and operating system from it, and keeps the last device it saw for each identity in its own database, so the GUI can still show the device (with when it was last seen) after the phone left. `size=8;autoexpire=UE_REGISTRATION_EXPIRES`. Only the User-Agent is read here; the IMEI's TAC is in `ue_imei`.",
     ref: "RFC 3261 20.41",
+  },
+  {
+    type: "htable",
+    name: "ue_imei",
+    component: P,
+    summary:
+      "The IMEI's TAC (the first 8 digits, which name the phone's model) of each registered UE, by UE IP address, read from the `+sip.instance` of its REGISTER's Contact.",
+    details:
+      "Written by route UE_ACCESS_RECORD on the 200 OK of a REGISTER, only when the first Contact carried `+sip.instance=\"<urn:gsma:imei:TAC-SNR-CD>\"` (TS 23.003: the IMEI as TAC 8 digits, serial 6, check digit): the TAC is cut out with `{re.subst}` and kept with the registration's expiry (`$shtex`); removed with the UE's other records by route UE_ACCESS_FORGET (`sht_rm`). Only the TAC is kept, never the serial number. Not saved to the database: easyims-api reads it with the `htable.dump` RPC, keeps the last TAC of each identity beside its device, and reports it with the device name to a linked EasyOpen5GS, so that every SIM in the same phone model shows the model there. `size=8;autoexpire=UE_REGISTRATION_EXPIRES`.",
+    ref: "TS 23.003 6.2, RFC 5626 4.1",
   },
   {
     type: "htable",
@@ -200,6 +210,49 @@ export const pcscfAccessNames: NameDoc[] = [
       "": "the REGISTER has no Cellular-Network-Info (a cellular UE, or a Wi-Fi UE that sent none)",
     },
     ref: "TS 24.229 7.2.15",
+  },
+
+  {
+    type: "var",
+    name: "uar_ct",
+    component: P,
+    summary:
+      "The REGISTER's first Contact header as sent (`$T_req($hdr(Contact))`), read for the `+sip.instance` that carries the phone's IMEI; empty when it has none.",
+    values: {
+      "": "the REGISTER has no Contact header",
+    },
+    ref: "RFC 5626 4.1",
+  },
+  {
+    type: "var",
+    name: "uar_tac",
+    component: P,
+    summary:
+      "The 8 digits after `urn:gsma:imei:` in the Contact: the IMEI's Type Allocation Code, stored in `ue_imei`. Anything that is not exactly 8 digits is dropped.",
+    ref: "TS 23.003 6.2",
+  },
+  {
+    type: "regex",
+    name: "urn:gsma:imei:[0-9]{8}",
+    component: P,
+    summary:
+      "Matches a Contact that carries the phone's IMEI in `+sip.instance` (`urn:gsma:imei:` followed by at least 8 digits; `[0-9]{8}` is eight digits, POSIX extended regex).",
+    ref: "TS 24.229 7.2A.4, RFC 5626 4.1",
+  },
+  {
+    type: "regex",
+    name: "/^.*urn:gsma:imei:([0-9]{8}).*$/\\1/",
+    component: P,
+    summary:
+      "Keeps only the 8 digits after `urn:gsma:imei:` (the TAC) of the whole Contact value: `^.*` and `.*$` match everything before and after, the group `([0-9]{8})` is what is kept, and `\\1` writes that group back as the result.",
+    ref: "TS 23.003 6.2",
+  },
+  {
+    type: "regex",
+    name: "^[0-9]{8}$",
+    component: P,
+    summary:
+      "Matches a value that is exactly 8 digits (`^` start, `[0-9]{8}` eight digits, `$` end): the TAC is only stored when it is well formed.",
   },
 
   /* ---------------------------------------------------------------- */

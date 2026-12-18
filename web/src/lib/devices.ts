@@ -9,6 +9,10 @@ export interface DeviceInfo {
   vendor?: string;
   model?: string;
   os?: string;
+  /** Vendor and model without the OS (what every phone of this model is called). */
+  device?: string;
+  /** The IMEI TAC (8 digits) from the REGISTER's +sip.instance, when sent. */
+  imei_tac?: string;
   recognised: boolean;
   last_seen: string;
   registered: boolean;

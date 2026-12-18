@@ -7784,6 +7784,10 @@
       "Device": {
         "additionalProperties": false,
         "properties": {
+          "device": {
+            "description": "Vendor and model without the OS; empty when nothing was recognised",
+            "type": "string"
+          },
           "first_seen": {
             "description": "When this device was first seen for the identity",
             "format": "date-time",
@@ -7791,6 +7795,10 @@
           },
           "identity": {
             "description": "The identity it registered as: an IMSI or an MSISDN without +",
+            "type": "string"
+          },
+          "imei_tac": {
+            "description": "The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none",
             "type": "string"
           },
           "label": {
@@ -7857,7 +7865,7 @@
             "type": "array"
           },
           "source": {
-            "description": "What the device is read from: the REGISTER's User-Agent (no TAC database is used)",
+            "description": "What the device is read from: the REGISTER's User-Agent (no TAC database is used; the TAC is kept beside it)",
             "type": "string"
           }
         },
@@ -18552,6 +18560,10 @@
       "RecordDevice": {
         "additionalProperties": false,
         "properties": {
+          "device": {
+            "description": "Vendor and model without the OS; empty when nothing was recognised",
+            "type": "string"
+          },
           "first_seen": {
             "description": "When this device was first seen for the identity",
             "format": "date-time",
@@ -18559,6 +18571,10 @@
           },
           "identity": {
             "description": "The identity it registered as: an IMSI or an MSISDN without +",
+            "type": "string"
+          },
+          "imei_tac": {
+            "description": "The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none",
             "type": "string"
           },
           "label": {
@@ -25979,6 +25995,10 @@
           },
           "expires_at": {
             "format": "date-time",
+            "type": "string"
+          },
+          "imei_tac": {
+            "description": "The IMEI's TAC (first 8 digits) from the REGISTER's +sip.instance; empty when the phone sent none",
             "type": "string"
           },
           "impu": {

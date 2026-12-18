@@ -83,8 +83,12 @@ type Service struct {
 	// heartbeat's manifest refresh (the Packet core "Core UE pool routes"
 	// card); nil: not wired.
 	Routing func(ctx context.Context, r Routing) error
+	// Devices lists the device of each subscriber for the core (the
+	// Subscribers page's Device column); nil: none are sent.
+	Devices func(ctx context.Context) ([]DeviceReport, error)
 
-	mu sync.Mutex
+	mu       sync.Mutex
+	devState devicesState
 }
 
 // New returns the service.
@@ -336,6 +340,9 @@ func (s *Service) Beat(ctx context.Context) error {
 		if m != nil {
 			mode, rev = m.Mode, m.Revision
 		}
+	}
+	if err == nil {
+		s.sendDevices(ctx, c, l.LinkID, time.Now())
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
