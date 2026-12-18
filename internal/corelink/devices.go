@@ -23,7 +23,7 @@ const maxDevicesPerCall = 5000
 const resendEvery = 10 * time.Minute
 
 // unsupportedFor is how long a core without the call is left alone.
-const unsupportedFor = time.Hour
+const unsupportedFor = 10 * time.Minute
 
 // DeviceReport is one subscriber's device.
 type DeviceReport struct {
@@ -82,11 +82,14 @@ func (s *Service) sendDevices(ctx context.Context, c *Client, linkID string, now
 	list, err := s.Devices(ctx)
 	if err != nil {
 		if s.log != nil {
-			s.log.Debug("core link: devices not read", "err", err)
+			s.log.Warn("core link: devices not read", "err", err)
 		}
 		return
 	}
 	if len(list) == 0 {
+		if s.log != nil {
+			s.log.Debug("core link: no device to report")
+		}
 		return
 	}
 	if len(list) > maxDevicesPerCall {
