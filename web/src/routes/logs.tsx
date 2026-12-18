@@ -8,10 +8,8 @@ import {
   useState,
 } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Popover } from "radix-ui";
 import {
   ArrowDownToLine,
-  ChevronDown,
   Download,
   History,
   Pause,
@@ -19,7 +17,6 @@ import {
   Regex,
   ScrollText,
   Send,
-  X,
 } from "lucide-react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
 import { socket, type WsEvent } from "@/lib/ws";
@@ -44,9 +41,16 @@ import {
 } from "@/components/ui";
 import { ShippingPanel } from "@/components/logs/Shipping";
 import { PRIORITIES, useLogFunctions } from "@/components/logs/common";
+import {
+  DebouncedInput,
+  FilterField,
+  FilterPanel,
+  FunctionPicker,
+  type FilterChip,
+} from "@/components/logs/Filters";
 
 type LogLine = Schemas["LogLine"];
-type LogFunction = Schemas["LogFunction"];
+
 type LogPage = Schemas["LogPage"];
 
 /* ---------- URL state ---------- */
@@ -243,166 +247,6 @@ const GROUP_LABELS: Record<string, string> = {
   monitoring: "Monitoring",
   charging: "Charging",
 };
-
-function FunctionPicker({
-  functions,
-  fn,
-  unit,
-  onChange,
-}: {
-  functions: LogFunction[];
-  fn: string[];
-  unit: string[];
-  onChange: (fn: string[], unit: string[]) => void;
-}) {
-  const groups = useMemo(() => {
-    const m = new Map<string, LogFunction[]>();
-    for (const f of functions) m.set(f.group, [...(m.get(f.group) ?? []), f]);
-    return [...m.entries()];
-  }, [functions]);
-  const n = fn.length + unit.length;
-  const label =
-    n === 0
-      ? "All functions except firewall"
-      : n === 1 && fn.length === 1
-        ? (functions.find((f) => f.id === fn[0])?.title ?? fn[0])
-        : n === 1
-          ? unit[0].replace(/\.service$/, "")
-          : `${n} selected`;
-  const toggleFn = (f: LogFunction) => {
-    if (fn.includes(f.id))
-      onChange(
-        fn.filter((x) => x !== f.id),
-        unit,
-      );
-    else
-      onChange(
-        [...fn, f.id],
-        unit.filter((u) => !f.units.includes(u)),
-      );
-  };
-  const toggleUnit = (u: string) =>
-    onChange(fn, unit.includes(u) ? unit.filter((x) => x !== u) : [...unit, u]);
-  return (
-    <Popover.Root>
-      <Popover.Trigger asChild>
-        <Button className="w-52 justify-between" aria-label="Functions">
-          <span className="truncate">{label}</span>
-          <ChevronDown className="size-3.5 shrink-0 text-fg-muted" />
-        </Button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="start"
-          sideOffset={4}
-          className="z-50 max-h-[70vh] w-80 overflow-auto rounded-lg border border-line bg-surface p-2 text-sm shadow-lg"
-        >
-          <div className="mb-1 flex items-center justify-between px-1">
-            <span className="label-caps">Functions</span>
-            <button
-              className="text-xs text-accent hover:underline disabled:text-fg-subtle disabled:no-underline"
-              disabled={n === 0}
-              onClick={() => onChange([], [])}
-            >
-              Show all
-            </button>
-          </div>
-          {groups.map(([g, fs]) => (
-            <div key={g} className="mt-1.5">
-              <div className="px-1 pb-0.5 text-[11px] font-medium text-fg-subtle">
-                {GROUP_LABELS[g] ?? g}
-              </div>
-              {fs.map((f) => {
-                const on = fn.includes(f.id);
-                return (
-                  <div key={f.id}>
-                    <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-surface-2">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() => toggleFn(f)}
-                      />
-                      <span className="flex-1">{f.title}</span>
-                      <span className="mono text-[11px] text-fg-subtle">
-                        {f.kernel
-                          ? "kernel"
-                          : f.units.length === 1
-                            ? f.units[0].replace(/\.service$/, "")
-                            : `${f.units.length} units`}
-                      </span>
-                    </label>
-                    {f.units.length > 1 &&
-                      f.units.map((u) => (
-                        <label
-                          key={u}
-                          className="ml-6 flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5 hover:bg-surface-2"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={on || unit.includes(u)}
-                            disabled={on}
-                            onChange={() => toggleUnit(u)}
-                          />
-                          <span className="mono text-[12px] text-fg-muted">
-                            {u.replace(/\.service$/, "")}
-                          </span>
-                        </label>
-                      ))}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
-
-/** A text input that commits after a pause in typing, or on Enter. */
-function DebouncedInput({
-  value,
-  onCommit,
-  className,
-  ...rest
-}: {
-  value: string;
-  onCommit: (v: string) => void;
-  className?: string;
-  placeholder?: string;
-  "aria-label"?: string;
-}) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  useEffect(() => {
-    if (v === value) return;
-    const t = window.setTimeout(() => onCommit(v.trim()), 500);
-    return () => window.clearTimeout(t);
-  }, [v, value, onCommit]);
-  return (
-    <div className={cn("relative", className)}>
-      <Input
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && onCommit(v.trim())}
-        className="pr-7"
-        {...rest}
-      />
-      {v && (
-        <button
-          className="absolute top-1/2 right-2 -translate-y-1/2 text-fg-subtle hover:text-fg"
-          aria-label="Clear"
-          onClick={() => {
-            setV("");
-            onCommit("");
-          }}
-        >
-          <X className="size-3.5" />
-        </button>
-      )}
-    </div>
-  );
-}
 
 /* ---------- the live log ---------- */
 
@@ -629,182 +473,272 @@ function LiveLog({
     search.ip ||
     search.range
   );
+  const resetFilters = () =>
+    set(
+      Object.fromEntries(
+        SEARCH_KEYS.filter((k) => k !== "tab").map((k) => [k, undefined]),
+      ),
+    );
+  const chips: FilterChip[] = [
+    ...fn.map((id) => ({
+      key: "fn:" + id,
+      label: "Function",
+      value: fnTitle.get(id) ?? id,
+      onRemove: () =>
+        set({
+          fn: fn.filter((x) => x !== id).join(",") || undefined,
+        }),
+    })),
+    ...unit.map((u) => ({
+      key: "unit:" + u,
+      label: "Unit",
+      value: u.replace(/\.service$/, ""),
+      onRemove: () =>
+        set({
+          unit: unit.filter((x) => x !== u).join(",") || undefined,
+        }),
+    })),
+    ...(search.prio && search.prio !== "7"
+      ? [
+          {
+            key: "prio",
+            label: "Priority",
+            value: `${PRIORITIES.find((p) => String(p.value) === search.prio)?.label ?? search.prio} and worse`,
+            onRemove: () => set({ prio: undefined }),
+          },
+        ]
+      : []),
+    ...(search.q
+      ? [
+          {
+            key: "q",
+            label: search.re === "1" ? "Regex" : "Text",
+            value: search.q,
+            onRemove: () => set({ q: undefined, re: undefined }),
+          },
+        ]
+      : []),
+    ...(search.callid
+      ? [{ key: "callid", label: "Call-ID", value: search.callid, onRemove: () => set({ callid: undefined }) }]
+      : []),
+    ...(search.sub
+      ? [{ key: "sub", label: "Subscriber", value: search.sub, onRemove: () => set({ sub: undefined }) }]
+      : []),
+    ...(search.ip
+      ? [{ key: "ip", label: "IP", value: search.ip, onRemove: () => set({ ip: undefined }) }]
+      : []),
+    ...(search.range
+      ? [
+          {
+            key: "range",
+            label: "Time",
+            value: RANGES.find((r) => r.value === search.range)?.label.replace("…", "") ?? search.range,
+            onRemove: () =>
+              set({ range: undefined, since: undefined, until: undefined }),
+          },
+        ]
+      : []),
+  ];
   const canOlder = older.more || trimmed.current;
   const exportHref = (format: "jsonl" | "syslog") =>
     `/api/v1/logs/export?${queryString(params, true)}${queryString(params, true) ? "&" : ""}format=${format}`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <FunctionPicker
-          functions={functions.data ?? []}
-          fn={fn}
-          unit={unit}
-          onChange={(f, u) =>
-            set({
-              fn: f.join(",") || undefined,
-              unit: u.join(",") || undefined,
-            })
-          }
-        />
-        <Select
-          aria-label="Priority"
-          value={search.prio ?? "7"}
-          onChange={(e) =>
-            set({ prio: e.target.value === "7" ? undefined : e.target.value })
-          }
-          className="w-44"
-        >
-          {PRIORITIES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.value === 7
-                ? "All priorities"
-                : p.value === 0
-                  ? "Emergency only"
-                  : `${p.label} and worse`}
-            </option>
-          ))}
-        </Select>
-        <div className="flex items-center">
-          <DebouncedInput
-            value={search.q ?? ""}
-            onCommit={(q) => set({ q: q || undefined })}
-            placeholder={
-              search.re === "1" ? "Regular expression…" : "Search messages…"
-            }
-            aria-label="Search"
-            className="w-64"
-          />
-          <Tip content="Regular expression (RE2)">
-            <Button
-              size="icon"
-              variant={search.re === "1" ? "primary" : "ghost"}
-              className="ml-1"
-              aria-pressed={search.re === "1"}
-              aria-label="Regular expression"
-              onClick={() => set({ re: search.re === "1" ? undefined : "1" })}
-            >
-              <Regex className="size-4" />
-            </Button>
-          </Tip>
-        </div>
-        <Select
-          aria-label="Time range"
-          value={range}
-          onChange={(e) =>
-            set({
-              range: e.target.value || undefined,
-              ...(e.target.value !== "custom" && {
-                since: undefined,
-                until: undefined,
-              }),
-            })
-          }
-          className="w-44"
-        >
-          {RANGES.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </Select>
-        {range === "custom" && (
+      <FilterPanel
+        chips={chips}
+        onReset={resetFilters}
+        where={
           <>
-            <Input
-              type="datetime-local"
-              aria-label="From"
-              className="w-52"
-              value={search.since ?? ""}
-              onChange={(e) => set({ since: e.target.value || undefined })}
+            <FilterField
+              label="Source"
+              help="Which functions (and systemd units) to read logs from."
+            >
+              <FunctionPicker
+                functions={functions.data ?? []}
+                groupLabels={GROUP_LABELS}
+                fn={fn}
+                unit={unit}
+                onChange={(f, u) =>
+                  set({
+                    fn: f.join(",") || undefined,
+                    unit: u.join(",") || undefined,
+                  })
+                }
+              />
+            </FilterField>
+            <FilterField
+              label="Priority"
+              help="Show only lines at this syslog priority or worse."
+            >
+              <Select
+                aria-label="Priority"
+                value={search.prio ?? "7"}
+                onChange={(e) =>
+                  set({
+                    prio: e.target.value === "7" ? undefined : e.target.value,
+                  })
+                }
+                className="w-48"
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.value === 7
+                      ? "All priorities"
+                      : p.value === 0
+                        ? "Emergency only"
+                        : `${p.label} and worse`}
+                  </option>
+                ))}
+              </Select>
+            </FilterField>
+            <FilterField
+              label="Search"
+              help="Only lines containing this text. Turn on the regular-expression switch to match a pattern instead."
+            >
+              <div className="flex items-center">
+                <DebouncedInput
+                  value={search.q ?? ""}
+                  onCommit={(q) => set({ q: q || undefined })}
+                  placeholder={
+                    search.re === "1"
+                      ? "Regular expression…"
+                      : "Search messages…"
+                  }
+                  aria-label="Search"
+                  className="w-56"
+                />
+                <Tip content="Regular expression (RE2)">
+                  <Button
+                    size="icon"
+                    variant={search.re === "1" ? "primary" : "ghost"}
+                    className="ml-1"
+                    aria-pressed={search.re === "1"}
+                    aria-label="Regular expression"
+                    onClick={() =>
+                      set({ re: search.re === "1" ? undefined : "1" })
+                    }
+                  >
+                    <Regex className="size-4" />
+                  </Button>
+                </Tip>
+              </div>
+            </FilterField>
+            <FilterField
+              label="Time range"
+              help="Live follows new lines as they are written; the others show a past window."
+            >
+              <Select
+                aria-label="Time range"
+                value={range}
+                onChange={(e) =>
+                  set({
+                    range: e.target.value || undefined,
+                    ...(e.target.value !== "custom" && {
+                      since: undefined,
+                      until: undefined,
+                    }),
+                  })
+                }
+                className="w-44"
+              >
+                {RANGES.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </Select>
+            </FilterField>
+            {range === "custom" && (
+              <>
+                <FilterField label="From" help="Start of the custom time range.">
+                  <Input
+                    type="datetime-local"
+                    aria-label="From"
+                    className="w-52"
+                    value={search.since ?? ""}
+                    onChange={(e) =>
+                      set({ since: e.target.value || undefined })
+                    }
+                  />
+                </FilterField>
+                <FilterField label="Until" help="End of the custom time range.">
+                  <Input
+                    type="datetime-local"
+                    aria-label="Until"
+                    className="w-52"
+                    value={search.until ?? ""}
+                    onChange={(e) =>
+                      set({ until: e.target.value || undefined })
+                    }
+                  />
+                </FilterField>
+              </>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {live &&
+              (paused ? (
+                <Button variant="primary" onClick={resume}>
+                  <Play className="size-3.5" /> Resume
+                  {pendingCount > 0 && (
+                    <Badge
+                      tone="accent"
+                      className="ml-0.5 bg-white/20 text-current"
+                    >
+                      {pendingCount > 9999 ? "9999+" : pendingCount}
+                    </Badge>
+                  )}
+                </Button>
+              ) : (
+                <Button onClick={pause} title="Hold the view still; new lines wait until you resume">
+                  <Pause className="size-3.5" /> Pause
+                </Button>
+              ))}
+            <Menu
+              trigger={
+                <Button title="Download the matching lines">
+                  <Download className="size-3.5" /> Download
+                </Button>
+              }
+            >
+              <MenuItem onSelect={() => download(exportHref("jsonl"))}>
+                JSON lines (.jsonl)
+              </MenuItem>
+              <MenuItem onSelect={() => download(exportHref("syslog"))}>
+                Syslog-style text (.log)
+              </MenuItem>
+            </Menu>
+          </>
+        }
+        match={
+          <>
+            <DebouncedInput
+              value={search.callid ?? ""}
+              onCommit={(v) => set({ callid: v || undefined })}
+              placeholder="Call-ID"
+              aria-label="Call-ID"
+              className="w-56"
             />
-            <span className="text-fg-subtle">–</span>
-            <Input
-              type="datetime-local"
-              aria-label="Until"
-              className="w-52"
-              value={search.until ?? ""}
-              onChange={(e) => set({ until: e.target.value || undefined })}
+            <DebouncedInput
+              value={search.sub ?? ""}
+              onCommit={(v) => set({ sub: v || undefined })}
+              placeholder="IMSI, MSISDN or IMPU"
+              aria-label="Subscriber"
+              className="w-56"
+            />
+            <DebouncedInput
+              value={search.ip ?? ""}
+              onCommit={(v) => set({ ip: v || undefined })}
+              placeholder="IP address"
+              aria-label="IP address"
+              className="w-44"
             />
           </>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {live &&
-            (paused ? (
-              <Button variant="primary" onClick={resume}>
-                <Play className="size-3.5" /> Resume
-                {pendingCount > 0 && (
-                  <Badge
-                    tone="accent"
-                    className="ml-0.5 bg-white/20 text-current"
-                  >
-                    {pendingCount > 9999 ? "9999+" : pendingCount}
-                  </Badge>
-                )}
-              </Button>
-            ) : (
-              <Button onClick={pause}>
-                <Pause className="size-3.5" /> Pause
-              </Button>
-            ))}
-          <Menu
-            trigger={
-              <Button>
-                <Download className="size-3.5" /> Download
-              </Button>
-            }
-          >
-            <MenuItem onSelect={() => download(exportHref("jsonl"))}>
-              JSON lines (.jsonl)
-            </MenuItem>
-            <MenuItem onSelect={() => download(exportHref("syslog"))}>
-              Syslog-style text (.log)
-            </MenuItem>
-          </Menu>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="label-caps mr-1">Quick filters</span>
-        <DebouncedInput
-          value={search.callid ?? ""}
-          onCommit={(v) => set({ callid: v || undefined })}
-          placeholder="Call-ID"
-          aria-label="Call-ID"
-          className="w-56"
-        />
-        <DebouncedInput
-          value={search.sub ?? ""}
-          onCommit={(v) => set({ sub: v || undefined })}
-          placeholder="IMSI, MSISDN or IMPU"
-          aria-label="Subscriber"
-          className="w-56"
-        />
-        <DebouncedInput
-          value={search.ip ?? ""}
-          onCommit={(v) => set({ ip: v || undefined })}
-          placeholder="IP address"
-          aria-label="IP address"
-          className="w-44"
-        />
-        {filtersActive && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              set(
-                Object.fromEntries(
-                  SEARCH_KEYS.filter((k) => k !== "tab").map((k) => [
-                    k,
-                    undefined,
-                  ]),
-                ),
-              )
-            }
-          >
-            <X className="size-3.5" /> Clear filters
-          </Button>
-        )}
-      </div>
+        }
+      />
 
       <ErrorBox error={error} />
 

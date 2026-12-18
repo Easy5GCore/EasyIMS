@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import { Badge, Button, Confirm, Dot, Empty, ErrorBox, PageActionBar, Segmented, Spinner, Tip } from '@/components/ui'
 import { CodeEditor } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
+import { ComponentDocs } from '@/components/config/ComponentDocs'
 import { SettingsView, type SettingChange } from '@/components/config/SettingsView'
 import { ReviewDialog } from '@/components/config/ReviewDialog'
 import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialog'
@@ -303,6 +304,7 @@ function ComponentBody({ component }: { component: string }) {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h1 className="text-[17px] font-semibold tracking-tight">{c.title}</h1>
+            <ComponentDocs component={component} catalogTitle={docs.data?.title} catalogSources={docs.data?.sources} />
             <Badge>{c.group}</Badge>
             {c.busy && <Badge tone="info">applying…</Badge>}
           </div>

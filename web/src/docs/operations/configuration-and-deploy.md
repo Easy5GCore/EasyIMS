@@ -2,7 +2,7 @@
 title: Configuration and deploy
 summary: How component configuration is edited, reviewed, validated and applied, what drafts and conflicts are, Advanced mode, and version history with rollback.
 order: 1
-routes: [/config, /jobs]
+routes: [/config, /config/$component, /jobs]
 tags: [configuration, draft, review, apply, deploy, validation, kamailio -c, named-checkconf, promtool, diff, conflict, drift, Advanced mode, Monaco, revision, history, rollback, secret placeholder, wizard]
 ---
 
