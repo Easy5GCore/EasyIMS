@@ -90,9 +90,14 @@ the country of the network it is registered on. The test network code (MCC/MNC `
 no country, so phones fall back to the European 425 Hz tone. So the network plays the tone instead,
 unless you choose otherwise in **PSTN → Gateway → Ringback**:
 
-- **The network plays the country tone set** (the default). The tone set is the **Tone zone**'s: for
-  `us`, 440 + 480 Hz, two seconds on and four off, as Asterisk's `indications.conf` defines it for
-  that country. EasyIMS writes it as `/usr/share/easyims/ringback.wav` when you deploy.
+- **The network plays the country tone set** (the default). The tone set is the **Ringback tone**
+  you pick, or by default the **Tone zone**'s: for `us`, 440 + 480 Hz, two seconds on and four off,
+  as Asterisk's `indications.conf` defines it for that country. The list covers the United States /
+  Canada, the United Kingdom, Europe (CEPT 425 Hz), Australia, New Zealand, Japan, India, China,
+  Brazil, Mexico and the other countries whose cadence differs, each with its cadence, and
+  **Listen** plays a few seconds of the one you chose. EasyIMS writes it as
+  `/usr/share/easyims/ringback.wav` when you deploy. A deploy that only changes the tone rewrites
+  that file and restarts nothing, because rtpengine reads the file each time it plays it.
 - **Each phone plays its own tone.** The network adds nothing.
 
 How it works. The called phone answers the INVITE with a `183 Session Progress` that carries its

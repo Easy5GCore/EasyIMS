@@ -1,10 +1,13 @@
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   ChevronLeft,
   Grid3x3,
+  Play,
   Plus,
   Route as RouteIcon,
+  Square,
   Trash2,
   X,
 } from "lucide-react";
@@ -46,7 +49,14 @@ import {
   type ShortCode,
 } from "@/components/pstn/common";
 import { DIDTable } from "@/components/pstn/dids";
-import { ringbackToneError, toneZones } from "@/lib/ringback";
+import {
+  ringbackSampleId,
+  ringbackSampleURL,
+  ringbackToneError,
+  ringbackToneLabel,
+  toneZones,
+  type RingbackProfile,
+} from "@/lib/ringback";
 import { EmergencyAckStatus } from "@/components/config/EmergencyAck";
 
 // The PSTN settings editors other than carriers, shared by the page's
@@ -855,6 +865,61 @@ export function EmergencySection({ p, set }: Props) {
 
 /* ---------- Gateway ---------- */
 
+/** ListenButton plays a few seconds of a ringback tone in the browser. */
+function ListenButton({ id }: { id: string }) {
+  const [state, setState] = useState<"idle" | "playing" | "error">("idle");
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    return () => audio.current?.pause();
+  }, []);
+  // A new choice stops the one playing.
+  useEffect(() => {
+    audio.current?.pause();
+    setState("idle");
+  }, [id]);
+  const toggle = () => {
+    if (state === "playing") {
+      audio.current?.pause();
+      setState("idle");
+      return;
+    }
+    if (!/^[a-z]{2}$/.test(id)) {
+      setState("error");
+      return;
+    }
+    const a = new Audio(ringbackSampleURL(id));
+    audio.current = a;
+    a.onended = () => setState("idle");
+    a.onerror = () => setState("error");
+    // About two rings, then stop.
+    const stop = window.setTimeout(() => {
+      a.pause();
+      setState("idle");
+    }, 8000);
+    a.addEventListener("pause", () => window.clearTimeout(stop), {
+      once: true,
+    });
+    setState("playing");
+    a.play().catch(() => setState("error"));
+  };
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      onClick={toggle}
+      aria-label="Listen to the ringback tone"
+      title={state === "error" ? "The tone could not be played" : undefined}
+    >
+      {state === "playing" ? (
+        <Square className="h-4 w-4" />
+      ) : (
+        <Play className="h-4 w-4" />
+      )}
+      {state === "playing" ? "Stop" : state === "error" ? "Retry" : "Listen"}
+    </Button>
+  );
+}
+
 /**
  * GatewaySection edits the gateway itself. compact (the wizard) shows only
  * what a first setup needs: on/off, the IMS-side and media addresses and
@@ -864,7 +929,8 @@ export function GatewaySection({
   p,
   set,
   compact,
-}: Props & { compact?: boolean }) {
+  ringbackTones = [],
+}: Props & { compact?: boolean; ringbackTones?: RingbackProfile[] }) {
   const media = p.media_ip ?? "";
   const ringback = p.ringback ?? "network";
   const e = {
@@ -885,7 +951,7 @@ export function GatewaySection({
         : undefined,
     tone: !toneZoneRe.test(p.tone_zone)
       ? "A two-letter country code"
-      : ringbackToneError(ringback, p.tone_zone),
+      : ringbackToneError(ringback, p.tone_zone, p.ringback_tone),
   };
   return (
     <>
@@ -1015,6 +1081,35 @@ export function GatewaySection({
               <option value="phone">Each phone plays its own tone</option>
             </Select>
           </Field>
+          {ringback === "network" && (
+            <Field
+              label="Ringback tone"
+              hint="The tone the network plays. It can differ from the gateway's tone zone; a change is only a new audio file, so nothing restarts."
+            >
+              <div className="flex items-center gap-2">
+                <Select
+                  value={p.ringback_tone ?? ""}
+                  aria-label="Ringback tone"
+                  onChange={(ev) =>
+                    set(
+                      (s) =>
+                        void (s.ringback_tone = ev.target.value || undefined),
+                    )
+                  }
+                >
+                  <option value="">Same as the PSTN tone zone</option>
+                  {ringbackTones.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {ringbackToneLabel(t)}
+                    </option>
+                  ))}
+                </Select>
+                <ListenButton
+                  id={ringbackSampleId(p.ringback_tone, p.tone_zone)}
+                />
+              </div>
+            </Field>
+          )}
           <Field
             label="Tone zone"
             error={e.tone}

@@ -94,3 +94,47 @@ func TestUnknownZoneAndBadDefinitions(t *testing.T) {
 		}
 	}
 }
+
+func TestProfiles(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range Profiles() {
+		if seen[p.ID] {
+			t.Errorf("duplicate profile %q", p.ID)
+		}
+		seen[p.ID] = true
+		if !Has(p.Zone) || p.Label == "" || p.Description == "" {
+			t.Errorf("profile %+v is incomplete", p)
+		}
+		if _, err := WAV(p.Zone); err != nil {
+			t.Errorf("%s: %v", p.ID, err)
+		}
+	}
+	for _, id := range []string{"us", "uk", "eu", "au", "nz", "jp", "in", "cn", "br", "mx"} {
+		if !seen[id] {
+			t.Errorf("the list lacks %q", id)
+		}
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	for def, want := range map[string]string{
+		"440+480/2000,0/4000":                  "440+480 Hz, 2 s on / 4 s off",
+		"425/1000,0/4000":                      "425 Hz, 1 s on / 4 s off",
+		"400+450/400,0/200,400+450/400,0/2000": "400+450 Hz, 0.4 s on / 0.2 s off / 0.4 s on / 2 s off",
+		"400*25/400,0/200,400*25/400,0/2000":   "400 Hz modulated at 25 Hz, 0.4 s on / 0.2 s off / 0.4 s on / 2 s off",
+	} {
+		if got := Describe(def); got != want {
+			t.Errorf("%s: got %q want %q", def, got, want)
+		}
+	}
+}
+
+func TestSampleIsShort(t *testing.T) {
+	b, err := SampleWAV("us", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) > 8000*2*13 || len(b) < 8000*2*8 {
+		t.Fatalf("sample is %d bytes", len(b))
+	}
+}

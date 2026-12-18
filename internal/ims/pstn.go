@@ -41,6 +41,11 @@ type PSTN struct {
 	// of ToneZone) or each phone itself (it picks a tone set from the
 	// network's country code, and the lab PLMN 001/01 maps to none).
 	Ringback string `json:"ringback" required:"false" enum:"network,phone" doc:"Who plays the ringing tone on calls between our phones: network (the country tone set above) or phone (each phone's own tone)"`
+	// RingbackTone picks the tone the network plays when Ringback is
+	// "network": a tones profile id (us, uk, eu...). Empty means the tone
+	// set of ToneZone, which is what sites had before the choice existed.
+	// Only the WAV the agent writes depends on it, never a service's file.
+	RingbackTone string `json:"ringback_tone,omitempty" required:"false" doc:"The tone the network plays as ringback: us, uk, eu (CEPT 425 Hz), au, nz, jp, in, cn, br, mx and others. Empty: the tone set of the tone zone"`
 	// Language is the prompt language; the installer ships English.
 	Language  string        `json:"language" enum:"en"`
 	Numbering NumberingPlan `json:"numbering"`
@@ -62,6 +67,15 @@ type PSTN struct {
 
 // RingbackFile is where the agent writes the ringback tone rtpengine plays.
 func (Site) RingbackFile() string { return agentapi.RingbackFile }
+
+// RingbackZone is the tone set (a key of tones.Ring) the network ringback
+// plays: the chosen ringback tone's, else the PSTN tone zone's.
+func (p PSTN) RingbackZone() string {
+	if z, ok := tones.ProfileZone(p.RingbackTone); ok {
+		return z
+	}
+	return p.ToneZone
+}
 
 // Who plays the ringback tone on calls between our phones.
 const (
@@ -517,8 +531,12 @@ func (p PSTN) validate(s Site) []error {
 	switch p.Ringback {
 	case RingbackPhone:
 	case RingbackNetwork:
-		if !tones.Has(p.ToneZone) {
-			bad("the network ringback has no tone for zone %q; use one of %s, or let each phone play its own tone", p.ToneZone, strings.Join(tones.Zones(), " "))
+		if p.RingbackTone != "" {
+			if _, ok := tones.ProfileZone(p.RingbackTone); !ok {
+				bad("ringback tone %q must be one of %s, or empty for the tone zone's", p.RingbackTone, strings.Join(tones.ProfileIDs(), " "))
+			}
+		} else if !tones.Has(p.ToneZone) {
+			bad("the network ringback has no tone for zone %q; use one of %s, pick a ringback tone, or let each phone play its own tone", p.ToneZone, strings.Join(tones.Zones(), " "))
 		}
 	default:
 		bad("ringback %q must be %q or %q", p.Ringback, RingbackNetwork, RingbackPhone)

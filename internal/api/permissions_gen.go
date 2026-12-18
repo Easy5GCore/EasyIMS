@@ -128,6 +128,7 @@ var operationAuth = map[string]opAuth{
 	"getPacketCoreStatus":          {Permissions: []string{"config.read"}},
 	"getRestoreStatus":             {Public: true},
 	"getRevision":                  {Permissions: []string{"config.read"}},
+	"getRingbackToneSample":        {Permissions: []string{"config.read"}},
 	"getRoutingConfig":             {Permissions: []string{"network.read"}},
 	"getRoutingEvents":             {Permissions: []string{"network.read"}},
 	"getRoutingRIB":                {Permissions: []string{"network.read"}},

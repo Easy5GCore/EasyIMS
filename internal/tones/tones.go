@@ -132,7 +132,10 @@ func parse(def string) ([]segment, error) {
 
 // Samples returns the 16-bit mono PCM of the zone's ringback, repeating the
 // cadence for Seconds seconds (a whole number of cycles).
-func Samples(zone string) ([]int16, error) {
+func Samples(zone string) ([]int16, error) { return samples(zone, Seconds) }
+
+// samples is Samples for a given length in seconds.
+func samples(zone string, seconds int) ([]int16, error) {
 	def, ok := Ring[zone]
 	if !ok {
 		return nil, fmt.Errorf("no ringback tone is defined for zone %q", zone)
@@ -145,7 +148,7 @@ func Samples(zone string) ([]int16, error) {
 	for _, s := range segs {
 		cycleMs += s.ms
 	}
-	cycles := (Seconds*1000 + cycleMs - 1) / cycleMs
+	cycles := (seconds*1000 + cycleMs - 1) / cycleMs
 	var out []int16
 	t := 0 // samples since the start, so the phase runs on across segments
 	for c := 0; c < cycles; c++ {
@@ -179,8 +182,14 @@ func Samples(zone string) ([]int16, error) {
 }
 
 // WAV returns the zone's ringback as a PCM WAV file (8 kHz, 16-bit, mono).
-func WAV(zone string) ([]byte, error) {
-	pcm, err := Samples(zone)
+func WAV(zone string) ([]byte, error) { return wav(zone, Seconds) }
+
+// SampleWAV is a short WAV of the zone's ringback, for listening to it: at
+// least the given number of seconds, rounded up to whole cadence cycles.
+func SampleWAV(zone string, seconds int) ([]byte, error) { return wav(zone, seconds) }
+
+func wav(zone string, seconds int) ([]byte, error) {
+	pcm, err := samples(zone, seconds)
 	if err != nil {
 		return nil, err
 	}
@@ -200,4 +209,109 @@ func WAV(zone string) ([]byte, error) {
 	_ = binary.Write(&b, binary.LittleEndian, dataLen)
 	_ = binary.Write(&b, binary.LittleEndian, pcm)
 	return b.Bytes(), nil
+}
+
+// Profile is one ringback tone the admin can pick: a label for the list and
+// the tone set (a key of Ring) it plays. Several countries share one tone
+// set (the European 425 Hz one), so the list holds one entry for each set
+// people look for, not one for each country.
+type Profile struct {
+	ID    string `json:"id" doc:"The value of the ringback tone setting"`
+	Label string `json:"label" doc:"Name in the list"`
+	// Zone is the key of Ring the profile plays.
+	Zone        string `json:"zone" doc:"The tone zone whose definition it plays"`
+	Description string `json:"description" doc:"The cadence, such as 440+480 Hz, 2 s on / 4 s off"`
+}
+
+// profileDefs are the profiles in list order: the big markets first.
+var profileDefs = []struct{ id, label, zone string }{
+	{"us", "United States / Canada", "us"},
+	{"uk", "United Kingdom", "uk"},
+	{"eu", "Europe (CEPT 425 Hz)", "de"},
+	{"au", "Australia", "au"},
+	{"nz", "New Zealand", "nz"},
+	{"jp", "Japan", "jp"},
+	{"in", "India", "in"},
+	{"cn", "China", "cn"},
+	{"br", "Brazil", "br"},
+	{"mx", "Mexico", "mx"},
+	{"fr", "France", "fr"},
+	{"es", "Spain", "es"},
+	{"at", "Austria", "at"},
+	{"be", "Belgium", "be"},
+	{"hu", "Hungary", "hu"},
+	{"pt", "Portugal", "pt"},
+	{"se", "Sweden", "se"},
+	{"cl", "Chile", "cl"},
+	{"il", "Israel", "il"},
+	{"za", "South Africa", "za"},
+	{"sg", "Singapore", "sg"},
+	{"my", "Malaysia", "my"},
+	{"th", "Thailand", "th"},
+	{"tw", "Taiwan", "tw"},
+	{"ph", "Philippines", "ph"},
+}
+
+// Profiles returns the ringback tones to pick from, in list order.
+func Profiles() []Profile {
+	out := make([]Profile, 0, len(profileDefs))
+	for _, d := range profileDefs {
+		out = append(out, Profile{ID: d.id, Label: d.label, Zone: d.zone, Description: Describe(Ring[d.zone])})
+	}
+	return out
+}
+
+// ProfileZone returns the tone zone of a profile id.
+func ProfileZone(id string) (string, bool) {
+	for _, d := range profileDefs {
+		if d.id == id {
+			return d.zone, true
+		}
+	}
+	return "", false
+}
+
+// ProfileIDs lists the profile ids.
+func ProfileIDs() []string {
+	out := make([]string, 0, len(profileDefs))
+	for _, d := range profileDefs {
+		out = append(out, d.id)
+	}
+	return out
+}
+
+// Describe says a cadence in words: "440+480 Hz, 2 s on / 4 s off". A
+// definition that does not parse comes back as it is.
+func Describe(def string) string {
+	segs, err := parse(def)
+	if err != nil {
+		return def
+	}
+	secs := func(ms int) string { return strconv.FormatFloat(float64(ms)/1000, 'f', -1, 64) + " s" }
+	var tone, cad []string
+	for _, sg := range segs {
+		if len(sg.freqs) == 0 {
+			cad = append(cad, secs(sg.ms)+" off")
+			continue
+		}
+		var fs []string
+		for k, hz := range sg.freqs {
+			f := strconv.FormatFloat(hz, 'f', -1, 64)
+			if sg.mods[k] > 0 {
+				f += " Hz modulated at " + strconv.FormatFloat(sg.mods[k], 'f', -1, 64) + " Hz"
+			}
+			fs = append(fs, f)
+		}
+		name := strings.Join(fs, "+")
+		if len(tone) == 0 || tone[len(tone)-1] != name {
+			tone = append(tone, name)
+		}
+		cad = append(cad, secs(sg.ms)+" on")
+	}
+	hz := " Hz"
+	if strings.Contains(strings.Join(tone, ""), "Hz") {
+		hz = ""
+	}
+	// Collapse a doubled cadence ("0.4 on / 0.2 off / 0.4 on / 2 off") as written.
+	return strings.Join(tone, ", ") + hz + ", " + strings.Join(cad, " / ")
 }

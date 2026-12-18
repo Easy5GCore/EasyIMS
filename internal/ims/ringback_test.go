@@ -31,6 +31,10 @@ func TestRingbackValidation(t *testing.T) {
 		// The zone is checked with the gateway off too: the ringback is not the gateway's.
 		{"network, gateway off, bad zone", func(s *Site) { s.PSTN.Enabled = false; s.PSTN.ToneZone = "ca" }, `no tone for zone "ca"`},
 		{"phone's own tone, any zone", func(s *Site) { s.PSTN.Ringback = RingbackPhone; s.PSTN.ToneZone = "ca" }, ""},
+		{"chosen tone, any zone", func(s *Site) { s.PSTN.ToneZone = "ca"; s.PSTN.RingbackTone = "au" }, ""},
+		{"chosen tone, zone differs", func(s *Site) { s.PSTN.RingbackTone = "eu" }, ""},
+		{"chosen tone unknown", func(s *Site) { s.PSTN.RingbackTone = "xx" }, `ringback tone "xx" must be one of`},
+		{"chosen tone is a profile, not a zone", func(s *Site) { s.PSTN.RingbackTone = "de" }, `ringback tone "de" must be one of`},
 		{"unknown mode", func(s *Site) { s.PSTN.Ringback = "both" }, `ringback "both" must be`},
 	}
 	for _, c := range cases {
@@ -162,5 +166,49 @@ func TestRingbackScriptLogic(t *testing.T) {
 	f = f[:strings.Index(f, "\n}\n")]
 	if a, b := strings.Index(f, "route(PSTN_handling)"), strings.Index(f, "$avp(s:eims_rb) = 1"); a < 0 || b < a {
 		t.Error("the ringback mark must come after route(PSTN_handling), which sends PSTN-bound calls elsewhere")
+	}
+}
+
+func TestRingbackToneZone(t *testing.T) {
+	p := PSTN{ToneZone: "uk"}
+	if p.RingbackZone() != "uk" {
+		t.Fatalf("no choice: %q, want the tone zone's", p.RingbackZone())
+	}
+	p.RingbackTone = "eu"
+	if p.RingbackZone() != "de" {
+		t.Fatalf("eu plays zone %q", p.RingbackZone())
+	}
+}
+
+// A new ringback tone is only a new WAV that rtpengine reads when it plays
+// it: no rendered file changes, so no service restarts or reloads.
+func TestRingbackToneChangeRestartsNothing(t *testing.T) {
+	a := planSite()
+	b := planSite()
+	b.PSTN.RingbackTone = "au"
+	if err := b.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	fa, err := Render(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb, err := Render(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fa) != len(fb) {
+		t.Fatalf("%d files with the default tone, %d with another", len(fa), len(fb))
+	}
+	for i := range fa {
+		if fa[i].Path != fb[i].Path || fa[i].Content != fb[i].Content {
+			t.Errorf("%s differs with the ringback tone: the tone must not reach any file", fa[i].Path)
+		}
+	}
+	// Nothing changed on disk, so the plan has no restart or reload.
+	for u, act := range planFor(t, b) {
+		if act.Action != actNone {
+			t.Errorf("%s: %s (%s), want none", u, act.Action, act.Reason)
+		}
 	}
 }

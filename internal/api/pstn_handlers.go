@@ -10,6 +10,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/ims"
+	"github.com/paulmataruso/easyims/internal/tones"
 )
 
 // PSTNState is the PSTN gateway's saved settings with what the GUI needs
@@ -26,6 +27,9 @@ type PSTNState struct {
 	Addresses []AddressOption `json:"addresses"`
 	// Domain is the IMS home domain.
 	Domain string `json:"domain"`
+	// RingbackTones are the ringback tones to pick from, each with its
+	// cadence. The same definitions render the sample the Listen button plays.
+	RingbackTones []tones.Profile `json:"ringback_tones"`
 }
 
 func (s *Server) pstnState(ctx context.Context) (*PSTNState, error) {
@@ -36,7 +40,7 @@ func (s *Server) pstnState(ctx context.Context) (*PSTNState, error) {
 	eff := st.Site
 	eff.Normalize()
 	out := &PSTNState{PSTN: eff.PSTN, Deployed: st.Deployed, Problems: []string{}, Actions: ims.ShortCodeActions,
-		Addresses: []AddressOption{}, Domain: eff.Domain}
+		Addresses: []AddressOption{}, Domain: eff.Domain, RingbackTones: tones.Profiles()}
 	for _, p := range eff.Problems() {
 		if strings.HasPrefix(p, "PSTN: ") {
 			out.Problems = append(out.Problems, strings.TrimPrefix(p, "PSTN: "))
@@ -71,6 +75,31 @@ func (s *Server) registerPSTN() {
 				return nil, err
 			}
 			return &struct{ Body PSTNState }{Body: *st}, nil
+		})
+
+	type toneSampleInput struct {
+		ID string `path:"id" pattern:"^[a-z]{2}$" doc:"A ringback tone id (us, uk, eu...) or a tone zone code"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "getRingbackToneSample", Method: http.MethodGet, Path: "/pstn/ringback-tones/{id}/sample",
+		Summary: "A few seconds of a ringback tone as a WAV, to listen to before choosing it", Tags: tags,
+		Responses: map[string]*huma.Response{"200": {Description: "audio/wav", Content: map[string]*huma.MediaType{"audio/wav": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}},
+		func(ctx context.Context, in *toneSampleInput) (*huma.StreamResponse, error) {
+			if _, err := require(ctx, auth.PermConfigRead); err != nil {
+				return nil, err
+			}
+			zone := in.ID
+			if z, ok := tones.ProfileZone(in.ID); ok {
+				zone = z
+			}
+			wav, err := tones.SampleWAV(zone, 10)
+			if err != nil {
+				return nil, huma.Error404NotFound("no ringback tone " + in.ID)
+			}
+			return &huma.StreamResponse{Body: func(hc huma.Context) {
+				hc.SetHeader("Content-Type", "audio/wav")
+				hc.SetHeader("Cache-Control", "private, max-age=3600")
+				_, _ = hc.BodyWriter().Write(wav)
+			}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "savePSTN", Method: http.MethodPut, Path: "/pstn",

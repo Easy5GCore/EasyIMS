@@ -3114,6 +3114,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pstn/ringback-tones/{id}/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A few seconds of a ringback tone as a WAV, to listen to before choosing it */
+        get: operations["getRingbackToneSample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pstn/status": {
         parameters: {
             query?: never;
@@ -11344,6 +11361,8 @@ export interface components {
              * @enum {string}
              */
             ringback?: "network" | "phone";
+            /** @description The tone the network plays as ringback: us, uk, eu (CEPT 425 Hz), au, nz, jp, in, cn, br, mx and others. Empty: the tone set of the tone zone */
+            ringback_tone?: string;
             routes: components["schemas"]["PSTNRoute"][];
             /** Format: int64 */
             rtp_port_max: number;
@@ -11433,6 +11452,7 @@ export interface components {
             domain: string;
             problems: string[];
             pstn: components["schemas"]["PSTN"];
+            ringback_tones: components["schemas"]["Profile"][];
         };
         PSTNStatus: {
             /**
@@ -11647,6 +11667,16 @@ export interface components {
             /** Format: int64 */
             removed: number;
             status: string;
+        };
+        Profile: {
+            /** @description The cadence, such as 440+480 Hz, 2 s on / 4 s off */
+            description: string;
+            /** @description The value of the ringback tone setting */
+            id: string;
+            /** @description Name in the list */
+            label: string;
+            /** @description The tone zone whose definition it plays */
+            zone: string;
         };
         ProfileInBody: {
             /**
@@ -21609,6 +21639,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PstnDeployOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRingbackToneSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A ringback tone id (us, uk, eu...) or a tone zone code */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description audio/wav */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
                 };
             };
             /** @description Error */

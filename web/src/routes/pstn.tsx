@@ -311,106 +311,107 @@ export function PSTNPage() {
             </Callout>
           )}
 
-<div className="mb-4 flex justify-center">
-<Segmented<SectionKey>
-value={section}
-onChange={(k) => (k === "review" ? void review() : setSection(k))}
-options={sections.map((s) => {
-const Icon = s.icon;
-return {
-value: s.key,
-disabled:
-(s.key === "deploy" && !jobId) ||
-deploy.isPending ||
-(s.key === "review" && save.isPending),
-label: (
-<>
-<Icon className="size-3.5" /> {s.title}
-{problemSections.has(s.key) && (
-<Tip content="Has problems">
-<span>
-<Dot tone="warn" />
-</span>
-</Tip>
-)}
-{counts[s.key] !== undefined && (
-<span className="text-[11px] text-fg-subtle tabular-nums">
-{counts[s.key]}
-</span>
-)}
-</>
-),
-};
-})}
-/>
-</div>
+          <div className="mb-4 flex justify-center">
+            <Segmented<SectionKey>
+              value={section}
+              onChange={(k) => (k === "review" ? void review() : setSection(k))}
+              options={sections.map((s) => {
+                const Icon = s.icon;
+                return {
+                  value: s.key,
+                  disabled:
+                    (s.key === "deploy" && !jobId) ||
+                    deploy.isPending ||
+                    (s.key === "review" && save.isPending),
+                  label: (
+                    <>
+                      <Icon className="size-3.5" /> {s.title}
+                      {problemSections.has(s.key) && (
+                        <Tip content="Has problems">
+                          <span>
+                            <Dot tone="warn" />
+                          </span>
+                        </Tip>
+                      )}
+                      {counts[s.key] !== undefined && (
+                        <span className="text-[11px] text-fg-subtle tabular-nums">
+                          {counts[s.key]}
+                        </span>
+                      )}
+                    </>
+                  ),
+                };
+              })}
+            />
+          </div>
 
-
-            <div className="min-w-0">
-              {section === "overview" && (
-                <OverviewSection
-                  state={state}
-                  p={work}
-                  status={status.data}
-                  statusError={status.error}
-                  fetching={status.isFetching}
-                  dirty={dirty}
-                  goto={setSection}
-                  onWizard={writable ? () => setWizard(true) : undefined}
-                />
-              )}
-              {editing && section !== "overview" && (
-                <fieldset disabled={!writable} className="min-w-0 space-y-4">
-                  {section === "carriers" && (
-                    <CarriersSection
-                      p={work}
-                      set={set}
-                      addresses={state.addresses}
-                      status={status.data}
-                      readOnly={!writable}
-                    />
-                  )}
-                  {section === "routes" && <RoutesSection p={work} set={set} />}
-                  {section === "rules" && <RulesSection p={work} set={set} />}
-                  {section === "pbx" && <PBXSection p={work} set={set} />}
-                  {section === "numbers" && (
-                    <NumbersSection p={work} set={set} />
-                  )}
-                  {section === "short-codes" && (
-                    <ShortCodesSection
-                      p={work}
-                      set={set}
-                      actions={state.actions}
-                    />
-                  )}
-                  {section === "emergency" && (
-                    <EmergencySection p={work} set={set} />
-                  )}
-                  {section === "gateway" && (
-                    <GatewaySection p={work} set={set} />
-                  )}
-                </fieldset>
-              )}
-              {(section === "routes" ||
-                section === "rules" ||
-                section === "pbx") && (
-                <div className="mt-4">
-                  <TestNumber dirty={dirty} />
-                </div>
-              )}
-              {section === "review" && (
-                <ReviewSection
-                  writable={writable}
-                  problems={problems}
-                  deploying={deploy.isPending}
-                  onDeploy={(overwrite) => deploy.mutate(overwrite)}
-                  error={deploy.error}
-                />
-              )}
-              {section === "deploy" && (
-                <DeploySection jobId={jobId} onBack={() => void review()} />
-              )}
-            </div>
+          <div className="min-w-0">
+            {section === "overview" && (
+              <OverviewSection
+                state={state}
+                p={work}
+                status={status.data}
+                statusError={status.error}
+                fetching={status.isFetching}
+                dirty={dirty}
+                goto={setSection}
+                onWizard={writable ? () => setWizard(true) : undefined}
+              />
+            )}
+            {editing && section !== "overview" && (
+              <fieldset disabled={!writable} className="min-w-0 space-y-4">
+                {section === "carriers" && (
+                  <CarriersSection
+                    p={work}
+                    set={set}
+                    addresses={state.addresses}
+                    status={status.data}
+                    readOnly={!writable}
+                  />
+                )}
+                {section === "routes" && <RoutesSection p={work} set={set} />}
+                {section === "rules" && <RulesSection p={work} set={set} />}
+                {section === "pbx" && <PBXSection p={work} set={set} />}
+                {section === "numbers" && <NumbersSection p={work} set={set} />}
+                {section === "short-codes" && (
+                  <ShortCodesSection
+                    p={work}
+                    set={set}
+                    actions={state.actions}
+                  />
+                )}
+                {section === "emergency" && (
+                  <EmergencySection p={work} set={set} />
+                )}
+                {section === "gateway" && (
+                  <GatewaySection
+                    p={work}
+                    set={set}
+                    ringbackTones={state.ringback_tones}
+                  />
+                )}
+              </fieldset>
+            )}
+            {(section === "routes" ||
+              section === "rules" ||
+              section === "pbx") && (
+              <div className="mt-4">
+                <TestNumber dirty={dirty} />
+              </div>
+            )}
+            {section === "review" && (
+              <ReviewSection
+                writable={writable}
+                problems={problems}
+                deploying={deploy.isPending}
+                onDeploy={(overwrite) => deploy.mutate(overwrite)}
+                error={deploy.error}
+              />
+            )}
+            {section === "deploy" && (
+              <DeploySection jobId={jobId} onBack={() => void review()} />
+            )}
+          </div>
         </>
       )}
 
@@ -435,7 +436,8 @@ label: (
           <Badge tone="warn">
             <Dot tone="warn" /> unsaved changes
           </Badge>
-        )}            {writable && dirty && (
+        )}{" "}
+        {writable && dirty && (
           <Button
             variant="ghost"
             size="sm"

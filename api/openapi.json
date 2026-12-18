@@ -17422,6 +17422,10 @@
             ],
             "type": "string"
           },
+          "ringback_tone": {
+            "description": "The tone the network plays as ringback: us, uk, eu (CEPT 425 Hz), au, nz, jp, in, cn, br, mx and others. Empty: the tone set of the tone zone",
+            "type": "string"
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/PSTNRoute"
@@ -17656,6 +17660,12 @@
           },
           "pstn": {
             "$ref": "#/components/schemas/PSTN"
+          },
+          "ringback_tones": {
+            "items": {
+              "$ref": "#/components/schemas/Profile"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -17664,7 +17674,8 @@
           "problems",
           "actions",
           "addresses",
-          "domain"
+          "domain",
+          "ringback_tones"
         ],
         "type": "object"
       },
@@ -18215,6 +18226,34 @@
           "language",
           "original",
           "modified"
+        ],
+        "type": "object"
+      },
+      "Profile": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "description": "The cadence, such as 440+480 Hz, 2 s on / 4 s off",
+            "type": "string"
+          },
+          "id": {
+            "description": "The value of the ringback tone setting",
+            "type": "string"
+          },
+          "label": {
+            "description": "Name in the list",
+            "type": "string"
+          },
+          "zone": {
+            "description": "The tone zone whose definition it plays",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "zone",
+          "description"
         ],
         "type": "object"
       },
@@ -36702,6 +36741,53 @@
           "pstn"
         ],
         "x-permission": "config.write"
+      }
+    },
+    "/pstn/ringback-tones/{id}/sample": {
+      "get": {
+        "operationId": "getRingbackToneSample",
+        "parameters": [
+          {
+            "description": "A ringback tone id (us, uk, eu...) or a tone zone code",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "A ringback tone id (us, uk, eu...) or a tone zone code",
+              "pattern": "^[a-z]{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "audio/wav"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A few seconds of a ringback tone as a WAV, to listen to before choosing it",
+        "tags": [
+          "pstn"
+        ],
+        "x-permission": "config.read"
       }
     },
     "/pstn/status": {

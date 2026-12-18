@@ -1138,9 +1138,9 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			}
 			// Before the files: the S-CSCF that starts with the new
 			// script finds the tone where it names it.
-			res, err := p.agent.Ringback(sc, s.PSTN.ToneZone)
+			res, err := p.agent.Ringback(sc, s.PSTN.RingbackZone())
 			if err != nil {
-				return fmt.Errorf("ringback tone %q: %w", s.PSTN.ToneZone, err)
+				return fmt.Errorf("ringback tone %q: %w", s.PSTN.RingbackZone(), err)
 			}
 			if len(res.NoEncoder) > 0 {
 				sc.Log.Warn("rtpengine on this host cannot encode " + strings.Join(res.NoEncoder, ", ") + ", so a call that uses it cannot be played the network ringback (the caller's phone then makes its own tone): install libavcodec-extra (the EasyIMS installer does) and restart rtpengine")
@@ -1149,9 +1149,9 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 				sc.Log.Warn("rtpengine still runs the libavcodec that was replaced after it started: restart rtpengine-daemon.service (calls in progress lose their media) for the ringback to reach AMR calls")
 			}
 			if res.Changed {
-				sc.Detail(fmt.Sprintf("wrote the %q ringback tone to %s (%d bytes)", s.PSTN.ToneZone, res.Path, res.Bytes))
+				sc.Detail(fmt.Sprintf("wrote the %q ringback tone to %s (%d bytes)", s.PSTN.RingbackZone(), res.Path, res.Bytes))
 			} else {
-				sc.Detail(fmt.Sprintf("the %q ringback tone in %s is up to date", s.PSTN.ToneZone, res.Path))
+				sc.Detail(fmt.Sprintf("the %q ringback tone in %s is up to date", s.PSTN.RingbackZone(), res.Path))
 			}
 			return nil
 		}, nil),

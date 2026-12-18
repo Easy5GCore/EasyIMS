@@ -3,7 +3,7 @@ title: PSTN breakout overview
 summary: How calls leave the IMS for the telephone network and come back in, through the S-CSCF acting as BGCF and the Asterisk PSTN gateway.
 order: 1
 routes: [/pstn]
-settings: ["pstn.enabled", "pstn.ip", "pstn.port", "pstn.media_ip", "pstn.rtp_port_*", "pstn.transcoding", "pstn.tone_zone", "pstn.ringback", "pstn.language", "pstn.cdr"]
+settings: ["pstn.enabled", "pstn.ip", "pstn.port", "pstn.media_ip", "pstn.rtp_port_*", "pstn.transcoding", "pstn.tone_zone", "pstn.ringback", "pstn.ringback_tone", "pstn.language", "pstn.cdr"]
 tags: [BGCF, MGCF, IBCF, TrGW, Asterisk, SIP trunk, breakout, gateway, transcoding, AMR, CDR]
 ---
 
@@ -101,6 +101,7 @@ These are under **Gateway** on the PSTN Breakout page.
 | **RTP ports** (first and last) | The gateway's media ports, on both legs | `32000`–`35999` | If they collide with something. They must not overlap rtpengine's range (`20000`–`30000` by default) |
 | **Tone zone** | Country tone set for ringback and busy tones, as in Asterisk's `indications.conf`. It is also the tone the network plays on calls between your phones (see **Ringback**) | `us` | Your country's two-letter code (`uk`, `de`…) |
 | **Ringback** | Who plays the ringing tone on calls between two of your phones: **the network** (the tone zone's tone set, played by rtpengine) or **each phone** (its own tone, which on the test network code `001/01` is the European one). Shown with the gateway on or off. Calls to the PSTN use the carrier's ringback either way | The network plays it | Choose each phone's own tone to leave the phones' behaviour alone. See [Calls and media](/docs/ims/calls-and-media) for how it works and what it does not cover |
+| **Ringback tone** | The tone the network plays when it plays the ringback: United States / Canada, United Kingdom, Europe (CEPT 425 Hz), Australia, New Zealand, Japan, India, China, Brazil, Mexico and other countries whose cadence differs, each listed with its cadence (for example "440+480 Hz, 2 s on / 4 s off"). **Listen** plays a few seconds of the chosen one in your browser. Shown when the network plays the ringback | Same as the PSTN tone zone | Pick the country your users expect. It may differ from the **Tone zone**. Changing only this writes a new audio file when you deploy and restarts nothing: rtpengine reads the file when it plays it |
 | **Prompt language** | Language of the spoken prompts | `en` | English is the only language installed |
 | **AMR transcoding** | Offers AMR-WB and AMR to phones and transcodes them to and from the carrier's G.711 or G.722 | On | See the caution below |
 | **Call detail records** | Writes one CSV record per call to `/var/log/asterisk/cdr-csv` | On | Off if you don't want records kept on the host |
