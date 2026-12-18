@@ -21,7 +21,10 @@ import { fmtRelative } from "@/lib/utils";
 import { DeviceLabel } from "@/components/DeviceLabel";
 import { Page } from "@/components/layout/AppShell";
 import { ImportOpen5GS } from "@/components/subscribers/ImportOpen5GS";
-import { CoreImportBanner, ImportFromCore } from "@/components/subscribers/ImportFromCore";
+import {
+  CoreImportBanner,
+  ImportFromCore,
+} from "@/components/subscribers/ImportFromCore";
 import { useCoreLink } from "@/components/packetcore/CoreLinkCard";
 import { SubscriberBackups } from "@/components/subscribers/SubscriberBackups";
 import {
@@ -214,41 +217,46 @@ export function SubscribersPage() {
                     {s.iccid || "—"}
                   </Td>
                   <Td>
-                    {s.enabled ? (
-                      <Badge tone="ok">enabled</Badge>
-                    ) : (
-                      <Badge tone="warn">disabled</Badge>
-                    )}
+                    <div className="flex h-5 items-center">
+                      {s.enabled ? (
+                        <Badge tone="ok">enabled</Badge>
+                      ) : (
+                        <Badge tone="warn">disabled</Badge>
+                      )}
+                    </div>
                   </Td>
                   <Td>
-                    {s.registered ? (
-                      <span
-                        className="inline-flex items-center gap-2"
-                        title={[
-                          s.scscf_at && `Registered ${fmtRelative(s.scscf_at)}`,
-                          s.scscf && `S-CSCF ${s.scscf}`,
-                          s.pcscf && `P-CSCF ${s.pcscf}`,
-                        ]
-                          .filter(Boolean)
-                          .join("\n")}
-                      >
-                        <Badge tone="ok" className="cursor-default">
-                          Registered
+                    <div className="flex h-5 items-center">
+                      {s.registered ? (
+                        <span
+                          className="flex items-center gap-2"
+                          title={[
+                            s.scscf_at &&
+                              `Registered ${fmtRelative(s.scscf_at)}`,
+                            s.scscf && `S-CSCF ${s.scscf}`,
+                            s.pcscf && `P-CSCF ${s.pcscf}`,
+                          ]
+                            .filter(Boolean)
+                            .join("\n")}
+                        >
+                          <Badge tone="ok" className="cursor-default">
+                            Registered
+                          </Badge>
+                          {s.scscf_at && (
+                            <span className="text-[12px] text-fg-subtle">
+                              {fmtRelative(s.scscf_at)}
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <Badge
+                          className="cursor-default"
+                          title="No S-CSCF is assigned: the phone is not registered to IMS now."
+                        >
+                          Not registered
                         </Badge>
-                        {s.scscf_at && (
-                          <span className="text-[12px] text-fg-subtle">
-                            {fmtRelative(s.scscf_at)}
-                          </span>
-                        )}
-                      </span>
-                    ) : (
-                      <Badge
-                        className="cursor-default"
-                        title="No S-CSCF is assigned: the phone is not registered to IMS now."
-                      >
-                        Not registered
-                      </Badge>
-                    )}
+                      )}
+                    </div>
                   </Td>
                   {vmCol && (
                     <Td className="text-[12.5px]">
@@ -283,7 +291,9 @@ export function SubscribersPage() {
         </Card>
       )}
       {importing && <ImportOpen5GS onClose={() => setImporting(false)} />}
-      {importingCore && <ImportFromCore onClose={() => setImportingCore(false)} />}
+      {importingCore && (
+        <ImportFromCore onClose={() => setImportingCore(false)} />
+      )}
       {backups && <SubscriberBackups onClose={() => setBackups(false)} />}
       {adding && (
         <AddSubscriber onClose={() => setAdding(false)} onCreated={open} />
