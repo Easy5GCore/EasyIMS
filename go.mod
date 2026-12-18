@@ -17,7 +17,7 @@ require (
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/vishvananda/netlink v1.3.1
-	go.mongodb.org/mongo-driver/v2 v2.10.2
+	go.mongodb.org/mongo-driver/v2 v2.11.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
