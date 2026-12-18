@@ -3,8 +3,8 @@ title: Calls and media
 summary: How a VoLTE call is set up through the CSCFs, what happens to its SDP, codecs and preconditions, and how rtpengine carries the media.
 order: 3
 routes: [/ims]
-settings: ["ini:rtpengine.*", "modparam:rtpengine", "define:RTPENGINE_SOCK", "define:FORCE_RTPRELAY", "define:REMOVE_BITALIGNED_AMR"]
-tags: [invite, sdp, codecs, amr, amr-wb, evs, dtmf, telephone-event, preconditions, prack, update, rtpengine, rtp, media, dscp, tos, one-way audio]
+settings: ["ini:rtpengine.*", "modparam:rtpengine", "define:RTPENGINE_SOCK", "define:FORCE_RTPRELAY", "define:REMOVE_BITALIGNED_AMR", "define:RINGBACK_NETWORK", "define:RINGBACK_FILE", "define:WITH_PLAY_MEDIA"]
+tags: [ringback, p-early-media, tone zone, play_media, invite, sdp, codecs, amr, amr-wb, evs, dtmf, telephone-event, preconditions, prack, update, rtpengine, rtp, media, dscp, tos, one-way audio]
 ---
 
 A call has two halves: SIP signalling, which travels through the CSCFs, and RTP media, which
@@ -81,6 +81,43 @@ and measure every stream.
 - Emergency numbers are refused.
 
 See the [PSTN overview](/docs/pstn/overview).
+
+### Ringback between two phones
+
+On a call between two phones of the network, the caller hears a ringing tone while the called phone
+rings. A phone makes that tone itself unless the network sends audio, and it picks the tone set from
+the country of the network it is registered on. The test network code (MCC/MNC `001/01`) belongs to
+no country, so phones fall back to the European 425 Hz tone. So the network plays the tone instead,
+unless you choose otherwise in **PSTN → Gateway → Ringback**:
+
+- **The network plays the country tone set** (the default). The tone set is the **Tone zone**'s: for
+  `us`, 440 + 480 Hz, two seconds on and four off, as Asterisk's `indications.conf` defines it for
+  that country. EasyIMS writes it as `/usr/share/easyims/ringback.wav` when you deploy.
+- **Each phone plays its own tone.** The network adds nothing.
+
+How it works. The called phone answers the INVITE with a `183 Session Progress` that carries its
+SDP, then `180 Ringing`. The S-CSCF waits for the `180` with no SDP of its own, and only if the `183`
+came first (the early media session exists). Then it asks rtpengine to play the tone file to the
+caller (the call's From tag), and adds `P-Early-Media: sendonly` to the `180` so the caller's phone
+plays what arrives before the answer (RFC 5009, TS 24.229). The header is added only when rtpengine
+accepted the file, so a phone is never told to expect audio that doesn't come. The tone stops at the
+`200 OK`, on any final answer (busy, declined, a cancelled call's `487`, a timeout) and when a reply
+with SDP of its own arrives (a service's or the voicemail's early media).
+
+What it does not cover:
+
+- A called phone that sends `180 Ringing` with no SDP and no earlier `183` has no early session, so
+  there is nothing to send the tone into. Playing it anyway would need the network to answer the
+  caller's SDP itself (a back-to-back user agent, which EasyIMS is not). That caller's phone keeps its
+  own tone, as with the setting off.
+- Calls to the PSTN: the carrier's own ringback arrives as early media, and the `P-Early-Media` of the
+  gateway's provisional answers tells the phone to play it. The network adds none.
+- Voicemail and the gateway's test services play their own early media and are left alone.
+- rtpengine encodes the tone into the call's codec. A call that negotiated AMR or AMR-WB needs an
+  rtpengine that can encode it; if the host's build only decodes it, the file is refused, the caller's
+  phone keeps its own tone, and the deployment's log says so. EVS has no encoder in rtpengine at all.
+- Forwarded calls, and calls diverted to voicemail, follow the same rules: the tone is the caller's
+  while the first phone rings and stops when the answer or the voicemail's early media arrives.
 
 ### Preconditions are removed
 

@@ -46,6 +46,7 @@ import {
   type ShortCode,
 } from "@/components/pstn/common";
 import { DIDTable } from "@/components/pstn/dids";
+import { ringbackToneError, toneZones } from "@/lib/ringback";
 import { EmergencyAckStatus } from "@/components/config/EmergencyAck";
 
 // The PSTN settings editors other than carriers, shared by the page's
@@ -79,8 +80,7 @@ export function routeProblems(r: PSTNRoute, i: number, p: PSTN) {
       out.push(`Would send emergency number ${e} to a carrier.`);
   }
   for (const sc of p.short_codes) {
-    if (routeMatch(r, sc.code))
-      out.push(`Also matches short code ${sc.code}.`);
+    if (routeMatch(r, sc.code)) out.push(`Also matches short code ${sc.code}.`);
   }
   if (r.carriers.length === 0) out.push("Needs at least one carrier.");
   for (const id of r.carriers) {
@@ -465,8 +465,7 @@ export function NumberingCard({
           <ul className="grid gap-x-6 gap-y-0.5 text-[12.5px] sm:grid-cols-2">
             {examples.map((x, i) => (
               <li key={i} className="mono">
-                {x} <span className="text-fg-subtle">→</span>{" "}
-                {normalise(n, x)}
+                {x} <span className="text-fg-subtle">→</span> {normalise(n, x)}
               </li>
             ))}
           </ul>
@@ -856,13 +855,6 @@ export function EmergencySection({ p, set }: Props) {
 
 /* ---------- Gateway ---------- */
 
-const toneZones = [
-  "us", "uk", "au", "at", "be", "br", "bg", "ch", "cl", "cn", "cz", "de",
-  "dk", "ee", "es", "fi", "fr", "gr", "hu", "il", "in", "it", "jp", "lt",
-  "mx", "my", "nl", "no", "nz", "ph", "pl", "pt", "ru", "se", "sg", "th",
-  "tw", "ve", "za",
-];
-
 /**
  * GatewaySection edits the gateway itself. compact (the wizard) shows only
  * what a first setup needs: on/off, the IMS-side and media addresses and
@@ -874,6 +866,7 @@ export function GatewaySection({
   compact,
 }: Props & { compact?: boolean }) {
   const media = p.media_ip ?? "";
+  const ringback = p.ringback ?? "network";
   const e = {
     ip:
       !isIP(p.ip) || !isLoopback(p.ip)
@@ -892,7 +885,7 @@ export function GatewaySection({
         : undefined,
     tone: !toneZoneRe.test(p.tone_zone)
       ? "A two-letter country code"
-      : undefined,
+      : ringbackToneError(ringback, p.tone_zone),
   };
   return (
     <>
@@ -984,32 +977,6 @@ export function GatewaySection({
                   </div>
                 </Field>
                 <Field
-                  label="Tone zone"
-                  error={e.tone}
-                  hint="Country tone set for ringback and busy, as in Asterisk's indications.conf (us, uk, de…)."
-                >
-                  <Input
-                    className="mono"
-                    value={p.tone_zone}
-                    list="pstn-tone-zones"
-                    maxLength={2}
-                    aria-invalid={!!e.tone || undefined}
-                    onChange={(ev) =>
-                      set(
-                        (s) =>
-                          void (s.tone_zone = ev.target.value
-                            .trim()
-                            .toLowerCase()),
-                      )
-                    }
-                  />
-                  <datalist id="pstn-tone-zones">
-                    {toneZones.map((z) => (
-                      <option key={z} value={z} />
-                    ))}
-                  </datalist>
-                </Field>
-                <Field
                   label="Prompt language"
                   hint="The installer ships English prompts."
                 >
@@ -1021,6 +988,70 @@ export function GatewaySection({
             )}
           </div>
         )}
+      </Card>
+      <Card>
+        <CardHeader
+          title="Ringback"
+          description="The ringing tone a caller hears on calls between phones on this network."
+        />
+        <div className="grid gap-4 p-4 sm:grid-cols-2">
+          <Field
+            label="Who plays it"
+            hint="The network plays the tone set of the zone, or each phone plays its own tone."
+          >
+            <Select
+              value={ringback}
+              aria-label="Ringback on calls between phones"
+              onChange={(ev) =>
+                set(
+                  (s) =>
+                    void (s.ringback = ev.target.value as "network" | "phone"),
+                )
+              }
+            >
+              <option value="network">
+                The network plays the country tone set
+              </option>
+              <option value="phone">Each phone plays its own tone</option>
+            </Select>
+          </Field>
+          <Field
+            label="Tone zone"
+            error={e.tone}
+            hint="Country tone set for ringback and busy, as in Asterisk's indications.conf (us, uk, de…)."
+          >
+            <Input
+              className="mono"
+              value={p.tone_zone}
+              list="pstn-tone-zones"
+              maxLength={2}
+              aria-invalid={!!e.tone || undefined}
+              onChange={(ev) =>
+                set(
+                  (s) =>
+                    void (s.tone_zone = ev.target.value.trim().toLowerCase()),
+                )
+              }
+            />
+            <datalist id="pstn-tone-zones">
+              {toneZones.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
+          </Field>
+        </div>
+        <div className="px-4 pb-4">
+          <Callout title="Why the network plays it">
+            A phone picks its ringing tone from the country of the network it is
+            on. The test network code (MCC/MNC 001/01) belongs to no country, so
+            phones fall back to the European 425 Hz tone. With the network
+            playing it, callers hear this tone set (the US one is 440+480 Hz, 2
+            s on and 4 s off). It is played when the called phone starts
+            ringing, for calls that set up the media first (with preconditions);
+            a phone that rings without that keeps its own tone. Calls to the
+            PSTN use the carrier's ringback, and the voicemail plays its own.
+          </Callout>
+        </div>
       </Card>
       {p.enabled && (
         <Card>

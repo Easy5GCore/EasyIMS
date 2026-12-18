@@ -565,3 +565,25 @@ type HostSettingsRequest struct {
 	Timezone string `json:"timezone,omitempty"`
 	Hostname string `json:"hostname,omitempty"`
 }
+
+// RingbackFile is the ringback tone rtpengine plays to a caller (the
+// S-CSCF's play_media names it). It is a WAV, so the agent writes it rather
+// than the text file writer.
+const RingbackFile = "/usr/share/easyims/ringback.wav"
+
+// RingbackRequest asks the agent to generate the ringback file for a tone
+// zone (a key of tones.Ring).
+type RingbackRequest struct {
+	Zone string `json:"zone"`
+}
+
+// RingbackResponse says what the agent did.
+type RingbackResponse struct {
+	Path    string `json:"path"`
+	Bytes   int    `json:"bytes"`
+	Changed bool   `json:"changed"`
+	// NoEncoder lists the phone codecs (AMR, AMR-WB) the host's rtpengine
+	// can decode but not encode: a call that negotiated one of them cannot
+	// be played the ringback, and its caller's phone keeps its own tone.
+	NoEncoder []string `json:"no_encoder,omitempty"`
+}

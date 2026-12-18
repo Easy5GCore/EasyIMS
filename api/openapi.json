@@ -17406,6 +17406,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "ringback": {
+            "description": "Who plays the ringing tone on calls between our phones: network (the country tone set above) or phone (each phone's own tone)",
+            "enum": [
+              "network",
+              "phone"
+            ],
+            "type": "string"
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/PSTNRoute"

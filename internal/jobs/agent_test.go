@@ -96,6 +96,10 @@ func (f *fakeAgent) UnitAction(_ context.Context, unit, action string) (*agentap
 		Status: agentapi.UnitStatus{Name: unit, ActiveState: "active", SubState: "running", MainPID: 4242, UnitFileState: "enabled"}}, nil
 }
 
+func (f *fakeAgent) Ringback(_ context.Context, zone string) (*agentapi.RingbackResponse, error) {
+	return &agentapi.RingbackResponse{Path: agentapi.RingbackFile}, nil
+}
+
 func (f *fakeAgent) ProvisionDB(_ context.Context, req agentapi.DBProvisionRequest) (*agentapi.DBProvisionResponse, error) {
 	if req.Password == "" {
 		return nil, errors.New("no password")

@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/tones"
 )
 
 // PSTN is the PSTN gateway: one Asterisk 22 from the Ubuntu archive that
@@ -34,6 +36,11 @@ type PSTN struct {
 	// AMR handsets and G.711/G.722 carriers work.
 	Transcoding bool   `json:"transcoding" doc:"Transcode AMR/AMR-WB to and from G.711/G.722. AMR is patent-encumbered: check licensing before commercial use"`
 	ToneZone    string `json:"tone_zone" doc:"Country tone set (ringback, busy) as in Asterisk indications.conf, such as us, uk, de"`
+	// Ringback says who makes the ringing tone a caller hears on a call
+	// between two of our phones: the network (rtpengine plays the tone set
+	// of ToneZone) or each phone itself (it picks a tone set from the
+	// network's country code, and the lab PLMN 001/01 maps to none).
+	Ringback string `json:"ringback" required:"false" enum:"network,phone" doc:"Who plays the ringing tone on calls between our phones: network (the country tone set above) or phone (each phone's own tone)"`
 	// Language is the prompt language; the installer ships English.
 	Language  string        `json:"language" enum:"en"`
 	Numbering NumberingPlan `json:"numbering"`
@@ -52,6 +59,15 @@ type PSTN struct {
 	Extensions   []SubscriberExtension `json:"extensions" required:"false" doc:"Short extensions PBX users dial and see for subscribers"`
 	Currency     string                `json:"currency" required:"false" doc:"Label for the carriers' rates, such as USD"`
 }
+
+// RingbackFile is where the agent writes the ringback tone rtpengine plays.
+func (Site) RingbackFile() string { return agentapi.RingbackFile }
+
+// Who plays the ringback tone on calls between our phones.
+const (
+	RingbackNetwork = "network"
+	RingbackPhone   = "phone"
+)
 
 // NumberingPlan turns what subscribers and carriers send into one form:
 // international digits without "+" (the form MSISDNs are stored in).
@@ -216,6 +232,9 @@ func (p *PSTN) normalize() {
 	}
 	if p.ToneZone == "" {
 		p.ToneZone = "us"
+	}
+	if p.Ringback == "" {
+		p.Ringback = RingbackNetwork
 	}
 	if p.Language == "" {
 		p.Language = "en"
@@ -493,8 +512,19 @@ func userSecret(name string) bool {
 func (p PSTN) validate(s Site) []error {
 	var errs []error
 	bad := func(f string, a ...any) { errs = append(errs, fmt.Errorf("PSTN: "+f, a...)) }
+	// The ringback between phones is the network's whether or not the PSTN
+	// gateway runs.
+	switch p.Ringback {
+	case RingbackPhone:
+	case RingbackNetwork:
+		if !tones.Has(p.ToneZone) {
+			bad("the network ringback has no tone for zone %q; use one of %s, or let each phone play its own tone", p.ToneZone, strings.Join(tones.Zones(), " "))
+		}
+	default:
+		bad("ringback %q must be %q or %q", p.Ringback, RingbackNetwork, RingbackPhone)
+	}
 	if !p.Enabled {
-		return nil
+		return errs
 	}
 	if a, err := netip.ParseAddr(p.IP); err != nil || !a.IsLoopback() {
 		bad("the gateway's IMS address %q must be a loopback address such as 127.0.1.4", p.IP)

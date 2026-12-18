@@ -11335,6 +11335,11 @@ export interface components {
             numbering: components["schemas"]["NumberingPlan"];
             /** Format: int64 */
             port: number;
+            /**
+             * @description Who plays the ringing tone on calls between our phones: network (the country tone set above) or phone (each phone's own tone)
+             * @enum {string}
+             */
+            ringback?: "network" | "phone";
             routes: components["schemas"]["PSTNRoute"][];
             /** Format: int64 */
             rtp_port_max: number;

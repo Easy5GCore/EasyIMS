@@ -10,6 +10,14 @@ listen=tcp:[[.SCSCF.IP]]:[[.SCSCF.Port]]
 #!define PROM_PORT [[.Metrics.Ports.SCSCF]][[else]]##!define WITH_PROMETHEUS[[end]]
 // PSTN breakout: dispatcher set 1 is the PSTN gateway while it is on.
 [[if .PSTN.Enabled]]#!define WITH_PSTN_GW[[else]]##!define WITH_PSTN_GW[[end]]
+// Ringback between our phones: the network plays the country tone set
+// (rtpengine, the P-CSCF's media relay) instead of each phone's own tone.
+[[if eq .PSTN.Ringback "network"]]#!define RINGBACK_NETWORK
+#!define RINGBACK_FILE "[[.RingbackFile]]"[[else]]##!define RINGBACK_NETWORK[[end]]
+// rtpengine's control socket, for play_media (the ringback and the
+// out-of-credit warning tone).
+#!define RTPENGINE_SOCK "udp:ims-agw.[[.Domain]]:2223"
+[[if or (eq .PSTN.Ringback "network") (and .Charging.Enabled .Charging.OutOfCredit.Warning)]]#!define WITH_PLAY_MEDIA[[else]]##!define WITH_PLAY_MEDIA[[end]]
 // Voicemail (ADR-0033): the voicemail instance's address, to tell a call that
 // ended there (call records, ADR-0036).
 [[if .MMTel.Voicemail.Enabled]]#!define VM_IP "[[.MMTel.Voicemail.IP]]"[[else]]##!define VM_IP "-"[[end]]
@@ -75,7 +83,6 @@ alias=scscf.[[.Domain]]
 #!define RO_IMSI_RE "[[.ChargingIMSIRe]]"
 #!define RO_TAS_IP "[[.ChargingTASIP]]"
 [[if and .MMTel.Enabled .MMTel.Conference.Enabled]]#!define RO_CONF_DOMAIN "conf.[[.Domain]]"[[else]]##!define RO_CONF_DOMAIN[[end]]
-#!define RTPENGINE_SOCK "udp:ims-agw.[[.Domain]]:2223"
 // Never charged: the emergency numbers, the emergency routing test and the
 // exempt numbers (urn:service:sos is matched in the script).
 [[if .ChargingExemptRe]]#!define RO_EXEMPT "[[.ChargingExemptRe]]"[[else]]##!define RO_EXEMPT[[end]]

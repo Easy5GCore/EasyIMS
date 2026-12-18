@@ -21,6 +21,8 @@ type AgentClient interface {
 	UnitAction(ctx context.Context, unit, action string) (*agentapi.UnitActionResponse, error)
 	ProvisionDB(ctx context.Context, req agentapi.DBProvisionRequest) (*agentapi.DBProvisionResponse, error)
 	Prerequisites(ctx context.Context) ([]agentapi.Prerequisite, error)
+	// Ringback writes the ringback tone file of a tone zone.
+	Ringback(ctx context.Context, zone string) (*agentapi.RingbackResponse, error)
 }
 
 // TracedAgent records every agent call made inside a job (found through

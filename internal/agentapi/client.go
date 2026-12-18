@@ -285,3 +285,9 @@ func (c *Client) HostSettings(ctx context.Context, req HostSettingsRequest) (*Ti
 	var out TimeState
 	return &out, c.do(ctx, "POST", "/v1/host/settings", req, &out)
 }
+
+// Ringback writes the ringback tone file of a tone zone on the host.
+func (c *Client) Ringback(ctx context.Context, zone string) (*RingbackResponse, error) {
+	var out RingbackResponse
+	return &out, c.do(ctx, "POST", "/v1/ims/ringback", RingbackRequest{Zone: zone}, &out)
+}

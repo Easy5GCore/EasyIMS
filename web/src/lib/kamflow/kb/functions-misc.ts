@@ -609,7 +609,7 @@ export const miscFunctions: FnDoc[] = [
     summary:
       "S-CSCF: asks rtpengine to play a sound file into a call's media, to one side of the call.",
     details:
-      "Used only in event_route[charging:outofcredit] (RO_WARNING_TONE): the out-of-credit warning tone, played to the subscriber who pays RO_WARNING_SECS before ims_charging ends the call. The S-CSCF doesn't relay media itself; it sends the `play media` command to the same rtpengine the P-CSCF anchors the call's media in (RTPENGINE_SOCK, ims-agw.<domain>:2223), which finds the call by Call-ID and tag.\n\n" +
+      "Used by route[RINGBACK_REPLY] (RINGBACK_NETWORK: the ringback played to the caller while the called phone rings) and by event_route[charging:outofcredit] (RO_WARNING_TONE): the out-of-credit warning tone, played to the subscriber who pays RO_WARNING_SECS before ims_charging ends the call. The S-CSCF doesn't relay media itself; it sends the `play media` command to the same rtpengine the P-CSCF anchors the call's media in (RTPENGINE_SOCK, ims-agw.<domain>:2223), which finds the call by Call-ID and tag.\n\n" +
       "The flags are `key=value` words separated by spaces: `call-id=` the call, `from-tag=` the side that hears the file (the caller's From tag, or the called subscriber's To tag for terminating charging), `file=` the WAV file on the relay's host (RO_TONE_FILE).",
     params: [
       {
@@ -622,6 +622,24 @@ export const miscFunctions: FnDoc[] = [
     pitfalls:
       "The file must exist on the media relay's host, which reads it itself; the S-CSCF never opens it.",
     docUrl: DOC + "rtpengine.html#rtpengine.f.play_media",
+  },
+
+  {
+    name: "stop_media",
+    module: "rtpengine",
+    summary:
+      "S-CSCF: asks rtpengine to stop the sound file it plays into a call (the ringback).",
+    details:
+      "Used by route[RINGBACK_STOP]: when the called phone answers, the call ends or is refused, or the called side's own early media starts, the ringback stops. The command goes to the same rtpengine as `play_media()`, which finds the call by Call-ID and tag.",
+    params: [
+      {
+        name: "flags",
+        doc: "The rtpengine flags as one string, here `$var(f)`: `call-id=<Call-ID> from-tag=<tag>`, the call and the side that hears the file.",
+      },
+    ],
+    returns:
+      "1 when rtpengine stopped it; -1 when it refused (no such call, nothing playing) or didn't answer. The script only logs it at debug level.",
+    docUrl: DOC + "rtpengine.html#rtpengine.f.stop_media",
   },
 
   /* ------------------------------------------------------------------ */

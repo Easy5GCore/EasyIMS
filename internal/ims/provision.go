@@ -37,6 +37,8 @@ type Agent interface {
 	UnitAction(ctx context.Context, unit, action string) (*agentapi.UnitActionResponse, error)
 	ProvisionDB(ctx context.Context, req agentapi.DBProvisionRequest) (*agentapi.DBProvisionResponse, error)
 	Prerequisites(ctx context.Context) ([]agentapi.Prerequisite, error)
+	// Ringback writes the ringback tone file of a tone zone.
+	Ringback(ctx context.Context, zone string) (*agentapi.RingbackResponse, error)
 }
 
 // Provisioner deploys and reconfigures the IMS core.
@@ -1126,6 +1128,27 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 				case len(res.SeededTables) > 0:
 					dbChanged[d.component] = "its database was filled in"
 				}
+			}
+			return nil
+		}, nil),
+		step("Install the ringback tone", func(sc *jobs.StepContext) error {
+			if s.PSTN.Ringback != RingbackNetwork {
+				sc.Detail("the phones play their own ringback")
+				return nil
+			}
+			// Before the files: the S-CSCF that starts with the new
+			// script finds the tone where it names it.
+			res, err := p.agent.Ringback(sc, s.PSTN.ToneZone)
+			if err != nil {
+				return fmt.Errorf("ringback tone %q: %w", s.PSTN.ToneZone, err)
+			}
+			if len(res.NoEncoder) > 0 {
+				sc.Log.Warn("rtpengine on this host cannot encode " + strings.Join(res.NoEncoder, ", ") + ", so a call that uses it cannot be played the network ringback (the caller's phone then makes its own tone); this is rtpengine's build, not a setting")
+			}
+			if res.Changed {
+				sc.Detail(fmt.Sprintf("wrote the %q ringback tone to %s (%d bytes)", s.PSTN.ToneZone, res.Path, res.Bytes))
+			} else {
+				sc.Detail(fmt.Sprintf("the %q ringback tone in %s is up to date", s.PSTN.ToneZone, res.Path))
 			}
 			return nil
 		}, nil),

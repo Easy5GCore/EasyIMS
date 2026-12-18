@@ -250,7 +250,7 @@ export const scscfRoutes: RouteDoc[] = [
       "Last originating step for a request that has passed all originating ASs. For INVITE it runs the BGCF logic; everything that is not handled there is sent to the I-CSCF, which finds the callee's S-CSCF with an LIR.",
     steps:
       "1. INVITE: `route(PSTN_handling)`. Emergency calls are refused and short codes go to the PSTN gateway there (both end the script); with online charging the CCR-Initial is sent there (the script stops and `route[RO_ORIG_REPLY]` comes back here with the answer); otherwise it may set `$avp(eims_onnet)`.\n" +
-      "2. `t_on_reply(\"orig_reply\")`.\n" +
+      "2. `t_on_reply(\"orig_reply\")`. With `RINGBACK_NETWORK` an INVITE is marked `$avp(s:eims_rb)` here, after the PSTN handling: only a call that goes to a subscriber of ours may be given the network's ringback.\n" +
       "3. `$avp(eims_onnet) == 1` (callee not registered on this S-CSCF): `t_on_failure(\"ONNET_failure\")`, so a 604 \"HSS User Unknown\" from the I-CSCF can become a PSTN call.\n" +
       "4. `$du = ICSCF_URI` and `t_relay()`. The R-URI is unchanged (the callee), only the next hop is the I-CSCF.",
     ims: "S-CSCF forwarding towards the terminating network via the I-CSCF (TS 24.229 §5.4.3.2); BGCF role per TS 24.229 §5.6.",
@@ -262,8 +262,34 @@ export const scscfRoutes: RouteDoc[] = [
     name: "orig_reply",
     title: "Replies to the caller's initial request",
     purpose:
-      "Runs for each reply to an originating initial request (from the I-CSCF side). It only calls `route(apply_privacy)`, which removes the answering party's `P-Asserted-Identity` when the reply asks for privacy.",
-    related: ["FINAL_ORIG", "isc_orig_failure", "apply_privacy"],
+      "Runs for each reply to an originating initial request (from the I-CSCF side). For an answer it saves the called side's access and video answer for the call record, with `RINGBACK_NETWORK` it runs `route(RINGBACK_REPLY)` (the ringback played by the network), and it calls `route(apply_privacy)`, which removes the answering party's `P-Asserted-Identity` when the reply asks for privacy.",
+    related: ["FINAL_ORIG", "isc_orig_failure", "apply_privacy", "RINGBACK_REPLY"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RINGBACK_REPLY",
+    title: "Ringback between our phones, played by the network",
+    purpose:
+      "With `RINGBACK_NETWORK` (PSTN > Gateway > Ringback): on a call between two of our phones the called phone's `180 Ringing` makes rtpengine play the tone set of the tone zone to the caller, and the caller's phone is told to play it with `P-Early-Media: sendonly`. A phone makes its own ringing tone from the country of its network, and the test network code 001/01 belongs to none, so it would use the European tone.",
+    steps:
+      "1. Only an INVITE marked `$avp(s:eims_rb)` in `route[FINAL_ORIG]` (it goes to a subscriber of ours, not the PSTN gateway) is handled.\n" +
+      "2. A final reply (answer, refusal, a cancelled call's 487, a timeout): if the ringback plays (`$avp(s:eims_rb_on)`), `route(RINGBACK_STOP)`.\n" +
+      "3. A reply with SDP is the early media session (the called phone's 183): remembered in `$avp(s:eims_rb_early)`; if the ringback plays, a service's or the voicemail's own early media replaces it, `route(RINGBACK_STOP)`.\n" +
+      "4. A `180` without SDP, after such a session, once, and not from the voicemail: `play_media(\"call-id=… from-tag=… file=RINGBACK_FILE\")` toward the caller (the reply's From tag). A refusal by rtpengine is logged and not tried again: the caller's phone keeps its own tone.\n" +
+      "5. Only when rtpengine accepted the file: `P-Early-Media: sendonly` is put on the 180. A phone told to expect network audio that never comes would ring silently.\n" +
+      "A `180` with no early session before it (the called phone did not send a 183 with SDP) gets nothing: there is no media session to send the tone into without answering the caller's SDP in the network's name.",
+    ims: "Network-provided early media: P-Early-Media (RFC 5009) as TS 24.229 §5.4.5 and §7.2A.19 use it; the tone is the network's ringback tone (TS 22.173, 24.628).",
+    related: ["orig_reply", "RINGBACK_STOP", "FINAL_ORIG"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
+    name: "RINGBACK_STOP",
+    title: "Stop the network's ringback",
+    purpose:
+      "Asks rtpengine to stop the file it plays to the caller (`stop_media()`), when the call is answered or ends, or when the called side's own early media takes over. A call rtpengine no longer holds is only logged at debug level.",
+    related: ["RINGBACK_REPLY"],
   },
   {
     component: "scscf",

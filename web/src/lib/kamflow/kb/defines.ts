@@ -88,6 +88,24 @@ export const defines: DefineDoc[] = [
     setting: "PSTN Breakout → Gateway → Run the PSTN gateway (site `pstn.enabled`, on by default)",
   },
   {
+    name: "RINGBACK_NETWORK",
+    summary:
+      "S-CSCF: the network plays the ringback on calls between our phones. On the called phone's 180, route[RINGBACK_REPLY] has rtpengine (RTPENGINE_SOCK) play RINGBACK_FILE to the caller and adds `P-Early-Media: sendonly`; route[RINGBACK_STOP] stops it at the answer or the end of the call. Not defined: each phone makes its own ringing tone, which on the test network code 001/01 is the European one.",
+    setting: "PSTN Breakout → Gateway → Ringback (site `pstn.ringback`: `network`, the default, defines it; `phone` leaves it undefined)",
+  },
+  {
+    name: "RINGBACK_FILE",
+    summary:
+      "S-CSCF, with RINGBACK_NETWORK: the WAV file rtpengine plays as the ringback (`file=` of `play_media()`), `/usr/share/easyims/ringback.wav`. EasyIMS writes it on deployment from the tone zone's ringback definition in Asterisk's indications.conf (the US one is 440+480 Hz, 2 s on, 4 s off, repeated for three minutes).",
+    setting: "PSTN Breakout → Gateway → Tone zone (site `pstn.tone_zone`, default `us`)",
+  },
+  {
+    name: "WITH_PLAY_MEDIA",
+    summary:
+      "S-CSCF: loads rtpengine.so and sets its control socket (RTPENGINE_SOCK), so the script can call `play_media()` and `stop_media()`. Defined when the network plays the ringback (RINGBACK_NETWORK) or the out-of-credit warning tone is on (RO_WARNING_TONE).",
+    setting: "PSTN Breakout → Gateway → Ringback, and Charging → Out of credit → Play a warning tone",
+  },
+  {
     name: "ROUTE_SMS_TO_VECTORCORE",
     summary:
       "S-CSCF: SMS over IMS. A SIP MESSAGE with Content-Type application/vnd.3gpp.sms is relayed to the SMSC (VECTORCORE_SMSC_IP:VECTORCORE_SMSC_PORT) right after REQINIT, before any iFC processing, unless it came from the SMSC's own address (SMSC_SOURCE_IP): those are MT messages and submit reports, which go through normal terminating routing.",
@@ -479,7 +497,7 @@ export const defines: DefineDoc[] = [
   {
     name: "RTPENGINE_SOCK",
     summary:
-      "rtpengine's control socket, `udp:ims-agw.<domain>:2223` (the IMS-AGW media relay). P-CSCF: set 1; every `rtpengine_manage()` goes there. S-CSCF (only with RO_WARNING_TONE): the same relay, used only by `play_media()` to play the out-of-credit warning into a call.",
+      "rtpengine's control socket, `udp:ims-agw.<domain>:2223` (the IMS-AGW media relay). P-CSCF: set 1; every `rtpengine_manage()` goes there. S-CSCF (only with WITH_PLAY_MEDIA): the same relay, used by `play_media()` and `stop_media()` for the ringback between phones and the out-of-credit warning.",
     setting: SETUP + " → Network identity → IMS domain (the media address is under Addresses → Media address)",
   },
   {
