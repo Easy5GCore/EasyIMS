@@ -37,7 +37,6 @@ import {
   Callout,
   Card,
   Dialog,
-  Dot,
   Empty,
   ErrorBox,
   Field,
@@ -223,18 +222,32 @@ export function SubscribersPage() {
                   </Td>
                   <Td>
                     {s.registered ? (
-                      <span className="inline-flex items-center gap-1.5 text-[12.5px]">
-                        <Dot tone="ok" /> registered{" "}
+                      <span
+                        className="inline-flex items-center gap-2"
+                        title={[
+                          s.scscf_at && `Registered ${fmtRelative(s.scscf_at)}`,
+                          s.scscf && `S-CSCF ${s.scscf}`,
+                          s.pcscf && `P-CSCF ${s.pcscf}`,
+                        ]
+                          .filter(Boolean)
+                          .join("\n")}
+                      >
+                        <Badge tone="ok" className="cursor-default">
+                          Registered
+                        </Badge>
                         {s.scscf_at && (
-                          <span className="text-fg-subtle">
+                          <span className="text-[12px] text-fg-subtle">
                             {fmtRelative(s.scscf_at)}
                           </span>
                         )}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[12.5px] text-fg-muted">
-                        <Dot /> not registered
-                      </span>
+                      <Badge
+                        className="cursor-default"
+                        title="No S-CSCF is assigned: the phone is not registered to IMS now."
+                      >
+                        Not registered
+                      </Badge>
                     )}
                   </Td>
                   {vmCol && (
