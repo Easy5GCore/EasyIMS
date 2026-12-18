@@ -4,7 +4,7 @@ package corelink
 // reported to the linked EasyOpen5GS (POST /link/devices) so its Subscribers
 // page can show "iPhone · iOS 27.3" instead of a bare TAC. Optional on the
 // core's side: a core without the call answers 404 or 405 and EasyIMS stops
-// asking for an hour.
+// asking for 10 minutes.
 
 import (
 	"context"
@@ -65,7 +65,7 @@ func digest(in []DeviceReport) string {
 
 // sendDevices reports the devices when they changed, or every resendEvery.
 // It never fails the heartbeat: a core without the call (404/405) is left
-// alone for an hour, any other failure is tried again at the next beat.
+// alone for 10 minutes, any other failure is tried again at the next beat.
 func (s *Service) sendDevices(ctx context.Context, c *Client, linkID string, now time.Time) {
 	if s.Devices == nil {
 		return
