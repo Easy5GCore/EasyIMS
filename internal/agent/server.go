@@ -108,6 +108,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("GET /v1/host/timezones", s.handleTimezones)
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)
 	mux.HandleFunc("GET /v1/host/os-updates", s.handleOSUpdates)
+	mux.HandleFunc("POST /v1/host/reboot", s.handleReboot)
 	mux.HandleFunc("GET /v1/host/prerequisites", s.handlePrereqs)
 	mux.HandleFunc("POST /v1/ims/siptrace", s.handleSiptrace)
 	mux.HandleFunc("POST /v1/ims/scscf-deactivate", s.handleSCSCFDeactivate)

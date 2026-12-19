@@ -590,3 +590,14 @@ type RingbackResponse struct {
 	// has replaced since it started (restart it to get the new codecs).
 	RtpengineStale bool `json:"rtpengine_stale,omitempty"`
 }
+
+// RebootResponse answers POST /v1/host/reboot.
+type RebootResponse struct {
+	// Scheduled is true when this call created the pending reboot; false
+	// when one was already pending (nothing was scheduled twice).
+	Scheduled bool `json:"scheduled"`
+	// InSeconds is the delay before the host reboots.
+	InSeconds int `json:"in_seconds"`
+	// RebootRequired is whether /var/run/reboot-required existed when asked.
+	RebootRequired bool `json:"reboot_required"`
+}

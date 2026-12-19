@@ -262,6 +262,13 @@ func (c *Client) OSUpdates(ctx context.Context) (*osupdate.Report, error) {
 	return &out, c.do(ctx, "GET", "/v1/host/os-updates", nil, &out)
 }
 
+// Reboot schedules a host reboot five seconds from now (a transient systemd
+// unit), so the caller can answer and audit before the host goes down.
+func (c *Client) Reboot(ctx context.Context) (*RebootResponse, error) {
+	var out RebootResponse
+	return &out, c.do(ctx, "POST", "/v1/host/reboot", struct{}{}, &out)
+}
+
 // TimeState returns the host's clock state.
 func (c *Client) TimeState(ctx context.Context) (*TimeState, error) {
 	var out TimeState

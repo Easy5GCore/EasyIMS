@@ -1,6 +1,9 @@
 package agent
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMonitoringAllowList(t *testing.T) {
 	for _, p := range []string{
@@ -44,5 +47,26 @@ func TestMonitoringAllowList(t *testing.T) {
 	argv, err := validators["promtool"]("/run/easyims/stage/x/prometheus.yml", nil)
 	if err != nil || len(argv) != 4 || argv[0] != "promtool" || argv[1] != "check" || argv[2] != "config" {
 		t.Errorf("promtool validator: %v %v", argv, err)
+	}
+}
+
+func TestRebootCommandAllowed(t *testing.T) {
+	name, args := rebootCommand()
+	if !commandAllowed(name, args) {
+		t.Fatalf("%s %v not allowed", name, args)
+	}
+	got := strings.Join(append([]string{name}, args...), " ")
+	want := "systemd-run --unit=easyims-reboot --description=EasyIMS operator reboot --on-active=5s /usr/bin/systemctl reboot"
+	if got != want {
+		t.Fatalf("command %q, want %q", got, want)
+	}
+	for _, bad := range [][]string{
+		{"systemd-run", "--unit=easyims-reboot", "--on-active=0s", "/usr/bin/systemctl", "reboot"},
+		{"systemd-run", "--unit=easyims-reboot", "--description=EasyIMS operator reboot", "--on-active=5s", "/usr/bin/systemctl", "poweroff"},
+		{"systemctl", "reboot"},
+	} {
+		if commandAllowed(bad[0], bad[1:]) {
+			t.Errorf("%v allowed", bad)
+		}
 	}
 }

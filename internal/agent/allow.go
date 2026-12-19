@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -203,6 +204,25 @@ func unitAllowed(name string) bool {
 	}
 	for _, pat := range allowedUnitPatterns {
 		if ok, _ := path.Match(pat, name); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// allowedCommands are the only commands the agent runs that nothing else
+// pins down (the others are fixed in their own handlers). Each entry is the
+// exact program and arguments.
+var allowedCommands = [][]string{
+	// The operator reboot (System, Host): a transient timer, five seconds out.
+	{"systemd-run", "--unit=easyims-reboot", "--description=EasyIMS operator reboot", "--on-active=5s", "/usr/bin/systemctl", "reboot"},
+}
+
+// commandAllowed reports whether name with args is exactly an allowed command.
+func commandAllowed(name string, args []string) bool {
+	want := append([]string{name}, args...)
+	for _, c := range allowedCommands {
+		if slices.Equal(c, want) {
 			return true
 		}
 	}

@@ -249,6 +249,7 @@ var operationAuth = map[string]opAuth{
 	"putTestPhone":                 {Permissions: []string{"testphone.manage"}},
 	"putTraceSettings":             {Permissions: []string{"system.write"}},
 	"queryLogs":                    {Permissions: []string{"logs.read"}},
+	"rebootHost":                   {Permissions: []string{"system.power"}},
 	"refreshBGPNeighbor":           {Permissions: []string{"network.write"}},
 	"removeTestPhoneLines":         {Permissions: []string{"testphone.manage"}},
 	"renamePasskey":                {},

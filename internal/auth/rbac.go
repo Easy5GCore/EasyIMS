@@ -54,6 +54,8 @@ const (
 	// PermVoicemailContent plays, downloads and deletes voicemail messages
 	// and shows who left them (ADR-0033).
 	PermVoicemailContent Permission = "voicemail.content"
+	// PermSystemPower reboots the host from the web UI.
+	PermSystemPower Permission = "system.power"
 )
 
 // AllPermissions lists every permission with a description.
@@ -92,6 +94,7 @@ var AllPermissions = []struct {
 	{PermTestPhoneRead, "View the built-in test phone's results and the SIP messages of its test calls"},
 	{PermTestPhoneManage, "Change the built-in test phone's settings, run it now, and reset its test lines"},
 	{PermVoicemailContent, "Play, download and delete voicemail messages and see who left them (every access is audited)"},
+	{PermSystemPower, "Reboot the host (ends every call and registration; every reboot is audited)"},
 }
 
 // BuiltinRole describes a role created at first start.

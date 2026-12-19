@@ -43,6 +43,7 @@ Everyone who uses EasyIMS signs in with their own account, and what they may do 
 | `backup.subscribers` | Create and download subscriber backups (they hold subscriber keys); restoring one also needs `subscribers.write` |
 | `cdr.read` | View call records and usage reports (they name callers and the numbers they called); see [Call records](/docs/operations/call-records) |
 | `cdr.export` | Download call records as CSV; every download is audited |
+| `system.power` | Reboot the host from System, Host, Operating system updates; every reboot is audited as `os.reboot` |
 
 ## Roles
 
@@ -51,7 +52,7 @@ Three roles are built in; they are marked **built-in** and can't be changed or d
 | Role | For | Permissions |
 |---|---|---|
 | **admin** | Full control, including users and Advanced mode | All |
-| **operator** | Day-to-day operation: services, settings, subscribers, network | Everything except `system.write`, `users.manage`, `config.advanced`, `secrets.export`, `sms.content`, `sms.send`, `backup.full` and `backup.subscribers` |
+| **operator** | Day-to-day operation: services, settings, subscribers, network | Everything except `system.write`, `users.manage`, `config.advanced`, `secrets.export`, `sms.content`, `sms.send`, `backup.full`, `backup.subscribers` and `system.power` |
 | **viewer** | Read-only access | `system.read`, `services.read`, `logs.read`, `config.read`, `subscribers.read`, `network.read`, `jobs.read`, `sms.read`, `cdr.read` |
 
 Note that the **viewer** role can read logs and traces, which contain subscriber identities, but not the audit log.

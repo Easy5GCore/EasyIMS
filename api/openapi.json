@@ -18480,6 +18480,62 @@
         ],
         "type": "object"
       },
+      "RebootInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RebootInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge": {
+            "description": "Must be true: confirms you know the reboot ends every active call and registration, and the web UI is unavailable until the host is back.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Recorded in the audit log.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "acknowledge"
+        ],
+        "type": "object"
+      },
+      "RebootResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RebootResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reboot_in_seconds": {
+            "description": "Seconds from scheduling until the host reboots.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scheduled_at": {
+            "description": "When the reboot was scheduled.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheduled_at",
+          "reboot_in_seconds"
+        ],
+        "type": "object"
+      },
       "RecipientList": {
         "additionalProperties": false,
         "properties": {
@@ -40010,6 +40066,49 @@
           "system"
         ],
         "x-permission": "services.control"
+      }
+    },
+    "/system/reboot": {
+      "post": {
+        "description": "Asks the root agent to schedule `systemctl reboot` through a transient systemd unit (easyims-reboot) five seconds from now, so this answer and the audit entry are written before the host goes down. Every call ends, every phone must register again, and the web UI is unavailable until the host is back, usually one to two minutes. If a reboot is already pending, none is scheduled twice and the call still succeeds. acknowledge must be true. Audited as os.reboot with the reason and whether a reboot was pending. Needs system.power.",
+        "operationId": "rebootHost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebootInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebootResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Reboot the host in five seconds",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power"
       }
     },
     "/system/time": {

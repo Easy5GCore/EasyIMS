@@ -82,8 +82,18 @@ firewall units and EasyIMS's own services are listed but left out: restart FRR y
 dropping routes is acceptable; `install.sh` restarts the API and agent. Services EasyIMS does not manage
 (dbus, logind) pick up their updates at the next reboot.
 
-EasyIMS has no reboot button. A pending reboot (for example a new kernel) is shown with its reason; reboot
-from the console or your hypervisor in your own maintenance window. A scheduled maintenance window for the
-restart is not built yet.
+**Reboot host** (System > Host > Operating system updates) reboots the appliance when installed updates need it,
+for example a new kernel or `/var/run/reboot-required`. It is always available, and the pending reason is shown
+next to it when a reboot waits; the Overview notice links to it. It needs the `system.power` permission, which only
+the built-in **admin** role has. The confirmation shows why a reboot is pending, the active calls and registered
+users that will be lost, an optional reason, and stays disabled until you type `reboot`. The API
+(`POST /system/reboot` with `acknowledge: true`) writes the audit entry `os.reboot` (reason, and whether a reboot
+was pending) and answers; the root agent then starts a transient systemd unit
+(`systemd-run --unit=easyims-reboot --on-active=5s /usr/bin/systemctl reboot`), so the host goes down five
+seconds later, after the answer and the audit write. A second request while one is pending schedules nothing
+extra. Every active call ends and every phone registers again once the host is back; the web UI is unavailable
+meanwhile, usually one to two minutes. The page shows a "Rebooting the host" overlay that waits for `/healthz` to
+fail and then answer again, and reloads. The host still never reboots by itself. A scheduled maintenance window
+for the restart is not built yet.
 
 Re-running `install.sh` for an upgrade restarts only the EasyIMS API and agent, never the IMS services.
