@@ -1,10 +1,13 @@
 [Unit]
 Description=EasyIMS host guard (puts EasyIMS's /etc/hosts block back after cloud-init rewrote the file)
 Documentation=https://github.com/Easy5GCore/EasyIMS
-# cloud-init's update_etc_hosts runs every boot, and its final stage runs late:
-# the guard runs after it. Both units are optional: on a host without cloud-init
-# the ordering has no effect.
-After=cloud-init.service cloud-config.service cloud-final.service local-fs.target
+# cloud-init's update_etc_hosts runs every boot in its network stage
+# (cloud-init-network.service; cloud-init.service before cloud-init 24.3): the
+# guard runs after it. Never order after cloud-final.service: that unit runs
+# after multi-user.target, which wants easyims-api, so the loop made systemd
+# drop easyims-api at boot. The units are optional: on a host without
+# cloud-init the ordering has no effect.
+After=cloud-init.service cloud-init-network.service cloud-config.service local-fs.target
 Before=easyims-api.service
 
 [Service]
