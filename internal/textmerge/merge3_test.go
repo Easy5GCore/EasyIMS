@@ -43,3 +43,44 @@ func TestMergePick(t *testing.T) {
 		t.Fatalf("ours: %q, id not stable", got)
 	}
 }
+
+func TestMerge3SameChangeWithComment(t *testing.T) {
+	base := "sgwu:\n  performance:\n    backend: native\n  pfcp:\n"
+	ours := "sgwu:\n  performance:\n    backend: native\n    receive_buffer: 4194304   # raised by hand\n  pfcp:\n"
+	theirs := "sgwu:\n  performance:\n    backend: native\n    receive_buffer: 4194304\n  pfcp:\n"
+	got, conflicts := Merge3(base, ours, theirs)
+	if len(conflicts) != 0 || got != ours {
+		t.Fatalf("same setting, comment only on ours: got %q, conflicts %v", got, conflicts)
+	}
+	// A replaced line: ours keeps its comment when the values agree.
+	base = "a: 1\nb: 2\n"
+	got, conflicts = Merge3(base, "a: 1\nb: 3 # why\n", "a: 1\nb: 3\n")
+	if len(conflicts) != 0 || got != "a: 1\nb: 3 # why\n" {
+		t.Fatalf("replaced line: got %q, conflicts %v", got, conflicts)
+	}
+	// Different values are still a conflict, comment or not.
+	if _, conflicts = Merge3(base, "a: 1\nb: 3 # why\n", "a: 1\nb: 4\n"); len(conflicts) != 1 {
+		t.Fatalf("different values: conflicts %v", conflicts)
+	}
+}
+
+func TestSameLine(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"x: 1\n", "x: 1\n", true},
+		{"x: 1   # note\n", "x: 1\n", true},
+		{"x: 1\t# note\n", "x: 1 # other\n", true},
+		{"x: 1\n", "x: 2 # note\n", false},
+		{"# one\n", "# two\n", false},
+		{"\n", "  \n", false},
+		{"url: http://h/#frag\n", "url: http://h/\n", false},
+		{`x: "a # b"` + "\n", `x: "a` + "\n", false},
+		{`x: "a # b" # c` + "\n", `x: "a # b"` + "\n", true},
+	} {
+		if got := sameLine(c.a, c.b); got != c.want {
+			t.Errorf("sameLine(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
