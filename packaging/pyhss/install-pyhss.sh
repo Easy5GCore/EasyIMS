@@ -62,7 +62,7 @@ done
 
 python3 -m venv "$work/src/.venv"
 "$work/src/.venv/bin/pip" install --quiet --disable-pip-version-check --no-cache-dir \
-	-r "$work/src/requirements.txt" mysqlclient
+	-r "$work/src/requirements.txt" mysqlclient waitress==3.0.2
 # The venv has absolute paths: rebuild its scripts' shebangs for the final location.
 sed -i "1s|^#!$work/src/.venv/bin/|#!$PREFIX/.venv/bin/|" "$work/src/.venv/bin/"* 2>/dev/null || true
 sed -i "s|$work/src/.venv|$PREFIX/.venv|g" "$work/src/.venv/bin/activate"* "$work/src/.venv/pyvenv.cfg" 2>/dev/null || true
@@ -79,13 +79,15 @@ mv "$work/src" "$PREFIX"
 rm -rf "$PREFIX.old"
 install -d -m 0750 -o root -g pyhss /etc/pyhss
 
-"$PREFIX/.venv/bin/python" -c 'import flask, sqlalchemy, MySQLdb, redis, jinja2, sctp' \
+"$PREFIX/.venv/bin/python" -c 'import flask, sqlalchemy, MySQLdb, redis, jinja2, sctp, waitress' \
 	|| die "the pyHSS virtualenv is incomplete"
 echo "pyHSS $PYHSS_VERSION installed in $PREFIX"
 
 # An upgrade (new patches): the pyHSS services that are running still run
 # the previous code until they restart. A first install has none running.
-for u in pyhss-hss.service pyhss-diameter.service pyhss-api.service pyhss-metric.service; do
+# EASYIMS_PYHSS_RESTART names the units to restart (default: all four), for
+# a patch that only touches one service, so a live Diameter link is not cut.
+for u in ${EASYIMS_PYHSS_RESTART:-pyhss-hss.service pyhss-diameter.service pyhss-api.service pyhss-metric.service}; do
 	if systemctl is-active --quiet "$u"; then
 		echo "Restarting $u onto the new pyHSS code"
 		systemctl restart "$u"
