@@ -413,7 +413,11 @@ type CoreInfo struct {
 		AnnouncesBGP bool     `json:"announces_bgp"`
 		NextHop      string   `json:"next_hop"`
 		Pools        []string `json:"pools"`
+		// NextHopFloating: the core is an HA pair and next_hop floats to
+		// its active node (newer cores; false from older ones).
+		NextHopFloating bool `json:"next_hop_floating"`
 	} `json:"ue_routing"`
+	BGP     CoreBGP `json:"bgp"`
 	Product struct {
 		Version string `json:"version"`
 	} `json:"product"`
@@ -421,6 +425,37 @@ type CoreInfo struct {
 		Name    string `json:"name"`
 		Purpose string `json:"purpose"`
 	} `json:"dnns"`
+}
+
+// CoreBGP is what EasyIMS reads of the manifest's bgp object.
+type CoreBGP struct {
+	LocalASN         uint32   `json:"local_asn"`
+	PeeringAddresses []string `json:"peering_addresses"`
+	// Nodes are the core's BGP speakers, one per node of an HA pair (newer
+	// cores; absent from older ones).
+	Nodes []CoreBGPNode `json:"nodes"`
+}
+
+// CoreBGPNode is one of the core's BGP speakers.
+type CoreBGPNode struct {
+	Node     string `json:"node"`
+	Hostname string `json:"hostname"`
+	Address  string `json:"address"`
+	ASN      uint32 `json:"asn"`
+	Role     string `json:"role"`
+}
+
+// Speakers are the core's BGP speakers: bgp.nodes, or from an older core
+// one per bgp.peering_addresses entry (no node, no role).
+func (b CoreBGP) Speakers() []CoreBGPNode {
+	if len(b.Nodes) > 0 {
+		return b.Nodes
+	}
+	out := []CoreBGPNode{}
+	for _, a := range b.PeeringAddresses {
+		out = append(out, CoreBGPNode{Address: a, ASN: b.LocalASN})
+	}
+	return out
 }
 
 // DefaultIMSDNN is the IMS data network's name when the manifest names none.

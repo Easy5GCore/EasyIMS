@@ -303,7 +303,12 @@ func run(cfgPath string) error {
 	}
 	packetCore := packetcore.NewService(database, provisioner, netSvc, agent)
 	coreLink.Routing = func(ctx context.Context, r corelink.Routing) error {
-		return packetCore.SetCoreRouting(ctx, packetcore.CoreRouting{Mode: r.Mode, AnnouncesBGP: r.AnnouncesBGP, NextHop: r.NextHop, Pools: r.Pools, Revision: r.Revision})
+		c := packetcore.CoreRouting{Mode: r.Mode, AnnouncesBGP: r.AnnouncesBGP, NextHop: r.NextHop, Pools: r.Pools, Revision: r.Revision,
+			NextHopFloating: r.NextHopFloating, ASN: r.ASN}
+		for _, p := range r.Peers {
+			c.Peers = append(c.Peers, packetcore.CorePeer{Node: p.Node, Hostname: p.Hostname, Address: p.Address, Role: p.Role})
+		}
+		return packetCore.SetCoreRouting(ctx, c)
 	}
 	deps := api.Deps{
 		Devices: devs, WatchdogSync: wdSync,

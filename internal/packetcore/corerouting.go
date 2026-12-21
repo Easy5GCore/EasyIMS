@@ -35,6 +35,23 @@ func ValidateCoreRouting(c CoreRouting) error {
 			return fmt.Errorf("%q is not an IPv4 pool (CIDR)", p)
 		}
 	}
+	seen := map[string]bool{}
+	for _, p := range c.Peers {
+		a, err := netip.ParseAddr(p.Address)
+		if err != nil {
+			return fmt.Errorf("peer %q is not an address", p.Address)
+		}
+		if seen[a.String()] {
+			return fmt.Errorf("peer %s is listed twice", a)
+		}
+		seen[a.String()] = true
+		if p.Node != "" && p.Node != "a" && p.Node != "b" {
+			return fmt.Errorf("peer %s: node %q is neither a nor b", a, p.Node)
+		}
+	}
+	if len(c.Peers) > 8 {
+		return errors.New("a core has at most 8 BGP speakers")
+	}
 	return nil
 }
 

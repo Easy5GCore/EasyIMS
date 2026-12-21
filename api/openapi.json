@@ -5869,6 +5869,14 @@
           "address": {
             "type": "string"
           },
+          "core_node": {
+            "description": "The linked core's node this neighbor is (a or b; empty: not a node of a pair, or not the core)",
+            "type": "string"
+          },
+          "core_role": {
+            "description": "That node's role when the core's manifest was last read",
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -5969,6 +5977,49 @@
         ],
         "type": "object"
       },
+      "CoreCorePeer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address the node's BGP session comes from: this host's neighbor address for it",
+            "maxLength": 45,
+            "type": "string"
+          },
+          "hostname": {
+            "description": "The node's host name",
+            "maxLength": 253,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node's id in the core's high-availability pair; empty on a single node",
+            "enum": [
+              "a",
+              "b",
+              ""
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "single: the core is not a pair; floating: one address that moves to the active node; otherwise the node's role in the pair when the manifest was read (only the active node announces the UE pools)",
+            "enum": [
+              "single",
+              "floating",
+              "active",
+              "standby",
+              "promoting",
+              "demoting",
+              "fault",
+              "unknown",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
       "CoreCoreRouting": {
         "additionalProperties": false,
         "properties": {
@@ -5985,6 +6036,12 @@
             "description": "The core announces its UE pools to this host over BGP; no static routes are proposed",
             "type": "boolean"
           },
+          "asn": {
+            "description": "The core's AS number",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "mode": {
             "description": "The core's networking mode",
             "enum": [
@@ -5997,6 +6054,18 @@
             "description": "The core's UPF address: the next hop for every pool",
             "maxLength": 45,
             "type": "string"
+          },
+          "next_hop_floating": {
+            "description": "The core is a high-availability pair: next_hop is a floating address that only the active node holds and announces over OSPF, so the fallback to the pools resolves it through the routing table",
+            "type": "boolean"
+          },
+          "peers": {
+            "description": "The core's BGP speakers this host peers with: both nodes of a high-availability pair, or the single node",
+            "items": {
+              "$ref": "#/components/schemas/CoreCorePeer"
+            },
+            "maxItems": 8,
+            "type": "array"
           },
           "pools": {
             "description": "The core's UE pools (CIDR)",
@@ -6510,6 +6579,45 @@
         ],
         "type": "object"
       },
+      "CorePeerChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "add: the neighbor is proposed (its settings copied from the neighbor this host has for the core's other node); ok: configured; manual: add it by hand on the Network page (the note says why)",
+            "enum": [
+              "add",
+              "ok",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "address": {
+            "description": "The core node's session address: the neighbor address",
+            "type": "string"
+          },
+          "label": {
+            "description": "The node for people: node a (host name), or the address",
+            "type": "string"
+          },
+          "node": {
+            "description": "The node's id in the core's high-availability pair",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role when the manifest was read",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "label",
+          "action"
+        ],
+        "type": "object"
+      },
       "CorePoolRoute": {
         "additionalProperties": false,
         "properties": {
@@ -6531,6 +6639,10 @@
           },
           "pool": {
             "type": "string"
+          },
+          "recursive": {
+            "description": "The fallback's next hop is resolved through the routing table (it follows that address to whichever node announces it)",
+            "type": "boolean"
           },
           "source": {
             "description": "How the pool is declared: static route, learned from OSPF/BGP, learned with a static fallback, or only named in the firewall's UE pools",
@@ -6633,6 +6745,17 @@
             },
             "type": "array"
           },
+          "pair": {
+            "description": "The core is a high-availability pair: a BGP neighbor per node, and the fallback to the pools through the UPF's floating address, resolved through the routing table",
+            "type": "boolean"
+          },
+          "peers": {
+            "description": "For a core that announces its pools over BGP: one line per core node and this host's neighbor for it",
+            "items": {
+              "$ref": "#/components/schemas/CorePeerChange"
+            },
+            "type": "array"
+          },
           "problems": {
             "description": "What the network model's validation says about the result; a plan with problems can't be applied",
             "items": {
@@ -6660,6 +6783,8 @@
         },
         "required": [
           "needed",
+          "pair",
+          "peers",
           "changes",
           "in_sync",
           "changed",
@@ -7096,6 +7221,17 @@
             "description": "A BGP instance with at least one neighbor is configured",
             "type": "boolean"
           },
+          "core_pair": {
+            "description": "The linked core is a high-availability pair (from its manifest): only its active node announces the UE pools",
+            "type": "boolean"
+          },
+          "core_peers": {
+            "description": "The linked core's BGP speakers (from its manifest; empty without a link or from an older core)",
+            "items": {
+              "$ref": "#/components/schemas/CoreCorePeer"
+            },
+            "type": "array"
+          },
           "live_known": {
             "description": "FRR's live state could be read",
             "type": "boolean"
@@ -7118,7 +7254,9 @@
           "pools",
           "bgp_configured",
           "neighbors",
-          "live_known"
+          "live_known",
+          "core_pair",
+          "core_peers"
         ],
         "type": "object"
       },
@@ -15846,6 +15984,10 @@
               ""
             ],
             "type": "string"
+          },
+          "recursive": {
+            "description": "UE pool fallbacks (source learned-with-fallback) only: the gateway is not on a subnet of this host but is reached through a learned route, such as a high-availability packet core's floating UPF /32 learned over OSPF. FRR holds the fallback (distance 250) and resolves the gateway through the routing table, so the fallback follows that address to whichever node announces it. systemd-networkd writes no route for it, so while FRR is stopped the pool has no fallback. The interface only says where the route is listed",
+            "type": "boolean"
           },
           "source": {
             "description": "UE pools: static (default), learned (from OSPF/BGP) or learned-with-fallback (this route as a floating static)",

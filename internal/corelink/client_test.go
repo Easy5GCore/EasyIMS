@@ -180,3 +180,34 @@ func TestRefreshFeedsPoolRouting(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The core's BGP speakers: bgp.nodes from a newer core (an HA pair), one per
+// peering address from an older one; the floating UPF flag is read.
+func TestManifestBGPSpeakers(t *testing.T) {
+	var m CoreInfo
+	newer := `{"mode":"l3","ue_routing":{"announces_bgp":true,"next_hop":"203.0.113.33","pools":["198.51.100.0/26"],"next_hop_floating":true},
+	  "bgp":{"local_asn":65030,"peering_addresses":["203.0.113.47","203.0.113.130"],
+	   "nodes":[{"node":"a","hostname":"core-a","address":"203.0.113.47","asn":65030,"role":"active"},
+	            {"node":"b","hostname":"core-b","address":"203.0.113.130","asn":65030,"role":"standby"}]}}`
+	if err := json.Unmarshal([]byte(newer), &m); err != nil {
+		t.Fatal(err)
+	}
+	sp := m.BGP.Speakers()
+	if !m.UERouting.NextHopFloating || len(sp) != 2 || sp[1].Node != "b" || sp[1].Address != "203.0.113.130" || sp[1].Role != "standby" {
+		t.Errorf("newer core: floating %v, speakers %+v", m.UERouting.NextHopFloating, sp)
+	}
+	var o CoreInfo
+	older := `{"mode":"l3","ue_routing":{"announces_bgp":true,"next_hop":"203.0.113.33","pools":[]},
+	  "bgp":{"local_asn":65030,"peering_addresses":["203.0.113.47"]}}`
+	if err := json.Unmarshal([]byte(older), &o); err != nil {
+		t.Fatal(err)
+	}
+	sp = o.BGP.Speakers()
+	if o.UERouting.NextHopFloating || len(sp) != 1 || sp[0].Address != "203.0.113.47" || sp[0].ASN != 65030 || sp[0].Node != "" {
+		t.Errorf("older core: %+v", sp)
+	}
+	var none CoreInfo
+	if err := json.Unmarshal([]byte(`{"mode":"l2","ue_routing":{"announces_bgp":false,"next_hop":"192.0.2.5","pools":[]}}`), &none); err != nil || len(none.BGP.Speakers()) != 0 {
+		t.Errorf("no bgp: %v %+v", err, none.BGP.Speakers())
+	}
+}

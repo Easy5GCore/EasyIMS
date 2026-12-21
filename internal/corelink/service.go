@@ -303,6 +303,11 @@ type Routing struct {
 	NextHop      string
 	Pools        []string
 	Revision     int64
+	// NextHopFloating, ASN and Peers: the core's HA pair, as newer cores
+	// describe it (Peers from peering_addresses on older ones).
+	NextHopFloating bool
+	ASN             uint32
+	Peers           []CoreBGPNode
 }
 
 // Refresh reads the core manifest and hands its UE routing on (Routing).
@@ -316,7 +321,9 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 		if pools == nil {
 			pools = []string{}
 		}
-		if err := s.Routing(ctx, Routing{Mode: m.Mode, AnnouncesBGP: m.UERouting.AnnouncesBGP, NextHop: m.UERouting.NextHop, Pools: pools, Revision: m.Revision}); err != nil && s.log != nil {
+		r := Routing{Mode: m.Mode, AnnouncesBGP: m.UERouting.AnnouncesBGP, NextHop: m.UERouting.NextHop, Pools: pools, Revision: m.Revision,
+			NextHopFloating: m.UERouting.NextHopFloating, ASN: m.BGP.LocalASN, Peers: m.BGP.Speakers()}
+		if err := s.Routing(ctx, r); err != nil && s.log != nil {
 			s.log.Warn("core link: UE pool routing view not recorded", "err", err)
 		}
 	}
