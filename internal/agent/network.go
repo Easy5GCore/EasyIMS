@@ -482,7 +482,10 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 	}
 	s.log.Info("network change applying", "tx", id, "files", len(req.Files), "delete", req.Delete, "deadline", t.Deadline)
 
-	err = applyFiles(ctx, req, snap)
+	stale, err := applyFiles(ctx, req, snap)
+	if len(stale) > 0 {
+		s.log.Info("network change: removed routes networkd left behind", "tx", id, "routes", stale)
+	}
 	if err == nil && req.Routing != nil {
 		t.Routing, t.RoutingResidual, err = applyRouting(ctx, req.Routing)
 	}
@@ -503,7 +506,9 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 	return t, nil
 }
 
-func applyFiles(ctx context.Context, req agentapi.NetApplyRequest, snap txSnapshot) error {
+// applyFiles writes the change and has networkd take it. stale lists the
+// dropped routes it removed from the kernel itself (see removeStaleRoutes).
+func applyFiles(ctx context.Context, req agentapi.NetApplyRequest, snap txSnapshot) (stale []string, err error) {
 	// changed: whether networkd has anything new to load. A rewritten file
 	// counts as changed for networkd even with the same content, and a
 	// reload then reconfigures its link (dropping addresses EasyIMS doesn't
@@ -513,27 +518,30 @@ func applyFiles(ctx context.Context, req agentapi.NetApplyRequest, snap txSnapsh
 	for _, n := range req.Delete {
 		if _, err := netlink.LinkByName(n); err == nil {
 			if _, err := run(ctx, "networkctl", "delete", n); err != nil {
-				return err
+				return nil, err
 			}
 			changed = true
 		}
 	}
+	before := readNetworkFiles(snap.Files, func(n string) ([]byte, error) { return os.ReadFile(filepath.Join(netDir, n)) })
+	after := map[string]string{}
 	keep := map[string]bool{}
 	for _, f := range req.Files {
+		after[f.Name] = f.Content
 		keep[f.Name] = true
 		path := filepath.Join(netDir, f.Name)
 		if old, err := os.ReadFile(path); err == nil && string(old) == f.Content {
 			continue
 		}
 		if err := atomicWrite(path, []byte(f.Content), 0o644); err != nil {
-			return err
+			return nil, err
 		}
 		changed = true
 	}
 	for _, f := range snap.Files {
 		if !keep[f] {
 			if err := os.Remove(filepath.Join(netDir, f)); err != nil && !os.IsNotExist(err) {
-				return err
+				return nil, err
 			}
 			changed = true
 		}
@@ -541,20 +549,22 @@ func applyFiles(ctx context.Context, req agentapi.NetApplyRequest, snap txSnapsh
 	restart := false
 	if !snap.ConfExisted || snap.ConfContent != netConfWanted {
 		if err := atomicWrite(netConf, []byte(netConfWanted), 0o644); err != nil {
-			return err
+			return nil, err
 		}
 		restart, changed = true, true
 	}
 	syscall.Sync()
 	if changed {
 		if err := reloadNetworkd(ctx, restart, req.Reconfigure); err != nil {
-			return err
+			return nil, err
 		}
+		removed, errs := removeStaleRoutes(droppedRoutes(before, after))
+		stale = append(removed, errs...)
 	}
 	if req.Firewall != nil {
-		return loadFirewall(ctx, *req.Firewall)
+		return stale, loadFirewall(ctx, *req.Firewall)
 	}
-	return nil
+	return stale, nil
 }
 
 // checkRuleset validates a ruleset with nft -c.
@@ -840,6 +850,9 @@ func rollbackLocked(ctx context.Context, id, reason string) error {
 	if err != nil {
 		return err
 	}
+	// The change's routes networkd may not remove itself (see
+	// removeStaleRoutes): what the files say now, before they are restored.
+	changed := readNetworkFiles(managedFiles(), func(n string) ([]byte, error) { return os.ReadFile(filepath.Join(netDir, n)) })
 	snap, err := restoreFiles(id)
 	if err != nil {
 		return err
@@ -859,6 +872,10 @@ func rollbackLocked(ctx context.Context, id, reason string) error {
 	}
 	restart := !snap.ConfExisted || snap.ConfContent != netConfWanted
 	rerr := reloadNetworkd(ctx, restart, links)
+	if rerr == nil {
+		restored := readNetworkFiles(snap.Files, func(n string) ([]byte, error) { return os.ReadFile(filepath.Join(netDir, n)) })
+		_, _ = removeStaleRoutes(droppedRoutes(changed, restored))
+	}
 	if snap.FwTouched {
 		fw := ""
 		if snap.FwExisted {
