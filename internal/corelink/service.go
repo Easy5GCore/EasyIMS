@@ -454,13 +454,23 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 	return m, nil
 }
 
+// followCore keeps the core's build on the link current: it was captured at
+// pairing and went stale on every core upgrade. The version comes from the
+// manifest of the node that answered (an HA pair may run two builds for a
+// while); an empty one (an older core) leaves what is known.
+func (l *Link) followCore(version string) {
+	if version != "" {
+		l.CoreVersion = version
+	}
+}
+
 // Beat sends one heartbeat and records the contact (or the failure).
 func (s *Service) Beat(ctx context.Context) error {
 	c, l, err := s.Client(ctx)
 	if err != nil {
 		return err
 	}
-	var mode string
+	var mode, version string
 	var rev int64
 	var nodes []LinkNode
 	gotManifest := false
@@ -472,6 +482,7 @@ func (s *Service) Beat(ctx context.Context) error {
 		err = rerr
 		if m != nil {
 			mode, rev, gotManifest = m.Mode, m.Revision, true
+			version = m.Product.Version
 			var bad []error
 			nodes, bad = linkNodes(m.APINodes)
 			for _, e := range bad {
@@ -495,6 +506,7 @@ func (s *Service) Beat(ctx context.Context) error {
 		}
 		if gotManifest {
 			cur.Nodes = mergeNodes(cur.Nodes, nodes)
+			cur.followCore(version)
 		}
 		if a := s.activeNode(cur); a != "" && len(cur.Nodes) > 0 {
 			cur.ActiveNode = a
