@@ -367,7 +367,7 @@ export function RoutingTab({
                 ? "none configured"
                 : model.routes
                     .filter((x) => x.purpose === "ue_pool")
-                    .map((x) => `${x.destination}: ${x.source === "learned" ? "learned" : x.source === "learned-with-fallback" ? "learned, static fallback" : "static"}`)
+                    .map((x) => `${x.destination}: ${x.source === "learned" ? "learned" : x.source === "learned-with-fallback" ? (x.recursive ? "learned, fallback resolved through routing" : "learned, static fallback") : "static"}`)
                     .join("; ")}
             </dd>
           </dl>
@@ -461,7 +461,10 @@ export function RoutingTab({
           onChange((m) => {
             m.routing = undefined;
             // Learned UE pools go back to their static route to the core.
-            for (const x of m.routes) if (x.source === "learned" || x.source === "learned-with-fallback") x.source = undefined;
+            for (const x of m.routes) if (x.source === "learned" || x.source === "learned-with-fallback") {
+              x.source = undefined;
+              x.recursive = undefined;
+            }
           });
           setTurnOff(false);
         }}
