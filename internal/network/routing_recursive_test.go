@@ -172,3 +172,12 @@ func TestRecursiveFallbackRisks(t *testing.T) {
 		t.Errorf("no warning for an unreachable gateway: %q", w)
 	}
 }
+
+// The Addressing plan's UE route list says when a fallback resolves
+// through routing.
+func TestStaticUERoutesRecursive(t *testing.T) {
+	rs := StaticUERoutes(recursiveFixture())
+	if len(rs) != 1 || !rs[0].Recursive || rs[0].Source != SourceLearnedFallback || rs[0].Gateway != "198.51.100.33" {
+		t.Errorf("ue routes %+v", rs)
+	}
+}

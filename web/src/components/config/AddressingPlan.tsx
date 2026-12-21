@@ -520,7 +520,11 @@ function HostChangesL2({
                   <span className="mono">{r.destination}</span> via{" "}
                   <span className="mono">{r.gateway || "no gateway"}</span> on{" "}
                   <code className="mono">{r.interface}</code>
-                  {r.source === "learned-with-fallback" ? " (floating fallback)" : ""}
+                  {r.source === "learned-with-fallback"
+                    ? r.recursive
+                      ? " (floating fallback, gateway resolved through routing)"
+                      : " (floating fallback)"
+                    : ""}
                 </li>
               ))}
             </ul>

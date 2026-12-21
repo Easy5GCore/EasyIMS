@@ -16826,6 +16826,10 @@
           "interface": {
             "type": "string"
           },
+          "recursive": {
+            "description": "The fallback's gateway is resolved through the routing table (FRR holds the route)",
+            "type": "boolean"
+          },
           "source": {
             "description": "static, or learned-with-fallback (this route is only a floating static)",
             "type": "string"

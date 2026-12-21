@@ -11165,6 +11165,8 @@ export interface components {
             /** @description The core's UPF address the pool is routed through */
             gateway?: string;
             interface: string;
+            /** @description The fallback's gateway is resolved through the routing table (FRR holds the route) */
+            recursive?: boolean;
             /** @description static, or learned-with-fallback (this route is only a floating static) */
             source: string;
         };
