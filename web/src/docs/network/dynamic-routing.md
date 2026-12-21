@@ -228,6 +228,16 @@ The core at `192.0.2.1` in AS 64513 and this host at `192.0.2.2` share a transit
 5. Routes tab: each UE pool's **Route source** **Learned, static fallback**, so the static route to the core takes over while the session is down.
 6. Review and apply. Once the neighbor is **Established** with 2 routes accepted and the UE pool card shows them learned over BGP, click **Keep**.
 
+### A high-availability core (active/standby pair)
+
+A packet core run as an active/standby pair has two nodes, each with its own loopback address, and a floating UPF address that lives on whichever node is active. Only the active node announces the UE pools.
+
+1. Peer with **both** nodes' loopbacks: one BGP neighbor per node (for example `192.0.2.11` and `192.0.2.12`, both AS 64513), with the same settings. The standby's session stays up but receives no pools until it takes over.
+2. On each UE pool route, set **Route source** to **Learned, static fallback**, use the floating UPF address (for example `198.51.100.10`) as the gateway and turn on **Resolve the gateway through routing**. The address is not on a subnet of this host: FRR resolves it through the routing table (learned over OSPF as a /32), so the fallback follows it to whichever node is active. No on-link, metric or table applies.
+3. Review and apply. The review warns that FRR holds this fallback: while FRR is stopped or restarting, the pool has no fallback route.
+
+When an EasyOpen5GS core is linked, **Packet core**, **Core UE pool routes** proposes both neighbors and the fallbacks for you; review them on the Network page like any other change.
+
 ## Recovery
 
 If a routing change locks you out, wait: an unconfirmed change reverts at its deadline. If routing that was already kept is the problem, turn it off from a console on the host:
