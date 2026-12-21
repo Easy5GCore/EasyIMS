@@ -34,10 +34,22 @@ type CoreLinkState struct {
 	LastContact  *time.Time `json:"last_contact,omitempty" required:"false" doc:"The last heartbeat the core accepted"`
 	LastError    string     `json:"last_error,omitempty" required:"false" doc:"Why the last heartbeat failed, if it did"`
 	ImportActive bool       `json:"import_running" doc:"A subscriber import is running"`
+	// Nodes: a high-availability core's nodes, which the link follows.
+	Nodes      []CoreLinkNode `json:"nodes" doc:"The core's nodes when it is a high-availability pair (from its manifest): EasyIMS reaches whichever is active, each with its own CA. Empty: a single core, reached at core_url"`
+	ActiveNode string         `json:"active_node,omitempty" required:"false" doc:"The node that answered the link last"`
+}
+
+// CoreLinkNode is one node of a high-availability core.
+type CoreLinkNode struct {
+	Node     string `json:"node" doc:"a or b"`
+	Hostname string `json:"hostname,omitempty" required:"false"`
+	URL      string `json:"url" doc:"The node's API address"`
+	Pin      string `json:"pin" doc:"The pin of the node's CA (sha256 of its certificate), learned from the core's manifest"`
+	Role     string `json:"role,omitempty" required:"false" doc:"The node's role in the last manifest read"`
 }
 
 func (s *Server) coreLinkState(ctx context.Context) (*CoreLinkState, error) {
-	out := &CoreLinkState{Scopes: []string{}, ImportActive: s.coreGate.Running()}
+	out := &CoreLinkState{Scopes: []string{}, ImportActive: s.coreGate.Running(), Nodes: []CoreLinkNode{}}
 	l, err := s.d.CoreLink.Link(ctx)
 	if err != nil {
 		return nil, err
@@ -56,6 +68,10 @@ func (s *Server) coreLinkState(ctx context.Context) (*CoreLinkState, error) {
 		out.LastContact = &c
 	}
 	out.CanReadSubs, out.CanCopyKeys, out.CanIMSAccess = l.Has(corelink.ScopeRead), l.Has(corelink.ScopeKeys), l.Has(corelink.ScopeAccess)
+	for _, n := range l.Nodes {
+		out.Nodes = append(out.Nodes, CoreLinkNode{Node: n.Node, Hostname: n.Hostname, URL: n.Base, Pin: n.Pin, Role: n.Role})
+	}
+	out.ActiveNode = l.ActiveNode
 	return out, nil
 }
 
@@ -200,6 +216,7 @@ func (s *Server) registerCoreLink() {
 			if err != nil {
 				return nil, coreErr(err)
 			}
+			defer svc.Done(c)
 			if !l.Has(corelink.ScopeRead) {
 				return nil, huma.Error409Conflict("the link was not granted subscribers.read: make a new pairing link on EasyOpen5GS")
 			}
@@ -237,6 +254,7 @@ func (s *Server) registerCoreLink() {
 			if err != nil {
 				return nil, coreErr(err)
 			}
+			defer svc.Done(c)
 			if !l.Has(corelink.ScopeKeys) {
 				return nil, coreErr(coreimport.ErrKeysScope)
 			}

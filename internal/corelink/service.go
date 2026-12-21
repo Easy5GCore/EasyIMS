@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +57,11 @@ type Link struct {
 	// CoreMode and ManifestRevision are from the last manifest refresh.
 	CoreMode         string `json:"core_mode,omitempty"`
 	ManifestRevision int64  `json:"manifest_revision,omitempty"`
+	// Nodes are the core's nodes when it is a high-availability pair (from
+	// its manifest's api_nodes); empty: Base is the only address.
+	Nodes []LinkNode `json:"nodes,omitempty"`
+	// ActiveNode is the node that answered last: tried first.
+	ActiveNode string `json:"active_node,omitempty"`
 }
 
 // Has reports whether the link was granted a scope.
@@ -66,6 +72,62 @@ func (l *Link) Has(scope string) bool {
 		}
 	}
 	return false
+}
+
+// LinkNode is one node of a high-availability core.
+type LinkNode struct {
+	Node     string `json:"node"`
+	Hostname string `json:"hostname,omitempty"`
+	Base     string `json:"base_url"`
+	CAPEM    string `json:"ca_pem"`
+	Pin      string `json:"pin"`
+	// Role is the node's role in the last manifest read.
+	Role string `json:"role,omitempty"`
+}
+
+// linkNodes turns a manifest's api_nodes into link nodes; nodes that don't
+// check are left out (logged by the caller).
+func linkNodes(in []CoreAPINode) ([]LinkNode, []error) {
+	var out []LinkNode
+	var errs []error
+	seen := map[string]bool{}
+	for _, n := range in {
+		if err := CheckAPINode(n); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if seen[n.Node] {
+			errs = append(errs, fmt.Errorf("node %s is listed twice", n.Node))
+			continue
+		}
+		seen[n.Node] = true
+		pin, err := Pin([]byte(n.CAPEM))
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		out = append(out, LinkNode{Node: n.Node, Hostname: n.Hostname, Base: strings.TrimSuffix(n.URL, "/"), CAPEM: n.CAPEM, Pin: pin, Role: n.Role})
+	}
+	return out, errs
+}
+
+// mergeNodes updates the known nodes from a manifest's. A node the manifest
+// leaves out is kept (a newly active node lists its peer only once it has
+// read the peer's record); a manifest with none (a single core, or an
+// older one) clears them: the paired address alone, as before.
+func mergeNodes(old, fresh []LinkNode) []LinkNode {
+	if len(fresh) == 0 {
+		return nil
+	}
+	out := slices.Clone(fresh)
+	for _, o := range old {
+		if !slices.ContainsFunc(fresh, func(n LinkNode) bool { return n.Node == o.Node }) {
+			o.Role = ""
+			out = append(out, o)
+		}
+	}
+	slices.SortFunc(out, func(a, b LinkNode) int { return strings.Compare(a.Node, b.Node) })
+	return out
 }
 
 // Service holds the link and talks to the core.
@@ -89,6 +151,30 @@ type Service struct {
 
 	mu       sync.Mutex
 	devState devicesState
+
+	// activeMu guards active: the node that answered last, as the clients
+	// report it (persisted by Beat).
+	activeMu sync.Mutex
+	active   string
+}
+
+// noteActive records the node that answered a call.
+func (s *Service) noteActive(node string) {
+	if node == "" {
+		return
+	}
+	s.activeMu.Lock()
+	s.active = node
+	s.activeMu.Unlock()
+}
+
+func (s *Service) activeNode(l *Link) string {
+	s.activeMu.Lock()
+	defer s.activeMu.Unlock()
+	if s.active != "" {
+		return s.active
+	}
+	return l.ActiveNode
 }
 
 // New returns the service.
@@ -187,7 +273,45 @@ func (s *Service) newClient(l *Link, token string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{Base: l.Base, Token: token, HTTP: hc, Sleep: s.Sleep}, nil
+	c := &Client{Base: l.Base, Token: token, HTTP: hc, Sleep: s.Sleep}
+	if len(l.Nodes) == 0 {
+		return c, nil
+	}
+	// A pair: each node with its own CA, the node last seen active first;
+	// the address paired with comes last when it is none of the nodes'.
+	active := s.activeNode(l)
+	nodes := slices.Clone(l.Nodes)
+	slices.SortStableFunc(nodes, func(a, b LinkNode) int {
+		switch {
+		case a.Node == active && b.Node != active:
+			return -1
+		case b.Node == active && a.Node != active:
+			return 1
+		}
+		return 0
+	})
+	paired := false
+	for _, n := range nodes {
+		nh, err := mk([]byte(n.CAPEM))
+		if err != nil {
+			continue
+		}
+		c.Endpoints = append(c.Endpoints, Endpoint{Node: n.Node, Base: n.Base, HTTP: nh})
+		paired = paired || strings.EqualFold(strings.TrimSuffix(n.Base, "/"), strings.TrimSuffix(l.Base, "/"))
+	}
+	if !paired {
+		c.Endpoints = append(c.Endpoints, Endpoint{Base: l.Base, HTTP: hc})
+	}
+	c.Base, c.HTTP = c.Endpoints[0].Base, c.Endpoints[0].HTTP
+	return c, nil
+}
+
+// Done records which node answered c's calls (the next client tries it
+// first); callers that keep a client call it when they are finished.
+func (s *Service) Done(c *Client) {
+	if c != nil {
+		s.noteActive(c.Answered)
+	}
 }
 
 // Client returns a client with the link token, and the link.
@@ -338,6 +462,8 @@ func (s *Service) Beat(ctx context.Context) error {
 	}
 	var mode string
 	var rev int64
+	var nodes []LinkNode
+	gotManifest := false
 	err = c.Heartbeat(ctx, map[string]any{"mode": "subscribers_only"})
 	if err == nil {
 		// The manifest refresh feeds the pool routes card; its failure is
@@ -345,9 +471,17 @@ func (s *Service) Beat(ctx context.Context) error {
 		m, rerr := s.Refresh(ctx, c)
 		err = rerr
 		if m != nil {
-			mode, rev = m.Mode, m.Revision
+			mode, rev, gotManifest = m.Mode, m.Revision, true
+			var bad []error
+			nodes, bad = linkNodes(m.APINodes)
+			for _, e := range bad {
+				if s.log != nil {
+					s.log.Warn("core link: a node in the manifest's api_nodes is left out", "err", e)
+				}
+			}
 		}
 	}
+	s.Done(c)
 	if err == nil {
 		s.sendDevices(ctx, c, l.LinkID, time.Now())
 	}
@@ -358,6 +492,15 @@ func (s *Service) Beat(ctx context.Context) error {
 			cur.LastError = err.Error()
 		} else {
 			cur.LastError, cur.LastContact, cur.CoreMode, cur.ManifestRevision = "", time.Now().UTC(), mode, rev
+		}
+		if gotManifest {
+			cur.Nodes = mergeNodes(cur.Nodes, nodes)
+		}
+		if a := s.activeNode(cur); a != "" && len(cur.Nodes) > 0 {
+			cur.ActiveNode = a
+		}
+		if len(cur.Nodes) == 0 {
+			cur.ActiveNode = ""
 		}
 		_ = s.save(ctx, cur)
 	}

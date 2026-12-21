@@ -6454,6 +6454,36 @@
         ],
         "type": "object"
       },
+      "CoreLinkNode": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "node": {
+            "description": "a or b",
+            "type": "string"
+          },
+          "pin": {
+            "description": "The pin of the node's CA (sha256 of its certificate), learned from the core's manifest",
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role in the last manifest read",
+            "type": "string"
+          },
+          "url": {
+            "description": "The node's API address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "pin"
+        ],
+        "type": "object"
+      },
       "CoreLinkState": {
         "additionalProperties": false,
         "properties": {
@@ -6464,6 +6494,10 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "active_node": {
+            "description": "The node that answered the link last",
             "type": "string"
           },
           "can_copy_keys": {
@@ -6509,6 +6543,13 @@
             "description": "EasyIMS is paired with an EasyOpen5GS core",
             "type": "boolean"
           },
+          "nodes": {
+            "description": "The core's nodes when it is a high-availability pair (from its manifest): EasyIMS reaches whichever is active, each with its own CA. Empty: a single core, reached at core_url",
+            "items": {
+              "$ref": "#/components/schemas/CoreLinkNode"
+            },
+            "type": "array"
+          },
           "paired_at": {
             "format": "date-time",
             "type": "string"
@@ -6530,7 +6571,8 @@
           "can_read_subscribers",
           "can_copy_keys",
           "can_give_ims_access",
-          "import_running"
+          "import_running",
+          "nodes"
         ],
         "type": "object"
       },

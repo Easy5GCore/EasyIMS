@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -110,6 +111,40 @@ type Client struct {
 	HTTP  *http.Client
 	// Sleep waits between retries (tests replace it).
 	Sleep func(time.Duration)
+	// Endpoints are the nodes of a core that is a high-availability pair,
+	// in the order to try them (the node last seen active first); empty:
+	// Base and HTTP only. Only the active node serves the link API: a
+	// node that answers 503 ha.standby, or that can't be reached before
+	// the request is sent, hands the call to the next one.
+	Endpoints []Endpoint
+	// Answered is the node of the endpoint that answered the last call
+	// (set when Endpoints are used).
+	Answered string
+}
+
+// Endpoint is one node of a core that is a high-availability pair.
+type Endpoint struct {
+	Node string
+	Base string
+	HTTP *http.Client
+}
+
+// IsStandby reports a node that is the standby of its pair.
+func IsStandby(err error) bool { return Code(err) == "ha.standby" }
+
+// notSent reports a transport error that happened before the request went
+// out: the connection or the TLS handshake failed (also a certificate this
+// node's pin does not accept), so no other node could have acted on it.
+func notSent(err error) bool {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return true
+	}
+	var cv *tls.CertificateVerificationError
+	var ua x509.UnknownAuthorityError
+	var hn x509.HostnameError
+	var ci x509.CertificateInvalidError
+	return errors.As(err, &cv) || errors.As(err, &ua) || errors.As(err, &hn) || errors.As(err, &ci)
 }
 
 // maxRetries is how often a 503 with Retry-After is retried.
@@ -128,8 +163,39 @@ func PinnedHTTP(caPEM []byte) (*http.Client, error) {
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}, nil
 }
 
-// do sends a request and decodes the answer; 503 + Retry-After is retried.
+// do sends a request to the core, following a pair's active node.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	if len(c.Endpoints) == 0 {
+		return c.doAt(ctx, c.Base, c.HTTP, method, path, in, out)
+	}
+	var errs []error
+	for i, ep := range c.Endpoints {
+		err := c.doAt(ctx, ep.Base, ep.HTTP, method, path, in, out)
+		var httpErr *Error
+		transport := err != nil && !errors.As(err, &httpErr)
+		// A GET that failed in transport is safe to repeat on another node.
+		retry := IsStandby(err) || (err != nil && notSent(err)) ||
+			(transport && method == http.MethodGet && ctx.Err() == nil)
+		if err == nil || !retry || i == len(c.Endpoints)-1 {
+			if err == nil || !retry {
+				c.Answered = ep.Node
+			}
+			if err != nil && len(errs) > 0 {
+				return errors.Join(append(errs, fmt.Errorf("node %s: %w", ep.Node, err))...)
+			}
+			if err != nil {
+				return fmt.Errorf("node %s: %w", ep.Node, err)
+			}
+			return nil
+		}
+		errs = append(errs, fmt.Errorf("node %s: %w", ep.Node, err))
+	}
+	return errors.Join(errs...)
+}
+
+// doAt sends a request to one node and decodes the answer; 503 +
+// Retry-After is retried.
+func (c *Client) doAt(ctx context.Context, base string, hc *http.Client, method, path string, in, out any) error {
 	var body []byte
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -143,7 +209,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		sleep = time.Sleep
 	}
 	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.Base, "/")+"/api/v1"+path, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(base, "/")+"/api/v1"+path, bytes.NewReader(body))
 		if err != nil {
 			return err
 		}
@@ -154,7 +220,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		if c.Token != "" {
 			req.Header.Set("Authorization", "Bearer "+c.Token)
 		}
-		resp, err := c.HTTP.Do(req)
+		resp, err := hc.Do(req)
 		if err != nil {
 			return scrubErr(err, c.Token)
 		}
@@ -417,8 +483,11 @@ type CoreInfo struct {
 		// its active node (newer cores; false from older ones).
 		NextHopFloating bool `json:"next_hop_floating"`
 	} `json:"ue_routing"`
-	BGP     CoreBGP `json:"bgp"`
-	Product struct {
+	BGP CoreBGP `json:"bgp"`
+	// APINodes are a high-availability pair's nodes: each node's API URL
+	// and CA (newer cores; empty on a single node).
+	APINodes []CoreAPINode `json:"api_nodes"`
+	Product  struct {
 		Version string `json:"version"`
 	} `json:"product"`
 	DNNs []struct {
@@ -478,4 +547,35 @@ func (c *Client) Manifest(ctx context.Context) (*CoreInfo, error) {
 		return nil, err
 	}
 	return &m, nil
+}
+
+// CoreAPINode is one node of a high-availability core as its manifest
+// states it.
+type CoreAPINode struct {
+	Node     string `json:"node"`
+	Hostname string `json:"hostname"`
+	URL      string `json:"url"`
+	CAPEM    string `json:"ca_pem"`
+	Role     string `json:"role"`
+}
+
+// CheckAPINode accepts a node a or b with an https://host:port URL and a
+// CA certificate.
+func CheckAPINode(n CoreAPINode) error {
+	if n.Node != "a" && n.Node != "b" {
+		return fmt.Errorf("node %q: want a or b", n.Node)
+	}
+	u, err := url.Parse(n.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.Port() == "" || (u.Path != "" && u.Path != "/") || u.User != nil || u.RawQuery != "" {
+		return fmt.Errorf("node %s: %q is not an https://host:port URL", n.Node, n.URL)
+	}
+	b, _ := pem.Decode([]byte(n.CAPEM))
+	if b == nil || b.Type != "CERTIFICATE" {
+		return fmt.Errorf("node %s: the CA is not a PEM certificate", n.Node)
+	}
+	c, err := x509.ParseCertificate(b.Bytes)
+	if err != nil || !c.IsCA {
+		return fmt.Errorf("node %s: the CA certificate is not readable as a CA", n.Node)
+	}
+	return nil
 }

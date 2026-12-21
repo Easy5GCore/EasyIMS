@@ -7347,6 +7347,17 @@ export interface components {
             /** @enum {string} */
             status: "new" | "existing" | "not_eligible" | "conflict";
         };
+        CoreLinkNode: {
+            hostname?: string;
+            /** @description a or b */
+            node: string;
+            /** @description The pin of the node's CA (sha256 of its certificate), learned from the core's manifest */
+            pin: string;
+            /** @description The node's role in the last manifest read */
+            role?: string;
+            /** @description The node's API address */
+            url: string;
+        };
         CoreLinkState: {
             /**
              * Format: uri
@@ -7354,6 +7365,8 @@ export interface components {
              * @example /api/v1/schemas/CoreLinkState.json
              */
             readonly $schema?: string;
+            /** @description The node that answered the link last */
+            active_node?: string;
             /** @description The link may copy SIM keys (subscribers.keys): needed to import. Fixed when the pairing link was made */
             can_copy_keys: boolean;
             /** @description The link may give subscribers the ims session on the core (subscribers.ims_access) */
@@ -7377,6 +7390,8 @@ export interface components {
             link_id?: string;
             /** @description EasyIMS is paired with an EasyOpen5GS core */
             linked: boolean;
+            /** @description The core's nodes when it is a high-availability pair (from its manifest): EasyIMS reaches whichever is active, each with its own CA. Empty: a single core, reached at core_url */
+            nodes: components["schemas"]["CoreLinkNode"][];
             /** Format: date-time */
             paired_at?: string;
             paired_by?: string;

@@ -125,6 +125,12 @@ when the pairing link is made: if **Let EasyIMS copy SIM keys** was not ticked, 
 but an import does not, and the only fix is a new pairing link, **Unlink** here and **Connect**
 again.
 
+**A high-availability core.** When the core is an active/standby pair, link it once, with a pairing
+link made on either node. Its manifest lists both nodes, each with its API address and certificate
+authority, and the link card shows them under **Core nodes**. Only the active node answers the link:
+EasyIMS tries the node that answered last, and moves to the other node when a node says it is the
+standby or can't be reached. A switchover needs no new pairing.
+
 **Import in one click.** Once linked, the Subscribers page shows "EasyOpen5GS has N subscribers
 not in EasyIMS" with **Import N**, and an **Import from core** button. Both open a preview before
 anything is written:
