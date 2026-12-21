@@ -33,7 +33,7 @@ test("poolSummary: BGP core with neighbors to add and fallbacks to change", () =
   });
   assert.equal(s.tone, "warn");
   assert.deepEqual(s.todo, { add: 1, update: 2, remove: 0, peers: 1 });
-  assert.equal(todoText(s.todo), "Update (1 neighbor to add, 1 to add, 2 to change)");
+  assert.equal(todoText(s.todo), "Update (1 neighbor to add, 1 route to add, 2 to change)");
   assert.equal(todoText({ add: 0, update: 3, remove: 0, peers: 2 }), "Update (2 neighbors to add, 3 to change)");
 });
 

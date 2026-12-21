@@ -1667,11 +1667,16 @@ function UEPoolDialog({
         </Field>
         {source === "learned-with-fallback" && (
           <div className="space-y-1">
-            <Switch
-              checked={recursive}
-              onCheckedChange={setRecursive}
-              label="Resolve the gateway through routing"
-            />
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={recursive}
+                onCheckedChange={setRecursive}
+                label="Resolve the gateway through routing"
+              />
+              <span className="text-[13px] font-medium">
+                Resolve the gateway through routing
+              </span>
+            </div>
             <p className="text-[12.5px] text-fg-muted">
               {recursive
                 ? "The gateway is not on a subnet of this host but is reached through a learned route, such as a high-availability core's floating UPF address learned over OSPF. FRR holds the fallback and follows that address to whichever node announces it. No on-link, metric or table; while FRR is stopped the pool has no fallback."

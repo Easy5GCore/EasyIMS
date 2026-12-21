@@ -45,7 +45,7 @@ export function todoText(t: PoolSummary["todo"]): string {
   const parts: string[] = [];
   if (t.peers) {
     parts.push(`${t.peers} neighbor${t.peers === 1 ? "" : "s"} to add`);
-    if (t.add) parts.push(`${t.add} to add`);
+    if (t.add) parts.push(`${t.add} route${t.add === 1 ? "" : "s"} to add`);
     if (t.update) parts.push(`${t.update} to change`);
     if (t.remove) parts.push(`${t.remove} to remove`);
     return `Update (${parts.join(", ")})`;
