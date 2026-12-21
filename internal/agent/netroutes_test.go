@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/vishvananda/netlink"
@@ -196,5 +197,15 @@ func TestRemoveStaleRoutesLive(t *testing.T) {
 	}
 	if len(left) != 2 {
 		t.Errorf("left %v, want FRR's and the hand-made route", left)
+	}
+}
+
+// A floating fallback losing to the learned route is not an error.
+func TestFRRErrorLinesFloatingStatic(t *testing.T) {
+	out := "[NZTXV-H7AQ5] route_notify_owner: Route 198.51.100.0/26 over-ridden by better route for table: 254\n" +
+		"[XXXXX-XXXXX] bgp: neighbor 192.0.2.1 something failed\n"
+	got := frrErrorLines(out)
+	if len(got) != 1 || !strings.Contains(got[0], "something failed") {
+		t.Errorf("lines %q", got)
 	}
 }
