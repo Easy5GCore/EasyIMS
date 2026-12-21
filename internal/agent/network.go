@@ -188,7 +188,7 @@ func scopeName(s int) string {
 	return fmt.Sprint(s)
 }
 
-var protoNames = map[int]string{2: "kernel", 3: "boot", 4: "static", 16: "dhcp", 9: "ra", 186: "bgp", 188: "ospf"}
+var protoNames = map[int]string{2: "kernel", 3: "boot", 4: "static", 16: "dhcp", 9: "ra", 186: "bgp", 188: "ospf", 196: "zstatic"}
 
 func setupStates(ctx context.Context) map[string]string {
 	out := map[string]string{}

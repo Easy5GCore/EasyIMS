@@ -175,8 +175,8 @@ func networkFile(m Model, f Interface) *ini {
 		w.kv("Metric", floatingMetric)
 	}
 	for _, r := range m.Routes {
-		if r.Interface != f.Name || r.Source == SourceLearned {
-			continue // a learned UE pool has no static route
+		if r.Interface != f.Name || r.Source == SourceLearned || r.Recursive {
+			continue // a learned UE pool has no static route; FRR holds a recursive fallback
 		}
 		w.section("Route")
 		w.kv("Destination", r.Destination)

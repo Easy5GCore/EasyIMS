@@ -153,6 +153,8 @@ func routingFixtures() map[string]Model {
 	}
 	fx["advanced-snippet"] = m
 
+	fx["ue-pool-recursive-fallback"] = recursiveFixture()
+
 	for k, v := range fx {
 		v.Normalize()
 		fx[k] = v

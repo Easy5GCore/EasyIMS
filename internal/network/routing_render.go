@@ -356,6 +356,29 @@ func (r *Routing) anchors(v4 bool) []netip.Prefix {
 	return out
 }
 
+// FallbackDistance is the administrative distance of a UE pool's fallback:
+// above every learned route (OSPF 110, eBGP 20, iBGP 200).
+const FallbackDistance = 250
+
+// RecursiveFallbacks are the UE pool fallbacks of one address family whose
+// gateway FRR resolves through the routing table (Route.Recursive), in
+// the model's order.
+func RecursiveFallbacks(m Model, v4 bool) []Route {
+	var out []Route
+	for _, r := range m.Routes {
+		if !r.Recursive || r.Purpose != PurposeUEPool || r.Source != SourceLearnedFallback {
+			continue
+		}
+		p, err := netip.ParsePrefix(r.Destination)
+		g, gerr := netip.ParseAddr(r.Gateway)
+		if err != nil || gerr != nil || p.Addr().Is4() != v4 || g.Is4() != v4 {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 func (r *Routing) neighbors(v4 bool) []Neighbor {
 	var out []Neighbor
 	if r.BGP == nil {
@@ -576,6 +599,24 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		w.l("ipv6 route %s blackhole", p)
 	}
 	if len(an6) > 0 {
+		w.bang()
+	}
+
+	// UE pool fallbacks through a gateway resolved over the routing table
+	// (a high-availability core's floating UPF address): distance 250, so
+	// a learned route to the pool wins while it exists, and zebra moves the
+	// fallback to wherever the gateway is learned from.
+	fb4, fb6 := RecursiveFallbacks(m, true), RecursiveFallbacks(m, false)
+	for _, f := range fb4 {
+		w.l("ip route %s %s %d", f.Destination, f.Gateway, FallbackDistance)
+	}
+	if len(fb4) > 0 {
+		w.bang()
+	}
+	for _, f := range fb6 {
+		w.l("ipv6 route %s %s %d", f.Destination, f.Gateway, FallbackDistance)
+	}
+	if len(fb6) > 0 {
 		w.bang()
 	}
 

@@ -96,6 +96,10 @@ type Route struct {
 	// learned-with-fallback (this route as a floating static, distance 250,
 	// used only while no learned route exists).
 	Source string `json:"source,omitempty" required:"false" enum:"static,learned,learned-with-fallback," doc:"UE pools: static (default), learned (from OSPF/BGP) or learned-with-fallback (this route as a floating static)"`
+	// Recursive: the fallback's gateway is not on a subnet of this host and
+	// is resolved through the routing table, by FRR (a high-availability
+	// core's floating UPF address moves to whichever node is active).
+	Recursive bool `json:"recursive,omitempty" required:"false" doc:"UE pool fallbacks (source learned-with-fallback) only: the gateway is not on a subnet of this host but is reached through a learned route, such as a high-availability packet core's floating UPF /32 learned over OSPF. FRR holds the fallback (distance 250) and resolves the gateway through the routing table, so the fallback follows that address to whichever node announces it. systemd-networkd writes no route for it, so while FRR is stopped the pool has no fallback. The interface only says where the route is listed"`
 }
 
 // PurposeUEPool marks a UE address pool route.
@@ -446,13 +450,34 @@ func (m Model) Validate() []string {
 		default:
 			bad("%s: unknown source %q", where, r.Source)
 		}
+		if r.Recursive {
+			switch {
+			case r.Purpose != PurposeUEPool || r.Source != SourceLearnedFallback:
+				bad("%s: 'resolve the gateway through routing' is only for a UE pool's fallback (source learned-with-fallback)", where)
+			case r.OnLink:
+				bad("%s: a gateway resolved through routing is not on-link: untick one of them", where)
+			case r.Table != 0 || r.Metric != 0:
+				bad("%s: a fallback resolved through routing is in the main table at distance 250: leave the table and the metric empty", where)
+			}
+		}
 		if r.Gateway != "" {
 			ga, err := netip.ParseAddr(r.Gateway)
-			if err != nil || ga.Is4() != v4 {
+			switch {
+			case err != nil || ga.Is4() != v4:
 				bad("%s: gateway %q doesn't match the destination's address family", where, r.Gateway)
-			} else if v4 && !r.OnLink && !f.DHCP4 && !onSubnet(f.Addresses, ga) {
-				bad("%s: gateway %s is not in a subnet of %s (tick on-link if that is intended)", where, ga, f.Name)
+			case r.Recursive:
+				if p.Contains(ga) {
+					bad("%s: gateway %s is inside the pool it routes", where, ga)
+				} else if own := m.hostAddrs()[ga]; own != "" {
+					bad("%s: gateway %s is this host's own address (on %s)", where, ga, own)
+				} else if on := m.onSubnetOf(ga); on != "" {
+					bad("%s: gateway %s is on a subnet of %s, so it is reached directly: untick 'resolve the gateway through routing'", where, ga, on)
+				}
+			case v4 && !r.OnLink && !f.DHCP4 && !onSubnet(f.Addresses, ga):
+				bad("%s: gateway %s is not in a subnet of %s (tick on-link, or for a UE pool fallback through a learned address, 'resolve the gateway through routing')", where, ga, f.Name)
 			}
+		} else if r.Recursive {
+			bad("%s: give the gateway to resolve through routing", where)
 		}
 		if r.Table < 0 || r.Table > 2147483647 || r.Table == 253 || r.Table == 255 {
 			bad("%s: table %d can't be used", where, r.Table)
@@ -471,6 +496,22 @@ func (m Model) Validate() []string {
 	}
 	m.validateRouting(bad)
 	return p
+}
+
+// onSubnetOf names the enabled interface with a (non-host) subnet that
+// contains a, or "".
+func (m Model) onSubnetOf(a netip.Addr) string {
+	for _, f := range m.Interfaces {
+		if !f.Enabled {
+			continue
+		}
+		for _, c := range f.Addresses {
+			if p, err := netip.ParsePrefix(c); err == nil && p.Bits() < p.Addr().BitLen() && p.Masked().Contains(a) {
+				return f.Name
+			}
+		}
+	}
+	return ""
 }
 
 func onSubnet(addrs []string, a netip.Addr) bool {
