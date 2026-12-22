@@ -23,9 +23,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/haendpoint"
 	"github.com/paulmataruso/easyims/internal/hafiles"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/version"
 )
 
 // haCoreReportPath is where a node serves its signed report (under
@@ -86,6 +88,7 @@ type HACoreReport struct {
 	Neighbors []HACoreNeighbor `json:"neighbors"`
 	Error     string           `json:"error,omitempty" required:"false" doc:"Why the node could not read its sessions (FRR or BGP not running)"`
 	Files     HAFileSync       `json:"files" doc:"The node's file sync state (what a standby copies from the active node)"`
+	Version   string           `json:"version,omitempty" required:"false" doc:"The node's EasyIMS version"`
 }
 
 // HACoreReportSigned is the report with its MAC.
@@ -147,7 +150,7 @@ func (r *coreReporter) pairKey(ctx context.Context) ([]byte, error) {
 // local reads this node's sessions; it works on a single node too (the
 // node id is then empty).
 func (r *coreReporter) local(ctx context.Context) HACoreReport {
-	rep := HACoreReport{At: time.Now().UTC(), Neighbors: []HACoreNeighbor{}}
+	rep := HACoreReport{At: time.Now().UTC(), Neighbors: []HACoreNeighbor{}, Version: version.Version}
 	if mode, err := r.d.HA.Mode(); err == nil && mode.Paired {
 		rep.Node = string(mode.Node.ID)
 	}
@@ -430,4 +433,47 @@ func (s *Server) standbyCoreReport(w http.ResponseWriter, req *http.Request, wri
 		return
 	}
 	writeJSON(w, r)
+}
+
+// CorePair is this node's pair as the core link's heartbeat reports it
+// (corelink.Service.HAPair): both nodes with their roles from the
+// controller, their management and BGP loopback addresses from the node
+// identity, this node's version and the peer's from its last signed report
+// (empty when unknown). Nil on a single node or when the controller has
+// published no status yet.
+func (s *Server) CorePair(ctx context.Context) *corelink.Pair {
+	mode, err := s.d.HA.Mode()
+	if err != nil || !mode.Paired {
+		return nil
+	}
+	n := mode.Node
+	st, _, err := s.d.HA.ReadStatus()
+	if err != nil {
+		return nil
+	}
+	self := corelink.PairNode{ID: string(n.ID), Hostname: n.Hostname, Role: string(st.Role),
+		Management: addrString(n.Management), BGPAddress: addrString(n.Loopback), Version: version.Version}
+	peer := corelink.PairNode{ID: string(n.Peer.ID), Hostname: n.Peer.Hostname, Role: string(st.Peer.Role),
+		Management: addrString(n.Peer.Management), BGPAddress: addrString(n.Peer.Loopback)}
+	if st.Peer.Lost || peer.Role == "" {
+		peer.Role = "unknown"
+	}
+	if s.haCore != nil {
+		if rep, err := s.haCore.peerReport(ctx); err == nil {
+			peer.Version = rep.Version
+		}
+	}
+	nodes := []corelink.PairNode{self, peer}
+	slices.SortFunc(nodes, func(a, b corelink.PairNode) int { return strings.Compare(a.ID, b.ID) })
+	return &corelink.Pair{Node: self.ID, Nodes: nodes}
+}
+
+func addrString(a interface {
+	IsValid() bool
+	String() string
+}) string {
+	if !a.IsValid() {
+		return ""
+	}
+	return a.String()
 }

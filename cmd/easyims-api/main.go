@@ -321,6 +321,8 @@ func run(cfgPath string) error {
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
+	// The core's HA page draws both IMS nodes of a pair from the heartbeat.
+	coreLink.HAPair = apiServer.CorePair
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 

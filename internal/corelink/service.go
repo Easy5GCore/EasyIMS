@@ -148,6 +148,10 @@ type Service struct {
 	// Devices lists the device of each subscriber for the core (the
 	// Subscribers page's Device column); nil: none are sent.
 	Devices func(ctx context.Context) ([]DeviceReport, error)
+	// HAPair describes this EasyIMS's high-availability pair for the core
+	// (its HA page draws both IMS nodes); nil, or a nil answer: a single
+	// node, and the heartbeat carries no pair.
+	HAPair func(ctx context.Context) *Pair
 
 	mu       sync.Mutex
 	devState devicesState
@@ -472,6 +476,36 @@ func heartbeatStatus() map[string]any {
 	return map[string]any{"mode": "subscribers_only", "version": version.Version}
 }
 
+// Pair is this EasyIMS's high-availability pair as the heartbeat reports it
+// (status.pair): the node sending the heartbeat and both nodes.
+type Pair struct {
+	Node  string     `json:"node"`
+	Nodes []PairNode `json:"nodes"`
+}
+
+// PairNode is one IMS node of the pair.
+type PairNode struct {
+	ID         string `json:"id"`
+	Hostname   string `json:"hostname"`
+	Role       string `json:"role"`
+	Management string `json:"management"`
+	BGPAddress string `json:"bgp_address"`
+	// Version is the node's EasyIMS version, as last heard for the peer
+	// (empty when unknown).
+	Version string `json:"version"`
+}
+
+// status is heartbeatStatus with the pair when this node is in one.
+func (s *Service) status(ctx context.Context) map[string]any {
+	st := heartbeatStatus()
+	if s.HAPair != nil {
+		if p := s.HAPair(ctx); p != nil {
+			st["pair"] = p
+		}
+	}
+	return st
+}
+
 // Beat sends one heartbeat and records the contact (or the failure).
 func (s *Service) Beat(ctx context.Context) error {
 	c, l, err := s.Client(ctx)
@@ -482,7 +516,7 @@ func (s *Service) Beat(ctx context.Context) error {
 	var rev int64
 	var nodes []LinkNode
 	gotManifest := false
-	err = c.Heartbeat(ctx, heartbeatStatus())
+	err = c.Heartbeat(ctx, s.status(ctx))
 	if err == nil {
 		// The manifest refresh feeds the pool routes card; its failure is
 		// the heartbeat's failure too, so it shows on the link.

@@ -218,3 +218,27 @@ func TestFileSyncOf(t *testing.T) {
 		t.Errorf("unknown: %+v", v)
 	}
 }
+
+func TestCorePairForTheHeartbeat(t *testing.T) {
+	single, _ := coreRig(t, false)
+	if p := single.CorePair(context.Background()); p != nil {
+		t.Fatalf("a single node reports a pair: %+v", p)
+	}
+	s, r := coreRig(t, true)
+	r.fetch = func(_ context.Context, _ string, _ []byte, out any) error {
+		b, _ := json.Marshal(HACoreReport{Node: "b", At: time.Now().UTC(), Version: "9.9.9"})
+		return json.Unmarshal(b, out)
+	}
+	p := s.CorePair(context.Background())
+	if p == nil || p.Node != "a" || len(p.Nodes) != 2 {
+		t.Fatalf("pair %+v", p)
+	}
+	a, b := p.Nodes[0], p.Nodes[1]
+	if a.ID != "a" || a.Role != "active" || a.Hostname != "core-a" || a.Management != "192.0.2.10" || a.BGPAddress != "198.51.100.110" || a.Version == "" {
+		t.Errorf("node a %+v", a)
+	}
+	// The fixture's status has not heard the peer's role.
+	if b.ID != "b" || b.Role != "unknown" || b.Management != "192.0.2.11" || b.BGPAddress != "198.51.100.111" || b.Version != "9.9.9" {
+		t.Errorf("node b %+v", b)
+	}
+}
