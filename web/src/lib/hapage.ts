@@ -1044,6 +1044,8 @@ export interface CorePairModel {
   cards: CorePairCard[];
   /** One wire per IMS node and core node. */
   wires: CorePairWire[];
+  /** When EasyIMS read the core's report (its last manifest read): the lines glow once per report. */
+  at: string;
   /** The pair link, the management heartbeat and the replication, in that order. */
   lines: PairLine[];
 }
@@ -1223,7 +1225,7 @@ export function corePairModel(b: CoreBodyLike, nodes: CoreNodeView[], wires: Cor
   const pw: CorePairWire[] = wires
     .filter((w) => ids.includes(w.core))
     .map((w) => ({ ...w, title: `BGP: ${nodeName(w.ims)} To ${coreName(w.core)} (${w.state})`, lines: w.state === "UP" ? w.lines.filter((x) => x.startsWith("Learning")) : w.lines.slice(0, 2) }));
-  return { cards, wires: pw, lines: pairLines(rep?.health) };
+  return { cards, wires: pw, at: b.core_pair_report_at ?? "", lines: pairLines(rep?.health) };
 }
 
 /**

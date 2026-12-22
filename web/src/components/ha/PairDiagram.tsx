@@ -336,9 +336,14 @@ function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: n
 
 /** Pulse makes the whole wire glow once; remounted (keyed) on every new heartbeat or replication step. */
 function Pulse({ x0, x1, y, color }: { x0: number; x1: number; y: number; color: string }) {
+  return <PulseLine x1={x0} y1={y} x2={x1} y2={y} color={color} />;
+}
+
+/** PulseLine is Pulse along any straight wire (the core pair's vertical lines). */
+function PulseLine({ x1, y1, x2, y2, color }: { x1: number; y1: number; x2: number; y2: number; color: string }) {
   return (
     <g className="ha-pulse" aria-hidden>
-      <line className="ha-glow" x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeLinecap="round" />
+      <line className="ha-glow" x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeLinecap="round" />
     </g>
   );
 }
@@ -535,11 +540,15 @@ function PairLineLabel({ l, x, y, size }: { l: PairLine; x: number; y: number; s
 /** PAIR_LINE_X are the three pair lines' x, left to right: the pair link, the heartbeat, the replication. */
 const PAIR_LINE_X = [PAIR_X + 12, W / 2, PAIR_X + CW - 12];
 
-/** pairLabelSize is the label size that fits each line's label before the next line (12 at most, 9 at least); the last label has free room. */
+/** LINK_LABEL and LINK_DETAIL are the text sizes of the pair links' titles and detail lines, near the BGP labels'. */
+const LINK_LABEL = 10.5;
+const LINK_DETAIL = 10;
+
+/** pairLabelSize is the label size that fits each line's label before the next line (LINK_LABEL at most, 9 at least); the last label has free room. */
 function pairLabelSize(lines: PairLine[]): number {
   const room = PAIR_LINE_X[1] - PAIR_LINE_X[0] - 20;
   const fit = lines.slice(0, 2).flatMap((l) => [room / textW(l.title, 1, false, true), l.detail ? room / textW(l.detail, 1) : 12]);
-  return Math.max(9, Math.min(12, ...fit));
+  return Math.max(9, Math.min(LINK_LABEL, ...fit));
 }
 
 /**
@@ -566,6 +575,7 @@ function CorePairBlock({ p, yb, ifaces, roles }: { p: CorePairModel; yb: number;
       <g key={l.key}>
         <title>{l.detail ? `${l.title}: ${l.detail}` : l.title}</title>
         <line x1={x} y1={y0} x2={x} y2={topB} stroke={c} strokeWidth={2} strokeDasharray={l.dashed ? "6 4" : undefined} />
+        {l.tone === "ok" && p.at && <PulseLine key={p.at} x1={x} y1={y0} x2={x} y2={topB} color={c} />}
         {(!arrow || down) && <circle cx={x} cy={y0} r={4} fill={PANEL} stroke={c} strokeWidth={2} />}
         {(!arrow || !down) && <circle cx={x} cy={topB} r={4} fill={PANEL} stroke={c} strokeWidth={2} />}
         {arrow && <polygon points={down ? `${x},${tip} ${x - 5},${tip - 10} ${x + 5},${tip - 10}` : `${x},${tip} ${x - 5},${tip + 10} ${x + 5},${tip + 10}`} fill={c} />}
@@ -687,7 +697,7 @@ export function PairDiagram({ status, now, identities, core, ifaces: ifc, area, 
               {tone !== "err" && ts && <Pulse key={ts} x0={gx0} x1={gx1} y={y} color={tok[tone].c} />}
               <circle cx={gx0} cy={y} r={4} fill={PANEL} stroke={tok[tone].c} strokeWidth={2} />
               <circle cx={gx1} cy={y} r={4} fill={PANEL} stroke={tok[tone].c} strokeWidth={2} />
-              <T x={gm} y={y - 12} anchor="middle" fill={tok[tone].c} size={12} weight={700}>
+              <T x={gm} y={y - 10} anchor="middle" fill={tok[tone].c} size={LINK_LABEL} weight={700}>
                 {name}
               </T>
               <IfaceChip x={gx0 + 10} y={y + 17} name={ifaces[a.id]?.[role]} anchor="start" />
@@ -705,11 +715,11 @@ export function PairDiagram({ status, now, identities, core, ifaces: ifc, area, 
                 fill={repColor}
               />
             )}
-            <T x={gm} y={lineY.repl - 12} anchor="middle" fill={repColor} size={12} weight={700}>
+            <T x={gm} y={lineY.repl - 10} anchor="middle" fill={repColor} size={LINK_LABEL} weight={700}>
               {rep.stale ? "Replication: Unknown" : act && stby ? `Replication: ${a.id.toUpperCase()} ${aFirst ? "->" : "<-"} ${b.id.toUpperCase()}` : "Replication: No Active Node"}
             </T>
             {rep.lines.map((t, i) => (
-              <T key={t} x={gm} y={lineY.repl + 20 + i * 15} anchor="middle" fill={MUTE} size={12}>
+              <T key={t} x={gm} y={lineY.repl + 18 + i * 13} anchor="middle" fill={MUTE} size={LINK_DETAIL}>
                 {t}
               </T>
             ))}
@@ -749,7 +759,7 @@ export function PairDiagram({ status, now, identities, core, ifaces: ifc, area, 
         <LegendBox color="var(--color-ok)" text="Active Node" />
         <LegendBox color={BLUE} text="Standby Node" />
         <LegendItem color={BLUE} text="OSPF Transit (Bold: Advertising Node)" />
-        <LegendItem color="var(--color-ok)" text="Link Good (Glows on Each Heartbeat or Replication Step)" />
+        <LegendItem color="var(--color-ok)" text={core?.pairView ? "Link Good (Glows on Each Heartbeat, Replication Step or Core Report)" : "Link Good (Glows on Each Heartbeat or Replication Step)"} />
         <LegendItem color="var(--color-warn)" text="Heartbeat Late (Over 3 s)" />
         {core?.linked && <LegendBgp />}
         <LegendItem color="var(--color-err)" text="Link Bad or Not Attached" dashed />
