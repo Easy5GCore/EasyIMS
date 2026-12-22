@@ -9279,6 +9279,13 @@ export interface components {
             core_asn?: number;
             /** @description The core is itself a high-availability pair (two nodes) */
             core_pair: boolean;
+            /** @description The core's own pair report from its last manifest read: its nodes, roles, links and service addresses (absent when the core sent none, an older core or a single node) */
+            core_pair_report?: components["schemas"]["Pair"];
+            /**
+             * Format: date-time
+             * @description When that report was read
+             */
+            core_pair_report_at?: string;
             core_ui_url?: string;
             core_url?: string;
             /** @description Why the link's last call failed */
@@ -12885,6 +12892,20 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        Pair: {
+            health?: components["schemas"]["PairHealth"];
+            node: string;
+            nodes: components["schemas"]["PairNode"][];
+            service?: string[];
+        };
+        PairHealth: {
+            heartbeat_up?: boolean;
+            link_up?: boolean;
+            replication_from?: string;
+            /** Format: double */
+            replication_lag_seconds?: number;
+            replication_ok?: boolean;
+        };
         PairInBody: {
             /**
              * Format: uri
@@ -12894,6 +12915,15 @@ export interface components {
             readonly $schema?: string;
             /** @description The eo5glink:// text made on EasyOpen5GS (IMS, Pair with EasyIMS). One use; it holds the core's address, a one-time code and the CA pin */
             pairing_link: string;
+        };
+        PairNode: {
+            bgp_address: string;
+            holds?: boolean;
+            hostname: string;
+            id: string;
+            management: string;
+            role: string;
+            version: string;
         };
         Passkey: {
             /**

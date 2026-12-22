@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/paulmataruso/easyims/internal/auth"
+	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/haendpoint"
 	"github.com/paulmataruso/easyims/internal/hafiles"
 	"github.com/paulmataruso/easyims/internal/network"
@@ -240,6 +242,49 @@ func TestCorePairForTheHeartbeat(t *testing.T) {
 	// The fixture's status has not heard the peer's role.
 	if b.ID != "b" || b.Role != "unknown" || b.Management != "192.0.2.11" || b.BGPAddress != "198.51.100.111" || b.Version != "9.9.9" {
 		t.Errorf("node b %+v", b)
+	}
+}
+
+func TestCorePairService(t *testing.T) {
+	self := corelink.PairNode{ID: "a"}
+	peer := corelink.PairNode{ID: "b"}
+	st := ha.Status{Routing: ha.RoutingStatus{Floating: []string{"192.0.2.31", "192.0.2.30", "192.0.2.31", "junk"}, OwnCost: 10, PeerHolds: false}}
+	svc := pairService(st, &self, &peer)
+	if len(svc) != 2 || svc[0] != "192.0.2.30" || svc[1] != "192.0.2.31" {
+		t.Errorf("service %v", svc)
+	}
+	if self.Holds != nil || peer.Holds != nil {
+		t.Error("an unknown routing view leaves holds unset")
+	}
+	st.Routing.Known = true
+	pairService(st, &self, &peer)
+	if self.Holds == nil || !*self.Holds || peer.Holds == nil || *peer.Holds {
+		t.Errorf("holds self %v peer %v", self.Holds, peer.Holds)
+	}
+	st.Routing.OwnCost, st.Routing.PeerHolds = 0, true
+	pairService(st, &self, &peer)
+	if *self.Holds || !*peer.Holds {
+		t.Errorf("holds self %v peer %v", *self.Holds, *peer.Holds)
+	}
+	many := make([]string, 0, 80)
+	for i := 0; i < 80; i++ {
+		many = append(many, netip.AddrFrom4([4]byte{198, 51, 100, byte(i)}).String())
+	}
+	st.Routing.Floating = many
+	if got := pairService(st, &self, &peer); len(got) != 64 {
+		t.Errorf("service capped at 64, got %d", len(got))
+	}
+}
+
+func TestCoreBodyCorePairReportJSON(t *testing.T) {
+	b, _ := json.Marshal(HACoreBody{})
+	if strings.Contains(string(b), "core_pair_report") {
+		t.Errorf("an absent report is left out: %s", b)
+	}
+	at := time.Now()
+	b, _ = json.Marshal(HACoreBody{CorePairReport: &corelink.Pair{Node: "a", Service: []string{"192.0.2.30"}}, CorePairReportAt: &at})
+	if !strings.Contains(string(b), `"core_pair_report":{"node":"a"`) || !strings.Contains(string(b), `"core_pair_report_at"`) {
+		t.Errorf("body %s", b)
 	}
 }
 

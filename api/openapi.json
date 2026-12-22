@@ -10193,6 +10193,15 @@
             "description": "The core is itself a high-availability pair (two nodes)",
             "type": "boolean"
           },
+          "core_pair_report": {
+            "$ref": "#/components/schemas/Pair",
+            "description": "The core's own pair report from its last manifest read: its nodes, roles, links and service addresses (absent when the core sent none, an older core or a single node)"
+          },
+          "core_pair_report_at": {
+            "description": "When that report was read",
+            "format": "date-time",
+            "type": "string"
+          },
           "core_ui_url": {
             "type": "string"
           },
@@ -20031,6 +20040,56 @@
         ],
         "type": "object"
       },
+      "Pair": {
+        "additionalProperties": false,
+        "properties": {
+          "health": {
+            "$ref": "#/components/schemas/PairHealth"
+          },
+          "node": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/PairNode"
+            },
+            "type": "array"
+          },
+          "service": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "PairHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "type": "boolean"
+          },
+          "link_up": {
+            "type": "boolean"
+          },
+          "replication_from": {
+            "type": "string"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PairInBody": {
         "additionalProperties": false,
         "properties": {
@@ -20052,6 +20111,41 @@
         },
         "required": [
           "pairing_link"
+        ],
+        "type": "object"
+      },
+      "PairNode": {
+        "additionalProperties": false,
+        "properties": {
+          "bgp_address": {
+            "type": "string"
+          },
+          "holds": {
+            "type": "boolean"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "management": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "role",
+          "management",
+          "bgp_address",
+          "version"
         ],
         "type": "object"
       },

@@ -156,6 +156,12 @@ type Service struct {
 	mu       sync.Mutex
 	devState devicesState
 
+	// pairMu guards corePair and corePairAt: the core's own pair report
+	// from its last manifest read.
+	pairMu     sync.Mutex
+	corePair   *Pair
+	corePairAt time.Time
+
 	// activeMu guards active: the node that answered last, as the clients
 	// report it (persisted by Beat).
 	activeMu sync.Mutex
@@ -444,6 +450,7 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.setCorePair(SanitisePair(m.Pair))
 	if s.Routing != nil {
 		pools := m.UERouting.Pools
 		if pools == nil {
@@ -484,6 +491,9 @@ type Pair struct {
 	// Health is the pair's links as the sending node's controller sees
 	// them; a field it cannot tell is left out.
 	Health *PairHealth `json:"health,omitempty"`
+	// Service is the pair's floating service /32s, as plain addresses
+	// (sorted, at most MaxPairService).
+	Service []string `json:"service,omitempty"`
 }
 
 // PairHealth is the state of the pair's links: the pair link (WireGuard),
@@ -507,6 +517,9 @@ type PairNode struct {
 	// Version is the node's EasyIMS version, as last heard for the peer
 	// (empty when unknown).
 	Version string `json:"version"`
+	// Holds is whether the node announces the service /32s now; nil when
+	// the sender cannot tell.
+	Holds *bool `json:"holds,omitempty"`
 }
 
 // status is heartbeatStatus with the pair when this node is in one.

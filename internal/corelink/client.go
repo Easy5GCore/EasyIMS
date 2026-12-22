@@ -487,7 +487,10 @@ type CoreInfo struct {
 	// APINodes are a high-availability pair's nodes: each node's API URL
 	// and CA (newer cores; empty on a single node).
 	APINodes []CoreAPINode `json:"api_nodes"`
-	Product  struct {
+	// Pair is the core's own pair report (newer cores; nil from older
+	// ones). Use SanitisePair before showing it.
+	Pair    *Pair `json:"pair,omitempty"`
+	Product struct {
 		Version string `json:"version"`
 	} `json:"product"`
 	DNNs []struct {

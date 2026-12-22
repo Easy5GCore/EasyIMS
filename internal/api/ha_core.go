@@ -15,6 +15,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -281,6 +282,10 @@ type HACoreBody struct {
 	LastError string          `json:"last_error,omitempty" required:"false" doc:"Why the link's last call failed"`
 	Core      []HACoreNode    `json:"core" doc:"The core's nodes, node a first (one entry for a single core; empty when not linked)"`
 	Nodes     []HACoreIMSNode `json:"nodes" doc:"The IMS nodes' sessions, node a first (this node alone on a single node)"`
+	// CorePairReport is the core's own pair report from its last manifest
+	// read; the same shape as the pair this EasyIMS sends the core.
+	CorePairReport   *corelink.Pair `json:"core_pair_report,omitempty" required:"false" doc:"The core's own pair report from its last manifest read: its nodes, roles, links and service addresses (absent when the core sent none, an older core or a single node)"`
+	CorePairReportAt *time.Time     `json:"core_pair_report_at,omitempty" required:"false" doc:"When that report was read"`
 }
 
 func coreNodeView(node string, local bool, r *HACoreReport, why error, speakers map[string]string) HACoreIMSNode {
@@ -338,6 +343,9 @@ func (s *Server) coreBody(ctx context.Context) HACoreBody {
 			}
 			slices.SortFunc(out.Core, func(x, y HACoreNode) int { return strings.Compare(x.Node, y.Node) })
 			out.CorePair = len(out.Core) > 1
+			if p, at := s.d.CoreLink.CorePair(); p != nil {
+				out.CorePairReport, out.CorePairReportAt = p, &at
+			}
 			if len(out.Core) == 0 {
 				out.Core = append(out.Core, HACoreNode{Base: l.Base, AnsweredLast: l.LastError == "" && !l.LastContact.IsZero(), Serving: true, BGPAddress: addr[""]})
 			}
@@ -464,9 +472,35 @@ func (s *Server) CorePair(ctx context.Context) *corelink.Pair {
 			peer.Version = rep.Version
 		}
 	}
+	service := pairService(st, &self, &peer)
 	nodes := []corelink.PairNode{self, peer}
 	slices.SortFunc(nodes, func(a, b corelink.PairNode) int { return strings.Compare(a.ID, b.ID) })
-	return &corelink.Pair{Node: self.ID, Nodes: nodes, Health: pairHealth(st, time.Now())}
+	return &corelink.Pair{Node: self.ID, Nodes: nodes, Health: pairHealth(st, time.Now()), Service: service}
+}
+
+// pairService returns the pair's floating service /32s (sorted, without
+// duplicates, at most corelink.MaxPairService) and sets each node's Holds
+// from the controller's routing view: this node holds them when its own
+// announced cost is above 0, the peer when the walk shows it announcing
+// them. Both stay nil while the routing view is not known.
+func pairService(st ha.Status, self, peer *corelink.PairNode) []string {
+	r := st.Routing
+	var out []string
+	for _, a := range r.Floating {
+		if p, err := netip.ParseAddr(strings.TrimSpace(a)); err == nil {
+			out = append(out, p.Unmap().String())
+		}
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if len(out) > corelink.MaxPairService {
+		out = out[:corelink.MaxPairService]
+	}
+	if r.Known {
+		own, other := r.OwnCost > 0, r.PeerHolds
+		self.Holds, peer.Holds = &own, &other
+	}
+	return out
 }
 
 // pairHeard is how recent a heartbeat must be for its path to count as up
