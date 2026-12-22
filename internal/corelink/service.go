@@ -62,6 +62,9 @@ type Link struct {
 	Nodes []LinkNode `json:"nodes,omitempty"`
 	// ActiveNode is the node that answered last: tried first.
 	ActiveNode string `json:"active_node,omitempty"`
+	// CoreNTP is the core's NTP service addresses from the last manifest
+	// (this host's preferred time sources unless turned off).
+	CoreNTP []string `json:"core_ntp,omitempty"`
 }
 
 // Has reports whether the link was granted a scope.
@@ -152,6 +155,9 @@ type Service struct {
 	// (its HA page draws both IMS nodes); nil, or a nil answer: a single
 	// node, and the heartbeat carries no pair.
 	HAPair func(ctx context.Context) *Pair
+	// TimeFromCore makes the core's NTP servers this host's preferred time
+	// sources (empty: none); nil: not wired.
+	TimeFromCore func(ctx context.Context, servers []string) error
 
 	mu       sync.Mutex
 	devState devicesState
@@ -542,6 +548,7 @@ func (s *Service) Beat(ctx context.Context) error {
 	var mode, version string
 	var rev int64
 	var nodes []LinkNode
+	var ntp []string
 	gotManifest := false
 	err = c.Heartbeat(ctx, s.status(ctx))
 	if err == nil {
@@ -552,6 +559,7 @@ func (s *Service) Beat(ctx context.Context) error {
 		if m != nil {
 			mode, rev, gotManifest = m.Mode, m.Revision, true
 			version = m.Product.Version
+			ntp = NTPServers(m.NTP.Servers)
 			var bad []error
 			nodes, bad = linkNodes(m.APINodes)
 			for _, e := range bad {
@@ -576,6 +584,7 @@ func (s *Service) Beat(ctx context.Context) error {
 		if gotManifest {
 			cur.Nodes = mergeNodes(cur.Nodes, nodes)
 			cur.followCore(version)
+			cur.CoreNTP = ntp
 		}
 		if a := s.activeNode(cur); a != "" && len(cur.Nodes) > 0 {
 			cur.ActiveNode = a
@@ -598,6 +607,9 @@ func (s *Service) Run(ctx context.Context) {
 			if err := s.Beat(ctx); err != nil && s.log != nil {
 				s.log.Warn("core link: heartbeat", "err", err)
 			}
+		}
+		if err := s.SyncTime(ctx); err != nil && s.log != nil {
+			s.log.Warn("core link: time sources", "err", err)
 		}
 		select {
 		case <-ctx.Done():

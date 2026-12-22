@@ -13003,6 +13003,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "core": {
+            "$ref": "#/components/schemas/HostTimeCore"
+          },
           "settings": {
             "$ref": "#/components/schemas/TimeSettings"
           },
@@ -13012,7 +13015,34 @@
         },
         "required": [
           "settings",
-          "state"
+          "state",
+          "core"
+        ],
+        "type": "object"
+      },
+      "HostTimeCore": {
+        "additionalProperties": false,
+        "properties": {
+          "linked": {
+            "description": "EasyIMS is linked to an EasyOpen5GS core",
+            "type": "boolean"
+          },
+          "on": {
+            "description": "The core's NTP servers are this host's preferred time sources (default on)",
+            "type": "boolean"
+          },
+          "servers": {
+            "description": "The core's NTP service addresses (empty: the core serves none, or an older core)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "linked",
+          "on",
+          "servers"
         ],
         "type": "object"
       },
@@ -20903,6 +20933,27 @@
         ],
         "type": "object"
       },
+      "PutHostTimeCoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PutHostTimeCoreRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
       "PwInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -27348,6 +27399,9 @@
           "chrony_active": {
             "type": "boolean"
           },
+          "core_sources": {
+            "type": "string"
+          },
           "easyims_conf": {
             "type": "string"
           },
@@ -27385,6 +27439,7 @@
           "ubuntu_pools",
           "easyims_sources",
           "easyims_conf",
+          "core_sources",
           "sources"
         ],
         "type": "object"
@@ -43865,6 +43920,49 @@
           }
         },
         "summary": "Set the time sources; chrony checks the configuration, restarts, and the previous one comes back if it fails",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/time/core": {
+      "put": {
+        "description": "on=true (the default) makes the linked EasyOpen5GS core's NTP service addresses this host's preferred chrony sources; the other sources stay as fallback. Both nodes of a pair follow it. The link writes its own source file (/etc/chrony/sources.d/easyims-core.sources) and chrony re-reads its sources without a restart.",
+        "operationId": "putHostTimeCore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutHostTimeCoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take this host's time from the linked core's NTP service, or stop",
         "tags": [
           "system"
         ],

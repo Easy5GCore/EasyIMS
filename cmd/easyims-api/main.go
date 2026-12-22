@@ -323,6 +323,11 @@ func run(cfgPath string) error {
 	handler := apiServer.Handler()
 	// The core's HA page draws both IMS nodes of a pair from the heartbeat.
 	coreLink.HAPair = apiServer.CorePair
+	// The linked core's NTP: this host's preferred time sources.
+	coreLink.TimeFromCore = func(ctx context.Context, servers []string) error {
+		_, err := agent.TimeCore(ctx, servers)
+		return err
+	}
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 

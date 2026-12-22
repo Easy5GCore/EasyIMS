@@ -12,6 +12,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/configengine"
+	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/hostcfg"
 	"github.com/paulmataruso/easyims/internal/tlsutil"
 )
@@ -20,6 +21,30 @@ import (
 type HostTime struct {
 	Settings hostcfg.TimeSettings `json:"settings"`
 	State    agentapi.TimeState   `json:"state"`
+	Core     HostTimeCore         `json:"core"`
+}
+
+// HostTimeCore is the linked core's NTP service as this host's time source.
+type HostTimeCore struct {
+	Linked bool `json:"linked" doc:"EasyIMS is linked to an EasyOpen5GS core"`
+	On     bool `json:"on" doc:"The core's NTP servers are this host's preferred time sources (default on)"`
+	// Servers are the core's NTP service addresses from its last manifest.
+	Servers []string `json:"servers" doc:"The core's NTP service addresses (empty: the core serves none, or an older core)"`
+}
+
+// hostTimeCore reads the link's side of the time settings.
+func (s *Server) hostTimeCore(ctx context.Context) HostTimeCore {
+	out := HostTimeCore{On: true, Servers: []string{}}
+	if s.d.CoreLink == nil {
+		return out
+	}
+	if l, err := s.d.CoreLink.Link(ctx); err == nil && l != nil {
+		out.Linked, out.Servers = true, corelink.NTPServers(l.CoreNTP)
+	}
+	if off, err := s.d.CoreLink.CoreNTPOff(ctx); err == nil {
+		out.On = !off
+	}
+	return out
 }
 
 // TLSState is the UI certificate and the appliance CA.
@@ -44,7 +69,7 @@ func (s *Server) registerHost() {
 			if err != nil {
 				return nil, err
 			}
-			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st}}, nil
+			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st, Core: s.hostTimeCore(ctx)}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "putHostTime", Method: http.MethodPut, Path: "/system/time",
@@ -87,7 +112,34 @@ func (s *Server) registerHost() {
 			}
 			s.recordChrony(ctx, configengine.SourceEasyIMS, actorOf(ctx), "Time settings")
 			s.auditWrite(ctx, audit.Entry{Action: "host.time", TargetType: "host", Result: audit.ResultSuccess, Details: details})
-			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st}}, nil
+			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st, Core: s.hostTimeCore(ctx)}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "putHostTimeCore", Method: http.MethodPut, Path: "/system/time/core",
+		Summary: "Take this host's time from the linked core's NTP service, or stop", Tags: tags,
+		Description: "on=true (the default) makes the linked EasyOpen5GS core's NTP service addresses this host's preferred chrony sources; the other sources stay as fallback. " +
+			"Both nodes of a pair follow it. The link writes its own source file (/etc/chrony/sources.d/easyims-core.sources) and chrony re-reads its sources without a restart."},
+		func(ctx context.Context, in *struct {
+			Body struct {
+				On bool `json:"on"`
+			}
+		}) (*struct{ Body HostTime }, error) {
+			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
+				return nil, err
+			}
+			if s.d.CoreLink == nil {
+				return nil, huma.Error409Conflict("no packet core link")
+			}
+			err := s.d.CoreLink.SetCoreNTPOff(ctx, !in.Body.On)
+			s.auditWrite(ctx, audit.Entry{Action: "host.time.core", TargetType: "host", Result: resultOf(err), Error: errText(err), Details: map[string]any{"on": in.Body.On}})
+			if err != nil {
+				return nil, err
+			}
+			st, err := s.d.Agent.TimeState(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st, Core: s.hostTimeCore(ctx)}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "listTimezones", Method: http.MethodGet, Path: "/system/timezones", Summary: "Timezones the host knows", Tags: tags},
@@ -126,7 +178,7 @@ func (s *Server) registerHost() {
 				return nil, err
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "host.settings", TargetType: "host", Result: audit.ResultSuccess, Details: details})
-			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st}}, nil
+			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st, Core: s.hostTimeCore(ctx)}}, nil
 		})
 
 	tlsState := func(ctx context.Context) (*TLSState, error) {

@@ -51,6 +51,9 @@ var Paths = []string{
 	"/var/lib/asterisk/astdb.sqlite3",
 	"/var/lib/asterisk-voicemail/astdb.sqlite3",
 	"/var/lib/asterisk-conference/astdb.sqlite3",
+	// The link's chrony source (the linked core's NTP service): the standby
+	// keeps the same time source; its agent reloads chrony on a change.
+	"/etc/chrony/sources.d/easyims-core.sources",
 }
 
 // Snapshotted are the Paths that are SQLite databases: read through

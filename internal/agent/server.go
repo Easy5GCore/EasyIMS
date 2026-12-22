@@ -106,6 +106,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/ims/ringback", s.handleRingback)
 	mux.HandleFunc("GET /v1/host/time", s.handleTimeState)
 	mux.HandleFunc("POST /v1/host/time", s.handleTimeApply)
+	mux.HandleFunc("POST /v1/host/time/core", s.handleTimeCore)
 	mux.HandleFunc("GET /v1/host/timezones", s.handleTimezones)
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)
 	mux.HandleFunc("GET /v1/host/os-updates", s.handleOSUpdates)

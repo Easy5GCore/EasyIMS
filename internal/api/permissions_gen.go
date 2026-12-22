@@ -267,6 +267,7 @@ var operationAuth = map[string]opAuth{
 	"putDraftFile":                 {Permissions: []string{"config.advanced"}},
 	"putHostSettings":              {Permissions: []string{"system.write"}},
 	"putHostTime":                  {Permissions: []string{"system.write"}},
+	"putHostTimeCore":              {Permissions: []string{"system.write"}},
 	"putMailbox":                   {Permissions: []string{"subscribers.write"}},
 	"putPacketCoreProfile":         {Permissions: []string{"config.write"}},
 	"putPacketCoreRouting":         {Permissions: []string{"network.write"}},

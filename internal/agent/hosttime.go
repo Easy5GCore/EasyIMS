@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,6 +30,10 @@ const (
 	ubuntuPools     = "/etc/chrony/sources.d/ubuntu-ntp-pools.sources"
 	ubuntuPoolsOff  = "/etc/chrony/sources.d/ubuntu-ntp-pools.sources.disabled-by-easyims"
 	chronyStagePref = "/etc/chrony/.easyims-check-"
+	// chronyCore is the link's own source file: the linked core's NTP
+	// service, preferred. The pair copies it to the standby (hafiles), and
+	// the agent on each node reloads chrony's sources when it changes.
+	chronyCore = "/etc/chrony/sources.d/easyims-core.sources"
 )
 
 var (
@@ -72,6 +77,9 @@ func (s *Server) timeState(ctx context.Context) (*agentapi.TimeState, error) {
 	}
 	if b, err := os.ReadFile(chronyConf); err == nil {
 		st.EasyIMSConf = string(b)
+	}
+	if b, err := os.ReadFile(chronyCore); err == nil {
+		st.CoreSources = string(b)
 	}
 	if out, err := run(ctx, "systemctl", "is-active", "chrony.service"); err == nil || out != "" {
 		st.ChronyActive = strings.TrimSpace(out) == "active"
@@ -320,6 +328,101 @@ func (s *Server) timeApply(ctx context.Context, req agentapi.TimeApplyRequest) (
 	}
 	s.log.Info("chrony configuration applied", "ubuntu_pools", req.UbuntuPools)
 	return s.timeState(ctx)
+}
+
+// coreSourcesText is the link's source file for servers: each preferred,
+// iburst; with none, a comment alone (the file stays, so the pair's copy
+// on the standby empties too).
+func coreSourcesText(servers []string) (string, error) {
+	var b strings.Builder
+	b.WriteString("# Written by EasyIMS from the link to EasyOpen5GS: the core's NTP service, preferred.\n")
+	b.WriteString("# Turn it off on System > Time; edits here are replaced.\n")
+	if len(servers) > 4 {
+		return "", badReq{errors.New("at most 4 core NTP servers")}
+	}
+	for _, a := range servers {
+		ip, err := netip.ParseAddr(strings.TrimSpace(a))
+		if err != nil || ip.Zone() != "" {
+			return "", badReq{fmt.Errorf("core NTP server %q is not an IP address", a)}
+		}
+		fmt.Fprintf(&b, "server %s iburst prefer\n", ip.String())
+	}
+	if len(servers) == 0 {
+		b.WriteString("# None: not linked, the core serves no NTP, or turned off.\n")
+	}
+	return b.String(), nil
+}
+
+// timeCore writes the link's source file when it differs and reloads
+// chrony's sources (no restart: the other sources keep their state).
+func (s *Server) timeCore(ctx context.Context, servers []string) (*agentapi.TimeState, error) {
+	text, err := coreSourcesText(servers)
+	if err != nil {
+		return nil, err
+	}
+	if cur, err := os.ReadFile(chronyCore); err == nil && string(cur) == text {
+		return s.timeState(ctx)
+	} else if errors.Is(err, os.ErrNotExist) && len(servers) == 0 {
+		return s.timeState(ctx)
+	}
+	if err := atomicWrite(chronyCore, []byte(text), 0o644); err != nil {
+		return nil, err
+	}
+	s.reloadChronySources(ctx)
+	s.log.Info("core NTP sources written", "servers", servers)
+	return s.timeState(ctx)
+}
+
+// reloadChronySources asks chrony to re-read its source files.
+func (s *Server) reloadChronySources(ctx context.Context) {
+	if _, err := run(ctx, "chronyc", "reload", "sources"); err != nil {
+		s.log.Warn("chronyc reload sources failed", "err", err)
+	}
+}
+
+// WatchCoreSources reloads chrony's sources when the link's source file
+// changes underneath (on the standby, the pair's file sync writes it).
+func (s *Server) WatchCoreSources(ctx context.Context) {
+	var last string
+	if fi, err := os.Stat(chronyCore); err == nil {
+		last = fi.ModTime().String() + fmt.Sprint(fi.Size())
+	}
+	t := time.NewTicker(15 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		cur := ""
+		if fi, err := os.Stat(chronyCore); err == nil {
+			cur = fi.ModTime().String() + fmt.Sprint(fi.Size())
+		}
+		if cur != last {
+			last = cur
+			s.reloadChronySources(ctx)
+		}
+	}
+}
+
+func (s *Server) handleTimeCore(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.TimeCoreRequest
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", err)
+		return
+	}
+	st, err := s.timeCore(r.Context(), req.Servers)
+	if err != nil {
+		var be badReq
+		if errors.As(err, &be) {
+			writeErr(w, http.StatusUnprocessableEntity, "invalid", err)
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "failed", err)
+		return
+	}
+	writeJSON(w, st)
 }
 
 func (s *Server) handleTimeState(w http.ResponseWriter, r *http.Request) {

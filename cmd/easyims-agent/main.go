@@ -91,6 +91,9 @@ func run(cfgPath, serviceUser string) error {
 		srv.SetBackup(eng)
 		go eng.RunSweeper(ctx, time.Minute)
 	}
+	// The link's chrony source file: reload chrony's sources when it
+	// changes (on the standby the pair's file sync writes it).
+	go srv.WatchCoreSources(ctx)
 	return srv.Serve(ctx, cfg.Agent.Socket, gid)
 }
 

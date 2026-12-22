@@ -518,6 +518,9 @@ type TimeState struct {
 	UbuntuPools    bool          `json:"ubuntu_pools" doc:"Ubuntu's NTS pool file is in use"`
 	EasyIMSSources string        `json:"easyims_sources"`
 	EasyIMSConf    string        `json:"easyims_conf"`
+	// CoreSources is the link's chrony source file (the linked core's NTP
+	// service), as written; "" when there is none.
+	CoreSources string `json:"core_sources"`
 	Tracking       *TimeTracking `json:"tracking,omitempty"`
 	Sources        []TimeSource  `json:"sources"`
 }
@@ -558,6 +561,12 @@ type TimeApplyRequest struct {
 	Sources     string `json:"sources"` // sources.d/easyims.sources
 	Conf        string `json:"conf"`    // conf.d/easyims.conf
 	UbuntuPools bool   `json:"ubuntu_pools"`
+}
+
+// TimeCoreRequest sets the linked core's NTP servers as this host's
+// preferred time sources (empty: none).
+type TimeCoreRequest struct {
+	Servers []string `json:"servers"`
 }
 
 // HostSettingsRequest changes the timezone and/or hostname.

@@ -70,6 +70,52 @@ const sourceState: Record<
   "~": { label: "too variable", tone: "warn" },
 };
 
+/**
+ * CoreTimeCard: the linked EasyOpen5GS core's NTP service as this host's
+ * preferred time source (on by default), with how chrony sees it now.
+ */
+function CoreTimeCard({ data, write }: { data: Schemas["HostTime"] | undefined; write: boolean }) {
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (on: boolean) => unwrap(api.PUT("/system/time/core", { body: { on } })),
+    onSuccess: (d) => qc.setQueryData(["host-time"], d),
+  });
+  const c = data?.core;
+  if (!c) return null;
+  const used = (data?.state.sources ?? []).filter((x) => c.servers.includes(x.address));
+  const status = !c.linked
+    ? { tone: "neutral" as const, text: "Not Linked" }
+    : !c.on
+      ? { tone: "neutral" as const, text: "Off" }
+      : c.servers.length === 0
+        ? { tone: "warn" as const, text: "Core Serves No NTP" }
+        : used.some((x) => x.state === "*")
+          ? { tone: "ok" as const, text: "In Use" }
+          : used.length
+            ? { tone: "info" as const, text: "Reachable" }
+            : { tone: "warn" as const, text: "Waiting for chrony" };
+  return (
+    <Card>
+      <CardHeader
+        title="Time From EasyOpen5GS"
+        description="This host takes its time from the linked core's NTP service, preferred over the sources below (which stay as fallback), so the core and the IMS stamp calls, records and traces from one clock. Both nodes of a pair follow this switch."
+        actions={<Badge tone={status.tone}>{status.text}</Badge>}
+      />
+      <div className="space-y-3 px-4 py-4 text-[13px]">
+        <label className="flex items-center gap-2">
+          <Switch checked={c.on} disabled={!write || !c.linked || set.isPending} onCheckedChange={(v) => set.mutate(v)} label="Use the core's NTP" />
+          Use the Core's NTP Service
+        </label>
+        <div>
+          <span className="text-fg-muted">Core NTP Servers: </span>
+          {c.servers.length ? <span className="mono">{c.servers.join(", ")}</span> : <span className="text-fg-muted">{c.linked ? "None (the core has no NTP service address, or is older)" : "Not Linked"}</span>}
+        </div>
+        {set.error && <ErrorBox error={set.error} />}
+      </div>
+    </Card>
+  );
+}
+
 function TimeTab({ write }: { write: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({
@@ -203,6 +249,8 @@ function TimeTab({ write }: { write: boolean }) {
           </tbody>
         </Table>
       </Card>
+
+      <CoreTimeCard data={q.data} write={write} />
 
       <Card>
         <CardHeader

@@ -4779,6 +4779,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/time/core": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Take this host's time from the linked core's NTP service, or stop
+         * @description on=true (the default) makes the linked EasyOpen5GS core's NTP service addresses this host's preferred chrony sources; the other sources stay as fallback. Both nodes of a pair follow it. The link writes its own source file (/etc/chrony/sources.d/easyims-core.sources) and chrony re-reads its sources without a restart.
+         */
+        put: operations["putHostTimeCore"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/timezones": {
         parameters: {
             query?: never;
@@ -10333,8 +10353,17 @@ export interface components {
              * @example /api/v1/schemas/HostTime.json
              */
             readonly $schema?: string;
+            core: components["schemas"]["HostTimeCore"];
             settings: components["schemas"]["TimeSettings"];
             state: components["schemas"]["TimeState"];
+        };
+        HostTimeCore: {
+            /** @description EasyIMS is linked to an EasyOpen5GS core */
+            linked: boolean;
+            /** @description The core's NTP servers are this host's preferred time sources (default on) */
+            on: boolean;
+            /** @description The core's NTP service addresses (empty: the core serves none, or an older core) */
+            servers: string[];
         };
         IKEPing: {
             /** @description ip:port */
@@ -13266,6 +13295,15 @@ export interface components {
             readonly $schema?: string;
             content: string;
         };
+        PutHostTimeCoreRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PutHostTimeCoreRequest.json
+             */
+            readonly $schema?: string;
+            on: boolean;
+        };
         PwInputBody: {
             /**
              * Format: uri
@@ -15636,6 +15674,7 @@ export interface components {
         };
         TimeState: {
             chrony_active: boolean;
+            core_sources: string;
             easyims_conf: string;
             easyims_sources: string;
             hostname: string;
@@ -26559,6 +26598,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TimeSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostTime"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putHostTimeCore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutHostTimeCoreRequest"];
             };
         };
         responses: {

@@ -471,6 +471,10 @@ func (c *Client) IMSAccess(ctx context.Context, imsis []string) (*IMSAccessResul
 // CoreInfo is what EasyIMS needs of GET /link/manifest.
 type CoreInfo struct {
 	InstanceID string `json:"instance_id"`
+	// NTP is the core's NTP service (absent from older cores).
+	NTP struct {
+		Servers []string `json:"servers"`
+	} `json:"ntp"`
 	UIURL      string `json:"ui_url"`
 	Revision   int64  `json:"revision"`
 	// Mode is the core's networking mode: l2 or l3.

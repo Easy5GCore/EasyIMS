@@ -288,6 +288,14 @@ func (c *Client) TimeApply(ctx context.Context, req TimeApplyRequest) (*TimeStat
 	return &out, c.do(ctx, "POST", "/v1/host/time", req, &out)
 }
 
+// TimeCore writes the linked core's NTP servers as this host's preferred
+// chrony sources (empty: none) and reloads chrony's sources when they
+// changed; the state after.
+func (c *Client) TimeCore(ctx context.Context, servers []string) (*TimeState, error) {
+	var out TimeState
+	return &out, c.do(ctx, "POST", "/v1/host/time/core", TimeCoreRequest{Servers: servers}, &out)
+}
+
 // Timezones lists the timezones the host knows.
 func (c *Client) Timezones(ctx context.Context) ([]string, error) {
 	var out []string
