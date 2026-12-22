@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import type { Schemas } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
@@ -22,7 +23,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, coreModel, durationText, fieldHelp, fileSyncView, nodeRoles, takeoverView, type CoreBodyLike, type CoreModel, type FileSyncLike } from "@/lib/hapage";
+import { alertHelp, coreModel, coreName, durationText, fieldHelp, fileSyncView, nodeName, nodeRoles, takeoverView, transitInfo, type CoreBodyLike, type CoreModel, type FileSyncLike } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -95,9 +96,9 @@ export function CoreCard({ m }: { m: CoreModel }) {
   return (
     <Card>
       <CardHeader
-        title="Packet core"
+        title="Packet Core"
         description="The packet core this IMS is linked to and each IMS node's BGP sessions to it: every IMS node peers with every core node, so a core switchover finds the sessions already up."
-        actions={<Badge tone={!m.linked ? "neutral" : m.warnings.some((w) => w.tone === "err") ? "err" : m.warnings.length ? "warn" : "ok"}>{!m.linked ? "Not linked" : m.warnings.length ? "Attention" : "Healthy"}</Badge>}
+        actions={<Badge tone={!m.linked ? "neutral" : m.warnings.some((w) => w.tone === "err") ? "err" : m.warnings.length ? "warn" : "ok"}>{!m.linked ? "Not Linked" : m.warnings.length ? "Attention" : "Healthy"}</Badge>}
       />
       {m.warnings.length > 0 && (
         <div className="space-y-2 px-4 py-3">
@@ -118,16 +119,19 @@ export function CoreCard({ m }: { m: CoreModel }) {
               ...(m.asn ? ([["Core AS", mono(m.asn), "core.session"]] as Row[]) : []),
               ...m.nodes.map(
                 (n): Row => [
-                  m.pair ? `Core node ${n.node}` : "Core",
+                  m.pair ? `Core Node ${n.node.toUpperCase()}` : "Core",
                   <span key={n.node} className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {n.role && <Badge tone={n.serving ? "ok" : "neutral"}>{n.role}</Badge>}
-                    {n.serving && !n.role && <Badge tone="ok">serving</Badge>}
-                    {n.answeredLast && <Badge tone="info">answered the last call</Badge>}
-                    {n.bgp && <span className="mono text-[12px]">{n.bgp}</span>}
+                    {n.role && <Badge tone={roleView(n.role).tone}>{roleView(n.role).word}</Badge>}
+                    {(n.serving || n.answeredLast) && <Badge tone="ok">Serving the IMS Link</Badge>}
+                                        {n.bgp && <span className="mono text-[12px]">{n.bgp}</span>}
                   </span>,
                   "core.node",
                 ],
               ),
+              ...(m.pairView
+                ? m.pairView.lines.map((l): Row => [`Core ${l.title.replace(/:.*$/, "")}`, <Badge key={l.key} tone={l.tone}>{[l.title.includes(":") ? l.title.replace(/^[^:]*: /, "") : "", l.detail || (l.tone === "ok" ? "Up" : "")].filter(Boolean).join(", ")}</Badge>, "core.pair"])
+                : []),
+              ...(m.pairView ? ([["Core Service /32s", mono(m.pairView.cards.flatMap((c) => c.service.map((a) => `${a} (${c.title})`)).join(", ") || m.pairView.cards[0]?.serviceNote || "—"), "core.pair"]] as Row[]) : []),
             ]}
           />
           {m.rows.length > 0 && (
@@ -135,8 +139,8 @@ export function CoreCard({ m }: { m: CoreModel }) {
               <table className="w-full text-[13px]">
                 <thead>
                   <tr className="text-left text-fg-muted">
-                    <th className="px-4 py-2 font-medium">IMS node</th>
-                    <th className="px-2 py-2 font-medium">Core node</th>
+                    <th className="px-4 py-2 font-medium">IMS Node</th>
+                    <th className="px-2 py-2 font-medium">Core Node</th>
                     <th className="px-2 py-2 font-medium">Neighbor</th>
                     <th className="px-2 py-2 font-medium">AS</th>
                     <th className="px-2 py-2 font-medium">State</th>
@@ -149,8 +153,8 @@ export function CoreCard({ m }: { m: CoreModel }) {
                 <tbody className="divide-y divide-line/70">
                   {m.rows.map((r) => (
                     <tr key={`${r.ims}-${r.s.address}`}>
-                      <td className="px-4 py-1.5">{r.ims}</td>
-                      <td className="px-2 py-1.5">{r.s.core_node || "—"}</td>
+                      <td className="px-4 py-1.5">{nodeName(r.ims)}</td>
+                      <td className="px-2 py-1.5">{r.s.core_node ? coreName(r.s.core_node) : "—"}</td>
                       <td className="mono px-2 py-1.5 text-[12px]">{r.s.address}</td>
                       <td className="px-2 py-1.5">{r.s.remote_as}</td>
                       <td className="px-2 py-1.5">
@@ -188,6 +192,9 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
   const coreM = coreModel(core, nodeRoles(s));
+  // The transit's OSPF area and subnet for the drawing (needs network.read; unknown without it).
+  const routing = useQuery({ queryKey: ["ha-transit-routing"], queryFn: () => unwrap(api.GET("/network/routing/status")), refetchInterval: 60_000, retry: false });
+  const transit = transitInfo(routing.data, s.routing?.upstream ?? "");
   const selfRows: Row[] = [
     ["Term", termText(s.term, s.cost), "status.term"],
     ["Data term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
@@ -236,7 +243,7 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
       <Card>
         <CardHeader title="The pair at a glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
         <div className="p-4">
-          <PairDiagram status={s} now={now} identities={idents} core={coreM} />
+          <PairDiagram status={s} now={now} identities={idents} core={coreM} area={transit.area} subnet={transit.subnet} />
         </div>
       </Card>
       {coreM && <CoreCard m={coreM} />}

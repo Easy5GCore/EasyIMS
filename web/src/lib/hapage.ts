@@ -3,7 +3,7 @@
 // pairing wizards' checks, and the explanation of every field. No React, so
 // `npm test` runs them with node --test. Generic over the product: EasyIMS
 // gets the same page (its own words go through `product`).
-import { ageSeconds, ageText, healthText, heartbeatTone, replicationText, type HAStatusLike, type Tone } from "./ha.ts";
+import { ageSeconds, ageText, healthText, heartbeatTone, type HAStatusLike, type Tone } from "./ha.ts";
 
 /* ------------------------------------------------------------ tabs */
 
@@ -537,6 +537,7 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "core.link": "The packet core this IMS is linked to (Packet core, Core link): its API address, and its nodes when the core is itself a high-availability pair.",
   "core.node": "One node of the core: its role in the core's last manifest, whether it answered the link's last call (only the core's active node serves the link API) and the BGP loopback this IMS peers with.",
   "core.session": "One IMS node's own BGP session with one core node, as that IMS node's FRR reports it: each IMS node peers with every core node, so a core switchover finds the sessions already up. The core's active node announces the UE pools; the standby's session stays up and announces nothing.",
+  "core.pair": "The core is itself an active/standby pair: its pair link, management heartbeat and replication, and the service /32s it announces, as the core reported them in its last manifest. Each IMS node peers with both core nodes, so either can take over with the UE pools already learned.",
   "core.prefixes": "Prefixes this IMS node announces to the core node (sent) and learns from it (received). The UE pools arrive from the core's active node; without them the IMS cannot route to the phones.",
   "files.sync": "The standby copies the files the database replication does not carry (SMS and MMS stores, Asterisk databases, voicemail and MMS content) from the active node every 30 s. A pass that would delete a large part of a tree is refused and raises an alert.",
 };
@@ -618,6 +619,8 @@ export function liveJoin(join?: { state: string } | null): "" | "running" | "fai
 
 /* ------------------------------------------------------------ diagram model */
 
+type HAPositionLike = HAStatusLike["position"];
+
 export interface DiagramNode {
   id: string;
   self: boolean;
@@ -673,12 +676,12 @@ export interface PairDiagramModel {
 /** pairNotices lists the conditions the drawing calls out, worst first. */
 export function pairNotices(s: HAStatusLike): DiagramNotice[] {
   const out: DiagramNotice[] = [];
-  if (s.action && s.action.kind) out.push({ tone: "warn", text: `Failover in progress: ${s.action.kind}${s.action.reason ? ` (${s.action.reason})` : ""}` });
-  if (s.peer?.lost) out.push({ tone: "err", text: `Peer lost: node ${s.peer.node || (s.node === "a" ? "b" : "a")} is silent on both heartbeat paths` });
-  if (s.maintenance) out.push({ tone: "warn", text: "Maintenance mode: no automatic failover" });
-  if (s.role === "standby" && s.eligible === false) out.push({ tone: "warn", text: `This standby cannot take over${s.not_eligible ? `: ${s.not_eligible}` : ""}` });
-  else if (s.peer?.role === "standby" && s.peer.eligible === false && !s.peer.lost) out.push({ tone: "warn", text: "The standby cannot take over right now" });
-  if (s.isolated) out.push({ tone: "err", text: "Isolated: this node lost the upstream router" });
+  if (s.action && s.action.kind) out.push({ tone: "warn", text: `Failover in Progress: ${capFirst(s.action.kind)}${s.action.reason ? ` (${s.action.reason})` : ""}` });
+  if (s.peer?.lost) out.push({ tone: "err", text: `Peer Lost: ${nodeName(s.peer.node || (s.node === "a" ? "b" : "a"))} Is Silent on Both Heartbeat Paths` });
+  if (s.maintenance) out.push({ tone: "warn", text: "Maintenance Mode: No Automatic Failover" });
+  if (s.role === "standby" && s.eligible === false) out.push({ tone: "warn", text: `Standby Cannot Take Over${s.not_eligible ? `: ${capFirst(s.not_eligible)}` : ""}` });
+  else if (s.peer?.role === "standby" && s.peer.eligible === false && !s.peer.lost) out.push({ tone: "warn", text: "Standby Cannot Take Over Right Now" });
+  if (s.isolated) out.push({ tone: "err", text: "Isolated: This Node Lost the Upstream Router" });
   return out;
 }
 
@@ -746,16 +749,16 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
   let holderWords: string;
   switch (p.holder) {
     case "none":
-      holderWords = p.known ? "announced by no node" : "unknown, no fresh OSPF reading";
+      holderWords = p.known ? "Advertised by No Node" : "Unknown (No Fresh OSPF Reading)";
       break;
     case "both":
-      holderWords = "announced by both nodes (the lower cost wins)";
+      holderWords = "Advertised by Both Nodes (Lower Cost Wins)";
       break;
     case "foreign":
-      holderWords = `also announced outside the pair: ${p.foreign.join(", ")}`;
+      holderWords = `Also Advertised Outside the Pair: ${p.foreign.join(", ")}`;
       break;
     default:
-      holderWords = `announced by node ${holdsSelf ? self.id : peer.id}`;
+      holderWords = `Advertised by ${nodeName(holdsSelf ? self.id : peer.id)}`;
   }
   return {
     upstream: p.upstream,
@@ -768,24 +771,100 @@ export function pairDiagramModel(s: HAStatusLike, ids: DiagramIdentity[] = []): 
   };
 }
 
+/** replicationParts words the two databases' replication for the drawing: "MariaDB: In Step", "MongoDB: 3 s Apart". */
+export function replicationParts(self: HAPositionLike, peer: HAPositionLike): string[] {
+  const out: string[] = [];
+  if (self.mariadb && peer.mariadb) out.push(self.mariadb === peer.mariadb ? "MariaDB: In Step" : "MariaDB: Positions Differ");
+  const a = Date.parse(self.mongo);
+  const b = Date.parse(peer.mongo);
+  if (!isNaN(a) && !isNaN(b) && new Date(a).getFullYear() > 1970 && new Date(b).getFullYear() > 1970) {
+    const lag = Math.abs(Math.round((a - b) / 1000));
+    out.push(lag === 0 ? "MongoDB: In Step" : `MongoDB: ${lag} s Apart`);
+  }
+  return out.length ? out : ["Position: None Yet"];
+}
+
 /**
  * replicationView words the replication wire. With the peer lost, or neither
  * heartbeat heard within 10 s, the peer's positions are old: the state is
  * unknown and the text says what was last known and how old it is.
  */
 export function replicationView(s: HAStatusLike, now: number): { stale: boolean; lines: string[] } {
-  const text = replicationText(s.position, s.peer.position);
+  const parts = replicationParts(s.position, s.peer.position);
   const lastHeard = [s.peer.seen_link, s.peer.seen_mgmt].reduce<string | undefined>((best, t) => {
     const a = ageSeconds(t, now);
     if (a === null) return best;
     return best === undefined || a < (ageSeconds(best, now) as number) ? t : best;
   }, undefined);
   const silent = heartbeatTone(s.peer.seen_link, now) === "err" && heartbeatTone(s.peer.seen_mgmt, now) === "err";
-  if (!s.peer.lost && !silent) return { stale: false, lines: text.split(" · ").slice(0, 3) };
-  return { stale: true, lines: ["State unknown: peer not heard", ...text.split(" · ").map((t, i) => (i === 0 ? `last known: ${t}` : t)), lastHeard ? `heard ${ageText(lastHeard, now)}` : "peer never heard"] };
+  if (!s.peer.lost && !silent) return { stale: false, lines: parts.slice(0, 3) };
+  return {
+    stale: true,
+    lines: ["State: Unknown (Peer Not Heard)", ...parts.map((t, i) => (i === 0 ? `Last Known: ${t}` : t)), lastHeard ? `Last Heard: ${ageText(lastHeard, now)}` : "Last Heard: Never"],
+  };
+}
+
+/* ------------------------------------------------------------ drawing words */
+
+/** capFirst capitalises the first letter: "healthy" to "Healthy". */
+export const capFirst = (t: string): string => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+/** nodeName names a node with its capital letter: "a" to "Node A". */
+export const nodeName = (id: string): string => `Node ${(id || "?").toUpperCase()}`;
+
+/** areaText shows an OSPF area: dotted quads below 0.1.0.0 as a number ("0.0.0.0" to "0"), others as entered. */
+export function areaText(area: string): string {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(area.trim());
+  if (!m) return area.trim();
+  const [a, b, c, d] = m.slice(1).map(Number);
+  return a === 0 && b === 0 ? String(c * 256 + d) : area.trim();
+}
+
+export interface RoutingStatusLike {
+  ospf?: {
+    neighbors?: { router_id: string; interface: string }[] | null;
+    interfaces?: { name: string; area: string; address?: string; passive?: boolean; neighbors?: number }[] | null;
+  } | null;
+}
+
+/** subnetOf is the network of an IPv4 interface address: "192.0.2.22/24" to "192.0.2.0/24"; "" when it is not one. */
+export function subnetOf(cidr?: string): string {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)\/(\d+)$/.exec((cidr ?? "").trim());
+  if (!m) return "";
+  const len = Number(m[5]);
+  const oct = m.slice(1, 5).map(Number);
+  if (len > 32 || oct.some((o) => o > 255)) return "";
+  const ip = ((oct[0] << 24) | (oct[1] << 16) | (oct[2] << 8) | oct[3]) >>> 0;
+  const mask = len === 0 ? 0 : (0xffffffff << (32 - len)) >>> 0;
+  const n = (ip & mask) >>> 0;
+  return `${n >>> 24}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}/${len}`;
+}
+
+/**
+ * transitInfo is the transit network as this node's OSPF sees it: the area
+ * and subnet of the interface the upstream router is a neighbor on, else of
+ * the only interface with neighbors. Empty strings when not known.
+ */
+export function transitInfo(r: RoutingStatusLike | null | undefined, upstream: string): { area: string; subnet: string } {
+  const ifs = r?.ospf?.interfaces ?? [];
+  const n = (r?.ospf?.neighbors ?? []).find((x) => x.router_id === upstream);
+  let own = n ? ifs.find((i) => i.name === n.interface) : undefined;
+  if (!own) {
+    const live = ifs.filter((i) => !i.passive && (i.neighbors ?? 0) > 0);
+    if (live.length === 1) own = live[0];
+  }
+  return own ? { area: own.area ? areaText(own.area) : "", subnet: subnetOf(own.address) } : { area: "", subnet: "" };
 }
 
 /* ------------------------------------------------------------ linked packet core */
+
+/** NodeIfaces are a node's interface names by role, as the node reported them (none are known here: the chips stay off). */
+export interface NodeIfaces {
+  transit?: string;
+  management?: string;
+  link?: string;
+  bgp?: string;
+}
 
 export interface CoreNeighborLike {
   address: string;
@@ -827,6 +906,32 @@ export interface CoreNodeLike {
   serving: boolean;
   bgp_address?: string;
 }
+/** One node of the core's own pair, as the core reported it. */
+export interface CorePairNodeLike {
+  id: string;
+  hostname?: string;
+  role?: string;
+  management?: string;
+  bgp_address?: string;
+  version?: string;
+  /** The node announces the core's service /32s now; absent when the core cannot tell. */
+  holds?: boolean | null;
+}
+export interface CorePairHealthLike {
+  link_up?: boolean | null;
+  heartbeat_up?: boolean | null;
+  replication_ok?: boolean | null;
+  replication_lag_seconds?: number | null;
+  replication_from?: string;
+}
+/** CorePairLike is the core's own pair, as its last manifest reported it. */
+export interface CorePairLike {
+  node?: string;
+  nodes: CorePairNodeLike[];
+  health?: CorePairHealthLike | null;
+  /** The core pair's service /32s (its floating addresses). */
+  service?: string[] | null;
+}
 export interface CoreBodyLike {
   paired: boolean;
   linked: boolean;
@@ -837,6 +942,8 @@ export interface CoreBodyLike {
   last_error?: string;
   core: CoreNodeLike[];
   nodes: CoreIMSNodeLike[];
+  core_pair_report?: CorePairLike | null;
+  core_pair_report_at?: string | null;
 }
 
 /** durationText words a number of seconds: 45 s, 7 min, 2 h 4 min, 3 d 2 h. */
@@ -862,7 +969,7 @@ export interface CoreWire {
   tone: Tone;
   /** Dashed: the session is down, unknown or absent. */
   dashed: boolean;
-  /** State and uptime: "BGP up 2 h 4 min", "BGP down (Active)". */
+  /** State and uptime: "BGP Up 2 h 4 min", "BGP Down (Active)". */
   line1: string;
   /** What the IMS node announces and learns. */
   line2: string;
@@ -872,6 +979,12 @@ export interface CoreWire {
   address: string;
   /** Prefix counts and the reset cause, for the hover text. */
   hover: string;
+  /** For the drawing: UP, DOWN, UNKNOWN or NO NEIGHBOR. */
+  state: string;
+  /** UE pools (prefixes) the IMS node learns from the core node. */
+  received: number;
+  /** For the drawing: the detail lines, "Uptime: 2 h 4 min", "Learning: 3 UE Pools". */
+  lines: string[];
 }
 
 export interface CoreNodeView {
@@ -884,10 +997,63 @@ export interface CoreNodeView {
   bgp: string;
 }
 
+/** CoreCardModel is the single core's card in the drawing, built like a node card. */
+export interface CoreCardModel {
+  status: { word: string; tone: Tone };
+  rows: { k: string; v: string; mono?: boolean; tone?: Tone }[];
+}
+
+/** CorePairCard is one core node's card in the drawing. */
+export interface CorePairCard {
+  id: string;
+  /** "EasyOpen5GS A" */
+  title: string;
+  hostname: string;
+  role: string;
+  /** The node whose API answers the link (it serves the link). */
+  serving: boolean;
+  rows: { k: string; v: string; mono?: boolean; tone?: Tone }[];
+  /** The service /32s this node announces (empty when it announces none or it is not known). */
+  service: string[];
+  /** When it announces none: "None: Peer Advertises Them", "None Advertised", "Unknown" or "Not Reported". */
+  serviceNote: string;
+  serviceTone: Tone;
+}
+
+/** CorePairWire is one IMS node's BGP session with one core node. */
+export interface CorePairWire extends CoreWire {
+  /** "BGP: Node A To Core B (UP)" */
+  title: string;
+}
+
+/** PairLine is one of the three lines between the two nodes of a pair, as that pair reports it. */
+export interface PairLine {
+  key: "link" | "heartbeat" | "replication";
+  /** "Pair Link: WireGuard", "Management Heartbeat", "Replication: A -> B" */
+  title: string;
+  tone: Tone;
+  /** Dashed: down or not reported. */
+  dashed: boolean;
+  /** "In Step", "3 s Apart", "Not Following", "Down", "Not Reported"; "" when up. */
+  detail: string;
+  /** Replication: the node the data is copied from ("" when unknown or another line). */
+  from: string;
+}
+
+export interface CorePairModel {
+  cards: CorePairCard[];
+  /** One wire per IMS node and core node. */
+  wires: CorePairWire[];
+  /** The pair link, the management heartbeat and the replication, in that order. */
+  lines: PairLine[];
+}
+
 export interface CoreModel {
   linked: boolean;
   /** The core is a pair of two nodes. */
   pair: boolean;
+  /** The core's name: its node's hostname, else the host of its API. */
+  name: string;
   url: string;
   uiUrl: string;
   asn: number;
@@ -895,24 +1061,88 @@ export interface CoreModel {
   nodes: CoreNodeView[];
   /** One wire per IMS node and core node. */
   wires: CoreWire[];
+  /** The single core's card for the drawing. */
+  card: CoreCardModel;
+  /** The core as a pair: a card per core node, the wires and the pair's three lines; null for a single core. */
+  pairView: CorePairModel | null;
   /** Every session of every IMS node (the table under the diagram). */
   rows: { ims: string; reported: boolean; detail: string; s: CoreNeighborLike; wire: CoreWire }[];
   /** Conditions worth a banner: no session to the serving core node from the active IMS node. */
   warnings: { tone: Tone; text: string }[];
 }
 
+/** coreName is a core node's short name: "Core A" ("Core" for a single core). */
+export const coreName = (id: string): string => (id ? `Core ${id.toUpperCase()}` : "Core");
+
+/** hostOf is the host of a URL ("https://192.0.2.5:8443/" to "192.0.2.5"), "" when it is not one. */
+export function hostOf(u?: string): string {
+  if (!u) return "";
+  try {
+    return new URL(u).hostname.replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
+}
+
+/** wrapWords breaks text into lines of at most n characters (a longer word stays whole). */
+export function wrapWords(t: string, n: number): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const w of t.split(/\s+/).filter(Boolean)) {
+    if (cur && cur.length + 1 + w.length > n) {
+      out.push(cur);
+      cur = w;
+    } else cur = cur ? `${cur} ${w}` : w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 /** coreWire words one session (or the lack of one). */
 export function coreWire(ims: string, core: string, s: CoreNeighborLike | undefined, n: { reported: boolean; detail?: string }): CoreWire {
-  if (!n.reported) return { ims, core, tone: "neutral", dashed: true, line1: "not known", line2: n.detail || "this node did not report", up: false, address: "", hover: `IMS node ${ims} to core node ${core || "-"}: not known (${n.detail || "no report"})` };
-  if (!s) return { ims, core, tone: "neutral", dashed: true, line1: "no BGP neighbor", line2: "this node has no session with that core node", up: false, address: "", hover: `IMS node ${ims} to core node ${core || "-"}: no BGP neighbor` };
-  const up = s.state === "Established";
-  const learned = s.received > 0 ? ` · learning ${plural(s.received, "prefix", "prefixes")}` : "";
-  const hover = `IMS node ${ims} to core node ${core || "-"} (${s.address}, AS ${s.remote_as}): ${s.state}${up ? ` for ${durationText(s.up_seconds)}` : ""}; sent ${s.sent}, received ${s.received} prefixes${s.reset_cause ? `; last reset: ${s.reset_cause}` : ""}`;
-  if (!up) {
-    return { ims, core, tone: "err", dashed: true, line1: `BGP down (${s.state || "unknown"})`, line2: s.reset_cause ? `last reset: ${s.reset_cause}` : "announcing nothing", up: false, address: s.address, hover };
+  const to = `IMS node ${ims} to core node ${core || "-"}`;
+  if (!n.reported) {
+    const detail = n.detail || "this node did not report";
+    return { ims, core, tone: "neutral", dashed: true, line1: "Not Known", line2: capFirst(detail), up: false, address: "", hover: `${to}: not known (${detail})`, state: "UNKNOWN", received: 0, lines: wrapWords(capFirst(detail), 34).slice(0, 3) };
   }
-  const sent = s.sent > 0 ? `announcing ${plural(s.sent, "prefix", "prefixes")}` : "announcing nothing";
-  return { ims, core, tone: "ok", dashed: false, line1: `BGP up ${durationText(s.up_seconds)}`, line2: `${sent}${learned}`, up: true, address: s.address, hover };
+  if (!s) {
+    const detail = "This node has no session with that core node";
+    return { ims, core, tone: "neutral", dashed: true, line1: "No BGP Neighbor", line2: detail, up: false, address: "", hover: `${to}: no BGP neighbor`, state: "NO NEIGHBOR", received: 0, lines: wrapWords(detail, 34).slice(0, 3) };
+  }
+  const up = s.state === "Established";
+  const hover = `${to} (${s.address}, AS ${s.remote_as}): ${s.state}${up ? ` for ${durationText(s.up_seconds)}` : ""}; sent ${s.sent}, received ${s.received} prefixes${s.reset_cause ? `; last reset: ${s.reset_cause}` : ""}`;
+  if (!up) {
+    return {
+      ims,
+      core,
+      tone: "err",
+      dashed: true,
+      line1: `BGP Down (${s.state || "Unknown"})`,
+      line2: s.reset_cause ? `Last Reset: ${capFirst(s.reset_cause)}` : "Learning Nothing",
+      up: false,
+      address: s.address,
+      hover,
+      state: "DOWN",
+      received: 0,
+      lines: [`State: ${s.state || "Unknown"}`, ...(s.reset_cause ? [`Last Reset: ${capFirst(s.reset_cause)}`] : [])],
+    };
+  }
+  const learning = s.received > 0 ? plural(s.received, "UE Pool", "UE Pools") : "Nothing";
+  const sent = s.sent > 0 ? plural(s.sent, "Prefix", "Prefixes") : "Nothing";
+  return {
+    ims,
+    core,
+    tone: "ok",
+    dashed: false,
+    line1: `BGP Up ${durationText(s.up_seconds)}`,
+    line2: `Announcing: ${sent}, Learning: ${learning}`,
+    up: true,
+    address: s.address,
+    hover,
+    state: "UP",
+    received: s.received,
+    lines: [`Uptime: ${durationText(s.up_seconds)}`, `Learning: ${learning}`],
+  };
 }
 
 /** sessionFor picks the session of an IMS node that belongs to a core node. */
@@ -920,6 +1150,80 @@ function sessionFor(n: CoreIMSNodeLike, c: CoreNodeLike, single: boolean): CoreN
   const mine = n.sessions.filter((s) => (c.bgp_address && s.address === c.bgp_address) || (!!c.node && s.core_node === c.node));
   const pool = mine.length > 0 ? mine : single ? n.sessions : [];
   return pool.find((s) => s.state === "Established") ?? pool[0];
+}
+
+/** upPoolsText words what a core node sends the IMS nodes: "3 To Node A, 3 To Node B", "None Sent". */
+function upPoolsText(wires: CoreWire[]): string {
+  const from = wires.filter((w) => w.up && w.received > 0);
+  return from.length === 0 ? "None Sent" : from.map((w) => `${w.received} To ${nodeName(w.ims)}`).join(", ");
+}
+
+/**
+ * pairLines words a pair's three lines as that pair reports them: the pair
+ * link and the management heartbeat (up, down or not reported) and the
+ * replication with its direction. Drawn A above B, the arrow reads top to
+ * bottom: "A -> B" when A is the source.
+ */
+export function pairLines(h: CorePairHealthLike | null | undefined): PairLine[] {
+  const path = (key: "link" | "heartbeat", title: string, up: boolean | null | undefined): PairLine =>
+    up == null ? { key, title, tone: "neutral", dashed: true, detail: "Not Reported", from: "" } : up ? { key, title, tone: "ok", dashed: false, detail: "", from: "" } : { key, title, tone: "err", dashed: true, detail: "Down", from: "" };
+  const from = h?.replication_from === "a" || h?.replication_from === "b" ? h.replication_from : "";
+  const lag = h?.replication_lag_seconds;
+  let repl: PairLine;
+  if (!h || (h.replication_ok == null && lag == null && !from)) repl = { key: "replication", title: "Replication", tone: "neutral", dashed: true, detail: "Not Reported", from: "" };
+  else {
+    const title = from === "a" ? "Replication: A -> B" : from === "b" ? "Replication: A <- B" : "Replication: No Active Node";
+    const detail = h.replication_ok === false ? (lag != null && lag > 0 ? `${durationText(lag)} Behind` : "Not Following") : h.replication_ok == null ? "State Not Reported" : lag != null && lag >= 1 ? `${durationText(lag)} Apart` : "In Step";
+    const tone: Tone = h.replication_ok === false || !from ? "err" : h.replication_ok ? "ok" : "neutral";
+    repl = { key: "replication", title, tone, dashed: tone !== "ok", detail, from };
+  }
+  return [path("link", "Pair Link: WireGuard", h?.link_up), path("heartbeat", "Management Heartbeat", h?.heartbeat_up), repl];
+}
+
+/** pairLinesText is the three lines in one phrase: "Pair Link: WireGuard (Down), Replication: A -> B (In Step)". */
+export function pairLinesText(lines: PairLine[]): string {
+  return lines.map((l) => (l.detail ? `${l.title} (${l.detail})` : l.title)).join(", ");
+}
+
+/**
+ * corePairModel draws the core as the pair its last manifest reported: a
+ * card per core node (role, BGP /32, management address, version, whether
+ * its API serves the link, the UE pools it sends, its service /32s), a wire
+ * per IMS node and core node, and the pair's three lines. Roles come from
+ * the report, else from the core nodes. null for a single core.
+ */
+export function corePairModel(b: CoreBodyLike, nodes: CoreNodeView[], wires: CoreWire[]): CorePairModel | null {
+  const rep = b.core_pair_report ?? null;
+  const ids = [...new Set([...nodes.map((n) => n.node), ...(rep?.nodes ?? []).map((n) => n.id)])].filter(Boolean).sort();
+  if (!b.linked || ids.length < 2) return null;
+  const svc = rep?.service ?? [];
+  const cards = ids.map((id): CorePairCard => {
+    const rn = rep?.nodes.find((n) => n.id === id);
+    const cn = nodes.find((n) => n.node === id);
+    const role = rn?.role || cn?.role || "";
+    const serving = !!cn && (cn.serving || cn.answeredLast);
+    const mine = wires.filter((w) => w.core === id);
+    const bgp = rn?.bgp_address || cn?.bgp || "";
+    const mgmt = rn?.management || hostOf(cn?.base) || "";
+    const version = rn?.version || "";
+    const rows: CorePairCard["rows"] = [
+      { k: "BGP /32", v: bgp || "—", mono: !!bgp },
+      { k: "MGMT", v: mgmt || "—", mono: !!mgmt },
+      { k: "Version", v: version || "—", mono: !!version },
+      serving ? { k: "IMS Link", v: "Serving" } : { k: "IMS Link", v: "Not Serving", tone: role === "active" ? ("warn" as Tone) : undefined },
+      { k: "UE Pools", v: upPoolsText(mine), tone: role === "active" && !mine.some((w) => w.up && w.received > 0) ? ("warn" as Tone) : undefined },
+    ];
+    const holds = rn?.holds;
+    const peerHolds = (rep?.nodes ?? []).some((o) => o.id !== id && o.holds === true);
+    const service = holds === true ? svc : [];
+    const serviceNote = !rep || svc.length === 0 ? "Not Reported" : holds == null ? "Unknown" : peerHolds ? "None: Peer Advertises Them" : "None Advertised";
+    const serviceTone: Tone = holds === false && !peerHolds && role === "active" ? "warn" : "neutral";
+    return { id, title: `EasyOpen5GS ${id.toUpperCase()}`, hostname: rn?.hostname || cn?.hostname || "", role, serving, rows, service, serviceNote, serviceTone };
+  });
+  const pw: CorePairWire[] = wires
+    .filter((w) => ids.includes(w.core))
+    .map((w) => ({ ...w, title: `BGP: ${nodeName(w.ims)} To ${coreName(w.core)} (${w.state})`, lines: w.state === "UP" ? w.lines.filter((x) => x.startsWith("Learning")) : w.lines.slice(0, 2) }));
+  return { cards, wires: pw, lines: pairLines(rep?.health) };
 }
 
 /**
@@ -931,22 +1235,44 @@ function sessionFor(n: CoreIMSNodeLike, c: CoreNodeLike, single: boolean): CoreN
  */
 export function coreModel(b: CoreBodyLike | null | undefined, roles: Record<string, string>): CoreModel | null {
   if (!b) return null;
-  const empty: CoreModel = { linked: false, pair: false, url: "", uiUrl: "", asn: 0, lastError: "", nodes: [], wires: [], rows: [], warnings: [] };
+  const empty: CoreModel = { linked: false, pair: false, name: "", url: "", uiUrl: "", asn: 0, lastError: "", nodes: [], wires: [], card: { status: { word: "Not Linked", tone: "neutral" }, rows: [] }, pairView: null, rows: [], warnings: [] };
   if (!b.linked) return { ...empty, rows: rowsOf(b, []) };
   const single = b.core.length <= 1;
   const nodes: CoreNodeView[] = b.core.map((c) => ({ node: c.node, hostname: c.hostname ?? "", base: c.base_url, role: c.role ?? "", serving: c.serving, answeredLast: c.answered_last, bgp: c.bgp_address ?? "" }));
   const wires: CoreWire[] = [];
   for (const n of b.nodes) for (const c of b.core) wires.push(coreWire(n.node, c.node, sessionFor(n, c, single), n));
+  const pairView = corePairModel(b, nodes, wires);
   const warnings: { tone: Tone; text: string }[] = [];
   const active = Object.keys(roles).find((k) => roles[k] === "active");
   for (const w of wires) {
     if (b.core.length > 0 && w.core !== (b.core.find((c) => c.serving)?.node ?? b.core[0].node)) continue;
     if (b.paired && w.ims !== active) continue;
-    if (w.tone === "err") warnings.push({ tone: "err", text: `IMS node ${w.ims}'s BGP session to the serving core node${w.core ? ` ${w.core}` : ""} is down: the IMS cannot reach the UE pools` });
-    else if (w.tone === "neutral") warnings.push({ tone: "warn", text: `IMS node ${w.ims}'s session with the serving core node${w.core ? ` ${w.core}` : ""} cannot be read: ${w.line2}` });
+    if (w.tone === "err") warnings.push({ tone: "err", text: `${nodeName(w.ims)}'s BGP session to the serving ${coreName(w.core)} is down: the IMS cannot reach the UE pools` });
+    else if (w.tone === "neutral") warnings.push({ tone: "warn", text: `${nodeName(w.ims)}'s session with the serving ${coreName(w.core)} cannot be read: ${w.line2}` });
+  }
+  if (pairView) {
+    const servingId = b.core.find((c) => c.serving)?.node ?? b.core[0]?.node;
+    for (const w of pairView.wires) {
+      if (w.core === servingId || (b.paired && w.ims !== active) || w.tone !== "err") continue;
+      const card = pairView.cards.find((c) => c.id === w.core);
+      if (card?.role === "standby") warnings.push({ tone: "warn", text: `${nodeName(w.ims)}'s BGP session to the standby ${coreName(w.core)} is down: after a core takeover it would have no route to the UE pools` });
+    }
+    const bad = pairView.lines.filter((l) => l.tone === "err");
+    if (bad.length > 0) warnings.push({ tone: "err", text: `The core pair reports a problem: ${pairLinesText(bad)}` });
   }
   if (b.last_error) warnings.push({ tone: "warn", text: `The last call to the core failed: ${b.last_error}` });
-  return { linked: true, pair: b.core_pair, url: b.core_url ?? "", uiUrl: b.core_ui_url ?? "", asn: b.core_asn ?? 0, lastError: b.last_error ?? "", nodes, wires, rows: rowsOf(b, wires), warnings };
+  const name = nodes[0]?.hostname || hostOf(b.core_url) || "";
+  const pools = upPoolsText(wires);
+  const mgmt = hostOf(b.core_url) || hostOf(nodes[0]?.base);
+  const rows: CoreCardModel["rows"] = [
+    { k: "BGP /32", v: nodes[0]?.bgp || "—", mono: !!nodes[0]?.bgp },
+    { k: "BGP AS", v: b.core_asn ? String(b.core_asn) : "—", mono: !!b.core_asn },
+    { k: "MGMT", v: mgmt || "—", mono: !!mgmt },
+    { k: "IMS Link", v: nodes[0] && (nodes[0].serving || nodes[0].answeredLast) ? "Serving" : "Not Serving", tone: nodes[0] && (nodes[0].serving || nodes[0].answeredLast) ? undefined : ("warn" as Tone) },
+    { k: "UE Pools", v: pools, tone: pools === "None Sent" ? ("warn" as Tone) : undefined },
+  ];
+  const status = warnings.some((w) => w.tone === "err") ? { word: "Attention", tone: "err" as Tone } : warnings.length ? { word: "Attention", tone: "warn" as Tone } : { word: "Linked", tone: "ok" as Tone };
+  return { linked: true, pair: b.core_pair, name, url: b.core_url ?? "", uiUrl: b.core_ui_url ?? "", asn: b.core_asn ?? 0, lastError: b.last_error ?? "", nodes, wires, card: { status, rows }, pairView, rows: rowsOf(b, wires), warnings };
 }
 
 function rowsOf(b: CoreBodyLike, wires: CoreWire[]): CoreModel["rows"] {

@@ -7,7 +7,17 @@ import type { HAStatusLike } from "./ha.ts";
 import {
   ALERT_HELP,
   coreModel,
+  coreName,
+  corePairModel,
   coreWire,
+  pairLines,
+  pairLinesText,
+  replicationParts,
+  capFirst,
+  nodeName,
+  areaText,
+  subnetOf,
+  transitInfo,
   durationText,
   fileSyncView,
   nodeRoles,
@@ -362,7 +372,7 @@ test("pairDiagramModel puts node a left and the addresses on the announcing node
   assert.equal(m.nodes[1].holds, false);
   assert.deepEqual(m.nodes[1].addresses, []);
   assert.equal(m.holderTone, "ok");
-  assert.match(m.holderWords, /node a/);
+  assert.equal(m.holderWords, "Advertised by Node A");
   // node b's own view: itself on the right
   const b = pairDiagramModel(status({ node: "b", role: "standby", routing: { ...status().routing, own_cost: 0, peer_holds: true, peer_cost: 59997 } }, { node: "a" }));
   assert.equal(b.nodes[0].id, "a");
@@ -377,7 +387,7 @@ test("pairDiagramModel flags a double or missing announcement", () => {
   assert.equal(both.nodes[0].holdsOk, false);
   const none = pairDiagramModel(status({ maintenance: true, routing: { ...status().routing, own_cost: 0, peer_holds: false } }));
   assert.equal(none.holderTone, "warn");
-  assert.match(none.holderWords, /no node/);
+  assert.equal(none.holderWords, "Advertised by No Node");
   const foreign = pairDiagramModel(status({ routing: { ...status().routing, foreign: ["203.0.113.9"] } }));
   assert.match(foreign.holderWords, /203\.0\.113\.9/);
 });
@@ -400,13 +410,13 @@ test("pairNotices calls out failover, a lost peer, maintenance, ineligibility an
   assert.deepEqual(pairNotices(status()), []);
   const f = pairNotices(status({ action: { kind: "promote", started: "", deadline: "", reason: "peer silent" } }));
   assert.equal(f[0].tone, "warn");
-  assert.match(f[0].text, /Failover in progress: promote \(peer silent\)/);
+  assert.equal(f[0].text, "Failover in Progress: Promote (peer silent)");
   const lost = pairNotices(status({}, { lost: true }));
   assert.equal(lost[0].tone, "err");
-  assert.match(lost[0].text, /Peer lost/);
+  assert.match(lost[0].text, /^Peer Lost: Node B Is Silent/);
   assert.match(pairNotices(status({ maintenance: true }))[0].text, /Maintenance/);
   const inel = pairNotices(status({ role: "standby", eligible: false, not_eligible: "mongo behind" }));
-  assert.match(inel[0].text, /cannot take over: mongo behind/);
+  assert.equal(inel[0].text, "Standby Cannot Take Over: Mongo behind");
   assert.match(pairNotices(status({ isolated: true }))[0].text, /Isolated/);
   assert.equal(pairDiagramModel(status({ maintenance: true })).notices.length, 1);
 });
@@ -416,17 +426,23 @@ test("replicationView is live while a heartbeat is fresh and unknown once the pe
   const ago = (n: number) => new Date(now - n * 1000).toISOString();
   const live = replicationView(status({}, { seen_link: ago(1), seen_mgmt: ago(2), lost: false }), now);
   assert.equal(live.stale, false);
-  assert.match(live.lines.join(" "), /in step|differ|no position/);
+  assert.deepEqual(live.lines, ["MariaDB: In Step", "MongoDB: In Step"]);
+  // a MariaDB-only product has no MongoDB position: no MongoDB line
+  const noMongo = status({ position: { mariadb: "bin.000003:120", mongo: "0001-01-01T00:00:00Z" } }, { seen_link: ago(1), seen_mgmt: ago(2), position: { mariadb: "bin.000003:120", mongo: "0001-01-01T00:00:00Z" } });
+  assert.deepEqual(replicationView(noMongo, now).lines, ["MariaDB: In Step"]);
+  assert.deepEqual(replicationParts({ mariadb: "x", mongo: "0001-01-01T00:00:00Z" }, { mariadb: "y", mongo: "0001-01-01T00:00:00Z" }), ["MariaDB: Positions Differ"]);
+  assert.deepEqual(replicationParts({ mariadb: "", mongo: "0001-01-01T00:00:00Z" }, { mariadb: "", mongo: "0001-01-01T00:00:00Z" }), ["Position: None Yet"]);
   // one path still heard: still live
   assert.equal(replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(2) }), now).stale, false);
   // both silent: unknown, with the last known state and its age
   const silent = replicationView(status({}, { seen_link: ago(40), seen_mgmt: ago(45) }), now);
   assert.equal(silent.stale, true);
-  assert.match(silent.lines[1], /^last known: /);
-  assert.match(silent.lines[silent.lines.length - 1], /heard 40 s ago/);
+  assert.equal(silent.lines[0], "State: Unknown (Peer Not Heard)");
+  assert.match(silent.lines[1], /^Last Known: /);
+  assert.match(silent.lines[silent.lines.length - 1], /^Last Heard: 40 s ago/);
   // lost flag alone
   assert.equal(replicationView(status({}, { lost: true, seen_link: ago(1), seen_mgmt: ago(1) }), now).stale, true);
-  assert.match(replicationView(status({}, { lost: true, seen_link: "", seen_mgmt: "" }), now).lines.at(-1) ?? "", /never heard/);
+  assert.match(replicationView(status({}, { lost: true, seen_link: "", seen_mgmt: "" }), now).lines.at(-1) ?? "", /Last Heard: Never/);
 });
 
 /* ------------------------------------------------------------ linked packet core */
@@ -458,20 +474,26 @@ test("durationText", () => {
 test("coreWire: established, down, no neighbor, not reported", () => {
   const up = coreWire("a", "a", nb("203.0.113.5"), { reported: true });
   assert.deepEqual([up.tone, up.dashed, up.up], ["ok", false, true]);
-  assert.equal(up.line1, "BGP up 2 h 4 min");
-  assert.equal(up.line2, "announcing 3 prefixes · learning 1 prefix");
+  assert.equal(up.line1, "BGP Up 2 h 4 min");
+  assert.equal(up.line2, "Announcing: 3 Prefixes, Learning: 1 UE Pool");
+  assert.deepEqual(up.lines, ["Uptime: 2 h 4 min", "Learning: 1 UE Pool"]);
+  assert.equal(up.state, "UP");
   assert.match(up.hover, /sent 3, received 1 prefixes/);
   const quiet = coreWire("a", "a", nb("203.0.113.5", { sent: 0, received: 0 }), { reported: true });
-  assert.equal(quiet.line2, "announcing nothing");
+  assert.equal(quiet.line2, "Announcing: Nothing, Learning: Nothing");
+  assert.deepEqual(quiet.lines, ["Uptime: 2 h 4 min", "Learning: Nothing"]);
   const d = coreWire("b", "a", nb("203.0.113.5", down), { reported: true });
   assert.deepEqual([d.tone, d.dashed, d.up], ["err", true, false]);
-  assert.equal(d.line1, "BGP down (Active)");
+  assert.equal(d.line1, "BGP Down (Active)");
+  assert.equal(d.state, "DOWN");
+  assert.deepEqual(d.lines, ["State: Active", "Last Reset: Hold timer expired"]);
   assert.match(d.hover, /last reset: Hold timer expired/);
   const none = coreWire("b", "a", undefined, { reported: true });
-  assert.deepEqual([none.tone, none.line1], ["neutral", "no BGP neighbor"]);
+  assert.deepEqual([none.tone, none.line1], ["neutral", "No BGP Neighbor"]);
   const unk = coreWire("b", "a", undefined, { reported: false, detail: "not reachable: timeout" });
   assert.deepEqual([unk.tone, unk.dashed], ["neutral", true]);
   assert.match(unk.line2, /timeout/);
+  assert.equal(unk.state, "UNKNOWN");
 });
 
 test("coreModel: a healthy pair against a core pair is four green wires, no warnings", () => {
@@ -493,16 +515,16 @@ test("coreModel: sessions are matched by the loopback when the core node is not 
 });
 
 test("coreModel: only the active IMS node's session to the serving core node warns", () => {
-  // A standby IMS node, or a standby core node, down: red wire, no banner.
+  // A standby IMS node down: red wire, no banner; a standby core node down: a soft warning (a takeover would have no route).
   const sbIms = coreModel(coreBody([full()[0], imsNode("b", [nb("203.0.113.5", { ...down, core_node: "a" }), nb("203.0.113.6", { core_node: "b" })])]), ROLES)!;
   assert.equal(sbIms.wires.find((w) => w.ims === "b" && w.core === "a")?.tone, "err");
   assert.equal(sbIms.warnings.length, 0);
   const sbCore = coreModel(coreBody([imsNode("a", [nb("203.0.113.5", { core_node: "a" }), nb("203.0.113.6", { ...down, core_node: "b" })]), full()[1]]), ROLES)!;
-  assert.equal(sbCore.warnings.length, 0);
+  assert.deepEqual(sbCore.warnings.map((w) => w.tone), ["warn"]);
   // The active IMS node to the serving core node down: a banner.
   const act = coreModel(coreBody([imsNode("a", [nb("203.0.113.5", { ...down, core_node: "a" }), nb("203.0.113.6", { core_node: "b" })]), full()[1]]), ROLES)!;
   assert.equal(act.warnings.length, 1);
-  assert.match(act.warnings[0].text, /IMS node a's BGP session to the serving core node a is down/);
+  assert.match(act.warnings[0].text, /^Node A's BGP session to the serving Core A is down/);
   // After an IMS switchover the warning follows the active node.
   const flipped = coreModel(coreBody([imsNode("a", [nb("203.0.113.5", { ...down, core_node: "a" })]), full()[1]]), { a: "standby", b: "active" })!;
   assert.equal(flipped.warnings.length, 0);
@@ -515,7 +537,7 @@ test("coreModel: an unreadable active node warns, and so does a failing link cal
   const body = coreBody([imsNode("a", [], { reported: false, detail: "bgpd is not running" }), full()[1]], { last_error: "core unreachable" });
   const m = coreModel(body, ROLES)!;
   assert.equal(m.warnings.length, 2);
-  assert.match(m.warnings[0].text, /cannot be read: bgpd is not running/);
+  assert.match(m.warnings[0].text, /cannot be read: Bgpd is not running/);
   assert.match(m.warnings.at(-1)!.text, /core unreachable/);
 });
 
@@ -532,6 +554,117 @@ test("coreModel: not linked is the placeholder (the sessions stay listed), no an
   const m = coreModel({ paired: false, linked: false, core_pair: false, core: [], nodes: [imsNode("local", [nb("203.0.113.5")])] }, {})!;
   assert.deepEqual([m.linked, m.wires.length, m.warnings.length, m.rows.length], [false, 0, 0, 1]);
   assert.equal(coreModel(undefined, ROLES), null);
+});
+
+const report = (over = {}) => ({
+  node: "a",
+  nodes: [
+    { id: "a", hostname: "core-a", role: "active", management: "192.0.2.50", bgp_address: "203.0.113.5", version: "1.4.0", holds: true },
+    { id: "b", hostname: "core-b", role: "standby", management: "192.0.2.51", bgp_address: "203.0.113.6", version: "1.4.0", holds: false },
+  ],
+  health: { link_up: true, heartbeat_up: true, replication_ok: true, replication_lag_seconds: 0, replication_from: "a" },
+  service: ["198.51.100.30", "198.51.100.31"],
+  ...over,
+});
+const withPools = () => [
+  imsNode("a", [nb("203.0.113.5", { core_node: "a", received: 3 }), nb("203.0.113.6", { core_node: "b", received: 0 })]),
+  imsNode("b", [nb("203.0.113.5", { core_node: "a", received: 3 }), nb("203.0.113.6", { core_node: "b", received: 0 })]),
+];
+
+test("pairLines: the three lines as a pair reports them, drawn A above B", () => {
+  const ok = pairLines({ link_up: true, heartbeat_up: true, replication_ok: true, replication_lag_seconds: 0, replication_from: "a" });
+  assert.deepEqual(ok.map((l) => [l.key, l.title, l.tone, l.dashed, l.detail]), [
+    ["link", "Pair Link: WireGuard", "ok", false, ""],
+    ["heartbeat", "Management Heartbeat", "ok", false, ""],
+    ["replication", "Replication: A -> B", "ok", false, "In Step"],
+  ]);
+  const up = pairLines({ link_up: false, heartbeat_up: true, replication_ok: true, replication_lag_seconds: 3, replication_from: "b" });
+  assert.deepEqual([up[0].tone, up[0].dashed, up[0].detail], ["err", true, "Down"]);
+  assert.deepEqual([up[2].title, up[2].detail, up[2].from], ["Replication: A <- B", "3 s Apart", "b"]);
+  assert.equal(pairLines({ replication_ok: false, replication_from: "a", replication_lag_seconds: 90 })[2].detail, "1 min Behind");
+  assert.equal(pairLines({ replication_ok: false, replication_from: "a" })[2].detail, "Not Following");
+  const none = pairLines({ replication_ok: true, replication_lag_seconds: 0 })[2];
+  assert.deepEqual([none.title, none.tone], ["Replication: No Active Node", "err"]);
+  for (const l of pairLines(undefined)) assert.deepEqual([l.tone, l.dashed, l.detail], ["neutral", true, "Not Reported"]);
+  assert.equal(pairLinesText(ok.slice(0, 2)), "Pair Link: WireGuard, Management Heartbeat");
+  assert.equal(pairLinesText(pairLines(undefined).slice(0, 1)), "Pair Link: WireGuard (Not Reported)");
+});
+
+test("coreModel: a core pair is two cards, four wires and the pair's three lines", () => {
+  const m = coreModel(coreBody(withPools(), { core_pair_report: report() }), ROLES)!;
+  const p = m.pairView!;
+  assert.deepEqual(p.cards.map((c) => [c.id, c.title, c.role, c.hostname]), [["a", "EasyOpen5GS A", "active", "core-a"], ["b", "EasyOpen5GS B", "standby", "core-b"]]);
+  const a = p.cards[0];
+  assert.deepEqual(a.rows.map((r) => [r.k, r.v]), [["BGP /32", "203.0.113.5"], ["MGMT", "192.0.2.50"], ["Version", "1.4.0"], ["IMS Link", "Serving"], ["UE Pools", "3 To Node A, 3 To Node B"]]);
+  assert.equal(a.rows[4].tone, undefined);
+  const b = p.cards[1];
+  assert.deepEqual([b.rows[3].v, b.rows[3].tone, b.rows[4].v], ["Not Serving", undefined, "None Sent"]);
+  assert.deepEqual(a.service, ["198.51.100.30", "198.51.100.31"]);
+  assert.deepEqual([b.service, b.serviceNote, b.serviceTone], [[], "None: Peer Advertises Them", "neutral"]);
+  assert.deepEqual(p.wires.map((w) => w.title), ["BGP: Node A To Core A (UP)", "BGP: Node A To Core B (UP)", "BGP: Node B To Core A (UP)", "BGP: Node B To Core B (UP)"]);
+  assert.deepEqual(p.wires.map((w) => w.lines), [["Learning: 3 UE Pools"], ["Learning: Nothing"], ["Learning: 3 UE Pools"], ["Learning: Nothing"]]);
+  assert.deepEqual(p.lines.map((l) => l.title), ["Pair Link: WireGuard", "Management Heartbeat", "Replication: A -> B"]);
+  assert.equal(m.warnings.length, 0);
+  assert.equal(coreModel(coreBody(full(), { core: [coreNodes[0]], core_pair: false }), ROLES)!.pairView, null);
+});
+
+test("coreModel: without a report the cards come from the core nodes and every line is not reported", () => {
+  const m = coreModel(coreBody(full()), ROLES)!;
+  const p = m.pairView!;
+  assert.deepEqual(p.cards.map((c) => [c.role, c.hostname]), [["active", "core-a"], ["standby", "core-b"]]);
+  assert.deepEqual(p.cards[0].rows.map((r) => r.v).slice(0, 3), ["203.0.113.5", "192.0.2.50", "—"]);
+  assert.deepEqual([p.cards[0].service, p.cards[0].serviceNote], [[], "Not Reported"]);
+  for (const l of p.lines) assert.deepEqual([l.tone, l.dashed, l.detail], ["neutral", true, "Not Reported"]);
+  assert.equal(m.warnings.length, 0);
+});
+
+test("coreModel: the report's roles win, an unknown holder is Unknown, a missing holder warns", () => {
+  const swapped = report({ nodes: [{ ...report().nodes[0], role: "standby", holds: undefined }, { ...report().nodes[1], role: "active", holds: false }] });
+  const p = coreModel(coreBody(withPools(), { core_pair_report: swapped }), ROLES)!.pairView!;
+  assert.deepEqual(p.cards.map((c) => c.role), ["standby", "active"]);
+  assert.equal(p.cards[0].serviceNote, "Unknown");
+  assert.deepEqual([p.cards[1].serviceNote, p.cards[1].serviceTone, p.cards[1].rows[4].tone], ["None Advertised", "warn", "warn"]);
+});
+
+test("coreModel: a core pair's warnings: a down session to the standby core, a pair line down", () => {
+  const down2 = [full()[0], imsNode("b", [nb("203.0.113.5", { core_node: "a" }), nb("203.0.113.6", { ...down, core_node: "b" })])];
+  const standbyDown = coreModel(coreBody(down2, { core_pair_report: report() }), { a: "standby", b: "active" })!;
+  assert.equal(standbyDown.warnings.length, 1);
+  assert.match(standbyDown.warnings[0].text, /^Node B's BGP session to the standby Core B is down: after a core takeover/);
+  assert.equal(standbyDown.warnings[0].tone, "warn");
+  const brokenLink = coreModel(coreBody(full(), { core_pair_report: report({ health: { link_up: false, heartbeat_up: true, replication_ok: true, replication_from: "a" } }) }), ROLES)!;
+  assert.equal(brokenLink.warnings.length, 1);
+  assert.equal(brokenLink.warnings[0].text, "The core pair reports a problem: Pair Link: WireGuard (Down)");
+  const w = coreModel(coreBody(down2), ROLES)!.pairView!.wires.find((x) => x.ims === "b" && x.core === "b")!;
+  assert.deepEqual([w.title, w.tone, w.lines], ["BGP: Node B To Core B (DOWN)", "err", ["State: Active", "Last Reset: Hold timer expired"]]);
+});
+
+test("corePairModel: null for a single core, and the name helpers", () => {
+  assert.equal(corePairModel({ ...coreBody(full()), core: [coreNodes[0]] } as never, [], []), null);
+  assert.equal(coreName("b"), "Core B");
+  assert.equal(coreName(""), "Core");
+  assert.equal(nodeName("a"), "Node A");
+  assert.equal(capFirst("healthy"), "Healthy");
+});
+
+test("coreModel: a single core is one card whose pools line shows what it sends each node", () => {
+  const single = { paired: true, linked: true, core_pair: false, core_asn: 65010, core: [{ ...coreNodes[0], node: "" }], nodes: [imsNode("a", [nb("203.0.113.5", { received: 3 })]), imsNode("b", [nb("203.0.113.5", { received: 3 })])] };
+  const m = coreModel(single, ROLES)!;
+  assert.deepEqual([m.name, m.card.status.word, m.card.status.tone], ["core-a", "Linked", "ok"]);
+  assert.deepEqual(m.card.rows.map((r) => [r.k, r.v]), [["BGP /32", "203.0.113.5"], ["BGP AS", "65010"], ["MGMT", "192.0.2.50"], ["IMS Link", "Serving"], ["UE Pools", "3 To Node A, 3 To Node B"]]);
+  const quiet = coreModel({ ...single, nodes: [imsNode("a", [nb("203.0.113.5", { received: 0 })])] }, ROLES)!;
+  assert.deepEqual([quiet.card.rows[4].v, quiet.card.rows[4].tone], ["None Sent", "warn"]);
+});
+
+test("areaText, subnetOf and transitInfo read the transit from OSPF", () => {
+  assert.equal(areaText("0.0.0.0"), "0");
+  assert.equal(areaText("0.0.0.51"), "51");
+  assert.equal(areaText("1.2.3.4"), "1.2.3.4");
+  assert.equal(subnetOf("192.0.2.22/24"), "192.0.2.0/24");
+  assert.equal(subnetOf("not an address"), "");
+  const r = { ospf: { neighbors: [{ router_id: "192.0.2.1", interface: "ens19" }], interfaces: [{ name: "ens19", area: "0.0.0.0", address: "192.0.2.22/24" }] } };
+  assert.deepEqual(transitInfo(r, "192.0.2.1"), { area: "0", subnet: "192.0.2.0/24" });
+  assert.deepEqual(transitInfo(undefined, "192.0.2.1"), { area: "", subnet: "" });
 });
 
 test("fileSyncView: ok, failing, refused trees, unknown", () => {
