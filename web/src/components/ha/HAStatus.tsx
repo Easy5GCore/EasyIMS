@@ -6,6 +6,7 @@ import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHASettings } from "@/components/ha/shared";
+import { CoreViewDiagram, useCoreDiagram } from "./CoreViewDiagram";
 import { PairDiagram } from "@/components/ha/PairDiagram";
 import {
   ageText,
@@ -79,10 +80,10 @@ const mono = (v: ReactNode) => <span className="mono text-[12px]">{v}</span>;
 function NodePanel({ title, role, rows, self }: { title: string; role: string; rows: Row[]; self?: boolean }) {
   const v = roleView(role);
   return (
-    <div className="min-w-0 rounded-lg border border-line">
+    <div className="h-full min-w-0 rounded-lg border border-line">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
         <div className="text-[13px] font-semibold">
-          {title} <span className="font-normal text-fg-muted">{self ? "· this node" : "· the peer, as last heard"}</span>
+          {title} <span className="ml-1 font-normal text-fg-muted">{self ? "This Node" : "Peer, as Last Heard"}</span>
         </div>
         <Badge tone={v.tone}>{v.word}</Badge>
       </div>
@@ -96,7 +97,7 @@ export function CoreCard({ m }: { m: CoreModel }) {
   return (
     <Card>
       <CardHeader
-        title="Packet Core"
+        title="EasyOpen5GS Link"
         description="The packet core this IMS is linked to and each IMS node's BGP sessions to it: every IMS node peers with every core node, so a core switchover finds the sessions already up."
         actions={<Badge tone={!m.linked ? "neutral" : m.warnings.some((w) => w.tone === "err") ? "err" : m.warnings.length ? "warn" : "ok"}>{!m.linked ? "Not Linked" : m.warnings.length ? "Attention" : "Healthy"}</Badge>}
       />
@@ -192,25 +193,27 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
   const r = s.routing ?? { known: false, attached: false, upstream: "", exclusive: false, peer_routed: false, peer_holds: false };
   const take = takeoverView(s, now);
   const coreM = coreModel(core, nodeRoles(s));
+  // The core's own diagram (the same on every host of both pairs); this pair's drawing until it answers.
+  const coreView = useCoreDiagram(core !== undefined);
   // The transit's OSPF area and subnet for the drawing (needs network.read; unknown without it).
   const routing = useQuery({ queryKey: ["ha-transit-routing"], queryFn: () => unwrap(api.GET("/network/routing/status")), refetchInterval: 60_000, retry: false });
   const transit = transitInfo(routing.data, s.routing?.upstream ?? "");
   const selfRows: Row[] = [
     ["Term", termText(s.term, s.cost), "status.term"],
-    ["Data term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
+    ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
     ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—", "status.watchdog"],
     ["Maintenance", s.maintenance ? <Badge tone="warn">{maintenanceReason ? `On: ${maintenanceReason}` : "On"}</Badge> : "Off", "status.maintenance"],
     ["Doing", s.action ? `${s.action.kind}: ${s.action.reason} (deadline ${fmtTime(s.action.deadline)})` : s.detail || "nothing in progress", "status.action"],
   ];
   if (s.isolated) selfRows.push(["Isolated", <Badge tone="err">Not attached: this node's API refuses writes</Badge>]);
-  if (s.max_stall_s !== undefined) selfRows.push(["Longest stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
+  if (s.max_stall_s !== undefined) selfRows.push(["Longest Stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
   const peerRows: Row[] = [
     ["Term", s.peer.term, "status.term"],
-    ["Data term", s.peer.data_term, "status.data_term"],
+    ["Data Term", s.peer.data_term, "status.data_term"],
     ["Health", <span className={s.peer.health.ok ? "" : "text-err"}>{healthText(s.peer.health)}</span>, "status.health"],
-    ["Attached (its view)", yesNo(s.peer.attached, "Attached", "Not attached"), "status.routing.attached"],
-    ["Same pair settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Attached (Its View)", yesNo(s.peer.attached, "Attached", "Not attached"), "status.routing.attached"],
+    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
     ["Management", mono(s.peer.management || "—"), "identity.management"],
   ];
   const syncRows = (node: string, role: string): Row[] => {
@@ -223,8 +226,8 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
   };
   selfRows.push(...syncRows(s.node || "", s.role));
   peerRows.push(...syncRows(peerName, s.peer.role));
-  const self = <NodePanel key="self" title={`Node ${s.node || "?"}`} role={s.role} rows={selfRows} self />;
-  const peer = <NodePanel key="peer" title={`Node ${peerName}`} role={s.peer.role} rows={peerRows} />;
+  const self = <NodePanel key="self" title={nodeName(s.node || "?")} role={s.role} rows={selfRows} self />;
+  const peer = <NodePanel key="peer" title={nodeName(peerName)} role={s.peer.role} rows={peerRows} />;
   return (
     <SystemTabStack>
       {body.stale && (
@@ -243,13 +246,17 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
       <Card>
         <CardHeader title="The pair at a glance" description="The upstream router, the two nodes with their figures, the node that announces the service addresses, and the pair link, heartbeat and replication between them, as this node reads it." />
         <div className="p-4">
-          <PairDiagram status={s} now={now} identities={idents} core={coreM} area={transit.area} subnet={transit.subnet} />
+          {coreView.data?.available ? (
+            <CoreViewDiagram data={coreView.data} now={now} node={s.node} />
+          ) : (
+            <PairDiagram status={s} now={now} identities={idents} core={coreM} area={transit.area} subnet={transit.subnet} />
+          )}
         </div>
       </Card>
       {coreM && <CoreCard m={coreM} />}
       <Card>
         <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />
-        <div className="grid items-start gap-4 p-4 lg:grid-cols-2">{s.node === "b" ? [peer, self] : [self, peer]}</div>
+        <div className="grid items-stretch gap-4 p-4 lg:grid-cols-2">{s.node === "b" ? [peer, self] : [self, peer]}</div>
       </Card>
       <Card>
         <CardHeader

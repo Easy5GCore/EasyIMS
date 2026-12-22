@@ -1589,6 +1589,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/core-diagram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The linked core's HA diagram inputs (its GET /link/ha), read live
+         * @description What EasyOpen5GS's HA page draws its diagram from: the core's HA status, both core nodes' identities, its view of this EasyIMS pair and its routing status. available=false with the reason when there is no link or the core does not answer. Needs ha.read.
+         */
+        get: operations["getHACoreDiagram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/core-report": {
         parameters: {
             query?: never;
@@ -9296,6 +9316,28 @@ export interface components {
             nodes: components["schemas"]["HACoreIMSNode"][];
             /** @description This node is one node of an IMS pair */
             paired: boolean;
+        };
+        HACoreDiagramBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HACoreDiagramBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When it was read
+             */
+            at: string;
+            available: boolean;
+            /** @description Why the core's view is not available */
+            detail?: string;
+            /** @description This EasyIMS pair now, in the heartbeat's status.pair shape */
+            pair?: components["schemas"]["Pair"];
+            /** @description The core's GET /link/ha answer, unchanged */
+            view?: {
+                [key: string]: unknown;
+            };
         };
         HACoreIMSNode: {
             /**
@@ -19925,6 +19967,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HACoreBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHACoreDiagram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HACoreDiagramBody"];
                 };
             };
             /** @description Error */

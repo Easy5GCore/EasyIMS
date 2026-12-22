@@ -368,6 +368,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHost()
 		s.registerHA()
 		s.registerHACore()
+		s.registerHACoreDiagram()
 		s.registerLogs()
 		s.registerTrace()
 		s.registerObservability()

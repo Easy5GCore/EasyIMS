@@ -103,6 +103,7 @@ var operationAuth = map[string]opAuth{
 	"getDraft":                     {Permissions: []string{"config.read"}},
 	"getEmergencyAck":              {Permissions: []string{"config.read"}},
 	"getHACore":                    {Permissions: []string{"ha.read"}},
+	"getHACoreDiagram":             {Permissions: []string{"ha.read"}},
 	"getHACoreReport":              {Public: true},
 	"getHAFiles":                   {Permissions: []string{"ha.read"}},
 	"getHAOperation":               {Permissions: []string{"ha.read"}},

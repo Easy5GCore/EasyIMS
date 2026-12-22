@@ -10237,6 +10237,46 @@
         ],
         "type": "object"
       },
+      "HACoreDiagramBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HACoreDiagramBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When it was read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "Why the core's view is not available",
+            "type": "string"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/Pair",
+            "description": "This EasyIMS pair now, in the heartbeat's status.pair shape"
+          },
+          "view": {
+            "additionalProperties": {},
+            "description": "The core's GET /link/ha answer, unchanged",
+            "type": "object"
+          }
+        },
+        "required": [
+          "available",
+          "at"
+        ],
+        "type": "object"
+      },
       "HACoreIMSNode": {
         "additionalProperties": false,
         "properties": {
@@ -34769,6 +34809,39 @@
           }
         },
         "summary": "The linked packet core and each IMS node's BGP sessions to it",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/core-diagram": {
+      "get": {
+        "description": "What EasyOpen5GS's HA page draws its diagram from: the core's HA status, both core nodes' identities, its view of this EasyIMS pair and its routing status. available=false with the reason when there is no link or the core does not answer. Needs ha.read.",
+        "operationId": "getHACoreDiagram",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HACoreDiagramBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The linked core's HA diagram inputs (its GET /link/ha), read live",
         "tags": [
           "high-availability"
         ],

@@ -582,3 +582,14 @@ func CheckAPINode(n CoreAPINode) error {
 	}
 	return nil
 }
+
+// HADiagram reads what the core's HA page draws its diagram from
+// (GET /link/ha): kept as decoded JSON, unchanged, so EasyIMS draws the
+// very same diagram.
+func (c *Client) HADiagram(ctx context.Context) (map[string]any, error) {
+	var m map[string]any
+	if err := c.do(ctx, http.MethodGet, "/link/ha", nil, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}

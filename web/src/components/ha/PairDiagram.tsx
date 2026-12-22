@@ -105,6 +105,22 @@ function StatePill({ x, y, word, color }: { x: number; y: number; word: string; 
   );
 }
 
+const VIOLET = { c: "var(--color-violet)", s: "var(--color-violet-soft)" };
+
+/** HostPill marks the card of the host this page is served from, left of the role pill (right is the role pill's left edge). */
+function HostPill({ right, y }: { right: number; y: number }) {
+  const w = textW("This Host", 10.5, false, true) + 16;
+  return (
+    <g>
+      <title>The host this page is served from</title>
+      <rect x={right - 8 - w} y={y} width={w} height={18} rx={9} fill={VIOLET.s} stroke={VIOLET.c} />
+      <T x={right - 8 - w / 2} y={y + 12.5} anchor="middle" fill={VIOLET.c} size={10.5} weight={700}>
+        This Host
+      </T>
+    </g>
+  );
+}
+
 function Pill({ x, y, w, left, right, tone, dashed }: { x: number; y: number; w: number; left: string; right: string; tone: Tone; dashed?: boolean }) {
   const t = tone === "ok" ? { c: BLUE, s: BFILL } : tok[tone];
   return (
@@ -290,14 +306,12 @@ function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: n
       <ServerIcon x={x + 12} y={CY + 11} led={frame.c} />
       <T x={x + 40} y={CY + 23} weight={700} size={14}>
         {nodeName(n.id)}
-        <tspan dx={8} fill={MUTE} fontWeight={400} fontSize={12}>
-          {n.self ? "This Node" : "Peer"}
-        </tspan>
       </T>
       <T x={x + 40} y={CY + 41} fill={n.attached ? MUTE : tok.err.c} size={12}>
         {n.attached ? "Attached to Upstream Router" : "Not Attached to Upstream Router"}
       </T>
       <StatePill x={x + CW - 12} y={CY + 10} word={roleView(n.role).word} color={roleColor(n.role)} />
+      {n.self && <HostPill right={x + CW - 12 - (roleView(n.role).word.length * 8 + 22)} y={CY + 12} />}
       {rows.map(([k, v], i) => (
         <g key={k}>
           <T x={x + 14} y={CY + 68 + i * ROW} fill={MUTE} size={12}>
