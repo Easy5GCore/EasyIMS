@@ -475,8 +475,8 @@ type CoreInfo struct {
 	NTP struct {
 		Servers []string `json:"servers"`
 	} `json:"ntp"`
-	UIURL      string `json:"ui_url"`
-	Revision   int64  `json:"revision"`
+	UIURL    string `json:"ui_url"`
+	Revision int64  `json:"revision"`
 	// Mode is the core's networking mode: l2 or l3.
 	Mode      string `json:"mode"`
 	UERouting struct {

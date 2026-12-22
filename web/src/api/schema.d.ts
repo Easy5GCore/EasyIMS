@@ -15684,6 +15684,8 @@ export interface components {
             tracking?: components["schemas"]["TimeTracking"];
             /** @description Ubuntu's NTS pool file is in use */
             ubuntu_pools: boolean;
+            /** @description Ubuntu's NTS pools are set aside while this host takes its time from EasyOpen5GS */
+            ubuntu_pools_parked_for_core: boolean;
         };
         TimeTracking: {
             /**

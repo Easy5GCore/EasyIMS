@@ -98,7 +98,7 @@ function CoreTimeCard({ data, write }: { data: Schemas["HostTime"] | undefined; 
     <Card>
       <CardHeader
         title="Time From EasyOpen5GS"
-        description="This host takes its time from the linked core's NTP service, preferred over the sources below (which stay as fallback), so the core and the IMS stamp calls, records and traces from one clock. Both nodes of a pair follow this switch."
+        description="This host takes its time from the linked core's NTP service, so the core and the IMS stamp calls, records and traces from one clock. While it is in use, Ubuntu's NTS pools are set aside (they come back when it stops) and any servers below stay as fallback. Both nodes of a pair follow this switch."
         actions={<Badge tone={status.tone}>{status.text}</Badge>}
       />
       <div className="space-y-3 px-4 py-4 text-[13px]">
@@ -262,11 +262,16 @@ function TimeTab({ write }: { write: boolean }) {
           <label className="flex items-center gap-2 text-[13px]">
             <Switch
               checked={draft.ubuntu_pools}
-              disabled={!write}
+              disabled={!write || st?.ubuntu_pools_parked_for_core}
               onCheckedChange={(v) => setDraft({ ...draft, ubuntu_pools: v })}
               label="Ubuntu NTS pools"
             />
             Use Ubuntu's NTS pools (ntp.ubuntu.com)
+            {st?.ubuntu_pools_parked_for_core && (
+              <span className="text-fg-muted">
+                (Set Aside While This Host Takes Its Time From EasyOpen5GS)
+              </span>
+            )}
           </label>
           <div className="space-y-2">
             {draft.servers.map((s, i) => (

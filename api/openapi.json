@@ -27429,6 +27429,10 @@
           "ubuntu_pools": {
             "description": "Ubuntu's NTS pool file is in use",
             "type": "boolean"
+          },
+          "ubuntu_pools_parked_for_core": {
+            "description": "Ubuntu's NTS pools are set aside while this host takes its time from EasyOpen5GS",
+            "type": "boolean"
           }
         },
         "required": [
@@ -27437,6 +27441,7 @@
           "synchronized",
           "chrony_active",
           "ubuntu_pools",
+          "ubuntu_pools_parked_for_core",
           "easyims_sources",
           "easyims_conf",
           "core_sources",
