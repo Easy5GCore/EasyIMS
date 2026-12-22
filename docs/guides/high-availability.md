@@ -151,7 +151,7 @@ The upstream router's OSPF router ID (for example `198.51.100.1`) is also needed
 
 ### From the web UI
 
-The High availability page (`/ha`) has the tabs Overview, Settings, Actions, Pairing and History. On
+The High availability page (System > High availability, `/ha`) has the tabs Overview, Actions, Pairing, Settings and Events. On
 a single node it shows what a pair is and two choices: make a pair from this node, or join a pair
 as standby.
 

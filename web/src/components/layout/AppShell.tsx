@@ -15,6 +15,7 @@ import {
   Moon,
   ScrollText,
   Server,
+  ServerCog,
   ShieldCheck,
   Sun,
   UserCircle,
@@ -173,7 +174,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "system",
     title: "System",
-    items: ["/network", "/services", "/jobs", "/system"],
+    items: ["/network", "/services", "/jobs", "/system", "/ha"],
   },
   {
     key: "admin",
@@ -540,6 +541,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "System",
       icon: <Settings2 className="size-4" />,
       perm: "system.read",
+    },
+    {
+      to: "/ha",
+      label: "High availability",
+      icon: <ServerCog className="size-4" />,
+      perm: "ha.read",
     },
     {
       to: "/secrets",

@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui";
 import { makeRouter } from "@/router";
+import { StandbyGate } from "@/routes/standby";
 import { ApiError } from "@/lib/api";
 import { applyTheme, getStoredTheme, useTheme } from "@/lib/theme";
 import "./index.css";
@@ -50,7 +51,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
       <TooltipProvider>
-        <RouterProvider router={router} />
+        <StandbyGate>
+          <RouterProvider router={router} />
+        </StandbyGate>
         <ThemedToaster />
       </TooltipProvider>
     </QueryClientProvider>

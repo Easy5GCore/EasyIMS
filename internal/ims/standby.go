@@ -455,3 +455,20 @@ func (p *Provisioner) recordedExtras(ctx context.Context, rendered []File) ([]Fi
 	}
 	return out, nil
 }
+
+// RedeployHA deploys the IMS configuration in force again for a node that
+// joined or left a high-availability pair (easyims-agent ha adopt, leave,
+// dissolve): the services are tied to the HA target (or untied) and the
+// firewall and routing follow the pair. It returns the deployment's job, or
+// 0 when no site was ever deployed.
+func (p *Provisioner) RedeployHA(ctx context.Context, reason string) (uint64, error) {
+	st, err := p.Load(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !st.Deployed {
+		return 0, nil
+	}
+	return p.Deploy(ctx, DeployRequest{Site: st.Live(), ActorName: "high availability", Source: VersionIMSDeploy,
+		Title: "Redeploy the IMS for high availability", Trigger: reason, keepDraft: true})
+}

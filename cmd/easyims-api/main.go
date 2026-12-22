@@ -317,6 +317,7 @@ func run(cfgPath string) error {
 		PacketCore: packetCore, CoreLink: coreLink, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
+		HA: ctl,
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
@@ -412,6 +413,12 @@ func run(cfgPath string) error {
 			}
 		}
 	}()
+
+	// High availability: a redeploy requested by the pairing commands (a
+	// node that joined or left a pair renders differently) runs now, as a
+	// normal deployment job.
+	bg.Add(1)
+	go func() { defer bg.Done(); api.FinishHARedeploy(ctx, provisioner, runner, log) }()
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,

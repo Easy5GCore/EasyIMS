@@ -42,6 +42,8 @@ import { AlertsPage, validateAlertsSearch } from "@/routes/alerts";
 import { DashboardsPage } from "@/routes/dashboards";
 import { PacketCorePage } from "@/routes/packet-core";
 import { SystemPage, validateSystemSearch } from "@/routes/system";
+import { HAPage } from "@/routes/ha";
+import { validateHASearch } from "@/lib/hapage";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 import { SubscriberDetailPage } from "@/routes/subscriber-detail";
 
@@ -241,6 +243,12 @@ export function makeRouter(qc: QueryClient) {
         path: "/system",
         component: SystemPage,
         validateSearch: validateSystemSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/ha",
+        component: HAPage,
+        validateSearch: validateHASearch,
       }),
       createRoute({
         getParentRoute: () => app,

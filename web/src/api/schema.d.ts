@@ -1549,6 +1549,554 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data archives this node took before re-seeds
+         * @description Each archive (/var/lib/easyims/ha/archive/<UTC time>/) holds a dump of each MariaDB database with the reason; the newest three are kept. Needs ha.read.
+         */
+        get: operations["listHAArchives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/core": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The linked packet core and each IMS node's BGP sessions to it
+         * @description The core's nodes (one, or two when the core is itself a pair): which answered the link last and which one serves, and each IMS node's own FRR view of its BGP sessions with the core's speakers (state, uptime, prefixes sent and received, why a session went down), with each node's file sync state. The peer's view is read from its signed report (GET /ha/core-report). A single node answers with its own sessions only. Needs ha.read.
+         */
+        get: operations["getHACore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/core-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's own view of its BGP sessions, signed for its peer (public)
+         * @description Needs no sign-in; the standby serves it too. The BGP neighbors this node's FRR reports and its file sync state, with a MAC under a key both nodes derive from the pair key. The active node reads its peer's report this way for GET /ha/core. A single node answers 404.
+         */
+        get: operations["getHACoreReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/dissolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dissolve the pair: this active node stays as a single node
+         * @description Runs easyims-agent ha dissolve: only on the active node while the peer is silent and announces nothing (power it off first). The controller stops, the identity and keys move aside, the HA units and the pair link go, and the plan in force is redeployed as a single node (the web UI restarts). dry_run lists the steps; a real run needs the confirmation "dissolve the pair" and runs in the background (GET /ha/operation). Audited as ha.dissolve. Needs ha.write.
+         */
+        post: operations["dissolveHAPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * HA history: role changes, alerts and actions
+         * @description This node's role changes with their reasons and the controller's alerts raised and cleared (from its journal), and the HA actions of the audit log (ha.*), newest first. Needs ha.read.
+         */
+        get: operations["listHAEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's file sync state
+         * @description The last pass of the standby's file sync (what it copies from the active node: the SMSC, MMSC and Asterisk databases, voicemail and MMS content): when, whether it succeeded, what it checked, wrote and moved to the trash, and the trees whose deletions the guard refused. An active node publishes none (known=false). Needs ha.read.
+         */
+        get: operations["getHAFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/force": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force this active node to release the IMS now
+         * @description The controller gives the IMS up now, even with no standby able to take over: the service stops if none does. Needs the typed confirmation "release node <id>". A forced promotion is not offered here: the node to promote has no web UI while it is not active (run easyims-agent ha promote --force there). Audited as ha.force_release; the controller logs it with the caller. Needs ha.write (admin role only).
+         */
+        post: operations["forceHARelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/leave/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a leave that stopped half-way
+         * @description Runs easyims-agent ha leave again on a node whose leave stopped after its identity moved aside (the node then serves this API as a single node). It goes on from where it stopped and does not ask the other node again; on a node of a pair it is refused (leave from the standby page). Audited as ha.leave. Needs ha.write.
+         */
+        post: operations["finishHALeave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn maintenance mode on or off
+         * @description In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).
+         */
+        post: operations["setHAMaintenance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/operation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last HA operation's progress (dissolve, upstream router, transit BFD)
+         * @description Steps, notes and the result of the last operation the agent ran for this page. Needs ha.read.
+         */
+        get: operations["getHAOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pairing wizard's state on this node
+         * @description This node (its certificate fingerprint, WireGuard public key, interfaces and identity), the open join code's state on a joining node (never the code), the join's progress, and the pairing session on the node the pair is made from (never the code). Needs ha.read.
+         */
+        get: operations["getHAPairing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-time join code on the node that joins (node b)
+         * @description Makes this node's WireGuard key and a join code valid 15 minutes, used once and burnt after five wrong attempts. The answer shows the code once, with this node's certificate fingerprint and WireGuard public key: enter the code on the node the pair is made from and confirm the fingerprint there. A new code replaces an open one. Refused on a node that is already paired. Audited as ha.pairing.offer. Needs ha.write.
+         */
+        post: operations["createHAJoinCode"];
+        /**
+         * Cancel the open join code
+         * @description The code stops working at once. Refused while the join runs. Audited as ha.pairing.offer_cancel. Needs ha.write.
+         */
+        delete: operations["cancelHAJoinCode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer-certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the joining node's HTTPS certificate fingerprint
+         * @description The agent connects to the address on this product's web UI port (the caller cannot choose another), runs the TLS handshake only, without trusting the certificate, sends nothing after it and returns the leaf certificate's SHA-256 fingerprint and subject, for the operator to compare with the joining node's page before anything is sent. 5 s timeout. Refused (400): anything but an IPv4 address; loopback, link-local, multicast, unspecified and broadcast addresses; this node's own addresses and the IMS's service addresses. 10 probes a minute per session (429). Every probe is audited as ha.pairing.peer_certificate with its target. Needs ha.write.
+         */
+        get: operations["getHAPeerCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pairing, joining node: receive the sealed pair bundle (public)
+         * @description No sign-in: the bundle is sealed (AES-256-GCM) with a key derived from the join code and must carry a one-time nonce of a hello this node answered. Once it opens, the code is used and this node joins the pair as the standby (its API then serves the standby page). Rate limited. Audited as ha.pairing.peer_bundle.
+         */
+        post: operations["haPeerBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer/hello": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pairing, joining node: node a proves the join code (public)
+         * @description No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); replays and messages more than two minutes from this node's clock are refused. Rate limited per source address. Audited as ha.pairing.peer_hello.
+         */
+        post: operations["haPeerHello"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/peer/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pairing, joining node: run the join again (public)
+         * @description No sign-in: authenticated with the join code's key, within 24 hours of the bundle. Runs ha join again on the bundle this node holds. Also served by a standby. Rate limited. Audited as ha.pairing.peer_retry.
+         */
+        post: operations["haPeerRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pairing, joining node: the join's progress (public)
+         * @description No sign-in: the steps of ha join with their notes (no secret: the commands never print one). Also served by a standby, so node a and the standby page follow the join through the restart into the standby page.
+         */
+        get: operations["haJoinProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a pairing: greet the joining node, run the pre-checks and the dry run
+         * @description Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. Audited as ha.pairing.check. Needs ha.write.
+         */
+        post: operations["startHAPairing"];
+        /**
+         * Forget a pairing session that is not running
+         * @description Removes the session and the join code it held. Refused while it runs. Audited as ha.pairing.cancel. Needs ha.write.
+         */
+        delete: operations["cancelHAPairing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/session/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the checked pairing
+         * @description Runs adopt (or replace) for real, makes the bundle in memory, sends it sealed to the joining node and follows its join. This node keeps serving: registrations and calls stay up. Audited as ha.pairing.start. Needs ha.write.
+         */
+        post: operations["confirmHAPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/pairing/session/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a failed pairing
+         * @description Goes on from the stage that failed (each step is idempotent); a failed join on the other node is run again there. Audited as ha.pairing.retry. Needs ha.write.
+         */
+        post: operations["retryHAPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/reseed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-seed the standby's data
+         * @description Asks the controller to rebuild the standby's databases from the active node: the standby archives its data first (newest three kept, GET /ha/archives), then the active node re-seeds it. The standby cannot take over until it is seeded again. Audited as ha.reseed. Needs ha.write.
+         */
+        post: operations["reseedHAStandby"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's role in its high-availability pair (public)
+         * @description Needs no sign-in. A single node answers paired=false. On a pair the answer comes from the controller's published status; a missing or stale status reads as role unknown (not active). The standby's web UI and API clients that store both node addresses use it to find the active node.
+         */
+        get: operations["getHARole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's HA settings, the peer's reported ones and the fixed timers
+         * @description The node identity (node.yaml: the four addresses of each node, the upstream router, transit BFD), the peer's upstream router and transit BFD from its heartbeats, the routing settings' BFD on the transit interface, the heartbeat paths and the pair link, the controller's fixed timers with why they are fixed, and the files HA owns. Needs ha.read.
+         */
+        get: operations["getHASettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/settings/transit-bfd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn OSPF BFD on the transit interface on or off for this node
+         * @description Writes transit_bfd in node.yaml and restarts the controller, which renders frr.conf again. BFD runs only when the routing settings' BFD is on as well. Set it on both nodes. Audited as ha.settings.transit_bfd. Needs ha.write.
+         */
+        put: operations["setHATransitBFD"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/settings/upstream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set this node's upstream router
+         * @description Runs easyims-agent ha set-upstream on this node: refuses a router the walk from this node's router-LSA does not reach, writes node.yaml and restarts the controller (it resumes its role). Both nodes must carry the same value. dry_run lists the steps only. Audited as ha.settings.upstream. Needs ha.write.
+         */
+        put: operations["setHAUpstream"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's high-availability status, with its view of the peer
+         * @description Role, term and floating cost, data term, this node's OSPF reading (attached to the upstream router, DR, who holds the floating addresses, exclusive), eligibility, the action in progress, health and failing units, the watchdog, alerts, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.
+         */
+        get: operations["getHAStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch the pair over to the other node
+         * @description Asks the controller for a planned switchover: this active node releases (the IMS services stop, the service addresses move) and the standby takes over once it is eligible and exclusive. Allowed in maintenance mode. Calls in progress end; phones re-register on the new node. Audited as ha.switchover. Needs ha.write (admin role only).
+         */
+        post: operations["switchoverHA"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history/{kind}": {
         parameters: {
             query?: never;
@@ -5864,6 +6412,36 @@ export interface components {
             readonly $schema?: string;
             tx?: components["schemas"]["AddressTx"];
         };
+        BundleMsg: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BundleMsg.json
+             */
+            readonly $schema?: string;
+            nonce: string;
+            product: string;
+            sealed: string;
+            server_nonce: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
+        };
+        BundleReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BundleReply.json
+             */
+            readonly $schema?: string;
+            accepted: boolean;
+            detail?: string;
+            mac?: string;
+            nonce: string;
+            /** Format: int64 */
+            v: number;
+        };
         CallAnsweredBy: {
             /** @description The answering device's Contact */
             contact?: string;
@@ -6383,6 +6961,16 @@ export interface components {
             not_before: string;
             /** @enum {string} */
             source: "internal-ca" | "self-signed" | "uploaded";
+            subject: string;
+        };
+        CertSummary: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CertSummary.json
+             */
+            readonly $schema?: string;
+            fingerprint: string;
             subject: string;
         };
         Change: {
@@ -8626,6 +9214,681 @@ export interface components {
             up: boolean;
             version?: string;
         };
+        HAActionStatus: {
+            /** Format: date-time */
+            deadline: string;
+            kind: string;
+            reason: string;
+            /** Format: date-time */
+            started: string;
+        };
+        HAAlert: {
+            key: string;
+            level: string;
+            /** Format: date-time */
+            since: string;
+            text: string;
+        };
+        HAAlertDelivery: {
+            /** @description Notification channels of this product that carry HA alerts */
+            channels: string[];
+            /** @description Where the alerts can be read */
+            where: string[];
+        };
+        HAArchive: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            bytes: number;
+            /** @description data (a re-seed replaced the data; the newest three are kept), dissolve or leave (the identity and keys taken off the node; kept) */
+            kind: string;
+            name: string;
+            path: string;
+            reason: string;
+            /** @description The dissolve or leave that made it stopped half-way: run it again to finish it */
+            unfinished?: boolean;
+        };
+        HAArchivesBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAArchivesBody.json
+             */
+            readonly $schema?: string;
+            archives: components["schemas"]["HAArchive"][];
+        };
+        HACheck: {
+            detail?: string;
+            name: string;
+            ok: boolean;
+            warning?: boolean;
+        };
+        HACoreBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HACoreBody.json
+             */
+            readonly $schema?: string;
+            /** @description The core's nodes, node a first (one entry for a single core; empty when not linked) */
+            core: components["schemas"]["HACoreNode"][];
+            /**
+             * Format: int32
+             * @description The core's BGP AS
+             */
+            core_asn?: number;
+            /** @description The core is itself a high-availability pair (two nodes) */
+            core_pair: boolean;
+            core_ui_url?: string;
+            core_url?: string;
+            /** @description Why the link's last call failed */
+            last_error?: string;
+            /** @description EasyIMS is linked to a packet core */
+            linked: boolean;
+            /** @description The IMS nodes' sessions, node a first (this node alone on a single node) */
+            nodes: components["schemas"]["HACoreIMSNode"][];
+            /** @description This node is one node of an IMS pair */
+            paired: boolean;
+        };
+        HACoreIMSNode: {
+            /**
+             * Format: date-time
+             * @description When the node read FRR
+             */
+            at?: string;
+            detail?: string;
+            /** @description This node's file sync (meaningful on the standby) */
+            files: components["schemas"]["HAFileSync"];
+            /** @description The node that answered this request */
+            local: boolean;
+            /** @description a or b; local on a single node */
+            node: string;
+            /** @description False when the node could not be asked or could not read FRR: sessions is then empty and detail says why */
+            reported: boolean;
+            sessions: components["schemas"]["HACoreSession"][];
+        };
+        HACoreNode: {
+            /** @description This node answered the link's last call */
+            answered_last: boolean;
+            /** @description The node's API address (link) */
+            base_url: string;
+            /** @description The node's BGP loopback: the neighbor address of the IMS nodes' sessions */
+            bgp_address?: string;
+            hostname?: string;
+            /** @description a or b on a core that is a pair; empty on a single core */
+            node: string;
+            /** @description The role in the core's last manifest: active or standby */
+            role?: string;
+            /** @description This is the core node serving (the active one; on a single core, the core) */
+            serving: boolean;
+        };
+        HACoreReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HACoreReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
+        };
+        HACoreSession: {
+            /** @description The neighbor's address: a core node's BGP loopback */
+            address: string;
+            /** @description The core node that owns the neighbor address, when the core's manifest says so (a or b) */
+            core_node?: string;
+            /**
+             * Format: int64
+             * @description Prefixes the neighbor announces to this IMS node
+             */
+            received: number;
+            /** Format: int32 */
+            remote_as: number;
+            /** @description Why the session last went down, as FRR reports it */
+            reset_cause?: string;
+            /**
+             * Format: int64
+             * @description Prefixes this IMS node announces to the neighbor
+             */
+            sent: number;
+            /** @description Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /**
+             * Format: int64
+             * @description Seconds the session has been up (0 when it is not Established)
+             */
+            up_seconds: number;
+        };
+        HADissolveInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HADissolveInput.json
+             */
+            readonly $schema?: string;
+            /** @description Without dry_run: the typed confirmation "dissolve the pair" */
+            confirm?: string;
+            /** @description List the steps only */
+            dry_run: boolean;
+        };
+        HAEvent: {
+            actor?: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The audit record's details */
+            data?: unknown;
+            detail?: string;
+            /** @description The alert's key */
+            key?: string;
+            /**
+             * @description role: a role change of this node; alert / alert_cleared: a controller alert raised or cleared; action: an HA action from the audit log
+             * @enum {string}
+             */
+            kind: "role" | "alert" | "alert_cleared" | "action";
+            /** @enum {string} */
+            level: "info" | "warning" | "critical";
+            result?: string;
+            title: string;
+        };
+        HAEventsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAEventsBody.json
+             */
+            readonly $schema?: string;
+            detail?: string;
+            events: components["schemas"]["HAEvent"][];
+            journal: boolean;
+        };
+        HAFile: {
+            note: string;
+            /**
+             * @description filesync: copied from the active node to the standby by the file sync; controller: only the HA controller writes it (hand edits are put back); pairing: written by adopt/join, change it with the page or the CLI; shared: hand edits win as for every file, except the lines named in note
+             * @enum {string}
+             */
+            owner: "controller" | "pairing" | "shared" | "filesync";
+            path: string;
+        };
+        HAFileSync: {
+            /**
+             * Format: date-time
+             * @description The last pass
+             */
+            at?: string;
+            /** Format: int64 */
+            checked: number;
+            error?: string;
+            /** @description False when this node has published no pass yet (an active node does not copy files) */
+            known: boolean;
+            /**
+             * Format: date-time
+             * @description The last pass that succeeded
+             */
+            last_ok?: string;
+            ok: boolean;
+            /** @description Directory trees whose deletions the guard refused (too much would have vanished) */
+            refused: string[];
+            /** Format: int64 */
+            trashed: number;
+            /** Format: int64 */
+            written: number;
+        };
+        HAFilesBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAFilesBody.json
+             */
+            readonly $schema?: string;
+            files: components["schemas"]["HAFileSync"];
+            paired: boolean;
+        };
+        HAForceInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAForceInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description release: this active node gives the IMS up now, with no successor needed (a forced promotion runs on the node to promote, as root: it has no web UI while it is not active)
+             * @enum {string}
+             */
+            action: "release";
+            /** @description The typed confirmation: "release node <this node's id>" */
+            confirm: string;
+            /** @description Never for a release */
+            override_routing?: boolean;
+        };
+        HAHealth: {
+            detail?: string;
+            failing?: string[];
+            guard?: string;
+            invariants?: string[];
+            ok: boolean;
+        };
+        HAHeartbeatPath: {
+            /** @enum {string} */
+            id: "link" | "management";
+            interface: string;
+            label: string;
+            local: string;
+            note: string;
+            peer: string;
+            /** Format: int64 */
+            port: number;
+        };
+        HAHostLink: {
+            addresses: string[];
+            name: string;
+        };
+        HAIdentity: {
+            hostname: string;
+            /** @description a or b */
+            id: string;
+            /** @description The node's address inside the encrypted pair link (WireGuard ha0); never announced */
+            link: string;
+            /** @description The node's BGP loopback /32, announced into OSPF */
+            loopback: string;
+            /** @description The node's own management address (its web UI and API; heartbeats' second path) */
+            management: string;
+            /** @description The node's address on the OSPF transit network; also its OSPF router ID */
+            transit: string;
+            /** @description The node's WireGuard public key (not a secret) */
+            wireguard_public_key?: string;
+        };
+        HALocal: {
+            /** @description SHA-256 fingerprint of this node's HTTPS certificate */
+            fingerprint: string;
+            hostname: string;
+            identity: components["schemas"]["HANode"];
+            interfaces: components["schemas"]["HAHostLink"][];
+            /** @description The address this page was opened at (the wizard's default for this node's management address) */
+            management: string;
+            node?: string;
+            paired: boolean;
+            wireguard_public_key?: string;
+        };
+        HAMaintenanceInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAMaintenanceInput.json
+             */
+            readonly $schema?: string;
+            /** @description True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal. */
+            on: boolean;
+            /** @description Why (kept in the audit log with the change; the High availability page shows it while maintenance is on) */
+            reason?: string;
+        };
+        HAModelBFD: {
+            /** @description BFD runs on this node: the routing setting and transit_bfd are both on */
+            effective: boolean;
+            /** @description BFD is on for OSPF on the transit interface in the routing settings */
+            enabled: boolean;
+            interface: string;
+            /** Format: int64 */
+            multiplier: number;
+            /** @description OSPF runs on the transit interface */
+            ospf: boolean;
+            /** Format: int64 */
+            rx_ms: number;
+            /** Format: int64 */
+            tx_ms: number;
+        };
+        HANode: {
+            hostname: string;
+            interfaces: components["schemas"]["HAHostLink"][];
+            paired: boolean;
+            peer: components["schemas"]["HAIdentity"];
+            self: components["schemas"]["HAIdentity"];
+            transit_bfd: boolean;
+            transit_interface?: string;
+            upstream_rid: string;
+            wireguard_public_key?: string;
+        };
+        HAOffer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAOffer.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            accepted?: string;
+            /** @description The one-time join code: shown once, in the answer that made it */
+            code?: string;
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            expires: string;
+            /**
+             * Format: int64
+             * @description Wrong proofs so far; the code burns at 5
+             */
+            failures: number;
+            /** @description SHA-256 fingerprint of this node's HTTPS certificate: node a's operator confirms it */
+            fingerprint: string;
+            /** Format: date-time */
+            hello_at?: string;
+            hello_from?: components["schemas"]["NodeInfo"];
+            hostname: string;
+            id: string;
+            management: string;
+            /** @description waiting, contacted (node a proved the code), accepted (the bundle came; the join runs), expired or burnt */
+            state: string;
+            wireguard_public_key: string;
+        };
+        HAPairLink: {
+            carries: string;
+            interface: string;
+            local: string;
+            peer: string;
+            /**
+             * Format: int64
+             * @description WireGuard's UDP port, on the transit network
+             */
+            port: number;
+        };
+        HAPairSession: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAPairSession.json
+             */
+            readonly $schema?: string;
+            checks: components["schemas"]["HACheck"][];
+            /** Format: date-time */
+            created: string;
+            error?: string;
+            fingerprint: string;
+            id: string;
+            local?: components["schemas"]["Progress"];
+            /** @description pair (make a pair from this single node) or replace (the active node pairs with the replacement of its failed peer) */
+            mode: string;
+            own: components["schemas"]["HAIdentity"];
+            peer: components["schemas"]["NodeInfo"];
+            peer_address: string;
+            peer_identity: components["schemas"]["HAIdentity"];
+            phase: string;
+            plan: components["schemas"]["Progress"];
+            remote?: components["schemas"]["Progress"];
+            stage?: string;
+            /** Format: date-time */
+            updated: string;
+            upstream_rid: string;
+        };
+        HAPairStartInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAPairStartInput.json
+             */
+            readonly $schema?: string;
+            /** @description The joining node's one-time join code */
+            code: string;
+            /** @description The SHA-256 fingerprint the joining node's page shows, as confirmed by the operator */
+            fingerprint: string;
+            /**
+             * @description pair: make a pair from this single node (it becomes node a); replace: this active node pairs with the replacement of its failed peer
+             * @enum {string}
+             */
+            mode: "pair" | "replace";
+            /** @description pair: this node's management, transit, loopback and link addresses */
+            own?: components["schemas"]["HAIdentity"];
+            /** @description pair: the joining node's management, transit, loopback and link addresses */
+            peer?: components["schemas"]["HAIdentity"];
+            /**
+             * @description The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)
+             * @example 198.51.100.11
+             */
+            peer_address: string;
+            /** @description pair: the upstream router's OSPF router ID */
+            upstream_rid?: string;
+        };
+        HAPairingBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAPairingBody.json
+             */
+            readonly $schema?: string;
+            join?: components["schemas"]["Progress"];
+            local: components["schemas"]["HALocal"];
+            offer?: components["schemas"]["HAOffer"];
+            session?: components["schemas"]["HAPairSession"];
+        };
+        HAPeerSettings: {
+            /** @description False when the peer is not heard or runs a version that does not report them */
+            known: boolean;
+            transit_bfd: boolean;
+            upstream_rid: string;
+        };
+        HAPeerView: {
+            attached: boolean;
+            bad_mac: boolean;
+            caught_up: boolean;
+            /** Format: int64 */
+            data_term: number;
+            eligible: boolean;
+            health: components["schemas"]["HAHealth"];
+            identity_ok: boolean;
+            lost: boolean;
+            maintenance: boolean;
+            management: string;
+            /** Format: int64 */
+            need_reseed?: number;
+            node: string;
+            position: components["schemas"]["HAPosition"];
+            released: boolean;
+            role: string;
+            /** Format: date-time */
+            seen_link: string;
+            /** Format: date-time */
+            seen_mgmt: string;
+            /** Format: int64 */
+            term: number;
+            transit_bfd: boolean;
+            unseeded?: boolean;
+            upstream?: string;
+        };
+        HAPosition: {
+            mariadb: string;
+            /** Format: date-time */
+            mongo: string;
+            /** Format: int32 */
+            mongo_inc?: number;
+            /** Format: int64 */
+            mongo_term?: number;
+        };
+        HARoleInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HARoleInfo.json
+             */
+            readonly $schema?: string;
+            /** @description This node's id in the pair: a or b. */
+            node: string;
+            /** @description True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty. */
+            paired: boolean;
+            /** @description True when this node's controller hears its peer on neither heartbeat path (false when the status is stale). */
+            peer_lost: boolean;
+            /** @description The other node's management address (its web UI and API), where the active node is when this one is standby. */
+            peer_management: string;
+            /**
+             * Format: int64
+             * @description Seconds since this node's controller last heard its peer on either path; absent when it never did since it started, or the status is stale.
+             */
+            peer_silent_seconds?: number;
+            /** @description The WireGuard public key this node accepts from its peer (public; never the private key). A node that leaves the pair compares it with its own: another key means this node replaced it. */
+            peer_wireguard_key?: string;
+            /** @description active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active). */
+            role: string;
+            /**
+             * Format: int64
+             * @description The pair's term: raised by every promotion.
+             */
+            term: number;
+        };
+        HARoutingStatus: {
+            attached: boolean;
+            dr?: string;
+            exclusive: boolean;
+            floating?: string[];
+            foreign?: string[];
+            known: boolean;
+            local?: string[];
+            /** Format: int64 */
+            own_cost?: number;
+            /** Format: int64 */
+            peer_cost?: number;
+            peer_holds: boolean;
+            peer_routed: boolean;
+            /** Format: date-time */
+            read_at?: string;
+            upstream: string;
+        };
+        HASettingsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HASettingsBody.json
+             */
+            readonly $schema?: string;
+            alert_delivery: components["schemas"]["HAAlertDelivery"];
+            files: components["schemas"]["HAFile"][];
+            heartbeat_paths: components["schemas"]["HAHeartbeatPath"][];
+            /** @description This node's identity file (node.yaml) and the host's interfaces */
+            node: components["schemas"]["HANode"];
+            /** @description Remarks per field (why a value is read-only) */
+            notes?: {
+                [key: string]: string[];
+            };
+            pair_link: components["schemas"]["HAPairLink"];
+            paired: boolean;
+            /** @description The peer's settings as its heartbeats report them */
+            peer_reported: components["schemas"]["HAPeerSettings"];
+            /** @description The routing settings' BFD for the transit interface (Network > Routing) */
+            routing_bfd: components["schemas"]["HAModelBFD"];
+            timers: components["schemas"]["HATimer"][];
+        };
+        HAStatus: {
+            action?: components["schemas"]["HAActionStatus"];
+            alerts?: components["schemas"]["HAAlert"][];
+            /** Format: double */
+            confirmed_s?: number;
+            /** Format: int64 */
+            cost: number;
+            /** Format: int64 */
+            data_term: number;
+            detail?: string;
+            eligible: boolean;
+            health: components["schemas"]["HAHealth"];
+            isolated: boolean;
+            last_transition: components["schemas"]["HATransition"];
+            maintenance: boolean;
+            /** Format: double */
+            max_stall_s: number;
+            /** Format: int64 */
+            need_reseed?: number;
+            node: string;
+            not_eligible?: string;
+            peer: components["schemas"]["HAPeerView"];
+            position: components["schemas"]["HAPosition"];
+            /** Format: int64 */
+            reseed_ask?: number;
+            role: string;
+            routing: components["schemas"]["HARoutingStatus"];
+            /** Format: int64 */
+            served_term: number;
+            /** Format: int64 */
+            term: number;
+            trigger?: string;
+            unseeded?: boolean;
+            /** Format: date-time */
+            updated: string;
+            watchdog: components["schemas"]["HAWatchdogStatus"];
+        };
+        HAStatusBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAStatusBody.json
+             */
+            readonly $schema?: string;
+            /** @description Why the status is missing or stale. */
+            detail?: string;
+            /** @description False on a single node: there is no status. */
+            paired: boolean;
+            /** @description True when the controller did not answer and the status is the last one it published (or none): the figures may be old. */
+            stale: boolean;
+            /** @description This node's own view, including what it last heard from its peer. */
+            status: components["schemas"]["HAStatus"];
+        };
+        HASwitchoverResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HASwitchoverResult.json
+             */
+            readonly $schema?: string;
+            /** @description True when the controller started the switchover. The standby takes over within seconds; follow it on GET /ha/status. */
+            accepted: boolean;
+            /** @description Why a switchover was refused (peer not caught up or not eligible, not active...), or a note when accepted. */
+            reason: string;
+        };
+        HATimer: {
+            /** @description The timer's name in the controller */
+            key: string;
+            label: string;
+            /** @description What the timer does */
+            meaning: string;
+            /** Format: double */
+            seconds: number;
+            /** @description Why it is fixed (the safety argument it is part of) */
+            why: string;
+        };
+        HATransitBFDInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HATransitBFDInput.json
+             */
+            readonly $schema?: string;
+            dry_run?: boolean;
+            /** @description OSPF BFD on this node's transit interface (the routing settings' BFD must be on too) */
+            enabled: boolean;
+        };
+        HATransition: {
+            /** Format: date-time */
+            at: string;
+            from: string;
+            reason: string;
+            to: string;
+        };
+        HAUpstreamInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAUpstreamInput.json
+             */
+            readonly $schema?: string;
+            dry_run?: boolean;
+            /**
+             * @description The upstream router's OSPF router ID (IPv4); the walk from this node must reach it
+             * @example 198.51.100.1
+             */
+            upstream_rid: string;
+        };
+        HAWatchdogStatus: {
+            feeding: boolean;
+            softdog: string;
+            starved?: string;
+        };
         HSS: {
             /** Format: int64 */
             diameter_port: number;
@@ -8681,6 +9944,39 @@ export interface components {
             /** Format: date-time */
             ts: string;
             unit: string;
+        };
+        Hello: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Hello.json
+             */
+            readonly $schema?: string;
+            from: components["schemas"]["NodeInfo"];
+            mac?: string;
+            nonce: string;
+            product: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
+        };
+        HelloReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HelloReply.json
+             */
+            readonly $schema?: string;
+            mac?: string;
+            node: components["schemas"]["NodeInfo"];
+            nonce: string;
+            product: string;
+            server_nonce: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
         };
         HistoryCheck: {
             command: string;
@@ -11185,6 +12481,14 @@ export interface components {
             /** @description static, or learned-with-fallback (this route is only a floating static) */
             source: string;
         };
+        NodeInfo: {
+            hostname: string;
+            interfaces?: string[];
+            management: string;
+            product: string;
+            version: string;
+            wireguard_public_key?: string;
+        };
         NumberingPlan: {
             /** @description Country calling code, such as 1 (NANP) or 44 */
             country_code: string;
@@ -11797,6 +13101,24 @@ export interface components {
             /** @description Wi-Fi calling through an ePDG in the packet core; omitted keeps the saved value */
             vowifi?: boolean;
         };
+        Progress: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Progress.json
+             */
+            readonly $schema?: string;
+            dry_run?: boolean;
+            error?: string;
+            kind: string;
+            /** Format: date-time */
+            started?: string;
+            state: string;
+            steps: components["schemas"]["Step"][];
+            title?: string;
+            /** Format: date-time */
+            updated?: string;
+        };
         PrometheusStatus: {
             error?: string;
             targets: components["schemas"]["ScrapeTarget"][];
@@ -12097,6 +13419,21 @@ export interface components {
             imsi: string;
             /** @enum {string} */
             status: "created" | "skipped" | "failed";
+        };
+        Retry: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Retry.json
+             */
+            readonly $schema?: string;
+            mac?: string;
+            nonce: string;
+            product: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
         };
         Review: {
             /**
@@ -13516,6 +14853,12 @@ export interface components {
         Status: {
             grafana: components["schemas"]["GrafanaStatus"];
             prometheus: components["schemas"]["PrometheusStatus"];
+        };
+        Step: {
+            disrupts?: string;
+            name: string;
+            notes?: string[];
+            state: string;
         };
         Subscriber: {
             /**
@@ -18494,6 +19837,886 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevicesOutput"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listHAArchives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAArchivesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHACore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HACoreBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHACoreReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HACoreReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    dissolveHAPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HADissolveInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listHAEvents: {
+        parameters: {
+            query?: {
+                /** @description Only one kind of event */
+                kind?: "all" | "role" | "alert" | "action";
+                limit?: number;
+                /** @description How far back */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAEventsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHAFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAFilesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    forceHARelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAForceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    finishHALeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setHAMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAMaintenanceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHAOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairingBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createHAJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAOffer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelHAJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHAPeerCertificate: {
+        parameters: {
+            query: {
+                /** @description The joining node's management IPv4 address (no port: the port is this product's web UI port) */
+                address: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertSummary"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    haPeerBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BundleMsg"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    haPeerHello: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Hello"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelloReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    haPeerRetry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Retry"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    haJoinProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    startHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAPairStartInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    confirmHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    retryHAPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    reseedHAStandby: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHARole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HARoleInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHASettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASettingsBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setHATransitBFD: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HATransitBFDInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setHAUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HAUpstreamInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHAStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAStatusBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    switchoverHA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
                 };
             };
             /** @description Error */

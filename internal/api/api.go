@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -19,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/audit"
@@ -29,6 +31,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/coreimport"
 	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/devices"
+	"github.com/paulmataruso/easyims/internal/haendpoint"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logs"
@@ -87,6 +90,18 @@ type Deps struct {
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
 	SetupDone func()
+	// HA reaches this node's high-availability controller (the zero value
+	// uses the default paths; a single node has none and answers paired=false).
+	HA hactl.Control
+	// StandbyAuth checks an administrator's credentials on a standby node
+	// (its Leave the pair dialog; nil: the standby cannot check any).
+	StandbyAuth StandbyVerifier
+}
+
+// StandbyVerifier checks credentials against a standby's read-only replica
+// (auth.StandbyCheck).
+type StandbyVerifier interface {
+	Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error)
 }
 
 // Server holds the router and dependencies.
@@ -108,6 +123,14 @@ type Server struct {
 	mms mmsRuntime
 	// alerts is the alert evaluator (ADR-0042).
 	alerts alertRuntime
+	// leaveTokens are the standby's CSRF tokens for Leave the pair.
+	leaveTokens standbyTokens
+	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
+	leaveRuns sync.WaitGroup
+	// haCore reads and serves the BGP sessions of the pair (GET /ha/core).
+	haCore *coreReporter
+	// onAudit sees every audit entry before it is written (tests).
+	onAudit func(audit.Entry)
 }
 
 func init() {
@@ -206,6 +229,7 @@ func NewServer(d Deps) *Server {
 	s := &Server{d: d}
 	s.mms.kick = make(chan struct{}, 1)
 	s.initAlerts()
+	s.haCore = newCoreReporter(d)
 	return s
 }
 
@@ -246,6 +270,16 @@ func (s *Server) handler() http.Handler {
 			http.Redirect(w, r, "/docs/api", http.StatusFound)
 		})
 
+		// The path haendpoint.FetchReport reads is the signed report as well
+		// (GET /ha/core-report is the documented name).
+		ar.Get(strings.TrimPrefix(haendpoint.ReportPath, "/api/v1"), func(w http.ResponseWriter, req *http.Request) {
+			s.standbyCoreReport(w, req, func(w http.ResponseWriter, v any) {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Cache-Control", "no-store")
+				_ = json.NewEncoder(w).Encode(v)
+			})
+		})
+
 		cfg := huma.DefaultConfig("EasyIMS API", version.Version)
 		cfg.Info.Description = "Management API for EasyIMS, the IMS stack for VoLTE and VoNR. The web UI uses only this API."
 		cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
@@ -272,6 +306,10 @@ func (s *Server) handler() http.Handler {
 			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/logs") && !strings.HasPrefix(name, "Log") {
 				return "Log" + name
+			}
+			// The high-availability pair: HAStatus, HAHealth, HAOSPF...
+			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") && !strings.HasPrefix(name, "HA") {
+				return "HA" + name
 			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
@@ -328,6 +366,8 @@ func (s *Server) handler() http.Handler {
 		s.registerPacketCore()
 		s.registerCoreLink()
 		s.registerHost()
+		s.registerHA()
+		s.registerHACore()
 		s.registerLogs()
 		s.registerTrace()
 		s.registerObservability()
@@ -476,6 +516,12 @@ func (s *Server) sessionCookie(token string, expires time.Time) http.Cookie {
 }
 
 func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
+	if s.onAudit != nil {
+		s.onAudit(e)
+	}
+	if s.d.Audit == nil {
+		return
+	}
 	if e.Actor.Type == "" {
 		e.Actor = actorOf(ctx)
 	}
