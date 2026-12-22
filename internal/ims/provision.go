@@ -1353,6 +1353,14 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			return nil
 		}),
 		step("Reload systemd unit definitions", func(sc *jobs.StepContext) error {
+			// On a node of a high-availability pair the IMS services are
+			// tied to the HA target (their drop-ins exist before they are
+			// enabled: the agent then links them there).
+			if changed, err := p.ensureHAUnits(sc, s); err != nil {
+				return err
+			} else if changed {
+				sc.Detail("the IMS services' HA drop-ins written")
+			}
 			_, err := p.agent.UnitAction(sc, StartOrder[0], "daemon-reload")
 			return err
 		}, nil),

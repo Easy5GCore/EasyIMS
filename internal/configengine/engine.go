@@ -137,7 +137,7 @@ func (e *Engine) listPaths(ctx context.Context, c Component) ([]agentapi.FileInf
 			if strings.Contains(f.Path, "/.") || strings.HasSuffix(f.Path, "~") || strings.HasSuffix(f.Path, ".dpkg-old") || strings.HasSuffix(f.Path, ".dpkg-dist") {
 				continue
 			}
-			if !c.includes(strings.TrimPrefix(f.Path, c.Root+"/")) {
+			if !c.includes(strings.TrimPrefix(f.Path, c.Root+"/")) || haOwned(f.Path) {
 				continue
 			}
 			out = append(out, f)
@@ -159,6 +159,9 @@ func (e *Engine) listPaths(ctx context.Context, c Component) ([]agentapi.FileInf
 }
 
 func (e *Engine) managed(ctx context.Context, c Component, path string) (bool, error) {
+	if haOwned(path) {
+		return false, nil
+	}
 	if slices.Contains(c.Files, path) {
 		return true, nil
 	}

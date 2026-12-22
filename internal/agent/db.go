@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -207,4 +208,26 @@ func firstLine(s string) string {
 		return sc.Text()
 	}
 	return ""
+}
+
+// handleDBMaxConnections raises max_connections to at least the asked value
+// (SET GLOBAL: not written to the binary log, so a standby node of a pair,
+// whose database is a replica, can run it).
+func (s *Server) handleDBMaxConnections(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		MaxConnections int `json:"max_connections"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", err)
+		return
+	}
+	if req.MaxConnections <= 0 || req.MaxConnections > 100000 {
+		writeErr(w, http.StatusBadRequest, "invalid", fmt.Errorf("max_connections %d is out of range", req.MaxConnections))
+		return
+	}
+	if _, err := mariadb(r.Context(), "", fmt.Sprintf("SET GLOBAL max_connections = GREATEST(@@GLOBAL.max_connections, %d);", req.MaxConnections)); err != nil {
+		writeErr(w, http.StatusInternalServerError, "failed", err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }

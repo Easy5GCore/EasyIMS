@@ -175,6 +175,13 @@ func (c *Client) ProvisionDB(ctx context.Context, req DBProvisionRequest) (*DBPr
 	return &out, err
 }
 
+// DBMaxConnections raises MariaDB's connection limit to at least n and
+// changes nothing else (a standby node of a pair: its database is a
+// replica, so no account or schema is touched there).
+func (c *Client) DBMaxConnections(ctx context.Context, n int) error {
+	return c.do(ctx, "POST", "/v1/db/max-connections", map[string]int{"max_connections": n}, nil)
+}
+
 // Prerequisites reports whether the IMS software is installed.
 func (c *Client) Prerequisites(ctx context.Context) ([]Prerequisite, error) {
 	var out struct {
