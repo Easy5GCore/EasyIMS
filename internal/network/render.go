@@ -49,7 +49,11 @@ func yn(b bool) string {
 
 // Render returns the networkd files for the model, sorted by name.
 // The model must be normalized and valid.
-func Render(m Model) []Rendered {
+func Render(m Model) []Rendered { return render(m, nil) }
+
+// render is Render with floating: the addresses (by interface) an HA node
+// keeps out of the persistent files.
+func render(m Model, floating map[string][]string) []Rendered {
 	var out []Rendered
 	add := func(name, kind string, w *ini) {
 		out = append(out, Rendered{Name: FilePrefix + name + "." + kind, Content: header + strings.TrimPrefix(w.b.String(), "\n")})
@@ -96,7 +100,7 @@ func Render(m Model) []Rendered {
 			}
 			add(f.Name, "netdev", w)
 		}
-		add(f.Name, "network", networkFile(m, f))
+		add(f.Name, "network", networkFile(m, f, floating[f.Name]))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -104,7 +108,7 @@ func Render(m Model) []Rendered {
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-func networkFile(m Model, f Interface) *ini {
+func networkFile(m Model, f Interface, floating []string) *ini {
 	w := &ini{}
 	w.section("Match")
 	w.kv("Name", f.Name)
@@ -154,7 +158,7 @@ func networkFile(m Model, f Interface) *ini {
 		if f.Kind == KindDummy || f.Kind == KindBridge {
 			w.kv("ConfigureWithoutCarrier", "yes")
 		}
-		w.kvs("Address", f.Addresses)
+		w.kvs("Address", slices.DeleteFunc(slices.Clone(f.Addresses), func(a string) bool { return slices.Contains(floating, a) }))
 		if f.Gateway4 != "" && !floatingDefault(m) {
 			w.kv("Gateway", f.Gateway4)
 		}

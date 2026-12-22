@@ -38,6 +38,14 @@ func (s *Service) Restored(ctx context.Context) (*RestoredModel, error) {
 		return nil, err
 	}
 	r.Model.Normalize()
+	// A backup made on the peer node carries the peer's addresses.
+	h, err := s.ha()
+	if err != nil {
+		return nil, err
+	}
+	if h != nil {
+		r.Model = h.identity(r.Model)
+	}
 	return &r, nil
 }
 

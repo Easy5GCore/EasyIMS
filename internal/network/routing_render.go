@@ -10,6 +10,7 @@ package network
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -78,6 +79,10 @@ type FRRInput struct {
 	Guard []netip.Prefix
 	// ExporterPort is prometheus-frr-exporter's port on 127.0.0.1.
 	ExporterPort int
+	// HA, set on a node of an HA pair, renders the node's own identity,
+	// the role's OSPF cost on the floating interfaces and the BGP network
+	// statements for the active role only.
+	HA *HA
 }
 
 // FRRFiles are the rendered FRR files. Conf has «secret:…» placeholders.
@@ -200,6 +205,10 @@ func (e guardEntry) String() string {
 // GuardDescription explains the guard in plain words, for the wizard.
 func GuardDescription(m Model, in FRRInput) []string {
 	var out []string
+	if in.HA != nil {
+		m = in.HA.identity(m)
+		in.Guard = append(slices.Clone(in.Guard), in.HA.guardExtra()...)
+	}
 	for _, p := range GuardPrefixes(m, in.Guard) {
 		why := ""
 		switch {
@@ -397,6 +406,12 @@ func (r *Routing) neighbors(v4 bool) []Neighbor {
 
 // RenderFRR renders the FRR files for m (normalized and valid, Routing set).
 func RenderFRR(m Model, in FRRInput) FRRFiles {
+	var costs map[string]string
+	if in.HA != nil {
+		m = in.HA.routingPolicy(in.HA.identity(m))
+		costs = in.HA.costLines(m)
+		in.Guard = append(slices.Clone(in.Guard), in.HA.guardExtra()...)
+	}
 	r := m.Routing
 	if in.ExporterPort == 0 {
 		in.ExporterPort = DefaultFRRExporterPort
@@ -734,6 +749,13 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		for _, s := range stubs {
 			ifLine(s.iface, "ip ospf area %s %s", area, s.addr)
 		}
+		// An HA node's floating interfaces carry the role's cost, rendered
+		// so that a later deployment's delta keeps it.
+		for _, iface := range slices.Sorted(maps.Keys(costs)) {
+			if slices.ContainsFunc(stubs, func(s stub) bool { return s.iface == iface }) {
+				ifLine(iface, "%s", costs[iface])
+			}
+		}
 		for _, s := range stubs {
 			ifLine(s.iface, "ip ospf passive %s", s.addr)
 		}
@@ -857,8 +879,14 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 			}
 			w.l(" exit-address-family")
 		}
-		af("ipv4", true, rmIn, rmOut, r.advertised(ProtoBGP, true))
-		af("ipv6", false, rmIn6, rmOut6, r.advertised(ProtoBGP, false))
+		// A standby announces nothing over BGP: the network statements
+		// exist only on the active node.
+		nets4, nets6 := r.advertised(ProtoBGP, true), r.advertised(ProtoBGP, false)
+		if in.HA != nil && !in.HA.Active {
+			nets4, nets6 = nil, nil
+		}
+		af("ipv4", true, rmIn, rmOut, nets4)
+		af("ipv6", false, rmIn6, rmOut6, nets6)
 		w.l("exit")
 		w.bang()
 	}
