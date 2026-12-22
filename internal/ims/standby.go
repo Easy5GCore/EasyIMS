@@ -35,6 +35,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/configengine"
 	"github.com/paulmataruso/easyims/internal/hanet"
 	_ "github.com/paulmataruso/easyims/internal/haprod" // the HA module's EasyIMS names
@@ -466,9 +467,38 @@ func (p *Provisioner) RedeployHA(ctx context.Context, reason string) (uint64, er
 	if err != nil {
 		return 0, err
 	}
+	// The host network first: the IMS deployment does not apply the
+	// network model, and the pair's rendering of it differs (the floating
+	// addresses leave the persistent files for the controller's, the
+	// firewall gains the pair's rules).
+	if err := p.reapplyHANetwork(ctx); err != nil {
+		return 0, err
+	}
 	if !st.Deployed {
 		return 0, nil
 	}
 	return p.Deploy(ctx, DeployRequest{Site: st.Live(), ActorName: "high availability", Source: VersionIMSDeploy,
 		Title: "Redeploy the IMS for high availability", Trigger: reason, keepDraft: true})
+}
+
+// reapplyHANetwork applies the host network model again for this node's
+// place in the pair (see network.Service.ReapplyHA).
+func (p *Provisioner) reapplyHANetwork(ctx context.Context) error {
+	n, ok := p.net.(haNetwork)
+	if !ok {
+		return nil
+	}
+	changed, err := n.ReapplyHA(ctx, audit.Actor{Type: "system", Name: "high availability"})
+	if err != nil {
+		return fmt.Errorf("the host network for the pair: %w", err)
+	}
+	if changed && p.log != nil {
+		p.log.Info("high availability: the host network was applied again for this node's place in the pair")
+	}
+	return nil
+}
+
+// haNetwork is the network service's re-application for the pair.
+type haNetwork interface {
+	ReapplyHA(ctx context.Context, actor audit.Actor) (bool, error)
 }

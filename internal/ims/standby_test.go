@@ -2,6 +2,7 @@ package ims
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
 	"github.com/paulmataruso/easyims/internal/hanet"
 )
 
@@ -151,5 +153,32 @@ func TestEveryIMSServiceIsManagedOrRunsOnBoth(t *testing.T) {
 		if !slices.Contains(hanet.ManagedUnits, u) && !both[u] {
 			t.Errorf("%s is neither HA-managed nor a service of both nodes", u)
 		}
+	}
+}
+
+type fakeHANet struct {
+	Network
+	calls int
+	err   error
+}
+
+func (f *fakeHANet) ReapplyHA(context.Context, audit.Actor) (bool, error) {
+	f.calls++
+	return true, f.err
+}
+
+func TestRedeployHAAppliesTheHostNetwork(t *testing.T) {
+	n := &fakeHANet{}
+	p := &Provisioner{net: n}
+	if err := p.reapplyHANetwork(context.Background()); err != nil || n.calls != 1 {
+		t.Fatalf("calls %d err %v", n.calls, err)
+	}
+	n.err = errors.New("refused")
+	if err := p.reapplyHANetwork(context.Background()); err == nil || !strings.Contains(err.Error(), "host network") {
+		t.Fatalf("error %v", err)
+	}
+	// A network service without the re-application (tests, old wiring): nothing.
+	if err := (&Provisioner{}).reapplyHANetwork(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }

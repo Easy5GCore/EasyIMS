@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
+	"github.com/paulmataruso/easyims/internal/audit"
 )
 
 // ErrNoModel means no network configuration was ever confirmed, so there is
@@ -199,4 +201,33 @@ func (s *Service) managementKept(ctx context.Context, mgmt netip.Addr) (bool, st
 		}
 	}
 	return false, why
+}
+
+// ReapplyHA applies the network model in force again for this node's place
+// in a pair (adopted, joined, left): the same model, rendered for the pair
+// (or for a single node), so the persistent files lose or regain the
+// floating addresses, the firewall gains or loses the pair's rules and FRR
+// its cost lines. The change is kept at once: the model is the one
+// confirmed before, only its rendering for this node changed. It reports
+// whether anything changed (false when the host network is not EasyIMS's or
+// already matches).
+func (s *Service) ReapplyHA(ctx context.Context, actor audit.Actor) (bool, error) {
+	m, err := s.saved(ctx)
+	if err != nil || m == nil {
+		return false, err
+	}
+	tx, p, err := s.Apply(ctx, ApplyRequest{Model: *m, Acknowledge: true, TimeoutSec: 180, Actor: actor})
+	if errors.Is(err, ErrNoChange) {
+		return false, nil
+	}
+	if errors.Is(err, ErrProblems) && p != nil {
+		return false, fmt.Errorf("%w: %s", err, strings.Join(p.Problems, "; "))
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := s.Confirm(ctx, tx.ID, actor); err != nil {
+		return false, fmt.Errorf("keep network change %s: %w", tx.ID, err)
+	}
+	return true, nil
 }
