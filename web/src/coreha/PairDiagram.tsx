@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { ageText, heartbeatTone, roleView, type HAStatusLike, type Tone } from "./ha";
+import { ageText, heartbeatTone, roleView, snapshotNow, type HAStatusLike, type Tone } from "./ha";
 import { capFirst, imsName, imsPairLinesText, nodeName, pairDiagramModel, replicationView, type DiagramIdentity, type DiagramNode, type IMSModel, type IMSPairCard, type IMSPairLine, type IMSPairModel, type IMSPairWire, type IMSWire, type NodeIfaces } from "./hapage";
 
 /*
@@ -668,6 +668,8 @@ const PULSE_CSS = `
 export function PairDiagram({ status, now, identities, ims, area, subnet, here }: { status: HAStatusLike; now: number; identities?: DiagramIdentity[]; ims?: IMSModel | null; area?: string; subnet?: string; here?: Here }) {
   const m = pairDiagramModel(status, identities);
   const [a, b] = m.nodes;
+  // Heartbeats are judged at the status's own time while it is recent.
+  const hbNow = snapshotNow(status.updated, now);
   const rowsN = Math.max(rowsOf(a).length, rowsOf(b).length);
   const maxAddr = Math.min(4, Math.max(a.addresses.length, b.addresses.length, 1));
   const extra = Math.max(a.addresses.length, b.addresses.length) > 4 ? 18 : 0;
@@ -696,7 +698,7 @@ export function PairDiagram({ status, now, identities, ims, area, subnet, here }
   const hereIMS = here?.product === "ims" ? here.node || "a" : "";
   const repKey = `${status.position.mariadb}|${status.position.mongo}|${status.peer.position.mariadb}|${status.peer.position.mongo}`;
   const transit = area ? `L3 Transit - OSPF Area ${area}` : "L3 Transit - OSPF";
-  const label = `The pair: upstream router ${m.upstream}; ${nodeName(a.id)} ${roleView(a.role).word}, ${nodeName(b.id)} ${roleView(b.role).word}; service addresses: ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, now)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, now)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? (ims.pair ? ` Linked EasyIMS pair: ${ims.pair.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}; ${ims.pair.wires.map((w) => `BGP ${nodeName(w.node)} to ${imsName(w.ims)} ${w.state}`).join(", ")}.` : ` Linked EasyIMS ${ims.name}: ${ims.wires.map((w) => `BGP to ${nodeName(w.node)} ${w.state}`).join(", ")}.`) : " No EasyIMS linked.") : ""}`;
+  const label = `The pair: upstream router ${m.upstream}; ${nodeName(a.id)} ${roleView(a.role).word}, ${nodeName(b.id)} ${roleView(b.role).word}; service addresses: ${m.holderWords}; pair link heard ${ageText(status.peer.seen_link, hbNow)}, management heartbeat heard ${ageText(status.peer.seen_mgmt, hbNow)}; replication: ${rep.lines.join(", ")}.${ims ? (ims.linked ? (ims.pair ? ` Linked EasyIMS pair: ${ims.pair.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}; ${ims.pair.wires.map((w) => `BGP ${nodeName(w.node)} to ${imsName(w.ims)} ${w.state}`).join(", ")}.` : ` Linked EasyIMS ${ims.name}: ${ims.wires.map((w) => `BGP to ${nodeName(w.node)} ${w.state}`).join(", ")}.`) : " No EasyIMS linked.") : ""}`;
 
   return (
     <figure className="w-full">
@@ -741,12 +743,12 @@ export function PairDiagram({ status, now, identities, ims, area, subnet, here }
           {/* pair link and management heartbeat: green good, amber late, red down; a pulse per new heartbeat */}
           {(
             [
-              ["Pair Link: WireGuard", lineY.link, heartbeatTone(status.peer.seen_link, now), status.peer.seen_link, "link"],
-              ["Management Heartbeat", lineY.mgmt, heartbeatTone(status.peer.seen_mgmt, now), status.peer.seen_mgmt, "management"],
+              ["Pair Link: WireGuard", lineY.link, heartbeatTone(status.peer.seen_link, hbNow), status.peer.seen_link, "link"],
+              ["Management Heartbeat", lineY.mgmt, heartbeatTone(status.peer.seen_mgmt, hbNow), status.peer.seen_mgmt, "management"],
             ] as const
           ).map(([name, y, tone, ts, role]) => (
             <g key={name}>
-              <title>{`${name}: last valid heartbeat ${ageText(ts, now)}`}</title>
+              <title>{`${name}: last valid heartbeat ${ageText(ts, hbNow)}`}</title>
               <line x1={gx0} y1={y} x2={gx1} y2={y} stroke={tok[tone].c} strokeWidth={2} strokeDasharray={tone === "err" ? "6 4" : undefined} />
               {tone !== "err" && ts && <Pulse key={ts} x0={gx0} x1={gx1} y={y} color={tok[tone].c} />}
               <circle cx={gx0} cy={y} r={4} fill={PANEL} stroke={tok[tone].c} strokeWidth={2} />

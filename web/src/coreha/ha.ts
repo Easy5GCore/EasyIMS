@@ -104,6 +104,20 @@ export function ageText(ts: string | undefined | null, nowMs: number): string {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
+/**
+ * snapshotNow is the moment to judge a status's heartbeats at: the status's
+ * own time (updated) when it is recent, so a view polled every few seconds,
+ * or passed through a cache on another host, does not read a healthy path
+ * as late; the viewer's clock when the status is older than maxAgeMs (or
+ * has no time), so a stale view still turns late and then down.
+ */
+export function snapshotNow(updated: string | undefined | null, nowMs: number, maxAgeMs = 15_000): number {
+  if (isZeroTime(updated)) return nowMs;
+  const at = new Date(updated as string).getTime();
+  if (!Number.isFinite(at) || nowMs - at > maxAgeMs) return nowMs;
+  return at;
+}
+
 /** heartbeatTone: a path is fine within 3 s, late within 10 s, otherwise down. */
 export function heartbeatTone(ts: string | undefined | null, nowMs: number): Tone {
   const s = ageSeconds(ts, nowMs);
