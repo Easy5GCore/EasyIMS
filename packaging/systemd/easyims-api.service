@@ -13,6 +13,10 @@ Group=easyims
 ExecStart=/usr/bin/easyims-api
 Restart=on-failure
 RestartSec=2
+# Exit 75: the high-availability role changed (standby <-> active); the API
+# restarts in the other mode and it is not a failure.
+SuccessExitStatus=75
+RestartForceExitStatus=75
 # The key-encryption key, sealed with the host's credential key (TPM2 when
 # available): systemd-creds encrypt --name=easyims-kek ...
 LoadCredentialEncrypted=easyims-kek:/etc/easyims/credentials/easyims-kek.cred

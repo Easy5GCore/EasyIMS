@@ -385,6 +385,9 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 		}
 		seen[f.Name] = true
 	}
+	if err := haCheckNet(req.Files, req.Routing); err != nil {
+		return nil, badReq{err}
+	}
 	for _, n := range append(slices.Clone(req.Delete), req.Reconfigure...) {
 		if !linkNameRe.MatchString(n) || n == "lo" {
 			return nil, badReq{fmt.Errorf("link name %q is not allowed", n)}
@@ -925,7 +928,9 @@ func restoreFiles(id string) (txSnapshot, error) {
 		if err != nil {
 			return snap, err
 		}
-		if err := atomicWrite(filepath.Join(netDir, f), c, 0o644); err != nil {
+		// An HA node never gets a floating address back into a persistent
+		// file, not even from a snapshot made before it joined the pair.
+		if err := atomicWrite(filepath.Join(netDir, f), haScrub(c), 0o644); err != nil {
 			return snap, err
 		}
 	}

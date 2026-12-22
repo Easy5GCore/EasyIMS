@@ -163,3 +163,8 @@ func (b *Box) Open(identity string, sealed []byte) ([]byte, error) {
 	}
 	return pt, nil
 }
+
+// ParseKEK parses a KEK as LoadKEK does (raw or hex), for a key read from
+// elsewhere (the high-availability controller unseals the installer's
+// credential itself).
+func ParseKEK(b []byte) ([]byte, error) { return parseKey(b) }

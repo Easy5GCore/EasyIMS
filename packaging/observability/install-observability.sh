@@ -161,7 +161,9 @@ install -d -m 0755 -o root -g grafana /etc/grafana/dashboards /etc/grafana/dashb
 # password (unix_socket authentication) and without privileges: it reads
 # only SHOW GLOBAL STATUS and SHOW GLOBAL VARIABLES.
 if command -v mariadb >/dev/null && systemctl is-active --quiet mariadb; then
-	mariadb --protocol=socket -e "CREATE USER IF NOT EXISTS 'prometheus'@'localhost' IDENTIFIED VIA unix_socket;"
+	# Not binary-logged: each node of an HA pair creates its own account,
+	# and a logged write on a standby is an errant transaction.
+	mariadb --protocol=socket --init-command='SET SESSION sql_log_bin=0' -e "CREATE USER IF NOT EXISTS 'prometheus'@'localhost' IDENTIFIED VIA unix_socket;"
 	say "MariaDB account prometheus@localhost (unix_socket, no privileges) is in place"
 else
 	say "note: MariaDB is not running; create the exporter account later with:"

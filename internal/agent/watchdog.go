@@ -318,8 +318,15 @@ func (w *watchdog) sample(ctx context.Context, unit string) {
 
 	pol := policyFor(unit)
 	j := judgement{state: agentapi.WatchOK}
+	// On a node of a pair the IMS services run on the active node only,
+	// enabled through the HA target (never "enabled" in multi-user).
+	haUnit := haManagedUnit(unit)
+	haActive := haUnit && haActiveNow()
 	switch {
-	case st.LoadState == "not-found" || (st.UnitFileState != "enabled" && st.UnitFileState != "enabled-runtime" && st.ActiveState != "failed"):
+	case haUnit && !haActive:
+		j.state = agentapi.WatchNotInUse
+		j.reason = "this node of the high-availability pair is not active: the service runs on the active node"
+	case st.LoadState == "not-found" || (!haActive && st.UnitFileState != "enabled" && st.UnitFileState != "enabled-runtime" && st.ActiveState != "failed"):
 		j.state = agentapi.WatchNotInUse
 	case held:
 		j.state = agentapi.WatchHeld

@@ -123,6 +123,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/watchdog/config", s.handleWatchdogConfig)
 	mux.HandleFunc("GET /v1/host/guard", s.handleHostGuard)
 	mux.HandleFunc("POST /v1/host/guard/accept", s.handleHostGuardAccept)
+	s.haPairRoutes(mux)
 	s.backupRoutes(mux)
 	s.voicemailRoutes(mux)
 
