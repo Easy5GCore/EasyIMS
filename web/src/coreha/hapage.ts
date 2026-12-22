@@ -1319,3 +1319,23 @@ export function nodeRoles(s: HAStatusLike): Record<string, string> {
   const peer = s.peer?.node || (s.node === "a" ? "b" : "a");
   return { [s.node || "a"]: s.role, [peer]: s.peer?.role ?? "" };
 }
+
+/**
+ * alignRows gives two side-by-side panels the same rows in the same order,
+ * so they line up row by row: a row only one side has shows missing on the
+ * other (the heartbeat carries less of the peer than a node knows of
+ * itself). Rows are [label, value, help key?].
+ */
+export function alignRows<V>(a: [string, V, string?][], b: [string, V, string?][], missing: V): [[string, V, string?][], [string, V, string?][]] {
+  const labels: string[] = [];
+  for (const rs of [a, b]) {
+    rs.forEach((row, i) => {
+      if (labels.includes(row[0])) return;
+      const after = i > 0 ? labels.indexOf(rs[i - 1][0]) : -1;
+      labels.splice(after + 1, 0, row[0]);
+    });
+  }
+  const find = (rs: [string, V, string?][], k: string) => rs.find((row) => row[0] === k);
+  const fill = (rs: [string, V, string?][]): [string, V, string?][] => labels.map((k) => find(rs, k) ?? [k, missing, (find(a, k) ?? find(b, k))?.[2]]);
+  return [fill(a), fill(b)];
+}

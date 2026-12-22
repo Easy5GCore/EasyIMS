@@ -10277,6 +10277,32 @@
         ],
         "type": "object"
       },
+      "HACoreDiagramReportSigned": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HACoreDiagramReportSigned.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
       "HACoreIMSNode": {
         "additionalProperties": false,
         "properties": {
@@ -34817,7 +34843,7 @@
     },
     "/ha/core-diagram": {
       "get": {
-        "description": "What EasyOpen5GS's HA page draws its diagram from: the core's HA status, both core nodes' identities, its view of this EasyIMS pair and its routing status. available=false with the reason when there is no link or the core does not answer. Needs ha.read.",
+        "description": "What EasyOpen5GS's HA page draws its diagram from: the core's HA status, both core nodes' identities, its view of this EasyIMS pair and its routing status, with this pair's own report of now. available=false with the reason when there is no link or the core does not answer. Kept 2.5 s. Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.",
         "operationId": "getHACoreDiagram",
         "responses": {
           "200": {
@@ -34846,6 +34872,39 @@
           "high-availability"
         ],
         "x-permission": "ha.read"
+      }
+    },
+    "/ha/core-diagram-report": {
+      "get": {
+        "description": "Needs no sign-in; only the active node serves it (the standby has no link). GET /ha/core-diagram's answer with a MAC under a key both nodes derive from the pair key: the standby reads it so its page draws the same diagram. A single node answers 404.",
+        "operationId": "getHACoreDiagramReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HACoreDiagramReportSigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The active node's core diagram, signed for its standby (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
       }
     },
     "/ha/core-report": {

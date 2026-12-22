@@ -61,7 +61,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
       <div className="mb-6 flex justify-center">
         <Logo large />
       </div>
-      <main className="w-full max-w-4xl space-y-5">
+      <main className="w-full max-w-6xl space-y-5">
         <div className="rounded-xl border border-line bg-surface p-6 shadow-sm">
           <h1 className="text-lg font-semibold">
             {role === "unknown" ? `Node ${node} is not active` : `Node ${node} is the ${role} node`}
@@ -86,7 +86,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
             </div>
           </Card>
         )}
-        {status.data?.paired && <HAStatusView body={status.data} files={files.data ? { [node]: files.data.files } : undefined} />}
+        {status.data?.paired && <HAStatusView body={status.data} files={files.data ? { [node]: files.data.files } : undefined} drawCore />}
         {status.error && <Callout tone="warn">The status could not be read; this node's HA controller may be starting.</Callout>}
         <StandbyLeave node={node} peer={node === "a" ? "b" : node === "b" ? "a" : ""} />
       </main>

@@ -1598,9 +1598,29 @@ export interface paths {
         };
         /**
          * The linked core's HA diagram inputs (its GET /link/ha), read live
-         * @description What EasyOpen5GS's HA page draws its diagram from: the core's HA status, both core nodes' identities, its view of this EasyIMS pair and its routing status. available=false with the reason when there is no link or the core does not answer. Needs ha.read.
+         * @description What EasyOpen5GS's HA page draws its diagram from: the core's HA status, both core nodes' identities, its view of this EasyIMS pair and its routing status, with this pair's own report of now. available=false with the reason when there is no link or the core does not answer. Kept 2.5 s. Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.
          */
         get: operations["getHACoreDiagram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/core-diagram-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active node's core diagram, signed for its standby (public)
+         * @description Needs no sign-in; only the active node serves it (the standby has no link). GET /ha/core-diagram's answer with a MAC under a key both nodes derive from the pair key: the standby reads it so its page draws the same diagram. A single node answers 404.
+         */
+        get: operations["getHACoreDiagramReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9338,6 +9358,18 @@ export interface components {
             view?: {
                 [key: string]: unknown;
             };
+        };
+        HACoreDiagramReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HACoreDiagramReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
         };
         HACoreIMSNode: {
             /**
@@ -19996,6 +20028,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HACoreDiagramBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHACoreDiagramReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HACoreDiagramReportSigned"];
                 };
             };
             /** @description Error */

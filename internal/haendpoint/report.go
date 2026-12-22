@@ -63,10 +63,15 @@ func VerifyReport(key []byte, s Signed) error {
 // checked: the MAC under the pair-derived key is what authenticates it, and
 // the report is read-only information.
 func FetchReport(ctx context.Context, base string, key []byte, out any) error {
+	return FetchReportAt(ctx, base, ReportPath, key, out)
+}
+
+// FetchReportAt is FetchReport for another signed report path.
+func FetchReportAt(ctx context.Context, base, path string, key []byte, out any) error {
 	hc := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}}} //nolint:gosec // authenticated by the MAC
 	defer hc.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+ReportPath, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+path, nil)
 	if err != nil {
 		return err
 	}
@@ -76,12 +81,12 @@ func FetchReport(ctx context.Context, base string, key []byte, out any) error {
 		return err
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: HTTP %d", ReportPath, resp.StatusCode)
+		return fmt.Errorf("%s: HTTP %d", path, resp.StatusCode)
 	}
 	var s Signed
 	if err := json.Unmarshal(raw, &s); err != nil {

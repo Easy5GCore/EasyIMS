@@ -44,6 +44,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		writeJSON(w, haStatusBody(req.Context(), s.d.HA))
 	})
 	r.Get("/api/v1/ha/core-report", func(w http.ResponseWriter, req *http.Request) { s.standbyCoreReport(w, req, writeJSON) })
+	r.Get("/api/v1/ha/core-diagram", func(w http.ResponseWriter, req *http.Request) { s.standbyCoreDiagram(w, req, writeJSON) })
 	// haendpoint.FetchReport reads this path.
 	r.Get(haendpoint.ReportPath, func(w http.ResponseWriter, req *http.Request) { s.standbyCoreReport(w, req, writeJSON) })
 	r.Get("/api/v1/ha/files", func(w http.ResponseWriter, _ *http.Request) {

@@ -24,7 +24,7 @@ import {
   type HAStatusLike,
   type Tone,
 } from "@/lib/ha";
-import { alertHelp, coreModel, coreName, durationText, fieldHelp, fileSyncView, nodeName, nodeRoles, takeoverView, transitInfo, type CoreBodyLike, type CoreModel, type FileSyncLike } from "@/lib/hapage";
+import { alignRows, alertHelp, coreModel, coreName, durationText, fieldHelp, fileSyncView, nodeName, nodeRoles, takeoverView, transitInfo, type CoreBodyLike, type CoreModel, type FileSyncLike } from "@/lib/hapage";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -184,7 +184,7 @@ export function CoreCard({ m }: { m: CoreModel }) {
  * alerts with what they mean. Read-only: the High availability page's
  * Overview and the standby page both use it. Its cards stack in one column.
  */
-export function HAStatusView({ body, maintenanceReason, core, files }: { body: HAStatusBody; maintenanceReason?: string; core?: CoreBodyLike | null; files?: Record<string, FileSyncLike | null | undefined> }) {
+export function HAStatusView({ body, maintenanceReason, core, files, drawCore }: { body: HAStatusBody; maintenanceReason?: string; core?: CoreBodyLike | null; files?: Record<string, FileSyncLike | null | undefined>; drawCore?: boolean }) {
   const now = useNow();
   const settings = useHASettings();
   const idents = settings.data ? [settings.data.node.self, settings.data.node.peer] : undefined;
@@ -194,7 +194,7 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
   const take = takeoverView(s, now);
   const coreM = coreModel(core, nodeRoles(s));
   // The core's own diagram (the same on every host of both pairs); this pair's drawing until it answers.
-  const coreView = useCoreDiagram(core !== undefined);
+  const coreView = useCoreDiagram(core !== undefined || !!drawCore);
   // The transit's OSPF area and subnet for the drawing (needs network.read; unknown without it).
   const routing = useQuery({ queryKey: ["ha-transit-routing"], queryFn: () => unwrap(api.GET("/network/routing/status")), refetchInterval: 60_000, retry: false });
   const transit = transitInfo(routing.data, s.routing?.upstream ?? "");
@@ -202,11 +202,13 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
     ["Term", termText(s.term, s.cost), "status.term"],
     ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (behind its term)</Badge>, "status.data_term"],
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
+    ["Attached (Its View)", s.isolated ? <Badge tone="err">Not attached: this node's API refuses writes</Badge> : yesNo(r.attached, "Attached", "Not attached"), "status.routing.attached"],
+    ["Same Pair Settings", yesNo(s.peer.identity_ok, "Yes", "No: the identities differ"), "identity.id"],
+    ["Management", mono(settings.data?.node.self.management || "—"), "identity.management"],
     ["Watchdog", s.watchdog ? toned(watchdogText(s.watchdog)) : "—", "status.watchdog"],
     ["Maintenance", s.maintenance ? <Badge tone="warn">{maintenanceReason ? `On: ${maintenanceReason}` : "On"}</Badge> : "Off", "status.maintenance"],
     ["Doing", s.action ? `${s.action.kind}: ${s.action.reason} (deadline ${fmtTime(s.action.deadline)})` : s.detail || "nothing in progress", "status.action"],
   ];
-  if (s.isolated) selfRows.push(["Isolated", <Badge tone="err">Not attached: this node's API refuses writes</Badge>]);
   if (s.max_stall_s !== undefined) selfRows.push(["Longest Stall", `${s.max_stall_s.toFixed(2)} s since the controller started`]);
   const peerRows: Row[] = [
     ["Term", s.peer.term, "status.term"],
@@ -226,8 +228,9 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
   };
   selfRows.push(...syncRows(s.node || "", s.role));
   peerRows.push(...syncRows(peerName, s.peer.role));
-  const self = <NodePanel key="self" title={nodeName(s.node || "?")} role={s.role} rows={selfRows} self />;
-  const peer = <NodePanel key="peer" title={nodeName(peerName)} role={s.peer.role} rows={peerRows} />;
+  const [selfAligned, peerAligned] = alignRows(selfRows, peerRows, <span className="text-fg-muted">Not Reported</span>);
+  const self = <NodePanel key="self" title={nodeName(s.node || "?")} role={s.role} rows={selfAligned} self />;
+  const peer = <NodePanel key="peer" title={nodeName(peerName)} role={s.peer.role} rows={peerAligned} />;
   return (
     <SystemTabStack>
       {body.stale && (
