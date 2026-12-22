@@ -203,9 +203,11 @@ export function HAStatusView({ body, maintenanceReason, core, files, drawCore }:
     a ? `${capFirst(a.kind)}: ${capFirst(a.reason)} (Deadline ${fmtTime(a.deadline)})` : detail ? capFirst(detail) : "Nothing in Progress";
   const maintText = (on: boolean, reason?: string) => (on ? <Badge tone="warn">{reason ? `On: ${reason}` : "On"}</Badge> : "Off");
   const stallText = (sec: number) => `${sec.toFixed(2)} s`;
+  // A cost is a number (monospaced); "Not Announcing" and "Unknown" are words.
+  const costCell = (t: string) => (/^\d+$/.test(t) ? mono(t) : t);
   const selfRows: Row[] = [
     ["Term", s.term, "status.term"],
-    ["Floating Cost", mono(floatingCostText(s.cost)), "status.cost"],
+    ["Floating Cost", costCell(floatingCostText(s.cost)), "status.cost"],
     ["Data Term", s.data_term === s.term || s.role !== "active" ? s.data_term : <Badge tone="warn">{s.data_term} (Behind Its Term)</Badge>, "status.data_term"],
     ["Health", <span className={s.health.ok ? "" : "text-err"}>{healthText(s.health)}</span>, "status.health"],
     ["Attached (Its View)", s.isolated ? <Badge tone="err">Not Attached: This Node's API Refuses Writes</Badge> : yesNo(r.attached, "Attached", "Not Attached"), "status.routing.attached"],
@@ -219,7 +221,7 @@ export function HAStatusView({ body, maintenanceReason, core, files, drawCore }:
   const pw = s.peer.watchdog;
   const peerRows: Row[] = [
     ["Term", s.peer.term, "status.term"],
-    ["Floating Cost", mono(r.known ? floatingCostText(r.peer_holds ? r.peer_cost : 0) : "Unknown"), "status.cost"],
+    ["Floating Cost", costCell(r.known ? floatingCostText(r.peer_holds ? r.peer_cost : 0) : "Unknown"), "status.cost"],
     ["Data Term", s.peer.data_term, "status.data_term"],
     ["Health", <span className={s.peer.health.ok ? "" : "text-err"}>{healthText(s.peer.health)}</span>, "status.health"],
     ["Attached (Its View)", yesNo(s.peer.attached, "Attached", "Not Attached"), "status.routing.attached"],
