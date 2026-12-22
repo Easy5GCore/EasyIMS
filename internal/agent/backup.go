@@ -244,6 +244,14 @@ func (s *Server) handleRestoreStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid", err)
 		return
 	}
+	// A full restore replaces the databases and the files under both nodes
+	// of a pair (the standby's replica would diverge, the peer's identity
+	// would be restored onto this node): leave the pair first, restore,
+	// then pair again.
+	if n, err := haNode(); err != nil || n != nil {
+		writeErr(w, http.StatusConflict, "ha_paired", fmt.Errorf("this node is part of a high-availability pair: dissolve the pair (or leave it) before a full restore, then pair again"))
+		return
+	}
 	out, err := s.backup.StartRestore(req)
 	if err != nil {
 		backupErr(w, err)

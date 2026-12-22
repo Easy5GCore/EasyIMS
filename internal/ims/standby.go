@@ -171,6 +171,16 @@ func (p *Provisioner) RenderStandby(ctx context.Context, active func() bool) (*S
 		desired = append(desired, g)
 		fromActive++
 	}
+	// Files the active node runs that EasyIMS does not render (added there
+	// by hand in a component's directory): mirrored as recorded.
+	if p.engine != nil {
+		extra, err := p.recordedExtras(ctx, files)
+		if err != nil {
+			return rep, err
+		}
+		desired = append(desired, extra...)
+		fromActive += len(extra)
+	}
 	rep.add("%d files from the active node's recorded state, %d rendered on this node", fromActive, own)
 	if active() {
 		return rep, ErrNotStandby
@@ -401,4 +411,47 @@ func (p *Provisioner) writeStandbyFiles(ctx context.Context, files []File, rep *
 		rep.add("recording what was written (%s): %v; edits made by hand here are not told apart next time", StandbyRecordFile, err)
 	}
 	return changed, nil
+}
+
+// recordedExtras returns the IMS components' recorded live files that the
+// rendering does not produce, with the owner and mode of a rendered file of
+// the same component (the directory's usual ones).
+func (p *Provisioner) recordedExtras(ctx context.Context, rendered []File) ([]File, error) {
+	seen := map[string]bool{}
+	like := map[string]File{}
+	for _, f := range rendered {
+		seen[f.Path] = true
+		if _, ok := like[f.Component]; !ok && !f.Delete && !f.Unit {
+			like[f.Component] = f
+		}
+	}
+	var out []File
+	for _, c := range p.engine.Components() {
+		if ownRendering(c.Name) {
+			continue
+		}
+		paths, err := p.engine.RecordedPaths(ctx, c.Name)
+		if err != nil {
+			return nil, fmt.Errorf("%s: the active node's recorded files: %w", c.Name, err)
+		}
+		for _, path := range paths {
+			if seen[path] {
+				continue
+			}
+			rev, err := p.engine.LatestState(ctx, c.Name, path)
+			if err != nil {
+				return nil, fmt.Errorf("%s: the active node's recorded state: %w", path, err)
+			}
+			if rev == nil || rev.Deleted {
+				continue
+			}
+			f := File{Path: path, Component: c.Name, Content: rev.Content, Mode: 0o644, Owner: "root", Group: "root"}
+			if l, ok := like[c.Name]; ok {
+				f.Mode, f.Owner, f.Group = l.Mode, l.Owner, l.Group
+			}
+			seen[path] = true
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }

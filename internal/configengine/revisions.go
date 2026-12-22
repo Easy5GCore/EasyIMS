@@ -247,6 +247,31 @@ func (e *Engine) LatestState(ctx context.Context, component, path string) (*Revi
 	return e.GetRevision(ctx, m.ID)
 }
 
+// RecordedPaths lists the files of a component whose newest recorded live
+// state exists (not deleted): what the node that recorded them runs, files
+// added there by hand included.
+func (e *Engine) RecordedPaths(ctx context.Context, component string) ([]string, error) {
+	rows, err := e.db.QueryContext(ctx, `SELECT r.path FROM config_revisions r
+		JOIN (SELECT path, MAX(id) AS id FROM config_revisions WHERE component = ? AND `+liveState+` GROUP BY path) l ON l.id = r.id
+		WHERE NOT r.deleted ORDER BY r.path`, component)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		if haOwned(p) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // LiveRecorded reports whether a live file's state (its raw sha256, "" when
 // the file is missing) is the newest one the history has, that is, the
 // file wasn't changed outside EasyIMS since. A file the history doesn't
