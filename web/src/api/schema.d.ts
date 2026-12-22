@@ -9774,12 +9774,15 @@ export interface components {
             caught_up: boolean;
             /** Format: int64 */
             data_term: number;
+            doing?: string;
             eligible: boolean;
             health: components["schemas"]["HAHealth"];
             identity_ok: boolean;
             lost: boolean;
             maintenance: boolean;
             management: string;
+            /** Format: double */
+            max_stall_s?: number;
             /** Format: int64 */
             need_reseed?: number;
             node: string;
@@ -9795,6 +9798,7 @@ export interface components {
             transit_bfd: boolean;
             unseeded?: boolean;
             upstream?: string;
+            watchdog?: components["schemas"]["HAWatchdogStatus"];
         };
         HAPosition: {
             mariadb: string;

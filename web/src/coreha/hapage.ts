@@ -3,7 +3,7 @@
 // pairing wizards' checks, and the explanation of every field. No React, so
 // `npm test` runs them with node --test. Generic over the product: EasyIMS
 // gets the same page (its own words go through `product`).
-import { ageSeconds, ageText, healthText, heartbeatTone, type HAStatusLike, type Tone } from "./ha.ts";
+import { ageSeconds, ageText, ageTitle, healthText, heartbeatTone, type HAStatusLike, type Tone } from "./ha.ts";
 
 /* ------------------------------------------------------------ tabs */
 
@@ -525,7 +525,9 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "status.failing": "The checks failing now.",
   "status.watchdog": "Whether the controller feeds systemd's watchdog and the softdog; a starved softdog reboots the host.",
   "status.maintenance": "Maintenance mode: no automatic failover and no promotion while the pair is worked on. A planned switchover still works.",
-  "status.action": "The role change in progress, with its reason and deadline.",
+  "status.action": "The role change in progress, with its reason and deadline, or what the controller is doing.",
+  "status.cost": "The OSPF cost a node announces the service addresses at: 60000 minus its term on the active node. The routers send traffic to the lowest cost; a standby announces nothing.",
+  "status.max_stall": "The longest gap between two ticks of the controller's decision loop since it started. A paused VM or a stalled host shows here; a few tenths of a second is normal.",
   "status.routing.attached": "The walk from the upstream router reaches this node (OSPF adjacency and its router-LSA).",
   "status.routing.dr": "The OSPF designated router on the transit network: it should be the upstream router.",
   "status.routing.holders": "Who announces the service /32s and at what cost, as this node reads the routers' database.",
@@ -962,7 +964,7 @@ export interface IMSWire {
   tone: Tone;
   /** Dashed: the session is down or unknown. */
   dashed: boolean;
-  /** State and uptime: "BGP up 2 h 4 min", "BGP down (Active)". */
+  /** State and uptime: "BGP Up: 2 h 4 min", "BGP Down (Active)". */
   line1: string;
   /** What the node announces and learns. */
   line2: string;
@@ -1083,12 +1085,12 @@ export function wrapWords(t: string, n: number): string[] {
 export function imsWire(n: IMSNodeLike): IMSWire {
   const s = n.session;
   if (!n.reported || !s) {
-    const detail = n.detail || "this node did not report";
+    const detail = n.detail || "This Node Did Not Report";
     return {
       node: n.node,
       tone: "neutral",
       dashed: true,
-      line1: n.reported ? "no BGP neighbor" : "not known",
+      line1: n.reported ? "No BGP Neighbor" : "Not Known",
       line2: detail,
       announcing: false,
       up: false,
@@ -1098,14 +1100,14 @@ export function imsWire(n: IMSNodeLike): IMSWire {
     };
   }
   const up = s.state === "Established";
-  const learned = s.received > 0 ? ` · learning ${plural(s.received, "prefix", "prefixes")}` : "";
+  const learned = s.received > 0 ? `, Learning: ${plural(s.received, "Prefix", "Prefixes")}` : "";
   if (!up) {
     return {
       node: n.node,
       tone: "err",
       dashed: true,
-      line1: `BGP down (${s.state || "unknown"})`,
-      line2: s.cause ? `last reset: ${s.cause}` : "announcing nothing",
+      line1: `BGP Down (${s.state || "Unknown"})`,
+      line2: s.cause ? `Last Reset: ${s.cause}` : "Announcing: Nothing",
       announcing: false,
       up: false,
       sent: 0,
@@ -1118,8 +1120,8 @@ export function imsWire(n: IMSNodeLike): IMSWire {
     node: n.node,
     tone: "ok",
     dashed: false,
-    line1: `BGP up ${durationText(s.up_seconds)}`,
-    line2: `${announcing ? `announcing ${plural(s.sent, "pool", "pools")}` : "announcing nothing"}${learned}`,
+    line1: `BGP Up: ${durationText(s.up_seconds)}`,
+    line2: `${announcing ? `Announcing: ${plural(s.sent, "Pool", "Pools")}` : "Announcing: Nothing"}${learned}`,
     announcing,
     up: true,
     sent: s.sent,
@@ -1136,9 +1138,9 @@ export function imsWire(n: IMSNodeLike): IMSWire {
 export function imsContact(l: IMSLinkLike, nowMs: number): { text: string; tone: Tone; silent: boolean; seconds: number | null } {
   const sec = ageSeconds(l.last_contact_at, nowMs);
   if (sec === null) return { text: "never since it was paired", tone: "warn", silent: true, seconds: null };
-  const where = l.last_contact_node ? ` at node ${l.last_contact_node}` : "";
+  const where = l.last_contact_node ? ` at ${nodeName(l.last_contact_node)}` : "";
   const silent = sec > IMS_SILENT_S;
-  return { text: `${ageText(l.last_contact_at, nowMs)}${where}`, tone: silent ? "err" : "ok", silent, seconds: sec };
+  return { text: `${ageTitle(l.last_contact_at, nowMs)}${where}`, tone: silent ? "err" : "ok", silent, seconds: sec };
 }
 
 /**
@@ -1220,7 +1222,7 @@ export function imsPairModel(l: IMSLinkLike, nodes: IMSNodeLike[], c: { tone: To
       { k: "MGMT", v: i.management || "—", mono: !!i.management },
       { k: "Version", v: i.version || "—", mono: !!i.version },
       calling
-        ? { k: "Core Link", v: c.seconds === null ? "Never Called" : `Calling: ${ageText(l.last_contact_at, nowMs).replace(/ ago$/, " Ago")}`, tone: c.tone }
+        ? { k: "Core Link", v: c.seconds === null ? "Never Called" : `Calling: ${ageTitle(l.last_contact_at, nowMs)}`, tone: c.tone }
         : { k: "Core Link", v: "Not Calling", tone: i.role === "active" ? ("warn" as Tone) : undefined },
       {
         k: "UE Pools",

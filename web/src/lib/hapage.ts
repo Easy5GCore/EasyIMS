@@ -3,7 +3,7 @@
 // pairing wizards' checks, and the explanation of every field. No React, so
 // `npm test` runs them with node --test. Generic over the product: EasyIMS
 // gets the same page (its own words go through `product`).
-import { ageSeconds, ageText, healthText, heartbeatTone, type HAStatusLike, type Tone } from "./ha.ts";
+import { ageSeconds, ageText, ageTitle, healthText, heartbeatTone, type HAStatusLike, type Tone } from "./ha.ts";
 
 /* ------------------------------------------------------------ tabs */
 
@@ -525,7 +525,9 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "status.failing": "The checks failing now.",
   "status.watchdog": "Whether the controller feeds systemd's watchdog and the softdog; a starved softdog reboots the host.",
   "status.maintenance": "Maintenance mode: no automatic failover and no promotion while the pair is worked on. A planned switchover still works.",
-  "status.action": "The role change in progress, with its reason and deadline.",
+  "status.action": "The role change in progress, with its reason and deadline, or what the controller is doing.",
+  "status.cost": "The OSPF cost a node announces the service addresses at: 60000 minus its term on the active node. The routers send traffic to the lowest cost; a standby announces nothing.",
+  "status.max_stall": "The longest gap between two ticks of the controller's decision loop since it started. A paused VM or a stalled host shows here; a few tenths of a second is normal.",
   "status.routing.attached": "The walk from the upstream router reaches this node (OSPF adjacency and its router-LSA).",
   "status.routing.dr": "The OSPF designated router on the transit network: it should be the upstream router.",
   "status.routing.holders": "Who announces the service /32s and at what cost, as this node reads the routers' database.",
@@ -969,7 +971,7 @@ export interface CoreWire {
   tone: Tone;
   /** Dashed: the session is down, unknown or absent. */
   dashed: boolean;
-  /** State and uptime: "BGP Up 2 h 4 min", "BGP Down (Active)". */
+  /** State and uptime: "BGP Up: 2 h 4 min", "BGP Down (Active)". */
   line1: string;
   /** What the IMS node announces and learns. */
   line2: string;
@@ -1136,7 +1138,7 @@ export function coreWire(ims: string, core: string, s: CoreNeighborLike | undefi
     core,
     tone: "ok",
     dashed: false,
-    line1: `BGP Up ${durationText(s.up_seconds)}`,
+    line1: `BGP Up: ${durationText(s.up_seconds)}`,
     line2: `Announcing: ${sent}, Learning: ${learning}`,
     up: true,
     address: s.address,
@@ -1291,14 +1293,14 @@ function rowsOf(b: CoreBodyLike, wires: CoreWire[]): CoreModel["rows"] {
 export function fileSyncView(f: FileSyncLike | undefined | null, nowMs: number): { tone: Tone; text: string; rows: [string, string][] } | null {
   if (!f || !f.known) return null;
   const rows: [string, string][] = [
-    ["Last pass", f.at ? ageText(f.at, nowMs) : "never"],
-    ["Last success", f.last_ok ? ageText(f.last_ok, nowMs) : "never"],
-    ["Work done", `${f.checked} checked, ${f.written} copied, ${f.trashed} moved to the trash`],
+    ["Last Pass", f.at ? ageTitle(f.at, nowMs) : "Never"],
+    ["Last Success", f.last_ok ? ageTitle(f.last_ok, nowMs) : "Never"],
+    ["Work Done", `${f.checked} Checked, ${f.written} Copied, ${f.trashed} Moved to the Trash`],
   ];
   if (f.error) rows.push(["Error", f.error]);
-  if (f.refused.length > 0) rows.push(["Refused trees", f.refused.join(", ")]);
+  if (f.refused.length > 0) rows.push(["Refused Trees", f.refused.join(", ")]);
   const tone: Tone = !f.ok ? "err" : f.refused.length > 0 ? "warn" : "ok";
-  const text = !f.ok ? "file sync failing" : f.refused.length > 0 ? "file sync: deletions refused" : "file sync ok";
+  const text = !f.ok ? "File Sync: Failing" : f.refused.length > 0 ? "File Sync: Deletions Refused" : "File Sync: OK";
   return { tone, text, rows };
 }
 

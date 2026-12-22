@@ -475,7 +475,7 @@ test("durationText", () => {
 test("coreWire: established, down, no neighbor, not reported", () => {
   const up = coreWire("a", "a", nb("203.0.113.5"), { reported: true });
   assert.deepEqual([up.tone, up.dashed, up.up], ["ok", false, true]);
-  assert.equal(up.line1, "BGP Up 2 h 4 min");
+  assert.equal(up.line1, "BGP Up: 2 h 4 min");
   assert.equal(up.line2, "Announcing: 3 Prefixes, Learning: 1 UE Pool");
   assert.deepEqual(up.lines, ["Uptime: 2 h 4 min", "Learning: 1 UE Pool"]);
   assert.equal(up.state, "UP");
@@ -671,14 +671,14 @@ test("areaText, subnetOf and transitInfo read the transit from OSPF", () => {
 test("fileSyncView: ok, failing, refused trees, unknown", () => {
   const base = { known: true, at: iso(12), last_ok: iso(12), ok: true, checked: 40, written: 2, trashed: 0, refused: [] as string[] };
   const ok = fileSyncView(base, NOW)!;
-  assert.deepEqual([ok.tone, ok.text], ["ok", "file sync ok"]);
-  assert.deepEqual(ok.rows[0], ["Last pass", "12 s ago"]);
-  assert.deepEqual(ok.rows.find((r) => r[0] === "Work done"), ["Work done", "40 checked, 2 copied, 0 moved to the trash"]);
+  assert.deepEqual([ok.tone, ok.text], ["ok", "File Sync: OK"]);
+  assert.deepEqual(ok.rows[0], ["Last Pass", "12 s Ago"]);
+  assert.deepEqual(ok.rows.find((r) => r[0] === "Work Done"), ["Work Done", "40 Checked, 2 Copied, 0 Moved to the Trash"]);
   const bad = fileSyncView({ ...base, ok: false, error: "the active node refused the token", last_ok: iso(900) }, NOW)!;
-  assert.deepEqual([bad.tone, bad.text], ["err", "file sync failing"]);
+  assert.deepEqual([bad.tone, bad.text], ["err", "File Sync: Failing"]);
   assert.ok(bad.rows.some((r) => r[0] === "Error"));
   const ref = fileSyncView({ ...base, refused: ["/var/lib/vectorcore-mmsc/store"] }, NOW)!;
-  assert.deepEqual([ref.tone, ref.rows.at(-1)], ["warn", ["Refused trees", "/var/lib/vectorcore-mmsc/store"]]);
+  assert.deepEqual([ref.tone, ref.rows.at(-1)], ["warn", ["Refused Trees", "/var/lib/vectorcore-mmsc/store"]]);
   assert.equal(fileSyncView({ ...base, known: false }, NOW), null);
   assert.equal(fileSyncView(undefined, NOW), null);
 });

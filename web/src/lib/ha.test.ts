@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  snapshotNow,
   ageText,
   healthText,
   heartbeatTone,
@@ -12,7 +13,7 @@ import {
   switchoverWarning,
   routingText,
   holdersText,
-  termText,
+  floatingCostText,
   watchdogText,
   alertTone,
   transitionText,
@@ -46,18 +47,18 @@ test("roles", () => {
 });
 
 test("health names the failing units", () => {
-  assert.equal(healthText({ ok: true }), "healthy");
-  assert.equal(healthText({ ok: false, failing: ["kamailio-scscf", "kamailio-icscf"], detail: "2 units down" }), "failing: kamailio-scscf, kamailio-icscf · 2 units down");
-  assert.equal(healthText({ ok: false }), "not healthy");
+  assert.equal(healthText({ ok: true }), "Healthy");
+  assert.equal(healthText({ ok: false, failing: ["kamailio-scscf", "kamailio-icscf"], detail: "2 units down" }), "Failing: kamailio-scscf, kamailio-icscf; 2 units down");
+  assert.equal(healthText({ ok: false }), "Not Healthy");
 });
 
 test("positions and replication", () => {
-  assert.equal(positionText({ mariadb: "0-1-42", mongo: "2026-01-02T03:04:05Z" }, now), "MariaDB 0-1-42 · MongoDB optime 2026-01-02 03:04:05Z");
+  assert.equal(positionText({ mariadb: "0-1-42", mongo: "2026-01-02T03:04:05Z" }, now), "MariaDB: 0-1-42, MongoDB Optime: 2026-01-02 03:04:05Z");
   assert.equal(positionText({ mariadb: "", mongo: ZERO }, now), "—");
   const a = { mariadb: "0-1-42", mongo: "2026-01-02T03:04:05Z" };
-  assert.equal(replicationText(a, a), "MariaDB in step · MongoDB in step");
-  assert.equal(replicationText(a, { mariadb: "0-1-40", mongo: "2026-01-02T03:04:00Z" }), "MariaDB positions differ · MongoDB 5 s apart");
-  assert.equal(replicationText(a, { mariadb: "", mongo: ZERO }), "no position yet");
+  assert.equal(replicationText(a, a), "MariaDB: In Step, MongoDB: In Step");
+  assert.equal(replicationText(a, { mariadb: "0-1-40", mongo: "2026-01-02T03:04:00Z" }), "MariaDB: Positions Differ, MongoDB: 5 s Apart");
+  assert.equal(replicationText(a, { mariadb: "", mongo: ZERO }), "No Position Yet");
 });
 
 function status(over: Partial<HAStatusLike> = {}, peer: Partial<HAStatusLike["peer"]> = {}): HAStatusLike {
@@ -112,20 +113,21 @@ test("Switch over is offered only from a healthy active with an eligible, attach
 
 test("routing, holders, term and watchdog read plainly", () => {
   const s = status();
-  assert.deepEqual(routingText(s.routing), { text: "attached to 198.51.100.1", tone: "ok" });
+  assert.deepEqual(routingText(s.routing), { text: "Attached to 198.51.100.1", tone: "ok" });
   assert.equal(routingText({ ...s.routing, dr: "198.51.100.2" }).tone, "warn");
-  assert.match(routingText({ ...s.routing, attached: false }).text, /not attached to the upstream router 198.51.100.1/);
+  assert.match(routingText({ ...s.routing, attached: false }).text, /Not Attached to the Upstream Router 198.51.100.1/);
   assert.equal(routingText({ ...s.routing, known: false }).tone, "err");
-  assert.deepEqual(holdersText(s), { text: "this node (cost 59997)", tone: "ok" });
-  assert.equal(holdersText(status({ routing: { ...s.routing, own_cost: 0, peer_holds: true, peer_cost: 59996 } })).text, "the peer (cost 59996)");
+  assert.deepEqual(holdersText(s), { text: "This Node (Cost 59997)", tone: "ok" });
+  assert.equal(holdersText(status({ routing: { ...s.routing, own_cost: 0, peer_holds: true, peer_cost: 59996 } })).text, "The Peer (Cost 59996)");
   assert.equal(holdersText(status({ routing: { ...s.routing, peer_holds: true, peer_cost: 59996 } })).tone, "err");
-  assert.match(holdersText(status({ routing: { ...s.routing, foreign: ["198.51.100.99"] } })).text, /outside the pair: 198.51.100.99/);
-  assert.equal(holdersText(status({ routing: { ...s.routing, own_cost: 0 } })).text, "no node");
-  assert.equal(termText(3, 59997), "3 · floating cost 59997");
-  assert.equal(termText(3, 65535), "3 · not announcing");
-  assert.deepEqual(watchdogText({ feeding: true, softdog: "armed" }), { text: "fed · softdog armed", tone: "ok" });
+  assert.match(holdersText(status({ routing: { ...s.routing, foreign: ["198.51.100.99"] } })).text, /Outside the Pair: 198.51.100.99/);
+  assert.equal(holdersText(status({ routing: { ...s.routing, own_cost: 0 } })).text, "No Node");
+  assert.equal(floatingCostText(59997), "59997");
+  assert.equal(floatingCostText(65535), "Not Announcing");
+  assert.equal(floatingCostText(undefined), "Not Announcing");
+  assert.deepEqual(watchdogText({ feeding: true, softdog: "armed" }), { text: "Fed, Softdog: Armed", tone: "ok" });
   assert.equal(watchdogText({ feeding: true, softdog: "unavailable" }).tone, "warn");
-  assert.match(watchdogText({ feeding: false, starved: "loop stalled", softdog: "armed" }).text, /not fed: loop stalled/);
+  assert.match(watchdogText({ feeding: false, starved: "loop stalled", softdog: "armed" }).text, /Not Fed: loop stalled \(Softdog: Armed\)/);
   assert.equal(alertTone("critical"), "err");
   assert.equal(alertTone("warning"), "warn");
 });
@@ -135,10 +137,10 @@ test("the confirmation says what happens", () => {
 });
 
 test("last transition", () => {
-  assert.equal(transitionText({ from: "", to: "", at: ZERO, reason: "" }, now), "none since this node started");
+  assert.equal(transitionText({ from: "", to: "", at: ZERO, reason: "" }, now), "None Since This Node Started");
   assert.equal(
     transitionText({ from: "standby", to: "active", at: ago(180), reason: "peer lost on both paths" }, now),
-    "standby → active, 3 min ago: peer lost on both paths",
+    "Standby → Active, 3 min Ago: Peer lost on both paths",
   );
 });
 
@@ -149,4 +151,15 @@ test("the active node's link keeps the port", () => {
   assert.equal(standbyAddress("192.0.2.11", "443"), "https://192.0.2.11/");
   assert.equal(standbyAddress("192.0.2.11", "8443"), "https://192.0.2.11:8443/");
   assert.equal(standbyAddress("", "443"), "");
+});
+
+test("heartbeats are judged at a recent status's own time, a stale one at the viewer's", () => {
+  const t = Date.parse("2026-12-22T19:00:00Z");
+  assert.equal(snapshotNow("2026-12-22T19:00:00Z", t + 6_000), t);
+  assert.equal(snapshotNow("2026-12-22T19:00:00Z", t + 20_000), t + 20_000);
+  assert.equal(snapshotNow("0001-01-01T00:00:00Z", t), t);
+  assert.equal(snapshotNow(undefined, t), t);
+  assert.equal(snapshotNow("not a time", t), t);
+  // A status 6 s old (a cache and a poll) with a heartbeat 1 s before it is fine.
+  assert.equal(heartbeatTone("2026-12-22T18:59:59Z", snapshotNow("2026-12-22T19:00:00Z", t + 6_000)), "ok");
 });

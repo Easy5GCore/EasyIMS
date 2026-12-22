@@ -76,6 +76,11 @@ export interface HAStatusLike {
     identity_ok: boolean;
     position: HAPosition;
     health: HAHealth;
+    maintenance?: boolean;
+    /** Reported by peers on HA module v0.2.1 and later (absent: an older peer). */
+    watchdog?: HAWatchdog;
+    max_stall_s?: number;
+    doing?: string;
   };
   last_transition: { from: string; to: string; at: string; reason: string };
 }
@@ -103,6 +108,15 @@ export function ageText(ts: string | undefined | null, nowMs: number): string {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return `${Math.floor(s / 86400)} d ago`;
 }
+
+/** ageTitle is ageText for a status value: "Never", "2 s Ago". */
+export function ageTitle(ts: string | undefined | null, nowMs: number): string {
+  const t = ageText(ts, nowMs);
+  return t === "never" ? "Never" : t.replace(/ ago$/, " Ago");
+}
+
+/** cap capitalises the first letter of a status word: "armed" to "Armed". */
+const cap = (t: string): string => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
 /**
  * snapshotNow is the moment to judge a status's heartbeats at: the status's
@@ -143,19 +157,19 @@ export function roleView(role: string): { word: string; tone: Tone } {
   }
 }
 
-/** healthText: "healthy", or what is failing. */
+/** healthText: "Healthy", or what is failing. */
 export function healthText(h: HAHealth): string {
-  if (h.ok) return "healthy";
+  if (h.ok) return "Healthy";
   const failing = (h.failing ?? []).join(", ");
-  return [failing && `failing: ${failing}`, h.detail].filter(Boolean).join(" · ") || "not healthy";
+  return [failing && `Failing: ${failing}`, h.detail].filter(Boolean).join("; ") || "Not Healthy";
 }
 
 /** positionText shows a replication position on one line. */
 export function positionText(p: HAPosition, nowMs: number): string {
-  const parts = [p.mariadb && `MariaDB ${p.mariadb}`];
+  const parts = [p.mariadb && `MariaDB: ${p.mariadb}`];
   const m = ageSeconds(p.mongo, nowMs);
-  if (m !== null) parts.push(`MongoDB optime ${new Date(p.mongo).toISOString().replace("T", " ").replace(/\.\d+Z$/, "Z")}`);
-  return parts.filter(Boolean).join(" · ") || "—";
+  if (m !== null) parts.push(`MongoDB Optime: ${new Date(p.mongo).toISOString().replace("T", " ").replace(/\.\d+Z$/, "Z")}`);
+  return parts.filter(Boolean).join(", ") || "—";
 }
 
 /**
@@ -164,12 +178,12 @@ export function positionText(p: HAPosition, nowMs: number): string {
  */
 export function replicationText(self: HAPosition, peer: HAPosition): string {
   const out: string[] = [];
-  if (self.mariadb && peer.mariadb) out.push(self.mariadb === peer.mariadb ? "MariaDB in step" : "MariaDB positions differ");
+  if (self.mariadb && peer.mariadb) out.push(self.mariadb === peer.mariadb ? "MariaDB: In Step" : "MariaDB: Positions Differ");
   if (!isZeroTime(self.mongo) && !isZeroTime(peer.mongo)) {
     const lag = Math.abs(Math.round((new Date(self.mongo).getTime() - new Date(peer.mongo).getTime()) / 1000));
-    out.push(lag === 0 ? "MongoDB in step" : `MongoDB ${lag} s apart`);
+    out.push(lag === 0 ? "MongoDB: In Step" : `MongoDB: ${lag} s Apart`);
   }
-  return out.join(" · ") || "no position yet";
+  return out.join(", ") || "No Position Yet";
 }
 
 /**
@@ -188,34 +202,35 @@ export function switchoverBlock(s: HAStatusLike): string | null {
 
 /** routingText words this node's own OSPF reading. */
 export function routingText(r: HARouting): { text: string; tone: Tone } {
-  if (!r.known) return { text: "unknown (no fresh OSPF reading)", tone: "err" };
-  if (!r.attached) return { text: `not attached to the upstream router ${r.upstream || "?"}`, tone: "err" };
-  const dr = r.dr && r.dr !== r.upstream ? ` · DR ${r.dr} is not the upstream router` : "";
-  return { text: `attached to ${r.upstream}${dr}`, tone: dr ? "warn" : "ok" };
+  if (!r.known) return { text: "Unknown (No Fresh OSPF Reading)", tone: "err" };
+  if (!r.attached) return { text: `Not Attached to the Upstream Router ${r.upstream || "?"}`, tone: "err" };
+  const dr = r.dr && r.dr !== r.upstream ? `, DR ${r.dr} Is Not the Upstream Router` : "";
+  return { text: `Attached to ${r.upstream}${dr}`, tone: dr ? "warn" : "ok" };
 }
 
 /** holdersText says who announces the floating addresses, as this node reads it. */
 export function holdersText(s: HAStatusLike): { text: string; tone: Tone } {
   const r = s.routing;
-  if (!r.known) return { text: "unknown", tone: "neutral" };
-  if (r.foreign && r.foreign.length > 0) return { text: `a router outside the pair: ${r.foreign.join(", ")}`, tone: "err" };
+  if (!r.known) return { text: "Unknown", tone: "neutral" };
+  if (r.foreign && r.foreign.length > 0) return { text: `A Router Outside the Pair: ${r.foreign.join(", ")}`, tone: "err" };
   const own = !!r.own_cost;
-  if (own && r.peer_holds) return { text: "both nodes (the lower cost wins; the other gives way)", tone: "err" };
-  if (own) return { text: `this node (cost ${r.own_cost})`, tone: "ok" };
-  if (r.peer_holds) return { text: `the peer (cost ${r.peer_cost ?? "?"})`, tone: "ok" };
-  return { text: "no node", tone: s.maintenance ? "warn" : "err" };
+  if (own && r.peer_holds) return { text: "Both Nodes (the Lower Cost Wins, the Other Gives Way)", tone: "err" };
+  if (own) return { text: `This Node (Cost ${r.own_cost})`, tone: "ok" };
+  if (r.peer_holds) return { text: `The Peer (Cost ${r.peer_cost ?? "?"})`, tone: "ok" };
+  return { text: "No Node", tone: s.maintenance ? "warn" : "err" };
 }
 
-/** termText: "3 · floating cost 59997", or the standby cost. */
-export function termText(term: number, cost: number): string {
-  return cost > 0 && cost <= 60000 ? `${term} · floating cost ${cost}` : `${term} · not announcing`;
+/** floatingCostText: the cost a node announces the service addresses at, or "Not Announcing". */
+export function floatingCostText(cost: number | undefined): string {
+  return cost !== undefined && cost > 0 && cost <= 60000 ? String(cost) : "Not Announcing";
 }
 
 /** watchdogText words the watchdog feed and the softdog. */
 export function watchdogText(w: HAWatchdog): { text: string; tone: Tone } {
-  if (!w.feeding) return { text: `not fed: ${w.starved || "unknown"} (softdog ${w.softdog || "—"})`, tone: "err" };
+  const softdog = cap(w.softdog || "—");
+  if (!w.feeding) return { text: `Not Fed: ${w.starved || "Unknown"} (Softdog: ${softdog})`, tone: "err" };
   const tone: Tone = w.softdog === "armed" ? "ok" : "warn";
-  return { text: `fed · softdog ${w.softdog || "—"}`, tone };
+  return { text: `Fed, Softdog: ${softdog}`, tone };
 }
 
 /** alertTone picks a colour for an alert level. */
@@ -230,9 +245,9 @@ export function switchoverWarning(seconds: number = SWITCHOVER_SECONDS): string 
 
 /** transitionText: "standby → active, 3 min ago: reason". */
 export function transitionText(t: HAStatusLike["last_transition"], nowMs: number): string {
-  if (isZeroTime(t.at)) return "none since this node started";
-  const what = t.from && t.to ? `${t.from} → ${t.to}` : t.to || t.from;
-  return `${what}, ${ageText(t.at, nowMs)}${t.reason ? `: ${t.reason}` : ""}`;
+  if (isZeroTime(t.at)) return "None Since This Node Started";
+  const what = t.from && t.to ? `${cap(t.from)} → ${cap(t.to)}` : cap(t.to || t.from);
+  return `${what}, ${ageTitle(t.at, nowMs)}${t.reason ? `: ${cap(t.reason)}` : ""}`;
 }
 
 /**
