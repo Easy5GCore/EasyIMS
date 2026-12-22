@@ -242,3 +242,32 @@ func TestCorePairForTheHeartbeat(t *testing.T) {
 		t.Errorf("node b %+v", b)
 	}
 }
+
+func TestCorePairHealth(t *testing.T) {
+	now := time.Now()
+	st := ha.Status{Node: "a", Role: ha.RoleActive, Position: ha.Position{MariaDB: "0-1-42"},
+		Peer: ha.PeerView{Node: "b", Role: ha.RoleStandby, SeenLink: now.Add(-time.Second), SeenMgmt: now.Add(-time.Minute), Position: ha.Position{MariaDB: "0-1-42"}}}
+	h := pairHealth(st, now)
+	if !*h.LinkUp || *h.HeartbeatUp || h.ReplicationFrom != "a" || h.ReplicationOK == nil || !*h.ReplicationOK || h.ReplicationLag != nil {
+		t.Fatalf("health %+v", h)
+	}
+	st.Peer.Position.MariaDB = "0-1-40"
+	if h := pairHealth(st, now); *h.ReplicationOK {
+		t.Error("positions apart and not caught up: not ok")
+	}
+	st.Peer.CaughtUp = true
+	st.Peer.NeedReseed = 3
+	if h := pairHealth(st, now); *h.ReplicationOK {
+		t.Error("a re-seed pending: not ok")
+	}
+	// Seen from the standby: the data flows from b, the active.
+	st = ha.Status{Node: "a", Role: ha.RoleStandby, Peer: ha.PeerView{Node: "b", Role: ha.RoleActive, SeenLink: now}}
+	if h := pairHealth(st, now); h.ReplicationFrom != "b" || !*h.ReplicationOK {
+		t.Errorf("standby view %+v", h)
+	}
+	// The peer lost: replication unknown (left out).
+	st.Peer.Lost = true
+	if h := pairHealth(st, now); h.ReplicationOK != nil {
+		t.Error("a lost peer's replication is unknown")
+	}
+}

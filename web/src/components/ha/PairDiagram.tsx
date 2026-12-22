@@ -365,7 +365,7 @@ export function PairDiagram({ status, now, identities, core }: { status: HAStatu
           ))}
           {/* replication: active to standby */}
           <g>
-            <title>{`Replication (MariaDB, MongoDB): ${rep.lines.join(", ")}`}</title>
+            <title>{`Replication (MariaDB): ${rep.lines.join(", ")}`}</title>
             <line x1={aFirst || !act ? gx0 : gx1} y1={lineY.repl} x2={aFirst || !act ? gx1 : gx0} y2={lineY.repl} stroke={rep.stale ? tok.neutral.c : VIOLET} strokeWidth={2} strokeDasharray="6 4" />
             {act && !rep.stale && (
               <polygon

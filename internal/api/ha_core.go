@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/paulmataruso/easyims/internal/auth"
@@ -465,7 +466,39 @@ func (s *Server) CorePair(ctx context.Context) *corelink.Pair {
 	}
 	nodes := []corelink.PairNode{self, peer}
 	slices.SortFunc(nodes, func(a, b corelink.PairNode) int { return strings.Compare(a.ID, b.ID) })
-	return &corelink.Pair{Node: self.ID, Nodes: nodes}
+	return &corelink.Pair{Node: self.ID, Nodes: nodes, Health: pairHealth(st, time.Now())}
+}
+
+// pairHeard is how recent a heartbeat must be for its path to count as up
+// (the controller declares the peer lost after 3 s on both paths).
+const pairHeard = 5 * time.Second
+
+// pairHealth words the controller's status for the core: each heartbeat
+// path up when heard within pairHeard, and the replication from the active
+// node to the standby in step (the standby caught up or the same MariaDB
+// position, and no re-seed pending). The lag is not measured: left out.
+func pairHealth(st ha.Status, now time.Time) *corelink.PairHealth {
+	heard := func(t time.Time) *bool {
+		up := !t.IsZero() && now.Sub(t) < pairHeard
+		return &up
+	}
+	h := &corelink.PairHealth{LinkUp: heard(st.Peer.SeenLink), HeartbeatUp: heard(st.Peer.SeenMgmt)}
+	var standby, active ha.Role = "", ""
+	switch {
+	case st.Role == ha.RoleActive:
+		h.ReplicationFrom, active, standby = st.Node, st.Role, st.Peer.Role
+	case st.Peer.Role == ha.RoleActive:
+		h.ReplicationFrom, active, standby = st.Peer.Node, st.Peer.Role, st.Role
+	}
+	if active == "" || st.Peer.Lost {
+		return h
+	}
+	ok := standby == ha.RoleStandby && st.Peer.NeedReseed == 0 && st.NeedReseed == 0 && !st.Unseeded && !st.Peer.Unseeded
+	if ok && st.Role == ha.RoleActive {
+		ok = st.Peer.CaughtUp || (st.Position.MariaDB != "" && st.Position.MariaDB == st.Peer.Position.MariaDB)
+	}
+	h.ReplicationOK = &ok
+	return h
 }
 
 func addrString(a interface {

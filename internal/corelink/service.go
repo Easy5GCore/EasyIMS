@@ -481,6 +481,20 @@ func heartbeatStatus() map[string]any {
 type Pair struct {
 	Node  string     `json:"node"`
 	Nodes []PairNode `json:"nodes"`
+	// Health is the pair's links as the sending node's controller sees
+	// them; a field it cannot tell is left out.
+	Health *PairHealth `json:"health,omitempty"`
+}
+
+// PairHealth is the state of the pair's links: the pair link (WireGuard),
+// the management heartbeat and the database replication.
+type PairHealth struct {
+	LinkUp         *bool    `json:"link_up,omitempty"`
+	HeartbeatUp    *bool    `json:"heartbeat_up,omitempty"`
+	ReplicationOK  *bool    `json:"replication_ok,omitempty"`
+	ReplicationLag *float64 `json:"replication_lag_seconds,omitempty"`
+	// ReplicationFrom is the node the data flows from (the active one).
+	ReplicationFrom string `json:"replication_from,omitempty"`
 }
 
 // PairNode is one IMS node of the pair.
