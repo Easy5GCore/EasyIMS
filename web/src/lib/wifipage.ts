@@ -76,7 +76,7 @@ export type EPDGKind = "vectorcore" | "osmo" | "generic";
 
 /** The ePDGs the Wi-Fi calling requirements are written for. */
 export const epdgOptions: { value: EPDGKind; label: string }[] = [
-  { value: "vectorcore", label: "vectorcore-ePDG + vectorcore-aaa" },
+  { value: "vectorcore", label: "EasyCore-ePDG + vectorcore-aaa" },
   { value: "osmo", label: "osmo-epdg + strongswan-epdg" },
   { value: "generic", label: "Another ePDG (standards)" },
 ];

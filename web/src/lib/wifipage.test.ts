@@ -265,7 +265,7 @@ test("checklist: step titles follow the core and the ePDG", () => {
   assert.equal(stepTitle("core", { core: "open5gs" }), "Open5GS: S2b, S6b and SWx, and the ims APN");
   assert.match(stepTitle("core", { core: "generic" }), /^The packet core/);
   assert.equal(stepTitle("epdg", { core: "open5gs", epdg: "osmo" }), "The ePDG: osmo-epdg + strongswan-epdg");
-  assert.equal(stepTitle("epdg", { core: "open5gs" }), "The ePDG: vectorcore-ePDG + vectorcore-aaa");
+  assert.equal(stepTitle("epdg", { core: "open5gs" }), "The ePDG: EasyCore-ePDG + vectorcore-aaa");
   assert.equal(epdgLabel("generic"), "Another ePDG (standards)");
   assert.equal(worst(["pass", "warn", "pass"]), "warn");
   assert.equal(worst(["skip"]), "skip");

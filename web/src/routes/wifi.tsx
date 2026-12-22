@@ -703,7 +703,7 @@ function OverviewSection({
 
 const epdgNote: Record<EPDGKind, string> = {
   vectorcore:
-    "vectorcore-ePDG takes the APN from the phone, asks the PGW for the P-CSCF and carries dedicated bearers: call QoS \"same as cellular\" works with it. It is young (June 2026, one maintainer) and needs root, kernel 5.15 or later and an XDP-capable interface.",
+    "EasyCore-ePDG takes the APN from the phone, asks the PGW for the P-CSCF and carries dedicated bearers: call QoS \"same as cellular\" works with it. It is EasyCore's fork of VectorCore Mobile's ePDG (upstream is young: June 2026, one maintainer) and needs root, kernel 5.15 or later and an XDP-capable interface.",
   osmo:
     "osmo-epdg has no separate voice bearer per call, no Wi-Fi/LTE handover and no emergency support, and keeps the first APN each IMSI attached with until it restarts. Keep call QoS off with it.",
   generic:
@@ -917,7 +917,7 @@ function QoSSection({
           <li>
             Same as cellular: the PCRF installs the QCI 1 voice rule and the
             PGW sends a Create Bearer Request over S2b, which the ePDG must
-            accept. A refused bearer can end the call. vectorcore-ePDG carries
+            accept. A refused bearer can end the call. EasyCore-ePDG carries
             dedicated bearers; osmo-epdg doesn&apos;t.
           </li>
           <li>

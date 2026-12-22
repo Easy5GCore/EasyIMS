@@ -343,7 +343,7 @@ Keys go to the HSS only and are never returned. Check: `GET /subscribers/{imsi}`
 ## 11. ePDG (VoWiFi) - required, deployed with the stack
 
 Components (both from the owner's forks, pinned):
-- **ePDG**: `github.com/Easy5GCore/EasyCore-ePDG` (VectorCore ePDG fork; Go + BPF; lab commit `b4582ba`). `make build`
+- **ePDG**: `github.com/Easy5GCore/EasyCore-ePDG` (EasyCore's VectorCore ePDG fork; Go + BPF; main, `e9f5419` or later: the HA fixes). `make build`
   (needs `clang`, `llvm`, `libbpf-dev`) -> `bin/epdg`; config `epdg.yaml`; unit `systemd/vectorcore-epdg.service`.
 - **AAA**: `vectorcore-aaa` (Erlang, `rebar3 compile && rebar3 escriptize`; lab commit `397507d`) with an `aaa.config`.
 - The lab runs both as Docker containers with host networking (EasyIMS `test/lab/vowifi/epdg-vm/compose.yml`,

@@ -12,7 +12,7 @@ import (
 // Wi-Fi calling (VoWiFi, ADR-0028): the ePDG, the 3GPP AAA, SWx, S2b and
 // S6b are the packet core's; EasyIMS only tells whoever runs the core what
 // they must provide. Reference ePDGs (owner's pick, 2026-12-12): VectorCore
-// Mobile's vectorcore-ePDG with vectorcore-aaa, and Osmocom's osmo-epdg
+// Mobile's EasyCore-ePDG with vectorcore-aaa, and Osmocom's osmo-epdg
 // (with strongswan-epdg), both with Open5GS; "generic" is the standards
 // version for other cores and commercial ePDGs.
 
@@ -122,7 +122,7 @@ Build (as run in the EasyIMS lab): herlesupreeth/osmo-epdg
 			"It supports NAT traversal (UDP 4500) and the IKE proposals phones offer (AES-CBC/AES-GCM, SHA-1/SHA-2, MODP-1024/2048).")
 	default:
 		r.Snippets = append(r.Snippets,
-			Snippet{Title: "vectorcore-ePDG: the IMS-facing settings", File: "epdg.yaml", Language: "yaml", Text: strings.TrimSpace(`
+			Snippet{Title: "EasyCore-ePDG: the IMS-facing settings", File: "epdg.yaml", Language: "yaml", Text: strings.TrimSpace(`
 apn:
   default: ims            # used only when the phone names no APN in IDr
 pco:
@@ -145,7 +145,7 @@ swm:
 {apps, [swm, s6b, swx]},
 peers: the ePDG (SWm), the SMF/PGW-C (S6b) and the core's HSS (SWx)`, aaa, realm))})
 		r.Notes = append(r.Notes,
-			"vectorcore-ePDG takes the APN from the phone's IDr and asks the PGW for the P-CSCF in APCO, so the phone gets "+pcscf+" from the core's p-cscf list: nothing to set in EasyIMS.",
+			"EasyCore-ePDG takes the APN from the phone's IDr and asks the PGW for the P-CSCF in APCO, so the phone gets "+pcscf+" from the core's p-cscf list: nothing to set in EasyIMS.",
 			"Its IKE certificate must carry keyUsage digitalSignature (TS 33.402 8.2.4.3) or it refuses to start; phones authenticate the ePDG with it, so it should chain to a CA the phones trust or the phones be set to accept it.",
 			"vectorcore-aaa listens for its Diameter peers: the HSS (SWx) and the SMF (S6b) connect to it with the ConnectPeer lines above.",
 			"It carries dedicated bearers: in the EasyIMS lab (Open5GS 2.8.0) it accepted the S2b Create Bearer Request for each call's voice bearer and the Delete Bearer at hang-up, so QoS for Wi-Fi \"same as cellular\" works with it.",
