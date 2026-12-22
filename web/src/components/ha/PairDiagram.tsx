@@ -251,22 +251,23 @@ function IfaceChip({ x, y, name, anchor = "middle" }: { x: number; y: number; na
   );
 }
 
-/** labelW is a LabelCard's width. */
-const labelW = (title: string, lines: string[]) => Math.max(textW(title, 11, false, true), ...lines.map((l) => textW(l, 10.5))) + 20;
+/** labelW and labelH are a LabelCard's width and height. */
+const labelW = (title: string, lines: string[]) => Math.max(textW(title, 10, false, true), ...lines.map((l) => textW(l, 9.5))) + 16;
+const labelH = (lines: string[]) => 18 + lines.length * 12 + 4;
 
 /** LabelCard is a wire's title and detail lines in a small card beside a vertical wire, toward the middle. */
 function LabelCard({ x, y, side, title, color, lines }: { x: number; y: number; side: "left" | "right"; title: string; color: string; lines: string[] }) {
   const w = labelW(title, lines);
-  const h = 22 + lines.length * 14 + 4;
+  const h = labelH(lines);
   const x0 = side === "left" ? x : x - w;
   return (
     <g>
-      <rect x={x0} y={y} width={w} height={h} rx={6} fill={PG} stroke={color} />
-      <T x={x0 + 10} y={y + 16} fill={color} size={11} weight={700}>
+      <rect x={x0} y={y} width={w} height={h} rx={5} fill={PG} stroke={color} />
+      <T x={x0 + 8} y={y + 13} fill={color} size={10} weight={700}>
         {title}
       </T>
       {lines.map((l, i) => (
-        <T key={l} x={x0 + 10} y={y + 31 + i * 14} fill={MUTE} size={10.5}>
+        <T key={l} x={x0 + 8} y={y + 26 + i * 12} fill={MUTE} size={9.5}>
           {l}
         </T>
       ))}
@@ -359,8 +360,8 @@ const PAIR_SVC = 6;
 const pairRows = (p: CorePairModel) => Math.max(1, ...p.cards.map((c) => Math.ceil(Math.min(c.service.length, PAIR_SVC) / 2)));
 /** pairH is the height of both core cards: the rows, then the service /32s. */
 const pairH = (p: CorePairModel) => 58 + PAIR_ROWS * ROW + 14 + 16 + pairRows(p) * 28 + (p.cards.some((c) => c.service.length > PAIR_SVC) ? 18 : 0) + 6;
-/** From the node cards' bottom to EasyOpen5GS A's top: the interface chips and the EasyOpen5GS A labels. */
-const PAIR_TOP = 124;
+/** From the node cards' bottom to EasyOpen5GS A's top: room for the interface chips. */
+const PAIR_TOP = 64;
 /** Between EasyOpen5GS A and EasyOpen5GS B: the labels of their three lines. */
 const PAIR_LINK = 84;
 const PAIR_X = W / 2 - CW / 2;
@@ -452,10 +453,10 @@ function PairWire({ w, yb, h, role }: { w: CorePairWire; yb: number; h: number; 
   const bx = x.dir === 1 ? PAIR_X : PAIR_X + CW;
   const xv = upper ? x.inner : x.outer;
   const lines = w.lines.map((l) => clip(l, 36));
-  const side = x.dir === 1 ? "left" : "right";
-  // EasyOpen5GS A's labels sit under the interface chip, B's beside the outer wire, just under EasyOpen5GS B's top.
-  const ly = upper ? yb + 48 : ty + 30;
-  const lx = xv + 10 * x.dir;
+  // Each label sits against the card where its wire enters: EasyOpen5GS A's just below the wire, EasyOpen5GS B's just above it.
+  const side = x.dir === 1 ? "right" : "left";
+  const ly = upper ? ym + 8 : ym - 8 - labelH(lines);
+  const lx = bx - 12 * x.dir;
   return (
     <g>
       <title>{`${w.title}: ${w.line1}; ${w.line2}`}</title>
