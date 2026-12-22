@@ -89,8 +89,10 @@ the core.
 
 ![The three virtual machines](docs/images/architecture/architecture-vms.png)
 
-The full stack is EasyIMS (voice and messaging), [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS)
-(the 4G and 5G packet core) and an ePDG for Wi-Fi calling. It is routed at layer 3 by default: every
+The full stack is deployed together as one cluster, high availability first: EasyIMS (voice and
+messaging), [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) (the 4G and 5G packet core) and an
+ePDG for Wi-Fi calling ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)), each as an active/standby pair of hosts
+([High availability](docs/guides/high-availability.md)); each also runs on a single host. It is routed at layer 3 by default: every
 service is a /32 on the VM, advertised over OSPF, so a site only has to add the stack as an OSPF
 neighbor. Read the [reference architecture guide](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/guides/reference-architecture.md)
 for the full design. An interactive version with tooltips is in

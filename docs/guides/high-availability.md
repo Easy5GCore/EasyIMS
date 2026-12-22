@@ -11,6 +11,15 @@ and the data and keeps the IMS services stopped. If the active node fails, or yo
 purpose, the standby takes over the same addresses, so phones and the packet core need no new
 discovery.
 
+## The EasyCore cluster
+
+EasyCore is built to run as one cluster of pairs on the same routed network: the EasyOpen5GS core,
+EasyIMS and the ePDG ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) with its AAA), each an active/standby pair, each deciding
+from the same OSPF view. The ePDG pair is run by `easycore-ha` from
+[EasyCore-HA](https://github.com/Easy5GCore/EasyCore-HA) (`packaging/epdg`), the library both appliances use
+for their own pairs: the ePDG and its AAA run only on the active node, on floating addresses. A single host
+of any of the three still works.
+
 ## What a pair is
 
 | | Active node | Standby node |
