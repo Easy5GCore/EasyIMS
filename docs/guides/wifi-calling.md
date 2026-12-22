@@ -14,10 +14,10 @@ refuses phones that arrive on the wrong APN, and shows the access of each phone.
 
 **Status (15 December 2026):**
 
-- **Simulated phones:** verified through both reference ePDGs (vectorcore-ePDG with vectorcore-aaa,
+- **Simulated phones:** verified through both reference ePDGs (EasyCore-ePDG with vectorcore-aaa,
   and osmo-epdg with strongswan-epdg) and Open5GS 2.8.0: attach, registration over Wi-Fi and two-way
   calls with a cellular phone.
-- **A real iPhone:** verified through vectorcore-ePDG on the 001/01 test PLMN. IKEv2 and EAP-AKA,
+- **A real iPhone:** verified through EasyCore-ePDG on the 001/01 test PLMN. IKEv2 and EAP-AKA,
   IMS registration over Wi-Fi, an answered call to a phone on LTE, and an answered call to the 999
   test number, both recorded as Wi-Fi calls in **Call records**.
   Getting there took four fixes outside EasyIMS: the ePDG name on the phone's DNS, the ePDG host's
@@ -202,7 +202,7 @@ A phone that starts on Wi-Fi with LTE off (airplane mode, Wi-Fi back on) is a ne
 handover, and isn't affected.
 
 **MTU between the ePDG and the core.** The ePDG wraps the phone's packets in GTP-U, adding 36 bytes,
-and vectorcore-ePDG sets *don't fragment* on them. A full-size packet then needs more than 1500 bytes
+and EasyCore-ePDG sets *don't fragment* on them. A full-size packet then needs more than 1500 bytes
 on the link from the ePDG to the UPF, and is dropped on a 1500-byte link. Registration may work while
 larger packets don't. Give that path an MTU of at least 1536 bytes (the EasyIMS lab uses 1600 on the
 ePDG's and the core's links, including the virtual switch ports between them).
@@ -214,16 +214,18 @@ Wi-Fi a phone prefers IPv6 when the APN offers it, and EasyIMS's P-CSCF is IPv4-
 ## Step 2: the ePDG and its AAA
 
 On the **Wi-Fi Calling** page, **Core and ePDG**, the **ePDG** you choose decides which requirements
-EasyIMS writes for you. Neither reference ePDG is part of EasyIMS: you build and run it in your packet
-core.
+EasyIMS writes for you. EasyIMS doesn't install the ePDG: it runs on its own hosts beside the packet core.
+In the EasyCore stack it is [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) with VectorCore's
+AAA, deployed like the core and EasyIMS as an active/standby pair (the `easycore-ha` controller of
+[EasyCore-HA](https://github.com/Easy5GCore/EasyCore-HA)); a single ePDG works too.
 
 | Option | What it is | Call QoS on Wi-Fi |
 |---|---|---|
-| **vectorcore-ePDG + vectorcore-aaa** (default) | VectorCore Mobile's ePDG (Go) with its AAA for SWm, S6b and SWx | **Same as cellular** works: it accepts the voice bearer of each call |
+| **EasyCore-ePDG + vectorcore-aaa** (default) | The EasyCore stack's ePDG: [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG), EasyCore's fork of VectorCore Mobile's ePDG (Go), with VectorCore's AAA for SWm, S6b and SWx | **Same as cellular** works: it accepts the voice bearer of each call |
 | **osmo-epdg + strongswan-epdg** | Osmocom's ePDG (Erlang, AAA built in) with a strongSwan fork for IKEv2 | Keep **Off**: no separate voice bearer |
 | **Another ePDG (standards)** | Any other ePDG, commercial or open | Depends on the ePDG |
 
-### vectorcore-ePDG and vectorcore-aaa
+### EasyCore-ePDG and vectorcore-aaa
 
 The IMS-facing settings of `epdg.yaml`:
 
@@ -351,7 +353,7 @@ Open **Wi-Fi Calling**. Its sections: **Overview**, **Core and ePDG**, **Call Qo
 | Section | Setting | Default | What it does |
 |---|---|---|---|
 | Core and ePDG | **Wi-Fi calling (VoWiFi)** | Off | Adds the Wi-Fi calling (ePDG) requirements to the Packet core sheet and the setup checklist, and the Wi-Fi checks to **Run checks**. Saved at once; changes nothing on the host. |
-| Core and ePDG | **ePDG** | vectorcore-ePDG + vectorcore-aaa | The ePDG the requirements are written for. |
+| Core and ePDG | **ePDG** | EasyCore-ePDG + vectorcore-aaa | The ePDG the requirements are written for. |
 | Call QoS | **QoS for phones on Wi-Fi** | Off | **Off**: no per-call Rx or N5 for phones on Wi-Fi; their calls use the default bearer of the ePDG's session. **Same as cellular**: Rx, then N5, as on LTE. Deploying a change restarts only the P-CSCF. |
 | ePDG check | **Run the ePDG check** | Off | The read-only [ePDG check](#the-epdg-check). Restarts nothing. |
 | ePDG check | **ePDG address** | Empty | The ePDG to check, as an address or a name. Empty checks the name phones build from your PLMN. |
@@ -359,7 +361,7 @@ Open **Wi-Fi Calling**. Its sections: **Overview**, **Core and ePDG**, **Call Qo
 
 1. Turn on **Wi-Fi calling (VoWiFi)** and choose the **ePDG**.
 2. Leave **QoS for phones on Wi-Fi** **Off** unless your ePDG carries dedicated bearers
-   (vectorcore-ePDG does). With **Same as cellular**, the PCRF installs the voice rule and the SMF
+   (EasyCore-ePDG does). With **Same as cellular**, the PCRF installs the voice rule and the SMF
    sends a Create Bearer Request over S2b, which the ePDG must accept.
 3. Optionally turn on the ePDG check, with the Wi-Fi network's resolver as **DNS server**.
 4. **Save**, then **Review** and **Deploy**. The P-CSCF's Wi-Fi pool check takes the UE pools from
@@ -457,7 +459,7 @@ authenticates or builds a tunnel. It runs with the deployed settings: after chan
 | Wi-Fi calling is on but the phone never connects | The ePDG name doesn't resolve on that Wi-Fi network (for 001/01 public DNS answers `127.0.0.1`), or UDP 500/4500 is blocked | Override the name on the Wi-Fi network's resolver or give phones a static ePDG address; run the ePDG check with that resolver |
 | The phone shows Wi-Fi calling but its calls never reach EasyIMS | It is on another Wi-Fi network, or its tunnel has gone (the ePDG has no session for it) | Check which network the phone is on and the ePDG's session list; turn Wi-Fi calling off and on |
 | ePDG log: `S2b Create Session rejected cause=126` | Open5GS's SMF refuses to move the phone's only LTE PDN connection to Wi-Fi | [Step 1](#step-1-open5gs): a second LTE APN for the phones, or change the SMF |
-| The tunnel comes up and the phone deletes it within a second; ePDG log: `handover PAA mismatch` | The ePDG didn't send the phone's address on the handover, so the PGW gave it a new one | Fix the ePDG ([Step 2](#vectorcore-epdg-and-vectorcore-aaa)) |
+| The tunnel comes up and the phone deletes it within a second; ePDG log: `handover PAA mismatch` | The ePDG didn't send the phone's address on the handover, so the PGW gave it a new one | Fix the ePDG ([Step 2](#easycore-epdg-and-vectorcore-aaa)) |
 | The tunnel is up but nothing from the phone reaches the P-CSCF; `XfrmInNoStates` rises on the ePDG host | The IPsec local address isn't the address the phone sends to | Give the route to the Wi-Fi networks the ePDG's address as source |
 | Registration over Wi-Fi works but larger packets or calls fail | GTP-U packets over 1500 bytes are dropped between the ePDG and the UPF | Raise the MTU on that path ([Step 1](#step-1-open5gs)) |
 | ePDG check: no answer | Nothing answers on UDP 500: a firewall, a wrong address, or the ePDG isn't running | Check the resolved address and the firewalls on the way |
@@ -469,7 +471,7 @@ authenticates or builds a tunnel. It runs with the deployed settings: after chan
 | A phone on Wi-Fi never reaches the P-CSCF (nothing in the trace) | Its address is in a pool with no route to EasyIMS, often the wrong APN's | Check the phone's address; fix the APN |
 | Log: "the registration Rx of Wi-Fi UE … was refused" | Open5GS older than 2.7.7, or a wrong APN | Upgrade Open5GS; check the APN. The phone registers anyway. |
 | Phones on osmo-epdg get the wrong P-CSCF | strongswan-epdg `master` hands out a fixed address | Use `fix_dns_parse` |
-| vectorcore-ePDG doesn't start | Its certificate lacks `digitalSignature` key usage | Reissue the certificate |
+| EasyCore-ePDG doesn't start | Its certificate lacks `digitalSignature` key usage | Reissue the certificate |
 | `vectorcore-aaa` answers a session termination with 5001 | The ePDG's SWm `destination_host` is set | Leave it unset |
 | Calls on Wi-Fi drop with **Same as cellular** | The ePDG refuses the dedicated bearer | Set **QoS for phones on Wi-Fi** to **Off** and deploy |
 | Calls drop when the phone moves between LTE and Wi-Fi | The ePDG or the core doesn't hand the session over | Expected with Open5GS and osmo-epdg; the phone registers again |

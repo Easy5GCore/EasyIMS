@@ -13,7 +13,7 @@ Licences and the exact terms for material EasyIMS installs or ships are in
 | [Open5GS](https://open5gs.org/) ([GitHub](https://github.com/open5gs/open5gs)) | The 4G/5G packet core EasyIMS is built for and tested against: Rx to its PCRF, N5 to its PCF, and the subscriber import from its database. Every real-radio call so far went through Open5GS. |
 | [VectorCore SMSC](https://github.com/vectorcore-mobile/vectorcore-smsc) | The SMSC behind SMS over IMS, built from source with EasyIMS's patches. |
 | [VectorCore MMSC](https://github.com/vectorcore-mobile/vectorcore-mmsc) | The MMSC behind picture and group messages, built from source with EasyIMS's patches, including the group-messaging and SMPP fixes from [Beamlink's fork](https://github.com/Beamlink/vectorcore-mmsc). |
-| [VectorCore ePDG](https://github.com/vectorcore-mobile/vectorcore-ePDG) and [VectorCore AAA](https://github.com/vectorcore-mobile/vectorcore-aaa) | A reference ePDG and AAA for Wi-Fi calling. |
+| [VectorCore ePDG](https://github.com/vectorcore-mobile/vectorcore-ePDG) and [VectorCore AAA](https://github.com/vectorcore-mobile/vectorcore-aaa) | The ePDG and AAA for Wi-Fi calling. The EasyCore stack runs EasyCore's fork of the ePDG, [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG). |
 | [osmo-epdg](https://github.com/herlesupreeth/osmo-epdg) and [strongswan-epdg](https://github.com/herlesupreeth/strongswan-epdg) | The second reference ePDG for Wi-Fi calling (Osmocom's ePDG with the community branches maintained by Supreeth Herle). |
 
 ## IMS core

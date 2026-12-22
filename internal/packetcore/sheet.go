@@ -21,7 +21,7 @@ type Profile struct {
 	// VoWiFi adds the Wi-Fi calling (ePDG) requirements; EPDG picks the
 	// ePDG they are written for.
 	VoWiFi bool   `json:"vowifi" doc:"Wi-Fi calling through an ePDG in the packet core"`
-	EPDG   string `json:"epdg" enum:"vectorcore,osmo,generic" doc:"The ePDG the Wi-Fi calling requirements are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG"`
+	EPDG   string `json:"epdg" enum:"vectorcore,osmo,generic" doc:"The ePDG the Wi-Fi calling requirements are written for: EasyCore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG"`
 	// Acks are the requirements that can't be checked from the IMS side,
 	// confirmed by an administrator.
 	Acks map[string]Ack `json:"acks"`

@@ -7466,7 +7466,7 @@ export interface components {
             /** @enum {string} */
             core: "open5gs" | "generic";
             /**
-             * @description The ePDG the Wi-Fi calling requirements are written for: vectorcore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG
+             * @description The ePDG the Wi-Fi calling requirements are written for: EasyCore-ePDG with vectorcore-aaa, osmo-epdg, or a generic standards ePDG
              * @enum {string}
              */
             epdg: "vectorcore" | "osmo" | "generic";
