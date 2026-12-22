@@ -330,7 +330,7 @@ func run(cfgPath string) error {
 	traceSvc.Run(ctx)
 
 	var bg sync.WaitGroup
-	bg.Add(17) // one per goroutine below that defers bg.Done()
+	bg.Add(18) // one per goroutine below that defers bg.Done()
 	go func() { defer bg.Done(); chargeRecs.Run(ctx) }()
 	go func() { defer bg.Done(); callRecs.Run(ctx) }()
 	go func() { defer bg.Done(); devs.Run(ctx) }()
@@ -374,6 +374,8 @@ func run(cfgPath string) error {
 	go func() { defer bg.Done(); deps.PacketCore.RunMetricsWatcher(ctx) }()
 	// The link to an EasyOpen5GS core: a heartbeat every minute while linked.
 	go func() { defer bg.Done(); coreLink.Run(ctx) }()
+	// This pair's state to the core every 3 s (its HA page draws it as fresh as ours).
+	go func() { defer bg.Done(); coreLink.RunPair(ctx) }()
 	// Re-mask secret values stored in the history under older masking
 	// rules, once per rules version (counts only in the log and audit).
 	go func() {

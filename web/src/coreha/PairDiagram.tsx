@@ -59,11 +59,29 @@ function bgpStroke(w: IMSWire, coreRole: string): { base: string; stripe?: strin
 }
 
 /** BgpPath draws a BGP wire: the orange base, then the role-colour stripe over it in dashes. */
-function BgpPath({ d, st }: { d: string; st: ReturnType<typeof bgpStroke> }) {
+/** BgpPath draws a BGP wire; live (the active node's session carrying traffic) glows and its stripe flows from the core to EasyIMS. */
+function BgpPath({ d, st, live }: { d: string; st: ReturnType<typeof bgpStroke>; live?: boolean }) {
   return (
     <g>
+      {live && <path d={d} fill="none" stroke={st.stripe ?? st.base} strokeOpacity={0.22} strokeWidth={10} strokeLinejoin="round" />}
       <path d={d} fill="none" stroke={st.base} strokeWidth={2.5} strokeDasharray={st.dash} />
-      {st.stripe && <path d={d} fill="none" stroke={st.stripe} strokeWidth={2.5} strokeDasharray="9 9" />}
+      {st.stripe && <path d={d} fill="none" stroke={st.stripe} strokeWidth={2.5} strokeDasharray="9 9" className={live ? "ha-flow" : undefined} />}
+    </g>
+  );
+}
+
+/**
+ * DataPath is the active node's path to the upstream router: up its link to
+ * the transit, along the bus and up to the router, highlighted with dashes
+ * flowing toward the router.
+ */
+function DataPath({ cx, color }: { cx: number; color: string }) {
+  const d = `M${cx} ${CY} V${BUS} H${W / 2} V${14 + RH}`;
+  return (
+    <g>
+      <title>Data path: the active node to the upstream router</title>
+      <path d={d} fill="none" stroke={color} strokeOpacity={0.22} strokeWidth={12} strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={color} strokeWidth={3} strokeDasharray="10 8" strokeLinejoin="round" className="ha-flow" />
     </g>
   );
 }
@@ -114,12 +132,12 @@ const VIOLET = { c: "var(--color-violet)", s: "var(--color-violet-soft)" };
 
 /** HostPill marks the card of the host this page is served from, left of the role pill (right is the role pill's left edge). */
 function HostPill({ right, y }: { right: number; y: number }) {
-  const w = textW("This Host", 10.5, false, true) + 16;
+  const w = textW("This Host", 9.5, false, true) + 14;
   return (
     <g>
       <title>The host this page is served from</title>
-      <rect x={right - 8 - w} y={y} width={w} height={18} rx={9} fill={VIOLET.s} stroke={VIOLET.c} />
-      <T x={right - 8 - w / 2} y={y + 12.5} anchor="middle" fill={VIOLET.c} size={10.5} weight={700}>
+      <rect x={right - 8 - w} y={y} width={w} height={16} rx={8} fill={VIOLET.s} stroke={VIOLET.c} />
+      <T x={right - 8 - w / 2} y={y + 11.5} anchor="middle" fill={VIOLET.c} size={9.5} weight={700}>
         This Host
       </T>
     </g>
@@ -316,16 +334,16 @@ function NodeCard({ n, x, h, cx, rowsN, ifc, here }: { n: DiagramNode; x: number
         {nodeName(n.id)}
       </T>
       {n.hostname ? (
-        <T x={x + 40} y={CY + 41} fill={MUTE} size={12} mono>
+        <T x={x + 40} y={CY + 44} fill={MUTE} size={12} mono>
           {clip(n.hostname, 26)}
         </T>
       ) : (
-        <T x={x + 40} y={CY + 41} fill={n.attached ? MUTE : tok.err.c} size={12}>
+        <T x={x + 40} y={CY + 44} fill={n.attached ? MUTE : tok.err.c} size={12}>
           {n.attached ? "Attached to Upstream Router" : "Not Attached to Upstream Router"}
         </T>
       )}
       <StatePill x={x + CW - 12} y={CY + 10} word={roleView(n.role).word} color={roleColor(n.role)} />
-      {here && <HostPill right={pillLeft(x + CW - 12, roleView(n.role).word)} y={CY + 12} />}
+      {here && <HostPill right={pillLeft(x + CW - 12, roleView(n.role).word)} y={CY + 13} />}
       {rows.map(([k, v], i) => (
         <g key={k}>
           <T x={x + 14} y={CY + 68 + i * ROW} fill={MUTE} size={12}>
@@ -408,7 +426,7 @@ function ImsWire({ w, cx, side, yb, boxY, ifc, role }: { w: IMSWire; cx: number;
   return (
     <g>
       <title>{`EasyIMS to ${nodeName(w.node)}: ${w.state}; ${w.lines.join("; ")}`}</title>
-      <BgpPath d={`M${cx} ${yb} V${ym} H${bx}`} st={st} />
+      <BgpPath d={`M${cx} ${yb} V${ym} H${bx}`} st={st} live={w.up && role === "active"} />
       <circle cx={cx} cy={yb} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
       <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
       <IfaceChip x={cx} y={yb + 18} name={ifc?.bgp} />
@@ -451,11 +469,11 @@ function ImsBox({ ims, acx, bcx, yb, roles, here }: { ims: IMSModel; acx: number
           {clip(ims.name, 22)}
         </tspan>
       </T>
-      <T x={x + 40} y={y + 41} fill={MUTE} size={12}>
+      <T x={x + 40} y={y + 44} fill={MUTE} size={12}>
         BGP Peer of Both Nodes
       </T>
       <StatePill x={x + CW - 12} y={y + 10} word={st.word} color={color} />
-      {here && <HostPill right={pillLeft(x + CW - 12, st.word)} y={y + 12} />}
+      {here && <HostPill right={pillLeft(x + CW - 12, st.word)} y={y + 13} />}
       {ims.card.rows.slice(0, IMS_ROWS).map((r, i) => (
         <g key={r.k}>
           <T x={x + 14} y={y + 68 + i * ROW} fill={MUTE} size={12}>
@@ -477,7 +495,7 @@ function pairXs(node: string): { mid: number; inner: number; outer: number; dir:
 }
 
 /** PairWire is one core node's BGP session to one EasyIMS node, straight from the node's card, with its label card on the node's side. */
-function PairWire({ w, yb, h, role }: { w: IMSPairWire; yb: number; h: number; role: string }) {
+function PairWire({ w, yb, h, role, live }: { w: IMSPairWire; yb: number; h: number; role: string; live: boolean }) {
   const st = bgpStroke(w, role);
   const x = pairXs(w.node);
   const upper = w.ims === "a";
@@ -493,7 +511,7 @@ function PairWire({ w, yb, h, role }: { w: IMSPairWire; yb: number; h: number; r
   return (
     <g>
       <title>{`${w.title}: ${w.line1}; ${w.line2}`}</title>
-      <BgpPath d={`M${xv} ${yb} V${ym} H${bx}`} st={st} />
+      <BgpPath d={`M${xv} ${yb} V${ym} H${bx}`} st={st} live={live} />
       <circle cx={xv} cy={yb} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
       <circle cx={bx} cy={ym} r={4} fill={PANEL} stroke={st.label} strokeWidth={2} />
       <LabelCard x={lx} y={ly} side={side} color={st.label} title={w.title} lines={lines} />
@@ -516,11 +534,11 @@ function PairCard({ c, x, y, h, here }: { c: IMSPairCard; x: number; y: number; 
       <T x={x + 40} y={y + 23} weight={700} size={14}>
         {c.title}
       </T>
-      <T x={x + 40} y={y + 41} fill={MUTE} size={12} mono={!!c.hostname}>
+      <T x={x + 40} y={y + 44} fill={MUTE} size={12} mono={!!c.hostname}>
         {c.hostname ? clip(c.hostname, 26) : "BGP Peer of Both Nodes"}
       </T>
       <StatePill x={x + CW - 12} y={y + 10} word={rv.word} color={color} />
-      {here && <HostPill right={pillLeft(x + CW - 12, rv.word)} y={y + 12} />}
+      {here && <HostPill right={pillLeft(x + CW - 12, rv.word)} y={y + 13} />}
       {c.rows.slice(0, PAIR_ROWS).map((r, i) => (
         <g key={r.k}>
           <T x={x + 14} y={y + 68 + i * ROW} fill={MUTE} size={12}>
@@ -615,7 +633,7 @@ function ImsPairBlock({ p, yb, ifaces, roles, hereIMS }: { p: IMSPairModel; yb: 
   return (
     <g role="group" aria-label={`EasyIMS pair: ${p.cards.map((c) => `${c.title} ${roleView(c.role).word}`).join(", ")}; ${imsPairLinesText(p.lines)}`}>
       {p.wires.map((w) => (
-        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} h={h} role={roles[w.node] ?? ""} />
+        <PairWire key={`${w.node}${w.ims}`} w={w} yb={yb} h={h} role={roles[w.node] ?? ""} live={w.up && roles[w.node] === "active" && cards[w.ims]?.role === "active"} />
       ))}
       {/* both sessions leave from the node's BGP loopback: its name between the two wires, or inside the inner one when too long */}
       {["a", "b"].map((n) => {
@@ -634,7 +652,9 @@ function ImsPairBlock({ p, yb, ifaces, roles, hereIMS }: { p: IMSPairModel; yb: 
 const PULSE_CSS = `
 .ha-pulse .ha-glow { opacity: 0; stroke-width: 2; animation: ha-glow 0.8s ease-out; }
 @keyframes ha-glow { 0% { opacity: 0; stroke-width: 2; } 25% { opacity: 0.7; stroke-width: 9; } 100% { opacity: 0; stroke-width: 2; } }
-@media (prefers-reduced-motion: reduce) { .ha-pulse .ha-glow { animation: none; } }
+.ha-flow { animation: ha-flow 0.9s linear infinite; }
+@keyframes ha-flow { to { stroke-dashoffset: -18; } }
+@media (prefers-reduced-motion: reduce) { .ha-pulse .ha-glow, .ha-flow { animation: none; } }
 `;
 
 /**
@@ -714,6 +734,8 @@ export function PairDiagram({ status, now, identities, ims, area, subnet, here }
               </g>
             );
           })}
+          {/* the active node's data path to the router, flowing */}
+          {[a, b].map((n) => (n.role === "active" && n.attached ? <DataPath key={`dp${n.id}`} cx={n.id === a.id ? acx : bcx} color={roleColor("active").c} /> : null))}
           <NodeCard n={a} x={AX} h={CH} cx={acx} rowsN={rowsN} ifc={ifaces[a.id]} here={hereCore === a.id} />
           <NodeCard n={b} x={BX} h={CH} cx={bcx} rowsN={rowsN} ifc={ifaces[b.id]} here={hereCore === b.id} />
           {/* pair link and management heartbeat: green good, amber late, red down; a pulse per new heartbeat */}
@@ -779,6 +801,7 @@ export function PairDiagram({ status, now, identities, ims, area, subnet, here }
         <LegendBox color="var(--color-ok)" text="Active Node" />
         <LegendBox color={BLUE} text="Standby Node" />
         <LegendItem color={BLUE} text="OSPF Transit (Bold: Advertising Node)" />
+        <LegendItem color="var(--color-ok)" text={ims ? "Data Path and Live BGP Session (Flowing: Active Node)" : "Data Path (Flowing: Active Node)"} dashed />
         <LegendItem color="var(--color-ok)" text={ims?.pair ? "Link Good (Glows on Each Heartbeat, Replication Step or EasyIMS Report)" : "Link Good (Glows on Each Heartbeat or Replication Step)"} />
         <LegendItem color="var(--color-warn)" text="Heartbeat Late (Over 3 s)" />
         {ims?.linked && <LegendBgp />}

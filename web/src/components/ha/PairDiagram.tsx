@@ -109,12 +109,12 @@ const VIOLET = { c: "var(--color-violet)", s: "var(--color-violet-soft)" };
 
 /** HostPill marks the card of the host this page is served from, left of the role pill (right is the role pill's left edge). */
 function HostPill({ right, y }: { right: number; y: number }) {
-  const w = textW("This Host", 10.5, false, true) + 16;
+  const w = textW("This Host", 9.5, false, true) + 14;
   return (
     <g>
       <title>The host this page is served from</title>
-      <rect x={right - 8 - w} y={y} width={w} height={18} rx={9} fill={VIOLET.s} stroke={VIOLET.c} />
-      <T x={right - 8 - w / 2} y={y + 12.5} anchor="middle" fill={VIOLET.c} size={10.5} weight={700}>
+      <rect x={right - 8 - w} y={y} width={w} height={16} rx={8} fill={VIOLET.s} stroke={VIOLET.c} />
+      <T x={right - 8 - w / 2} y={y + 11.5} anchor="middle" fill={VIOLET.c} size={9.5} weight={700}>
         This Host
       </T>
     </g>
@@ -307,11 +307,11 @@ function NodeCard({ n, x, h, cx, rowsN, ifc }: { n: DiagramNode; x: number; h: n
       <T x={x + 40} y={CY + 23} weight={700} size={14}>
         {nodeName(n.id)}
       </T>
-      <T x={x + 40} y={CY + 41} fill={n.attached ? MUTE : tok.err.c} size={12}>
+      <T x={x + 40} y={CY + 44} fill={n.attached ? MUTE : tok.err.c} size={12}>
         {n.attached ? "Attached to Upstream Router" : "Not Attached to Upstream Router"}
       </T>
       <StatePill x={x + CW - 12} y={CY + 10} word={roleView(n.role).word} color={roleColor(n.role)} />
-      {n.self && <HostPill right={x + CW - 12 - (roleView(n.role).word.length * 8 + 22)} y={CY + 12} />}
+      {n.self && <HostPill right={x + CW - 12 - (roleView(n.role).word.length * 8 + 22)} y={CY + 13} />}
       {rows.map(([k, v], i) => (
         <g key={k}>
           <T x={x + 14} y={CY + 68 + i * ROW} fill={MUTE} size={12}>
@@ -438,7 +438,7 @@ function CoreBox({ core, ends, yb, roles }: { core: CoreModel; ends: { id: strin
           {clip(core.name, 22)}
         </tspan>
       </T>
-      <T x={x + 40} y={y + 41} fill={MUTE} size={12}>
+      <T x={x + 40} y={y + 44} fill={MUTE} size={12}>
         BGP Peer of Both Nodes
       </T>
       <StatePill x={x + CW - 12} y={y + 10} word={st.word} color={color} />
@@ -502,7 +502,7 @@ function PairCard({ c, x, y, h }: { c: CorePairCard; x: number; y: number; h: nu
       <T x={x + 40} y={y + 23} weight={700} size={14}>
         {c.title}
       </T>
-      <T x={x + 40} y={y + 41} fill={MUTE} size={12} mono={!!c.hostname}>
+      <T x={x + 40} y={y + 44} fill={MUTE} size={12} mono={!!c.hostname}>
         {c.hostname ? clip(c.hostname, 26) : "BGP Peer of Both Nodes"}
       </T>
       <StatePill x={x + CW - 12} y={y + 10} word={rv.word} color={color} />

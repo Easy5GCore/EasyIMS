@@ -593,3 +593,9 @@ func (c *Client) HADiagram(ctx context.Context) (map[string]any, error) {
 	}
 	return m, nil
 }
+
+// PostPair sends this EasyIMS pair's state to the core (POST /link/pair-state),
+// in the heartbeat's status.pair shape, between heartbeats.
+func (c *Client) PostPair(ctx context.Context, p *Pair) error {
+	return c.do(ctx, http.MethodPost, "/link/pair-state", map[string]any{"pair": p}, nil)
+}
