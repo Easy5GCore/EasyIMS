@@ -464,6 +464,14 @@ func (l *Link) followCore(version string) {
 	}
 }
 
+// heartbeatStatus is the status map of every heartbeat. The version rides
+// inside it (not as a new top-level field) so a newer EasyIMS still works
+// against an older core, which keeps the value on its link row when it
+// reads one.
+func heartbeatStatus() map[string]any {
+	return map[string]any{"mode": "subscribers_only", "version": version.Version}
+}
+
 // Beat sends one heartbeat and records the contact (or the failure).
 func (s *Service) Beat(ctx context.Context) error {
 	c, l, err := s.Client(ctx)
@@ -474,7 +482,7 @@ func (s *Service) Beat(ctx context.Context) error {
 	var rev int64
 	var nodes []LinkNode
 	gotManifest := false
-	err = c.Heartbeat(ctx, map[string]any{"mode": "subscribers_only"})
+	err = c.Heartbeat(ctx, heartbeatStatus())
 	if err == nil {
 		// The manifest refresh feeds the pool routes card; its failure is
 		// the heartbeat's failure too, so it shows on the link.
