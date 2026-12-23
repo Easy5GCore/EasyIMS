@@ -341,7 +341,7 @@ test("upWords: a session's uptime", () => {
 test("the words around the picture", () => {
   const v = clusterView(fixture(), NOW);
   assert.equal(v.footer, "Cluster View: From Core Node B, 3 s Ago");
-  assert.equal(v.transit, "L3 Transit - OSPF");
+  assert.equal(v.transit, "L3 Transit: OSPF");
   assert.equal(v.pairs[1].source, "Read: The Link Heartbeat, 3 s Ago");
   assert.equal(v.pairs[2].reason, "The ePDG nodes' management addresses are not set");
   assert.equal(v.pairs[2].source, "Read: Nothing to Read");

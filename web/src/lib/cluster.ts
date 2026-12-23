@@ -18,7 +18,7 @@ export type ClusterTone = "ok" | "warn" | "err" | "info" | "neutral";
 /** The model's version. */
 export const CLUSTER_SCHEMA = "easycore.cluster/v1";
 
-/** Every pair kind, in the model's order (the diagram's columns are in clusterlayout.ts's DRAW_ORDER). */
+/** Every pair kind, in the model's order (the diagram's order along the transit is clusterlayout.ts's SPINE). */
 export const CLUSTER_KINDS: ClusterKind[] = ["core", "ims", "epdg", "dns"];
 
 export interface ClusterAddress {
@@ -649,5 +649,5 @@ export function clusterView(m: ClusterModel | null | undefined, nowMs: number, h
   const summary = `The EasyCore cluster: ${pairs
     .map((p) => `${p.title} ${p.stateWord}${p.reason ? ` (${p.reason})` : ""}: ${p.nodes.map((n) => `${n.title} ${n.empty ? "none" : n.roleWord}${n.holds ? " holding the floating addresses" : ""}${n.here ? " (this host)" : ""}`).join(", ")}`)
     .join("; ")}. ${links.map((l) => `${l.title}: ${l.bgp ? `${l.lines[0]}${l.sessions.length ? ` (${l.sessions.map((c) => `${c.title} ${c.detail}`).join(", ")})` : ""}` : l.up ? "working" : l.tone === "err" ? "down" : "not known"}`).join("; ")}.`;
-  return { pairs, links, reporter, at: m?.at ?? "", footer, transit: l3 ? "L3 Transit - OSPF" : "Service Network", summary, here: h };
+  return { pairs, links, reporter, at: m?.at ?? "", footer, transit: l3 ? "L3 Transit: OSPF" : "Service Network", summary, here: h };
 }

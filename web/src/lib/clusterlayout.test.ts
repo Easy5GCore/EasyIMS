@@ -1,12 +1,15 @@
 // Run: npm --prefix web test. The cluster diagram's layout is clean in every
-// shape of the cluster: no two lines cross or touch, no line runs through a
-// box, no label overlaps, nothing leaves the canvas; and every BGP session is
-// its own line from its own core node to its own node of the other pair.
+// shape of the cluster, in both orientations: the transit is one straight
+// line through every node's Transit row, no two lines cross or touch or run
+// close, no line runs through a box, no label overlaps or strays from its
+// line, nothing leaves the canvas; and every BGP session is its own line from
+// its own core node to its own node of the other pair. The check itself is
+// shown to catch each kind of fault.
 // SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see cluster.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clusterView, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
-import { cardId, checkLayout, DRAW_ORDER, layoutCluster, segments, type ClusterLayout } from "./clusterlayout.ts";
+import { cardId, checkLayout, layoutCluster, ORIENTATIONS, routeOf, SPINE, TRANSIT_DY, type ClusterLayout, type LPath, type Orientation, type Pt } from "./clusterlayout.ts";
 
 const AT = "2026-01-01T10:00:00Z";
 const NOW = Date.parse(AT) + 3000;
@@ -108,109 +111,176 @@ function shapes(): [string, ClusterModel | null][] {
   return out;
 }
 
+const HERES = [null, { kind: "core" as const, node: "a" }, { kind: "dns" as const, node: "b" }];
+
 const layouts = (): [string, ClusterLayout][] =>
   shapes().flatMap(([name, m]) =>
-    [null, { kind: "core" as const, node: "a" }, { kind: "dns" as const, node: "b" }].map((here): [string, ClusterLayout] => [`${name} (here: ${here ? `${here.kind} ${here.node}` : "none"})`, layoutCluster(clusterView(m, NOW, here))]),
+    HERES.flatMap((here) => ORIENTATIONS.map((o): [string, ClusterLayout] => [`${name} (${o}, here: ${here ? `${here.kind} ${here.node}` : "none"})`, layoutCluster(clusterView(m, NOW, here), o)])),
   );
 
-test("the drawing is clean in every shape: no crossings, no overlaps, nothing off the canvas", () => {
-  for (const [name, L] of layouts()) assert.deepEqual(checkLayout(L), [], name);
+test("the drawing is clean in every shape and both orientations: one straight transit, no crossings, no overlaps, nothing off the canvas", () => {
+  const all = layouts();
+  assert.equal(all.length, 9 * 3 * 2);
+  for (const [name, L] of all) assert.deepEqual(checkLayout(L), [], name);
 });
+
+const everySession = (): ClusterModel => {
+  const m = full();
+  m.bgp = [...all4("ims"), ...all4("dns")];
+  return m;
+};
+
+for (const o of ORIENTATIONS)
+  test(`${o}: the transit is one straight line from the router through every card's Transit row, in order`, () => {
+    const L = layoutCluster(clusterView(everySession(), NOW), o);
+    const t = L.paths.filter((p) => p.kind === "transit");
+    assert.equal(t.length, 1);
+    const [a, b] = t[0].pts;
+    assert.equal(t[0].pts.length, 2);
+    // Wide: across (y fixed); Tall: down (x fixed). It starts on the router.
+    const k = o === "wide" ? 1 : 0;
+    assert.equal(a[k], b[k]);
+    assert.equal(o === "wide" ? a[0] : a[1], o === "wide" ? L.router.x + L.router.w : L.router.y + L.router.h);
+    // The cards in the spine's order along it, each crossed at its Transit row.
+    assert.deepEqual(
+      L.cards.map((c) => [c.kind, c.id]),
+      SPINE[o].map((s) => [s.kind, s.id]),
+    );
+    const along = L.cards.map((c) => (o === "wide" ? c.box.x : c.box.y));
+    assert.deepEqual([...along].sort((m, n) => m - n), along);
+    for (const c of L.cards) {
+      if (o === "wide") assert.equal(a[1], c.box.y + TRANSIT_DY);
+      else assert.ok(a[0] > c.box.x && a[0] < c.box.x + c.box.w && c.row.y < c.tap[1] && c.tap[1] < c.row.y + c.row.h);
+    }
+    // No other line meets it: every BGP line and pair line keeps to one side.
+    const side = (p: LPath) => new Set(p.pts.map((q) => Math.sign(o === "wide" ? a[1] - q[1] : a[0] - q[0])));
+    for (const p of L.paths.filter((x) => x.kind !== "transit")) assert.equal(side(p).size, 1, p.id);
+  });
 
 test("every BGP session is its own line, from its own core node to its own node of the other pair", () => {
-  const m = full();
-  m.bgp = [...all4("ims"), session("a", "dns", "b", "Idle")];
-  const L = layoutCluster(clusterView(m, NOW));
+  for (const o of ORIENTATIONS) {
+    const m = full();
+    m.bgp = [...all4("ims"), session("a", "dns", "b", "Idle")];
+    const L = layoutCluster(clusterView(m, NOW), o);
+    assert.deepEqual(
+      L.bgp.map((b) => [b.id, b.path.ends]),
+      [
+        ["bgp:ims:aa", [cardId("core", "a"), cardId("ims", "a")]],
+        ["bgp:ims:ab", [cardId("core", "a"), cardId("ims", "b")]],
+        ["bgp:ims:ba", [cardId("core", "b"), cardId("ims", "a")]],
+        ["bgp:ims:bb", [cardId("core", "b"), cardId("ims", "b")]],
+        ["bgp:dns:aa", [cardId("core", "a"), cardId("dns", "a")]],
+        ["bgp:dns:ab", [cardId("core", "a"), cardId("dns", "b")]],
+        ["bgp:dns:ba", [cardId("core", "b"), cardId("dns", "a")]],
+        ["bgp:dns:bb", [cardId("core", "b"), cardId("dns", "b")]],
+      ],
+      o,
+    );
+    // Each line carries its own state, and its own label.
+    assert.deepEqual(
+      L.bgp.filter((b) => b.peer === "dns").map((b) => [b.s.title, b.s.detail, b.s.tone]),
+      [
+        ["Core A \u2192 DNS A", "Not Configured", "neutral"],
+        ["Core A \u2192 DNS B", "Down: Idle", "err"],
+        ["Core B \u2192 DNS A", "Not Configured", "neutral"],
+        ["Core B \u2192 DNS B", "Not Configured", "neutral"],
+      ],
+    );
+    assert.deepEqual(
+      L.bgp.map((b) => b.label.of),
+      L.bgp.map((b) => b.id),
+    );
+    // The live one: the active core node (b) with EasyIMS's active node (a).
+    assert.deepEqual(
+      L.bgp.filter((b) => b.s.live).map((b) => b.id),
+      ["bgp:ims:ba"],
+    );
+  }
+  // Wide: Core A's arcs above the transit, Core B's below, the neighbours across their gap; Tall: Core A's on the left, Core B's on the right.
+  const side = (o: Orientation, k: string) => {
+    const r = routeOf(o, k.slice(0, 3) as "ims" | "dns", k.slice(4));
+    return r && !r.gap ? r.side : "gap";
+  };
+  const keys = ["ims:aa", "ims:ab", "ims:ba", "ims:bb", "dns:aa", "dns:ab", "dns:ba", "dns:bb"];
   assert.deepEqual(
-    L.bgp.map((b) => [b.id, b.path.ends]),
-    [
-      ["bgp:ims:aa", [cardId("core", "a"), cardId("ims", "a")]],
-      ["bgp:ims:ab", [cardId("core", "a"), cardId("ims", "b")]],
-      ["bgp:ims:ba", [cardId("core", "b"), cardId("ims", "a")]],
-      ["bgp:ims:bb", [cardId("core", "b"), cardId("ims", "b")]],
-      ["bgp:dns:aa", [cardId("core", "a"), cardId("dns", "a")]],
-      ["bgp:dns:ab", [cardId("core", "a"), cardId("dns", "b")]],
-      ["bgp:dns:ba", [cardId("core", "b"), cardId("dns", "a")]],
-      ["bgp:dns:bb", [cardId("core", "b"), cardId("dns", "b")]],
-    ],
+    keys.map((k) => side("wide", k)),
+    [1, "gap", -1, -1, 1, 1, "gap", -1],
   );
-  // Each line carries its own state.
   assert.deepEqual(
-    L.bgp.filter((b) => b.peer === "dns").map((b) => [b.s.title, b.s.detail, b.s.tone]),
-    [
-      ["Core A \u2192 DNS A", "Not Configured", "neutral"],
-      ["Core A \u2192 DNS B", "Down: Idle", "err"],
-      ["Core B \u2192 DNS A", "Not Configured", "neutral"],
-      ["Core B \u2192 DNS B", "Not Configured", "neutral"],
-    ],
+    keys.map((k) => side("tall", k)),
+    [1, 1, -1, -1, 1, 1, -1, -1],
   );
-  // The live one: the active core node (b) with EasyIMS's active node (a).
-  assert.deepEqual(
-    L.bgp.filter((b) => b.s.live).map((b) => b.id),
-    ["bgp:ims:ba"],
-  );
-  // The columns, left to right, and both buses: Node A on the top one, Node B on the bottom one.
-  assert.deepEqual(DRAW_ORDER, ["ims", "core", "dns", "epdg"]);
-  assert.deepEqual(
-    L.drops.map((d) => [d.path.id, d.path.pts[d.id === "a" ? 0 : 1][1]]),
-    DRAW_ORDER.flatMap((k) => [
-      [`drop:${k}:a`, L.buses[0].y],
-      [`drop:${k}:b`, L.bus2],
-    ]),
-  );
-  assert.equal(L.buses.slice(1).every((b) => b.text === "Transit: Same Segment"), true);
 });
 
-test("a pair that is not set up has no BGP lines; a single node's empty slot has none either", () => {
-  const m = full();
-  m.pairs = m.pairs!.map((p) => (p.kind === "dns" ? { kind: "dns", product: "EasyDNS", state: "absent", paired: false, degraded: false, floating: [], nodes: [], source: "none" } : p.kind === "ims" ? single(p) : p));
-  m.bgp = [session("a", "ims", "a", "Established", 60), session("b", "ims", "a", "Established", 60)];
-  const L = layoutCluster(clusterView(m, NOW));
-  assert.deepEqual(
-    L.bgp.map((b) => b.id),
-    ["bgp:ims:aa", "bgp:ims:ba"],
-  );
-  assert.equal(L.drops.some((d) => d.path.id === "drop:ims:b"), false);
+test("a pair that is not set up has no BGP lines; a single node's empty slot has none either, and the transit still crosses it", () => {
+  for (const o of ORIENTATIONS) {
+    const m = full();
+    m.pairs = m.pairs!.map((p) => (p.kind === "dns" ? { kind: "dns", product: "EasyDNS", state: "absent", paired: false, degraded: false, floating: [], nodes: [], source: "none" } : p.kind === "ims" ? single(p) : p));
+    m.bgp = [session("a", "ims", "a", "Established", 60), session("b", "ims", "a", "Established", 60)];
+    const L = layoutCluster(clusterView(m, NOW), o);
+    assert.deepEqual(
+      L.bgp.map((b) => b.id),
+      ["bgp:ims:aa", "bgp:ims:ba"],
+    );
+    assert.equal(L.cards.length, 8);
+    assert.equal(L.paths.some((p) => p.ends.includes(cardId("ims", "b")) && p.kind === "bgp"), false);
+    assert.deepEqual(checkLayout(L), []);
+  }
 });
 
-test("the check finds a crossing, a touch, a line through a box, an overlap and a line off its box", () => {
-  const L = layoutCluster(clusterView(full(), NOW));
-  const base = { W: L.W, H: L.H, boxes: L.boxes, buses: L.buses };
-  const core = L.cards.find((c) => c.kind === "core" && c.id === "a")!.box;
-  const ims = L.cards.find((c) => c.kind === "ims" && c.id === "b")!.box;
-  // A diagonal BGP line drawn straight across the gap crosses Core B to EasyIMS Node A's... any line it meets.
-  const bad = { id: "bgp:bad", kind: "bgp" as const, pts: [[core.x, core.y + core.h - 30], [core.x - 40, core.y + core.h - 30], [core.x - 40, L.yB + L.ch + 40], [ims.x + ims.w, L.yB + L.ch + 40]] as [number, number][], ends: [core.id, ims.id] };
-  const found = checkLayout({ ...base, paths: [...L.paths, bad] });
-  assert.equal(
-    found.some((p) => /^lines bgp:bad\[\d\] and bgp:ims:bb\[0\] cross/.test(p) || /^lines bgp:ims:bb\[0\] and bgp:bad\[\d\] cross/.test(p)),
-    true,
-    found.join("\n"),
-  );
-  // A line through a card that is not its end.
-  const through = { id: "drop:x", kind: "drop" as const, pts: [[core.x + 100, L.buses[0].y], [core.x + 100, L.yB + 10]] as [number, number][], ends: [core.id] };
-  assert.equal(
-    checkLayout({ ...base, paths: [...L.paths, through] }).some((p) => p.startsWith("line drop:x[0] runs through card:core:b")),
-    true,
-  );
-  // Two labels on top of each other.
-  const lab = L.bgp[0].label;
-  assert.equal(
-    checkLayout({ ...base, paths: L.paths, boxes: [...L.boxes, { ...lab, id: "label:twin" }] }).some((p) => p.includes("label:twin") && p.includes("overlap")),
-    true,
-  );
-  // A BGP line that stops short of its card.
-  const short = { ...L.bgp[0].path, id: "bgp:short", pts: [[L.bgp[0].path.pts[0][0] - 5, L.bgp[0].path.pts[0][1] + 7], [L.bgp[0].path.pts[1][0], L.bgp[0].path.pts[0][1] + 7]] as [number, number][] };
-  assert.equal(
-    checkLayout({ ...base, paths: [...L.paths, short] }).some((p) => p === "line bgp:short does not start on card:core:a"),
-    true,
-  );
-  // Two lines that touch end to side.
-  const touch = { id: "bgp:touch", kind: "bgp" as const, pts: [[core.x, L.bgp[0].path.pts[0][1] + 4], [core.x - 60, L.bgp[0].path.pts[0][1] + 4], [core.x - 60, L.bgp[0].path.pts[0][1]]] as [number, number][], ends: [core.id, core.id] };
-  assert.equal(
-    checkLayout({ ...base, paths: [...L.paths, touch] }).some((p) => p.includes("bgp:touch") && p.includes("touch")),
-    true,
-  );
-  // The bus is cut at its taps: a drop meets it at an end, not across it.
-  const segs = segments(L).filter((s) => s.owner === "bus:top");
-  assert.equal(segs.length, L.buses[0].taps.length + 1);
-});
+for (const o of ORIENTATIONS)
+  test(`${o}: the check finds a broken transit, a crossing, a touch, a line through a box, lines too close, an overlap, a stray label and a line off its box`, () => {
+    const L = layoutCluster(clusterView(everySession(), NOW), o);
+    const base = { W: L.W, H: L.H, boxes: L.boxes, paths: L.paths, cards: L.cards };
+    const tr = L.transit.path;
+    const [a, b] = tr.pts;
+    const has = (found: string[], re: RegExp) => assert.equal(found.some((p) => re.test(p)), true, `${re}\n${found.join("\n")}`);
+    const without = (id: string) => L.paths.filter((p) => p.id !== id);
+    // The transit in two pieces (a gap between them), and bent.
+    const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const cut = o === "wide" ? 140 : 120;
+    const p1 = { ...tr, id: "transit", pts: [a, o === "wide" ? [mid[0] - cut, a[1]] : [a[0], mid[1] - cut]] as Pt[] };
+    const p2 = { ...tr, id: "transit:2", pts: [o === "wide" ? [mid[0] + cut, a[1]] : [a[0], mid[1] + cut], b] as Pt[] };
+    has(checkLayout({ ...base, paths: [p1, p2, ...without("transit")] }), /^the transit is drawn as 2 lines, not one$/);
+    has(checkLayout({ ...base, paths: [p1, ...without("transit")] }), /^the transit does not cross card:/);
+    const bent = { ...tr, pts: [a, mid, [mid[0] + 7, mid[1] + 7], b] as Pt[] };
+    has(checkLayout({ ...base, paths: [bent, ...without("transit")] }), /^the transit bends or breaks/);
+    // A transit off the Transit rows (still through the cards).
+    const off = { ...tr, pts: tr.pts.map((q) => (o === "wide" ? [q[0], q[1] + 40] : [q[0] + 150, q[1]])) as Pt[] };
+    has(checkLayout({ ...base, paths: [off, ...without("transit")] }), /^the transit misses the Transit row of card:/);
+    // A BGP line straight across the transit.
+    const core = L.cards.find((c) => c.kind === "core" && c.id === "a")!.box;
+    const cross: LPath = o === "wide" ? { id: "bgp:x", kind: "bgp", pts: [[core.x - 30, core.y - 40], [core.x - 30, core.y + core.h + 40]], ends: [] } : { id: "bgp:x", kind: "bgp", pts: [[core.x - 40, core.y - 30], [core.x + core.w + 40, core.y - 30]], ends: [] };
+    has(checkLayout({ ...base, paths: [...L.paths, cross] }), /^lines transit\[0\] and bgp:x\[0\] cross/);
+    // A line cutting across a BGP line's long run.
+    const s0 = L.bgp.find((x) => x.id === "bgp:dns:aa")!.path;
+    const [q1, q2] = [s0.pts[1], s0.pts[2]];
+    const [mx, my] = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
+    const cutAcross: LPath = { id: "bgp:cut", kind: "bgp", pts: o === "wide" ? [[mx, my - 15], [mx, my + 15]] : [[mx - 15, my], [mx + 15, my]], ends: [] };
+    has(checkLayout({ ...base, paths: [...L.paths, cutAcross] }), /^lines bgp:dns:aa\[1\] and bgp:cut\[0\] cross/);
+    // A line through a card that is not its end.
+    const cb = L.cards.find((c) => c.kind === "core" && c.id === "b")!.box;
+    const through: LPath = { id: "bgp:through", kind: "bgp", pts: [[cb.x + cb.w / 2, cb.y + cb.h + 30], [cb.x + cb.w / 2, cb.y + cb.h - 30]], ends: [] };
+    has(checkLayout({ ...base, paths: [...L.paths, through] }), /^line bgp:through\[0\] runs through card:core:b/);
+    // Two lines that touch end to side.
+    const ln = L.bgp[0].path;
+    const touch: LPath = { id: "bgp:touch", kind: "bgp", pts: [ln.pts[1], [ln.pts[1][0] - 60, ln.pts[1][1] - 60]], ends: [] };
+    has(checkLayout({ ...base, paths: [...L.paths, touch] }), /bgp:touch.* touch|touch.*bgp:touch/);
+    // A line hugging another, 4 apart.
+    const hug: LPath = { ...ln, id: "bgp:hug", pts: ln.pts.slice(1, 3).map((q) => (o === "wide" ? [q[0], q[1] - 4] : [q[0] - 4, q[1]])) as Pt[], ends: [] };
+    has(checkLayout({ ...base, paths: [...L.paths, hug] }), /^lines .* run 4 apart/);
+    // A line hugging a card it does not belong to, 4 off its edge.
+    const hb: LPath = o === "wide" ? { id: "bgp:hugbox", kind: "bgp", pts: [[cb.x + 20, cb.y + cb.h + 4], [cb.x + cb.w - 20, cb.y + cb.h + 4]], ends: [] } : { id: "bgp:hugbox", kind: "bgp", pts: [[cb.x + cb.w + 4, cb.y + 20], [cb.x + cb.w + 4, cb.y + cb.h - 20]], ends: [] };
+    has(checkLayout({ ...base, paths: [...L.paths, hb] }), /^line bgp:hugbox\[0\] runs 4 from card:core:b/);
+    // Two labels on top of each other.
+    const lab = L.bgp[0].label;
+    has(checkLayout({ ...base, boxes: [...L.boxes, { ...lab, id: "label:twin" }] }), /label:twin.*overlap|overlap.*label:twin/);
+    // A label far from its line.
+    has(checkLayout({ ...base, boxes: L.boxes.map((x) => (x.id === lab.id ? { ...x, x: L.W - x.w - 1, y: L.H - x.h - 1 } : x)) }), new RegExp(`^label ${lab.id} is far from its line$`));
+    // A BGP line that stops short of its card.
+    const p0 = L.bgp[0].path;
+    const short = { ...p0, pts: [[p0.pts[0][0] + (o === "wide" ? 0 : -5), p0.pts[0][1] + (o === "wide" ? -5 : 0)], ...p0.pts.slice(1)] as Pt[] };
+    has(checkLayout({ ...base, paths: L.paths.map((x) => (x.id === p0.id ? short : x)) }), new RegExp(`^line ${p0.id} does not start on card:core:a$`));
+    // Off the canvas.
+    has(checkLayout({ ...base, W: L.W - 40 }), /leaves the canvas/);
+  });
