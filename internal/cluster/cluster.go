@@ -31,6 +31,34 @@ type Model struct {
 	// Reporter is the core node that built it.
 	Reporter string `json:"reporter" example:"a" doc:"The core node that built the model: a or b; empty on a single core"`
 	Pairs    []Pair `json:"pairs" doc:"Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)"`
+	// BGP is every BGP session of the core nodes with the other pairs'
+	// nodes (empty, never nil, once Normalized).
+	BGP []BGPSession `json:"bgp" required:"false" doc:"Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)"`
+}
+
+// NormalizeBGP gives the sessions their empty form.
+func (m *Model) NormalizeBGP() {
+	if m.BGP == nil {
+		m.BGP = []BGPSession{}
+	}
+}
+
+// BGPEnd is one end of a BGP session.
+type BGPEnd struct {
+	Pair string `json:"pair" enum:"core,ims,epdg,dns" doc:"The pair's kind"`
+	Node string `json:"node" enum:"a,b" doc:"The pair's node"`
+}
+
+// BGPSession is one BGP session from a core node to another pair's node.
+type BGPSession struct {
+	From    BGPEnd `json:"from" doc:"The core node"`
+	To      BGPEnd `json:"to" doc:"The other pair's node"`
+	Address string `json:"address,omitempty" required:"false" doc:"The neighbor address the core node peers with (the other node's loopback)"`
+	State   string `json:"state" doc:"FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle"`
+	// UpSince is when the session came up (nil when it is not Established).
+	UpSince          *time.Time `json:"up_since,omitempty" required:"false" doc:"When the session came up; absent when it is not Established"`
+	PrefixesSent     *int       `json:"prefixes_sent,omitempty" required:"false" doc:"Prefixes the core node announces (the UE pools on the active core node)"`
+	PrefixesReceived *int       `json:"prefixes_received,omitempty" required:"false" doc:"Prefixes the other node announces to the core node"`
 }
 
 // Pair is one product's pair (or single node).

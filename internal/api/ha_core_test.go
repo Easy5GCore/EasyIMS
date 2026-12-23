@@ -243,6 +243,10 @@ func TestCorePairForTheHeartbeat(t *testing.T) {
 	if b.ID != "b" || b.Role != "unknown" || b.Management != "192.0.2.11" || b.BGPAddress != "198.51.100.111" || b.Version != "9.9.9" {
 		t.Errorf("node b %+v", b)
 	}
+	// Each node's transit and pair link (ha0) address, for the core's cluster view.
+	if a.Transit != "198.51.100.10" || a.Link != "192.0.2.110" || b.Transit != "198.51.100.11" || b.Link != "192.0.2.111" {
+		t.Errorf("transit and ha0 addresses: %+v %+v", a, b)
+	}
 }
 
 func TestCorePairService(t *testing.T) {

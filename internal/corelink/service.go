@@ -569,6 +569,11 @@ type PairNode struct {
 	Role       string `json:"role"`
 	Management string `json:"management"`
 	BGPAddress string `json:"bgp_address"`
+	// Transit and Link are the node's own L3 transit address (its OSPF
+	// interface) and its pair link (ha0) address, from the node identity;
+	// empty when not set. The core's cluster view shows them.
+	Transit string `json:"transit,omitempty"`
+	Link    string `json:"link,omitempty"`
 	// Version is the node's EasyIMS version, as last heard for the peer
 	// (empty when unknown).
 	Version string `json:"version"`

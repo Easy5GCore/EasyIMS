@@ -7816,6 +7816,43 @@ export interface components {
              */
             purpose: string;
         };
+        ClusterBGPEnd: {
+            /**
+             * @description The pair's node
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * @description The pair's kind
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
+        };
+        ClusterBGPSession: {
+            /** @description The neighbor address the core node peers with (the other node's loopback) */
+            address?: string;
+            /** @description The core node */
+            from: components["schemas"]["ClusterBGPEnd"];
+            /**
+             * Format: int64
+             * @description Prefixes the other node announces to the core node
+             */
+            prefixes_received?: number;
+            /**
+             * Format: int64
+             * @description Prefixes the core node announces (the UE pools on the active core node)
+             */
+            prefixes_sent?: number;
+            /** @description FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle */
+            state: string;
+            /** @description The other pair's node */
+            to: components["schemas"]["ClusterBGPEnd"];
+            /**
+             * Format: date-time
+             * @description When the session came up; absent when it is not Established
+             */
+            up_since?: string;
+        };
         ClusterHealth: {
             /** @description The nodes hear each other */
             heartbeat_up?: boolean;
@@ -7843,6 +7880,8 @@ export interface components {
              * @description When the reporting core node built the model
              */
             at: string;
+            /** @description Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out) */
+            bgp?: components["schemas"]["ClusterBGPSession"][];
             /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up) */
             pairs: components["schemas"]["ClusterPair"][];
             /**
@@ -13587,8 +13626,10 @@ export interface components {
             holds?: boolean;
             hostname: string;
             id: string;
+            link?: string;
             management: string;
             role: string;
+            transit?: string;
             version: string;
         };
         Passkey: {

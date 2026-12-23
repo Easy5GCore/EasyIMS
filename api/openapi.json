@@ -5715,6 +5715,76 @@
         ],
         "type": "object"
       },
+      "ClusterBGPEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "description": "The pair's node",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair's kind",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
+        ],
+        "type": "object"
+      },
+      "ClusterBGPSession": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The neighbor address the core node peers with (the other node's loopback)",
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The core node"
+          },
+          "prefixes_received": {
+            "description": "Prefixes the other node announces to the core node",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prefixes_sent": {
+            "description": "Prefixes the core node announces (the UE pools on the active core node)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The other pair's node"
+          },
+          "up_since": {
+            "description": "When the session came up; absent when it is not Established",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "state"
+        ],
+        "type": "object"
+      },
       "ClusterHealth": {
         "additionalProperties": false,
         "properties": {
@@ -5758,6 +5828,13 @@
             "description": "When the reporting core node built the model",
             "format": "date-time",
             "type": "string"
+          },
+          "bgp": {
+            "description": "Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterBGPSession"
+            },
+            "type": "array"
           },
           "pairs": {
             "description": "Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)",
@@ -21155,10 +21232,16 @@
           "id": {
             "type": "string"
           },
+          "link": {
+            "type": "string"
+          },
           "management": {
             "type": "string"
           },
           "role": {
+            "type": "string"
+          },
+          "transit": {
             "type": "string"
           },
           "version": {

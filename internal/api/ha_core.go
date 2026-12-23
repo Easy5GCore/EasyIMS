@@ -446,8 +446,8 @@ func (s *Server) standbyCoreReport(w http.ResponseWriter, req *http.Request, wri
 
 // CorePair is this node's pair as the core link's heartbeat reports it
 // (corelink.Service.HAPair): both nodes with their roles from the
-// controller, their management and BGP loopback addresses from the node
-// identity, this node's version and the peer's from its last signed report
+// controller, their management, BGP loopback, transit and pair link (ha0)
+// addresses from the node identity, this node's version and the peer's from its last signed report
 // (empty when unknown). Nil on a single node or when the controller has
 // published no status yet.
 func (s *Server) CorePair(ctx context.Context) *corelink.Pair {
@@ -461,9 +461,9 @@ func (s *Server) CorePair(ctx context.Context) *corelink.Pair {
 		return nil
 	}
 	self := corelink.PairNode{ID: string(n.ID), Hostname: n.Hostname, Role: string(st.Role),
-		Management: addrString(n.Management), BGPAddress: addrString(n.Loopback), Version: version.Version}
+		Management: addrString(n.Management), BGPAddress: addrString(n.Loopback), Transit: addrString(n.Transit), Link: addrString(n.Link), Version: version.Version}
 	peer := corelink.PairNode{ID: string(n.Peer.ID), Hostname: n.Peer.Hostname, Role: string(st.Peer.Role),
-		Management: addrString(n.Peer.Management), BGPAddress: addrString(n.Peer.Loopback)}
+		Management: addrString(n.Peer.Management), BGPAddress: addrString(n.Peer.Loopback), Transit: addrString(n.Peer.Transit), Link: addrString(n.Peer.Link)}
 	if st.Peer.Lost || peer.Role == "" {
 		peer.Role = "unknown"
 	}

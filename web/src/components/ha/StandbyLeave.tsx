@@ -81,7 +81,7 @@ export function StandbyLeave({ node, peer }: { node: string; peer: string }) {
     <Card>
       <CardHeader
         title="Take this node out of the pair"
-        description={`For a node whose pair was dissolved on node ${peer || "the other node"}, or which that node replaced. Afterwards node ${node} serves nothing, starts no IMS service at boot and offers a join code again.`}
+        description={`For a node whose pair was dissolved on ${peer ? `Node ${peer.toUpperCase()}` : "the other node"}, or which that node replaced. Afterwards Node ${node.toUpperCase()} serves nothing, starts no IMS service at boot and offers a join code again.`}
         actions={
           <Button variant="danger" onClick={() => setOpen(true)}>
             <LogOut className="size-4" /> Leave the pair…
@@ -91,7 +91,7 @@ export function StandbyLeave({ node, peer }: { node: string; peer: string }) {
       <Dialog
         open={open}
         onOpenChange={close}
-        title={`Take node ${node} out of its pair?`}
+        title={`Take Node ${node.toUpperCase()} out of its pair?`}
         description={`This node is not active. ${PRODUCT.agent} ha leave runs on it: the same as the command line.`}
         footer={
           done ? (
@@ -136,7 +136,7 @@ export function StandbyLeave({ node, peer }: { node: string; peer: string }) {
                 <>
                   <p>{outcome.text}</p>
                   <p className="mt-2">
-                    Forcing leaves the pair with no standby; node {peer || "?"}, when it returns, runs alone until you Replace this node from it or dissolve the pair
+                    Forcing leaves the pair with no standby; Node {(peer || "?").toUpperCase()}, when it returns, runs alone until you Replace this node from it or dissolve the pair
                     there.
                   </p>
                 </>

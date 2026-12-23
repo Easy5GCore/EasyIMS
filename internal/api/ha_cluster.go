@@ -209,6 +209,7 @@ func assembleCluster(core *cluster.Model, reason string, own cluster.Pair, now t
 			p.Normalize()
 			m.Pairs = append(m.Pairs, p)
 		}
+		m.NormalizeBGP()
 		return m
 	}
 	m := *core
@@ -228,6 +229,7 @@ func assembleCluster(core *cluster.Model, reason string, own cluster.Pair, now t
 	for i := range m.Pairs {
 		m.Pairs[i].Normalize()
 	}
+	m.BGP = append([]cluster.BGPSession{}, core.BGP...)
 	return m
 }
 

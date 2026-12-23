@@ -1104,7 +1104,7 @@ export function wrapWords(t: string, n: number): string[] {
 
 /** coreWire words one session (or the lack of one). */
 export function coreWire(ims: string, core: string, s: CoreNeighborLike | undefined, n: { reported: boolean; detail?: string }): CoreWire {
-  const to = `IMS node ${ims} to core node ${core || "-"}`;
+  const to = `IMS ${nodeName(ims)} to Core ${nodeName(core || "-")}`;
   if (!n.reported) {
     const detail = n.detail || "this node did not report";
     return { ims, core, tone: "neutral", dashed: true, line1: "Not Known", line2: capFirst(detail), up: false, address: "", hover: `${to}: not known (${detail})`, state: "UNKNOWN", received: 0, lines: wrapWords(capFirst(detail), 34).slice(0, 3) };
