@@ -90,7 +90,9 @@ the core.
 ![The eight virtual machines](docs/images/architecture/architecture-vms.png)
 
 The full stack is EasyIMS (voice and messaging), [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS)
-(the 4G and 5G packet core) and an ePDG for Wi-Fi calling. It is routed at layer 3 by default: every
+(the 4G and 5G packet core), an ePDG for Wi-Fi calling
+([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and
+[EasyDNS](https://github.com/Easy5GCore/EasyDNS) (the stack's DNS pair, ns1 and ns2, owned by the core). It is routed at layer 3 by default: every
 service is a /32 on the VM, advertised over OSPF, so a site only has to add the stack as an OSPF
 neighbor. Read the [reference architecture guide](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/guides/reference-architecture.md)
 for the full design. An interactive version with tooltips is in
