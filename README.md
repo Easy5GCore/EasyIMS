@@ -85,9 +85,9 @@ the core.
 
 ![L2 physical: every service is a host address on its product's subnet, router .1 on each](docs/images/architecture/architecture-l2-physical.png)
 
-**The virtual machines:** EasyIMS, the EasyOpen5GS core and the VoWiFi ePDG.
+**The virtual machines:** an active/standby pair each for EasyIMS, the EasyOpen5GS core, the VoWiFi ePDG and EasyDNS.
 
-![The five virtual machines](docs/images/architecture/architecture-vms.png)
+![The eight virtual machines](docs/images/architecture/architecture-vms.png)
 
 The full stack is EasyIMS (voice and messaging), [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS)
 (the 4G and 5G packet core) and an ePDG for Wi-Fi calling. It is routed at layer 3 by default: every

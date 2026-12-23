@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IMS reference network architecture</title>
-<meta name="claude:search" content="The network design of a private LTE/5G lab with an IMS. First a logical L3 routing diagram: the internet upstream of an OSPF router, Wi-Fi phones, the RAN and a management network downstream, and an OSPF transit segment with three VMs (IMS, 4G/5G core, ePDG) that advertise only their service /32s, plus an eBGP session with BFD between dedicated loopback /32s that carries the core's UE pools to the IMS alone. Then a virtual switch topology of the routed design: each VM is a card with every service address as a small bubble, wired to a switch trunk and a router, in the style of a vSphere virtual switch view. Also called a lab topology, logical routing diagram or network reference architecture.">
+<meta name="claude:search" content="The network design of a private LTE/5G lab with an IMS. First a logical L3 routing diagram: the internet upstream of an OSPF router, Wi-Fi phones, the RAN and a management network downstream, and an OSPF transit segment with eight VMs, an active/standby pair each for the IMS, the 4G/5G core, the ePDG and DNS, that advertise only their service /32s, plus an eBGP session with BFD between dedicated loopback /32s that carries the core's UE pools to the IMS alone. Then a virtual switch topology of the routed design: each VM is a card with every service address as a small bubble, wired to a switch trunk and a router, in the style of a vSphere virtual switch view. Also called a lab topology, logical routing diagram or network reference architecture.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Open+Sans:wght@400;600&family=Roboto+Mono:wght@500&display=swap" rel="stylesheet">
@@ -55,24 +55,24 @@ h3{font:600 18px Montserrat,system-ui,sans-serif;margin:30px 0 12px}
 <div class="top"><i></i>Lab network · virtual switches</div>
 <main>
 <h1>IMS reference network</h1>
-<p class="lede">Five VMs (the core, EasyIMS, the ePDG and the EasyDNS pair) and 32 routed /32s (28 services and node loopbacks, 2 BGP loopbacks): the routed design as a logical L3 diagram, then wired on the virtual switch. Each product has its own /24 for its service /32s, handed out from .30 upwards.</p>
+<p class="lede">Eight VMs, an active/standby pair each for the core, EasyIMS, the ePDG and EasyDNS, and 36 routed /32s (28 services, 4 BGP loopbacks and 4 node loopbacks); the service /32s float to the active node of each pair. The routed design as a logical L3 diagram, then wired on the virtual switch. Each product has its own /24 for its service /32s, handed out from .30 upwards.</p>
 
 <section class="panel" aria-labelledby="h-lg">
 <div class="ph"><h2 id="h-lg">L3 · logical</h2><span>Who routes what: OSPF for every service /32, BGP for the UE pools</span></div>
 <figure><div id="lg"></div>
-<figcaption>Every VM is an OSPF host on the transit that advertises only its own /32s; the Nexus learns all 32 and reaches Wi-Fi, RAN and the internet. The UE pools never enter OSPF: the core announces them to EasyIMS alone over an eBGP session with BFD between dedicated loopbacks (dummy-bgp: 10.0.51.47 on the core, 10.0.50.36 on EasyIMS), which OSPF advertises like every other /32: multihop 2, each side's loopback as update source. EasyIMS keeps a static route to the core as fallback.</figcaption></figure>
+<figcaption>Every VM is an OSPF host on the transit that advertises only its own /32s; the Nexus learns all 36 and reaches Wi-Fi, RAN and the internet. Each product is an active/standby pair: the service /32s float to the active node (node a here), and each node keeps its own loopback; the ha0 WireGuard link between the nodes is not announced. The UE pools never enter OSPF: the core pair announces them to the EasyIMS pair alone over four eBGP sessions with BFD, each core node to each IMS node, between dedicated loopbacks (dummy-bgp: 10.0.51.47 and 10.0.53.30 on the core, 10.0.50.36 and 10.0.54.30 on EasyIMS), which OSPF advertises like every other /32: multihop 2, each side's loopback as update source.</figcaption></figure>
 </section>
 
 <section class="panel" aria-labelledby="h-l3">
 <div class="ph"><h2 id="h-l3">L3 · routed</h2><span>Every service is a /32 on a dummy interface, carried by OSPF</span></div>
 <figure><div id="l3"></div>
-<figcaption>Each VM advertises its service /32s over the transit VLAN, and the Nexus learns all 32. The UE pools never enter OSPF: the core announces them to EasyIMS alone over BGP between the two purple loopbacks, and EasyIMS keeps a static route to the core as fallback.</figcaption></figure>
+<figcaption>Each VM advertises its service /32s over the transit VLAN, and the Nexus learns all 36. The service /32s float to the active node of each pair; the standby node announces only its own loopback. The UE pools never enter OSPF: the core pair announces them to the EasyIMS pair alone over BGP between the purple loopbacks (four sessions).</figcaption></figure>
 </section>
 
 <section class="panel" aria-labelledby="h-l2lg">
 <div class="ph"><h2 id="h-l2lg">L2 · logical</h2><span>Who talks to whom: flat subnets per product, a router with static routes</span></div>
 <figure><div id="l2lg"></div>
-<figcaption>The same network functions and addresses as the L3 view, but in L2 mode each product's range is one flat subnet on its host's NIC (10.0.50.0/24 EasyIMS, 10.0.51.0/24 the core, 10.0.52.0/24 the ePDG, 10.0.57.0/24 and 10.0.58.0/24 the EasyDNS pair) and the router, .1 on each, routes between them as connected networks. There is no OSPF and no BGP: the router holds static routes for the UE pools via the UPF 10.0.51.33, and EasyIMS and the ePDG use their default gateway .1 (the Wi-Fi subnet 172.16.4.0/24 is reached the same way). The ePDG reaches the SMF (S2b GTP-C 2123), the UPF (GTP-U 2152) and the HSS (SWx 3868) directly on their own addresses: SMF 10.0.51.37, UPF 10.0.51.33, HSS 10.0.51.36.</figcaption></figure>
+<figcaption>The same network functions and addresses as the L3 view, but in L2 mode each product's range is one flat subnet on its host's NIC (node a of each pair on 10.0.50.0/24 EasyIMS, 10.0.51.0/24 the core, 10.0.52.0/24 the ePDG and 10.0.57.0/24 EasyDNS; node b on 10.0.54.0/24, 10.0.53.0/24, 10.0.55.0/24 and 10.0.58.0/24) and the router, .1 on each, routes between them as connected networks. There is no OSPF and no BGP: the router holds static routes for the UE pools via the UPF 10.0.51.33, and the other nodes use their default gateway .1 (the Wi-Fi subnet 172.16.4.0/24 is reached the same way). The ePDG reaches the SMF (S2b GTP-C 2123), the UPF (GTP-U 2152) and the HSS (SWx 3868) directly on their own addresses: SMF 10.0.51.37, UPF 10.0.51.33, HSS 10.0.51.36.</figcaption></figure>
 </section>
 
 <section class="panel" aria-labelledby="h-l2">
@@ -87,24 +87,34 @@ h3{font:600 18px Montserrat,system-ui,sans-serif;margin:30px 0 12px}
 <script>
 {
 const vms=[
- {n:'EasyIMS',r:'IMS',id:125,net:'10.0.50',tr:220,size:'8 vCPU · 16 GB',runs:'P-, I- and S-CSCF, HSS, rtpengine media, IMS DNS, SMSC, MMTel/Ut, PSTN gateway',
-  s:[[30,'P-CSCF','SIP 5060, IPsec 5100–5109 and 6100–6109; the P-CSCF the core hands out'],[31,'media','rtpengine, RTP 20000–30000'],[32,'IMS DNS','DNS 53, the ims zone, queried by the core'],[33,'XCAP','Ut, HTTP 80'],[34,'Rx · N5','Diameter 3871 to the PCRF, N5 7777 to the SCP/PCF'],[35,'PSTN gateway','Asterisk media, RTP'],[36,'BGP loopback','dummy-bgp: source of the eBGP session to the core (10.0.51.47), multihop 2, BFD','bgp']],
-  rt:['UE pools ← BGP from 10.0.51.47 (static fallback via .229)']},
- {n:'Core',r:'EasyOpen5GS 4G · 5G',id:124,net:'10.0.51',tr:229,size:'8 vCPU · 16 GB',runs:'MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, MongoDB',
+ {n:'EasyIMS Node A',r:'IMS',id:125,pk:'ims',ab:'a',mg:1,net:'10.0.50',tr:220,size:'8 vCPU · 16 GB',runs:'P-, I- and S-CSCF, HSS, rtpengine media, IMS DNS, SMSC, MMTel/Ut, PSTN gateway',
+  s:[[30,'P-CSCF','SIP 5060, IPsec 5100–5109 and 6100–6109; the P-CSCF the core hands out'],[31,'media','rtpengine, RTP 20000–30000'],[32,'IMS DNS','DNS 53, the ims zone, queried by the core'],[33,'XCAP','Ut, HTTP 80'],[34,'Rx · N5','Diameter 3871 to the PCRF, N5 7777 to the SCP/PCF'],[35,'PSTN gateway','Asterisk media, RTP'],[36,'BGP Loopback','dummy-bgp: node loopback, source of the eBGP sessions to both core nodes, multihop 2, BFD','bgp']],
+  rt:['Role: Active','Service /32s float to the active node','ha0 10.0.50.37 to 10.0.54.31: WireGuard','UE pools ← BGP from the Core Nodes (10.0.51.47, 10.0.53.30)']},
+ {n:'EasyIMS Node B',r:'IMS',id:128,pk:'ims',ab:'b',net:'10.0.54',tr:221,runs:'EasyIMS node b: standby for node a, takes the service /32s 10.0.50.30 to 10.0.50.35 if node a fails',
+  s:[[30,'BGP Loopback','dummy-bgp: node loopback, source of the eBGP sessions to both core nodes, multihop 2, BFD','bgp']],
+  rt:['Role: Standby','ha0 10.0.54.31 to 10.0.50.37: WireGuard']},
+ {n:'Core Node A',r:'EasyOpen5GS 4G · 5G',id:124,pk:'core',ab:'a',mg:1,net:'10.0.51',tr:229,size:'8 vCPU · 16 GB',runs:'MME, SGW-C/U, SMF/PGW-C, native UPF, AMF, PCRF/PCF, HSS, NRF, SCP, AUSF, UDM, UDR, NSSF, BSF, MongoDB',
   s:[[30,'MME','S1AP 36412: eNB S1-MME'],[31,'SGW-U','GTP-U 2152: eNB S1-U'],[32,'AMF','NGAP 38412: gNB N2'],[33,'UPF','GTP-U 2152: gNB N3 and ePDG S2b-U'],[34,'PCRF','Diameter 3868: Rx from EasyIMS'],[35,'SCP','SBI 7777: N5 from EasyIMS; the core sends from here'],[36,'HSS','Diameter 3868: SWx from the AAA'],[37,'SMF','PGW-C: GTP-C 2123 S2b from the ePDG, Diameter 3868 S6b'],[38,'SGW-C','GTP-C 2123'],[39,'Adopted','Adopted by EasyDNS: the core\'s own BIND is replaced; this /32 now answers from the EasyDNS pair','a'],
-   [40,'NRF','SBI 7777'],[41,'AUSF','SBI 7777'],[42,'UDM','SBI 7777'],[43,'UDR','SBI 7777'],[44,'PCF','SBI 7777'],[45,'NSSF','SBI 7777'],[46,'BSF','SBI 7777'],[47,'BGP loopback','dummy-bgp: source of the eBGP session to EasyIMS (10.0.50.36), multihop 2, BFD','bgp']],
-  pools:[['10.45.0.0/24','internet'],['10.46.0.0/24','ims'],['10.47.0.0/24','xcap']],rt:['BGP 10.0.51.47 → 10.0.50.36: UE pools only','learned routes src .35','10.0.51.39 Adopted by EasyDNS','Owner: Claims ns1 and ns2 over HTTPS 8443']},
- {n:'VoWiFi',r:'ePDG · AAA',id:126,net:'10.0.52',tr:223,size:'8 vCPU · 16 GB',runs:'VectorCore ePDG and 3GPP AAA in containers (active), or osmo-epdg (switchable); transit MTU 3000',
-  s:[[30,'ePDG','VectorCore: IKEv2 and ESP on UDP 500/4500; S2b 2123/2152; phones find it as wo.vzwwo.com'],[31,'AAA','VectorCore AAA, Diameter 3868: SWm, SWx, S6b'],[32,'osmo-epdg','osmo-epdg and its AAA, only while switched to osmo']],
-  rt:['Wi-Fi 172.16.4.0/24 → via .1 src 10.0.52.30']},
- {n:'EasyDNS Node A',r:'ns1',net:'10.0.57',size:'2 vCPU · 4 GB',runs:'EasyDNS (BIND 9), node a, ns1: authoritative and recursive, always answering; holds the two floating /32s while it is the active node',
+   [40,'NRF','SBI 7777'],[41,'AUSF','SBI 7777'],[42,'UDM','SBI 7777'],[43,'UDR','SBI 7777'],[44,'PCF','SBI 7777'],[45,'NSSF','SBI 7777'],[46,'BSF','SBI 7777'],[47,'BGP Loopback','dummy-bgp: node loopback, source of the eBGP sessions to both IMS nodes, multihop 2, BFD','bgp'],[49,'NTP','chrony for the BBUs, floats with the active node: UDP 123, NTS-KE TCP 4460']],
+  pools:[['10.45.0.0/24','internet'],['10.46.0.0/24','ims'],['10.47.0.0/24','xcap']],rt:['Role: Active','Service /32s float to the active node','ha0 10.0.51.48 to 10.0.53.31: WireGuard','BGP: 4 Sessions, Loopback to Loopback, UE pools only','learned routes src .35','10.0.51.39 Adopted by EasyDNS','Owner: Claims ns1 and ns2 over HTTPS 8443']},
+ {n:'Core Node B',r:'EasyOpen5GS 4G · 5G',id:127,pk:'core',ab:'b',net:'10.0.53',tr:222,runs:'EasyOpen5GS node b: standby for node a, takes the service /32s 10.0.51.30 to 10.0.51.46 and NTP 10.0.51.49 if node a fails',
+  s:[[30,'BGP Loopback','dummy-bgp: node loopback, source of the eBGP sessions to both IMS nodes, multihop 2, BFD','bgp']],
+  rt:['Role: Standby','ha0 10.0.53.31 to 10.0.51.48: WireGuard']},
+ {n:'ePDG Node A',r:'EasyCore-ePDG · AAA',id:126,pk:'epdg',ab:'a',mg:1,net:'10.0.52',tr:223,size:'8 vCPU · 16 GB',runs:'EasyCore-ePDG (our fork) and vectorcore-aaa in containers; transit MTU 3000',
+  s:[[30,'ePDG','EasyCore-ePDG: IKEv2 and ESP on UDP 500/4500; S2b 2123/2152; phones find it as wo.vzwwo.com'],[31,'AAA','vectorcore-aaa, Diameter 3868: SWm, SWx, S6b'],[34,'Node Loopback','dummy-node: node loopback, source of the node\'s OSPF routes']],
+  rt:['Role: Active','Service /32s float to the active node','ha0 10.0.52.33 to 10.0.55.30: WireGuard','Wi-Fi 172.16.4.0/24 → via .1 src 10.0.52.30']},
+ {n:'ePDG Node B',r:'EasyCore-ePDG · AAA',id:129,pk:'epdg',ab:'b',net:'10.0.55',tr:219,runs:'EasyCore-ePDG node b: standby for node a, takes the service /32s 10.0.52.30 and 10.0.52.31 if node a fails',
+  s:[[31,'Node Loopback','dummy-node: node loopback, source of the node\'s OSPF routes']],
+  rt:['Role: Standby','ha0 10.0.55.30 to 10.0.52.33: WireGuard']},
+ {n:'EasyDNS Node A',r:'ns1',id:131,pk:'dns',ab:'a',net:'10.0.57',tr:234,size:'4 vCPU · 6 GB',runs:'EasyDNS (BIND 9), node a, ns1: authoritative and recursive, always answering; holds the two floating /32s while it is the active node',
   s:[[30,'Floating Auth','Floating, held by the active node: authoritative DNS 53, nsupdate and zone transfers'],[31,'Floating Recursive','Floating, held by the active node: recursive DNS 53 for the core resolvers and the lab'],[32,'Node Loopback','ns1: node loopback, authoritative and recursive DNS 53, answers while standby too']],
   rt:['Role: Active','ha0 10.0.57.33 to 10.0.58.31: WireGuard UDP 51844','Heartbeat: UDP 7843, pairing TCP 8443','Core link: HTTPS 8443 both ways'],
   note:['Clients: ns1 and ns2 (UEs via the DNN DNS, the core, the lab)','Owner: the core claims both with owner codes','Records: fed over GET /link/dns, HTTPS 8443 both ways','Pair: ha0 WireGuard UDP 51844, heartbeat UDP 7843','Floating /32s move to the standby node on failover']},
- {n:'EasyDNS Node B',r:'ns2',net:'10.0.58',size:'2 vCPU · 4 GB',runs:'EasyDNS (BIND 9), node b, ns2: authoritative and recursive, always answering; takes the floating /32s if node a fails',
+ {n:'EasyDNS Node B',r:'ns2',id:132,pk:'dns',ab:'b',net:'10.0.58',tr:218,size:'4 vCPU · 6 GB',runs:'EasyDNS (BIND 9), node b, ns2: authoritative and recursive, always answering; takes the floating /32s if node a fails',
   s:[[30,'Node Loopback','ns2: node loopback, authoritative and recursive DNS 53, answers while standby too']],
   rt:['Role: Standby','ha0 10.0.58.31 to 10.0.57.33: WireGuard UDP 51844']}
 ];
+const pairs={ims:['ha0 WireGuard',['10.0.50.37 to 10.0.54.31']],core:['ha0 WireGuard',['10.0.51.48 to 10.0.53.31']],epdg:['ha0 WireGuard',['10.0.52.33 to 10.0.55.30']],dns:['ha0 WireGuard: UDP 51844',['Heartbeat: UDP 7843','Pairing: TCP 8443']]};
 const total=vms.reduce((n,v)=>n+v.s.length,0);
 const up=[['Wi-Fi phones','172.16.4.0/24'],['RAN','10.0.2.47 · 10.0.2.48']];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -124,8 +134,8 @@ const amb=(x,y,w,t,tip)=>pill(x,y,w,`<text class="am" x="${x+11}" y="${y+15}">${
 const vmIcon=(x,y)=>`<rect x="${x}" y="${y}" width="16" height="12" rx="2" fill="none" stroke="var(--blue)" stroke-width="1.6"/><line x1="${x+4}" y1="${y+15}" x2="${x+12}" y2="${y+15}" stroke="var(--blue)" stroke-width="1.6"/>`;
 const rIcon=(cx,cy)=>`<circle cx="${cx}" cy="${cy}" r="10" fill="none" stroke="var(--blue)" stroke-width="1.6"/><path d="M${cx-6} ${cy}h12M${cx} ${cy-6}v12" stroke="var(--blue)" stroke-width="1.6"/>`;
 const globe=(cx,cy)=>`<circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="var(--blue)" stroke-width="1.6"/><ellipse cx="${cx}" cy="${cy}" rx="4" ry="9" fill="none" stroke="var(--blue)" stroke-width="1.3"/><line x1="${cx-9}" y1="${cy}" x2="${cx+9}" y2="${cy}" stroke="var(--blue)" stroke-width="1.3"/>`;
-const vmTag=v=>v.id?`VM ${v.id} · ${v.net}.0/24`:`${v.net}.0/24`;
-const vmTag2=v=>v.id?`VM ${v.id} · MGMT 172.16.0.${v.tr}`:`${v.net}.0/24`;
+const vmTag=v=>`VM ${v.id} · ${v.net}.0/24`;
+const vmTag2=v=>v.mg?`VM ${v.id} · MGMT 172.16.0.${v.tr}`:`VM ${v.id} · ${v.net}.0/24`;
 const poolTip='UE pool on ogstun: never in OSPF; the core announces it to EasyIMS alone over BGP';
 
 function draw(){
@@ -175,25 +185,60 @@ ${rIcon(BX+25,by+24)}
   rb+=`<rect x="${BX}" y="${my}" width="${BW}" height="${mh}" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
 <text class="nm" x="${BX+16}" y="${my+23}">MGMT · 172.16.0.0/24</text><text class="m" x="${BX+16}" y="${my+43}">every VM's eth0 · gateway .1</text><text class="m" x="${BX+16}" y="${my+60}">web GUIs on :8443, no service traffic</text>`;
   const H=Math.max(PY+pgH,my+mh)+12;
-  const label=`L3 routed topology: five VMs advertise ${total} service /32s over the transit VLAN to the Nexus, which has the internet upstream and Wi-Fi phones and the RAN downstream; the core announces its UE pools to EasyIMS alone over BGP.`;
+  const label=`L3 routed topology: eight VMs, an active/standby pair each for EasyIMS, the core, the ePDG and EasyDNS, advertise ${total} /32s over the transit VLAN to the Nexus, which has the internet upstream and Wi-Fi phones and the RAN downstream; the core pair announces its UE pools to the EasyIMS pair alone over BGP.`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${pg}${rows}${wires}${trunk}${rb}</svg>`;
 }
 
-function dnsExtras(cols,BL,l2){
-  const a=cols.find(c=>c.v.n==='EasyDNS Node A'),b=cols.find(c=>c.v.n==='EasyDNS Node B');if(!a||!b)return {s:'',bot:0};
-  const x1=a.x+(l2?22:Math.round(a.w/2)),x2=b.x+(l2?22:Math.round(b.w/2)),mx=(x1+x2)/2;
-  let s=`<line x1="${x1+12}" y1="${BL}" x2="${x2-12}" y2="${BL}" stroke="var(--ok)" stroke-width="2" stroke-dasharray="6 4"/><polygon points="${x1+2},${BL} ${x1+12},${BL-5} ${x1+12},${BL+5}" fill="var(--ok)"/><polygon points="${x2-2},${BL} ${x2-12},${BL-5} ${x2-12},${BL+5}" fill="var(--ok)"/>
-<circle cx="${x1}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--ok)" stroke-width="2"/><circle cx="${x2}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--ok)" stroke-width="2"/>
-<g><title>ha0 is the WireGuard pair link between the two EasyDNS nodes: 10.0.57.33 on node a, 10.0.58.31 on node b</title><text class="m" x="${mx}" y="${BL-9}" text-anchor="middle" style="fill:var(--ok);font-weight:600">ha0 WireGuard: UDP 51844</text></g>
-<text class="m" x="${mx}" y="${BL+18}" text-anchor="middle">Heartbeat: UDP 7843</text><text class="m" x="${mx}" y="${BL+34}" text-anchor="middle">Pairing: TCP 8443</text>`;
-  const y0=Math.max(a.bot,b.bot)+14,x0=a.x,w=b.x+b.w-a.x,lines=a.v.note;
-  s+=`<rect x="${x0}" y="${y0}" width="${w}" height="${28+lines.length*18}" rx="5" fill="none" stroke="var(--ok)" stroke-dasharray="4 3"/><text class="nm" x="${x0+10}" y="${y0+19}" style="fill:var(--ok);font-size:12.5px">DNS service for the stack</text>`;
-  lines.forEach((t,i)=>{s+=`<text class="m" x="${x0+10}" y="${y0+38+i*18}">${esc(t)}</text>`});
-  return {s,bot:y0+28+lines.length*18};
+function layoutCols(list,l2,M){
+  const cols=list.map(v=>{
+    const items=v.s.map(([ip,lb,tip,k])=>{const a=l2?`${v.net}.${ip}`:`${v.net}.${ip}/32`;return {a,lb,tip,k,w:tw(a,1)+tw(lb)+39}});
+    const nc=items.length>9?2:1,iw=items.length?Math.ceil(Math.max(...items.map(i=>i.w))):0;
+    let w=l2?Math.max(nc*iw+(nc-1)*6,36+Math.max(tw(v.n)*1.25+tw(v.r)+10,tw(vmTag2(v))+48)+12,tw(`VLAN · ${v.net}.0/24`)*1.2+50)
+            :Math.max(nc*iw+(nc-1)*6,36+Math.max(tw(v.n)*1.25+tw(v.r)+10,tw(vmTag(v)))+12);
+    if(v.pools)w=Math.max(w,...v.pools.map(([p,n])=>tw(`${p} ${n}`)+22+16));
+    return {v,items,nc,iw:nc>1?(w-6)/2:w,w:Math.ceil(w)};
+  });
+  let x=M;cols.forEach((c,i)=>{c.x=Math.round(x);x+=c.w+(c.v.ab==='a'?26:60)});
+  return {cols,W:Math.round(x-60+M)};
+}
+const cxOf=(c,l2)=>c.x+(l2?22:Math.round(c.w/2));
+function pairExtras(cols,BY,l2){
+  let s='',bot=0;const BH=BY+40;
+  for(const pk of Object.keys(pairs)){
+    const a=cols.find(c=>c.v.pk===pk&&c.v.ab==='a'),b=cols.find(c=>c.v.pk===pk&&c.v.ab==='b');if(!a||!b)continue;
+    const x1=cxOf(a,l2),x2=cxOf(b,l2),mx=(x1+x2)/2,[t,sub]=pairs[pk];
+    s+=`<line x1="${x1+12}" y1="${BH}" x2="${x2-12}" y2="${BH}" stroke="var(--ok)" stroke-width="2" stroke-dasharray="6 4"/><polygon points="${x1+2},${BH} ${x1+12},${BH-5} ${x1+12},${BH+5}" fill="var(--ok)"/><polygon points="${x2-2},${BH} ${x2-12},${BH-5} ${x2-12},${BH+5}" fill="var(--ok)"/>
+<circle cx="${x1}" cy="${BH}" r="4" fill="var(--panel)" stroke="var(--ok)" stroke-width="2"/><circle cx="${x2}" cy="${BH}" r="4" fill="var(--panel)" stroke="var(--ok)" stroke-width="2"/>
+<g><title>ha0 is the WireGuard pair link between the two nodes; it is not announced into OSPF</title><text class="m" x="${mx}" y="${BH-9}" text-anchor="middle" style="fill:var(--ok);font-weight:600">${esc(t)}</text></g>`;
+    sub.forEach((u,i)=>{s+=`<text class="m" x="${mx}" y="${BH+18+i*16}" text-anchor="middle">${esc(u)}</text>`});
+  }
+  const a=cols.find(c=>c.v.n==='EasyDNS Node A'),b=cols.find(c=>c.v.n==='EasyDNS Node B');
+  if(a&&b){
+    const y0=Math.max(a.bot,b.bot)+14,x0=a.x,w=b.x+b.w-a.x,lines=a.v.note;
+    s+=`<rect x="${x0}" y="${y0}" width="${w}" height="${28+lines.length*18}" rx="5" fill="none" stroke="var(--ok)" stroke-dasharray="4 3"/><text class="nm" x="${x0+10}" y="${y0+19}" style="fill:var(--ok);font-size:12.5px">DNS service for the stack</text>`;
+    lines.forEach((t,i)=>{s+=`<text class="m" x="${x0+10}" y="${y0+38+i*18}">${esc(t)}</text>`});
+    bot=y0+28+lines.length*18;
+  }
+  return {s,bot};
+}
+function bundle(cols,BY,l2){
+  const i=cols.find(c=>c.v.n==='EasyIMS Node B'),k=cols.find(c=>c.v.n==='Core Node A');
+  const x1=cxOf(i,l2),x2=cxOf(k,l2),mx=(x1+x2)/2,BB=BY+104,col=l2?'var(--amber)':'var(--bgp)',cl=l2?'am':'bg';
+  if(l2)return `<line x1="${x1}" y1="${BB}" x2="${x2-12}" y2="${BB}" stroke="${col}" stroke-width="2" stroke-dasharray="6 4"/><polygon points="${x2-2},${BB} ${x2-12},${BB-5} ${x2-12},${BB+5}" fill="${col}"/>
+<circle cx="${x1}" cy="${BB}" r="4" fill="var(--panel)" stroke="${col}" stroke-width="2"/><circle cx="${x2}" cy="${BB}" r="4" fill="var(--panel)" stroke="${col}" stroke-width="2"/>
+<text class="am" x="${mx}" y="${BB-9}" text-anchor="middle">next hop · UPF 10.0.51.33</text>
+<text class="am" x="${mx}" y="${BB+18}" text-anchor="middle" style="font-weight:600">UE pools by static route on the router</text>
+<text class="m" x="${mx}" y="${BB+34}" text-anchor="middle">No BGP, no OSPF</text>`;
+  return `<line x1="${x1}" y1="${BB}" x2="${x2}" y2="${BB}" stroke="${col}" stroke-width="4" stroke-dasharray="8 5"/>
+<circle cx="${x1}" cy="${BB}" r="4" fill="var(--panel)" stroke="${col}" stroke-width="2"/><circle cx="${x2}" cy="${BB}" r="4" fill="var(--panel)" stroke="${col}" stroke-width="2"/>
+<g><title>Four eBGP sessions, one from each Core Node loopback to each EasyIMS Node loopback (EasyIMS: 10.0.50.36 and 10.0.54.30; Core: 10.0.51.47 and 10.0.53.30), all advertised into OSPF</title><text class="bg" x="${mx}" y="${BB-9}" text-anchor="middle">BGP: 4 Sessions, Loopback to Loopback</text></g>
+<text class="bg" x="${mx}" y="${BB+18}" text-anchor="middle">Each Core Node to each IMS Node</text>
+<text class="m" x="${mx}" y="${BB+34}" text-anchor="middle">AS 65030 to 65010, multihop 2, BFD</text>
+<text class="m" x="${mx}" y="${BB+50}" text-anchor="middle">UE pools only</text>`;
 }
 function drawLogical(){
-  const W=1540,M=14,BY=232,BL=BY+62,NY=BY+110,NH=46,G1=170;
-  const RX0=575,RW0=250,RY=110,RH=66,rc=RX0+RW0/2,LY=RY+RH/2,DH=78,DY=LY-DH/2,WX=40,WW=230,NX=W-M-294,NW=W-M-NX;
+  const M=14,BY=232,NY=BY+168,NH=46;const {cols,W}=layoutCols(vms,false,M);
+  const RX0=Math.round(W/2-125),RW0=250,RY=110,RH=66,rc=RX0+RW0/2,LY=RY+RH/2,DH=78,DY=LY-DH/2,WX=40,WW=230,NX=W-M-294,NW=W-M-NX;
   let s=`<rect x="${M}" y="14" width="286" height="50" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
 <text class="nm m" x="${M+16}" y="35">MGMT · 172.16.0.0/24</text><text class="m" x="${M+16}" y="54">every VM's eth0 · GUIs on :8443</text>
 <path d="M${M+286} 39H${RX0+15}V${RY}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 4"/>
@@ -214,18 +259,9 @@ function drawLogical(){
 <text x="${M}" y="${BY-12}"><tspan class="nm">Transit 192.168.253.0/24</tspan><tspan class="rl" dx="8">VLAN 253 · OSPF area 0 · MTU 9000</tspan></text>
 <text class="m" x="${W-M}" y="${BY-12}" text-anchor="end">VMs priority 0 · advertise only their /32s</text>`;
   // VM columns hanging off the transit; a long address list wraps into two columns
-  const cols=vms.map(v=>{
-    const items=v.s.map(([ip,lb,tip,k])=>{const a=`${v.net}.${ip}/32`;return {a,lb,tip,k,w:tw(a,1)+tw(lb)+31}});
-    const nc=items.length>9?2:1,iw=Math.ceil(Math.max(...items.map(i=>i.w)));
-    let w=Math.max(nc*iw+(nc-1)*6,36+Math.max(tw(v.n)*1.25,tw(v.r),tw(vmTag(v)))+12);
-    if(v.pools)w=Math.max(w,...v.pools.map(([p,n])=>tw(`${p} ${n}`)+22+16));
-    return {v,items,nc,iw:nc>1?(w-6)/2:w,w:Math.ceil(w)};
-  });
-  const g=(W-2*M-cols.reduce((n,c)=>n+c.w,0)-G1)/Math.max(1,cols.length-2);
-  let x=M,bot=0;
-  cols.forEach((c,i)=>{c.x=Math.round(x);x+=c.w+(i===0?G1:g)});
+  let bot=0;
   for(const c of cols){
-    const {v,x}=c,cx=x+Math.round(c.w/2),nr=Math.ceil(c.items.length/c.nc);
+    const {v,x}=c,cx=x+Math.round(c.w/2),nr=Math.ceil(c.items.length/c.nc)||0;
     s+=`<line x1="${cx}" y1="${BY}" x2="${cx}" y2="${NY}" stroke="var(--wire)" stroke-width="1.5"/><circle cx="${cx}" cy="${BY}" r="4" fill="var(--panel)" stroke="var(--blue)" stroke-width="2"/>
 <text class="mono" x="${cx+8}" y="${BY+20}">${v.tr?'.'+v.tr:''}</text>
 <rect x="${x}" y="${NY}" width="${c.w}" height="${NH}" rx="4" fill="var(--pg)" stroke="var(--line)"/>${vmIcon(x+12,NY+12)}
@@ -244,24 +280,21 @@ function drawLogical(){
     }
     c.bot=yy;bot=Math.max(bot,yy);
   }
-  // eBGP session: core (AS 65030) announces the UE pools to EasyIMS (AS 65010)
-  const e=cols[0],k=cols[1],x1=e.x+Math.round(e.w/2),x2=k.x+Math.round(k.w/2),mx=(x1+x2)/2;
-  s+=`<line x1="${x2}" y1="${BL}" x2="${x1+12}" y2="${BL}" stroke="var(--bgp)" stroke-width="2" stroke-dasharray="6 4"/><polygon points="${x1+2},${BL} ${x1+12},${BL-5} ${x1+12},${BL+5}" fill="var(--bgp)"/>
-<circle cx="${x1}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--bgp)" stroke-width="2"/><circle cx="${x2}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--bgp)" stroke-width="2"/>
-<g><title>EasyIMS end of the BGP session: its loopback dummy-bgp 10.0.50.36 (AS 65010), advertised into OSPF</title><text class="bg" x="${x1+10}" y="${BL-9}">src dummy-bgp · 10.0.50.36</text></g>
-<g><title>Core end of the BGP session: its loopback dummy-bgp 10.0.51.47 (AS 65030), advertised into OSPF</title><text class="bg" x="${x2-10}" y="${BL-9}" text-anchor="end">src dummy-bgp · 10.0.51.47</text></g>
-<text class="bg" x="${mx}" y="${BL+18}" text-anchor="middle">eBGP loopback to loopback · AS 65030 → 65010 · multihop 2 · BFD</text>
-<text class="m" x="${mx}" y="${BL+34}" text-anchor="middle">UE pools only · loopbacks reached over OSPF · static fallback via .229</text>`;
-  const dx=dnsExtras(cols,BL,false);s+=dx.s;bot=Math.max(bot,dx.bot);
+  s+=bundle(cols,BY,false);
+  const dx=pairExtras(cols,BY,false);s+=dx.s;bot=Math.max(bot,dx.bot);
   const H=bot+16;
-  const label=`Logical L3 diagram: the Nexus, OSPF DR at 192.168.253.1, has the internet upstream and Wi-Fi phones 172.16.4.0/24, the RAN and MGMT 172.16.0.0/24 downstream. Five VMs on transit 192.168.253.0/24 advertise only their ${total} service /32s in OSPF area 0: EasyIMS 10.0.50.30-35, the core 10.0.51.30-46, the ePDG 10.0.52.30-32, the EasyDNS pair ns1 10.0.57.30-32 and ns2 10.0.58.30; the core's 10.0.51.39 is adopted by EasyDNS. The core announces its UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 (xcap, for Ut) to EasyIMS alone over a multihop eBGP session with BFD between dedicated loopbacks, dummy-bgp 10.0.51.47 and dummy-bgp 10.0.50.36, both advertised into OSPF; the pools never enter OSPF.`;
+  const label=`Logical L3 diagram: the Nexus, OSPF DR at 192.168.253.1, has the internet upstream and Wi-Fi phones 172.16.4.0/24, the RAN and MGMT 172.16.0.0/24 downstream. Eight VMs on transit 192.168.253.0/24, an active/standby pair each, advertise only their ${total} /32s in OSPF area 0. The service /32s float to the active node of each pair: EasyIMS 10.0.50.30-35 (node b loopback 10.0.54.30), the core 10.0.51.30-46 and NTP 10.0.51.49 (node b loopback 10.0.53.30), the ePDG 10.0.52.30-31 (node loopbacks 10.0.52.34 and 10.0.55.31), EasyDNS 10.0.57.30-31 (node loopbacks 10.0.57.32 and 10.0.58.30); the core's 10.0.51.39 is adopted by EasyDNS. The core pair announces the UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 to the EasyIMS pair alone over four multihop eBGP sessions with BFD between the loopbacks; the pools never enter OSPF.`;
   return `<svg class="lg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${s}</svg>`;
 }
 document.getElementById('lg').innerHTML=drawLogical();
 document.getElementById('l3').innerHTML=draw();
 
 // ---- L2 views: same addresses as L3, but flat subnets, no OSPF/BGP ----
-const l2vms=vms.map(v=>({...v,s:v.s.filter(x=>x[3]!=='bgp'),rt:v.n==='Core'?['default via 10.0.51.1','10.0.51.39 Adopted by EasyDNS','Owner: Claims ns1 and ns2 over HTTPS 8443']:v.n==='EasyIMS'?['default via 10.0.50.1 · UE pools via the router']:v.n==='EasyDNS Node A'?['default via 10.0.57.1','Role: Active','ha0 10.0.57.33 to 10.0.58.31: WireGuard UDP 51844','Heartbeat: UDP 7843, pairing TCP 8443','Core link: HTTPS 8443 both ways']:v.n==='EasyDNS Node B'?['default via 10.0.58.1','Role: Standby','ha0 10.0.58.31 to 10.0.57.33: WireGuard UDP 51844']:['default via 10.0.52.1 · Wi-Fi 172.16.4.0/24 via the router'],
+const l2rt={'EasyIMS Node A':['default via 10.0.50.1 · UE pools via the router'],'EasyIMS Node B':['default via 10.0.54.1'],
+ 'Core Node A':['default via 10.0.51.1','10.0.51.39 Adopted by EasyDNS','Owner: Claims ns1 and ns2 over HTTPS 8443'],'Core Node B':['default via 10.0.53.1'],
+ 'ePDG Node A':['default via 10.0.52.1 · Wi-Fi 172.16.4.0/24 via the router'],'ePDG Node B':['default via 10.0.55.1'],
+ 'EasyDNS Node A':['default via 10.0.57.1','Heartbeat: UDP 7843, pairing TCP 8443','Core link: HTTPS 8443 both ways'],'EasyDNS Node B':['default via 10.0.58.1']};
+const l2vms=vms.map(v=>({...v,s:v.s.filter(x=>x[3]!=='bgp'&&!/Node Loopback/.test(x[1])),rt:[...(v.rt||[]).filter(t=>/^(Role|Service \/32s|ha0)/.test(t)),...l2rt[v.n]],
   pools:v.pools&&[['10.45.0.0/24','internet'],['10.46.0.0/24','ims'],['10.47.0.0/24','xcap']]}));
 const l2total=l2vms.reduce((n,v)=>n+v.s.length,0);
 const l2poolTip='UE pool on ogstun: no routing protocol; a static route on the router sends it to the UPF 10.0.51.33';
@@ -269,7 +302,7 @@ const sroutes=[['10.45.0.0/24','internet'],['10.46.0.0/24','ims'],['10.47.0.0/24
 
 function drawL2(){
   const W=1290,PX=12,PY=12,PW=860,RX=PX+16,RW=PW-32,TX=RX+RW+70,BX=TX+56,BW=W-BX-12;
-  const bw=Math.ceil(Math.max(...l2vms.flatMap(v=>v.s.map(([ip,lb])=>tw(`${v.net}.${ip}/32`,1)+tw(lb)+31))));
+  const bw=Math.ceil(Math.max(0,...l2vms.flatMap(v=>v.s.map(([ip,lb])=>tw(`${v.net}.${ip}/32`,1)+tw(lb)+31))));
   let panels='',wires='',y=PY;const mids=[];
   for(const v of l2vms){
     const py=y,cy=py+62;let list='',ly=cy+36;
@@ -284,7 +317,7 @@ function drawL2(){
 <rect x="${PX+16}" y="${py+14}" width="18" height="18" rx="3" fill="none" stroke="var(--blue)" stroke-width="1.6"/><line x1="${PX+20}" y1="${py+20}" x2="${PX+30}" y2="${py+20}" stroke="var(--blue)" stroke-width="1.6"/><line x1="${PX+20}" y1="${py+26}" x2="${PX+30}" y2="${py+26}" stroke="var(--blue)" stroke-width="1.6"/>
 <text class="t" x="${PX+44}" y="${py+28}">VLAN · ${v.net}.0/24 · ${esc(v.n)}</text>
 <text class="m" x="${PX+PW-16}" y="${py+28}" text-anchor="end">flat L2 subnet · gateway ${v.net}.1</text>
-<text class="m" x="${PX+44}" y="${py+48}">${v.s.length} service address${v.s.length>1?"es":""} on one NIC · no dummy interfaces · no OSPF</text>
+<text class="m" x="${PX+44}" y="${py+48}">${v.s.length?v.s.length+' service address'+(v.s.length>1?'es':'')+' on one NIC':'No service addresses while standby'} · no dummy interfaces · no OSPF</text>
 <rect x="${RX}" y="${cy}" width="${RW}" height="${ch}" rx="4" fill="var(--panel)" stroke="var(--line)"/>${vmIcon(RX+12,cy+12)}
 <text class="nm" x="${RX+36}" y="${cy+23}">${esc(v.n)}<tspan class="rl" dx="9">${esc(v.r)} · ${vmTag2(v)}</tspan></text>${list}${b.out}
 <rect x="${RX+RW-4}" y="${mid-4}" width="8" height="8" fill="var(--blue)"/>`;
@@ -314,13 +347,13 @@ ${rIcon(BX+25,by+24)}<text class="t" x="${BX+44}" y="${by+29}">Router</text>
   rb+=`<rect x="${BX}" y="${my}" width="${BW}" height="${mh}" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
 <text class="nm" x="${BX+16}" y="${my+23}">MGMT · 172.16.0.0/24</text><text class="m" x="${BX+16}" y="${my+43}">every VM's eth0 · gateway .1</text><text class="m" x="${BX+16}" y="${my+60}">web GUIs on :8443, no service traffic</text>`;
   const H=Math.max(y,my+mh)+8;
-  const label=`L2 physical topology: five VMs each have their service addresses on one flat subnet, 10.0.50.0/24 EasyIMS, 10.0.51.0/24 the core, 10.0.52.0/24 the ePDG, 10.0.57.0/24 EasyDNS ns1, 10.0.58.0/24 ns2, with the router as gateway .1 on each. The router has the internet upstream, Wi-Fi phones 172.16.4.0/24 and the RAN 10.0.2.0/24 downstream, and static routes for the UE pools to the UPF 10.0.51.33. No OSPF and no BGP.`;
+  const label=`L2 physical topology: eight VMs, an active/standby pair each for EasyIMS, the core, the ePDG and EasyDNS, each on a flat subnet with the router as gateway .1: node a on 10.0.50.0/24, 10.0.51.0/24, 10.0.52.0/24 and 10.0.57.0/24, node b on 10.0.54.0/24, 10.0.53.0/24, 10.0.55.0/24 and 10.0.58.0/24. The router has the internet upstream, Wi-Fi phones 172.16.4.0/24 and the RAN 10.0.2.0/24 downstream, and static routes for the UE pools to the UPF 10.0.51.33. No OSPF and no BGP.`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${panels}${wires}${rb}</svg>`;
 }
 
 function drawL2Logical(){
-  const W=1540,M=14,BY=262,BL=BY+62,NY=BY+110,NH=46,G1=170;
-  const RX0=575,RW0=250,RY=110,RH=84,rc=RX0+RW0/2,LY=RY+RH/2,DH=78,DY=LY-DH/2,WX=40,WW=230,NX=W-M-294,NW=W-M-NX;
+  const M=14,BY=262,NY=BY+168,NH=46;const {cols,W}=layoutCols(l2vms,true,M);
+  const RX0=Math.round(W/2-125),RW0=250,RY=110,RH=84,rc=RX0+RW0/2,LY=RY+RH/2,DH=78,DY=LY-DH/2,WX=40,WW=230,NX=W-M-294,NW=W-M-NX;
   let s=`<rect x="${M}" y="14" width="286" height="50" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>
 <text class="nm m" x="${M+16}" y="35">MGMT · 172.16.0.0/24</text><text class="m" x="${M+16}" y="54">every VM's eth0 · GUIs on :8443</text>
 <path d="M${M+286} 39H${RX0+15}V${RY}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 4"/>
@@ -336,21 +369,12 @@ function drawL2Logical(){
 <text class="nm" x="${WX+28}" y="${DY+25}">Wi-Fi phones</text><text class="mono" x="${WX+28}" y="${DY+46}">172.16.4.0/24</text><text class="m" x="${WX+28}" y="${DY+65}">to ePDG 10.0.52.30</text>
 <rect x="${NX}" y="${DY}" width="${NW}" height="${DH}" rx="4" fill="var(--pg)" stroke="var(--line)"/><circle cx="${NX+16}" cy="${DY+20}" r="4" fill="var(--ok)"/>
 <text class="nm" x="${NX+28}" y="${DY+25}">RAN<tspan class="rl" dx="9">eNB 10.0.2.47 · gNB 10.0.2.48</tspan></text><text class="m" x="${NX+28}" y="${DY+46}">to MME 10.0.51.30 · AMF 10.0.51.32</text><text class="m" x="${NX+28}" y="${DY+65}">GTP-U to SGW-U .31 · UPF .33</text>`;
-  const cols=l2vms.map(v=>{
-    const items=v.s.map(([ip,lb,tip,k])=>{const a=`${v.net}.${ip}`;return {a,lb,tip,k,w:tw(a,1)+tw(lb)+31}});
-    const nc=items.length>9?2:1,iw=Math.ceil(Math.max(...items.map(i=>i.w)));
-    let w=Math.max(nc*iw+(nc-1)*6,36+Math.max(tw(v.n)*1.25,tw(v.r),tw(vmTag2(v))+48)+12,tw(`VLAN · ${v.net}.0/24`)*1.2+50);
-    if(v.pools)w=Math.max(w,...v.pools.map(([p,n])=>tw(`${p} ${n}`)+22+16));
-    return {v,items,nc,iw:nc>1?(w-6)/2:w,w:Math.ceil(w)};
-  });
-  const g=(W-2*M-cols.reduce((n,c)=>n+c.w,0)-G1)/Math.max(1,cols.length-2);
-  let x=M,bot=0;
-  cols.forEach((c,i)=>{c.x=Math.round(x);x+=c.w+(i===0?G1:g)});
+  let bot=0;
   const BUS=RY+RH+22;
   s+=`<line x1="${rc}" y1="${RY+RH}" x2="${rc}" y2="${BUS}" stroke="var(--blue)" stroke-width="2.5"/>
 <line x1="${cols[0].x+22}" y1="${BUS}" x2="${cols[cols.length-1].x+22}" y2="${BUS}" stroke="var(--blue)" stroke-width="2.5"/>`;
   for(const c of cols){
-    const {v,x}=c,cx=x+22,nr=Math.ceil(c.items.length/c.nc);
+    const {v,x}=c,cx=x+22,nr=Math.ceil(c.items.length/c.nc)||0;
     s+=`<line x1="${cx}" y1="${BUS}" x2="${cx}" y2="${BY}" stroke="var(--blue)" stroke-width="2.5"/><text class="mono" x="${cx+8}" y="${BUS+12}">${v.net}.1</text>
 <line x1="${x}" y1="${BY}" x2="${x+c.w}" y2="${BY}" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
 <text x="${x+c.w}" y="${BY-12}" text-anchor="end"><tspan class="nm">VLAN · ${v.net}.0/24</tspan></text>
@@ -372,21 +396,15 @@ function drawL2Logical(){
     }
     c.bot=yy;bot=Math.max(bot,yy);
   }
-  const e=cols[0],k=cols[1],x1=e.x+22,x2=k.x+22,mx=(x1+x2)/2;
-  s+=`<line x1="${x1}" y1="${BL}" x2="${x2-12}" y2="${BL}" stroke="var(--amber)" stroke-width="2" stroke-dasharray="6 4"/><polygon points="${x2-2},${BL} ${x2-12},${BL-5} ${x2-12},${BL+5}" fill="var(--amber)"/>
-<circle cx="${x1}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--amber)" stroke-width="2"/><circle cx="${x2}" cy="${BL}" r="4" fill="var(--panel)" stroke="var(--amber)" stroke-width="2"/>
-<text class="am" x="${x1+10}" y="${BL-9}">default gateway · 10.0.50.1</text>
-<text class="am" x="${x2-10}" y="${BL-9}" text-anchor="end">next hop · UPF 10.0.51.33</text>
-<text class="am" x="${mx}" y="${BL+18}" text-anchor="middle" style="font-weight:600">UE pools by static route on the router · no BGP · no OSPF</text>
-<text class="m" x="${mx}" y="${BL+34}" text-anchor="middle">EasyIMS and the ePDG need only their default gateway .1</text>`;
-  const dx=dnsExtras(cols,BL,true);s+=dx.s;bot=Math.max(bot,dx.bot);
+  s+=bundle(cols,BY,true);
+  const dx=pairExtras(cols,BY,true);s+=dx.s;bot=Math.max(bot,dx.bot);
   const H=bot+16;
-  const label=`Logical L2 diagram: a router, .1 on each subnet, has the internet upstream and Wi-Fi phones 172.16.4.0/24, the RAN and MGMT 172.16.0.0/24 downstream. Five VMs sit on their own flat subnets: EasyIMS 10.0.50.30-35 on 10.0.50.0/24, the core 10.0.51.30-46 on 10.0.51.0/24, the ePDG 10.0.52.30-32 on 10.0.52.0/24, EasyDNS ns1 10.0.57.30-32 on 10.0.57.0/24 and ns2 10.0.58.30 on 10.0.58.0/24; the core's 10.0.51.39 is adopted by EasyDNS. There is no OSPF and no BGP: the router holds static routes for the UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 via the UPF 10.0.51.33.`;
+  const label=`Logical L2 diagram: a router, .1 on each subnet, has the internet upstream and Wi-Fi phones 172.16.4.0/24, the RAN and MGMT 172.16.0.0/24 downstream. Eight VMs, an active/standby pair each, sit on flat subnets: node a of EasyIMS, the core, the ePDG and EasyDNS on 10.0.50.0/24, 10.0.51.0/24, 10.0.52.0/24 and 10.0.57.0/24, node b on 10.0.54.0/24, 10.0.53.0/24, 10.0.55.0/24 and 10.0.58.0/24; the core's 10.0.51.39 is adopted by EasyDNS. There is no OSPF and no BGP: the router holds static routes for the UE pools 10.45.0.0/24, 10.46.0.0/24 and 10.47.0.0/24 via the UPF 10.0.51.33.`;
   return `<svg class="lg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${s}</svg>`;
 }
 document.getElementById('l2lg').innerHTML=drawL2Logical();
 document.getElementById('l2').innerHTML=drawL2();
-document.getElementById('vms').innerHTML=vms.map(v=>`<div class="vm"><b>${esc(v.n)}${v.id?' · VM '+v.id:' · '+esc(v.r)}</b><p>${esc(v.runs)}</p><span>${esc(v.size)}</span>${v.tr?`<span>MGMT 172.16.0.${v.tr}</span><span>transit .${v.tr}</span>`:''}<span>${v.net}.${v.s[0][0]}${v.s.length>1?'–'+v.s[v.s.length-1][0]:''}</span></div>`).join('');
+document.getElementById('vms').innerHTML=vms.map(v=>`<div class="vm"><b>${esc(v.n)} · VM ${v.id}</b><p>${esc(v.runs)}</p>${v.size?`<span>${esc(v.size)}</span>`:''}${v.mg?`<span>MGMT 172.16.0.${v.tr}</span>`:''}<span>transit .${v.tr}</span><span>${v.s.length} × /32 in ${v.net}.0/24</span></div>`).join('');
 }
 </script>
 </body>
