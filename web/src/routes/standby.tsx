@@ -64,7 +64,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
       <main className="w-full max-w-6xl space-y-5">
         <div className="rounded-xl border border-line bg-surface p-6 shadow-sm">
           <h1 className="text-lg font-semibold">
-            {role === "unknown" ? `Node ${node} is not active` : `Node ${node} is the ${role} node`}
+            {role === "unknown" ? `Node ${node.toUpperCase()} is not active` : `Node ${node.toUpperCase()} is the ${role} node`}
           </h1>
           <p className="mt-1 text-sm text-fg-muted">
             This node holds a copy of the IMS configuration and data and keeps its services stopped; sign in on the active node to manage the IMS.

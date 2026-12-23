@@ -474,7 +474,7 @@ function SessionView({ session: s }: { session: Session }) {
           )}
           {s.phase === "done" && (
             <Callout tone="ok">
-              The pair is made: node {s.peer_identity.id} is the standby. Its page now shows the standby page. Overview shows both nodes within a few seconds.
+              The pair is made: Node {s.peer_identity.id.toUpperCase()} is the standby. Its page now shows the standby page. Overview shows both nodes within a few seconds.
             </Callout>
           )}
           {s.phase === "checked" && (
@@ -495,7 +495,7 @@ function SessionView({ session: s }: { session: Session }) {
           )}
           {s.phase === "checked" && <ProgressSteps progress={s.plan} title="What will run (dry run)" />}
           {s.phase !== "checked" && s.local && <ProgressSteps progress={s.local} title="On this node" />}
-          {s.phase !== "checked" && s.remote && <ProgressSteps progress={s.remote} title={`On node ${s.peer_identity.id} (the joining node)`} compact />}
+          {s.phase !== "checked" && s.remote && <ProgressSteps progress={s.remote} title={`On Node ${s.peer_identity.id.toUpperCase()} (the joining node)`} compact />}
           <ErrorBox error={run.error ?? retry.error ?? cancel.error} />
           {write && (
             <div className="flex flex-wrap gap-2 border-t border-line pt-3">

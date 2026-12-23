@@ -112,7 +112,7 @@ function SettingsBody({ s }: { s: HASettings }) {
                   <Th>Field</Th>
                   {nodes.map((x) => (
                     <Th key={x.id}>
-                      Node {x.id}
+                      Node {x.id.toUpperCase()}
                       {x.id === n.self.id ? " (this node)" : ""}
                     </Th>
                   ))}
@@ -145,10 +145,10 @@ function SettingsBody({ s }: { s: HASettings }) {
           />
           <div className="space-y-3 px-4 py-3 text-[13px]">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={`This node (node ${n.self.id})`} error={upstreamErr} hint="Changing it restarts this node's controller (it resumes its role).">
+              <Field label={`This node (Node ${n.self.id.toUpperCase()})`} error={upstreamErr} hint="Changing it restarts this node's controller (it resumes its role).">
                 <Input value={upstream} disabled={!write} onChange={(e) => setUpstream(e.target.value)} className="mono" />
               </Field>
-              <Field label={`Node ${n.peer.id}, as its heartbeats report it`} hint="Read-only here: set on that node.">
+              <Field label={`Node ${n.peer.id.toUpperCase()}, as its heartbeats report it`} hint="Read-only here: set on that node.">
                 <Input value={peer.known ? peer.upstream_rid : "not reported"} disabled className="mono" />
               </Field>
             </div>
@@ -195,7 +195,7 @@ function SettingsBody({ s }: { s: HASettings }) {
               ["Transmit interval", `${s.routing_bfd.tx_ms} ms`, "routing_bfd.tx_ms"],
               ["Multiplier", `${s.routing_bfd.multiplier} (detects in ${s.routing_bfd.multiplier * Math.max(s.routing_bfd.rx_ms, s.routing_bfd.tx_ms)} ms)`, "routing_bfd.multiplier"],
               ["Runs on this node", s.routing_bfd.effective ? "yes" : "no", "routing_bfd.effective"],
-              [`Node ${n.peer.id}'s switch`, peer.known ? (peer.transit_bfd ? "on" : "off") : "not reported", "peer_reported.transit_bfd"],
+              [`Node ${n.peer.id.toUpperCase()}'s switch`, peer.known ? (peer.transit_bfd ? "on" : "off") : "not reported", "peer_reported.transit_bfd"],
             ]}
           />
           <div className="px-4 py-3 text-[12px] text-fg-muted">{(s.notes?.transit_bfd ?? []).join(" ")}</div>
@@ -353,7 +353,7 @@ function SettingsBody({ s }: { s: HASettings }) {
               </div>
             );
           })}
-          {applied && <Callout tone="info">Applied on this node. Set the same on node {n.peer.id} if the change is pair-wide.</Callout>}
+          {applied && <Callout tone="info">Applied on this node. Set the same on Node {n.peer.id.toUpperCase()} if the change is pair-wide.</Callout>}
         </div>
       </Dialog>
     </>
