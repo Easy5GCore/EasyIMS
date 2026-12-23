@@ -4,11 +4,15 @@ import { AlertTriangle, ChevronRight, FileCog } from 'lucide-react'
 import { api, unwrap } from '@/lib/api'
 import { Page } from '@/components/layout/AppShell'
 import { Badge, Card, ErrorBox, PageHeader, Spinner } from '@/components/ui'
+import { useDNSServers } from '@/components/dns/shared'
 
 const groupTitle: Record<string, string> = { ims: 'IMS core', hss: 'Subscriber data', media: 'Media', pstn: 'PSTN Breakout', sms: 'SMS', mmtel: 'MMTel services', charging: 'Charging', data: 'Databases', host: 'Host', monitoring: 'Monitoring' }
 
 export function ConfigIndexPage() {
-  const { data, error, isLoading } = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')) })
+  const { data: all, error, isLoading } = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')) })
+  // After the DNS handover BIND is stopped: its card goes (the DNS page has it).
+  const dns = useDNSServers()
+  const data = (all ?? []).filter((c) => !(c.name === 'dns' && dns.data?.mode === 'easydns'))
   return (
     <Page>
       <PageHeader
@@ -21,7 +25,7 @@ export function ConfigIndexPage() {
         <Spinner />
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {(data ?? []).map((c) => {
+          {data.map((c) => {
             const drift = c.files.filter((f) => f.drift).length
             return (
               <Link key={c.name} to="/config/$component" params={{ component: c.name }}>

@@ -8,6 +8,7 @@ import {
   CircleDollarSign,
   FileCog,
   Gauge,
+  Globe,
   KeyRound,
   ListChecks,
   LogOut,
@@ -174,7 +175,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "system",
     title: "System",
-    items: ["/network", "/services", "/jobs", "/system", "/ha"],
+    items: ["/network", "/dns", "/services", "/jobs", "/system", "/ha"],
   },
   {
     key: "admin",
@@ -451,6 +452,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Test phone",
       icon: <PhoneCall className="size-4" />,
       perm: "testphone.read",
+    },
+    {
+      to: "/dns",
+      label: "DNS",
+      icon: <Globe className="size-4" />,
+      perm: "config.read",
     },
     {
       to: "/network",

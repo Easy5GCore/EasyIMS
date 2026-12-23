@@ -43,6 +43,7 @@ import { DashboardsPage } from "@/routes/dashboards";
 import { PacketCorePage } from "@/routes/packet-core";
 import { SystemPage, validateSystemSearch } from "@/routes/system";
 import { HAPage } from "@/routes/ha";
+import { DNSPage, validateDNSSearch } from "@/routes/dns";
 import { validateHASearch } from "@/lib/hapage";
 import { RestorePage } from "@/components/backup/RestoreProgress";
 import { SubscriberDetailPage } from "@/routes/subscriber-detail";
@@ -215,6 +216,12 @@ export function makeRouter(qc: QueryClient) {
         path: "/charging",
         component: ChargingPage,
         validateSearch: validateChargingSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/dns",
+        component: DNSPage,
+        validateSearch: validateDNSSearch,
       }),
       createRoute({
         getParentRoute: () => app,

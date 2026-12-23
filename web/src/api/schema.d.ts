@@ -1549,6 +1549,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dns/bind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** EasyIMS's own BIND (local mode): whether it is the IMS's DNS, the state of named, and whether EasyDNS is linked so it can be retired */
+        get: operations["getDNSBind"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What handing EasyIMS's DNS over to EasyDNS needs and does: the checks (the core's mode and publication, lookups of EasyIMS's own names at ns1 and ns2 through the core and directly from this host on UDP 53), the changes in order, and the last handover. Asks the core and the name servers; changes nothing */
+        get: operations["previewDNSHandover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/handover/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, the resolver drop-in to ns1 and ns2, loopback names to /etc/hosts, BIND stopped and out of the HA managed set, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND */
+        post: operations["applyDNSHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/handover/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take EasyIMS's DNS back from EasyDNS: BIND starts again and the resolver points at it. A deployment-history rollback to a version from before the handover does the same */
+        post: operations["revertDNSHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask one of the core's EasyDNS servers a question through the core (the core rate-limits it: 429 with Retry-After). 409 when the core owns no EasyDNS */
+        post: operations["lookupDNS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the IMS zone records to the core now (EasyIMS also does it by itself when they change, and at least every 10 minutes). Needs a core that owns an EasyDNS */
+        post: operations["publishDNSRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The IMS zones and records EasyIMS publishes to the core (names absolute, loopback names left out) with each record's reason, and the result of the last push */
+        get: operations["getDNSRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dns/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The EasyDNS pair the core owns, as the core's manifest and cluster model describe it, and EasyIMS's own DNS mode. Read from what the heartbeat last fetched: asks nothing */
+        get: operations["getDNSServers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/archives": {
         parameters: {
             query?: never;
@@ -8607,13 +8743,134 @@ export interface components {
         };
         DNS: {
             /** @enum {string} */
-            mode: "bind" | "hosts";
+            mode: "bind" | "hosts" | "easydns";
             serve_ips?: string[];
+            servers?: string[];
             /**
              * Format: int64
              * @description Record TTL in seconds
              */
             ttl: number;
+        };
+        DNSBind: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DNSBind.json
+             */
+            readonly $schema?: string;
+            active_state?: string;
+            /**
+             * @description The IMS setup's DNS mode as saved
+             * @enum {string}
+             */
+            dns_mode: "bind" | "hosts" | "easydns";
+            /** @description EasyDNS is linked and EasyIMS is still local: hand over to retire BIND */
+            easydns_linked: boolean;
+            /** @description The BIND component's editor */
+            editor: string;
+            /** @description BIND is the IMS's DNS (mode bind); false in hosts mode and after the handover */
+            managed: boolean;
+            /** @enum {string} */
+            mode: "local" | "easydns";
+            sub_state?: string;
+            unit: string;
+            unit_file_state?: string;
+        };
+        DNSLookupAnswer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DNSLookupAnswer.json
+             */
+            readonly $schema?: string;
+            /** @description The address the core asked */
+            address: string;
+            answer: components["schemas"]["DNSRR"][];
+            authority: components["schemas"]["DNSRR"][];
+            error?: string;
+            /** @description The header flags, for example qr and aa (authoritative) */
+            flags: string[];
+            /** Format: double */
+            rtt_ms: number;
+            server: string;
+            /** @description NOERROR, NXDOMAIN, SERVFAIL... */
+            status: string;
+        };
+        DNSRR: {
+            data: string;
+            name: string;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+        };
+        DNSRecordsView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DNSRecordsView.json
+             */
+            readonly $schema?: string;
+            /** @description The core owns an EasyDNS, so the publication is sent */
+            core_easydns: boolean;
+            /** Format: int64 */
+            count: number;
+            /** @description The IMS core is deployed; before that there are no zones */
+            deployed: boolean;
+            /** @description Content hash of the publication */
+            hash: string;
+            /** @description Names that stay on this host (loopback addresses): never published */
+            local: components["schemas"]["LocalRecord"][];
+            /** @enum {string} */
+            mode: "local" | "easydns";
+            push: components["schemas"]["PushState"];
+            /** @description The core holds exactly what is shown */
+            up_to_date: boolean;
+            /** @description The zones and records EasyIMS publishes to the core, names absolute */
+            zones: components["schemas"]["PubZone"][];
+        };
+        DNSServers: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DNSServers.json
+             */
+            readonly $schema?: string;
+            /** @description The floating authoritative address */
+            auth?: string;
+            /**
+             * @description The core's own DNS mode (easydns once its BIND is handed over)
+             * @enum {string}
+             */
+            core_dns_mode?: "" | "local" | "easydns";
+            /** @description The core's DNS page */
+            core_dns_page_url?: string;
+            /** @description The core's web UI */
+            core_ui_url?: string;
+            /** @description The core owns an EasyDNS pair (its manifest says so): EasyIMS can hand its DNS over */
+            easydns_linked: boolean;
+            /** @description The core publishes the zones EasyIMS pushed */
+            ims_zones: boolean;
+            /** @description EasyIMS is paired with a core */
+            linked: boolean;
+            /**
+             * @description EasyIMS's DNS mode: local (its own BIND, or /etc/hosts) or easydns (handed over to EasyDNS)
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @description The name servers' names */
+            names: string[];
+            /** @description The EasyDNS pair as the core's cluster model draws it: each node's name server, loopback, role, answering */
+            pair?: components["schemas"]["ClusterPair"];
+            /**
+             * Format: date-time
+             * @description When the core's manifest was last read
+             */
+            read_at?: string;
+            /** @description The floating recursive address */
+            recursive?: string;
+            /** @description The EasyDNS name server addresses (ns1, ns2) */
+            servers: string[];
         };
         Dashboard: {
             description: string;
@@ -8829,6 +9086,38 @@ export interface components {
             reason: string;
             /** @description Who the call was diverted from */
             uri: string;
+        };
+        DnsConfirmBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DnsConfirmBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the handover switches this host's DNS and stops BIND */
+            confirm: boolean;
+        };
+        DnsLookupBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DnsLookupBody.json
+             */
+            readonly $schema?: string;
+            /** @description The name to look up, such as pcscf.ims.mnc001.mcc001.3gppnetwork.org */
+            name: string;
+            /** @description Ask without recursion: the server answers only from the zones it holds */
+            norec: boolean;
+            /**
+             * @description Which EasyDNS server to ask: a name server, or a floating address
+             * @enum {string}
+             */
+            server: "ns1" | "ns2" | "auth" | "recursive";
+            /**
+             * @description The record type
+             * @enum {string}
+             */
+            type: "A" | "AAAA" | "CNAME" | "NS" | "SRV" | "NAPTR" | "TXT" | "SOA" | "PTR";
         };
         Draft: {
             /**
@@ -10193,6 +10482,74 @@ export interface components {
             /** @description A TCP connection to it works */
             up: boolean;
         };
+        HandoverChange: {
+            id: string;
+            /** @description What changes, with the values */
+            text: string;
+        };
+        HandoverCheck: {
+            /** @description What was found, in words */
+            detail: string;
+            /** @description Which check: see the Handover tab for what each one means */
+            id: string;
+            ok: boolean;
+            /** @description The name server the check asked (ns1, ns2), when it is per server */
+            server?: string;
+        };
+        HandoverPreview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HandoverPreview.json
+             */
+            readonly $schema?: string;
+            /** @description A handover or revert is running */
+            busy: boolean;
+            /** @description Mode is local and every check holds */
+            can_apply: boolean;
+            /** @description Mode is easydns: it can go back to the local BIND */
+            can_revert: boolean;
+            /** @description What applying does, in order */
+            changes: components["schemas"]["HandoverChange"][];
+            checks: components["schemas"]["HandoverCheck"][];
+            last: components["schemas"]["HandoverRecord"];
+            /** @description EasyIMS is paired with a core */
+            linked: boolean;
+            /**
+             * @description EasyIMS's DNS mode now: local (its own BIND, or /etc/hosts) or easydns (handed over)
+             * @enum {string}
+             */
+            mode: "local" | "easydns";
+            /** @description The EasyDNS name servers the resolver would use (ns1, ns2) */
+            servers: string[];
+        };
+        HandoverRecord: {
+            /** @enum {string} */
+            action?: "" | "handover" | "revert";
+            error?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /**
+             * Format: int64
+             * @description The deployment job that carried it out: its steps are the progress
+             */
+            job_id?: number;
+            /**
+             * @description idle: none yet; running: a job is switching; done: it finished; failed: it failed; rolled_back: it failed and the previous state was put back
+             * @enum {string}
+             */
+            phase: "idle" | "running" | "done" | "failed" | "rolled_back";
+            /** @description After a failed attempt: whether the previous DNS answered again */
+            rollback?: components["schemas"]["HandoverRollback"];
+            /** Format: date-time */
+            started_at?: string;
+        };
+        HandoverRollback: {
+            /** Format: date-time */
+            checked_at: string;
+            detail: string;
+            ok: boolean;
+        };
         Health: {
             /**
              * Format: uri
@@ -10771,6 +11128,19 @@ export interface components {
             /** @description The units the job restarts, in order. */
             units: string[];
         };
+        JobOutBody1: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/JobOutBody1.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The deployment job carrying it out: its steps are the progress; a failed check rolls everything back in reverse
+             */
+            job_id: number;
+        };
         JobStep: {
             detail?: string;
             error?: string;
@@ -10846,6 +11216,10 @@ export interface components {
              */
             readonly $schema?: string;
             dialogs: components["schemas"]["TraceDialog"][];
+        };
+        LocalRecord: {
+            address: string;
+            name: string;
         };
         LogDestination: {
             /**
@@ -13474,6 +13848,66 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             job_id: number;
+        };
+        PubRecord: {
+            name: string;
+            rdata: string;
+            reason?: string;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+        };
+        PubZone: {
+            name: string;
+            records: components["schemas"]["PubRecord"][];
+            /** Format: int64 */
+            ttl: number;
+        };
+        PushState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PushState.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the last successful push was made
+             */
+            at?: string;
+            /** @description The core's own DNS mode in the answer */
+            core_mode?: string;
+            /** @description Why the last attempt failed */
+            error?: string;
+            /**
+             * Format: date-time
+             * @description When the last attempt failed
+             */
+            error_at?: string;
+            /** @description The core's code for the failure, when it gave one */
+            error_code?: string;
+            /** @description The core's entity tag of the stored publication */
+            etag?: string;
+            /** @description Content hash of what was last sent */
+            hash: string;
+            /**
+             * @description EasyIMS's DNS mode in the last push
+             * @enum {string}
+             */
+            mode?: "" | "local" | "easydns";
+            /** @description The core node that took the last push */
+            node?: string;
+            /** @description What the core noted about the publication */
+            notes: string[];
+            /** @description The core serves the zones through EasyDNS now */
+            published: boolean;
+            /**
+             * Format: int64
+             * @description Records the core accepted
+             */
+            records: number;
+            /** @description The core stored the publication */
+            stored: boolean;
         };
         PutDraftInputBody: {
             /**
@@ -20171,6 +20605,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevicesOutput"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getDNSBind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DNSBind"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    applyDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DnsConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOutBody1"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revertDNSHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DnsConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    lookupDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DnsLookupBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DNSLookupAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    publishDNSRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getDNSRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DNSRecordsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getDNSServers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DNSServers"];
                 };
             };
             /** @description Error */

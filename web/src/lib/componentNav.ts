@@ -14,7 +14,7 @@ export const componentSubgroups: NavSub[] = [
   { key: 'media', title: 'Media & voice', members: ['rtpengine', 'asterisk', 'voicemail', 'conference'] },
   { key: 'messaging', title: 'Messaging', members: ['smsc', 'mms', 'mm1'] },
   { key: 'datastores', title: 'Data stores', members: ['redis', 'mariadb'] },
-  { key: 'platform', title: 'Platform', members: ['dns', 'hosts', 'chrony', 'monitoring', 'grafana'] },
+  { key: 'platform', title: 'Platform', members: ['hosts', 'chrony', 'monitoring', 'grafana'] },
 ]
 
 export type TabbedPage = {
@@ -63,7 +63,9 @@ export type NavGroupModel = { key: string; title: string; entries: NavEntry[] }
 
 /** The sidebar's subgroups for the given components: tabbed pages are one
  * entry, empty subgroups are left out. */
-export function groupComponents(comps: { name: string; title: string }[]): NavGroupModel[] {
+export function groupComponents(allComps: { name: string; title: string }[]): NavGroupModel[] {
+  // BIND lives on the DNS page now, not in the Components list.
+  const comps = allComps.filter((c) => c.name !== 'dns')
   const byName = new Map(comps.map((c) => [c.name, c]))
   const placed = new Set<string>()
   const out: NavGroupModel[] = []

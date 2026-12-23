@@ -62,7 +62,12 @@ type Site = Omit<
   domain: string;
   epc_realm: string;
   domain_5gc: string;
-  dns: { mode: "bind" | "hosts"; serve_ips: string[]; ttl: number };
+  dns: {
+    mode: "bind" | "hosts" | "easydns";
+    servers: string[];
+    serve_ips: string[];
+    ttl: number;
+  };
   ocs: { ip: string };
   n5: ApiSite["n5"] & { pcf_ip: string };
   rx: ApiSite["rx"] & { realm: string };
@@ -112,6 +117,7 @@ function strip(s: ApiSite): Site {
     domain_5gc: rest.domain_5gc ?? "",
     dns: {
       mode: rest.dns?.mode ?? "bind",
+      servers: rest.dns?.servers ?? [],
       serve_ips: rest.dns?.serve_ips ?? [],
       ttl: rest.dns?.ttl || 3600,
     },
@@ -472,15 +478,24 @@ function DNSCard({ site, set }: StepProps) {
           description="Every IMS function has a 3GPP-style DNS name (TS 23.003), and the configuration refers to functions by name. Only listen and bind addresses stay numeric."
         />
         <div className="space-y-4 p-4">
-          <Segmented
-            value={site.dns.mode}
-            onChange={(v) => set((s) => void (s.dns.mode = v))}
-            options={[
-              { value: "bind", label: "DNS server (BIND)" },
-              { value: "hosts", label: "/etc/hosts" },
-            ]}
-          />
-          {bind ? (
+          {site.dns.mode === "easydns" ? (
+            <Callout tone="info" title="DNS is handed over to EasyDNS">
+              The IMS and EPC zones are served by EasyDNS (
+              <span className="mono">{site.dns.servers.join(", ")}</span>) and
+              this host's resolver points there. Change it on the DNS page,
+              Handover tab.
+            </Callout>
+          ) : (
+            <Segmented
+              value={site.dns.mode}
+              onChange={(v) => set((s) => void (s.dns.mode = v))}
+              options={[
+                { value: "bind", label: "DNS server (BIND)" },
+                { value: "hosts", label: "/etc/hosts" },
+              ]}
+            />
+          )}
+          {site.dns.mode === "easydns" ? null : bind ? (
             <>
               <p className="text-[12.5px] text-fg-muted">
                 A local BIND server is authoritative for{" "}

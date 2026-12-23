@@ -8,13 +8,17 @@ describe('component nav', () => {
   it('places every component exactly once', () => {
     const groups = groupComponents(comps)
     const all = groups.flatMap((g) => g.entries.flatMap((e) => e.names))
-    expect([...all].sort()).toEqual([...names].sort())
+    expect([...all].sort()).toEqual(names.filter((n) => n !== 'dns').sort())
   })
   it('merges tabbed pages into one entry', () => {
     const flat = groupComponents(comps).flatMap((g) => g.entries)
     expect(flat.find((e) => e.name === 'redis')?.names).toEqual(['redis', 'mariadb'])
-    expect(flat.find((e) => e.name === 'dns')?.names).toEqual(['dns', 'hosts'])
-    expect(flat.some((e) => e.name === 'hosts' || e.name === 'mariadb')).toBe(false)
+    expect(flat.some((e) => e.name === 'mariadb')).toBe(false)
+  })
+  it('keeps BIND out of the sidebar (it lives on the DNS page)', () => {
+    const flat = groupComponents(comps).flatMap((g) => g.entries)
+    expect(flat.some((e) => e.names.includes('dns'))).toBe(false)
+    expect(flat.find((e) => e.name === 'hosts')?.names).toEqual(['hosts'])
   })
   it('puts unknown components in Other and skips empty groups', () => {
     const groups = groupComponents([{ name: 'newthing', title: 'x' }])
