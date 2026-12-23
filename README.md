@@ -87,7 +87,7 @@ the core.
 
 **The virtual machines:** EasyIMS, the EasyOpen5GS core and the VoWiFi ePDG.
 
-![The three virtual machines](docs/images/architecture/architecture-vms.png)
+![The five virtual machines](docs/images/architecture/architecture-vms.png)
 
 The full stack is deployed together as one cluster, high availability first: EasyIMS (voice and
 messaging), [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) (the 4G and 5G packet core) and an
