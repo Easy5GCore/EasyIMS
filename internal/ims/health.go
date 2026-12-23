@@ -420,7 +420,9 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	addWatchdogProblems(fns, unitsOf, h.Watchdog)
 
 	for _, f := range fns {
-		if f.Key == "dns" && s.DNS.Mode != "bind" {
+		if f.Key == "dns" && s.DNS.Mode == "easydns" {
+			f.Name = "Names (EasyDNS)"
+		} else if f.Key == "dns" && s.DNS.Mode != "bind" {
 			f.Name = "Names (/etc/hosts)"
 		}
 		addPlatformMetrics(f, timeSt)

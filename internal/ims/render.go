@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -201,8 +202,19 @@ const (
 func HostsBlock(s Site) string {
 	s.Normalize()
 	names := hostNames(s)
-	if s.DNS.Mode == "bind" {
+	switch s.DNS.Mode {
+	case "bind":
 		names = outOfZone(s)
+	case "easydns":
+		// EasyDNS serves the zones: only names outside them and the
+		// loopback names (which stay local to this host) are written.
+		keep := outOfZone(s)
+		for _, h := range names {
+			if isLoopbackIP(h.ip) && !slices.Contains(keep, h) {
+				keep = append(keep, h)
+			}
+		}
+		names = keep
 	}
 	var lines []string
 	for _, h := range names {

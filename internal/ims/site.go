@@ -84,8 +84,13 @@ type OCS struct {
 type DNS struct {
 	// Mode "bind" (default) serves the IMS and EPC zones from a local BIND
 	// server with A, SRV and NAPTR records, the 3GPP way; "hosts" writes the
-	// names into a managed block of /etc/hosts instead.
-	Mode string `json:"mode" enum:"bind,hosts"`
+	// names into a managed block of /etc/hosts instead; "easydns" is the
+	// handover: BIND stops, the zones are served by the EasyDNS pair the
+	// core owns (Servers), and the resolver points at it.
+	Mode string `json:"mode" enum:"bind,hosts,easydns"`
+	// Servers are the EasyDNS name servers (ns1, ns2) the resolver asks in
+	// mode "easydns"; empty in the other modes.
+	Servers []string `json:"servers" required:"false"`
 	// ServeIPs are addresses, besides 127.0.0.1, on which BIND answers for
 	// the zones (for example so the packet core can use them).
 	ServeIPs []string `json:"serve_ips" required:"false"`
@@ -284,6 +289,9 @@ func (s *Site) Normalize() {
 	if s.DNS.ServeIPs == nil {
 		s.DNS.ServeIPs = []string{}
 	}
+	if s.DNS.Servers == nil {
+		s.DNS.Servers = []string{}
+	}
 	if s.Database.MaxConnections == 0 {
 		s.Database.MaxConnections = DefaultMaxConnections
 	}
@@ -441,8 +449,15 @@ func (s Site) Validate() error {
 	}
 	switch s.DNS.Mode {
 	case "bind", "hosts":
+	case "easydns":
+		if len(s.DNS.Servers) == 0 {
+			bad("DNS mode easydns needs the EasyDNS name server addresses")
+		}
 	default:
 		bad("DNS mode %q is not supported", s.DNS.Mode)
+	}
+	for _, a := range s.DNS.Servers {
+		ip("DNS server", a, true)
 	}
 	for _, a := range s.DNS.ServeIPs {
 		ip("DNS", a, true)

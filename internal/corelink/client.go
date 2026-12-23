@@ -499,6 +499,8 @@ type CoreInfo struct {
 	// Cluster is the core's EasyCore cluster model (easycore.cluster/v1;
 	// newer cores, nil from older ones).
 	Cluster *cluster.Model `json:"cluster,omitempty"`
+	// DNS is the core's DNS state (newer cores).
+	DNS     *CoreDNS `json:"dns,omitempty"`
 	Product struct {
 		Version string `json:"version"`
 	} `json:"product"`

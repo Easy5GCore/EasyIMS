@@ -329,6 +329,9 @@ func planServices(in planInput) []ServiceAction {
 		add(resolvedUnit, actRestart, strings.Join(n.reasons, "; "), n.files)
 	}
 	var off []string
+	if s.DNS.Mode == "easydns" {
+		off = append(off, "named.service")
+	}
 	if !s.Metrics.Enabled {
 		off = append(off, MonitoringUnits...)
 	}
@@ -360,6 +363,8 @@ func planServices(in planInput) []ServiceAction {
 		}
 		reason := "monitoring is off"
 		switch {
+		case u == "named.service":
+			reason = "EasyDNS serves the zones now"
 		case u == AsteriskUnit:
 			reason = "the PSTN gateway is off"
 		case u == SMSCUnit && s.SMSC.Enabled:
@@ -544,6 +549,9 @@ func (p *Provisioner) unitStates(ctx context.Context, units []string) map[string
 // planUnits are the units a plan for s may touch.
 func planUnits(s Site) []string {
 	us := append([]string{}, startOrder(s)...)
+	if s.DNS.Mode == "easydns" {
+		us = append(us, "named.service")
+	}
 	if !s.Metrics.Enabled {
 		us = append(us, MonitoringUnits...)
 	}

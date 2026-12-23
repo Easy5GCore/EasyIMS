@@ -870,6 +870,12 @@ type DeployRequest struct {
 	// Before are steps run first (a service-address change records what
 	// is in force there).
 	Before []jobs.Step
+	// After are steps run once the services are verified, before the
+	// version is recorded (the DNS handover's checks); a failed one rolls
+	// the whole deployment back.
+	After []jobs.Step
+	// Done is called once the job has finished (rolled back or not).
+	Done func(ctx context.Context, j *jobs.Job)
 	// reserved is set when the caller already reserved the components;
 	// releasing them is then the caller's job.
 	reserved bool
@@ -960,6 +966,9 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			}
 			_ = p.audit.Write(bg, audit.Entry{Actor: actor, Action: "ims.deploy", TargetType: "ims", TargetID: s.Domain, Result: result, Error: j.Error,
 				Details: map[string]any{"job_id": jobID, "status": j.Status, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled, "source": req.Source}})
+			if req.Done != nil {
+				req.Done(bg, j)
+			}
 			return
 		}
 	}()
@@ -1339,6 +1348,12 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 				tc := jobs.Tolerant(sc)
 				for i := len(done) - 1; i >= 0; i-- {
 					a := done[i]
+					if a.Action == actStop && a.Unit == "named.service" {
+						// BIND was stopped for the DNS handover: it runs again.
+						_, _ = p.agent.UnitAction(tc, a.Unit, "enable")
+						_, _ = p.agent.UnitAction(tc, a.Unit, "start")
+						continue
+					}
 					if a.Action == actNone || a.Action == actStop || (a.Action == actStart && len(a.Files) == 0) {
 						continue
 					}
@@ -1531,6 +1546,15 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 				break
 			}
 		}
+	}
+	if len(req.After) > 0 {
+		at := len(steps)
+		for i, st := range steps {
+			if st.Name == "Record the deployed version" {
+				at = i
+			}
+		}
+		steps = append(steps[:at], append(append([]jobs.Step{}, req.After...), steps[at:]...)...)
 	}
 	steps = append(append([]jobs.Step{}, req.Before...), steps...)
 	pre := jobs.NewPrelude()

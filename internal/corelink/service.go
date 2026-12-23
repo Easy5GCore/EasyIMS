@@ -159,6 +159,9 @@ type Service struct {
 	// TimeFromCore makes the core's NTP servers this host's preferred time
 	// sources (empty: none); nil: not wired.
 	TimeFromCore func(ctx context.Context, servers []string) error
+	// AfterBeat runs after a heartbeat the core accepted, with the manifest
+	// just read (the DNS publisher); nil: not wired.
+	AfterBeat func(ctx context.Context, c *Client, l *Link, m *CoreInfo)
 
 	mu       sync.Mutex
 	devState devicesState
@@ -174,6 +177,11 @@ type Service struct {
 	clusterMu sync.Mutex
 	kept      *cluster.Model
 	keptAt    time.Time
+
+	// dnsMu guards keptDNS and keptDNSAt: the manifest's dns object.
+	dnsMu     sync.Mutex
+	keptDNS   *CoreDNS
+	keptDNSAt time.Time
 
 	// activeMu guards active: the node that answered last, as the clients
 	// report it (persisted by Beat).
@@ -465,6 +473,7 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 	}
 	s.setCorePair(SanitisePair(m.Pair))
 	s.KeepCluster(m.Cluster)
+	s.keepDNS(m.DNS)
 	if s.Routing != nil {
 		pools := m.UERouting.Pools
 		if pools == nil {
@@ -477,6 +486,22 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 		}
 	}
 	return m, nil
+}
+
+// keepDNS keeps the manifest's dns object (nil: an older core) with the
+// time it was read.
+func (s *Service) keepDNS(d *CoreDNS) {
+	s.dnsMu.Lock()
+	s.keptDNS, s.keptDNSAt = d, time.Now()
+	s.dnsMu.Unlock()
+}
+
+// DNS is the core's dns object from the last manifest read and when it was
+// read; nil when none was read or the core sends none.
+func (s *Service) DNS() (*CoreDNS, time.Time) {
+	s.dnsMu.Lock()
+	defer s.dnsMu.Unlock()
+	return s.keptDNS, s.keptDNSAt
 }
 
 // KeepCluster keeps the cluster model of a manifest just read (nil, from an
@@ -574,6 +599,7 @@ func (s *Service) Beat(ctx context.Context) error {
 	var nodes []LinkNode
 	var ntp []string
 	gotManifest := false
+	var got *CoreInfo
 	err = c.Heartbeat(ctx, s.status(ctx))
 	if err == nil {
 		// The manifest refresh feeds the pool routes card; its failure is
@@ -581,6 +607,7 @@ func (s *Service) Beat(ctx context.Context) error {
 		m, rerr := s.Refresh(ctx, c)
 		err = rerr
 		if m != nil {
+			got = m
 			mode, rev, gotManifest = m.Mode, m.Revision, true
 			version = m.Product.Version
 			ntp = NTPServers(m.NTP.Servers)
@@ -596,6 +623,9 @@ func (s *Service) Beat(ctx context.Context) error {
 	s.Done(c)
 	if err == nil {
 		s.sendDevices(ctx, c, l.LinkID, time.Now())
+		if s.AfterBeat != nil && got != nil {
+			s.AfterBeat(ctx, c, l, got)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
