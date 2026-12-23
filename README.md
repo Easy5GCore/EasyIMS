@@ -206,7 +206,7 @@ Download a tarball from [Releases](https://github.com/Easy5GCore/EasyIMS/release
 | [Upgrade and roll back](docs/guides/upgrading.md) | Updating to a new release, what restarts, rolling back |
 | [Open5GS integration](docs/guides/open5gs-integration.md) | 4G VoLTE and 5G VoNR with Open5GS: ims APN, P-CSCF address, Rx/PCRF, N5/PCF, routing, verification |
 | [PSTN integration](docs/guides/pstn-integration.md) | SIP carriers, DIDs, number routing, caller ID, emergency-number handling |
-| [Wi-Fi calling](docs/guides/wifi-calling.md) | VoWiFi through an external ePDG (VectorCore, osmo-epdg) |
+| [Wi-Fi calling](docs/guides/wifi-calling.md) | VoWiFi through the stack's ePDG, EasyCore-ePDG (the VectorCore fork), or another standards ePDG |
 | [Online charging](docs/guides/charging.md) | Ro to an OCS, or the Ro→Nchf gateway to a CHF |
 | [Backup and restore](docs/guides/backup-and-restore.md) | Encrypted full and subscriber backups, restore onto the same or a new host, Open5GS dump import |
 | [Built-in documentation](web/src/docs/README.md) | The full manual shipped in the GUI: getting started, IMS, network, PSTN, operations |
@@ -223,7 +223,7 @@ What has been verified, as of December 2026:
 | IMS-AKA with IPsec; AKAv2-MD5 phones | ✅ Verified on real phones (iPhone, Samsung, Pixel) |
 | SMS over IMS | ✅ Verified on real phones |
 | Star codes with spoken confirmations | ✅ Verified on real phones |
-| Wi-Fi calling (VectorCore and osmo-epdg ePDGs) | ✅ Verified in the lab with simulated phones through both ePDGs, and with a real iPhone through VectorCore (registration and calls over Wi-Fi). ⏳ Android phones (Pixel, Samsung) not working yet. Needs packet-core and ePDG fixes outside EasyIMS: see the [Wi-Fi calling guide](docs/guides/wifi-calling.md) |
+| Wi-Fi calling (EasyCore-ePDG) | ✅ Verified in the lab with simulated phones and with a real iPhone through EasyCore-ePDG (registration and calls over Wi-Fi), and with simulated phones through osmo-epdg (historical). ⏳ Android phones (Pixel, Samsung) not working yet. Needs packet-core and ePDG fixes outside EasyIMS: see the [Wi-Fi calling guide](docs/guides/wifi-calling.md) |
 | PSTN in and out, conference, online charging, Ut/XCAP | ✅ Verified in the lab with simulated phones |
 | Emergency calling | ❌ Not supported by design: emergency numbers are refused with 380 Alternative Service; 999 is a local test number |
 | Voicemail, video calls, MMS, sending SMS, PSTN routing rules and PBX links, call records, test phone, scheduled backups | ✅ Verified in the lab with simulated phones; real-phone tests in progress |

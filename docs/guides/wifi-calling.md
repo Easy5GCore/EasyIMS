@@ -14,8 +14,8 @@ refuses phones that arrive on the wrong APN, and shows the access of each phone.
 
 **Status (15 December 2026):**
 
-- **Simulated phones:** verified through both reference ePDGs (EasyCore-ePDG with vectorcore-aaa,
-  and osmo-epdg with strongswan-epdg) and Open5GS 2.8.0: attach, registration over Wi-Fi and two-way
+- **Simulated phones:** verified through the stack's ePDG, EasyCore-ePDG with vectorcore-aaa,
+  and (historical) through osmo-epdg with strongswan-epdg, with Open5GS 2.8.0: attach, registration over Wi-Fi and two-way
   calls with a cellular phone.
 - **A real iPhone:** verified through EasyCore-ePDG on the 001/01 test PLMN. IKEv2 and EAP-AKA,
   IMS registration over Wi-Fi, an answered call to a phone on LTE, and an answered call to the 999
@@ -222,7 +222,7 @@ AAA, deployed like the core and EasyIMS as an active/standby pair (the `easycore
 | Option | What it is | Call QoS on Wi-Fi |
 |---|---|---|
 | **EasyCore-ePDG + vectorcore-aaa** (default) | The EasyCore stack's ePDG: [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG), EasyCore's fork of VectorCore Mobile's ePDG (Go), with VectorCore's AAA for SWm, S6b and SWx | **Same as cellular** works: it accepts the voice bearer of each call |
-| **osmo-epdg + strongswan-epdg** | Osmocom's ePDG (Erlang, AAA built in) with a strongSwan fork for IKEv2 | Keep **Off**: no separate voice bearer |
+| **osmo-epdg + strongswan-epdg** | Osmocom's ePDG (Erlang, AAA built in) with a strongSwan fork for IKEv2; not part of the EasyCore stack | Keep **Off**: no separate voice bearer |
 | **Another ePDG (standards)** | Any other ePDG, commercial or open | Depends on the ePDG |
 
 ### EasyCore-ePDG and vectorcore-aaa
@@ -280,7 +280,8 @@ Things to know:
 
 ### osmo-epdg and strongswan-epdg
 
-Use the community branches the EasyIMS lab ran, or a release with the same fixes:
+This option is not part of the EasyCore stack, whose ePDG is EasyCore-ePDG. It stays for sites that
+run Osmocom's ePDG. Use the community branches the EasyIMS lab ran, or a release with the same fixes:
 `herlesupreeth/osmo-epdg` branch `fix_vowifi_qos_provisioning` (commit 73959fc) and
 `herlesupreeth/strongswan-epdg` branch `fix_dns_parse` (commit 46c8c53).
 

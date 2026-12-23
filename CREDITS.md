@@ -14,7 +14,7 @@ Licences and the exact terms for material EasyIMS installs or ships are in
 | [VectorCore SMSC](https://github.com/vectorcore-mobile/vectorcore-smsc) | The SMSC behind SMS over IMS, built from source with EasyIMS's patches. |
 | [VectorCore MMSC](https://github.com/vectorcore-mobile/vectorcore-mmsc) | The MMSC behind picture and group messages, built from source with EasyIMS's patches, including the group-messaging and SMPP fixes from [Beamlink's fork](https://github.com/Beamlink/vectorcore-mmsc). |
 | [VectorCore ePDG](https://github.com/vectorcore-mobile/vectorcore-ePDG) and [VectorCore AAA](https://github.com/vectorcore-mobile/vectorcore-aaa) | The ePDG and AAA for Wi-Fi calling. The EasyCore stack runs EasyCore's fork of the ePDG, [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG). |
-| [osmo-epdg](https://github.com/herlesupreeth/osmo-epdg) and [strongswan-epdg](https://github.com/herlesupreeth/strongswan-epdg) | The second reference ePDG for Wi-Fi calling (Osmocom's ePDG with the community branches maintained by Supreeth Herle). |
+| [osmo-epdg](https://github.com/herlesupreeth/osmo-epdg) and [strongswan-epdg](https://github.com/herlesupreeth/strongswan-epdg) | An alternative ePDG for Wi-Fi calling, tested in the lab (historical); the stack's ePDG is EasyCore-ePDG (Osmocom's ePDG with the community branches maintained by Supreeth Herle). |
 
 ## IMS core
 

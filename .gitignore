@@ -1,6 +1,7 @@
 # Local-only material: never commit
 passwords.txt
 *.local.txt
+*.local.md
 docs/research/
 
 # Claude, design and planning material: stays on the dev host. The repository
