@@ -79,9 +79,13 @@ func TestAssembleClusterReplacesOwnPair(t *testing.T) {
 	core := &cluster.Model{SchemaID: cluster.Schema, At: at, Reporter: "b", Pairs: []cluster.Pair{
 		{Kind: "core", Product: "EasyOpen5GS", State: "ok", Source: "local"},
 		{Kind: "ims", Product: "EasyIMS", State: "unknown", Source: "link", Name: "stale"},
-		cluster.Absent("epdg", "EasyCore-ePDG"), cluster.Absent("dns", "EasyDNS")}}
+		cluster.Absent("epdg", "EasyCore-ePDG"), cluster.Absent("dns", "EasyDNS")},
+		BGP: []cluster.BGPSession{{From: cluster.BGPEnd{Pair: "core", Node: "b"}, To: cluster.BGPEnd{Pair: "ims", Node: "a"}, State: "Established"}}}
 	own := cluster.Pair{Kind: "ims", Product: "EasyIMS", State: "ok", Source: "local", Name: "ims-a"}
 	m := assembleCluster(core, "", own, time.Now())
+	if len(m.BGP) != 1 || m.BGP[0].To != (cluster.BGPEnd{Pair: "ims", Node: "a"}) {
+		t.Errorf("the core's BGP sessions are kept: %+v", m.BGP)
+	}
 	if clusterKinds(m) != "core,ims,epdg,dns" || m.Pairs[1].Name != "ims-a" || m.Reporter != "b" || !m.At.Equal(at) || m.SchemaID != cluster.Schema {
 		t.Fatalf("merge: %+v", m)
 	}

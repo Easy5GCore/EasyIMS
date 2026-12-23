@@ -5,15 +5,14 @@ import { Link2, ServerCog, UserPlus } from "lucide-react";
 import { useCan } from "@/lib/auth";
 import type { HAStatusLike } from "@/lib/ha";
 import { api, unwrap } from "@/lib/api";
-import { ACTION_TEXT, HA_TAB_LABELS, coreModel, haTabs, maintenanceReason, unfinishedTakeOut, type CoreModel, type HATab } from "@/lib/hapage";
+import { ACTION_TEXT, HA_TAB_LABELS, haTabs, maintenanceReason, unfinishedTakeOut, type HATab } from "@/lib/hapage";
 import type { AuditEntry, AuditGroup } from "@/lib/audithistory";
 import { Page } from "@/components/layout/AppShell";
 import { Button, Callout, Card, CardHeader, Confirm, ErrorBox, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHARole } from "@/components/ha/HighAvailability";
-import { SingleNodeDiagram } from "@/components/ha/PairDiagram";
-import { HAStatusView } from "@/components/ha/HAStatus";
+import { ClusterCard, HAStatusView } from "@/components/ha/HAStatus";
 import { HAActions } from "@/components/ha/HAActions";
 import { HASettingsTab } from "@/components/ha/HASettings";
 import { HAPairingTab } from "@/components/ha/HAPairing";
@@ -105,15 +104,13 @@ function Unfinished() {
   );
 }
 
-function SingleNode({ onPair, core }: { onPair: (mode: "make" | "join") => void; core: CoreModel | null }) {
+function SingleNode({ onPair }: { onPair: (mode: "make" | "join") => void }) {
   return (
     <SystemTabStack>
       <Unfinished />
+      <ClusterCard here={{ kind: "ims", node: "a" }} />
       <Card>
         <CardHeader title="This node is a single node" description="It is not part of a high-availability pair." />
-        <div className="px-4 pt-4">
-          <SingleNodeDiagram core={core} />
-        </div>
         <div className="space-y-3 px-4 py-3 text-[13px]">
           <p>
             A pair is two nodes: the active node serves {PRODUCT.what}; the standby keeps a live copy of its configuration and data and takes over within seconds
@@ -186,7 +183,6 @@ export function HAPage() {
           {tab === "overview" &&
             (!paired ? (
               <SingleNode
-                core={coreModel(coreQ.data, {})}
                 onPair={(m) => {
                   setPairMode(m);
                   setTab("pairing");
