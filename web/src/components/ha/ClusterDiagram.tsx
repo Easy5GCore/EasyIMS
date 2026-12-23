@@ -2,16 +2,18 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { clusterView, type ClusterHere, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone, type ClusterView } from "@/lib/cluster";
-import { CW, layoutCluster, pillW, ROW, ROW_Y, TRANSIT_ROW, textW, bgpLabelLines, type ClusterLayout, type HeadRow, type LBgp, type LBox, type LCard, type LHead, type LPairLine, type Orientation, type Pt } from "@/lib/clusterlayout";
+import { CW, layoutCluster, pillW, ROW, ROW_Y, textW, bgpLabelLines, type ClusterLayout, type HeadRow, type LBgp, type LBox, type LHead, type LPairLine, type Orientation, type Pt } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
  * HA page (the packet core, EasyIMS and EasyDNS). Where everything goes is
  * clusterlayout.ts's (its checks prove no two lines cross); this draws it:
  * the upstream router at the head of the transit, the transit as one straight
- * segment through every node's card (across its Transit row), each pair's
- * lines between its two cards, and every BGP session of the core as its own
- * line between its two nodes, on one side of the transit or the other.
+ * segment that every node's card rests on (Wide: along the cards' bottom
+ * edges; Tall: down their left edges), each pair's lines between its two
+ * cards, and every BGP session of the core as its own line between its two
+ * nodes, on one side of the transit or the other (across it, at the nodes'
+ * ports).
  *
  * Two layouts of the same drawing: Wide (the transit left to right, the
  * default) and Tall (top to bottom); the choice is kept in the browser. The
@@ -228,12 +230,11 @@ function Dot({ x, y, color, r = 4 }: { x: number; y: number; color: string; r?: 
 
 /**
  * NodeCard is one host: its role, figures and, on the holder, the pair's
- * floating addresses. inset is the room left of its content (Tall: the lane
- * the transit runs down). Its Transit row is TransitRow's, over the transit.
+ * floating addresses. It rests on the transit (Wide: its bottom edge on the
+ * line; Tall: its left edge), which runs along its edge and not through it.
  */
-function NodeCard({ n, p, b, inset, rowsN }: { n: ClusterNodeView; p: ClusterPairView; b: LBox; inset: number; rowsN: number }) {
-  const { y, h: ch } = b;
-  const x = b.x + inset;
+function NodeCard({ n, p, b, rowsN }: { n: ClusterNodeView; p: ClusterPairView; b: LBox; rowsN: number }) {
+  const { x, y, h: ch } = b;
   const label = `${p.title} ${n.title}: ${n.empty ? "none" : n.roleWord}${n.holds ? ", holds the floating addresses" : ""}${n.here ? ", this host" : ""}`;
   if (n.empty)
     return (
@@ -274,18 +275,16 @@ function NodeCard({ n, p, b, inset, rowsN }: { n: ClusterNodeView; p: ClusterPai
       </T>
       <StatePill x={roleRight} y={y + 10} word={n.roleWord} color={color} />
       {n.here && <HostPill right={hostOnTitle ? roleRight - pillW(n.roleWord) - 8 : roleRight} y={hostOnTitle ? y + 13 : y + 33} />}
-      {n.rows.map((r, i) =>
-        i === TRANSIT_ROW ? null : (
-          <g key={r.k}>
-            <T x={x + 14} y={y + ROW_Y + i * ROW} fill={MUTE} size={12}>
-              {r.k}
-            </T>
-            <T x={x + 92} y={y + ROW_Y + i * ROW} size={12} mono={r.mono} fill={r.tone ? tok[r.tone].c : r.v === "—" ? MUTE : undefined}>
-              {clip(r.v, Math.floor((CW - 92 - 10) / (12 * (r.mono ? 0.61 : 0.55))))}
-            </T>
-          </g>
-        ),
-      )}
+      {n.rows.map((r, i) => (
+        <g key={r.k}>
+          <T x={x + 14} y={y + ROW_Y + i * ROW} fill={MUTE} size={12}>
+            {r.k}
+          </T>
+          <T x={x + 92} y={y + ROW_Y + i * ROW} size={12} mono={r.mono} fill={r.tone ? tok[r.tone].c : r.v === "—" ? MUTE : undefined}>
+            {clip(r.v, Math.floor((CW - 92 - 10) / (12 * (r.mono ? 0.61 : 0.55))))}
+          </T>
+        </g>
+      ))}
       <line x1={x + 12} y1={y0 - 8} x2={x + CW - 12} y2={y0 - 8} stroke={LINE} />
       <T x={x + 14} y={y0 + 8} fill={MUTE} size={12} weight={600}>
         {n.holds ? `Floating Addresses: ${n.floatCount}` : "Floating Addresses"}
@@ -344,38 +343,27 @@ function PairLines({ p, lines }: { p: ClusterPairView; lines: LPairLine[] }) {
 }
 
 /**
- * TransitRow is a card's Transit row, drawn over the transit that runs across
- * it (Wide): the key and the address on the card's own fill, so the line shows
- * between them and at both sides of the card; and the node's tap, its dot on
- * the transit (blue up, red when the node does not answer, grey when not
- * known; filled green on an active node, whose path to the router flows).
- * Tall, the transit runs down the card's lane: a stub joins the tap to the row.
+ * NodePort is a node's port: the small tab of the node across the transit from
+ * its card, where its BGP sessions on that side meet it (Wide: under the line;
+ * Tall: left of it). It is framed like its card.
  */
-function TransitRow({ c, n, active, color }: { c: LCard; n: ClusterNodeView; active: boolean; color: string }) {
-  const x = c.box.x + c.inset;
-  const base = c.box.y + ROW_Y + TRANSIT_ROW * ROW;
-  const r = n.rows[TRANSIT_ROW];
-  const mono = !!r?.mono;
-  const v = clip(r?.v ?? "—", Math.floor((CW - 92 - 10) / (12 * (mono ? 0.61 : 0.55))));
-  // The chips hide the line under the words: opaque, in the colour the card shows (a greyed card is drawn at 60%).
-  const faded = n.greyed && !n.empty;
-  const fill = n.empty ? PANEL : faded ? `color-mix(in srgb, ${PG} 60%, ${PANEL})` : PG;
+function NodePort({ b, n, p }: { b: LBox; n: ClusterNodeView; p: ClusterPairView }) {
+  const color = toneColor(n.roleTone);
+  const framed = !n.empty && n.roleTone !== "neutral";
   return (
-    <g>
-      <rect x={x + 9} y={base - 12} width={textW("Transit", 12) + 10} height={16} rx={3} fill={fill} />
-      <rect x={x + 87} y={base - 12} width={textW(v, 12, mono) + 10} height={16} rx={3} fill={fill} />
-      <g opacity={faded ? 0.6 : 1}>
-        <T x={x + 14} y={base} fill={MUTE} size={12}>
-          Transit
-        </T>
-        <T x={x + 92} y={base} size={12} mono={mono} fill={v === "—" ? MUTE : undefined}>
-          {v}
-        </T>
-        {c.inset > 0 && <line x1={c.tap[0]} y1={c.tap[1]} x2={x + 9} y2={c.tap[1]} stroke={color} strokeWidth={1.5} />}
-      </g>
-      <circle cx={c.tap[0]} cy={c.tap[1]} r={4.5} fill={active ? tok.ok.c : PANEL} stroke={active ? tok.ok.c : color} strokeWidth={2} />
+    <g opacity={n.greyed && !n.empty ? 0.6 : 1}>
+      <title>{`${p.title} ${n.title}: BGP Port, Where Its Sessions Across the Transit Meet It`}</title>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={3} fill={n.empty ? PANEL : PG} stroke={framed ? color.c : LINE} strokeWidth={framed ? 2 : 1} strokeDasharray={n.empty || n.greyed ? "6 4" : undefined} />
+      <T x={b.x + b.w / 2} y={b.y + b.h / 2 + 4} anchor="middle" fill={MUTE} size={10} weight={700}>
+        BGP
+      </T>
     </g>
   );
+}
+
+/** NodeTap is a node's dot on the transit, on its card's edge: blue up, red when the node does not answer, grey when not known; filled green on an active node, whose path to the router flows. */
+function NodeTap({ at, active, color }: { at: Pt; active: boolean; color: string }) {
+  return <circle cx={at[0]} cy={at[1]} r={4.5} fill={active ? tok.ok.c : PANEL} stroke={active ? tok.ok.c : color} strokeWidth={2} />;
 }
 
 const headFill = (r: HeadRow) => (r.tone === "ink" ? INK : r.tone === "muted" ? MUTE : tok[r.tone].c);
@@ -450,11 +438,12 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
       <title>{v.summary}</title>
       <style>{PULSE_CSS}</style>
       <RouterBox b={L.router} sub={v.transit.startsWith("L3") ? "OSPF Neighbor of Every Node" : "Every Node's Gateway"} />
-      {L.cards.map(({ kind, id, box, inset }) => (
-        <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} inset={inset} rowsN={L.rowsN} />
+      {L.cards.map(({ kind, id, box }) => (
+        <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} rowsN={L.rowsN} />
       ))}
-      {/* the transit: one straight segment from the router through every card */}
-      <g role="group" aria-label={`${tr.lines[0]}: ${tr.lines[1]}, from the upstream router through every node`}>
+      {L.cards.map(({ kind, id, port }) => port && <NodePort key={port.id} b={port} n={nodeOf(kind, id)} p={by[kind]} />)}
+      {/* the transit: one straight segment from the router, along the edge every card rests on */}
+      <g role="group" aria-label={`${tr.lines[0]}: ${tr.lines[1]}, from the upstream router along every node`}>
         <line x1={h0[0]} y1={h0[1]} x2={h1[0]} y2={h1[1]} stroke={BLUE} strokeWidth={4} strokeLinecap="round" />
         {far && <Flow d={`M${far[0]} ${far[1]} L${h0[0]} ${h0[1]}`} color={tok.ok.c} />}
         <Dot x={h0[0]} y={h0[1]} color={BLUE} r={4.5} />
@@ -467,7 +456,7 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
       </g>
       {L.cards.map((c) => {
         const n = nodeOf(c.kind, c.id);
-        return <TransitRow key={`row${c.box.id}`} c={c} n={n} active={isActive(by[c.kind], n)} color={attachColor(n)} />;
+        return <NodeTap key={`tap${c.box.id}`} at={c.tap} active={isActive(by[c.kind], n)} color={attachColor(n)} />;
       })}
       {L.heads.map((h) => (
         <PairHead key={h.box.id} h={h} />
@@ -753,7 +742,15 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
           </svg>
           This Host
         </span>
-        <LegendItem color={BLUE} text="Transit: One Segment, Through Every Node's Transit Row" width={4} />
+        <LegendItem color={BLUE} text="Transit: One Segment, Every Node Rests on It" width={4} />
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="30" height="18" aria-hidden>
+            <rect x="3" y="1" width="24" height="9" rx="2" fill={PG} stroke={BLUE} strokeWidth="1.5" />
+            <rect x="9" y="10" width="12" height="7" rx="2" fill={PG} stroke={BLUE} strokeWidth="1.5" />
+            <line x1="0" y1="10" x2="30" y2="10" stroke={BLUE} strokeWidth="3" />
+          </svg>
+          BGP Port: The Node's Tab Across the Transit, Where Its Sessions on That Side Meet It
+        </span>
         <span className="inline-flex items-center gap-1.5">
           <svg width="54" height="12" aria-hidden>
             <circle cx="6" cy="6" r="4" fill={PANEL} stroke={BLUE} strokeWidth="2" />
