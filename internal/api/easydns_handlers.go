@@ -50,7 +50,7 @@ type DNSRecordsView struct {
 // DNSBind is the EasyIMS BIND (Local) tab.
 type DNSBind struct {
 	Mode          string `json:"mode" enum:"local,easydns"`
-	Managed       bool   `json:"managed" doc:"BIND is the IMS's DNS (mode bind); false in hosts mode and after the handover"`
+	Managed       bool   `json:"managed" doc:"BIND is in the managed set (modes bind and easydns); false in hosts mode"`
 	DNSMode       string `json:"dns_mode" enum:"bind,hosts,easydns" doc:"The IMS setup's DNS mode as saved"`
 	Unit          string `json:"unit"`
 	ActiveState   string `json:"active_state,omitempty" required:"false"`
@@ -81,7 +81,7 @@ type DNSLookupAnswer struct {
 
 type dnsConfirm struct {
 	Body struct {
-		Confirm bool `json:"confirm" doc:"Must be true: the handover switches this host's DNS and stops BIND"`
+		Confirm bool `json:"confirm" doc:"Must be true: the handover switches this host's DNS to EasyDNS (BIND stays as a forward-only cache)"`
 	}
 }
 
@@ -231,7 +231,7 @@ func (s *Server) registerEasyDNS() {
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "applyDNSHandover", Method: http.MethodPost, Path: "/dns/handover/apply",
-		Summary: "Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, the resolver drop-in to ns1 and ns2, loopback names to /etc/hosts, BIND stopped and out of the HA managed set, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND", Tags: tags, DefaultStatus: http.StatusAccepted},
+		Summary: "Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, BIND turned into a forward-only cache for this host (no zones, forwarding to ns1 and ns2) that stays in the HA managed set, the resolver drop-in, loopback names to /etc/hosts, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND", Tags: tags, DefaultStatus: http.StatusAccepted},
 		func(ctx context.Context, in *dnsConfirm) (*jobOut, error) {
 			p, err := require(ctx, auth.PermConfigWrite)
 			if err != nil {
@@ -284,7 +284,7 @@ func (s *Server) registerEasyDNS() {
 			}
 			site := st.Live()
 			site.Normalize()
-			b := DNSBind{Mode: ims.DNSMode(site), DNSMode: site.DNS.Mode, Managed: site.DNS.Mode == "bind", Unit: "named.service", Editor: "/config/dns"}
+			b := DNSBind{Mode: ims.DNSMode(site), DNSMode: site.DNS.Mode, Managed: site.DNS.Mode == "bind" || site.DNS.Mode == "easydns", Unit: "named.service", Editor: "/config/dns"}
 			if us, err := s.d.Agent.Units(ctx, []string{"named.service"}); err == nil && len(us) > 0 {
 				b.ActiveState, b.SubState, b.UnitFileState = us[0].ActiveState, us[0].SubState, us[0].UnitFileState
 			}

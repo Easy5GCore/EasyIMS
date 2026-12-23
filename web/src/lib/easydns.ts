@@ -18,11 +18,9 @@ export const DNS_TAB_LABELS: Record<DNSTab, string> = {
   bind: "EasyIMS BIND (Local)",
 };
 
-/** dnsTabs lists the tabs: the BIND tab only while EasyIMS's DNS is local. */
-export function dnsTabs(mode: string): DNSTab[] {
-  return mode === "easydns"
-    ? ["servers", "records", "lookup", "handover"]
-    : ["servers", "records", "lookup", "handover", "bind"];
+/** dnsTabs lists the tabs: BIND keeps running in every mode (as a forward-only cache once EasyDNS is in charge), so its tab always shows. */
+export function dnsTabs(_mode: string): DNSTab[] {
+  return ["servers", "records", "lookup", "handover", "bind"];
 }
 
 /** validateDNSSearch keeps a known tab from the address (?tab=). */
@@ -40,7 +38,7 @@ export const MODE_WORDS: Record<string, { label: string; text: string }> = {
   },
   easydns: {
     label: "EasyDNS",
-    text: "Handed over: the EasyDNS pair the core owns serves the IMS and EPC zones, this host's resolver asks ns1 and ns2, and BIND is stopped.",
+    text: "Handed over: the EasyDNS pair the core owns serves the IMS and EPC zones, and this host's BIND keeps running as a forward-only cache that sends the zones to ns1 and ns2.",
   },
 };
 
@@ -108,7 +106,7 @@ export const CHECK_WORDS: Record<string, Explain> = {
   },
   local_bind: {
     title: "Local BIND answers",
-    means: "After a rollback or a revert the local BIND answers EasyIMS's names again.",
+    means: "After a rollback or a revert the local BIND answers EasyIMS's names again, from its own zones.",
     fix: "Open the EasyIMS BIND tab and the DNS component's logs.",
   },
 };
@@ -135,14 +133,14 @@ export function checksSummary(checks: { ok: boolean }[]): { tone: Tone; text: st
 
 export const CHANGE_WORDS: Record<string, string> = {
   resolver:
-    "The resolver drop-in (systemd-resolved) is rewritten: the IMS and EPC zones go to the EasyDNS name servers instead of the local BIND. Everything else resolves as before.",
+    "The resolver drop-in (systemd-resolved) is rewritten: the IMS and EPC zones still go to the local BIND on 127.0.0.1, which now forwards them to the EasyDNS name servers instead of answering them itself. Everything else resolves as before.",
   hosts:
     "Names that only exist on this host (loopback addresses such as the media control name) cannot be served by EasyDNS: they are written to the managed block of /etc/hosts.",
-  bind: "BIND (named) is stopped and disabled but stays installed with its files, so the handover can be undone.",
-  ha: "On a high-availability pair the standby renders the same files from the replicated settings, and BIND leaves the set of services that run on the active node only.",
+  bind: "BIND (named) keeps running, enabled, as a forward-only cache that listens on 127.0.0.1 only, has no zones and forwards every query to the EasyDNS name servers. Its old zone files stay on disk, so the handover can be undone.",
+  ha: "On a high-availability pair the standby renders the same files from the replicated settings, and BIND stays in the set of services the pair manages, exactly as before: both nodes run the same cache.",
   publish: "The core is told EasyIMS now uses EasyDNS, with the zone records it holds.",
   revert:
-    "Back to local: the resolver drop-in points at the local BIND again, BIND is enabled and started, and the loopback names leave /etc/hosts.",
+    "Back to local: BIND gets its zones again and answers for them itself (it never stopped), the resolver keeps asking it on 127.0.0.1, and the loopback names leave /etc/hosts.",
 };
 
 export function changeWords(id: string): string {
@@ -183,9 +181,9 @@ export const STEP_WORDS: Record<string, string> = {
   "Record the DNS mode in the saved settings":
     "Sets the DNS mode in the saved IMS settings, so every later deployment (and the standby) renders it. A rollback puts the old mode back.",
   "Check that this host's names resolve through EasyDNS":
-    "After the files and services changed, resolves every IMS name through this host's resolver and compares the address with the one EasyIMS defines (about ten seconds of retries per name). A failure rolls everything back.",
+    "After the files and services changed, resolves every IMS name through this host's resolver (the local BIND cache, which forwards to EasyDNS) and compares the address with the one EasyIMS defines (about ten seconds of retries per name). A failure rolls everything back.",
   "Check that the local BIND answers":
-    "Resolves every IMS name through the local BIND on 127.0.0.1 after BIND started again.",
+    "Resolves every IMS name through the local BIND on 127.0.0.1 after the revert gave it its zones back.",
   "Tell the core which DNS EasyIMS uses now":
     "Pushes the zone records with the new mode; the core must store them.",
 };

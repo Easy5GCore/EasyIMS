@@ -1592,7 +1592,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, the resolver drop-in to ns1 and ns2, loopback names to /etc/hosts, BIND stopped and out of the HA managed set, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND */
+        /** Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, BIND turned into a forward-only cache for this host (no zones, forwarding to ns1 and ns2) that stays in the HA managed set, the resolver drop-in, loopback names to /etc/hosts, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND */
         post: operations["applyDNSHandover"];
         delete?: never;
         options?: never;
@@ -8769,7 +8769,7 @@ export interface components {
             easydns_linked: boolean;
             /** @description The BIND component's editor */
             editor: string;
-            /** @description BIND is the IMS's DNS (mode bind); false in hosts mode and after the handover */
+            /** @description BIND is in the managed set (modes bind and easydns); false in hosts mode */
             managed: boolean;
             /** @enum {string} */
             mode: "local" | "easydns";
@@ -9094,7 +9094,7 @@ export interface components {
              * @example /api/v1/schemas/DnsConfirmBody.json
              */
             readonly $schema?: string;
-            /** @description Must be true: the handover switches this host's DNS and stops BIND */
+            /** @description Must be true: the handover switches this host's DNS to EasyDNS (BIND stays as a forward-only cache) */
             confirm: boolean;
         };
         DnsLookupBody: {

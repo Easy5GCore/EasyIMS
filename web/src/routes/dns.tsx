@@ -149,8 +149,9 @@ export function DNSPage() {
         loading={run.isPending}
         onConfirm={() => run.mutate("apply")}
       >
-        This host's resolver will ask the EasyDNS name servers for the IMS and
-        EPC zones, and BIND stops. It runs as one deployment: if any check
+        EasyDNS becomes the only authoritative server for the IMS and EPC zones.
+        BIND keeps running on this host as a forward-only cache that asks the
+        EasyDNS name servers. It runs as one deployment: if any check
         fails afterwards, everything is put back in reverse order and the local
         BIND answers again.
       </Confirm>
@@ -162,10 +163,10 @@ export function DNSPage() {
         loading={run.isPending}
         onConfirm={() => {
           run.mutate("revert");
-          toast.message("Starting BIND and pointing the resolver at it.");
+          toast.message("Giving BIND its zones back.");
         }}
       >
-        BIND starts again and this host's resolver points at it. EasyDNS stops
+        BIND gets its zones back and answers for them itself again. EasyDNS stops
         serving EasyIMS's names once the core hears the change.
       </Confirm>
     </Page>

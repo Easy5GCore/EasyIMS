@@ -385,7 +385,7 @@ func (m *Manager) Preview(ctx context.Context) (*HandoverPreview, error) {
 	if pv.Mode == "easydns" {
 		pv.CanRevert = !pv.Busy
 		pv.Servers = slices.Clone(site.DNS.Servers)
-		pv.Changes = append(pv.Changes, HandoverChange{ID: ChangeRevert, Text: "The resolver points at the local BIND again, BIND starts, and the loopback names leave /etc/hosts. The zones are published as local."})
+		pv.Changes = append(pv.Changes, HandoverChange{ID: ChangeRevert, Text: "BIND gets its zones back and answers for them itself again (it never stopped), the resolver keeps asking it on 127.0.0.1, and the loopback names leave /etc/hosts. The zones are published as local."})
 		return pv, nil
 	}
 	checks, servers, err := m.Checks(ctx)
@@ -404,10 +404,10 @@ func (m *Manager) Preview(ctx context.Context) (*HandoverPreview, error) {
 			names = append(names, l.Name)
 		}
 		pv.Changes = []HandoverChange{
-			{ID: ChangeResolver, Text: fmt.Sprintf("The resolver (systemd-resolved) sends the IMS and EPC zones to %s instead of the local BIND.", strings.Join(servers, " and "))},
+			{ID: ChangeResolver, Text: "The resolver (systemd-resolved) keeps sending the IMS and EPC zones to the local BIND on 127.0.0.1, which now forwards them to " + strings.Join(servers, " and ") + " instead of answering them itself."},
 			{ID: ChangeHosts, Text: fmt.Sprintf("%d loopback name(s) stay on this host in /etc/hosts: %s.", len(names), strings.Join(names, ", "))},
-			{ID: ChangeBIND, Text: "BIND (named) is stopped and disabled; it stays installed, and its files stay as they are."},
-			{ID: ChangeHA, Text: "On a high-availability pair BIND leaves the managed set: neither node runs it. The standby renders the same change from the replicated settings."},
+			{ID: ChangeBIND, Text: fmt.Sprintf("BIND (named) keeps running as a forward-only cache on 127.0.0.1 for this host only, with no zones, forwarding to %s. EasyDNS is the only authoritative server; the old zone files stay on disk, unused.", strings.Join(servers, " and "))},
+			{ID: ChangeHA, Text: "On a high-availability pair BIND stays in the managed set, as before: both nodes render the same cache from the replicated settings."},
 			{ID: ChangePublish, Text: fmt.Sprintf("EasyIMS tells the core it is on EasyDNS (%d records published).", doc.Count())},
 		}
 	}
@@ -542,15 +542,16 @@ func (m *Manager) preflightStep() jobs.Step {
 }
 
 // resolveStep checks, after the switch, that every IMS name resolves through
-// the new path (the host's resolver, now pointed at EasyDNS), to the address
-// EasyIMS defines.
+// the new path (the host's resolver, then the local BIND cache, which now
+// forwards to EasyDNS), to the address EasyIMS defines.
 func (m *Manager) resolveStep() jobs.Step {
 	return jobs.Step{Name: StepResolve, Do: func(sc *jobs.StepContext) error {
 		return m.checkNames(sc, pick(m.System, SystemLookup), sc.Detail)
 	}}
 }
 
-// localStep checks that the local BIND answers.
+// localStep checks that the local BIND answers (after a revert, with its
+// zones; it runs the whole time, as a cache while EasyDNS is in charge).
 func (m *Manager) localStep() jobs.Step {
 	return jobs.Step{Name: StepLocal, Do: func(sc *jobs.StepContext) error {
 		return m.checkNames(sc, pick(m.Local, LocalLookup), sc.Detail)
@@ -645,7 +646,7 @@ func (m *Manager) doneHook(action string) func(ctx context.Context, j *jobs.Job)
 		rb := &HandoverRollback{CheckedAt: t}
 		lk, label := pick(m.Local, LocalLookup), "the local BIND"
 		if action == ActionRevert {
-			lk, label = pick(m.System, SystemLookup), "EasyDNS"
+			lk, label = pick(m.System, SystemLookup), "EasyDNS (through the local BIND cache)"
 		}
 		var msg string
 		err := m.checkNames(ctx, lk, func(s string) { msg = s })

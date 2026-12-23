@@ -1,6 +1,7 @@
 package ims
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -94,19 +95,36 @@ func TestPublicationHashFollowsContent(t *testing.T) {
 func TestEasyDNSMode(t *testing.T) {
 	s := pubSite()
 	s.DNS.Mode, s.DNS.Servers = "easydns", []string{"192.0.2.53", "192.0.2.54"}
+	s.DNS.ServeIPs = []string{"198.51.100.9"} // ignored: EasyDNS is the only authoritative server
 	if err := s.Validate(); err != nil && strings.Contains(err.Error(), "DNS") {
 		t.Fatal(err)
 	}
-	var drop string
+	got := map[string]string{}
 	for _, f := range dnsFiles(s) {
-		if f.Path == ResolvedDropIn {
-			drop = f.Content
-		}
-		if f.Path == BindLocalPath || IsZoneFile(f.Path) {
-			t.Errorf("BIND file rendered in easydns mode: %s", f.Path)
+		got[f.Path] = f.Content
+		if IsZoneFile(f.Path) {
+			t.Errorf("zone file rendered in easydns mode: %s", f.Path)
 		}
 	}
-	if !strings.Contains(drop, "DNS=192.0.2.53 192.0.2.54") || strings.Contains(drop, "127.0.0.1") {
+	opts := got[BindOptionsPath]
+	for _, want := range []string{
+		"listen-on port 53 { 127.0.0.1; };", "listen-on-v6 { none; };", "allow-query { localhost; };",
+		"recursion yes;", "allow-recursion { localhost; };", "forward only;",
+		"forwarders { 192.0.2.53; 192.0.2.54; };", "dnssec-validation no;",
+	} {
+		if !strings.Contains(opts, want) {
+			t.Errorf("options lack %q:\n%s", want, opts)
+		}
+	}
+	if strings.Contains(opts, "198.51.100.9") || strings.Contains(opts, "recursion no") {
+		t.Errorf("options not a forward-only cache:\n%s", opts)
+	}
+	if loc, ok := got[BindLocalPath]; !ok || strings.Contains(loc, "zone \"") || !strings.Contains(loc, "EasyDNS") {
+		t.Errorf("zone include: %q", loc)
+	}
+	drop := got[ResolvedDropIn]
+	if !strings.Contains(drop, "DNS=127.0.0.1\n") || strings.Contains(drop, "DNS=192.0.2") ||
+		!strings.Contains(drop, "~"+s.Domain) || !strings.Contains(drop, "192.0.2.53, 192.0.2.54") {
 		t.Errorf("drop-in: %s", drop)
 	}
 	hosts := HostsBlock(s)
@@ -116,5 +134,24 @@ func TestEasyDNSMode(t *testing.T) {
 	s.DNS.Servers = nil
 	if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "EasyDNS name server") {
 		t.Errorf("easydns without servers validated: %v", err)
+	}
+}
+
+// In mode easydns BIND stays in the managed set as a forward-only cache: it
+// is never stopped, and it reloads when its options change.
+func TestEasyDNSKeepsBINDRunning(t *testing.T) {
+	s := planSite()
+	s.DNS.Mode, s.DNS.Servers = "easydns", []string{"192.0.2.53", "192.0.2.54"}
+	s.Normalize()
+	if !slices.Contains(startOrder(s), "named.service") {
+		t.Error("named.service left the managed set")
+	}
+	for _, a := range planFor(t, s) {
+		if a.Unit == "named.service" && a.Action == actStop {
+			t.Errorf("named stopped in easydns mode: %+v", a)
+		}
+	}
+	if a := planFor(t, s, BindOptionsPath)["named.service"]; a.Action == actNone || a.Action == actStop {
+		t.Errorf("named not reloaded when its options change: %+v", a)
 	}
 }

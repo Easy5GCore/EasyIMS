@@ -67,7 +67,7 @@ export function HandoverTab({ jobId }: { jobId?: number }) {
       <Card>
         <CardHeader
           title="DNS Handover"
-          description="Retire EasyIMS's own BIND: the core owns the EasyDNS pair and publishes EasyIMS's zones there; this host's resolver then asks ns1 and ns2."
+          description="Move EasyIMS's zones to EasyDNS: the core owns the EasyDNS pair and publishes them there; EasyIMS's BIND stays on this host as a forward-only cache that asks ns1 and ns2."
           actions={<Badge tone={p.mode === "easydns" ? "ok" : "neutral"}>{modeLabel(p.mode)}</Badge>}
         />
         <dl className="grid gap-x-8 gap-y-1.5 p-4 sm:grid-cols-2">

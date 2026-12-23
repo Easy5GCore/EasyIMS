@@ -49,7 +49,7 @@ export function DNSBanner({ className }: { className?: string }) {
     <Callout tone="info" title={BANNER_TEXT} className={className}>
       <span className="text-[13px]">
         The core owns an EasyDNS pair. Handing EasyIMS's DNS over to it retires
-        this BIND.{" "}
+        this BIND's zones; BIND stays as a cache for this host.{" "}
         <Link
           to="/dns"
           search={{ tab: "handover" }}

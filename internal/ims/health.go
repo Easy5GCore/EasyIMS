@@ -163,7 +163,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	h := &Health{CheckedAt: time.Now().UTC(), Deployed: st.Deployed, Peers: []DiameterPeer{}, HTTPPeers: []HTTPPeer{}, DNS: []NameCheck{}}
 
 	units := append([]string{}, StartOrder...)
-	if s.DNS.Mode == "bind" {
+	if s.DNS.Mode == "bind" || s.DNS.Mode == "easydns" {
 		units = append(units, "named.service")
 	}
 	if s.Metrics.Enabled {
@@ -316,7 +316,7 @@ func (p *Provisioner) Health(ctx context.Context, ag HealthAgent) (*Health, erro
 	if running(fns[4]) {
 		run(func() { mediaHealth(cctx, ag, fns[4]) })
 	}
-	if s.DNS.Mode == "bind" && running(fns[5]) || s.DNS.Mode != "bind" {
+	if (s.DNS.Mode == "bind" || s.DNS.Mode == "easydns") && running(fns[5]) || s.DNS.Mode == "hosts" {
 		run(func() { h.DNS = dnsHealth(cctx, s, fns[5]) })
 	}
 	if s.Metrics.Enabled {

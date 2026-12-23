@@ -481,8 +481,9 @@ function DNSCard({ site, set }: StepProps) {
           {site.dns.mode === "easydns" ? (
             <Callout tone="info" title="DNS is handed over to EasyDNS">
               The IMS and EPC zones are served by EasyDNS (
-              <span className="mono">{site.dns.servers.join(", ")}</span>) and
-              this host's resolver points there. Change it on the DNS page,
+              <span className="mono">{site.dns.servers.join(", ")}</span>). BIND
+              on this host keeps running as a forward-only cache for this host
+              and asks them. Change it on the DNS page,
               Handover tab.
             </Callout>
           ) : (

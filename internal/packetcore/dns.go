@@ -225,7 +225,7 @@ func coreDNS(s ims.Site) DNSGuide {
 
 	switch {
 	case s.DNS.Mode == "easydns":
-		d.Notes = append(d.Notes, "EasyDNS serves the IMS zones now: the core publishes them from the records EasyIMS sends, so there is nothing to delegate or copy.")
+		d.Notes = append(d.Notes, "EasyDNS serves the IMS zones now (EasyIMS's own BIND is only a forward-only cache for its host): the core publishes them from the records EasyIMS sends, so there is nothing to delegate or copy.")
 	case s.DNS.Mode != "bind":
 		d.Notes = append(d.Notes, "IMS setup uses /etc/hosts instead of a DNS server, so the core can't ask EasyIMS: copy the records into the core's DNS, or switch IMS setup → DNS to BIND.")
 	case len(d.Servers) == 0:

@@ -8083,7 +8083,7 @@
             "type": "string"
           },
           "managed": {
-            "description": "BIND is the IMS's DNS (mode bind); false in hosts mode and after the handover",
+            "description": "BIND is in the managed set (modes bind and easydns); false in hosts mode",
             "type": "boolean"
           },
           "mode": {
@@ -8970,7 +8970,7 @@
             "type": "string"
           },
           "confirm": {
-            "description": "Must be true: the handover switches this host's DNS and stops BIND",
+            "description": "Must be true: the handover switches this host's DNS to EasyDNS (BIND stays as a forward-only cache)",
             "type": "boolean"
           }
         },
@@ -36001,7 +36001,7 @@
             "description": "Error"
           }
         },
-        "summary": "Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, the resolver drop-in to ns1 and ns2, loopback names to /etc/hosts, BIND stopped and out of the HA managed set, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND",
+        "summary": "Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, BIND turned into a forward-only cache for this host (no zones, forwarding to ns1 and ns2) that stays in the HA managed set, the resolver drop-in, loopback names to /etc/hosts, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND",
         "tags": [
           "dns"
         ],

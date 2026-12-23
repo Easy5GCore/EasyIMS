@@ -110,7 +110,7 @@ var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns"
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
 	var out []string
-	if s.DNS.Mode == "bind" {
+	if s.DNS.Mode == "bind" || s.DNS.Mode == "easydns" {
 		out = append(out, "named.service")
 	}
 	if s.CHFGateway() {
@@ -1348,12 +1348,6 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 				tc := jobs.Tolerant(sc)
 				for i := len(done) - 1; i >= 0; i-- {
 					a := done[i]
-					if a.Action == actStop && a.Unit == "named.service" {
-						// BIND was stopped for the DNS handover: it runs again.
-						_, _ = p.agent.UnitAction(tc, a.Unit, "enable")
-						_, _ = p.agent.UnitAction(tc, a.Unit, "start")
-						continue
-					}
 					if a.Action == actNone || a.Action == actStop || (a.Action == actStart && len(a.Files) == 0) {
 						continue
 					}
@@ -1706,7 +1700,7 @@ func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.
 	}
 	out := pre[:0]
 	for _, x := range pre {
-		if x.Name == "bind" && s.DNS.Mode != "bind" {
+		if x.Name == "bind" && s.DNS.Mode != "bind" && s.DNS.Mode != "easydns" {
 			continue
 		}
 		if x.Group == agentapi.PrereqMonitoring && !s.Metrics.Enabled {

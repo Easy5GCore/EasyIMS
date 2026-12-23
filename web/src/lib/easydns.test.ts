@@ -18,9 +18,9 @@ import {
   validLookup,
 } from "./easydns.ts";
 
-test("the BIND tab shows only while EasyIMS is local", () => {
+test("the BIND tab shows in every mode, BIND runs throughout", () => {
   assert.ok(dnsTabs("local").includes("bind"));
-  assert.ok(!dnsTabs("easydns").includes("bind"));
+  assert.ok(dnsTabs("easydns").includes("bind"));
   assert.deepEqual(validateDNSSearch({ tab: "lookup" }), { tab: "lookup" });
   assert.deepEqual(validateDNSSearch({ tab: "nope" }), {});
 });
