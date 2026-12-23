@@ -1,42 +1,39 @@
 /*
- * The EasyCore cluster diagram's layout: where every box, line and label of
- * the drawing goes, from the cluster view (cluster.ts) alone, in either
- * orientation, and the check that proves the drawing clean (checkLayout).
- * ClusterDiagram.tsx draws exactly these boxes and lines; clusterlayout.test.ts
- * runs the check over every shape of the cluster in both orientations.
+ * The EasyCore cluster diagram's layout: where every box, line, label and line
+ * jump of the drawing goes, from the cluster view (cluster.ts) alone, and the
+ * check that proves the drawing clean (checkLayout). ClusterDiagram.tsx draws
+ * exactly these; clusterlayout.test.ts runs the check over every shape of the
+ * cluster and every host the page can be served from.
  *
- * The transit (the one L3 segment on which every node is an OSPF neighbour of
- * the upstream router) is ONE straight line from the router, and every node's
- * card rests on it: Wide, it runs along each card's bottom edge; Tall, down
- * each card's left edge. It touches every node and runs through none. Why on
- * the cards: were each node to hang off the segment by a line of its own, the
- * segment would be one hub joined to Core A, Core B, IMS A and IMS B, which are
- * all joined to each other too (two pair links, four BGP sessions): that is
- * K5, which no drawing makes without a crossing (and the same with EasyDNS).
- * With the cards on it, the nodes are points along one path; every other line
- * runs on one side of it or the other (a two-page book embedding) and nothing
- * crosses. A card's body is on one side of the transit; the sessions on the
- * other side meet the node at its port, a small tab of the node just across
- * the line from its card.
+ * The picture: the upstream router over the middle of the L3 transit, one
+ * straight bar across the top. Under it the pairs in columns, left to right
+ * EasyIMS, the packet core, EasyDNS and the ePDG, each with Node A in the top
+ * row, Node B in the bottom row and the pair's own lines (ha0 link, heartbeat,
+ * replication) between them. Every node drops onto the bar by a line of its
+ * own: Node A straight up from its top, Node B out of its side and up beside
+ * its Node A (B_SIDE). The core's eight BGP sessions are a line each, node to
+ * node.
  *
- * Wide (the default), left to right along the transit: the router, IMS A,
- * IMS B, Core A, Core B, DNS A, DNS B, ePDG A, ePDG B, the cards above the
- * transit. Over the cards run Core A's sessions, nested: to IMS A, to DNS A,
- * and to DNS B outside that one. Under the transit run Core B's, from its port
- * to the peers' ports: to IMS B, to IMS A outside it, and to DNS B. Core A to
- * IMS B and Core B to DNS A are neighbours on the transit: they cross the gap
- * between their cards. Each pair's own lines (ha0 link, heartbeat,
- * replication) cross the gap between its two cards, and its header sits over
- * that gap, under the arcs. Every line in a gap runs above the transit, clear
- * of it.
- *
- * Tall, top to bottom: the router, Core A, Core B, IMS A, IMS B, DNS A,
- * DNS B, ePDG A, ePDG B, the cards right of the transit. Core A's four
- * sessions run on the left, from its port to the peers' ports; Core B's four
- * on the right, from card edge to card edge; each side nested (IMS A
- * innermost, DNS B outermost), so every gap between two pairs is free for the
- * next pair's header, above its Node A. Each pair's lines cross the gap
- * between its cards.
+ * Lines cross where they must, and every crossing is drawn as a line jump:
+ * one line hops over the other in a small semicircle ("crosses, not
+ * connected"). The rule: a BGP line hops over a drop or the bar; where two
+ * BGP lines cross, the horizontal one hops. No drawing can do without
+ * crossings: the bar with Core A, Core B, IMS A and IMS B is K5 (every two of
+ * them are joined), and so is the bar with the core and EasyDNS, so two
+ * crossings at the least. With each Node B's drop beside its own Node A this
+ * drawing needs three, the fewest found:
+ * - Core B's drop runs up left of Core A, so EasyIMS reaches Core B in the
+ *   open and Core A's sessions to EasyDNS leave its right side in the open.
+ * - Core A to IMS A hops over Core B's drop.
+ * - Core A to IMS B hops over the bar and comes round the bar's left end down
+ *   to IMS B: crossing Core B's drop too, it would also cross Core B to IMS A.
+ * - The four sessions between the core and EasyDNS cross once (two nodes
+ *   each side, every one with every one): Core B to DNS A hops over Core A to
+ *   DNS B.
+ * Drawn otherwise: every session in the open, 6; every Core A line to EasyIMS
+ * over Core B's drop, 4; Core B's drop right of Core A, 3 again but with a
+ * line round the router's link or over the router. Two would need a Node B's
+ * drop to leave its column.
  *
  * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see
  * cluster.ts and cluster.shared.json).
@@ -44,22 +41,8 @@
 
 import type { ClusterKind, ClusterLineView, ClusterLinkView, ClusterNote, ClusterPairView, ClusterSessionView, ClusterTone, ClusterView } from "./cluster.ts";
 
-/** The two drawings: the transit left to right (Wide, the default) or top to bottom (Tall). */
-export type Orientation = "wide" | "tall";
-export const ORIENTATIONS: Orientation[] = ["wide", "tall"];
-
-/** A node's place on the transit: its pair's kind and the node. */
-export interface Slot {
-  kind: ClusterKind;
-  id: "a" | "b";
-}
-const slotsOf = (kinds: ClusterKind[]): Slot[] => kinds.flatMap((kind) => (["a", "b"] as const).map((id) => ({ kind, id })));
-
-/** The nodes along the transit, from the router's end. */
-export const SPINE: Record<Orientation, Slot[]> = {
-  wide: slotsOf(["ims", "core", "dns", "epdg"]),
-  tall: slotsOf(["core", "ims", "dns", "epdg"]),
-};
+/** The columns, left to right: the core between the two pairs it peers with over BGP. */
+export const DRAW_ORDER: ClusterKind[] = ["ims", "core", "dns", "epdg"];
 
 /** textW estimates a label's width in the drawing (no layout pass): generous, so the checks hold in any sans font. */
 export const textW = (t: string, size: number, mono?: boolean, bold?: boolean) => t.length * size * (mono ? 0.61 : bold ? 0.6 : 0.55);
@@ -72,68 +55,66 @@ export const ROW = 19;
 export const ROW_Y = 68;
 /** The Transit row is the card's second row (MGMT, then Transit). */
 const TRANSIT_ROW = 1;
-/** Tall: the node's dot on the transit, down from the card's top: level with its Transit row. */
-export const TRANSIT_DY = ROW_Y + TRANSIT_ROW * ROW - 4;
-/**
- * A port is the tab of a node across the transit from its card, where the
- * node's sessions on that side meet it: this deep across the transit (Wide:
- * its height under the line; Tall: its width left of it), this much longer
- * than its outermost lines at each end, and this long at least.
- */
-export const PORT_D: Record<Orientation, number> = { wide: 20, tall: 36 };
-const PORT_PAD = 16;
-const PORT_MIN = 44;
-/** The side of the transit (as in Route) the ports and their sessions are on: Wide under it, Tall left of it. */
-export const PORT_SIDE: Record<Orientation, 1 | -1> = { wide: -1, tall: 1 };
+/** The router's top and size; the bar (the transit) this far under it. */
+const RY = M;
+const ROUTER = { w: 270, h: 78 };
+export const BAR_Y = RY + ROUTER.h + 46;
+/** A pair's header starts this far under the bar. */
+const HEAD_DY = 18;
+/** Node A's drop leaves the top of its card this far from the card's left. */
+export const DROP_DX = 24;
+/** Node B's drop leaves the side of its card this far down, runs this far out beside the column, then up to the bar. */
+export const B_DROP_DY = 22;
+export const B_DROP_OUT = 44;
+/** The side of its column each Node B's drop runs up (-1: left, 1: right). */
+export const B_SIDE: Record<ClusterKind, -1 | 1> = { ims: -1, core: -1, dns: 1, epdg: 1 };
+/** Between Node A and Node B: the pair's lines and their labels. */
+const PAIR_GAP = 140;
+/** After EasyIMS, the core and EasyDNS: the gaps the BGP lines cross (none after EasyDNS). */
+const GAPS = [280, 340, 104];
+/** The bar runs on this far past the outer drops; the line round its left end keeps this far from it, and runs this far above it. */
+const BAR_PAD = 14;
+const WRAP_DX = 22;
+const OVER_DY = 24;
 /** A pair line's label, this far from its line. */
 export const LABEL_DX = 8;
-/** Tall: a pair's lines, from the card's left (ha0 link, heartbeat, replication). */
-export const LINE_DX = [24, 106, 188];
-/** Wide: a pair's lines, this far apart up the gap between its cards (the lowest at least LINE_LOW above the transit). */
-const LINE_PITCH = 64;
-const LINE_LOW = 30;
-
-/** Wide: the router, the gap after it (the transit's label), the gaps between the cards. */
-const ROUTER_WIDE = { w: 204, h: 104 };
-const ROUTER_TALL = { w: 270, h: 78 };
-const HEAD_GAP = 150;
-/** Between a pair's two cards. */
-const PAIR_GAP = 108;
-/** Between two pairs whose neighbouring nodes have a BGP session across the gap. */
-const BGP_GAP = 200;
-/** Between EasyDNS and the ePDG (only the transit crosses it). */
-const END_GAP = 96;
-/** The transit runs on past the last card. */
-const TAIL = 28;
-/** Wide: the header's widest. */
-const HEAD_W = 340;
-/** Arcs on one side: the next level out is this much farther. */
-const LEVEL_GAP = { wide: 26, tall: 24 };
-/** Tall: the room between the cards (or ports) and the innermost arc on either side (the arcs' labels sit in it). */
-const SIDE = 200;
-/** Tall: between a pair's two cards. */
-const PAIR_GAP_TALL = 96;
+/** A pair's lines, from the card's left (ha0 link, heartbeat, replication). */
+export const LINE_DX = [12, 98, 184];
+/** A line jump's radius, and how far every crossing keeps from any corner or end of a line, any box or label, and any other crossing. */
+export const JUMP_R = 6;
+export const JUMP_SEP = 16;
 
 export type Pt = [number, number];
 
-/** LBox is a box of the drawing: a card, a node's port, a pair's header, the router, or a label (of: the line it labels; card: a port's card). */
+/** LBox is a box of the drawing: a card, a pair's header, the router, or a label (of: the line it labels). */
 export interface LBox {
   id: string;
-  kind: "router" | "head" | "card" | "port" | "label";
+  kind: "router" | "head" | "card" | "label";
   x: number;
   y: number;
   w: number;
   h: number;
   of?: string;
-  card?: string;
 }
 
-/** LPath is a line: the transit, a pair's line or a BGP session. ends are the boxes it may meet (the transit: the router, every card and every port). */
+/**
+ * LPath is a line: the transit (the bar), the router's riser onto it, a
+ * node's drop onto it, a pair's line or a BGP session. ends are the boxes it
+ * may meet: a drop starts on its card and ends on the bar, the riser starts on
+ * the router and ends on the bar.
+ */
 export interface LPath {
   id: string;
-  kind: "transit" | "pair" | "bgp";
+  kind: "transit" | "riser" | "drop" | "pair" | "bgp";
   pts: Pt[];
   ends: string[];
+}
+
+/** LJump is a line jump: where line on hops over line over. */
+export interface LJump {
+  at: Pt;
+  on: string;
+  over: string;
 }
 
 /** HeadRow is one line of a pair's header (left-aligned at the header's x). */
@@ -151,21 +132,21 @@ export interface LHead {
   rows: HeadRow[];
 }
 
-/** LCard is a node's card: its box, the tap (its dot on the transit, on the card's edge) and its port (when sessions meet it across the transit). */
+/** LCard is a node's card: its box, its drop onto the bar and its tap (where the drop meets the bar); a single node's empty slot has neither. */
 export interface LCard {
   kind: ClusterKind;
   id: "a" | "b";
   box: LBox;
-  tap: Pt;
-  port?: LBox;
+  onTransit: boolean;
+  drop?: LPath;
+  tap?: Pt;
 }
 
-/** LTransit is the one segment: its line, its label (two lines, anchored at the label's start or end) and the router end. */
+/** LTransit is the bar: its line and its label (two lines). */
 export interface LTransit {
   path: LPath;
   label: LBox;
   lines: [string, string];
-  anchor: "start" | "end";
 }
 
 /** LBgp is one BGP session's line and its label (title, state, prefixes). */
@@ -178,19 +159,17 @@ export interface LBgp {
   label: LBox;
 }
 
-/** LPairLine is one of a pair's own lines with its label's box and scale (anchor: the label's text starts at its left, or is centred). */
+/** LPairLine is one of a pair's own lines with its label's box and scale (the label's text starts at its left). */
 export interface LPairLine {
   l: ClusterLineView;
   path: LPath;
   label: LBox;
-  anchor: "start" | "middle";
   titleSize: number;
   detailSize: number;
   details: string[];
 }
 
 export interface ClusterLayout {
-  orientation: Orientation;
   W: number;
   H: number;
   /** Every card's height and rows. */
@@ -200,15 +179,16 @@ export interface ClusterLayout {
   cards: LCard[];
   pairLines: { kind: ClusterKind; lines: LPairLine[] }[];
   transit: LTransit;
+  riser: LPath;
   router: LBox;
   bgp: LBgp[];
   footer: LBox;
-  /** Every box, label and line, for the check. */
+  /** Every box, label, line and line jump, for the check. */
   boxes: LBox[];
   paths: LPath[];
+  jumps: LJump[];
 }
 
-export const portId = (kind: ClusterKind, id: "a" | "b") => `port:${kind}:${id}`;
 export const cardId = (kind: ClusterKind, id: "a" | "b") => `card:${kind}:${id}`;
 
 /** cardHeight is every card's height (they are all the same): the rows, the pill rows and the "+N More" line of the fullest one. */
@@ -310,262 +290,248 @@ export function bgpLabelSize(s: ClusterSessionView): { w: number; h: number } {
   return { w: Math.ceil(Math.max(textW(s.title, 10.5, false, true), ...lines.map((l) => textW(l, 10)))) + 18, h: 19 + lines.length * 13 + 4 };
 }
 
+/** Where the routes run: the columns' lefts (I, C, D), the right edges of EasyIMS and the core (iR, cR), the rows' tops (ya, yb), the line round the bar's left end (xWrap). */
+interface Grid {
+  I: number;
+  C: number;
+  D: number;
+  iR: number;
+  cR: number;
+  ya: number;
+  yb: number;
+  xWrap: number;
+}
 
 /**
- * Route is how one BGP session is drawn (the key is the link's peer and the
- * session's "core node, peer node"): across the gap between two neighbouring
- * cards, or as an arc on one side of the transit (1: above it in Wide, left of
- * it in Tall; -1: below it, right of it) at a level (1 next to the cards),
- * leaving the core node and meeting the peer's at these offsets along them
- * (from the card's start; negative: back from its end). On the cards' side an
- * arc meets the cards' far edges (Wide: their tops; Tall: their right edges);
- * on the ports' side (PORT_SIDE) it meets the nodes' ports.
- * Two arcs on one side never cross: they nest, or one ends where the other
- * starts, and at a shared node the outer one meets it farther out.
+ * A route is one BGP session's line (the key: the link's peer and the
+ * session's "core node, peer node"), from its core node's card to the other
+ * pair's node's card, and its label's place (h: the label's height). Every
+ * line is horizontal and vertical pieces; where two lines cross, the layout
+ * puts a line jump (jumpsOf).
  */
-type Route = { gap: true } | { gap?: false; side: 1 | -1; level: number; core: number; peer: number };
+interface Route {
+  pts: (g: Grid) => Pt[];
+  label: (g: Grid, h: number) => { x: number; y: number };
+}
 
-const ROUTES: Record<Orientation, Record<string, Route>> = {
-  wide: {
-    // Above: Core A (3rd on the transit) with IMS A (1st), DNS A (5th), and DNS B (6th) outside it.
-    "ims:aa": { side: 1, level: 1, core: 24, peer: 24 },
-    "dns:ab": { side: 1, level: 2, core: 50, peer: CW / 2 },
-    "dns:aa": { side: 1, level: 1, core: 76, peer: 24 },
-    // Neighbours on the transit: Core A with IMS B (2nd), Core B (4th) with DNS A.
-    "ims:ab": { gap: true },
-    "dns:ba": { gap: true },
-    // Below, port to port: Core B with IMS B, IMS A outside it, and DNS B.
-    "ims:bb": { side: -1, level: 1, core: 24, peer: CW - 24 },
-    "ims:ba": { side: -1, level: 2, core: 50, peer: CW - 24 },
-    "dns:bb": { side: -1, level: 1, core: 76, peer: 24 },
+const ROUTES: Record<string, Route> = {
+  // EasyIMS, left of the core. Core A to IMS A: straight across, hopping over Core B's drop.
+  "ims:aa": {
+    pts: (g) => [
+      [g.C, g.ya + 56],
+      [g.iR, g.ya + 56],
+    ],
+    label: (g, h) => ({ x: g.iR + 14, y: g.ya + 56 - 8 - h }),
   },
-  tall: {
-    // Left, port to port: Core A (1st) with IMS A (3rd), IMS B, DNS A, DNS B (6th), each outside the one before;
-    // they leave low on Core A's port (negative: up from the card's end) and meet the peers' ports high.
-    "dns:ab": { side: 1, level: 4, core: -100, peer: 36 },
-    "dns:aa": { side: 1, level: 3, core: -74, peer: 36 },
-    "ims:ab": { side: 1, level: 2, core: -48, peer: 36 },
-    "ims:aa": { side: 1, level: 1, core: -22, peer: 36 },
-    // Right, card edge to card edge: Core B (2nd) with IMS A, IMS B, DNS A, DNS B, each outside the one before.
-    "dns:bb": { side: -1, level: 4, core: -100, peer: 36 },
-    "dns:ba": { side: -1, level: 3, core: -74, peer: 36 },
-    "ims:bb": { side: -1, level: 2, core: -48, peer: 36 },
-    "ims:ba": { side: -1, level: 1, core: -22, peer: 36 },
+  // Core A to IMS B: up beside Core A, over the bar, along above it and round its left end, into IMS B's left side.
+  "ims:ab": {
+    pts: (g) => [
+      [g.C, g.ya + 24],
+      [g.C - 22, g.ya + 24],
+      [g.C - 22, BAR_Y - OVER_DY],
+      [g.xWrap, BAR_Y - OVER_DY],
+      [g.xWrap, g.yb + 60],
+      [g.I, g.yb + 60],
+    ],
+    label: (g, h) => ({ x: g.I + 40, y: BAR_Y - OVER_DY - 8 - h }),
+  },
+  // Core B to IMS A: under Core B's drop, out past it, up and into IMS A low on its right side.
+  "ims:ba": {
+    pts: (g) => [
+      [g.C, g.yb + 60],
+      [g.C - 84, g.yb + 60],
+      [g.C - 84, g.ya + 150],
+      [g.iR, g.ya + 150],
+    ],
+    label: (g, h) => ({ x: g.iR + 14, y: g.ya + 150 - 8 - h }),
+  },
+  "ims:bb": {
+    pts: (g) => [
+      [g.C, g.yb + 150],
+      [g.iR, g.yb + 150],
+    ],
+    label: (g, h) => ({ x: g.iR + 14, y: g.yb + 150 - 8 - h }),
+  },
+  // EasyDNS, right of the core: Core A to DNS A straight across; Core A to DNS B down; Core B to DNS A up, hopping over it; Core B to DNS B straight across.
+  "dns:aa": {
+    pts: (g) => [
+      [g.cR, g.ya + 40],
+      [g.D, g.ya + 40],
+    ],
+    label: (g, h) => ({ x: g.cR + 114, y: g.ya + 40 - 8 - h }),
+  },
+  "dns:ab": {
+    pts: (g) => [
+      [g.cR, g.ya + 90],
+      [g.cR + 40, g.ya + 90],
+      [g.cR + 40, g.yb + 80],
+      [g.D, g.yb + 80],
+    ],
+    label: (g, h) => ({ x: g.cR + 114, y: g.yb + 80 - 8 - h }),
+  },
+  "dns:ba": {
+    pts: (g) => [
+      [g.cR, g.yb + 40],
+      [g.cR + 100, g.yb + 40],
+      [g.cR + 100, g.ya + 150],
+      [g.D, g.ya + 150],
+    ],
+    label: (g, h) => ({ x: g.cR + 114, y: g.ya + 150 - 8 - h }),
+  },
+  "dns:bb": {
+    pts: (g) => [
+      [g.cR, g.yb + 150],
+      [g.D, g.yb + 150],
+    ],
+    label: (g, h) => ({ x: g.cR + 114, y: g.yb + 150 - 8 - h }),
   },
 };
 
-/** routeOf is a session's route; every session the cluster can have has one. */
-export const routeOf = (o: Orientation, peer: "ims" | "dns", key: string): Route | undefined => ROUTES[o][`${peer}:${key}`];
+/** ROUTE_KEYS are the sessions the drawing has a line for: the core's two nodes with each node of EasyIMS and EasyDNS. */
+export const ROUTE_KEYS = Object.keys(ROUTES);
 
 /**
- * layoutCluster places the whole drawing in one orientation. Every card is
- * the same size, so the rows line up; the lines meet the cards at fixed
- * places, so the picture keeps its shape whatever the state.
- *
- * Along and across: u runs along the transit (Wide: x, Tall: y), v across it
- * (Wide: up from the transit, Tall: left of it). P maps (u, v) onto the page;
- * the arcs, gap lines and pair lines are built once in (u, v) for both.
+ * jumperOf is the line that hops where two lines cross (the rule): a BGP
+ * line over anything else; of two BGP lines, the horizontal one. null: the
+ * crossing is not allowed (neither is a BGP line, or neither BGP line is
+ * horizontal there).
  */
-export function layoutCluster(v: ClusterView, o: Orientation = "wide"): ClusterLayout {
-  const wide = o === "wide";
+export function jumperOf(a: Seg, b: Seg): string | null {
+  if (a.kind === "bgp" && b.kind !== "bgp") return a.owner;
+  if (b.kind === "bgp" && a.kind !== "bgp") return b.owner;
+  if (a.kind !== "bgp" || b.kind !== "bgp") return null;
+  const ha = horizontal(a);
+  const hb = horizontal(b);
+  return ha === hb ? null : ha ? a.owner : b.owner;
+}
+
+/** jumpsOf puts a line jump on every crossing of the drawing, on the line the rule says (crossings the rule does not allow get none: the check reports them). */
+export function jumpsOf(paths: LPath[]): LJump[] {
+  const out: LJump[] = [];
+  for (const c of crossingsOf(segments({ paths }))) {
+    const on = jumperOf(c.s, c.t);
+    if (on) out.push({ at: [Math.round(c.at[0] * 100) / 100, Math.round(c.at[1] * 100) / 100], on, over: on === c.s.owner ? c.t.owner : c.s.owner });
+  }
+  return out;
+}
+
+/**
+ * layoutCluster places the whole drawing. Every card is the same size, so the
+ * rows line up; the lines meet the cards at fixed places, so the picture
+ * keeps its shape whatever the state.
+ */
+export function layoutCluster(v: ClusterView): ClusterLayout {
   const by = Object.fromEntries(v.pairs.map((p) => [p.kind, p])) as Record<ClusterKind, ClusterPairView>;
   const { rowsN, ch } = cardHeight(v.pairs);
-  const spine = SPINE[o];
-  const kinds = spine.filter((s) => s.id === "a").map((s) => s.kind);
-  const cardLen = wide ? CW : ch;
-  const portSide = PORT_SIDE[o];
-  // Across the transit, where an arc meets a node: its port's far edge on the ports' side, else its card's far edge.
-  const face = (side: 1 | -1) => (side === portSide ? PORT_D[o] : wide ? ch : CW);
+  const nodeOf = (kind: ClusterKind, id: "a" | "b") => by[kind].nodes[id === "a" ? 0 : 1];
 
-  // The sessions, each with its route and label size.
-  const sessions = v.links
-    .filter((l) => l.bgp && (l.to === "ims" || l.to === "dns"))
-    .flatMap((link) => link.sessions.map((s) => ({ link, s, peer: link.to as "ims" | "dns", route: routeOf(o, link.to as "ims" | "dns", s.key), size: bgpLabelSize(s) })))
-    .filter((x) => x.route !== undefined) as { link: ClusterLinkView; s: ClusterSessionView; peer: "ims" | "dns"; route: Route; size: { w: number; h: number } }[];
-  const lblH = Math.max(36, ...sessions.map((x) => x.size.h));
-  const arcs = (side: 1 | -1) => sessions.filter((x) => !x.route.gap && x.route.side === side) as (typeof sessions[number] & { route: Exclude<Route, { gap: true }> })[];
-  const maxLevel = (side: 1 | -1) => Math.max(0, ...arcs(side).map((x) => x.route.level));
+  // Across: the line round the bar's left end, the bar's start, then the columns (EasyIMS's Node B drop left of it).
+  const xWrap = M + 6;
+  const barX1 = xWrap + WRAP_DX;
+  const colX = {} as Record<ClusterKind, number>;
+  let x = barX1 + BAR_PAD + (B_SIDE[DRAW_ORDER[0]] < 0 ? B_DROP_OUT : DROP_DX);
+  DRAW_ORDER.forEach((k, i) => {
+    colX[k] = x;
+    x += CW + (GAPS[i] ?? 0);
+  });
+  const last = DRAW_ORDER[DRAW_ORDER.length - 1];
+  const barX2 = colX[last] + (B_SIDE[last] > 0 ? CW + B_DROP_OUT : DROP_DX) + BAR_PAD;
 
-  // The headers' rows (Wide: up to HEAD_W wide; Tall: over Node A's content).
-  const headW = wide ? HEAD_W : CW - 40;
-  const hr = Object.fromEntries(kinds.map((k) => [k, headRows(by[k], headW)])) as Record<ClusterKind, ReturnType<typeof headRows>>;
-  const maxHeadH = Math.max(...kinds.map((k) => hr[k].h));
+  // Down: the router, the bar, the headers, Node A's row, the pair's lines, Node B's row.
+  const hr = Object.fromEntries(DRAW_ORDER.map((k) => [k, headRows(by[k], CW - 40)])) as Record<ClusterKind, ReturnType<typeof headRows>>;
+  const maxHeadH = Math.max(...DRAW_ORDER.map((k) => hr[k].h));
+  const ya = BAR_Y + HEAD_DY + maxHeadH + 14;
+  const yb = ya + ch + PAIR_GAP;
+  const g: Grid = { I: colX.ims, C: colX.core, D: colX.dns, iR: colX.ims + CW, cR: colX.core + CW, ya, yb, xWrap };
 
+  // The cards, each (but a single node's empty slot) with its drop onto the bar.
+  const cards: LCard[] = DRAW_ORDER.flatMap((kind) =>
+    (["a", "b"] as const).map((id): LCard => {
+      const box: LBox = { id: cardId(kind, id), kind: "card", x: colX[kind], y: id === "a" ? ya : yb, w: CW, h: ch };
+      if (nodeOf(kind, id).empty) return { kind, id, box, onTransit: false };
+      let pts: Pt[];
+      if (id === "a")
+        pts = [
+          [box.x + DROP_DX, box.y],
+          [box.x + DROP_DX, BAR_Y],
+        ];
+      else {
+        const side = B_SIDE[kind];
+        const edge = side < 0 ? box.x : box.x + CW;
+        const out = edge + side * B_DROP_OUT;
+        pts = [
+          [edge, box.y + B_DROP_DY],
+          [out, box.y + B_DROP_DY],
+          [out, BAR_Y],
+        ];
+      }
+      const drop: LPath = { id: `drop:${kind}:${id}`, kind: "drop", pts, ends: [box.id] };
+      return { kind, id, box, onTransit: true, drop, tap: pts[pts.length - 1] };
+    }),
+  );
+
+  // The router over the middle of the bar (moved off any drop), its riser onto the bar, and the bar's label right of it.
+  const taps = cards.flatMap((c) => (c.tap ? [c.tap[0]] : []));
+  let rx = Math.round((barX1 + barX2) / 2);
+  while (taps.some((t) => Math.abs(t - rx) < 2 * JUMP_SEP)) rx += JUMP_SEP;
+  const router: LBox = { id: "router", kind: "router", x: rx - ROUTER.w / 2, y: RY, w: ROUTER.w, h: ROUTER.h };
+  const riser: LPath = { id: "riser", kind: "riser", pts: [[rx, RY + ROUTER.h], [rx, BAR_Y]], ends: ["router"] };
   const transitText = v.transit;
   const segWord = "One Segment";
   const tlW = Math.ceil(Math.max(textW(transitText, 13, false, true), textW(segWord, 12)));
   const tlH = 34;
+  const transitLabel: LBox = { id: "label:transit", kind: "label", x: router.x + router.w + 18, y: BAR_Y - 8 - tlH, w: tlW, h: tlH, of: "transit" };
+  const transitPath: LPath = { id: "transit", kind: "transit", pts: [[barX1, BAR_Y], [barX2, BAR_Y]], ends: [] };
+  const transit: LTransit = { path: transitPath, label: transitLabel, lines: [transitText, segWord] };
 
-  // Along the transit: each card's start (u), and the gap after each.
-  const u0: number[] = [];
-  let router: LBox;
-  let T: number; // Wide: the transit's y (the cards' bottom); Tall: its x (the cards' left)
-  let transitLabel: LBox;
-  let transitAnchor: "start" | "end";
-  let headStart: number; // the transit's start (on the router)
-  let C = 0; // Wide: the cards' top
-  let levelBase: Record<1 | -1, number>;
-  const tallHeadY: Partial<Record<ClusterKind, number>> = {};
-  if (wide) {
-    // Above the cards: the headers, then level 1 and level 2 (its label hangs right of its far end, outside it).
-    const topLevels = maxLevel(1);
-    const y1 = M + 4 + (topLevels >= 2 ? LEVEL_GAP.wide : 0);
-    C = topLevels > 0 ? y1 + Math.max(maxHeadH + 30, lblH + 22) : M + maxHeadH + 14;
-    T = C + ch;
-    levelBase = { [1]: C - y1, [-1]: lblH + 22 } as Record<1 | -1, number>;
-    router = { id: "router", kind: "router", x: M, y: T - ROUTER_WIDE.h / 2, w: ROUTER_WIDE.w, h: ROUTER_WIDE.h };
-    headStart = router.x + router.w;
-    transitLabel = { id: "label:transit", kind: "label", x: headStart + 14, y: T - 8 - tlH, w: tlW, h: tlH, of: "transit" };
-    transitAnchor = "start";
-    const gaps = [PAIR_GAP, BGP_GAP, PAIR_GAP, BGP_GAP, PAIR_GAP, END_GAP, PAIR_GAP];
-    let u = headStart + HEAD_GAP;
-    for (let i = 0; i < spine.length; i++) {
-      u0.push(u);
-      u += CW + (gaps[i] ?? 0);
-    }
-  } else {
-    T = M + 4 + (Math.max(1, maxLevel(1)) - 1) * LEVEL_GAP.tall + SIDE + PORT_D.tall;
-    levelBase = { [1]: SIDE, [-1]: SIDE } as Record<1 | -1, number>;
-    router = { id: "router", kind: "router", x: T - ROUTER_TALL.w / 2, y: M, w: ROUTER_TALL.w, h: ROUTER_TALL.h };
-    headStart = router.y + router.h;
-    let u = headStart + Math.max(hr.core.h + 28, tlH + 28);
-    transitLabel = { id: "label:transit", kind: "label", x: T - 12 - tlW, y: u - 14 - tlH, w: tlW, h: tlH, of: "transit" };
-    transitAnchor = "end";
-    for (let i = 0; i < spine.length; i++) {
-      const s = spine[i];
-      if (s.id === "a") tallHeadY[s.kind] = u - 14 - hr[s.kind].h;
-      u0.push(u);
-      u += ch;
-      if (i + 1 < spine.length) {
-        const next = spine[i + 1];
-        u += next.id === "b" ? PAIR_GAP_TALL : hr[next.kind].h + 28;
-      }
-    }
-  }
-  const P = (uu: number, vv: number): Pt => (wide ? [uu, T - vv] : [T - vv, uu]);
-  const idx = (kind: ClusterKind, id: "a" | "b") => spine.findIndex((s) => s.kind === kind && s.id === id);
-  const along = (i: number, off: number) => u0[i] + (off < 0 ? cardLen + off : off);
-
-  // The ports: a node's tab across the transit, long enough for every session that meets it there.
-  const portAt: number[][] = spine.map(() => []);
-  for (const x of arcs(portSide)) {
-    portAt[idx("core", x.s.from)].push(along(idx("core", x.s.from), x.route.core));
-    portAt[idx(x.peer, x.s.to)].push(along(idx(x.peer, x.s.to), x.route.peer));
-  }
-
-  // The cards, each resting on the transit (Wide: above it; Tall: right of it), with its tap and its port.
-  const cards: LCard[] = spine.map(({ kind, id }, i) => {
-    const box: LBox = wide ? { id: cardId(kind, id), kind: "card", x: u0[i], y: C, w: CW, h: ch } : { id: cardId(kind, id), kind: "card", x: T, y: u0[i], w: CW, h: ch };
-    const tap: Pt = wide ? [box.x + CW / 2, T] : [T, box.y + TRANSIT_DY];
-    const at = portAt[i];
-    if (at.length === 0) return { kind, id, box, tap };
-    let a0 = Math.min(...at) - PORT_PAD;
-    let a1 = Math.max(...at) + PORT_PAD;
-    if (a1 - a0 < PORT_MIN) {
-      const c = (a0 + a1) / 2;
-      a0 = c - PORT_MIN / 2;
-      a1 = c + PORT_MIN / 2;
-    }
-    a0 = Math.max(u0[i] + 2, a0);
-    a1 = Math.min(u0[i] + cardLen - 2, a1);
-    const [p, q] = [P(a0, 0), P(a1, portSide * PORT_D[o])];
-    const port: LBox = { id: portId(kind, id), kind: "port", x: Math.min(p[0], q[0]), y: Math.min(p[1], q[1]), w: Math.abs(q[0] - p[0]), h: Math.abs(q[1] - p[1]), card: box.id };
-    return { kind, id, box, tap, port };
-  });
-  const ports = cards.flatMap((c) => (c.port ? [c.port] : []));
-  const end = u0[spine.length - 1] + cardLen + TAIL;
-  const transitPath: LPath = { id: "transit", kind: "transit", pts: [P(headStart, 0), P(end, 0)], ends: ["router", ...cards.map((c) => c.box.id), ...ports.map((p) => p.id)] };
-  const transit: LTransit = { path: transitPath, label: transitLabel, lines: [transitText, segWord], anchor: transitAnchor };
-  // Where a session meets a node: its port on the ports' side, else its card.
-  const endOf = (kind: ClusterKind, id: "a" | "b", side: 1 | -1 | 0) => (side === portSide ? portId(kind, id) : cardId(kind, id));
-
-  // A line along the transit across the gap after card i, at v across it.
-  const across = (i: number, vv: number): Pt[] => [P(u0[i] + cardLen, vv), P(u0[i + 1], vv)];
-
-  // Each pair's own lines, across the gap between its cards (Wide: up the gap, the lowest well above the transit; Tall: side by side right of it).
-  const pairLines = kinds.map((kind) => {
+  // Each pair's own lines, straight down from Node A to Node B, each labelled right of it.
+  const pairLines = DRAW_ORDER.map((kind) => {
     const p = by[kind];
-    const ia = idx(kind, "a");
-    const gapLen = u0[ia + 1] - (u0[ia] + cardLen);
-    const k = wide ? lineLabelScale(p.lines, () => gapLen - 16) : lineLabelScale(p.lines, (i) => (i + 1 < LINE_DX.length ? LINE_DX[i + 1] - 8 : CW - 4) - (LINE_DX[i] + LABEL_DX));
+    const k = lineLabelScale(p.lines, (i) => (i + 1 < LINE_DX.length ? LINE_DX[i + 1] - 8 : CW - 4) - (LINE_DX[i] + LABEL_DX));
     const ts = 10.5 * k;
     const ds = 10 * k;
-    // Wide: the lines and their labels (over each line) as one block, centred up the gap.
-    const n = p.lines.length;
-    const low = Math.max(LINE_LOW, Math.round((ch - ((n - 1) * LINE_PITCH + 36)) / 2));
     return {
       kind,
       lines: p.lines.map((l, i): LPairLine => {
-        const vv = wide ? low + (n - 1 - i) * LINE_PITCH : -LINE_DX[i];
-        const pts = across(ia, vv);
+        const lx = colX[kind] + LINE_DX[i];
+        const pts: Pt[] = [
+          [lx, ya + ch],
+          [lx, yb],
+        ];
         const details = detailLines(l);
         const block = ts + details.length * (ds + 3);
         const w = Math.max(textW(l.title, ts, false, true), ...details.map((d) => textW(d, ds)));
         const id = `pair:${kind}:${l.key}`;
-        const label: LBox = wide
-          ? { id: `label:${id}`, kind: "label", x: (pts[0][0] + pts[1][0]) / 2 - w / 2, y: pts[0][1] - 6 - block - 3, w, h: block + 3, of: id }
-          : { id: `label:${id}`, kind: "label", x: pts[0][0] + LABEL_DX, y: (pts[0][1] + pts[1][1]) / 2 - block / 2, w, h: block + 3, of: id };
-        return { l, path: { id, kind: "pair", pts, ends: [cardId(kind, "a"), cardId(kind, "b")] }, label, anchor: wide ? "middle" : "start", titleSize: ts, detailSize: ds, details };
+        const label: LBox = { id: `label:${id}`, kind: "label", x: lx + LABEL_DX, y: (ya + ch + yb) / 2 - block / 2, w, h: block + 3, of: id };
+        return { l, path: { id, kind: "pair", pts, ends: [cardId(kind, "a"), cardId(kind, "b")] }, label, titleSize: ts, detailSize: ds, details };
       }),
     };
   });
 
-  // The BGP sessions: a line each, from its core node to the other pair's node.
-  const bgp: LBgp[] = sessions.map(({ link, s, peer, route, size }) => {
-    const id = `bgp:${peer}:${s.key}`;
-    const ic = idx("core", s.from);
-    const ip = idx(peer, s.to);
-    let pts: Pt[];
-    let lab: { x: number; y: number };
-    let side: 1 | -1 | 0 = 0;
-    if (route.gap) {
-      const lo = Math.min(ic, ip);
-      // Wide: up the gap, labelled over the line (Tall has no such route: its gaps hold the headers).
-      const vv = wide ? Math.max(LINE_LOW, Math.round((ch - size.h - 8) / 2)) : -LINE_DX[0];
-      const seg = across(lo, vv);
-      pts = ic < ip ? seg : [seg[1], seg[0]];
-      lab = wide ? { x: (seg[0][0] + seg[1][0]) / 2 - size.w / 2, y: seg[0][1] - 8 - size.h } : { x: seg[0][0] + 12, y: seg[0][1] + 12 };
-    } else {
-      const { level, core, peer: po } = route;
-      side = route.side;
-      // The arc leaves the core node's face on its side, runs out to its level, along, and back into the peer's face.
-      const f = face(side);
-      const vFar = side * (f + levelBase[side] + (level - 1) * LEVEL_GAP[o]);
-      const ua = along(ic, core);
-      const ub = along(ip, po);
-      pts = [P(ua, side * f), P(ua, vFar), P(ub, vFar), P(ub, side * f)];
-      if (wide) {
-        // Level 1: inside the arc, against its right end; level 2 above: under it, right of its right end (outside it); below: inside it, after its left end.
-        const y = pts[1][1];
-        const right = Math.max(ua, ub);
-        const left = Math.min(ua, ub);
-        if (level === 1) lab = { x: right - 14 - size.w, y: side === 1 ? y + 8 : y - 8 - size.h };
-        else if (side === 1) lab = { x: right + 14, y: y + 8 };
-        else lab = { x: left + 14, y: y - 8 - size.h };
-      } else {
-        // Beside where it meets the peer: left of the peer's port, or right of the peer's card.
-        const yIn = pts[3][1];
-        lab = side === portSide ? { x: T - PORT_D.tall - 12 - size.w, y: yIn - 8 - size.h } : { x: T + CW + 12, y: yIn - 8 - size.h };
-      }
-    }
-    return { id, peer, s, link, path: { id, kind: "bgp", pts, ends: [endOf("core", s.from, side), endOf(peer, s.to, side)] }, label: { id: `label:${id}`, kind: "label", x: lab.x, y: lab.y, w: size.w, h: size.h, of: id } };
-  });
+  // The BGP sessions: a line each, from its core node's card to the other pair's node's card.
+  const bgp: LBgp[] = v.links
+    .filter((l) => l.bgp && (l.to === "ims" || l.to === "dns"))
+    .flatMap((link) =>
+      link.sessions.flatMap((s): LBgp[] => {
+        const peer = link.to as "ims" | "dns";
+        const route = ROUTES[`${peer}:${s.key}`];
+        if (!route) return [];
+        const id = `bgp:${peer}:${s.key}`;
+        const size = bgpLabelSize(s);
+        const at = route.label(g, size.h);
+        return [{ id, peer, s, link, path: { id, kind: "bgp", pts: route.pts(g), ends: [cardId("core", s.from), cardId(peer, s.to)] }, label: { id: `label:${id}`, kind: "label", x: at.x, y: at.y, w: size.w, h: size.h, of: id } }];
+      }),
+    );
 
-  // The headers: Wide over the gap between the pair's cards, under the arcs; Tall above Node A.
-  const heads = kinds.map((kind) => {
-    const { rows, h, need } = hr[kind];
-    const ia = idx(kind, "a");
-    if (wide) {
-      const w = Math.min(HEAD_W, Math.max(220, Math.ceil(need)));
-      const cx = (u0[ia] + cardLen + u0[ia + 1]) / 2;
-      return placeHead(by[kind], rows, cx - w / 2, C - 14 - h, w, h);
-    }
-    return placeHead(by[kind], rows, cards[ia].box.x + 40, tallHeadY[kind] ?? 0, CW - 40, h);
-  });
+  // The headers, under the bar over each column's Node A (right of its drop).
+  const heads = DRAW_ORDER.map((kind) => placeHead(by[kind], hr[kind].rows, colX[kind] + 40, BAR_Y + HEAD_DY, CW - 40, hr[kind].h));
+
+  const paths: LPath[] = [transitPath, riser, ...cards.flatMap((c) => (c.drop ? [c.drop] : [])), ...pairLines.flatMap((p) => p.lines.map((l) => l.path)), ...bgp.map((b) => b.path)];
+  const jumps = jumpsOf(paths);
 
   // Everything's extent, then the footer under it.
-  const allPts = [...bgp.flatMap((b) => b.path.pts), ...transitPath.pts];
-  const allBoxes: LBox[] = [router, ...cards.map((c) => c.box), ...ports, ...heads.map((h) => h.box), ...bgp.map((b) => b.label), transitLabel];
+  const allPts = paths.flatMap((p) => p.pts);
+  const allBoxes: LBox[] = [router, ...cards.map((c) => c.box), ...heads.map((h) => h.box), ...bgp.map((b) => b.label), transitLabel];
   const maxX = Math.max(...allPts.map((p) => p[0]), ...allBoxes.map((b) => b.x + b.w));
   const maxY = Math.max(...allPts.map((p) => p[1]), ...allBoxes.map((b) => b.y + b.h));
   const footerY = maxY + 18;
@@ -573,9 +539,8 @@ export function layoutCluster(v: ClusterView, o: Orientation = "wide"): ClusterL
   const W = Math.ceil(Math.max(maxX, footer.x + footer.w) + M);
   const H = Math.ceil(footerY + footer.h + M);
 
-  const boxes: LBox[] = [router, ...heads.map((h) => h.box), ...cards.map((c) => c.box), ...ports, transitLabel, ...pairLines.flatMap((p) => p.lines.map((l) => l.label)), ...bgp.map((b) => b.label), footer];
-  const paths: LPath[] = [transitPath, ...pairLines.flatMap((p) => p.lines.map((l) => l.path)), ...bgp.map((b) => b.path)];
-  return { orientation: o, W, H, ch, rowsN, heads, cards, pairLines, transit, router, bgp, footer, boxes, paths };
+  const boxes: LBox[] = [router, ...heads.map((h) => h.box), ...cards.map((c) => c.box), transitLabel, ...pairLines.flatMap((p) => p.lines.map((l) => l.label)), ...bgp.map((b) => b.label), footer];
+  return { W, H, ch, rowsN, heads, cards, pairLines, transit, riser, router, bgp, footer, boxes, paths, jumps };
 }
 
 // ---------------------------------------------------------------- the check
@@ -584,6 +549,7 @@ export interface Seg {
   a: Pt;
   b: Pt;
   owner: string;
+  kind: LPath["kind"];
   i: number;
 }
 
@@ -594,147 +560,239 @@ export const LABEL_SEP = 4;
 /** A label is at most this far from its own line. */
 export const LABEL_NEAR = 24;
 const same = (p: Pt, q: Pt) => Math.abs(p[0] - q[0]) < 0.5 && Math.abs(p[1] - q[1]) < 0.5;
+const sub = (p: Pt, q: Pt): Pt => [p[0] - q[0], p[1] - q[1]];
+const cross2 = (u: Pt, v: Pt) => u[0] * v[1] - u[1] * v[0];
+const dot = (u: Pt, v: Pt) => u[0] * v[0] + u[1] * v[1];
+const len = (u: Pt) => Math.hypot(u[0], u[1]);
+const horizontal = (s: Seg) => Math.abs(s.a[1] - s.b[1]) < EPS;
 
 /** segments are every straight piece of every line. */
 export function segments(L: Pick<ClusterLayout, "paths">): Seg[] {
   const out: Seg[] = [];
-  for (const p of L.paths) for (let i = 0; i + 1 < p.pts.length; i++) out.push({ a: p.pts[i], b: p.pts[i + 1], owner: p.id, i });
+  for (const p of L.paths) for (let i = 0; i + 1 < p.pts.length; i++) out.push({ a: p.pts[i], b: p.pts[i + 1], owner: p.id, kind: p.kind, i });
   return out;
 }
 
-/** inter is where two axis-parallel segments meet: none, one point, or an overlap. */
-function inter(s: Seg, t: Seg): { p: Pt; overlap: boolean } | null {
-  const h = (u: Seg) => Math.abs(u.a[1] - u.b[1]) < EPS;
-  const rng = (u: Seg, k: 0 | 1) => [Math.min(u.a[k], u.b[k]), Math.max(u.a[k], u.b[k])];
-  if (h(s) === h(t)) {
-    const k = h(s) ? 1 : 0;
-    const o = h(s) ? 0 : 1;
-    if (Math.abs(s.a[k] - t.a[k]) > EPS) return null;
-    const [a1, a2] = rng(s, o as 0 | 1);
-    const [b1, b2] = rng(t, o as 0 | 1);
-    const lo = Math.max(a1, b1);
-    const hi = Math.min(a2, b2);
-    if (lo > hi + EPS) return null;
-    const p: Pt = k === 1 ? [lo, s.a[1]] : [s.a[0], lo];
-    return { p, overlap: hi - lo > EPS };
+/** meet is where two segments meet: nowhere, at one point, or along a stretch (they run on top of each other). */
+function meet(s: Seg, t: Seg): { p: Pt; overlap: boolean } | null {
+  const r = sub(s.b, s.a);
+  const q = sub(t.b, t.a);
+  const d = cross2(r, q);
+  const w = sub(t.a, s.a);
+  if (Math.abs(d) < 1e-9) {
+    if (Math.abs(cross2(w, r)) / (len(r) || 1) > EPS) return null;
+    const rr = dot(r, r) || 1;
+    const t0 = dot(w, r) / rr;
+    const t1 = dot(sub(t.b, s.a), r) / rr;
+    const lo = Math.max(0, Math.min(t0, t1));
+    const hi = Math.min(1, Math.max(t0, t1));
+    if (lo > hi + EPS / (len(r) || 1)) return null;
+    const p: Pt = [s.a[0] + lo * r[0], s.a[1] + lo * r[1]];
+    return { p, overlap: (hi - lo) * len(r) > EPS };
   }
-  const [H, V] = h(s) ? [s, t] : [t, s];
-  const [x1, x2] = rng(H, 0);
-  const [y1, y2] = rng(V, 1);
-  const x = V.a[0];
-  const y = H.a[1];
-  if (x < x1 - EPS || x > x2 + EPS || y < y1 - EPS || y > y2 + EPS) return null;
-  return { p: [x, y], overlap: false };
+  const u = cross2(w, q) / d;
+  const v = cross2(w, r) / d;
+  const e = 1e-6;
+  if (u < -e || u > 1 + e || v < -e || v > 1 + e) return null;
+  return { p: [s.a[0] + u * r[0], s.a[1] + u * r[1]], overlap: false };
+}
+
+const isEnd = (p: Pt, s: Seg) => same(p, s.a) || same(p, s.b);
+
+/** A crossing: two lines through one point, neither ending there. */
+export interface Crossing {
+  at: Pt;
+  s: Seg;
+  t: Seg;
+}
+
+/** crossingsOf lists where two segments of different lines cross (each passes through the other). */
+export function crossingsOf(segs: Seg[]): Crossing[] {
+  const out: Crossing[] = [];
+  for (let i = 0; i < segs.length; i++)
+    for (let j = i + 1; j < segs.length; j++) {
+      const [s, t] = [segs[i], segs[j]];
+      if (s.owner === t.owner) continue;
+      const m = meet(s, t);
+      if (m && !m.overlap && !isEnd(m.p, s) && !isEnd(m.p, t)) out.push({ at: m.p, s, t });
+    }
+  return out;
 }
 
 type Rect = { x1: number; y1: number; x2: number; y2: number };
 const segRect = (s: Seg): Rect => ({ x1: Math.min(s.a[0], s.b[0]), y1: Math.min(s.a[1], s.b[1]), x2: Math.max(s.a[0], s.b[0]), y2: Math.max(s.a[1], s.b[1]) });
 const boxRect = (b: LBox): Rect => ({ x1: b.x, y1: b.y, x2: b.x + b.w, y2: b.y + b.h });
-/** dist is the gap between two rectangles (a segment is a flat one): 0 when they meet. */
-const dist = (a: Rect, b: Rect) => Math.hypot(Math.max(0, a.x1 - b.x2, b.x1 - a.x2), Math.max(0, a.y1 - b.y2, b.y1 - a.y2));
+/** rdist is the gap between two rectangles (an axis-parallel segment is a flat one): 0 when they meet. */
+const rdist = (a: Rect, b: Rect) => Math.hypot(Math.max(0, a.x1 - b.x2, b.x1 - a.x2), Math.max(0, a.y1 - b.y2, b.y1 - a.y2));
+/** ptSeg is a point's distance from a segment. */
+function ptSeg(p: Pt, s: Seg): number {
+  const r = sub(s.b, s.a);
+  const rr = dot(r, r);
+  const k = rr ? Math.max(0, Math.min(1, dot(sub(p, s.a), r) / rr)) : 0;
+  return len(sub(p, [s.a[0] + k * r[0], s.a[1] + k * r[1]]));
+}
+/** segDist is the gap between two segments that do not meet. */
+const segDist = (s: Seg, t: Seg) => Math.min(ptSeg(s.a, t), ptSeg(s.b, t), ptSeg(t.a, s), ptSeg(t.b, s));
+const ptBox = (p: Pt, b: LBox) => rdist({ x1: p[0], y1: p[1], x2: p[0], y2: p[1] }, boxRect(b));
 
 const overlaps = (a: LBox, b: LBox, e = 0) => a.x < b.x + b.w - e && b.x < a.x + a.w - e && a.y < b.y + b.h - e && b.y < a.y + a.h - e;
 const inside = (a: LBox, W: number, H: number) => a.x >= -0.5 && a.y >= -0.5 && a.x + a.w <= W + 0.5 && a.y + a.h <= H + 0.5;
+/** segThrough: a segment passes through a box's inside (e: how far in). */
 function segThrough(s: Seg, r: LBox, e: number): boolean {
-  const q = segRect(s);
-  return q.x2 > r.x + e && q.x1 < r.x + r.w - e && q.y2 > r.y + e && q.y1 < r.y + r.h - e;
+  const lo = [r.x + e, r.y + e];
+  const hi = [r.x + r.w - e, r.y + r.h - e];
+  // Clip the segment to the shrunk box (Liang-Barsky).
+  let t0 = 0;
+  let t1 = 1;
+  const d = sub(s.b, s.a);
+  for (const k of [0, 1] as const) {
+    if (Math.abs(d[k]) < 1e-12) {
+      if (s.a[k] <= lo[k] || s.a[k] >= hi[k]) return false;
+      continue;
+    }
+    let ta = (lo[k] - s.a[k]) / d[k];
+    let tb = (hi[k] - s.a[k]) / d[k];
+    if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta);
+    t1 = Math.min(t1, tb);
+    if (t0 >= t1) return false;
+  }
+  return true;
 }
 
+export interface LayoutCheck {
+  /** Every fault ([] is a clean drawing). */
+  faults: string[];
+  /** How many times two lines cross (each drawn as a line jump). */
+  crossings: number;
+}
 
 /**
- * checkLayout lists every fault of a layout ([] is a clean drawing):
- * - the transit is not one straight line, or does not run the whole length of
- *   every card's resting edge (a horizontal transit: the card's bottom edge; a
- *   vertical one: its left edge), or enters a card's content;
- * - a port is not across the transit from its own card, or does not hang
- *   from the transit, or reaches past its card's stretch of it;
- * - two lines cross, touch or run on top of each other (they may only meet at
- *   a bend of one line); any line meets the transit;
+ * checkLayout lists every fault of a layout and counts its crossings:
+ * - the bar (the transit) is not one straight horizontal line above every
+ *   card; a node has no drop, or its drop does not reach the bar; the riser
+ *   does not reach it; any other line touches it;
+ * - two lines cross where the rule allows no crossing (only a BGP line may
+ *   cross another; of two BGP lines, one horizontal), not at a right angle,
+ *   with a third line through the same point, without a line jump, or with the
+ *   jump on the other line; a crossing closer than JUMP_SEP to any corner or
+ *   end of a line, any box or label, or another crossing; a line jump where no
+ *   two lines cross;
+ * - two lines touch or run on top of each other (they may only meet at a bend
+ *   of one line, or where a drop or the riser meets the bar);
  * - two lines run closer than MIN_SEP; a line runs closer than MIN_SEP to a
  *   box that is not its end (or, past its first and last piece, to its ends);
  * - a line runs through a box that is not one of its ends, or through a label;
  * - two boxes overlap; a label sits farther than LABEL_NEAR from its line;
  * - anything leaves the canvas; a line does not start and end on its boxes.
  */
-export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths" | "cards">): string[] {
+export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths" | "cards" | "jumps">): LayoutCheck {
   const P: string[] = [];
   const f = (p: Pt) => `(${Math.round(p[0])},${Math.round(p[1])})`;
   const byId = new Map(L.boxes.map((b) => [b.id, b]));
+  const paths = new Map(L.paths.map((p) => [p.id, p]));
+  const segs = segments(L);
 
-  // The transit: one straight line, along every card's resting edge and into none.
+  // The bar: one straight horizontal line over every card; every node's drop and the riser reach it.
   const transits = L.paths.filter((p) => p.kind === "transit");
   if (transits.length !== 1) P.push(`the transit is drawn as ${transits.length} lines, not one`);
-  for (const t of transits) {
-    if (t.pts.length !== 2) P.push(`the transit bends or breaks: ${t.pts.length} points`);
-    const [a, b] = [t.pts[0], t.pts[t.pts.length - 1]];
-    const horiz = Math.abs(a[1] - b[1]) < EPS;
-    if (!horiz && Math.abs(a[0] - b[0]) > EPS) P.push("the transit is not straight");
-    const seg: Seg = { a, b, owner: t.id, i: 0 };
-    const q = segRect(seg);
-    const edge = horiz ? "bottom" : "left";
+  const bar = transits[0];
+  const onBar = (p: Pt) => !!bar && Math.abs(p[1] - bar.pts[0][1]) < 0.5 && p[0] >= Math.min(bar.pts[0][0], bar.pts[bar.pts.length - 1][0]) - 0.5 && p[0] <= Math.max(bar.pts[0][0], bar.pts[bar.pts.length - 1][0]) + 0.5;
+  if (bar) {
+    if (bar.pts.length !== 2) P.push(`the transit bends or breaks: ${bar.pts.length} points`);
+    const [a, b] = [bar.pts[0], bar.pts[bar.pts.length - 1]];
+    if (Math.abs(a[1] - b[1]) > EPS || bar.pts.some((p) => Math.abs(p[1] - a[1]) > EPS)) P.push("the transit is not one straight horizontal line");
+    if (L.cards.some((c) => c.box.y <= a[1] + MIN_SEP)) P.push("the transit does not run above every card");
     for (const c of L.cards) {
-      const r = c.box;
-      const full = horiz ? q.x1 <= r.x + EPS && q.x2 >= r.x + r.w - EPS : q.y1 <= r.y + EPS && q.y2 >= r.y + r.h - EPS;
-      const onEdge = horiz ? Math.abs(q.y1 - (r.y + r.h)) < 0.5 : Math.abs(q.x1 - r.x) < 0.5;
-      if (!full || !onEdge) P.push(`the transit does not run along the ${edge} edge of ${r.id}`);
-      if (segThrough(seg, r, 0.5)) P.push(`the transit enters the content of ${r.id}`);
-      if (!t.ends.includes(r.id)) P.push(`the transit does not list ${r.id} among its nodes`);
+      if (!c.onTransit) continue;
+      const drops = L.paths.filter((p) => p.kind === "drop" && p.ends[0] === c.box.id);
+      if (drops.length !== 1) P.push(`${c.box.id} has ${drops.length} drops to the transit, not one`);
+      for (const d of drops) if (!onBar(d.pts[d.pts.length - 1])) P.push(`line ${d.id} does not reach the transit`);
     }
-    // The ports: each across the line from its card, hanging from it, within the card's stretch of it.
-    const line = horiz ? a[1] : a[0];
-    const across = (x: LBox) => Math.sign((horiz ? x.y + x.h / 2 : x.x + x.w / 2) - line);
-    for (const pb of L.boxes.filter((x) => x.kind === "port")) {
-      const card = pb.card ? byId.get(pb.card) : undefined;
-      if (!card) {
-        P.push(`port ${pb.id} belongs to no card that is drawn`);
-        continue;
-      }
-      if (across(pb) === across(card)) P.push(`port ${pb.id} is on its card's side of the transit`);
-      const near = horiz ? [pb.y, pb.y + pb.h] : [pb.x, pb.x + pb.w];
-      if (!near.some((e) => Math.abs(e - line) < 0.5)) P.push(`port ${pb.id} does not hang from the transit`);
-      const inStretch = horiz ? pb.x >= card.x - 0.5 && pb.x + pb.w <= card.x + card.w + 0.5 : pb.y >= card.y - 0.5 && pb.y + pb.h <= card.y + card.h + 0.5;
-      if (!inStretch) P.push(`port ${pb.id} reaches past its card's stretch of the transit`);
-      if (!t.ends.includes(pb.id)) P.push(`the transit does not list ${pb.id} among its nodes`);
-    }
+    const risers = L.paths.filter((p) => p.kind === "riser");
+    if (risers.length !== 1) P.push(`the router has ${risers.length} risers to the transit, not one`);
+    for (const r of risers) if (!onBar(r.pts[r.pts.length - 1])) P.push(`line ${r.id} does not reach the transit`);
   }
 
-  const segs = segments(L);
+  // Lines meeting: crossings (with their jumps), touches and overlaps.
+  const crossings: Crossing[] = [];
   for (let i = 0; i < segs.length; i++)
     for (let j = i + 1; j < segs.length; j++) {
-      const s = segs[i];
-      const t = segs[j];
-      const x = inter(s, t);
-      if (!x) {
+      const [s, t] = [segs[i], segs[j]];
+      const m = meet(s, t);
+      if (!m) {
         if (s.owner !== t.owner) {
-          const d = dist(segRect(s), segRect(t));
+          const d = segDist(s, t);
           if (d < MIN_SEP) P.push(`lines ${s.owner}[${s.i}] and ${t.owner}[${t.i}] run ${Math.round(d)} apart`);
         }
         continue;
       }
-      if (x.overlap) {
-        P.push(`lines ${s.owner}[${s.i}] and ${t.owner}[${t.i}] run on top of each other at ${f(x.p)}`);
+      if (m.overlap) {
+        P.push(`lines ${s.owner}[${s.i}] and ${t.owner}[${t.i}] run on top of each other at ${f(m.p)}`);
         continue;
       }
-      const endS = same(s.a, x.p) || same(s.b, x.p);
-      const endT = same(t.a, x.p) || same(t.b, x.p);
-      // A bend of one line: both pieces end there.
-      if (endS && endT && s.owner === t.owner) continue;
-      P.push(`lines ${s.owner}[${s.i}] and ${t.owner}[${t.i}] ${endS || endT ? "touch" : "cross"} at ${f(x.p)}`);
+      const endS = isEnd(m.p, s);
+      const endT = isEnd(m.p, t);
+      if (s.owner === t.owner) {
+        // A bend of one line: consecutive pieces end there.
+        if (Math.abs(s.i - t.i) === 1 && endS && endT) continue;
+        P.push(`line ${s.owner} meets itself at ${f(m.p)}`);
+        continue;
+      }
+      if (!endS && !endT) {
+        crossings.push({ at: m.p, s, t });
+        continue;
+      }
+      // A drop or the riser ends on the bar: the only touch there is.
+      const meets = (x: Seg, y: Seg, endX: boolean) => x.kind === "transit" && (y.kind === "drop" || y.kind === "riser") && !endX && same(m.p, (paths.get(y.owner)?.pts ?? []).at(-1) ?? [NaN, NaN]);
+      if (meets(s, t, endS) || meets(t, s, endT)) continue;
+      P.push(`lines ${s.owner}[${s.i}] and ${t.owner}[${t.i}] touch at ${f(m.p)}`);
     }
 
+  // Every crossing: two lines at a right angle, the jump on the line the rule says, room around it.
+  const corners = L.paths.flatMap((p) => p.pts.map((q) => ({ q, owner: p.id })));
+  const used = new Set<LJump>();
+  crossings.forEach((c, n) => {
+    const what = `the crossing of ${c.s.owner} and ${c.t.owner} at ${f(c.at)}`;
+    const ds = sub(c.s.b, c.s.a);
+    const dt = sub(c.t.b, c.t.a);
+    if (Math.abs(dot(ds, dt)) / (len(ds) * len(dt) || 1) > 0.02) P.push(`${what} is not at a right angle`);
+    const third = segs.filter((x) => x.owner !== c.s.owner && x.owner !== c.t.owner && ptSeg(c.at, x) < 0.5);
+    if (third.length) P.push(`${what} has ${third[0].owner} through it too: more than two lines cross there`);
+    const on = jumperOf(c.s, c.t);
+    const jump = L.jumps.find((j) => same(j.at, c.at));
+    if (jump) used.add(jump);
+    if (!on) P.push(`lines ${c.s.owner} and ${c.t.owner} cross at ${f(c.at)}: only a BGP line may cross another, and of two BGP lines one must run across`);
+    else if (!jump) P.push(`lines ${c.s.owner} and ${c.t.owner} cross at ${f(c.at)} without a line jump`);
+    else if (jump.on !== on || jump.over !== (on === c.s.owner ? c.t.owner : c.s.owner)) P.push(`the line jump at ${f(c.at)} is on ${jump.on}; the rule puts it on ${on}`);
+    for (const k of corners) {
+      const d = len(sub(k.q, c.at));
+      if (d < JUMP_SEP) P.push(`${what} is ${Math.round(d)} from a corner or end of ${k.owner}`);
+    }
+    for (const b of L.boxes) {
+      const d = ptBox(c.at, b);
+      if (d < JUMP_SEP) P.push(`${what} is ${Math.round(d)} from ${b.id}`);
+    }
+    for (let k = n + 1; k < crossings.length; k++) {
+      const d = len(sub(crossings[k].at, c.at));
+      if (d < JUMP_SEP) P.push(`${what} is ${Math.round(d)} from the crossing at ${f(crossings[k].at)}`);
+    }
+  });
+  for (const j of L.jumps) if (!used.has(j)) P.push(`a line jump at ${f(j.at)} where no two lines cross`);
+
+  // Each line's ends: on its boxes (a drop and the riser end on the bar).
   const onEdge = (p: Pt, b: LBox) =>
     (Math.abs(p[0] - b.x) < 0.5 || Math.abs(p[0] - b.x - b.w) < 0.5 || Math.abs(p[1] - b.y) < 0.5 || Math.abs(p[1] - b.y - b.h) < 0.5) && p[0] >= b.x - 0.5 && p[0] <= b.x + b.w + 0.5 && p[1] >= b.y - 0.5 && p[1] <= b.y + b.h + 0.5;
-  const paths = new Map(L.paths.map((p) => [p.id, p]));
   for (const p of L.paths) {
+    if (p.kind === "transit") continue;
     const ends = p.ends.map((id) => byId.get(id));
     if (ends.some((b) => !b)) P.push(`line ${p.id} ends on a box that is not drawn`);
-    const first = p.pts[0];
-    const last = p.pts[p.pts.length - 1];
     const e0 = ends[0];
-    const e1 = ends[p.kind === "transit" ? 0 : ends.length - 1];
-    if (e0 && !onEdge(first, e0)) P.push(`line ${p.id} does not start on ${e0.id}`);
-    if (p.kind !== "transit" && e1 && !onEdge(last, e1)) P.push(`line ${p.id} does not end on ${e1.id}`);
+    if (e0 && !onEdge(p.pts[0], e0)) P.push(`line ${p.id} does not start on ${e0.id}`);
+    const e1 = ends[ends.length - 1];
+    if ((p.kind === "bgp" || p.kind === "pair") && e1 && !onEdge(p.pts[p.pts.length - 1], e1)) P.push(`line ${p.id} does not end on ${e1.id}`);
   }
+  // Lines and boxes: through none but its ends, and keeping clear of every other.
   for (const s of segs) {
     const own = paths.get(s.owner);
     const allowed = new Set(own ? own.ends : []);
@@ -743,14 +801,14 @@ export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths"
     for (const b of L.boxes) {
       if (allowed.has(b.id)) {
         // Its own ends: only its first and last piece may reach them.
-        if (own?.kind !== "transit" && s.i > 0 && s.i < n - 1 && dist(rs, boxRect(b)) < MIN_SEP) P.push(`line ${s.owner}[${s.i}] runs ${Math.round(dist(rs, boxRect(b)))} from its own ${b.id}`);
+        if (s.i > 0 && s.i < n - 1 && rdist(rs, boxRect(b)) < MIN_SEP) P.push(`line ${s.owner}[${s.i}] runs ${Math.round(rdist(rs, boxRect(b)))} from its own ${b.id}`);
         continue;
       }
       if (segThrough(s, b, b.kind === "label" ? 0 : 1)) {
         P.push(`line ${s.owner}[${s.i}] runs through ${b.id}`);
         continue;
       }
-      const d = dist(rs, boxRect(b));
+      const d = Math.min(ptBox(s.a, b), ptBox(s.b, b), rdist(rs, boxRect(b)));
       const min = b.kind === "label" ? LABEL_SEP : MIN_SEP;
       if (d < min) P.push(`line ${s.owner}[${s.i}] runs ${Math.round(d)} from ${b.id}`);
     }
@@ -759,11 +817,11 @@ export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths"
     if (!b.of) continue;
     const own = segs.filter((s) => s.owner === b.of);
     if (own.length === 0) P.push(`label ${b.id} labels a line that is not drawn`);
-    else if (Math.min(...own.map((s) => dist(segRect(s), boxRect(b)))) > LABEL_NEAR) P.push(`label ${b.id} is far from its line`);
+    else if (Math.min(...own.map((s) => rdist(segRect(s), boxRect(b)))) > LABEL_NEAR) P.push(`label ${b.id} is far from its line`);
   }
   for (let i = 0; i < L.boxes.length; i++)
     for (let j = i + 1; j < L.boxes.length; j++) if (overlaps(L.boxes[i], L.boxes[j], 0.5)) P.push(`boxes ${L.boxes[i].id} and ${L.boxes[j].id} overlap`);
   for (const b of L.boxes) if (!inside(b, L.W, L.H)) P.push(`box ${b.id} leaves the canvas`);
   for (const s of segs) for (const p of [s.a, s.b]) if (p[0] < 0 || p[0] > L.W || p[1] < 0 || p[1] > L.H) P.push(`line ${s.owner} leaves the canvas at ${f(p)}`);
-  return P;
+  return { faults: P, crossings: crossings.length };
 }

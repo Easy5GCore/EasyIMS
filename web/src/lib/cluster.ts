@@ -18,7 +18,7 @@ export type ClusterTone = "ok" | "warn" | "err" | "info" | "neutral";
 /** The model's version. */
 export const CLUSTER_SCHEMA = "easycore.cluster/v1";
 
-/** Every pair kind, in the model's order (the diagram's order along the transit is clusterlayout.ts's SPINE). */
+/** Every pair kind, in the model's order (the diagram's columns, left to right, are clusterlayout.ts's DRAW_ORDER). */
 export const CLUSTER_KINDS: ClusterKind[] = ["core", "ims", "epdg", "dns"];
 
 export interface ClusterAddress {
