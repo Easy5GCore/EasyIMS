@@ -377,8 +377,8 @@ func TestApplyRollsBackWhenNamesDoNotResolve(t *testing.T) {
 	if rec.Phase != PhaseRolledBack || !strings.Contains(rec.Error, "do not resolve") {
 		t.Fatalf("%+v", rec)
 	}
-	if rec.HandoverRollback == nil || !rec.HandoverRollback.OK || local == 0 {
-		t.Fatalf("rollback not verified: %+v", rec.HandoverRollback)
+	if rec.Rollback == nil || !rec.Rollback.OK || local == 0 {
+		t.Fatalf("rollback not verified: %+v", rec.Rollback)
 	}
 	if ims.DNSMode(r.sites.st.Live()) != "local" {
 		t.Fatal("site stayed handed over")

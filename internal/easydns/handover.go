@@ -58,6 +58,25 @@ const (
 	ChangeRevert   = "revert"
 )
 
+// The names of the steps the handover adds to the deployment job.
+const (
+	StepPreflight = "Check that EasyDNS answers EasyIMS's names"
+	StepResolve   = "Check that this host's names resolve through EasyDNS"
+	StepLocal     = "Check that the local BIND answers"
+	StepTell      = "Tell the core which DNS EasyIMS uses now"
+	StepRecord    = "Record the DNS mode in the saved settings"
+)
+
+// StepNames lists the step names the UI explains.
+func StepNames() []string {
+	return []string{StepPreflight, StepResolve, StepLocal, StepTell, StepRecord}
+}
+
+// CoreCodes are the core's problem codes (and statuses) the UI explains.
+func CoreCodes() []string {
+	return []string{"link.dns_zone_foreign", "easydns.not_adopted", "link.scope_missing", "link.token_revoked", "rate_limited", "no_route"}
+}
+
 // Codes lists every id the backend emits that the UI explains.
 func Codes() []string {
 	return []string{
@@ -91,13 +110,13 @@ type HandoverRollback struct {
 
 // HandoverRecord is the last handover or revert.
 type HandoverRecord struct {
-	Phase            string            `json:"phase" enum:"idle,running,done,failed,rolled_back" doc:"idle: none yet; running: a job is switching; done: it finished; failed: it failed; rolled_back: it failed and the previous state was put back"`
-	Action           string            `json:"action,omitempty" required:"false" enum:",handover,revert"`
-	JobID            uint64            `json:"job_id,omitempty" required:"false" doc:"The deployment job that carried it out: its steps are the progress"`
-	StartedAt        *time.Time        `json:"started_at,omitempty" required:"false"`
-	FinishedAt       *time.Time        `json:"finished_at,omitempty" required:"false"`
-	Error            string            `json:"error,omitempty" required:"false"`
-	HandoverRollback *HandoverRollback `json:"rollback,omitempty" required:"false" doc:"After a failed attempt: whether the previous DNS answered again"`
+	Phase      string            `json:"phase" enum:"idle,running,done,failed,rolled_back" doc:"idle: none yet; running: a job is switching; done: it finished; failed: it failed; rolled_back: it failed and the previous state was put back"`
+	Action     string            `json:"action,omitempty" required:"false" enum:",handover,revert"`
+	JobID      uint64            `json:"job_id,omitempty" required:"false" doc:"The deployment job that carried it out: its steps are the progress"`
+	StartedAt  *time.Time        `json:"started_at,omitempty" required:"false"`
+	FinishedAt *time.Time        `json:"finished_at,omitempty" required:"false"`
+	Error      string            `json:"error,omitempty" required:"false"`
+	Rollback   *HandoverRollback `json:"rollback,omitempty" required:"false" doc:"After a failed attempt: whether the previous DNS answered again"`
 }
 
 // HandoverPreview is the Handover tab: what is true now and what applying does.
@@ -499,7 +518,7 @@ func (m *Manager) recordJob(ctx context.Context, action string, id uint64) {
 
 // preflightStep is the first step: publish what changed, then every check.
 func (m *Manager) preflightStep() jobs.Step {
-	return jobs.Step{Name: "HandoverCheck that EasyDNS answers EasyIMS's names", Do: func(sc *jobs.StepContext) error {
+	return jobs.Step{Name: StepPreflight, Do: func(sc *jobs.StepContext) error {
 		if c, _, err := m.Link.Client(sc); err == nil {
 			_, _, _ = m.Pub.Sync(sc, c, c.Answered, nil, false)
 			m.Link.Done(c)
@@ -526,14 +545,14 @@ func (m *Manager) preflightStep() jobs.Step {
 // the new path (the host's resolver, now pointed at EasyDNS), to the address
 // EasyIMS defines.
 func (m *Manager) resolveStep() jobs.Step {
-	return jobs.Step{Name: "HandoverCheck that this host's names resolve through EasyDNS", Do: func(sc *jobs.StepContext) error {
+	return jobs.Step{Name: StepResolve, Do: func(sc *jobs.StepContext) error {
 		return m.checkNames(sc, pick(m.System, SystemLookup), sc.Detail)
 	}}
 }
 
 // localStep checks that the local BIND answers.
 func (m *Manager) localStep() jobs.Step {
-	return jobs.Step{Name: "HandoverCheck that the local BIND answers", Do: func(sc *jobs.StepContext) error {
+	return jobs.Step{Name: StepLocal, Do: func(sc *jobs.StepContext) error {
 		return m.checkNames(sc, pick(m.Local, LocalLookup), sc.Detail)
 	}}
 }
@@ -587,7 +606,7 @@ func (m *Manager) checkNames(ctx context.Context, lk Lookup, detail func(string)
 // publishStep tells the core the new mode (a forced push) and, for the
 // handover, asks both name servers once more through the core.
 func (m *Manager) publishStep(mode string) jobs.Step {
-	return jobs.Step{Name: "Tell the core which DNS EasyIMS uses now", Do: func(sc *jobs.StepContext) error {
+	return jobs.Step{Name: StepTell, Do: func(sc *jobs.StepContext) error {
 		c, _, err := m.Link.Client(sc)
 		if err != nil {
 			return err
@@ -615,7 +634,7 @@ func (m *Manager) doneHook(action string) func(ctx context.Context, j *jobs.Job)
 		t := m.now()
 		r.FinishedAt = &t
 		if j.Status == jobs.StatusSucceeded {
-			r.Phase, r.Error, r.HandoverRollback = PhaseDone, "", nil
+			r.Phase, r.Error, r.Rollback = PhaseDone, "", nil
 			m.setLast(ctx, r)
 			return
 		}
@@ -635,7 +654,7 @@ func (m *Manager) doneHook(action string) func(ctx context.Context, j *jobs.Job)
 		} else {
 			rb.OK, rb.Detail = true, "After the rollback "+label+" answers: "+msg
 		}
-		r.HandoverRollback = rb
+		r.Rollback = rb
 		m.setLast(ctx, r)
 		if c, _, err := m.Link.Client(ctx); err == nil {
 			_, _, _ = m.Pub.Sync(ctx, c, c.Answered, nil, true)
