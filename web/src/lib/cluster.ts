@@ -5,8 +5,8 @@
  * product's HA page alike.
  *
  * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS
- * (web/src/lib/cluster.ts), with ClusterDiagram.tsx and the tests listed in
- * cluster.shared.json. Change it in the core first, copy it to the other two
+ * (web/src/lib/cluster.ts), with clusterlayout.ts, ClusterDiagram.tsx and the
+ * tests listed in cluster.shared.json. Change it in the core first, copy it to the other two
  * and update the hashes there (clustershared.test.ts fails on any drift).
  * Nothing here may depend on one product: the only per-product input is
  * which node the page is served from (ClusterHere).
@@ -18,7 +18,7 @@ export type ClusterTone = "ok" | "warn" | "err" | "info" | "neutral";
 /** The model's version. */
 export const CLUSTER_SCHEMA = "easycore.cluster/v1";
 
-/** Every pair kind, in the model's order (and the diagram's, left to right). */
+/** Every pair kind, in the model's order (the diagram's columns are in clusterlayout.ts's DRAW_ORDER). */
 export const CLUSTER_KINDS: ClusterKind[] = ["core", "ims", "epdg", "dns"];
 
 export interface ClusterAddress {
@@ -103,13 +103,13 @@ export interface ClusterHere {
 /** The pair titles, as the diagram heads each column. */
 export const CLUSTER_TITLES: Record<ClusterKind, string> = { core: "Packet Core", ims: "EasyIMS", epdg: "ePDG", dns: "EasyDNS" };
 
-/** The pairs that take the UE pools from the core over eBGP (each core node with each of their nodes): drawn with a BGP bundle, "Not Configured" until sessions exist. */
+/** The pairs that take the UE pools from the core over eBGP: a line per session, each core node with each of their nodes, "Not Configured" until sessions exist. */
 export const BGP_KINDS: ClusterKind[] = ["ims", "dns"];
 
 /** Why a pair has no BGP, on its header (shown while it has no sessions). */
 export const BGP_NONE_NOTE: Partial<Record<ClusterKind, string>> = { epdg: "BGP: None Needed, User Plane in GTP to the UPF" };
 
-/** The pairs' short names on a BGP session chip ("Core A → IMS B"). */
+/** The pairs' short names on a BGP session's label ("Core A → IMS B"). */
 export const CHIP_NAMES: Record<ClusterKind, string> = { core: "Core", ims: "IMS", epdg: "ePDG", dns: "DNS" };
 
 /** The products' names when the model gives none. */
@@ -272,19 +272,36 @@ export interface ClusterPairView {
   paired: boolean;
   /** Floating pills: two per row (one purpose) or one per row with the purpose. */
   twoCol: boolean;
-  /** A small line on the header: why the pair has no BGP ("" for none). */
-  note: string;
+  /** The lines under the pair's header: its BGP with the core, its other link to the core, or why it has no BGP. */
+  notes: ClusterNote[];
   nodes: [ClusterNodeView, ClusterNodeView];
   lines: ClusterLineView[];
 }
 
-/** ClusterChipView is one BGP session on its bundle: "Core A → IMS B", "Up 2 d 21 h, Sent: 3". */
-export interface ClusterChipView {
+/** ClusterNote is one line under a pair's header, in its tone ("BGP: 4 of 4 Established", green). */
+export interface ClusterNote {
+  text: string;
+  tone: ClusterTone;
+}
+
+/** ClusterSessionView is one BGP session, drawn as its own line from its core node to the other pair's node. */
+export interface ClusterSessionView {
+  /** The core node's id and the other node's: "ab" is Core A with the pair's Node B. */
   key: string;
+  from: "a" | "b";
+  to: "a" | "b";
+  /** "Core A → IMS B". */
   title: string;
+  /** The state: "Established: Up 2 d 21 h", "Down: Active", "Not Configured", "Not Known". */
   detail: string;
+  /** The prefixes the core node sends and receives: "Sent: 3, Received: 1" ("" when not reported). */
+  figures: string;
   tone: ClusterTone;
   dashed: boolean;
+  /** Established. */
+  up: boolean;
+  /** The active core node's session with the pair's active node, Established: it carries the routes now (it flows). */
+  live: boolean;
   /** The hover text: every figure of the session. */
   tip: string;
 }
@@ -299,12 +316,14 @@ export interface ClusterLinkView {
   lines: string[];
   tone: ClusterTone;
   dashed: boolean;
-  /** Working: both ends serve (a BGP bundle: a session is Established). */
+  /** Working: both ends serve (BGP: a session is Established). */
   up: boolean;
-  /** A BGP bundle carries the live session (the active core node's with the pair's active node, Established): it flows. */
+  /** BGP: the live session (the active core node's with the pair's active node) is Established. */
   live: boolean;
-  /** A BGP bundle's sessions, one chip each: core node a first, then the pair's node a first. */
-  chips: ClusterChipView[];
+  /** BGP: every session, a line each, core node a first, then the pair's node a first (none when the pair is not set up). */
+  sessions: ClusterSessionView[];
+  /** The line under the other pair's header that says how this link is. */
+  note: ClusterNote;
   pulseKey: string;
 }
 
@@ -469,7 +488,7 @@ export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null
     holder,
     paired: p.paired,
     twoCol,
-    note: BGP_NONE_NOTE[kind] ?? "",
+    notes: [],
     nodes: [nodeView(kind, p, "a", known, holder, twoCol, here), nodeView(kind, p, "b", known, holder, twoCol, here)],
     lines: pairLines(p, kind, known),
   };
@@ -478,30 +497,25 @@ export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null
 const isUp = (state: string) => state.toLowerCase() === "established";
 
 /**
- * bgpLink is the BGP bundle from the core to one pair: a chip per session
- * (each core node with each of the pair's nodes, loopback to loopback),
- * green Established, red down, grey when not configured or not known.
- * sessions is the model's bgp (undefined: an older core that leaves it
- * out).
+ * bgpLink is the core's BGP with one pair: a session per core node and node
+ * of the pair (loopback to loopback), each drawn as its own line, green
+ * Established, red down, grey when not configured or not known. sessions is
+ * the model's bgp (undefined: an older core that leaves it out).
  */
 function bgpLink(core: ClusterPairView, other: ClusterPairView, sessions: ClusterBGPSession[] | undefined, nowMs: number, atMs: number): ClusterLinkView {
   const kind = other.kind;
   const base = { key: `bgp:${kind}`, bgp: true, from: "core" as ClusterKind, to: kind, title: `BGP: Packet Core To ${other.title}`, pulseKey: "" };
-  const none = (line: string, tone: ClusterTone = "neutral"): ClusterLinkView => ({ ...base, lines: [line], tone, dashed: true, up: false, live: false, chips: [] });
-  if (other.state === "absent") return none(`Not Set Up: No ${other.title} Linked`);
+  if (other.state === "absent") return { ...base, lines: [`Not Set Up: No ${other.title} Linked`], tone: "neutral", dashed: true, up: false, live: false, sessions: [], note: { text: "BGP: Not Set Up", tone: "neutral" } };
   const mine = (sessions ?? []).filter((x) => x.from.pair === "core" && x.to.pair === kind);
   // Not known: an older core that leaves the sessions out, or either pair not known (no sessions to show).
-  if (sessions === undefined || (mine.length === 0 && (core.greyed || other.greyed))) return none("Not Known: The Sessions Are Not Reported");
-  if (mine.length === 0) return none("Not Configured: No Sessions, the UE Pools Are Not Announced");
-  const all = sessions ?? [];
+  const unknown = sessions === undefined || (mine.length === 0 && (core.greyed || other.greyed));
+  const none = !unknown && mine.length === 0;
   // The core nodes whose sessions were read: a missing session of theirs is not configured, of another not known.
-  const read = new Set(all.filter((x) => x.from.pair === "core").map((x) => x.from.node));
-  const coreNodes = core.nodes.filter((n) => !n.empty);
-  const otherNodes = other.nodes.filter((n) => !n.empty);
-  const ids = (ns: ClusterNodeView[], extra: string[]) => [...new Set([...ns.map((n) => n.id), ...extra])].filter((id) => id === "a" || id === "b").sort();
-  const froms = ids(coreNodes, mine.map((x) => x.from.node));
-  const tos = ids(otherNodes, mine.map((x) => x.to.node));
-  const chips: ClusterChipView[] = [];
+  const read = new Set((sessions ?? []).filter((x) => x.from.pair === "core").map((x) => x.from.node));
+  const ids = (ns: ClusterNodeView[], extra: string[]) => [...new Set([...ns.filter((n) => !n.empty).map((n) => n.id), ...extra])].filter((id): id is "a" | "b" => id === "a" || id === "b").sort();
+  const froms = ids(core.nodes, mine.map((x) => x.from.node));
+  const tos = ids(other.nodes, mine.map((x) => x.to.node));
+  const out: ClusterSessionView[] = [];
   let established = 0;
   let live = false;
   const activeOf = (p: ClusterPairView) => p.active || (p.nodes[0].role === "single" ? "a" : "");
@@ -509,27 +523,31 @@ function bgpLink(core: ClusterPairView, other: ClusterPairView, sessions: Cluste
     for (const t of tos) {
       const x = mine.find((m) => m.from.node === f && m.to.node === t);
       const title = `Core ${f.toUpperCase()} \u2192 ${CHIP_NAMES[kind]} ${t.toUpperCase()}`;
+      const s0 = { key: f + t, from: f, to: t, title, figures: "", up: false, live: false };
       if (!x) {
-        const word = read.has(f) ? "Not Configured" : "Not Known";
-        chips.push({ key: f + t, title, detail: word, tone: "neutral", dashed: true, tip: `${title}: ${word}` });
+        const word = unknown ? "Not Known" : none || read.has(f) ? "Not Configured" : "Not Known";
+        out.push({ ...s0, detail: word, tone: "neutral", dashed: true, tip: `${title}: ${word}` });
         continue;
       }
       const sent = x.prefixes_sent ?? null;
       const recv = x.prefixes_received ?? null;
-      const figures = `${sent !== null ? `, Sent: ${sent}` : ""}`;
+      const figures = [sent !== null ? `Sent: ${sent}` : "", recv !== null ? `Received: ${recv}` : ""].filter(Boolean).join(", ");
       const tipFigures = `${sent !== null ? `, Prefixes Sent: ${sent}` : ""}${recv !== null ? `, Received: ${recv}` : ""}${x.address ? `, Neighbor: ${x.address}` : ""}`;
       if (isUp(x.state)) {
         established++;
         const since = x.up_since ? Date.parse(x.up_since) : NaN;
-        const up = Number.isNaN(since) ? "" : ` ${upWords((Math.max(nowMs, atMs) - since) / 1000)}`;
-        chips.push({ key: f + t, title, detail: `Up${up}${figures}`, tone: "ok", dashed: false, tip: `${title}: Established${up ? `, Up${up}` : ""}${tipFigures}` });
-        if (f === activeOf(core) && t === activeOf(other)) live = true;
+        const up = Number.isNaN(since) ? "" : upWords((Math.max(nowMs, atMs) - since) / 1000);
+        const isLive = f === activeOf(core) && t === activeOf(other);
+        live = live || isLive;
+        out.push({ ...s0, detail: up ? `Established: Up ${up}` : "Established", figures, tone: "ok", dashed: false, up: true, live: isLive, tip: `${title}: Established${up ? `, Up ${up}` : ""}${tipFigures}` });
       } else {
         const word = x.state ? capFirst(x.state) : "Not Known";
-        chips.push({ key: f + t, title, detail: `Down: ${word}`, tone: "err", dashed: false, tip: `${title}: ${word}${tipFigures}` });
+        out.push({ ...s0, detail: `Down: ${word}`, figures, tone: "err", dashed: false, tip: `${title}: ${word}${tipFigures}` });
       }
     }
-  const total = chips.length;
+  const total = out.length;
+  if (unknown) return { ...base, lines: ["Not Known: The Sessions Are Not Reported"], tone: "neutral", dashed: true, up: false, live: false, sessions: out, note: { text: "BGP: Not Known", tone: "neutral" } };
+  if (none) return { ...base, lines: ["Not Configured: No Sessions, the UE Pools Are Not Announced"], tone: "neutral", dashed: true, up: false, live: false, sessions: out, note: { text: "BGP: Not Configured", tone: "neutral" } };
   const tone: ClusterTone = established > 0 ? "ok" : "err";
   return {
     ...base,
@@ -538,18 +556,18 @@ function bgpLink(core: ClusterPairView, other: ClusterPairView, sessions: Cluste
     dashed: established === 0,
     up: established > 0,
     live,
-    chips,
+    sessions: out,
+    note: { text: `BGP: ${established} of ${total} Established`, tone },
   };
 }
 
 /**
- * links are the pairs' links to each other, all from the packet core, in
- * the order they nest below the columns (each pair's BGP bundle, then its
- * service link): the BGP sessions with every pair that takes the UE pools
- * (BGP_KINDS, or any pair the model has sessions for), the ePDG's S2b and
- * SWx, and the core's ownership of EasyDNS (its API) with the zone feed
- * EasyDNS reads (GET /link/dns). A service link is drawn working when both
- * of its pairs serve.
+ * links are the pairs' links to each other, all from the packet core (each
+ * pair's BGP, then its service link): the BGP sessions with every pair that
+ * takes the UE pools (BGP_KINDS, or any pair the model has sessions for), the
+ * ePDG's S2b and SWx, and the core's ownership of EasyDNS (its API) with the
+ * zone feed EasyDNS reads (GET /link/dns). A service link is working when
+ * both of its pairs serve; the diagram writes it under the pair's header.
  */
 export function clusterLinks(pairs: ClusterPairView[], sessions?: ClusterBGPSession[] | null, nowMs = Date.now(), atMs = 0): ClusterLinkView[] {
   const by = Object.fromEntries(pairs.map((p) => [p.kind, p])) as Record<ClusterKind, ClusterPairView>;
@@ -560,7 +578,7 @@ export function clusterLinks(pairs: ClusterPairView[], sessions?: ClusterBGPSess
     if (serving(other) && serving(core)) return { tone: "ok", dashed: false, up: true };
     return { tone: "neutral", dashed: true, up: false };
   };
-  const service = (key: string, to: ClusterKind, title: string, lines: string[], t: { tone: ClusterTone; dashed: boolean; up: boolean }): ClusterLinkView => ({
+  const service = (key: string, to: ClusterKind, title: string, lines: string[], note: string, t: { tone: ClusterTone; dashed: boolean; up: boolean }): ClusterLinkView => ({
     key,
     bgp: false,
     from: "core",
@@ -569,37 +587,29 @@ export function clusterLinks(pairs: ClusterPairView[], sessions?: ClusterBGPSess
     lines,
     ...t,
     live: false,
-    chips: [],
+    sessions: [],
+    note: { text: note, tone: t.tone },
     pulseKey: "",
   });
   const out: ClusterLinkView[] = [];
   for (const kind of CLUSTER_KINDS) {
     if (kind === "core") continue;
     const other = by[kind];
-    if (BGP_KINDS.includes(kind) || (ss ?? []).some((x) => x.from.pair === "core" && x.to.pair === kind)) {
-      out.push(bgpLink(core, other, ss, nowMs, atMs));
-      if (kind === "epdg") other.note = "";
-    }
+    if (BGP_KINDS.includes(kind) || (ss ?? []).some((x) => x.from.pair === "core" && x.to.pair === kind)) out.push(bgpLink(core, other, ss, nowMs, atMs));
     const t = tone(other);
+    const state = t.up ? "Up" : t.tone === "err" ? "Down" : "Not Known";
+    const absent = other.state === "absent";
     if (kind === "epdg")
       out.push(
-        service(
-          "epdg",
-          "epdg",
-          other.state === "absent" ? "ePDG: Not Set Up" : "ePDG: S2b and SWx To the Core",
-          other.state === "absent" ? ["Wi-Fi Calling Needs an ePDG"] : ["S2b: GTP To the SMF and UPF", `SWx: AAA To the HSS${t.up ? "" : t.tone === "err" ? " (Down)" : " (Not Known)"}`],
-          t,
-        ),
+        absent
+          ? service("epdg", "epdg", "ePDG: Not Set Up", ["Wi-Fi Calling Needs an ePDG"], "Wi-Fi Calling Needs an ePDG", t)
+          : service("epdg", "epdg", "ePDG: S2b and SWx To the Core", ["S2b: GTP To the SMF and UPF", `SWx: AAA To the HSS${t.up ? "" : ` (${state})`}`], `S2b and SWx To the Core: ${state}`, t),
       );
     if (kind === "dns")
       out.push(
-        service(
-          "dns",
-          "dns",
-          other.state === "absent" ? "EasyDNS: Not Set Up" : "EasyDNS: Owned and Fed by the Core",
-          other.state === "absent" ? ["The Core Serves Its Own Names"] : ["Owner: The Core Drives Its API", `Feed: Zones From GET /link/dns${t.up ? "" : t.tone === "err" ? " (Down)" : " (Not Known)"}`],
-          t,
-        ),
+        absent
+          ? service("dns", "dns", "EasyDNS: Not Set Up", ["The Core Serves Its Own Names"], "The Core Serves Its Own Names", t)
+          : service("dns", "dns", "EasyDNS: Owned and Fed by the Core", ["Owner: The Core Drives Its API", `Feed: Zones From GET /link/dns${t.up ? "" : ` (${state})`}`], `Owned and Fed by the Core: ${state}`, t),
       );
   }
   return out;
@@ -621,6 +631,12 @@ export function clusterView(m: ClusterModel | null | undefined, nowMs: number, h
     const p = raw.find((x) => x.kind === l.to);
     l.pulseKey = l.up ? (p?.health?.last_pulse ?? p?.at ?? "") : "";
   }
+  // Under each pair's header: its BGP with the core (or why it has none), then its other link to the core.
+  for (const p of pairs) {
+    const mine = links.filter((l) => l.to === p.kind);
+    const none = BGP_NONE_NOTE[p.kind];
+    p.notes = [...(none && !mine.some((l) => l.bgp) ? [{ text: none, tone: "neutral" as ClusterTone }] : []), ...mine.map((l) => l.note)];
+  }
   const reporter = m?.reporter === "a" || m?.reporter === "b" ? m.reporter : "";
   const age = ageWords(m?.at, nowMs);
   const fromCore = raw[0].source !== "none";
@@ -632,6 +648,6 @@ export function clusterView(m: ClusterModel | null | undefined, nowMs: number, h
   const l3 = raw.some((p) => (p.nodes ?? []).some((n) => !!n.transit));
   const summary = `The EasyCore cluster: ${pairs
     .map((p) => `${p.title} ${p.stateWord}${p.reason ? ` (${p.reason})` : ""}: ${p.nodes.map((n) => `${n.title} ${n.empty ? "none" : n.roleWord}${n.holds ? " holding the floating addresses" : ""}${n.here ? " (this host)" : ""}`).join(", ")}`)
-    .join("; ")}. ${links.map((l) => `${l.title}: ${l.bgp ? `${l.lines[0]}${l.chips.length ? ` (${l.chips.map((c) => `${c.title} ${c.detail}`).join(", ")})` : ""}` : l.up ? "working" : l.tone === "err" ? "down" : "not known"}`).join("; ")}.`;
+    .join("; ")}. ${links.map((l) => `${l.title}: ${l.bgp ? `${l.lines[0]}${l.sessions.length ? ` (${l.sessions.map((c) => `${c.title} ${c.detail}`).join(", ")})` : ""}` : l.up ? "working" : l.tone === "err" ? "down" : "not known"}`).join("; ")}.`;
   return { pairs, links, reporter, at: m?.at ?? "", footer, transit: l3 ? "L3 Transit - OSPF" : "Service Network", summary, here: h };
 }

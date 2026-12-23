@@ -222,13 +222,16 @@ test("a single node keeps an empty Node B box", () => {
   m.bgp = [session("a", "ims", "a", "Established", 60, 3), session("a", "ims", "b", "Established", 60)];
   const bgp = clusterView(m, NOW).links.find((l) => l.key === "bgp:ims")!;
   assert.deepEqual(
-    bgp.chips.map((c) => c.title),
-    ["Core A \u2192 IMS A", "Core A \u2192 IMS B"],
+    bgp.sessions.map((c) => [c.title, c.from, c.to, c.live]),
+    [
+      ["Core A \u2192 IMS A", "a", "a", true],
+      ["Core A \u2192 IMS B", "a", "b", false],
+    ],
   );
   assert.equal(bgp.live, true);
 });
 
-test("the links to the core: a BGP bundle per pair that takes the UE pools, the ePDG not known, EasyDNS fed", () => {
+test("the links to the core: a line per BGP session with every pair that takes the UE pools, the ePDG not known, EasyDNS fed", () => {
   const m = fixture();
   m.bgp = [
     session("a", "ims", "a", "Established", 2 * 86400 + 21 * 3600),
@@ -245,24 +248,45 @@ test("the links to the core: a BGP bundle per pair that takes the UE pools, the 
   const ims = by["bgp:ims"];
   assert.equal(ims.lines[0], "eBGP, Loopback To Loopback: 3 of 4 Established");
   assert.deepEqual(
-    ims.chips.map((c) => [c.title, c.detail, c.tone]),
+    ims.sessions.map((c) => [c.key, c.title, c.detail, c.figures, c.tone, c.live]),
     [
-      ["Core A \u2192 IMS A", "Up 2 d 21 h, Sent: 0", "ok"],
-      ["Core A \u2192 IMS B", "Down: Active", "err"],
-      ["Core B \u2192 IMS A", "Up 5 h 3 Min, Sent: 3", "ok"],
-      ["Core B \u2192 IMS B", "Up 43 s, Sent: 3", "ok"],
+      ["aa", "Core A \u2192 IMS A", "Established: Up 2 d 21 h", "Sent: 0, Received: 1", "ok", false],
+      ["ab", "Core A \u2192 IMS B", "Down: Active", "Sent: 0, Received: 1", "err", false],
+      ["ba", "Core B \u2192 IMS A", "Established: Up 5 h 3 Min", "Sent: 3, Received: 1", "ok", true],
+      ["bb", "Core B \u2192 IMS B", "Established: Up 43 s", "Sent: 3, Received: 1", "ok", false],
     ],
   );
   // The live session: the active core node (b) with EasyIMS's active node (a).
   assert.equal(ims.up, true);
   assert.equal(ims.live, true);
-  assert.match(ims.chips[2].tip, /Prefixes Sent: 3, Received: 1, Neighbor: 192\.0\.2\.150/);
-  // EasyDNS takes the pools too: shown, not configured until sessions exist.
+  assert.match(ims.sessions[2].tip, /Prefixes Sent: 3, Received: 1, Neighbor: 192\.0\.2\.150/);
+  // EasyDNS takes the pools too: its four lines are drawn, not configured until sessions exist.
   assert.match(by["bgp:dns"].lines[0], /^Not Configured/);
-  assert.equal(by["bgp:dns"].chips.length, 0);
-  // The ePDG has none, by design: its header says why.
-  assert.equal(v.pairs[2].note, "BGP: None Needed, User Plane in GTP to the UPF");
-  assert.equal(v.pairs[1].note, "");
+  assert.deepEqual(
+    by["bgp:dns"].sessions.map((c) => [c.title, c.detail, c.tone, c.dashed]),
+    [
+      ["Core A \u2192 DNS A", "Not Configured", "neutral", true],
+      ["Core A \u2192 DNS B", "Not Configured", "neutral", true],
+      ["Core B \u2192 DNS A", "Not Configured", "neutral", true],
+      ["Core B \u2192 DNS B", "Not Configured", "neutral", true],
+    ],
+  );
+  // Under each header: its BGP with the core, its other link, or (the ePDG, by design) why it has none.
+  assert.deepEqual(
+    v.pairs.map((p) => p.notes.map((n) => [n.text, n.tone])),
+    [
+      [],
+      [["BGP: 3 of 4 Established", "ok"]],
+      [
+        ["BGP: None Needed, User Plane in GTP to the UPF", "neutral"],
+        ["S2b and SWx To the Core: Not Known", "neutral"],
+      ],
+      [
+        ["BGP: Not Configured", "neutral"],
+        ["Owned and Fed by the Core: Up", "ok"],
+      ],
+    ],
+  );
   assert.equal(by.epdg.tone, "neutral");
   assert.equal(by.epdg.dashed, true);
   assert.equal(by.dns.up, true);
@@ -273,8 +297,8 @@ test("the links to the core: a BGP bundle per pair that takes the UE pools, the 
   m.bgp = [session("b", "ims", "a", "Established", 10), session("b", "dns", "b", "Idle")];
   const p = Object.fromEntries(clusterView(m, NOW).links.map((l) => [l.key, l]));
   assert.deepEqual(
-    p["bgp:ims"].chips.map((c) => c.detail),
-    ["Not Known", "Not Known", "Up 13 s, Sent: 0", "Not Configured"],
+    p["bgp:ims"].sessions.map((c) => c.detail),
+    ["Not Known", "Not Known", "Established: Up 13 s", "Not Configured"],
   );
   assert.equal(p["bgp:ims"].live, true);
   // Sessions configured, none Established: red.
@@ -283,6 +307,10 @@ test("the links to the core: a BGP bundle per pair that takes the UE pools, the 
   // An older core that leaves BGP out; a pair not known.
   delete m.bgp;
   assert.match(clusterView(m, NOW).links[0].lines[0], /^Not Known/);
+  assert.deepEqual(
+    clusterView(m, NOW).links[0].sessions.map((c) => c.detail),
+    ["Not Known", "Not Known", "Not Known", "Not Known"],
+  );
   m.bgp = [];
   m.pairs![1] = { kind: "ims", product: "EasyIMS", state: "unknown", paired: false, degraded: false, floating: [], nodes: [], source: "none" };
   assert.match(clusterView(m, NOW).links[0].lines[0], /^Not Known/);
@@ -293,6 +321,11 @@ test("the links to the core: a BGP bundle per pair that takes the UE pools, the 
   const w = Object.fromEntries(clusterView(d, NOW).links.map((l) => [l.key, l]));
   assert.equal(w.dns.title, "EasyDNS: Not Set Up");
   assert.equal(w["bgp:dns"].lines[0], "Not Set Up: No EasyDNS Linked");
+  assert.equal(w["bgp:dns"].sessions.length, 0);
+  assert.deepEqual(
+    clusterView(d, NOW).pairs[3].notes.map((n) => n.text),
+    ["BGP: Not Set Up", "The Core Serves Its Own Names"],
+  );
   assert.equal(w["bgp:ims"].tone, "err");
   assert.equal(w["bgp:ims"].up, false);
   assert.equal(w["bgp:ims"].live, false);
