@@ -1569,6 +1569,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/cluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The EasyCore cluster: every pair of the stack in one model (easycore.cluster/v1)
+         * @description Always four pairs in the order core, ims, epdg, dns, each with its nodes, floating addresses and health, in the same JSON as the packet core's own GET /ha/cluster. The core, ePDG and EasyDNS pairs come from the linked core's model (it sends it in its link manifest, read live and kept 3 s; the last one read is used when the core does not answer). The ims pair is this node's own view of now (source local), not the core's copy of it. Without a link, with a core that sends no cluster view, or when it cannot be read, the other three pairs are unknown (source none) with the reason; lists are never null. Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.
+         */
+        get: operations["getHACluster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active node's cluster view, signed for its standby (public)
+         * @description Needs no sign-in; only the active node serves it (the standby has no link). GET /ha/cluster's answer with a MAC under a key both nodes derive from the pair key: the standby reads it so its page draws the same diagram. A single node answers 404.
+         */
+        get: operations["getHAClusterReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/core": {
         parameters: {
             query?: never;
@@ -7626,6 +7666,139 @@ export interface components {
              */
             validity_secs: number;
         };
+        ClusterAddress: {
+            /** @example 192.0.2.30 */
+            address: string;
+            /**
+             * @description The node that holds it now; empty when unknown
+             * @enum {string}
+             */
+            holder?: "" | "a" | "b";
+            /**
+             * @description What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive
+             * @example dns-auth
+             */
+            purpose: string;
+        };
+        ClusterHealth: {
+            /** @description The nodes hear each other */
+            heartbeat_up?: boolean;
+            /**
+             * Format: date-time
+             * @description When the active node last heard its peer's heartbeat
+             */
+            last_pulse?: string;
+            /** @description The pair link (WireGuard) is up */
+            link_up?: boolean;
+            /** Format: double */
+            replication_lag_seconds?: number;
+            /** @description The standby's data follows the active's */
+            replication_ok?: boolean;
+        };
+        ClusterModel: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterModel.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the reporting core node built the model
+             */
+            at: string;
+            /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up) */
+            pairs: components["schemas"]["ClusterPair"][];
+            /**
+             * @description The core node that built the model: a or b; empty on a single core
+             * @example a
+             */
+            reporter: string;
+            /**
+             * @description The model's version
+             * @example easycore.cluster/v1
+             */
+            schema: string;
+        };
+        ClusterNode: {
+            /** @description The node answered the last read; absent when it was not asked */
+            answering?: boolean;
+            /** @description Why the node is not answering or its role is unknown */
+            detail?: string;
+            hostname?: string;
+            /**
+             * @description The node: a or b (a single node is a, with role single)
+             * @enum {string}
+             */
+            id: "a" | "b";
+            /**
+             * Format: date-time
+             * @description When the pair last heard this node (its peer's heartbeat), or the core last reached it
+             */
+            last_heard?: string;
+            /** @description Its address inside the pair link (WireGuard ha0); never announced */
+            link?: string;
+            /** @description Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address) */
+            loopback?: string;
+            /** @description Its management address (web UI and API) */
+            management?: string;
+            /**
+             * @description EasyDNS only: the name server this node serves (ns1 on node a, ns2 on node b)
+             * @example ns1.dns.example.net.
+             */
+            ns_name?: string;
+            /** @description active, standby, promoting, demoting, fault, single (a node without a pair) or unknown */
+            role: string;
+            /** @description Its address on the OSPF transit network (its OSPF router ID) */
+            transit?: string;
+            version?: string;
+        };
+        ClusterPair: {
+            /**
+             * @description The node that serves now (holds the floating addresses); empty when none is known
+             * @enum {string}
+             */
+            active?: "" | "a" | "b";
+            /**
+             * Format: date-time
+             * @description When the entry's data was read
+             */
+            at?: string;
+            /** @description The pair reports itself degraded (the standby does not serve the version in force, a node is lost...) */
+            degraded: boolean;
+            /** @description The floating service addresses the active node announces */
+            floating: components["schemas"]["ClusterAddress"][];
+            /** @description The pair's own links as it reports them; absent when it does not */
+            health?: components["schemas"]["ClusterHealth"];
+            /**
+             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS
+             * @enum {string}
+             */
+            kind: "core" | "ims" | "epdg" | "dns";
+            /** @description The pair's name (its first node's host name); empty when unknown */
+            name?: string;
+            /** @description The nodes, a first */
+            nodes: components["schemas"]["ClusterNode"][];
+            /** @description Two nodes form a pair; false: a single node (nodes then lists one) */
+            paired: boolean;
+            /**
+             * @description The product's name
+             * @example EasyDNS
+             */
+            product: string;
+            /** @description Why the pair is degraded, down or unknown, in words */
+            reason?: string;
+            /**
+             * @description local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read
+             * @enum {string}
+             */
+            source: "local" | "link" | "owner" | "poll" | "none";
+            /**
+             * @description ok: every node answers and the pair is healthy; degraded: it serves but a node or the pair's health is not right; down: no node answers; unknown: the core could not read it; absent: not part of this stack (not linked, owned or configured)
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down" | "unknown" | "absent";
+        };
         CollectorStatus: {
             /** @description Why the last collection failed, empty when it did not */
             errors: string[];
@@ -9322,6 +9495,18 @@ export interface components {
             name: string;
             ok: boolean;
             warning?: boolean;
+        };
+        HAClusterReportSigned: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HAClusterReportSigned.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
         };
         HACoreBody: {
             /**
@@ -20015,6 +20200,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAArchivesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHACluster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHAClusterReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HAClusterReportSigned"];
                 };
             };
             /** @description Error */

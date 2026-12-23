@@ -102,6 +102,8 @@ var operationAuth = map[string]opAuth{
 	"getCoreLink":                  {Permissions: []string{"config.read"}},
 	"getDraft":                     {Permissions: []string{"config.read"}},
 	"getEmergencyAck":              {Permissions: []string{"config.read"}},
+	"getHACluster":                 {Permissions: []string{"ha.read"}},
+	"getHAClusterReport":           {Public: true},
 	"getHACore":                    {Permissions: []string{"ha.read"}},
 	"getHACoreDiagram":             {Permissions: []string{"ha.read"}},
 	"getHACoreDiagramReport":       {Public: true},

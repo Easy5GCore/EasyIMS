@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/cluster"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/version"
 )
@@ -167,6 +168,12 @@ type Service struct {
 	pairMu     sync.Mutex
 	corePair   *Pair
 	corePairAt time.Time
+
+	// clusterMu guards kept and keptAt: the core's cluster model from its
+	// last manifest read.
+	clusterMu sync.Mutex
+	kept      *cluster.Model
+	keptAt    time.Time
 
 	// activeMu guards active: the node that answered last, as the clients
 	// report it (persisted by Beat).
@@ -457,6 +464,7 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 		return nil, err
 	}
 	s.setCorePair(SanitisePair(m.Pair))
+	s.KeepCluster(m.Cluster)
 	if s.Routing != nil {
 		pools := m.UERouting.Pools
 		if pools == nil {
@@ -469,6 +477,22 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 		}
 	}
 	return m, nil
+}
+
+// KeepCluster keeps the cluster model of a manifest just read (nil, from an
+// older core, clears it) with the time it was read.
+func (s *Service) KeepCluster(m *cluster.Model) {
+	s.clusterMu.Lock()
+	s.kept, s.keptAt = m, time.Now()
+	s.clusterMu.Unlock()
+}
+
+// Cluster is the core's cluster model from the last manifest read and when
+// it was read; nil when none was read or the core sends none.
+func (s *Service) Cluster() (*cluster.Model, time.Time) {
+	s.clusterMu.Lock()
+	defer s.clusterMu.Unlock()
+	return s.kept, s.keptAt
 }
 
 // followCore keeps the core's build on the link current: it was captured at

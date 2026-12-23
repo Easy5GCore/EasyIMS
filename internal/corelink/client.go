@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/paulmataruso/easyims/internal/cluster"
 )
 
 // PairingLink is a parsed eo5glink:// URL.
@@ -493,7 +495,10 @@ type CoreInfo struct {
 	APINodes []CoreAPINode `json:"api_nodes"`
 	// Pair is the core's own pair report (newer cores; nil from older
 	// ones). Use SanitisePair before showing it.
-	Pair    *Pair `json:"pair,omitempty"`
+	Pair *Pair `json:"pair,omitempty"`
+	// Cluster is the core's EasyCore cluster model (easycore.cluster/v1;
+	// newer cores, nil from older ones).
+	Cluster *cluster.Model `json:"cluster,omitempty"`
 	Product struct {
 		Version string `json:"version"`
 	} `json:"product"`

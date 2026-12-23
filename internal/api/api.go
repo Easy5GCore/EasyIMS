@@ -301,6 +301,11 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/network") {
 				return "Network" + name
 			}
+			// The cluster model's short names (Pair, Node, Health...) clash
+			// with the link's and the HA page's.
+			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") {
+				return "Cluster" + name
+			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/packetcore") {
 				return "Core" + name
 			}
@@ -369,6 +374,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHA()
 		s.registerHACore()
 		s.registerHACoreDiagram()
+		s.registerHACluster()
 		s.registerLogs()
 		s.registerTrace()
 		s.registerObservability()
