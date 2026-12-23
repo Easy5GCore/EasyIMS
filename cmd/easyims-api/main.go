@@ -36,6 +36,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/db"
 	"github.com/paulmataruso/easyims/internal/devices"
+	"github.com/paulmataruso/easyims/internal/easydns"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logging"
@@ -311,7 +312,20 @@ func run(cfgPath string) error {
 		}
 		return packetCore.SetCoreRouting(ctx, c)
 	}
+	// The IMS zone records go to the core (which owns EasyDNS) after every
+	// heartbeat; the handover moves this host's DNS onto the EasyDNS pair.
+	dnsKV := easydns.SQLKV{DB: database}
+	dnsPub := &easydns.Publisher{KV: dnsKV, Site: func(ctx context.Context) (ims.Site, bool, error) {
+		st, err := provisioner.Load(ctx)
+		if err != nil {
+			return ims.Site{}, false, err
+		}
+		return st.Live(), st.Deployed, nil
+	}}
+	coreLink.AfterBeat = dnsPub.AfterBeat
+	dnsMgr := &easydns.Manager{Link: coreLink, Sites: provisioner, Deploy: provisioner, Pub: dnsPub, KV: dnsKV}
 	deps := api.Deps{
+		EasyDNS: dnsMgr, EasyDNSPub: dnsPub,
 		Devices: devs, WatchdogSync: wdSync,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetCore, CoreLink: coreLink, TLS: tlsStore,

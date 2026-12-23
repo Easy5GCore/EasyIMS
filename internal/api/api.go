@@ -31,6 +31,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/coreimport"
 	"github.com/paulmataruso/easyims/internal/corelink"
 	"github.com/paulmataruso/easyims/internal/devices"
+	"github.com/paulmataruso/easyims/internal/easydns"
 	"github.com/paulmataruso/easyims/internal/haendpoint"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
@@ -71,10 +72,14 @@ type Deps struct {
 	PacketCore  *packetcore.Service
 	// CoreLink is the link to an EasyOpen5GS core (subscriber import).
 	CoreLink *corelink.Service
-	TLS      *tlsutil.Store
-	Logs     *logs.Service // central logging and log shipping
-	Trace    *tracing.Service
-	MMTel    *admin.Service // subscribers' supplementary services (MMTel)
+	// EasyDNS hands EasyIMS's DNS over to the EasyDNS pair the core owns;
+	// EasyDNSPub publishes the IMS zone records to the core.
+	EasyDNS    *easydns.Manager
+	EasyDNSPub *easydns.Publisher
+	TLS        *tlsutil.Store
+	Logs       *logs.Service // central logging and log shipping
+	Trace      *tracing.Service
+	MMTel      *admin.Service // subscribers' supplementary services (MMTel)
 	// ChargingRecords stores and lists charged calls and SMS (ADR-0031).
 	ChargingRecords *chargingrec.Service
 	// CallRecords builds and lists call records (ADR-0036).
@@ -370,6 +375,7 @@ func (s *Server) handler() http.Handler {
 		s.registerRouting()
 		s.registerPacketCore()
 		s.registerCoreLink()
+		s.registerEasyDNS()
 		s.registerHost()
 		s.registerHA()
 		s.registerHACore()
