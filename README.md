@@ -71,33 +71,33 @@ the core.
 
 ## Reference architecture
 
-![L3 logical: OSPF for every service /32, BGP for the UE pools](docs/images/architecture/architecture-logical.png)
+EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each
+for EasyIMS, the [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) core, the ePDG for Wi-Fi
+calling ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and
+[EasyDNS](https://github.com/Easy5GCore/EasyDNS) (the stack's DNS, ns1 and ns2, owned by the core).
+Every EasyCore repository shows the same two HA diagrams.
 
-**L3 routed:** every service address on each VM, carried by OSPF.
+**HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF, and the /32s
+float on the active node of each pair. A site only has to add the stack as an OSPF neighbor. The UE
+pools reach EasyIMS alone, over eBGP from the core's loopbacks to EasyIMS's.
 
-![L3 routed: every service is a /32 on a dummy interface, carried by OSPF](docs/images/architecture/architecture-routed.png)
+![HA L3 logical: four active/standby pairs, OSPF for every service /32, eBGP for the UE pools](docs/images/architecture/ha-l3-logical.png)
 
-**L2 alternative, logical:** the same addresses, each product's range a flat subnet with the router as .1; UE pools by static route, no OSPF or BGP.
+**HA, L3 physical.** Every host has a management NIC and a transit NIC.
 
-![L2 logical: the same addresses on flat subnets, UE pools by static route on the router](docs/images/architecture/architecture-l2-logical.png)
+![HA L3 physical: eight hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
 
-**L2 alternative, physical:** every service is a plain host address on its product's VLAN.
+**Standalone.** A single EasyIMS host, in L3 (OSPF and BGP) or L2 (a shared subnet with the router as
+gateway). The rest of the stack is drawn as external boxes. Select an image to see it at full size.
 
-![L2 physical: every service is a host address on its product's subnet, router .1 on each](docs/images/architecture/architecture-l2-physical.png)
+| L3 | L2 |
+|---|---|
+| ![EasyIMS standalone L3 logical](docs/images/architecture/standalone-l3-logical.png)<br>**L3 logical** | ![EasyIMS standalone L2 logical](docs/images/architecture/standalone-l2-logical.png)<br>**L2 logical** |
+| ![EasyIMS standalone L3 physical](docs/images/architecture/standalone-l3-physical.png)<br>**L3 physical** | ![EasyIMS standalone L2 physical](docs/images/architecture/standalone-l2-physical.png)<br>**L2 physical** |
 
-**The virtual machines:** an active/standby pair each for EasyIMS, the EasyOpen5GS core, the VoWiFi ePDG and EasyDNS.
-
-![The eight virtual machines](docs/images/architecture/architecture-vms.png)
-
-The full stack is EasyIMS (voice and messaging), [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS)
-(the 4G and 5G packet core), an ePDG for Wi-Fi calling
-([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and
-[EasyDNS](https://github.com/Easy5GCore/EasyDNS) (the stack's DNS pair, ns1 and ns2, owned by the core). It is routed at layer 3 by default: every
-service is a /32 on the VM, advertised over OSPF, so a site only has to add the stack as an OSPF
-neighbor. Read the [reference architecture guide](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/guides/reference-architecture.md)
-for the full design. An interactive version with tooltips is in
-[reference-architecture.html](docs/images/architecture/reference-architecture.html) (download it and
-open it in a browser).
+Read the [reference architecture guide](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/guides/reference-architecture.md)
+for the full design. The diagrams are generated and checked in
+[EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/diagrams/README.md).
 
 ## Screenshots
 
@@ -127,7 +127,7 @@ flowchart LR
   subgraph CORE["Your packet core (Open5GS)"]
     EPC["MME · SGW · PGW<br/>PCRF"]
     FGC["AMF · SMF · UPF<br/>PCF · SCP"]
-    EPDG["ePDG / AAA<br/>(VectorCore, osmo-epdg)"]
+    EPDG["ePDG / AAA<br/>(EasyCore-ePDG)"]
   end
   subgraph EIMS["EasyIMS server"]
     PCSCF["P-CSCF<br/>IPsec, Rx/N5"]
