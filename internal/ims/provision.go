@@ -174,6 +174,17 @@ func (st *State) Live() Site {
 	return s
 }
 
+// liveSite is the site in force (the last one deployed); nil when none
+// was or it can't be read.
+func (p *Provisioner) liveSite(ctx context.Context) *Site {
+	st, err := p.Load(ctx)
+	if err != nil || !st.Deployed {
+		return nil
+	}
+	s := st.Live()
+	return &s
+}
+
 // Load returns the saved state, or defaults when nothing was saved.
 func (p *Provisioner) Load(ctx context.Context) (State, error) {
 	var raw string
@@ -726,7 +737,7 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwr
 		out.Files = append(out.Files, pf)
 	}
 	sort.SliceStable(out.Files, func(i, j int) bool { return out.Files[i].Component < out.Files[j].Component })
-	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s)), Old: map[string]string{}}
+	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s)), Old: map[string]string{}, OldSite: p.liveSite(ctx)}
 	for _, f := range files {
 		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete, Content: f.Content})
 	}
@@ -1379,7 +1390,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			// files changed restart (or reload), so a change to one part
 			// (the PSTN gateway, say) leaves the calls and registrations
 			// the others carry up.
-			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s)), Old: map[string]string{}}
+			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s)), Old: map[string]string{}, OldSite: p.liveSite(sc)}
 			for _, f := range files {
 				in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete, Content: f.Content})
 			}
