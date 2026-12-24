@@ -13,8 +13,10 @@
  * pairs stand in columns, EasyIMS, the core, EasyDNS, then the ePDG: Node A
  * in the top row, dropping up from its middle to the top tube, Node B in the
  * bottom row, dropping down to the bottom tube, and the pair's own lines
- * straight between them, the heartbeat on the column's middle and the ha0
- * link and the replication the same way either side of it.
+ * straight between them, evenly spaced about the column's middle (three: the
+ * heartbeat on it, the ha0 link and the replication either side; two: one
+ * either side of it). Each pair's header is centred over its column, in line
+ * with its drops.
  *
  * Inside each tube every node has a lane of its own: from its port, where its
  * drop meets the tube, along the tube to the router's port (nodes left of the
@@ -118,13 +120,14 @@ export const LABEL_DX = 8;
 const END_DY = 5;
 const END_SIZE = 9.5;
 /**
- * A pair's lines about its column's middle: the heartbeat on it, the ha0 link
- * PAIR_DX left of it, the replication PAIR_DX right (the same in every pair,
- * so the columns line up). Every line's labels sit right of it, in LINE_ROOM
- * (the replication's reach past the card into the gap beside it).
+ * A pair's lines, in their order (ha0 link, heartbeat, replication), PAIR_DX
+ * apart and centred on the column's middle, in every pair alike: three put
+ * the heartbeat on the middle and the other two either side; two sit one
+ * either side of it; one sits on it. Every line's labels sit right of it, in
+ * LINE_ROOM (the last line's reach past the card into the gap beside it).
  */
 export const PAIR_DX = 90;
-export const LINE_SIDE: Record<ClusterLineView["key"], -1 | 0 | 1> = { link: -1, heartbeat: 0, replication: 1 };
+export const lineOffset = (i: number, n: number) => (i - (n - 1) / 2) * PAIR_DX;
 const LINE_ROOM = PAIR_DX - 2 * LABEL_DX;
 /** A line jump's radius, and how far every crossing keeps from any corner or end of a line, any box or label, and any other crossing. */
 export const JUMP_R = 8;
@@ -174,7 +177,7 @@ export interface LJump {
   n: Pt;
 }
 
-/** HeadRow is one line of a pair's header (left-aligned at the header's x). */
+/** HeadRow is one line of a pair's header (centred on the header's middle, its column's). */
 export interface HeadRow {
   text: string;
   y: number;
@@ -389,8 +392,8 @@ export function cardHead(n: ClusterNodeView, b: LBox): LCardHead {
   return { title, sub, subText, role, ...(health ? { health } : {}), ...(host ? { host } : {}) };
 }
 
-/** headRows are a pair's header lines (y from the header's top): its title, its state when not simply OK, product and name, where it was read, its notes, why it is not OK. */
-function headRows(p: ClusterPairView, w: number): { rows: HeadRow[]; h: number } {
+/** headRows are a pair's header lines (y from the header's top), each centred on the header's middle: its title, its state when not simply OK, product and name, where it was read, its notes, why it is not OK; w: the widest line's width. */
+function headRows(p: ClusterPairView, w: number): { rows: HeadRow[]; h: number; w: number } {
   const rows: HeadRow[] = [];
   let y = 16;
   rows.push({ text: clipTo(p.title, 15, w, true), y, size: 15, weight: 700, tone: "ink" });
@@ -414,7 +417,8 @@ function headRows(p: ClusterPairView, w: number): { rows: HeadRow[]; h: number }
     const tone: ClusterTone = p.state === "down" ? "err" : p.state === "degraded" ? "warn" : "neutral";
     note({ text: p.reason, tone });
   }
-  return { rows, h: y + 6 };
+  const widest = Math.max(...rows.map((r) => textW(r.text, r.size, false, r.weight >= 600)));
+  return { rows, h: y + 6, w: Math.ceil(Math.min(w, widest)) };
 }
 
 const placeHead = (p: ClusterPairView, rows: HeadRow[], x: number, y: number, w: number, h: number): LHead => ({
@@ -693,8 +697,8 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
     const es = END_SIZE * endScale(p.lines, room);
     return {
       kind,
-      lines: p.lines.map((l): LPairLine => {
-        const lx = colX[kind] + CW / 2 + LINE_SIDE[l.key] * PAIR_DX;
+      lines: p.lines.map((l, i): LPairLine => {
+        const lx = colX[kind] + CW / 2 + lineOffset(i, p.lines.length);
         const pts: Pt[] = [
           [lx, ya + ch],
           [lx, yb],
@@ -742,8 +746,8 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
       }),
     );
 
-  // The headers, across the top, each over its column.
-  const heads = DRAW_ORDER.map((kind) => placeHead(by[kind], hr[kind].rows, colX[kind], M, CW, hr[kind].h));
+  // The headers, across the top, each centred over its column (in line with its drops).
+  const heads = DRAW_ORDER.map((kind) => placeHead(by[kind], hr[kind].rows, colX[kind] + CW / 2 - hr[kind].w / 2, M, hr[kind].w, hr[kind].h));
 
   const paths: LPath[] = [...transitPaths, riser, stub, ...cards.flatMap((c) => (c.drop ? [c.drop] : [])), ...pairLines.flatMap((p) => p.lines.map((l) => l.path)), ...bgp.map((b) => b.path)];
   const jumps = jumpsOf(paths, axis);
@@ -919,9 +923,10 @@ export interface LayoutCheck {
  *   tube's inside (or runs along its wall), does not start at its node's port
  *   or does not end in the router's port; two lanes meet or run closer than
  *   LANE_SEP;
- * - a pair's heartbeat is off the middle of its column, its ha0 link and
- *   replication are not the same way either side of it, or not the same way
- *   as every other pair's;
+ * - a pair's lines are not centred on its column's middle (their mean more
+ *   than 1 off it), out of their order, not evenly spaced, or spaced unlike
+ *   every other pair's; a pair's header is not centred on its column's
+ *   middle (within 1);
  * - a node card's header has two parts that collide, a part outside the
  *   header, or a health chip neither level with its role badge nor right
  *   under it;
@@ -1035,26 +1040,37 @@ export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths"
       }
     }
 
-  // Each pair's lines: the heartbeat on its column's middle, the ha0 link and the replication the same way either side, as in every other pair.
-  const offs = new Map<string, Partial<Record<string, number>>>();
+  // Each pair's lines: in their order, evenly spaced, centred on its column's middle (their mean within 1 of it), spaced as in every other pair.
+  const ORDER = ["link", "heartbeat", "replication"];
+  const cols = new Map<string, { mid: number; xs: [number, string][] }>();
   for (const p of L.paths) {
     if (p.kind !== "pair") continue;
     const [, kind, key] = p.id.split(":");
     const b = byId.get(p.ends[0]);
     if (!b || !kind || !key) continue;
-    const o = offs.get(kind) ?? {};
-    o[key] = Math.round((p.pts[0][0] - (b.x + b.w / 2)) * 100) / 100;
-    offs.set(kind, o);
+    const c = cols.get(kind) ?? { mid: b.x + b.w / 2, xs: [] };
+    c.xs.push([p.pts[0][0], key]);
+    cols.set(kind, c);
   }
-  let dx: number | undefined;
-  for (const [kind, o] of offs) {
-    if (o.heartbeat !== undefined && o.heartbeat !== 0) P.push(`the heartbeat of ${kind} is ${o.heartbeat} from the middle of its column, not on it`);
-    if (o.link !== undefined && o.replication !== undefined && -o.link !== o.replication) P.push(`the ha0 link and the replication of ${kind} are ${-o.link} and ${o.replication} either side of its heartbeat, not the same`);
-    const d = o.link !== undefined ? -o.link : o.replication;
-    if (d === undefined) continue;
-    if (d <= 0) P.push(`the ha0 link of ${kind} is not left of its heartbeat`);
-    if (dx === undefined) dx = d;
-    else if (d !== dx) P.push(`the lines of ${kind} are ${d} either side of its heartbeat; the other pairs' ${dx}`);
+  let pitch: number | undefined;
+  for (const [kind, { mid, xs }] of cols) {
+    const mean = xs.reduce((a, [x]) => a + x, 0) / xs.length;
+    if (Math.abs(mean - mid) > 1) P.push(`the lines of ${kind} are centred ${Math.round((mean - mid) * 10) / 10} from the middle of its column, not on it`);
+    const byX = [...xs].sort((a, b) => a[0] - b[0]);
+    const keys = byX.map(([, k]) => k);
+    if (keys.join() !== [...keys].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join()) P.push(`the lines of ${kind} are out of order: ${keys.join(", ")}`);
+    const gaps = byX.slice(1).map(([x], i) => Math.round((x - byX[i][0]) * 100) / 100);
+    if (gaps.some((g) => Math.abs(g - gaps[0]) > 0.5)) P.push(`the lines of ${kind} are not evenly spaced: ${gaps.join(", ")} apart`);
+    else if (gaps.length) {
+      if (pitch === undefined) pitch = gaps[0];
+      else if (Math.abs(gaps[0] - pitch) > 0.5) P.push(`the lines of ${kind} are ${gaps[0]} apart; the other pairs' ${pitch}`);
+    }
+  }
+  // Each pair's header centred on its column's middle (in line with its drops).
+  for (const b of L.boxes) {
+    if (b.kind !== "head") continue;
+    const col = byId.get(cardId(b.id.slice("head:".length) as ClusterKind, "a"));
+    if (col && Math.abs(b.x + b.w / 2 - (col.x + col.w / 2)) > 1) P.push(`the header ${b.id} is centred ${Math.round(b.x + b.w / 2 - col.x - col.w / 2)} from the middle of its column, not on it`);
   }
 
   // Every node card's header: its parts inside it, none colliding, the health chip level with the role badge (or right under it).

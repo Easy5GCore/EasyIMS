@@ -14,7 +14,8 @@ import { CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, rea
  * (Node A up, Node B down) through a port that shows the node's state, and
  * inside the tube the node's own lane to the router's port (flowing from the
  * active nodes, faint from a standby); each pair's lines between its two
- * cards, the heartbeat on the column's middle, and every BGP session of the
+ * cards, evenly spaced about the column's middle, each pair's header centred
+ * over its column, and every BGP session of the
  * core as its own line between its two nodes, the two gaps beside the core
  * mirror images. Every pair line and BGP line is labelled at both ends; each
  * node card carries the node's own health beside its role. Where two
@@ -541,14 +542,14 @@ function Lane({ lane, look }: { lane: LLane; look: "flow" | "faint" }) {
 
 const headFill = (r: HeadRow) => (r.tone === "ink" ? INK : r.tone === "muted" ? MUTE : tok[r.tone].c);
 
-/** PairHead is a pair's header, across the top over its column: the pair, its state when not simply OK, its product and name, where it was read, its links to the core and why it is not OK. */
+/** PairHead is a pair's header, across the top, centred over its column (in line with its drops): the pair, its state when not simply OK, its product and name, where it was read, its links to the core and why it is not OK. */
 function PairHead({ h }: { h: LHead }) {
   const { p, box, rows } = h;
   return (
     <g role="group" aria-label={`${p.title}: ${p.stateWord}. ${rows.slice(1).map((r) => r.text).join(" ")}`}>
       <title>{`${p.title} (${p.product}${p.name ? ` ${p.name}` : ""}): State: ${p.stateWord}${p.reason ? `: ${p.reason}` : ""}. ${p.source}`}</title>
       {rows.map((r, i) => (
-        <T key={i} x={box.x} y={r.y} fill={headFill(r)} size={r.size} weight={r.weight}>
+        <T key={i} x={box.x + box.w / 2} y={r.y} anchor="middle" fill={headFill(r)} size={r.size} weight={r.weight}>
           {r.text}
         </T>
       ))}
