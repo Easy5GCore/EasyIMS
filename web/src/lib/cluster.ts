@@ -253,6 +253,10 @@ export interface ClusterLineView {
   arrow: "down" | "up" | "";
   /** Changes on every new heartbeat: the line glows once per change. */
   pulseKey: string;
+  /** What each end of the line says (Node A's end, then Node B's): the node's ha0 address, when the pair last heard it, whether it sends or receives the copy; "—" when not known. */
+  ends: [string, string];
+  /** The ends are addresses (drawn mono). */
+  endsMono: boolean;
 }
 
 export interface ClusterPairView {
@@ -304,6 +308,22 @@ export interface ClusterSessionView {
   live: boolean;
   /** The hover text: every figure of the session. */
   tip: string;
+  /** The end labels: the core node's end, then the other pair's node's. */
+  ends: [ClusterEnd, ClusterEnd];
+}
+
+/**
+ * ClusterEnd is one end of a BGP session as its end label says it: the core
+ * node's end names the session ("Core A → IMS B") and gives the state as that
+ * node's FRR reads it; the other end names its node and the address the core
+ * peers with ("IMS B: 192.0.2.10") and the state as it follows from that.
+ * figure: the routes that end announces ("Announces: 3", "" when not
+ * reported).
+ */
+export interface ClusterEnd {
+  title: string;
+  state: string;
+  figure: string;
 }
 
 export interface ClusterLinkView {
@@ -357,35 +377,47 @@ export function pairsOf(m: ClusterModel | null | undefined): ClusterPair[] {
   return CLUSTER_KINDS.map((k) => got.get(k) ?? unknownPair(k, why));
 }
 
-function lineOf(key: "link" | "heartbeat", title: string, up: boolean | null | undefined, pulse: string, known: boolean): ClusterLineView {
-  if (!known) return { key, title, detail: "Not Known", tone: "neutral", dashed: true, arrow: "", pulseKey: "" };
-  if (up == null) return { key, title, detail: "Not Reported", tone: "neutral", dashed: true, arrow: "", pulseKey: "" };
-  return up ? { key, title, detail: "Up", tone: "ok", dashed: false, arrow: "", pulseKey: pulse } : { key, title, detail: key === "heartbeat" ? "Lost" : "Down", tone: "err", dashed: true, arrow: "", pulseKey: "" };
+/** NO_END is what a line's end says when there is nothing known to say, as a card's empty row. */
+const NO_END = "—";
+
+function lineOf(key: "link" | "heartbeat", title: string, up: boolean | null | undefined, pulse: string, known: boolean, ends: [string, string]): ClusterLineView {
+  const e = { ends, endsMono: key === "link" };
+  if (!known) return { key, title, detail: "Not Known", tone: "neutral", dashed: true, arrow: "", pulseKey: "", ...e };
+  if (up == null) return { key, title, detail: "Not Reported", tone: "neutral", dashed: true, arrow: "", pulseKey: "", ...e };
+  return up ? { key, title, detail: "Up", tone: "ok", dashed: false, arrow: "", pulseKey: pulse, ...e } : { key, title, detail: key === "heartbeat" ? "Lost" : "Down", tone: "err", dashed: true, arrow: "", pulseKey: "", ...e };
 }
 
 /**
  * pairLines are the lines between a pair's two nodes: the pair link (ha0),
  * the heartbeat and, where the pair has databases to copy or reports it,
  * the replication from the active node. A single node has no pair link.
+ * Each line's ends say what is at that end: the node's ha0 address, when
+ * the pair last heard the node, whether it sends or receives the copy.
  */
-export function pairLines(p: ClusterPair, kind: ClusterKind, known: boolean): ClusterLineView[] {
-  if (known && !p.paired) return [{ key: "link", title: "ha0 Link", detail: "Single Node", tone: "neutral", dashed: true, arrow: "", pulseKey: "" }];
+export function pairLines(p: ClusterPair, kind: ClusterKind, known: boolean, nowMs = Date.now()): ClusterLineView[] {
+  const nodeOf = (id: "a" | "b") => (p.nodes ?? []).find((x) => x.id === id);
+  const both = (f: (n: ClusterNode | undefined) => string): [string, string] => (known ? [f(nodeOf("a")), f(nodeOf("b"))] : [NO_END, NO_END]);
+  const addr = both((n) => n?.link || NO_END);
+  if (known && !p.paired) return [{ key: "link", title: "ha0 Link", detail: "Single Node", tone: "neutral", dashed: true, arrow: "", pulseKey: "", ends: [addr[0], NO_END], endsMono: true }];
   const h = p.health ?? null;
   const pulse = h?.last_pulse ?? "";
-  const out = [lineOf("link", "ha0 Link", h?.link_up, pulse, known), lineOf("heartbeat", "Heartbeat", h?.heartbeat_up, pulse, known)];
+  const heard = both((n) => `Heard: ${ageWords(n?.last_heard, nowMs) || NO_END}`);
+  const out = [lineOf("link", "ha0 Link", h?.link_up, pulse, known, addr), lineOf("heartbeat", "Heartbeat", h?.heartbeat_up, pulse, known, heard)];
   const reported = h != null && (h.replication_ok != null || h.replication_lag_seconds != null);
   if (reported || kind === "core" || kind === "ims") {
     const from = p.active === "a" || p.active === "b" ? p.active : "";
+    const roles: [string, string] = known && reported && from ? (from === "a" ? ["Sends", "Receives"] : ["Receives", "Sends"]) : [NO_END, NO_END];
+    const e = { ends: roles, endsMono: false };
     let l: ClusterLineView;
-    if (!known) l = { key: "replication", title: "Replication", detail: "Not Known", tone: "neutral", dashed: true, arrow: "", pulseKey: "" };
-    else if (!reported) l = { key: "replication", title: "Replication", detail: "Not Reported", tone: "neutral", dashed: true, arrow: "", pulseKey: "" };
+    if (!known) l = { key: "replication", title: "Replication", detail: "Not Known", tone: "neutral", dashed: true, arrow: "", pulseKey: "", ...e };
+    else if (!reported) l = { key: "replication", title: "Replication", detail: "Not Reported", tone: "neutral", dashed: true, arrow: "", pulseKey: "", ...e };
     else {
       const lag = h?.replication_lag_seconds;
       const dir = from === "a" ? "A -> B" : from === "b" ? "A <- B" : "No Active Node";
       const ok = h?.replication_ok;
       const state = ok === false ? (lag != null && lag > 0 ? `${durationWords(lag)} Behind` : "Not Following") : ok == null ? "Not Reported" : lag != null && lag >= 1 ? `${durationWords(lag)} Apart` : "In Step";
       const tone: ClusterTone = ok === false || !from ? "err" : ok ? "ok" : "neutral";
-      l = { key: "replication", title: "Replication", detail: from ? `${dir}, ${state}` : dir, tone, dashed: tone !== "ok", arrow: tone === "ok" ? (from === "a" ? "down" : "up") : "", pulseKey: tone === "ok" ? pulse : "" };
+      l = { key: "replication", title: "Replication", detail: from ? `${dir}, ${state}` : dir, tone, dashed: tone !== "ok", arrow: tone === "ok" ? (from === "a" ? "down" : "up") : "", pulseKey: tone === "ok" ? pulse : "", ...e };
     }
     out.push(l);
   }
@@ -490,7 +522,7 @@ export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null
     twoCol,
     notes: [],
     nodes: [nodeView(kind, p, "a", known, holder, twoCol, here), nodeView(kind, p, "b", known, holder, twoCol, here)],
-    lines: pairLines(p, kind, known),
+    lines: pairLines(p, kind, known, nowMs),
   };
 }
 
@@ -523,14 +555,20 @@ function bgpLink(core: ClusterPairView, other: ClusterPairView, sessions: Cluste
     for (const t of tos) {
       const x = mine.find((m) => m.from.node === f && m.to.node === t);
       const title = `Core ${f.toUpperCase()} \u2192 ${CHIP_NAMES[kind]} ${t.toUpperCase()}`;
+      const far = `${CHIP_NAMES[kind]} ${t.toUpperCase()}`;
       const s0 = { key: f + t, from: f, to: t, title, figures: "", up: false, live: false };
       if (!x) {
         const word = unknown ? "Not Known" : none || read.has(f) ? "Not Configured" : "Not Known";
-        out.push({ ...s0, detail: word, tone: "neutral", dashed: true, tip: `${title}: ${word}` });
+        out.push({ ...s0, detail: word, tone: "neutral", dashed: true, tip: `${title}: ${word}`, ends: [{ title, state: word, figure: "" }, { title: far, state: word, figure: "" }] });
         continue;
       }
       const sent = x.prefixes_sent ?? null;
       const recv = x.prefixes_received ?? null;
+      // Each end: what it announces (the core node's sent prefixes, the other node's received ones); the far end named with the address the core peers with.
+      const ends = (state: string, farState: string): [ClusterEnd, ClusterEnd] => [
+        { title, state, figure: sent !== null ? `Announces: ${sent}` : "" },
+        { title: x.address ? `${far}: ${x.address}` : far, state: farState, figure: recv !== null ? `Announces: ${recv}` : "" },
+      ];
       const figures = [sent !== null ? `Sent: ${sent}` : "", recv !== null ? `Received: ${recv}` : ""].filter(Boolean).join(", ");
       const tipFigures = `${sent !== null ? `, Prefixes Sent: ${sent}` : ""}${recv !== null ? `, Received: ${recv}` : ""}${x.address ? `, Neighbor: ${x.address}` : ""}`;
       if (isUp(x.state)) {
@@ -539,10 +577,11 @@ function bgpLink(core: ClusterPairView, other: ClusterPairView, sessions: Cluste
         const up = Number.isNaN(since) ? "" : upWords((Math.max(nowMs, atMs) - since) / 1000);
         const isLive = f === activeOf(core) && t === activeOf(other);
         live = live || isLive;
-        out.push({ ...s0, detail: up ? `Established: Up ${up}` : "Established", figures, tone: "ok", dashed: false, up: true, live: isLive, tip: `${title}: Established${up ? `, Up ${up}` : ""}${tipFigures}` });
+        const detail = up ? `Established: Up ${up}` : "Established";
+        out.push({ ...s0, detail, figures, tone: "ok", dashed: false, up: true, live: isLive, tip: `${title}: Established${up ? `, Up ${up}` : ""}${tipFigures}`, ends: ends(detail, "Established") });
       } else {
         const word = x.state ? capFirst(x.state) : "Not Known";
-        out.push({ ...s0, detail: `Down: ${word}`, figures, tone: "err", dashed: false, tip: `${title}: ${word}${tipFigures}` });
+        out.push({ ...s0, detail: `Down: ${word}`, figures, tone: "err", dashed: false, tip: `${title}: ${word}${tipFigures}`, ends: ends(`Down: ${word}`, "Down") });
       }
     }
   const total = out.length;

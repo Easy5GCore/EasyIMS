@@ -1,30 +1,34 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { clusterView, type ClusterHere, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone, type ClusterView } from "@/lib/cluster";
+import { clusterView, type ClusterHere, type ClusterLineView, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone, type ClusterView } from "@/lib/cluster";
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
-import { CW, JUMP_R, layoutCluster, pillW, ROW, ROW_Y, textW, bgpLabelLines, type ClusterLayout, type HeadRow, type LBgp, type LBox, type LHead, type LJump, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
+import { CW, DEFAULT_DESIGN, DESIGNS, JUMP_R, layoutCluster, readDesign, pillW, ROW, ROW_Y, textW, TUBE_W, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LHead, type LJump, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
  * HA page (the packet core, EasyIMS and EasyDNS). Where everything goes is
  * clusterlayout.ts's (its checks prove the drawing clean); this draws it: the
- * transit as a line across the top and one across the bottom (one segment),
- * the upstream router on the top one, every node's own drop (Node A up to
- * the top line, Node B down to the bottom one, its dot where they meet), each
+ * transit as a tube across the top and one across the bottom (one segment),
+ * the upstream router on the top one, every node's own drop into its tube
+ * (Node A up, Node B down) through a port that shows the node's state, each
  * pair's lines between its two cards, and every BGP session of the core as
  * its own line between its two nodes, the two gaps beside the core mirror
- * images. Where two lines cross, one hops over the other in a small
- * semicircle (a line jump): they cross, they are not connected.
+ * images. Every pair line and BGP line is labelled at both ends. Where two
+ * lines cross, one hops over the other in a small semicircle (a line jump):
+ * they cross, they are not connected. The reader picks how the BGP
+ * diagonals run (the Design switch: Straight, Curves, Metro), kept in the
+ * browser.
  *
  * The canvas is drawn large and scaled to fit its panel; zoom in and out,
  * Fit, 100%, drag or Ctrl and the wheel, and Expand to the whole window.
  *
- * In the visual language of the core's former pair diagram: active framed
- * green, standby blue; links green when good, red dashed when bad, grey
- * dashed when not known or not configured; a glow on each new heartbeat; the
- * active nodes' paths to the router flowing, and the BGP session that carries
- * the routes now. Every label is "Label: Value" in title case, every state is
- * also written. Every colour is a theme token, so it follows light and dark.
+ * The colours: the nodes' states keep the theme's (active green, standby
+ * blue, down red, not known grey). Each kind of link has its own hue (the
+ * PALETTE, light and dark): its state is its style and its end dots, solid
+ * when good, dashed and faded when not known, red only when down; the data
+ * path flows in its own hue, inside the tubes. Each kind is also drawn its
+ * own way (tube, arrow, pulse, hops), so no reader depends on the hue alone.
+ * Every label is "Label: Value" in title case, every state is also written.
  *
  * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see
  * src/lib/cluster.ts). The only per-product input is `here`, the node the
@@ -46,6 +50,46 @@ const PG = "var(--color-surface-2)";
 const BLUE = "var(--color-accent)";
 const BFILL = "var(--color-accent-soft)";
 const VIOLET = { c: "var(--color-violet)", s: "var(--color-violet-soft)" };
+
+/**
+ * PALETTE is each kind of link's hue, light and dark (checked against the
+ * node states' colours and each other in contrast and with colour-blindness
+ * simulated; where two hues come close for some readers, the two kinds are
+ * also drawn differently): the transit's tube and its core, the data path's
+ * flow, the ha0 link, the heartbeat, the replication and the BGP sessions.
+ */
+export const PALETTE = {
+  transit: { light: "#0f766e", dark: "#2dd4bf", meaning: "Transit: the L3 Segment's Tube (OSPF)" },
+  core: { light: "#cdece7", dark: "#11403d", meaning: "Transit: the Tube's Core" },
+  flow: { light: "#a16207", dark: "#facc15", meaning: "Data Path: Traffic Flowing From the Active Nodes" },
+  link: { light: "#334155", dark: "#cbd5e1", meaning: "ha0 Link: the Pair's Own Cable" },
+  heartbeat: { light: "#be185d", dark: "#f472b6", meaning: "Heartbeat" },
+  replication: { light: "#0369a1", dark: "#38bdf8", meaning: "Replication" },
+  bgp: { light: "#a21caf", dark: "#e879f9", meaning: "BGP Session" },
+} as const;
+type Hue = keyof typeof PALETTE;
+const PALETTE_CSS = `.ecd { ${Object.entries(PALETTE)
+  .map(([k, v]) => `--ecd-${k}: ${v.light};`)
+  .join(" ")} }
+.dark .ecd { ${Object.entries(PALETTE)
+  .map(([k, v]) => `--ecd-${k}: ${v.dark};`)
+  .join(" ")} }`;
+const hue = (k: Hue) => `var(--ecd-${k})`;
+const LINE_HUE: Record<ClusterLineView["key"], string> = { link: hue("link"), heartbeat: hue("heartbeat"), replication: hue("replication") };
+
+/** LineLook is how a link is drawn: in its kind's hue, solid when good; red dashed when down; its hue faded and dashed when not known or not configured. dot: the end dots' state colour. */
+interface LineLook {
+  stroke: string;
+  dash?: string;
+  opacity: number;
+  dot: string;
+  text: string;
+}
+function lineLook(h: string, tone: ClusterTone, dashed: boolean): LineLook {
+  if (tone === "err") return { stroke: tok.err.c, dash: "6 4", opacity: 1, dot: tok.err.c, text: tok.err.c };
+  if (tone === "ok" && !dashed) return { stroke: h, opacity: 1, dot: tok.ok.c, text: h };
+  return { stroke: h, dash: "6 4", opacity: 0.55, dot: tok[tone === "ok" ? "neutral" : tone].c, text: h };
+}
 
 /** toneColor: the node and link tones, with standby in the accent blue. */
 function toneColor(t: ClusterTone | "standby"): { c: string; s: string } {
@@ -280,19 +324,19 @@ function PulseLine({ x1, y1, x2, y2, color }: { x1: number; y1: number; x2: numb
   );
 }
 
-/** Flow is a highlighted path with dashes flowing along it (the active nodes' paths to the router). */
-function Flow({ d, color }: { d: string; color: string }) {
+/** Flow is the data path: dashes flowing along a path in the flow's hue, over a faint band of it (width: the band's; inside a tube, its core's). */
+function Flow({ d, width = 8 }: { d: string; width?: number }) {
   return (
     <g aria-hidden>
-      <path d={d} fill="none" stroke={color} strokeOpacity={0.22} strokeWidth={12} strokeLinejoin="round" />
-      <path d={d} fill="none" stroke={color} strokeWidth={3} strokeDasharray="10 8" strokeLinejoin="round" className="ha-flow" />
+      <path d={d} fill="none" stroke={hue("flow")} strokeOpacity={0.2} strokeWidth={width} />
+      <path d={d} fill="none" stroke={hue("flow")} strokeWidth={2.5} strokeDasharray="10 8" className="ha-flow" />
     </g>
   );
 }
 
-/** Dot is a wire's end on a card or the bus. */
+/** Dot is a line's end dot: filled with the line's state (green good, red down, grey not known), ringed in the panel's colour. */
 function Dot({ x, y, color, r = 4 }: { x: number; y: number; color: string; r?: number }) {
-  return <circle cx={x} cy={y} r={r} fill={PANEL} stroke={color} strokeWidth={2} />;
+  return <circle cx={x} cy={y} r={r} fill={color} stroke={PANEL} strokeWidth={1.5} />;
 }
 
 /**
@@ -372,13 +416,19 @@ function NodeCard({ n, p, b, rowsN }: { n: ClusterNodeView; p: ClusterPairView; 
   );
 }
 
-/** PairLines are a pair's lines straight from Node A to Node B, each labelled beside it (the replication's arrow points the way it copies). */
+/**
+ * PairLines are a pair's lines straight from Node A to Node B, each in its
+ * kind's hue: its title and state beside its middle, each end's words beside
+ * that end (the node's ha0 address, when it was last heard, whether it sends
+ * or receives the copy), its end dots its state. The replication's arrow
+ * points the way it copies; the heartbeat glows on each beat.
+ */
 function PairLines({ p, lines }: { p: ClusterPairView; lines: LPairLine[] }) {
   return (
-    <g role="group" aria-label={`${p.title} pair lines: ${p.lines.map((l) => `${l.title} ${l.detail}`).join(", ")}`}>
-      {lines.map(({ l, path, label, titleSize: ts, detailSize: ds, details }) => {
+    <g role="group" aria-label={`${p.title} pair lines: ${p.lines.map((l) => `${l.title} ${l.detail} (Node A: ${l.ends[0]}, Node B: ${l.ends[1]})`).join(", ")}`}>
+      {lines.map(({ l, path, label, titleSize: ts, detailSize: ds, details, ends, endSize }) => {
         const [[x0, y0], [x1, y1]] = path.pts;
-        const c = tok[l.tone].c;
+        const look = lineLook(LINE_HUE[l.key], l.tone, l.dashed);
         const len = Math.hypot(x1 - x0, y1 - y0) || 1;
         const [dx, dy] = [(x1 - x0) / len, (y1 - y0) / len];
         const down = l.arrow === "down";
@@ -388,18 +438,23 @@ function PairLines({ p, lines }: { p: ClusterPairView; lines: LPairLine[] }) {
         const lx = label.x;
         return (
           <g key={l.key}>
-            <title>{`${p.title}: ${l.title}: ${l.detail}`}</title>
-            <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={c} strokeWidth={2} strokeDasharray={l.dashed ? "6 4" : undefined} />
-            {l.pulseKey && <PulseLine key={l.pulseKey} x1={x0} y1={y0} x2={x1} y2={y1} color={c} />}
-            {l.arrow !== "up" && <Dot x={x0} y={y0} color={c} />}
-            {l.arrow !== "down" && <Dot x={x1} y={y1} color={c} />}
-            {l.arrow && <polygon points={head} fill={c} />}
-            <T x={lx} y={label.y + ts * 0.85} fill={c} size={ts} weight={700}>
+            <title>{`${p.title}: ${l.title}: ${l.detail}. Node A: ${l.ends[0]}. Node B: ${l.ends[1]}`}</title>
+            <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={look.stroke} strokeOpacity={look.opacity} strokeWidth={l.key === "link" ? 3 : 2} strokeDasharray={look.dash} />
+            {l.pulseKey && <PulseLine key={l.pulseKey} x1={x0} y1={y0} x2={x1} y2={y1} color={look.stroke} />}
+            {l.arrow !== "up" && <Dot x={x0} y={y0} color={look.dot} />}
+            {l.arrow !== "down" && <Dot x={x1} y={y1} color={look.dot} />}
+            {l.arrow && <polygon points={head} fill={look.stroke} />}
+            <T x={lx} y={label.y + ts * 0.85} fill={look.text} size={ts} weight={700}>
               {l.title}
             </T>
             {details.map((d, j) => (
-              <T key={d} x={lx} y={label.y + ts * 0.85 + (j + 1) * (ds + 3)} fill={MUTE} size={ds}>
+              <T key={d} x={lx} y={label.y + ts * 0.85 + (j + 1) * (ds + 3)} fill={l.tone === "err" ? tok.err.c : MUTE} size={ds}>
                 {d}
+              </T>
+            ))}
+            {ends.map((e) => (
+              <T key={e.box.id} x={e.box.x} y={e.box.y + endSize * 0.85} fill={MUTE} size={endSize} mono={l.endsMono && e.text !== "\u2014"}>
+                {e.text}
               </T>
             ))}
           </g>
@@ -409,9 +464,9 @@ function PairLines({ p, lines }: { p: ClusterPairView; lines: LPairLine[] }) {
   );
 }
 
-/** NodeTap is a node's dot on the transit, where its drop meets its line: blue up, red when the node does not answer, grey when not known; filled green on an active node, whose path to the router flows. */
-function NodeTap({ at, active, color }: { at: Pt; active: boolean; color: string }) {
-  return <circle cx={at[0]} cy={at[1]} r={4.5} fill={active ? tok.ok.c : PANEL} stroke={active ? tok.ok.c : color} strokeWidth={2} />;
+/** Port is where a drop (or the router's riser) enters a tube, on the tube's wall at x (edge: the wall's outer side): filled with the node's state, green active, blue standby, red not answering, grey not known. */
+function Port({ x, edge, fill }: { x: number; edge: number; fill: string }) {
+  return <rect x={x - 7} y={edge - 3.5} width={14} height={7} rx={2} fill={fill} stroke={PANEL} strokeWidth={1.5} />;
 }
 
 const headFill = (r: HeadRow) => (r.tone === "ink" ? INK : r.tone === "muted" ? MUTE : tok[r.tone].c);
@@ -432,31 +487,42 @@ function PairHead({ h }: { h: LHead }) {
   );
 }
 
-/** BgpLine is one BGP session between its core node and the other pair's node: green Established, red down, grey dashed not configured or not known; the one that carries the routes now flows. It hops every line it crosses. */
+/**
+ * BgpLine is one BGP session between its core node and the other pair's
+ * node, in the BGP hue: solid Established, red dashed down, faded dashed not
+ * configured or not known; its end dots its state; the one that carries the
+ * routes now has the data path flowing along it. It hops every line it
+ * crosses. Each end has its label: the core node's names the session and its
+ * state as that node reads it, the far end's its node and address.
+ */
 function BgpLine({ b, jumps }: { b: LBgp; jumps: LJump[] }) {
-  const { s, path, label } = b;
-  const c = tok[s.tone].c;
+  const { s, path, ends } = b;
+  const look = lineLook(hue("bgp"), s.tone, s.dashed);
   const d = lineD(path, jumps);
   const hops = lineD(path, jumps, true);
   const [p0, p1] = [path.pts[0], path.pts[path.pts.length - 1]];
-  const lines = bgpLabelLines(s);
+  const stateFill = s.tone === "ok" ? tok.ok.c : s.tone === "err" ? tok.err.c : MUTE;
   return (
     <g role="group" aria-label={`BGP ${s.title}: ${s.detail}${s.figures ? `, ${s.figures}` : ""}`}>
       <title>{s.tip}</title>
       {hops && <path d={hops} fill="none" stroke={PANEL} strokeWidth={8} />}
-      {s.live && <path d={d} fill="none" stroke={c} strokeOpacity={0.22} strokeWidth={11} strokeLinejoin="round" />}
-      <path d={d} fill="none" stroke={c} strokeWidth={s.up ? 3 : 2.25} strokeDasharray={s.dashed ? "6 4" : undefined} strokeLinejoin="round" />
-      {s.live && <path d={d} fill="none" stroke={PANEL} strokeWidth={1.5} strokeDasharray="6 12" strokeLinejoin="round" className="ha-flow" />}
-      <Dot x={p0[0]} y={p0[1]} color={c} />
-      <Dot x={p1[0]} y={p1[1]} color={c} />
-      <rect x={label.x} y={label.y} width={label.w} height={label.h} rx={5} fill={PG} stroke={c} strokeDasharray={s.dashed ? "4 3" : undefined} />
-      <T x={label.x + 9} y={label.y + 14} fill={s.tone === "neutral" ? MUTE : INK} size={10.5} weight={700}>
-        {s.title}
-      </T>
-      {lines.map((t, i) => (
-        <T key={t} x={label.x + 9} y={label.y + 28 + i * 13} fill={i === 0 ? c : MUTE} size={10} weight={i === 0 ? 600 : 400}>
-          {t}
-        </T>
+      {s.live && <path d={d} fill="none" stroke={look.stroke} strokeOpacity={0.2} strokeWidth={10} strokeLinejoin="round" />}
+      <path d={d} fill="none" stroke={look.stroke} strokeOpacity={look.opacity} strokeWidth={s.up ? 3 : 2.25} strokeDasharray={look.dash} strokeLinejoin="round" />
+      {s.live && <path d={d} fill="none" stroke={hue("flow")} strokeWidth={1.75} strokeDasharray="10 8" strokeLinejoin="round" className="ha-flow" />}
+      <Dot x={p0[0]} y={p0[1]} color={look.dot} />
+      <Dot x={p1[0]} y={p1[1]} color={look.dot} />
+      {ends.map(({ box, title, lines }, e) => (
+        <g key={box.id}>
+          <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={5} fill={PG} stroke={look.stroke} strokeOpacity={look.opacity} strokeDasharray={look.dash ? "4 3" : undefined} />
+          <T x={box.x + 9} y={box.y + 14} fill={s.tone === "neutral" ? MUTE : INK} size={10.5} weight={700}>
+            {title}
+          </T>
+          {lines.map((t, i) => (
+            <T key={`${e}${i}`} x={box.x + 9} y={box.y + 28 + i * 13} fill={i === 0 ? stateFill : MUTE} size={10} weight={i === 0 ? 600 : 400}>
+              {t}
+            </T>
+          ))}
+        </g>
       ))}
     </g>
   );
@@ -474,12 +540,15 @@ const PULSE_CSS = `
 function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
   const by = Object.fromEntries(v.pairs.map((p) => [p.kind, p])) as Record<string, ClusterPairView>;
   const nodeOf = (kind: string, id: "a" | "b") => by[kind].nodes[id === "a" ? 0 : 1];
-  const attachColor = (n: ClusterNodeView) => (n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : tok.neutral.c);
   const isActive = (p: ClusterPairView, n: ClusterNodeView) => (n.role === "active" || n.role === "single") && n.attach === "up" && !p.greyed;
+  const portFill = (p: ClusterPairView, n: ClusterNodeView) => (isActive(p, n) ? tok.ok.c : n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : tok.neutral.c);
   const tr = L.transit;
   const [r0, r1] = L.riser.pts;
   const rx = r0[0];
-  // The active nodes' paths to the router: Node A up its drop and along the top line to the riser; Node B down its drop and along the bottom line towards the router.
+  const half = TUBE_W / 2;
+  // Where a drop meets its tube's wall: Node A the top tube's underside, Node B the bottom tube's top.
+  const edgeOf = (id: "a" | "b") => (id === "a" ? tr.top + half : tr.bottom - half);
+  // The active nodes' paths to the router: Node A up its drop and along the top tube to the riser; Node B down its drop and along the bottom tube towards the router.
   const active = L.cards.filter((c) => c.drop && isActive(by[c.kind], nodeOf(c.kind, c.id)));
   const runs = (id: "a" | "b") => {
     const xs = active.filter((c) => c.id === id).map((c) => c.tap![0]);
@@ -489,22 +558,24 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
     return [...(left.length ? [`M${Math.min(...left)} ${y} H${rx}`] : []), ...(right.length ? [`M${Math.max(...right)} ${y} H${rx}`] : [])];
   };
   return (
-    <svg viewBox={`0 0 ${L.W} ${L.H}`} width={L.W} height={L.H} className="block h-full w-full" role="img" aria-label={v.summary}>
+    <svg viewBox={`0 0 ${L.W} ${L.H}`} width={L.W} height={L.H} className="ecd block h-full w-full" role="img" aria-label={v.summary}>
       <title>{v.summary}</title>
-      <style>{PULSE_CSS}</style>
       <RouterBox b={L.router} sub={v.transit.startsWith("L3") ? "OSPF Neighbor of Every Node" : "Every Node's Gateway"} />
       {L.cards.map(({ kind, id, box }) => (
         <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} rowsN={L.rowsN} />
       ))}
-      {/* the transit: a line across the top and one across the bottom, the router's riser onto the top one */}
+      {/* the transit: a tube across the top and one across the bottom (a wall in its hue round a darker core), each labelled at its far left; the router's riser onto the top one */}
       <g role="group" aria-label={`${tr.labels[0].lines[0]}: ${tr.legend}`}>
-        <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1]} stroke={BLUE} strokeWidth={2.5} />
+        <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1] - half} stroke={hue("transit")} strokeWidth={3} />
         {tr.paths.map((p) => (
-          <path key={p.id} d={pathD(p.pts)} fill="none" stroke={BLUE} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+          <g key={p.id}>
+            <path d={pathD(p.pts)} fill="none" stroke={hue("transit")} strokeWidth={TUBE_W} strokeLinecap="round" />
+            <path d={pathD(p.pts)} fill="none" stroke={hue("core")} strokeWidth={TUBE_W - 6} strokeLinecap="round" />
+          </g>
         ))}
         {tr.labels.map(({ box, lines }) => (
           <g key={box.id}>
-            <T x={box.x} y={box.y + 13} weight={700} size={13}>
+            <T x={box.x} y={box.y + 13} weight={700} size={13} fill={hue("transit")}>
               {lines[0]}
             </T>
             <T x={box.x} y={box.y + 30} size={12} fill={MUTE}>
@@ -513,29 +584,32 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
           </g>
         ))}
       </g>
-      {/* every node's own drop: Node A up to the top line, Node B down to the bottom one */}
+      {/* the data path inside the tubes: from each active node's port along its tube to the router's riser, and up the riser */}
+      {[...runs("a"), ...runs("b")].map((d) => (
+        <Flow key={d} d={d} width={TUBE_W - 6} />
+      ))}
+      {active.length > 0 && <Flow d={`M${rx} ${r1[1] - half} V${r0[1]}`} width={6} />}
+      {/* every node's own drop into its tube, through its port: Node A up to the top tube, Node B down to the bottom one */}
       {L.cards.map((c) => {
         if (!c.drop) return null;
         const n = nodeOf(c.kind, c.id);
+        const [[x, y]] = c.drop.pts;
+        const look = n.attach === "up" ? { stroke: hue("transit"), opacity: 1, dash: undefined } : n.attach === "down" ? { stroke: tok.err.c, opacity: 1, dash: "6 4" } : { stroke: hue("transit"), opacity: 0.55, dash: "6 4" };
         return (
           <g key={c.drop.id}>
             <title>{`${by[c.kind].title} ${n.title}: On the Transit: ${n.attach === "up" ? "Up" : n.attach === "down" ? "Not Answering" : "Not Known"}`}</title>
-            <path d={pathD(c.drop.pts)} fill="none" stroke={attachColor(n)} strokeWidth={n.holds ? 3 : 1.75} strokeDasharray={n.attach === "up" ? undefined : "6 4"} strokeLinejoin="round" />
+            <line x1={x} y1={y} x2={x} y2={edgeOf(c.id)} stroke={look.stroke} strokeOpacity={look.opacity} strokeWidth={n.holds ? 3 : 2} strokeDasharray={look.dash} />
           </g>
         );
       })}
       {active.map((c) => (
-        <Flow key={`flow${c.box.id}`} d={pathD(c.drop!.pts)} color={tok.ok.c} />
+        <Flow key={`flow${c.box.id}`} d={`M${c.drop!.pts[0][0]} ${c.drop!.pts[0][1]} V${edgeOf(c.id)}`} />
       ))}
-      {[...runs("a"), ...runs("b")].map((d) => (
-        <Flow key={d} d={d} color={tok.ok.c} />
-      ))}
-      {active.length > 0 && <Flow d={`M${rx} ${r1[1]} V${r0[1]}`} color={tok.ok.c} />}
-      <Dot x={rx} y={r1[1]} color={BLUE} r={4.5} />
+      <Port x={rx} edge={r1[1] - half} fill={hue("transit")} />
       {L.cards.map((c) => {
         if (!c.tap) return null;
         const n = nodeOf(c.kind, c.id);
-        return <NodeTap key={`tap${c.box.id}`} at={c.tap} active={isActive(by[c.kind], n)} color={attachColor(n)} />;
+        return <Port key={`port${c.box.id}`} x={c.tap[0]} edge={edgeOf(c.id)} fill={portFill(by[c.kind], n)} />;
       })}
       {L.heads.map((h) => (
         <PairHead key={h.box.id} h={h} />
@@ -579,9 +653,10 @@ function ToolButton({ label, onClick, children, disabled }: { label: string; onC
  * (the buttons, or Ctrl and the wheel), dragged to pan when it is larger than
  * the panel; Expand opens it over the whole window (Esc closes it). Zoomed
  * in past the panel's height, it pans up and down too (drag, or the wheel
- * until its end, then the page scrolls on).
+ * until its end, then the page scrolls on). fitKey changes go back to Fit;
+ * extra sits at the toolbar's start.
  */
-function Canvas({ w, h, full, onFull, children }: { w: number; h: number; full: boolean; onFull: (on: boolean) => void; children: ReactNode }) {
+function Canvas({ w, h, full, onFull, fitKey, extra, children }: { w: number; h: number; full: boolean; onFull: (on: boolean) => void; fitKey: string; extra?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
@@ -620,6 +695,10 @@ function Canvas({ w, h, full, onFull, children }: { w: number; h: number; full: 
     setZoom(null);
     setPan(null);
   };
+  useEffect(() => {
+    setZoom(null);
+    setPan(null);
+  }, [fitKey]);
   // Ctrl (or Cmd) and the wheel zoom at the pointer; expanded, the wheel alone pans; inline, it pans a drawing taller than the panel until its end.
   const live = useRef({ s, at, zoomTo, full, pannable, vh, chh });
   live.current = { s, at, zoomTo, full, pannable, vh, chh };
@@ -648,7 +727,9 @@ function Canvas({ w, h, full, onFull, children }: { w: number; h: number; full: 
   return (
     <div className={full ? "flex min-h-0 flex-1 flex-col gap-2" : "flex flex-col gap-2"}>
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {full && <span className="mr-auto text-[14px] font-semibold text-fg">The EasyCore Cluster</span>}
+        {full && <span className="mr-3 text-[14px] font-semibold text-fg">The EasyCore Cluster</span>}
+        {extra}
+        <span className="flex-1" />
         <span className="mr-1 text-[12px] tabular-nums text-fg-muted" aria-live="polite">
           {`Zoom: ${Math.round(s * 100)}%${zoom === null ? " (Fit)" : ""}`}
         </span>
@@ -703,7 +784,7 @@ function Canvas({ w, h, full, onFull, children }: { w: number; h: number; full: 
 }
 
 /** ZoomCanvas is Canvas inline, or over the whole window once expanded. */
-function ZoomCanvas({ w, h, label, children }: { w: number; h: number; label: string; children: ReactNode }) {
+function ZoomCanvas({ w, h, label, fitKey, extra, children }: { w: number; h: number; label: string; fitKey: string; extra?: ReactNode; children: ReactNode }) {
   const [full, setFull] = useState(false);
   useEffect(() => {
     if (!full) return;
@@ -720,7 +801,7 @@ function ZoomCanvas({ w, h, label, children }: { w: number; h: number; label: st
   }, [full]);
   if (!full)
     return (
-      <Canvas w={w} h={h} full={false} onFull={setFull}>
+      <Canvas w={w} h={h} full={false} onFull={setFull} fitKey={fitKey} extra={extra}>
         {children}
       </Canvas>
     );
@@ -731,7 +812,7 @@ function ZoomCanvas({ w, h, label, children }: { w: number; h: number; label: st
       </div>
       {createPortal(
         <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[1000] flex flex-col bg-bg p-3">
-          <Canvas w={w} h={h} full onFull={setFull}>
+          <Canvas w={w} h={h} full onFull={setFull} fitKey={fitKey} extra={extra}>
             {children}
           </Canvas>
         </div>,
@@ -741,29 +822,75 @@ function ZoomCanvas({ w, h, label, children }: { w: number; h: number; label: st
   );
 }
 
-/** The keys the former layout and design switches kept their choices under in the browser's storage: cleared, there is one drawing now. */
-const OLD_KEYS = ["easycore.cluster.layout", "easycore.cluster.design"];
+/** The former layout switch's key (cleared: there is no layout choice now), and the Design switch's, kept in the browser's storage. */
+const OLD_LAYOUT_KEY = "easycore.cluster.layout";
+const DESIGN_KEY = "easycore.cluster.design";
+/** DesignSwitch is the toolbar's "Design: Straight | Curves | Metro", each design described in its tooltip. */
+function DesignSwitch({ value, onChange }: { value: DesignId; onChange: (d: DesignId) => void }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="text-[12px] text-fg-muted" aria-hidden>
+        Design:
+      </span>
+      <span className="inline-flex gap-0.5 rounded-md border border-line bg-surface-2 p-0.5" role="radiogroup" aria-label="Design">
+        {DESIGNS.map((d) => (
+          <button
+            key={d.id}
+            type="button"
+            role="radio"
+            aria-checked={value === d.id}
+            title={d.title}
+            onClick={() => onChange(d.id)}
+            className={`inline-flex h-6 items-center justify-center rounded px-2.5 text-[12px] font-medium transition-colors ${value === d.id ? "bg-surface text-fg shadow-xs ring-1 ring-line" : "text-fg-muted hover:text-fg"}`}
+          >
+            {d.name}
+          </button>
+        ))}
+      </span>
+    </span>
+  );
+}
 
 /**
  * ClusterDiagram draws the whole cluster from the cluster view (GET
  * /ha/cluster of the product serving the page, polled), live: roles, the
  * floating addresses' holder, the pairs' lines, every BGP session and the
  * glow on each new heartbeat follow every poll. here is the node the page is
- * served from.
+ * served from. The reader's design (the Design switch) is kept in the
+ * browser.
  */
 export function ClusterDiagram({ model, now, here }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null }) {
+  const [design, setDesign] = useState<DesignId>(() => {
+    try {
+      return readDesign(window.localStorage.getItem(DESIGN_KEY));
+    } catch {
+      return DEFAULT_DESIGN;
+    }
+  });
   useEffect(() => {
     try {
-      for (const k of OLD_KEYS) window.localStorage.removeItem(k);
+      window.localStorage.removeItem(OLD_LAYOUT_KEY);
+      // A former design's value: kept as today's design, or dropped for the default.
+      const stored = window.localStorage.getItem(DESIGN_KEY);
+      if (stored !== null) window.localStorage.setItem(DESIGN_KEY, readDesign(stored));
     } catch {
       // Storage refused (private mode): nothing kept there to clear.
     }
   }, []);
+  const choose = (d: DesignId) => {
+    setDesign(d);
+    try {
+      window.localStorage.setItem(DESIGN_KEY, d);
+    } catch {
+      // Storage refused (private mode): the choice holds for this page only.
+    }
+  };
   const v = clusterView(model, now ?? Date.now(), here);
-  const L = layoutCluster(v);
+  const L = layoutCluster(v, design);
   return (
-    <figure className="w-full">
-      <ZoomCanvas w={L.W} h={L.H} label="The EasyCore cluster">
+    <figure className="ecd w-full">
+      <style>{`${PALETTE_CSS}\n${PULSE_CSS}`}</style>
+      <ZoomCanvas w={L.W} h={L.H} label="The EasyCore cluster" fitKey={design} extra={<DesignSwitch value={design} onChange={choose} />}>
         <ClusterSvg L={L} v={v} />
       </ZoomCanvas>
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-fg-muted">
@@ -776,41 +903,59 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
           </svg>
           This Host
         </span>
-        <LegendItem color={BLUE} text={L.transit.legend} width={4} />
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="40" height="16" aria-hidden>
+            <line x1="7" y1="8" x2="33" y2="8" stroke={hue("transit")} strokeWidth="14" strokeLinecap="round" />
+            <line x1="7" y1="8" x2="33" y2="8" stroke={hue("core")} strokeWidth="8" strokeLinecap="round" />
+            <line x1="8" y1="8" x2="32" y2="8" stroke={hue("flow")} strokeWidth="2.5" strokeDasharray="6 4" />
+          </svg>
+          {`${L.transit.legend}; the Data Path Flows Inside It`}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="62" height="12" aria-hidden>
+            {[tok.ok.c, BLUE, tok.err.c, tok.neutral.c].map((c, i) => (
+              <rect key={c} x={1 + i * 16} y="2.5" width="14" height="7" rx="2" fill={c} />
+            ))}
+          </svg>
+          Node Port on the Transit: Green Active, Blue Standby, Red Not Answering, Grey Not Known
+        </span>
+        <LegendItem color={hue("flow")} text="Data Path: Flowing From the Active Nodes to the Router" flowing />
+        <LegendItem color={hue("link")} text="ha0 Link: the Pair's Own Cable" width={3} />
+        <LegendItem color={hue("heartbeat")} text="Heartbeat: Glows on Each Beat" />
+        <LegendItem color={hue("replication")} text="Replication: the Arrow Points the Way It Copies" arrow />
+        <LegendItem color={hue("bgp")} text="BGP Session: the One Carrying the Routes Has the Data Path Flowing Along It" />
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="96" height="10" aria-hidden>
+            <line x1="5" y1="5" x2="27" y2="5" stroke={hue("bgp")} strokeWidth="2.5" />
+            <circle cx="5" cy="5" r="3.5" fill={tok.ok.c} />
+            <line x1="37" y1="5" x2="59" y2="5" stroke={tok.err.c} strokeWidth="2.5" strokeDasharray="5 3" />
+            <circle cx="37" cy="5" r="3.5" fill={tok.err.c} />
+            <line x1="69" y1="5" x2="91" y2="5" stroke={hue("bgp")} strokeOpacity="0.55" strokeWidth="2.5" strokeDasharray="5 3" />
+            <circle cx="69" cy="5" r="3.5" fill={tok.neutral.c} />
+          </svg>
+          Link State: Solid With Green Ends Good, Red Dashed Down, Faded Dashed With Grey Ends Not Known or Not Configured
+        </span>
         <span className="inline-flex items-center gap-1.5">
           <svg width="30" height="18" aria-hidden>
-            <line x1="15" y1="0" x2="15" y2="18" stroke={BLUE} strokeWidth="2" />
+            <line x1="15" y1="0" x2="15" y2="18" stroke={hue("bgp")} strokeWidth="2" />
             <path d="M7 13 A8 8 0 0 1 23 13" fill="none" stroke={PANEL} strokeWidth="6" />
-            <path d="M0 13 H7 A8 8 0 0 1 23 13 H30" fill="none" stroke="var(--color-ok)" strokeWidth="2.5" />
+            <path d="M0 13 H7 A8 8 0 0 1 23 13 H30" fill="none" stroke={hue("bgp")} strokeWidth="2.5" />
           </svg>
           Line Jump: The Lines Cross, Not Connected (a BGP Line Hops Over Any Other; of Two BGP Lines, the One From Core A)
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <svg width="54" height="12" aria-hidden>
-            <circle cx="6" cy="6" r="4" fill={PANEL} stroke={BLUE} strokeWidth="2" />
-            <circle cx="20" cy="6" r="4" fill={PANEL} stroke="var(--color-err)" strokeWidth="2" />
-            <circle cx="34" cy="6" r="4" fill={PANEL} stroke="var(--color-fg-subtle)" strokeWidth="2" />
-            <circle cx="48" cy="6" r="4" fill="var(--color-ok)" stroke="var(--color-ok)" strokeWidth="2" />
-          </svg>
-          Node's Drop to the Transit: Blue Up, Red Not Answering, Grey Not Known, Green Active
-        </span>
-        <LegendItem color="var(--color-ok)" text="Data Path to the Router (Flowing: From the Active Nodes)" dashed />
-        <LegendItem color="var(--color-ok)" text="Pair Link Good (Glows on Each Heartbeat) and BGP Established" />
-        <LegendItem color="var(--color-ok)" text="BGP Carrying the Routes Now (Flowing)" flowing />
-        <LegendItem color="var(--color-err)" text="Link Bad, BGP Down or Node Down" dashed />
-        <LegendItem color="var(--color-fg-subtle)" text="Not Known, Not Reported or Not Configured" dashed />
+        <span>End Labels: Each End of a Line Says What Is at That End</span>
       </figcaption>
     </figure>
   );
 }
 
-function LegendItem({ color, text, dashed, flowing, width = 2.5 }: { color: string; text: string; dashed?: boolean; flowing?: boolean; width?: number }) {
+function LegendItem({ color, text, dashed, flowing, arrow, width = 2.5 }: { color: string; text: string; dashed?: boolean; flowing?: boolean; arrow?: boolean; width?: number }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <svg width="22" height="8" aria-hidden>
-        {flowing && <line x1="0" y1="4" x2="22" y2="4" stroke={color} strokeOpacity="0.22" strokeWidth="8" />}
-        <line x1="0" y1="4" x2="22" y2="4" stroke={color} strokeWidth={flowing ? 3 : width} strokeDasharray={dashed ? "5 3" : undefined} />
-        {flowing && <line x1="0" y1="4" x2="22" y2="4" stroke={PANEL} strokeWidth="1.5" strokeDasharray="4 5" />}
+      <svg width="24" height="10" aria-hidden>
+        {flowing && <line x1="0" y1="5" x2="24" y2="5" stroke={color} strokeOpacity="0.2" strokeWidth="8" />}
+        <line x1="0" y1="5" x2={arrow ? 17 : 24} y2="5" stroke={color} strokeWidth={flowing ? 2.5 : width} strokeDasharray={dashed || flowing ? "5 3" : undefined} />
+        {arrow && <polygon points="24,5 15,0.5 15,9.5" fill={color} />}
       </svg>
       {text}
     </span>
