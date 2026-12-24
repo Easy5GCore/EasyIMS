@@ -355,6 +355,7 @@ var operationAuth = map[string]opAuth{
 	"stopTrace":                    {Permissions: []string{"services.control"}},
 	"suggestRouting":               {Permissions: []string{"network.read"}},
 	"switchoverHA":                 {Permissions: []string{"ha.write"}},
+	"switchoverHACluster":          {Permissions: []string{"ha.write"}},
 	"testAlertChannel":             {Permissions: []string{"system.write"}},
 	"testBackupTarget":             {Permissions: []string{"backup.full"}},
 	"testLogDestination":           {Permissions: []string{"system.write"}},

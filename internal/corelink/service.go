@@ -156,6 +156,11 @@ type Service struct {
 	// (its HA page draws both IMS nodes); nil, or a nil answer: a single
 	// node, and the heartbeat carries no pair.
 	HAPair func(ctx context.Context) *Pair
+	// Switchover runs a switchover of this pair the core handed over with
+	// its answer to the pair-state post (RunPair), with the same checks as
+	// the API's own (and audits it); nil: the feature is not sent and no
+	// command is taken.
+	Switchover func(ctx context.Context, cmd SwitchCommand) SwitchOutcome
 	// TimeFromCore makes the core's NTP servers this host's preferred time
 	// sources (empty: none); nil: not wired.
 	TimeFromCore func(ctx context.Context, servers []string) error
@@ -187,6 +192,11 @@ type Service struct {
 	// report it (persisted by Beat).
 	activeMu sync.Mutex
 	active   string
+
+	// ranMu guards ran: the IDs of the core's switchover commands taken
+	// lately (each is run once).
+	ranMu sync.Mutex
+	ran   []string
 }
 
 // noteActive records the node that answered a call.

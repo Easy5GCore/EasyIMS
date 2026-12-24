@@ -21,7 +21,7 @@ import { PRODUCT, ProgressSteps, useHACore, useHAEvents, useHAStatus } from "@/c
 
 /** The History button's groups: the audit log's HA actions. */
 export const haHistoryGroups: AuditGroup[] = [
-  { key: "actions", label: "Switchover & maintenance", actions: ["ha.switchover", "ha.maintenance", "ha.reseed", "ha.force_release"] },
+  { key: "actions", label: "Switchover & maintenance", actions: ["ha.switchover", "ha.cluster_switchover", "ha.maintenance", "ha.reseed", "ha.force_release"] },
   { key: "settings", label: "Settings", actions: ["ha.settings."] },
   { key: "pairing", label: "Pairing", actions: ["ha.pairing.", "ha.dissolve", "ha.leave"] },
 ];

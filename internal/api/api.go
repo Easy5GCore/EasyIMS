@@ -136,6 +136,8 @@ type Server struct {
 	haCore *coreReporter
 	// onAudit sees every audit entry before it is written (tests).
 	onAudit func(audit.Entry)
+	// coreSwitch replaces the link's POST /link/cluster-switchover (tests).
+	coreSwitch func(ctx context.Context, in corelink.ClusterSwitchRequest) (*corelink.ClusterSwitchResult, error)
 }
 
 func init() {
@@ -381,6 +383,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHACore()
 		s.registerHACoreDiagram()
 		s.registerHACluster()
+		s.registerClusterSwitchover()
 		s.registerLogs()
 		s.registerTrace()
 		s.registerObservability()

@@ -21,7 +21,8 @@ import (
 // serves the web UI (whose standby page is shown when GET /api/v1/ha/role says
 // this node is not active), /healthz, GET /api/v1/ha/role and the read-only
 // GET /api/v1/ha/status, GET /api/v1/ha/files (its file sync) and
-// GET /api/v1/ha/core-report (its own BGP sessions, signed for its peer), all without a sign-in (none holds a secret),
+// GET /api/v1/ha/core-report (its own BGP sessions, signed for its peer), all without a sign-in (none holds a secret;
+// POST /api/v1/ha/cluster/switchover answers 503 ha.cluster_switchover),
 // the end of a pairing from the web UI: the join's progress and node a's
 // retry of a failed join (see standbyPairing), and Leave the pair (see
 // standbyLeave).
@@ -46,6 +47,11 @@ func (s *Server) StandbyHandler() http.Handler {
 	r.Get("/api/v1/ha/core-report", func(w http.ResponseWriter, req *http.Request) { s.standbyCoreReport(w, req, writeJSON) })
 	r.Get("/api/v1/ha/core-diagram", func(w http.ResponseWriter, req *http.Request) { s.standbyCoreDiagram(w, req, writeJSON) })
 	r.Get("/api/v1/ha/cluster", func(w http.ResponseWriter, req *http.Request) { s.standbyCluster(w, req, writeJSON) })
+	// No sign-in here, so no switchover: its diagram says so (switch.available false).
+	r.Post("/api/v1/ha/cluster/switchover", func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, problem(http.StatusServiceUnavailable, switchoverCode,
+			"this EasyIMS node is the standby of its pair: sign in on the active node to switch a pair over"))
+	})
 	// haendpoint.FetchReport reads this path.
 	r.Get(haendpoint.ReportPath, func(w http.ResponseWriter, req *http.Request) { s.standbyCoreReport(w, req, writeJSON) })
 	r.Get("/api/v1/ha/files", func(w http.ResponseWriter, _ *http.Request) {
