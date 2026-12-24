@@ -1,19 +1,20 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { clusterView, type ClusterHere, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone, type ClusterView } from "@/lib/cluster";
-import { CW, JUMP_R, layoutCluster, pillW, ROW, ROW_Y, textW, bgpLabelLines, type ClusterLayout, type HeadRow, type LBgp, type LBox, type LHead, type LJump, type LPairLine, type Pt } from "@/lib/clusterlayout";
+import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
+import { CW, JUMP_R, layoutCluster, pillW, ROW, ROW_Y, textW, bgpLabelLines, type ClusterLayout, type HeadRow, type LBgp, type LBox, type LHead, type LJump, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
  * HA page (the packet core, EasyIMS and EasyDNS). Where everything goes is
  * clusterlayout.ts's (its checks prove the drawing clean); this draws it: the
- * upstream router over the middle of the transit, the transit as one straight
- * bar across the top, every node's own drop onto it (its dot where they
- * meet), each pair's lines between its two cards, and every BGP session of
- * the core as its own line between its two nodes. Where two lines cross, one
- * hops over the other in a small semicircle (a line jump): they cross, they
- * are not connected.
+ * transit as a line across the top and one across the bottom (one segment),
+ * the upstream router on the top one, every node's own drop (Node A up to
+ * the top line, Node B down to the bottom one, its dot where they meet), each
+ * pair's lines between its two cards, and every BGP session of the core as
+ * its own line between its two nodes, the two gaps beside the core mirror
+ * images. Where two lines cross, one hops over the other in a small
+ * semicircle (a line jump): they cross, they are not connected.
  *
  * The canvas is drawn large and scaled to fit its panel; zoom in and out,
  * Fit, 100%, drag or Ctrl and the wheel, and Expand to the whole window.
@@ -55,32 +56,71 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, Math.max(1,
 const pathD = (pts: Pt[]) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(" ");
 
 /**
- * jumpD is a line's path with its line jumps: on each straight piece, at each
- * crossing the line hops (the layout's jumps on it), a semicircle of JUMP_R
- * over the other line, up on a line across, right on a line up or down.
- * hopsOnly: the hops alone (under them, a band of the panel's colour sets each
- * hop off the line it passes over).
+ * lineD is a line's path: through its points, its corners rounded when the
+ * line rounds them, and at
+ * each crossing where the line hops (the layout's jumps on it) a semicircle
+ * of JUMP_R over the other line, bulging the jump's way. hopsOnly: the hops
+ * alone (under them, a band of the panel's colour sets each hop off the line
+ * it passes over).
  */
-function jumpD(pts: Pt[], id: string, jumps: LJump[], hopsOnly = false): string {
-  const mine = jumps.filter((j) => j.on === id);
-  if (mine.length === 0) return hopsOnly ? "" : pathD(pts);
-  const out = hopsOnly ? [] : [`M${pts[0][0]} ${pts[0][1]}`];
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [a, b] = [pts[i], pts[i + 1]];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const [dx, dy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-    // The jumps on this piece, in the order the line meets them.
-    const along = (p: Pt) => (p[0] - a[0]) * dx + (p[1] - a[1]) * dy;
-    const on = mine.filter((j) => Math.abs((j.at[0] - a[0]) * dy - (j.at[1] - a[1]) * dx) < 0.5 && along(j.at) > JUMP_R && along(j.at) < len - JUMP_R).sort((p, q) => along(p.at) - along(q.at));
-    // The hop's side: up when the piece runs across, right when it runs up or down; the sweep that bulges that way.
-    const [nx, ny] = Math.abs(dy) < 1e-9 ? [0, -1] : [1, 0];
-    const sweep = dx * ny - dy * nx < 0 ? 1 : 0;
-    for (const j of on) {
-      const [x, y] = j.at;
-      out.push(`${hopsOnly ? "M" : "L"}${x - dx * JUMP_R} ${y - dy * JUMP_R}`, `A${JUMP_R} ${JUMP_R} 0 0 ${sweep} ${x + dx * JUMP_R} ${y + dy * JUMP_R}`);
+function lineD(path: LPath, jumps: LJump[], hopsOnly = false): string {
+  const pts = path.pts;
+  const f = (v: number) => Math.round(v * 100) / 100;
+  // Each point's distance along the line, and the point at any distance.
+  const S = [0];
+  for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const at = (d: number): Pt => {
+    let i = 1;
+    while (i < pts.length - 1 && S[i] < d) i++;
+    const k = (d - S[i - 1]) / (S[i] - S[i - 1] || 1);
+    return [pts[i - 1][0] + k * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + k * (pts[i][1] - pts[i - 1][1])];
+  };
+  const along = (p: Pt) => {
+    let best = { d: 0, gap: Infinity };
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const L = S[i] - S[i - 1] || 1;
+      const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (L * L)));
+      const gap = Math.hypot(a[0] + k * (b[0] - a[0]) - p[0], a[1] + k * (b[1] - a[1]) - p[1]);
+      if (gap < best.gap) best = { d: S[i - 1] + k * L, gap };
     }
-    if (!hopsOnly) out.push(`L${b[0]} ${b[1]}`);
+    return best.d;
+  };
+  // The hops, in order along the line: from JUMP_R before the crossing to JUMP_R after it.
+  const hops = jumps
+    .filter((j) => j.on === path.id)
+    .map((j) => {
+      const d = along(j.at);
+      const [p, q] = [at(d - JUMP_R), at(d + JUMP_R)];
+      // The sweep that bulges towards n, for this way along the line.
+      const sweep = (q[0] - p[0]) * j.n[1] - (q[1] - p[1]) * j.n[0] < 0 ? 1 : 0;
+      return { from: d - JUMP_R, to: d + JUMP_R, p, q, sweep };
+    })
+    .sort((m, n) => m.from - n.from);
+  const arc = (h: (typeof hops)[number]) => `A${JUMP_R} ${JUMP_R} 0 0 ${h.sweep} ${f(h.q[0])} ${f(h.q[1])}`;
+  if (hopsOnly) return hops.map((h) => `M${f(h.p[0])} ${f(h.p[1])} ${arc(h)}`).join(" ");
+  const out = [`M${f(pts[0][0])} ${f(pts[0][1])}`];
+  const r = path.round ?? 0;
+  let hi = 0;
+  const hopsBefore = (d: number) => {
+    while (hi < hops.length && hops[hi].from <= d) {
+      out.push(`L${f(hops[hi].p[0])} ${f(hops[hi].p[1])}`, arc(hops[hi]));
+      hi++;
+    }
+  };
+  const inHop = (d: number) => hops.some((h) => d > h.from && d < h.to);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const rr = Math.min(r, (S[i] - S[i - 1]) / 2, (S[i + 1] - S[i]) / 2);
+    hopsBefore(S[i] - rr);
+    if (inHop(S[i])) continue;
+    if (rr > 0) {
+      const [p, q] = [at(S[i] - rr), at(S[i] + rr)];
+      out.push(`L${f(p[0])} ${f(p[1])}`, `Q${f(pts[i][0])} ${f(pts[i][1])} ${f(q[0])} ${f(q[1])}`);
+    } else out.push(`L${f(pts[i][0])} ${f(pts[i][1])}`);
   }
+  hopsBefore(Infinity);
+  const last = pts[pts.length - 1];
+  out.push(`L${f(last[0])} ${f(last[1])}`);
   return out.join(" ");
 }
 
@@ -369,7 +409,7 @@ function PairLines({ p, lines }: { p: ClusterPairView; lines: LPairLine[] }) {
   );
 }
 
-/** NodeTap is a node's dot on the transit, where its drop meets the bar: blue up, red when the node does not answer, grey when not known; filled green on an active node, whose path to the router flows. */
+/** NodeTap is a node's dot on the transit, where its drop meets its line: blue up, red when the node does not answer, grey when not known; filled green on an active node, whose path to the router flows. */
 function NodeTap({ at, active, color }: { at: Pt; active: boolean; color: string }) {
   return <circle cx={at[0]} cy={at[1]} r={4.5} fill={active ? tok.ok.c : PANEL} stroke={active ? tok.ok.c : color} strokeWidth={2} />;
 }
@@ -396,14 +436,14 @@ function PairHead({ h }: { h: LHead }) {
 function BgpLine({ b, jumps }: { b: LBgp; jumps: LJump[] }) {
   const { s, path, label } = b;
   const c = tok[s.tone].c;
-  const d = jumpD(path.pts, path.id, jumps);
-  const hops = jumpD(path.pts, path.id, jumps, true);
+  const d = lineD(path, jumps);
+  const hops = lineD(path, jumps, true);
   const [p0, p1] = [path.pts[0], path.pts[path.pts.length - 1]];
   const lines = bgpLabelLines(s);
   return (
     <g role="group" aria-label={`BGP ${s.title}: ${s.detail}${s.figures ? `, ${s.figures}` : ""}`}>
       <title>{s.tip}</title>
-      {hops && <path d={hops} fill="none" stroke={PANEL} strokeWidth={7} />}
+      {hops && <path d={hops} fill="none" stroke={PANEL} strokeWidth={8} />}
       {s.live && <path d={d} fill="none" stroke={c} strokeOpacity={0.22} strokeWidth={11} strokeLinejoin="round" />}
       <path d={d} fill="none" stroke={c} strokeWidth={s.up ? 3 : 2.25} strokeDasharray={s.dashed ? "6 4" : undefined} strokeLinejoin="round" />
       {s.live && <path d={d} fill="none" stroke={PANEL} strokeWidth={1.5} strokeDasharray="6 12" strokeLinejoin="round" className="ha-flow" />}
@@ -437,13 +477,17 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
   const attachColor = (n: ClusterNodeView) => (n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : tok.neutral.c);
   const isActive = (p: ClusterPairView, n: ClusterNodeView) => (n.role === "active" || n.role === "single") && n.attach === "up" && !p.greyed;
   const tr = L.transit;
-  const [h0, h1] = tr.path.pts;
   const [r0, r1] = L.riser.pts;
   const rx = r0[0];
-  // The active nodes' paths to the router: up each one's drop, along the bar to the riser, up the riser.
+  // The active nodes' paths to the router: Node A up its drop and along the top line to the riser; Node B down its drop and along the bottom line towards the router.
   const active = L.cards.filter((c) => c.drop && isActive(by[c.kind], nodeOf(c.kind, c.id)));
-  const left = active.map((c) => c.tap![0]).filter((x) => x < rx);
-  const right = active.map((c) => c.tap![0]).filter((x) => x > rx);
+  const runs = (id: "a" | "b") => {
+    const xs = active.filter((c) => c.id === id).map((c) => c.tap![0]);
+    const y = id === "a" ? tr.top : tr.bottom;
+    const left = xs.filter((x) => x < rx);
+    const right = xs.filter((x) => x > rx);
+    return [...(left.length ? [`M${Math.min(...left)} ${y} H${rx}`] : []), ...(right.length ? [`M${Math.max(...right)} ${y} H${rx}`] : [])];
+  };
   return (
     <svg viewBox={`0 0 ${L.W} ${L.H}`} width={L.W} height={L.H} className="block h-full w-full" role="img" aria-label={v.summary}>
       <title>{v.summary}</title>
@@ -452,18 +496,24 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
       {L.cards.map(({ kind, id, box }) => (
         <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} rowsN={L.rowsN} />
       ))}
-      {/* the transit: one straight bar across the top, the router's riser onto its middle */}
-      <g role="group" aria-label={`${tr.lines[0]}: ${tr.lines[1]}, under the upstream router, every node dropping onto it`}>
+      {/* the transit: a line across the top and one across the bottom, the router's riser onto the top one */}
+      <g role="group" aria-label={`${tr.labels[0].lines[0]}: ${tr.legend}`}>
         <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1]} stroke={BLUE} strokeWidth={2.5} />
-        <line x1={h0[0]} y1={h0[1]} x2={h1[0]} y2={h1[1]} stroke={BLUE} strokeWidth={4} strokeLinecap="round" />
-        <T x={tr.label.x} y={tr.label.y + 13} weight={700} size={13}>
-          {tr.lines[0]}
-        </T>
-        <T x={tr.label.x} y={tr.label.y + 30} size={12} fill={MUTE}>
-          {tr.lines[1]}
-        </T>
+        {tr.paths.map((p) => (
+          <path key={p.id} d={pathD(p.pts)} fill="none" stroke={BLUE} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+        ))}
+        {tr.labels.map(({ box, lines }) => (
+          <g key={box.id}>
+            <T x={box.x} y={box.y + 13} weight={700} size={13}>
+              {lines[0]}
+            </T>
+            <T x={box.x} y={box.y + 30} size={12} fill={MUTE}>
+              {lines[1]}
+            </T>
+          </g>
+        ))}
       </g>
-      {/* every node's own drop onto the bar */}
+      {/* every node's own drop: Node A up to the top line, Node B down to the bottom one */}
       {L.cards.map((c) => {
         if (!c.drop) return null;
         const n = nodeOf(c.kind, c.id);
@@ -477,8 +527,9 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
       {active.map((c) => (
         <Flow key={`flow${c.box.id}`} d={pathD(c.drop!.pts)} color={tok.ok.c} />
       ))}
-      {left.length > 0 && <Flow d={`M${Math.min(...left)} ${h0[1]} H${rx}`} color={tok.ok.c} />}
-      {right.length > 0 && <Flow d={`M${Math.max(...right)} ${h0[1]} H${rx}`} color={tok.ok.c} />}
+      {[...runs("a"), ...runs("b")].map((d) => (
+        <Flow key={d} d={d} color={tok.ok.c} />
+      ))}
       {active.length > 0 && <Flow d={`M${rx} ${r1[1]} V${r0[1]}`} color={tok.ok.c} />}
       <Dot x={rx} y={r1[1]} color={BLUE} r={4.5} />
       {L.cards.map((c) => {
@@ -492,8 +543,8 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
       {L.pairLines.map(({ kind, lines }) => (
         <PairLines key={kind} p={by[kind]} lines={lines} />
       ))}
-      {/* the core's BGP sessions, a line each, node to node, hopping every line they cross */}
-      {L.bgp.map((b) => (
+      {/* the core's BGP sessions, a line each, node to node, hopping every line they cross (the hopping ones drawn last, over the lines they hop) */}
+      {[...L.bgp.filter((b) => !L.jumps.some((j) => j.on === b.id)), ...L.bgp.filter((b) => L.jumps.some((j) => j.on === b.id))].map((b) => (
         <BgpLine key={b.id} b={b} jumps={L.jumps} />
       ))}
       <T x={L.footer.x} y={L.footer.y + 12} fill={MUTE} size={11.5}>
@@ -690,8 +741,8 @@ function ZoomCanvas({ w, h, label, children }: { w: number; h: number; label: st
   );
 }
 
-/** The key the former Wide | Tall layout switch kept its choice under in the browser's storage: cleared, there is one layout now. */
-const OLD_LAYOUT_KEY = "easycore.cluster.layout";
+/** The keys the former layout and design switches kept their choices under in the browser's storage: cleared, there is one drawing now. */
+const OLD_KEYS = ["easycore.cluster.layout", "easycore.cluster.design"];
 
 /**
  * ClusterDiagram draws the whole cluster from the cluster view (GET
@@ -703,7 +754,7 @@ const OLD_LAYOUT_KEY = "easycore.cluster.layout";
 export function ClusterDiagram({ model, now, here }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null }) {
   useEffect(() => {
     try {
-      window.localStorage.removeItem(OLD_LAYOUT_KEY);
+      for (const k of OLD_KEYS) window.localStorage.removeItem(k);
     } catch {
       // Storage refused (private mode): nothing kept there to clear.
     }
@@ -725,14 +776,14 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
           </svg>
           This Host
         </span>
-        <LegendItem color={BLUE} text="Transit: One Segment, Every Node Drops to It" width={4} />
+        <LegendItem color={BLUE} text={L.transit.legend} width={4} />
         <span className="inline-flex items-center gap-1.5">
           <svg width="30" height="18" aria-hidden>
             <line x1="15" y1="0" x2="15" y2="18" stroke={BLUE} strokeWidth="2" />
-            <path d="M8 12 A7 7 0 0 1 22 12" fill="none" stroke={PANEL} strokeWidth="6" />
-            <path d="M0 12 H8 A7 7 0 0 1 22 12 H30" fill="none" stroke="var(--color-ok)" strokeWidth="2.5" />
+            <path d="M7 13 A8 8 0 0 1 23 13" fill="none" stroke={PANEL} strokeWidth="6" />
+            <path d="M0 13 H7 A8 8 0 0 1 23 13 H30" fill="none" stroke="var(--color-ok)" strokeWidth="2.5" />
           </svg>
-          Line Jump: The Lines Cross, Not Connected (the BGP Line Hops; of Two BGP Lines, the One Across)
+          Line Jump: The Lines Cross, Not Connected (a BGP Line Hops Over Any Other; of Two BGP Lines, the One From Core A)
         </span>
         <span className="inline-flex items-center gap-1.5">
           <svg width="54" height="12" aria-hidden>
