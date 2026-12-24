@@ -2,25 +2,31 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from "react-dom";
 import { clusterView, type ClusterHere, type ClusterLineView, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone, type ClusterView } from "@/lib/cluster";
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
-import { CW, DEFAULT_DESIGN, DESIGNS, JUMP_R, layoutCluster, readDesign, pillW, ROW, ROW_Y, textW, TUBE_W, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LHead, type LJump, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
+import { CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, readDesign, ROUTER_PORT, ROW, ROW_Y, SUB_Y, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LCardHead, type LHead, type LJump, type LLane, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
  * HA page (the packet core, EasyIMS and EasyDNS). Where everything goes is
  * clusterlayout.ts's (its checks prove the drawing clean); this draws it: the
  * transit as a tube across the top and one across the bottom (one segment),
- * the upstream router on the top one, every node's own drop into its tube
- * (Node A up, Node B down) through a port that shows the node's state, each
- * pair's lines between its two cards, and every BGP session of the core as
- * its own line between its two nodes, the two gaps beside the core mirror
- * images. Every pair line and BGP line is labelled at both ends. Where two
+ * the upstream router on the top one (and drawn again, dashed, under the
+ * bottom one), every node's own drop from its card's middle into its tube
+ * (Node A up, Node B down) through a port that shows the node's state, and
+ * inside the tube the node's own lane to the router's port (flowing from the
+ * active nodes, faint from a standby); each pair's lines between its two
+ * cards, the heartbeat on the column's middle, and every BGP session of the
+ * core as its own line between its two nodes, the two gaps beside the core
+ * mirror images. Every pair line and BGP line is labelled at both ends; each
+ * node card carries the node's own health beside its role. Where two
  * lines cross, one hops over the other in a small semicircle (a line jump):
  * they cross, they are not connected. The reader picks how the BGP
  * diagonals run (the Design switch: Straight, Curves, Metro), kept in the
  * browser.
  *
  * The canvas is drawn large and scaled to fit its panel; zoom in and out,
- * Fit, 100%, drag or Ctrl and the wheel, and Expand to the whole window.
+ * Fit, 100%, drag or Ctrl and the wheel, and Expand to the whole window. The
+ * canvas itself has no hover text (the whole picture in words is the
+ * drawing's label, for screen readers); its parts have their own.
  *
  * The colours: the nodes' states keep the theme's (active green, standby
  * blue, down red, not known grey). Each kind of link has its own hue (the
@@ -61,7 +67,7 @@ const VIOLET = { c: "var(--color-violet)", s: "var(--color-violet-soft)" };
 export const PALETTE = {
   transit: { light: "#0f766e", dark: "#2dd4bf", meaning: "Transit: the L3 Segment's Tube (OSPF)" },
   core: { light: "#cdece7", dark: "#11403d", meaning: "Transit: the Tube's Core" },
-  flow: { light: "#a16207", dark: "#facc15", meaning: "Data Path: Traffic Flowing From the Active Nodes" },
+  flow: { light: "#a16207", dark: "#facc15", meaning: "Data Path: Each Node's Own Lane, Flowing From the Active Nodes" },
   link: { light: "#334155", dark: "#cbd5e1", meaning: "ha0 Link: the Pair's Own Cable" },
   heartbeat: { light: "#be185d", dark: "#f472b6", meaning: "Heartbeat" },
   replication: { light: "#0369a1", dark: "#38bdf8", meaning: "Replication" },
@@ -177,28 +183,40 @@ function T({ x, y, children, anchor, fill = INK, size = 12.5, weight = 400, mono
   );
 }
 
-/** StatePill is the capsule in a card's or a header's top right corner: ACTIVE, STANDBY, OK, DEGRADED. */
-function StatePill({ x, y, word, color }: { x: number; y: number; word: string; color: { c: string; s: string } }) {
-  const w = pillW(word);
+/** StatePill is a node's role badge in its card's top right corner: ACTIVE, STANDBY, PROMOTING (b: its box). */
+function StatePill({ b, word, color }: { b: LBox; word: string; color: { c: string; s: string } }) {
   return (
     <g>
-      <rect x={x - w} y={y} width={w} height={22} rx={11} fill={color.s} stroke={color.c} />
-      <T x={x - w / 2} y={y + 15.5} anchor="middle" fill={color.c} size={11.5} weight={700}>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={b.h / 2} fill={color.s} stroke={color.c} />
+      <T x={b.x + b.w / 2} y={b.y + b.h / 2 + 4.5} anchor="middle" fill={color.c} size={11.5} weight={700}>
         {word.toUpperCase()}
       </T>
     </g>
   );
 }
 
-const HOST_W = textW("This Host", 9.5, false, true) + 14;
+/** HealthChip is a node's own health beside its role badge: a dot and OK (green), FAILING (red) or NOT KNOWN (grey); its hover text says what it rests on. */
+function HealthChip({ b, n }: { b: LBox; n: ClusterNodeView }) {
+  const t = tok[n.health.tone];
+  return (
+    <g>
+      <title>{`${n.title}: Health: ${n.health.word}: ${n.health.why}`}</title>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={b.h / 2} fill={t.s} stroke={t.c} />
+      <circle cx={b.x + 10} cy={b.y + b.h / 2} r={3} fill={t.c} />
+      <T x={b.x + 17} y={b.y + b.h / 2 + 3.8} fill={t.c} size={10} weight={700}>
+        {n.health.word.toUpperCase()}
+      </T>
+    </g>
+  );
+}
 
-/** HostPill marks the card of the host this page is served from; right is its right edge. */
-function HostPill({ right, y }: { right: number; y: number }) {
+/** HostPill marks the card of the host this page is served from (b: its box). */
+function HostPill({ b }: { b: LBox }) {
   return (
     <g>
       <title>The host this page is served from</title>
-      <rect x={right - HOST_W} y={y} width={HOST_W} height={16} rx={8} fill={VIOLET.s} stroke={VIOLET.c} />
-      <T x={right - HOST_W / 2} y={y + 11.5} anchor="middle" fill={VIOLET.c} size={9.5} weight={700}>
+      <rect x={b.x} y={b.y} width={HOST_W} height={16} rx={8} fill={VIOLET.s} stroke={VIOLET.c} />
+      <T x={b.x + HOST_W / 2} y={b.y + 11.5} anchor="middle" fill={VIOLET.c} size={9.5} weight={700}>
         This Host
       </T>
     </g>
@@ -315,6 +333,26 @@ function RouterBox({ b, sub }: { b: LBox; sub: string }) {
   );
 }
 
+/** GhostRouter is the upstream router drawn again under the bottom tube, dashed and faint: the same router, the bottom tube's way to it (one segment). */
+function GhostRouter({ b }: { b: LBox }) {
+  const tx = b.x + 72 + (b.w - 72 - 14) / 2;
+  return (
+    <g role="group" aria-label="The upstream router again: the same router, one segment">
+      <title>The upstream router, drawn again: the bottom tube is the same segment, so Node B's lanes reach the same router</title>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={5} fill="none" stroke={hue("transit")} strokeOpacity={0.7} strokeDasharray="6 4" />
+      <g opacity={0.55}>
+        <RouterIcon cx={b.x + 40} cy={b.y + b.h / 2 - 9} />
+      </g>
+      <T x={tx} y={b.y + 24} anchor="middle" weight={700} size={13} fill={MUTE}>
+        Upstream Router
+      </T>
+      <T x={tx} y={b.y + 42} anchor="middle" size={11.5} fill={MUTE}>
+        The Same Router: One Segment
+      </T>
+    </g>
+  );
+}
+
 /** PulseLine makes a whole straight wire glow once; remounted (keyed) on every new heartbeat or report. */
 function PulseLine({ x1, y1, x2, y2, color }: { x1: number; y1: number; x2: number; y2: number; color: string }) {
   return (
@@ -344,16 +382,16 @@ function Dot({ x, y, color, r = 4 }: { x: number; y: number; color: string; r?: 
  * floating addresses. It rests on the transit (Wide: its bottom edge on the
  * line; Tall: its left edge), which runs along its edge and not through it.
  */
-function NodeCard({ n, p, b, rowsN }: { n: ClusterNodeView; p: ClusterPairView; b: LBox; rowsN: number }) {
+function NodeCard({ n, p, b, head, rowsN }: { n: ClusterNodeView; p: ClusterPairView; b: LBox; head: LCardHead; rowsN: number }) {
   const { x, y, h: ch } = b;
-  const label = `${p.title} ${n.title}: ${n.empty ? "none" : n.roleWord}${n.holds ? ", holds the floating addresses" : ""}${n.here ? ", this host" : ""}`;
+  const label = `${p.title} ${n.title}: ${n.empty ? "none" : `${n.roleWord}, Health: ${n.health.word}`}${n.holds ? ", holds the floating addresses" : ""}${n.here ? ", this host" : ""}`;
   if (n.empty)
     return (
       <g role="group" aria-label={label}>
         <title>{label}</title>
         <rect x={b.x} y={y} width={b.w} height={ch} rx={4} fill="none" stroke={LINE} strokeDasharray="6 4" />
         <ServerIcon x={x + 12} y={y + 11} led={tok.neutral.c} />
-        <T x={x + 40} y={y + 23} weight={700} size={14} fill={MUTE}>
+        <T x={head.title.x} y={y + 23} weight={700} size={14} fill={MUTE}>
           {n.title}
         </T>
         <T x={x + CW / 2} y={y + ch / 2 - 4} anchor="middle" fill={MUTE} size={13} weight={600}>
@@ -362,30 +400,27 @@ function NodeCard({ n, p, b, rowsN }: { n: ClusterNodeView; p: ClusterPairView; 
         <T x={x + CW / 2} y={y + ch / 2 + 16} anchor="middle" fill={MUTE} size={12}>
           Single Node: No Failover
         </T>
-        {n.here && <HostPill right={x + CW - 12} y={y + 13} />}
+        {head.host && <HostPill b={head.host} />}
       </g>
     );
   const color = toneColor(n.roleTone);
   const framed = n.roleTone !== "neutral";
   const y0 = y + ROW_Y - 10 + rowsN * ROW + 14;
   const pw = (CW - 24 - 8) / 2;
-  const roleRight = x + CW - 12;
-  const titleEnd = x + 40 + textW(n.title, 14, false, true);
-  const hostOnTitle = roleRight - pillW(n.roleWord) - 8 - HOST_W >= titleEnd + 8;
-  const subRoom = (n.here && !hostOnTitle ? roleRight - HOST_W - 8 : x + CW - 12) - (x + 40);
   return (
     <g role="group" aria-label={label} opacity={n.greyed ? 0.6 : 1}>
       <title>{label}</title>
       <rect x={b.x} y={y} width={b.w} height={ch} rx={4} fill={PG} stroke={framed ? color.c : LINE} strokeWidth={framed ? 2 : 1} strokeDasharray={n.greyed ? "6 4" : undefined} />
       <ServerIcon x={x + 12} y={y + 11} led={color.c} />
-      <T x={x + 40} y={y + 23} weight={700} size={14}>
+      <T x={head.title.x} y={y + 23} weight={700} size={14}>
         {n.title}
       </T>
-      <T x={x + 40} y={y + 44} fill={MUTE} size={12} mono={n.subtitleMono}>
-        {clip(n.subtitle, Math.floor(subRoom / (12 * (n.subtitleMono ? 0.61 : 0.55))))}
+      <T x={head.title.x} y={y + SUB_Y} fill={MUTE} size={12} mono={n.subtitleMono}>
+        {head.subText}
       </T>
-      <StatePill x={roleRight} y={y + 10} word={n.roleWord} color={color} />
-      {n.here && <HostPill right={hostOnTitle ? roleRight - pillW(n.roleWord) - 8 : roleRight} y={hostOnTitle ? y + 13 : y + 33} />}
+      {head.role && <StatePill b={head.role} word={n.roleWord} color={color} />}
+      {head.health && <HealthChip b={head.health} n={n} />}
+      {head.host && <HostPill b={head.host} />}
       {n.rows.map((r, i) => (
         <g key={r.k}>
           <T x={x + 14} y={y + ROW_Y + i * ROW} fill={MUTE} size={12}>
@@ -464,20 +499,54 @@ function PairLines({ p, lines }: { p: ClusterPairView; lines: LPairLine[] }) {
   );
 }
 
-/** Port is where a drop (or the router's riser) enters a tube, on the tube's wall at x (edge: the wall's outer side): filled with the node's state, green active, blue standby, red not answering, grey not known. */
-function Port({ x, edge, fill }: { x: number; edge: number; fill: string }) {
-  return <rect x={x - 7} y={edge - 3.5} width={14} height={7} rx={2} fill={fill} stroke={PANEL} strokeWidth={1.5} />;
+/** Port is where a drop (or the router's riser) enters a tube, on the tube's wall at x (edge: the wall's outer side; w: its width, the router's takes every lane): filled with the node's state, green active, blue standby, red not answering, grey not known. */
+function Port({ x, edge, fill, w = 14, dashed }: { x: number; edge: number; fill: string; w?: number; dashed?: boolean }) {
+  return <rect x={x - w / 2} y={edge - 3.5} width={w} height={7} rx={2} fill={fill} fillOpacity={dashed ? 0.55 : 1} stroke={PANEL} strokeWidth={1.5} />;
+}
+
+/** CHEVRON_EVERY: a flowing lane's chevrons (pointing to the router), this far apart along its run, the first this far from its port. */
+const CHEVRON_EVERY = 120;
+const CHEVRON_FROM = 44;
+
+/**
+ * Lane is one node's lane inside its tube, from its port to the router's:
+ * flowing (dashes moving to the router, over a faint band, with chevrons
+ * pointing the way) from the active node; faint and still from a standby;
+ * not drawn for a node that is down or not known.
+ */
+function Lane({ lane, look }: { lane: LLane; look: "flow" | "faint" }) {
+  const d = pathD(lane.pts);
+  if (look === "faint") return <path d={d} fill="none" stroke={hue("flow")} strokeOpacity={0.4} strokeWidth={1.5} strokeLinejoin="round" aria-hidden />;
+  // The chevrons along the run (the longest level piece), each pointing towards the router.
+  const run = lane.pts.length === 4 ? [lane.pts[1], lane.pts[2]] : null;
+  const marks: string[] = [];
+  if (run) {
+    const [[a, y], [b]] = run;
+    const dir = Math.sign(b - a);
+    for (let s = CHEVRON_FROM; s < Math.abs(b - a) - 16; s += CHEVRON_EVERY) {
+      const x = a + dir * s;
+      marks.push(`${x - dir * 3},${y - 2.6} ${x + dir * 1.5},${y} ${x - dir * 3},${y + 2.6}`);
+    }
+  }
+  return (
+    <g aria-hidden>
+      <path d={d} fill="none" stroke={hue("flow")} strokeOpacity={0.22} strokeWidth={LANE_W + 2} strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={hue("flow")} strokeWidth={LANE_W} strokeDasharray="7 5" strokeLinejoin="round" className="ha-lane" />
+      {marks.map((m) => (
+        <polygon key={m} points={m} fill={hue("flow")} />
+      ))}
+    </g>
+  );
 }
 
 const headFill = (r: HeadRow) => (r.tone === "ink" ? INK : r.tone === "muted" ? MUTE : tok[r.tone].c);
 
-/** PairHead is a pair's header, above its Node A: the pair, its product and name, where it was read, its links to the core and why it is not OK. */
+/** PairHead is a pair's header, across the top over its column: the pair, its state when not simply OK, its product and name, where it was read, its links to the core and why it is not OK. */
 function PairHead({ h }: { h: LHead }) {
   const { p, box, rows } = h;
   return (
     <g role="group" aria-label={`${p.title}: ${p.stateWord}. ${rows.slice(1).map((r) => r.text).join(" ")}`}>
-      <title>{`${p.title} (${p.product}${p.name ? ` ${p.name}` : ""}): ${p.stateWord}${p.reason ? `: ${p.reason}` : ""}. ${p.source}`}</title>
-      <StatePill x={box.x + box.w} y={box.y + 1} word={p.stateWord} color={tok[p.stateTone]} />
+      <title>{`${p.title} (${p.product}${p.name ? ` ${p.name}` : ""}): State: ${p.stateWord}${p.reason ? `: ${p.reason}` : ""}. ${p.source}`}</title>
       {rows.map((r, i) => (
         <T key={i} x={box.x} y={r.y} fill={headFill(r)} size={r.size} weight={r.weight}>
           {r.text}
@@ -491,7 +560,9 @@ function PairHead({ h }: { h: LHead }) {
  * BgpLine is one BGP session between its core node and the other pair's
  * node, in the BGP hue: solid Established, red dashed down, faded dashed not
  * configured or not known; its end dots its state; the one that carries the
- * routes now has the data path flowing along it. It hops every line it
+ * routes now (the active core node's with the pair's active node, EasyIMS
+ * and EasyDNS alike) has the data path flowing along it, in a band of the
+ * data path's hue. It hops every line it
  * crosses. Each end has its label: the core node's names the session and its
  * state as that node reads it, the far end's its node and address.
  */
@@ -506,9 +577,9 @@ function BgpLine({ b, jumps }: { b: LBgp; jumps: LJump[] }) {
     <g role="group" aria-label={`BGP ${s.title}: ${s.detail}${s.figures ? `, ${s.figures}` : ""}`}>
       <title>{s.tip}</title>
       {hops && <path d={hops} fill="none" stroke={PANEL} strokeWidth={8} />}
-      {s.live && <path d={d} fill="none" stroke={look.stroke} strokeOpacity={0.2} strokeWidth={10} strokeLinejoin="round" />}
+      {s.live && <path d={d} fill="none" stroke={hue("flow")} strokeOpacity={0.24} strokeWidth={11} strokeLinejoin="round" />}
       <path d={d} fill="none" stroke={look.stroke} strokeOpacity={look.opacity} strokeWidth={s.up ? 3 : 2.25} strokeDasharray={look.dash} strokeLinejoin="round" />
-      {s.live && <path d={d} fill="none" stroke={hue("flow")} strokeWidth={1.75} strokeDasharray="10 8" strokeLinejoin="round" className="ha-flow" />}
+      {s.live && <path d={d} fill="none" stroke={hue("flow")} strokeWidth={2.5} strokeDasharray="10 8" strokeLinejoin="round" className="ha-flow" />}
       <Dot x={p0[0]} y={p0[1]} color={look.dot} />
       <Dot x={p1[0]} y={p1[1]} color={look.dot} />
       {ends.map(({ box, title, lines }, e) => (
@@ -533,7 +604,9 @@ const PULSE_CSS = `
 @keyframes ha-glow { 0% { opacity: 0; stroke-width: 2; } 25% { opacity: 0.7; stroke-width: 9; } 100% { opacity: 0; stroke-width: 2; } }
 .ha-flow { animation: ha-flow 0.9s linear infinite; }
 @keyframes ha-flow { to { stroke-dashoffset: -18; } }
-@media (prefers-reduced-motion: reduce) { .ha-pulse .ha-glow, .ha-flow { animation: none; } }
+.ha-lane { animation: ha-lane 0.8s linear infinite; }
+@keyframes ha-lane { to { stroke-dashoffset: -12; } }
+@media (prefers-reduced-motion: reduce) { .ha-pulse .ha-glow, .ha-flow, .ha-lane { animation: none; } }
 `;
 
 /** ClusterSvg is the drawing itself, at the layout's size. */
@@ -544,33 +617,36 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
   const portFill = (p: ClusterPairView, n: ClusterNodeView) => (isActive(p, n) ? tok.ok.c : n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : tok.neutral.c);
   const tr = L.transit;
   const [r0, r1] = L.riser.pts;
+  const [g0] = L.stub.pts;
   const rx = r0[0];
   const half = TUBE_W / 2;
   // Where a drop meets its tube's wall: Node A the top tube's underside, Node B the bottom tube's top.
   const edgeOf = (id: "a" | "b") => (id === "a" ? tr.top + half : tr.bottom - half);
-  // The active nodes' paths to the router: Node A up its drop and along the top tube to the riser; Node B down its drop and along the bottom tube towards the router.
-  const active = L.cards.filter((c) => c.drop && isActive(by[c.kind], nodeOf(c.kind, c.id)));
-  const runs = (id: "a" | "b") => {
-    const xs = active.filter((c) => c.id === id).map((c) => c.tap![0]);
-    const y = id === "a" ? tr.top : tr.bottom;
-    const left = xs.filter((x) => x < rx);
-    const right = xs.filter((x) => x > rx);
-    return [...(left.length ? [`M${Math.min(...left)} ${y} H${rx}`] : []), ...(right.length ? [`M${Math.max(...right)} ${y} H${rx}`] : [])];
+  const cardOf = new Map(L.cards.map((c) => [c.box.id, c]));
+  // Each lane's look: flowing from the active node, faint from a standby that answers, none from a node down or not known.
+  const laneLook = (l: LLane): "flow" | "faint" | null => {
+    const c = cardOf.get(l.card);
+    if (!c) return null;
+    const [p, n] = [by[c.kind], nodeOf(c.kind, c.id)];
+    return isActive(p, n) ? "flow" : n.attach === "up" && !p.greyed ? "faint" : null;
   };
+  const flowing = (tube: string) => L.lanes.some((l) => l.tube === tube && laneLook(l) === "flow");
+  const active = L.cards.filter((c) => c.drop && isActive(by[c.kind], nodeOf(c.kind, c.id)));
   return (
     <svg viewBox={`0 0 ${L.W} ${L.H}`} width={L.W} height={L.H} className="ecd block h-full w-full" role="img" aria-label={v.summary}>
-      <title>{v.summary}</title>
       <RouterBox b={L.router} sub={v.transit.startsWith("L3") ? "OSPF Neighbor of Every Node" : "Every Node's Gateway"} />
-      {L.cards.map(({ kind, id, box }) => (
-        <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} rowsN={L.rowsN} />
+      <GhostRouter b={L.ghost} />
+      {L.cards.map(({ kind, id, box, head }) => (
+        <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} head={head} rowsN={L.rowsN} />
       ))}
-      {/* the transit: a tube across the top and one across the bottom (a wall in its hue round a darker core), each labelled at its far left; the router's riser onto the top one */}
+      {/* the transit: a tube across the top and one across the bottom (a wall in its hue round a darker core), each labelled at its far left; the router's riser onto the top one, the bottom one's to the router drawn again under it */}
       <g role="group" aria-label={`${tr.labels[0].lines[0]}: ${tr.legend}`}>
         <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1] - half} stroke={hue("transit")} strokeWidth={3} />
+        <line x1={g0[0]} y1={g0[1]} x2={g0[0]} y2={tr.bottom + half} stroke={hue("transit")} strokeOpacity={0.7} strokeWidth={3} strokeDasharray="6 4" />
         {tr.paths.map((p) => (
           <g key={p.id}>
             <path d={pathD(p.pts)} fill="none" stroke={hue("transit")} strokeWidth={TUBE_W} strokeLinecap="round" />
-            <path d={pathD(p.pts)} fill="none" stroke={hue("core")} strokeWidth={TUBE_W - 6} strokeLinecap="round" />
+            <path d={pathD(p.pts)} fill="none" stroke={hue("core")} strokeWidth={TUBE_W - 2 * TUBE_WALL} strokeLinecap="round" />
           </g>
         ))}
         {tr.labels.map(({ box, lines }) => (
@@ -584,12 +660,14 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
           </g>
         ))}
       </g>
-      {/* the data path inside the tubes: from each active node's port along its tube to the router's riser, and up the riser */}
-      {[...runs("a"), ...runs("b")].map((d) => (
-        <Flow key={d} d={d} width={TUBE_W - 6} />
-      ))}
-      {active.length > 0 && <Flow d={`M${rx} ${r1[1] - half} V${r0[1]}`} width={6} />}
-      {/* every node's own drop into its tube, through its port: Node A up to the top tube, Node B down to the bottom one */}
+      {/* inside the tubes, every node's own lane to the router's port; up the riser (and down to the router drawn again) while a lane flows */}
+      {L.lanes.map((l) => {
+        const look = laneLook(l);
+        return look ? <Lane key={l.id} lane={l} look={look} /> : null;
+      })}
+      {flowing(tr.paths[0].id) && <Flow d={`M${rx} ${r1[1] - half} V${r0[1]}`} width={6} />}
+      {flowing(tr.paths[1].id) && <Flow d={`M${rx} ${tr.bottom + half} V${g0[1]}`} width={6} />}
+      {/* every node's own drop into its tube, from its card's middle, through its port: Node A up to the top tube, Node B down to the bottom one */}
       {L.cards.map((c) => {
         if (!c.drop) return null;
         const n = nodeOf(c.kind, c.id);
@@ -605,7 +683,8 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
       {active.map((c) => (
         <Flow key={`flow${c.box.id}`} d={`M${c.drop!.pts[0][0]} ${c.drop!.pts[0][1]} V${edgeOf(c.id)}`} />
       ))}
-      <Port x={rx} edge={r1[1] - half} fill={hue("transit")} />
+      <Port x={rx} edge={r1[1] - half} fill={hue("transit")} w={ROUTER_PORT} />
+      <Port x={rx} edge={tr.bottom + half} fill={hue("transit")} w={ROUTER_PORT} dashed />
       {L.cards.map((c) => {
         if (!c.tap) return null;
         const n = nodeOf(c.kind, c.id);
@@ -904,12 +983,24 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
           This Host
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <svg width="40" height="16" aria-hidden>
-            <line x1="7" y1="8" x2="33" y2="8" stroke={hue("transit")} strokeWidth="14" strokeLinecap="round" />
-            <line x1="7" y1="8" x2="33" y2="8" stroke={hue("core")} strokeWidth="8" strokeLinecap="round" />
-            <line x1="8" y1="8" x2="32" y2="8" stroke={hue("flow")} strokeWidth="2.5" strokeDasharray="6 4" />
+          <svg width="98" height="14" aria-hidden>
+            {[tok.ok, tok.err, tok.neutral].map((t, i) => (
+              <g key={t.c}>
+                <rect x={1 + i * 33} y="1" width="30" height="12" rx="6" fill={t.s} stroke={t.c} />
+                <circle cx={8 + i * 33} cy="7" r="2.5" fill={t.c} />
+              </g>
+            ))}
           </svg>
-          {`${L.transit.legend}; the Data Path Flows Inside It`}
+          Node Health, Beside Its Role: Green OK, Red Failing, Grey Not Known
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="40" height="20" aria-hidden>
+            <line x1="10" y1="10" x2="30" y2="10" stroke={hue("transit")} strokeWidth="20" strokeLinecap="round" />
+            <line x1="10" y1="10" x2="30" y2="10" stroke={hue("core")} strokeWidth="14" strokeLinecap="round" />
+            <line x1="8" y1="7" x2="32" y2="7" stroke={hue("flow")} strokeWidth="2" strokeDasharray="5 3" />
+            <line x1="8" y1="13" x2="32" y2="13" stroke={hue("flow")} strokeOpacity="0.4" strokeWidth="1.5" />
+          </svg>
+          {`${L.transit.legend}; Inside It, Each Node's Own Lane to the Router`}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <svg width="62" height="12" aria-hidden>
@@ -919,11 +1010,24 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
           </svg>
           Node Port on the Transit: Green Active, Blue Standby, Red Not Answering, Grey Not Known
         </span>
-        <LegendItem color={hue("flow")} text="Data Path: Flowing From the Active Nodes to the Router" flowing />
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="30" height="10" aria-hidden>
+            <line x1="0" y1="5" x2="30" y2="5" stroke={hue("flow")} strokeOpacity="0.22" strokeWidth="5" />
+            <line x1="0" y1="5" x2="30" y2="5" stroke={hue("flow")} strokeWidth="2.5" strokeDasharray="7 5" />
+            <polygon points="19,2.4 23.5,5 19,7.6" fill={hue("flow")} />
+          </svg>
+          Data Path: Each Node's Own Lane, From Its Port to the Router's: Flowing (the Chevrons Point the Way) From an Active Node, Faint From a Standby, None From a Node Down or Not Known
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="30" height="14" aria-hidden>
+            <rect x="1" y="1" width="28" height="12" rx="3" fill="none" stroke={hue("transit")} strokeOpacity="0.7" strokeDasharray="4 3" />
+          </svg>
+          Upstream Router Drawn Again Under the Bottom Tube: the Same Router, One Segment
+        </span>
         <LegendItem color={hue("link")} text="ha0 Link: the Pair's Own Cable" width={3} />
         <LegendItem color={hue("heartbeat")} text="Heartbeat: Glows on Each Beat" />
         <LegendItem color={hue("replication")} text="Replication: the Arrow Points the Way It Copies" arrow />
-        <LegendItem color={hue("bgp")} text="BGP Session: the One Carrying the Routes Has the Data Path Flowing Along It" />
+        <LegendItem color={hue("bgp")} text="BGP Session: the One Carrying the Routes (Active Core Node to Active Node, EasyIMS and EasyDNS Alike) Has the Data Path Flowing Along It" />
         <span className="inline-flex items-center gap-1.5">
           <svg width="96" height="10" aria-hidden>
             <line x1="5" y1="5" x2="27" y2="5" stroke={hue("bgp")} strokeWidth="2.5" />

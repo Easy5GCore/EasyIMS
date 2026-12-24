@@ -241,6 +241,15 @@ export interface ClusterNodeView {
   here: boolean;
   /** The node's path to the transit: up, down (it does not answer) or not known. */
   attach: "up" | "down" | "unknown";
+  /** The node's own health, the chip beside its role in its card (word "" for an empty slot: no chip). */
+  health: ClusterHealthView;
+}
+
+/** ClusterHealthView is one node's own health: OK (green), Failing (red: it does not answer, is in fault or reports a fault) or Not Known (grey); why says what it rests on. */
+export interface ClusterHealthView {
+  word: "" | "OK" | "Failing" | "Not Known";
+  tone: ClusterTone;
+  why: string;
 }
 
 export interface ClusterLineView {
@@ -276,6 +285,8 @@ export interface ClusterPairView {
   paired: boolean;
   /** Floating pills: two per row (one purpose) or one per row with the purpose. */
   twoCol: boolean;
+  /** The pair's state in its header when it is not simply OK ("State: Degraded", in its tone); null when the pair is OK with both nodes. */
+  stateLine: ClusterNote | null;
   /** The lines under the pair's header: its BGP with the core, its other link to the core, or why it has no BGP. */
   notes: ClusterNote[];
   nodes: [ClusterNodeView, ClusterNodeView];
@@ -424,6 +435,22 @@ export function pairLines(p: ClusterPair, kind: ClusterKind, known: boolean, now
   return out;
 }
 
+/**
+ * nodeHealth is a node's own health from what the model says of it: Failing
+ * when it does not answer, is in fault or reports a fault (its detail); Not
+ * Known when its pair or its role is not known; else OK (it answers, or its
+ * pair reports its role).
+ */
+export function nodeHealth(n: ClusterNode | undefined, pairKnown: boolean): ClusterHealthView {
+  const notKnown: ClusterHealthView = { word: "Not Known", tone: "neutral", why: "Not Known" };
+  if (!n || !pairKnown) return notKnown;
+  if (n.answering === false) return { word: "Failing", tone: "err", why: n.detail ? `Not Answering: ${capFirst(n.detail)}` : "Not Answering" };
+  if (n.role === "fault") return { word: "Failing", tone: "err", why: n.detail ? `In Fault: ${capFirst(n.detail)}` : "In Fault" };
+  if (n.detail) return { word: "Failing", tone: "err", why: capFirst(n.detail) };
+  if (roleView(n.role || "unknown").tone === "neutral") return notKnown;
+  return { word: "OK", tone: "ok", why: n.answering ? "Answering" : "Its Pair Reports Its Role" };
+}
+
 function nodeView(kind: ClusterKind, p: ClusterPair, id: "a" | "b", pairKnown: boolean, holder: string, twoCol: boolean, here: ClusterHere | null): ClusterNodeView {
   const n = (p.nodes ?? []).find((x) => x.id === id);
   const floats = (p.floating ?? []).filter((f) => (f.holder || holder) === id);
@@ -449,6 +476,7 @@ function nodeView(kind: ClusterKind, p: ClusterPair, id: "a" | "b", pairKnown: b
     floatCount: 0,
     here: isHere,
     attach: "unknown",
+    health: nodeHealth(n, pairKnown),
   };
   const rowsFor = (x: ClusterNode | undefined): ClusterRow[] => {
     const r: ClusterRow[] = [
@@ -471,6 +499,7 @@ function nodeView(kind: ClusterKind, p: ClusterPair, id: "a" | "b", pairKnown: b
       subtitle: single ? "No Standby: Single Node" : p.state === "absent" ? "Not Part of This Stack" : "Not Known",
       rows: rowsFor(undefined),
       pillNote: single ? "None: No Pair" : "Unknown",
+      health: single ? { word: "", tone: "neutral", why: "" } : base.health,
     };
   }
   const rv = roleView(n.role || "unknown", n.answering);
@@ -505,6 +534,8 @@ export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null
   const twoCol = purposes.size <= 1 && (p.floating ?? []).length > 2;
   const age = ageWords(p.at, nowMs);
   const src = SOURCE_WORDS[p.source] ?? capFirst(p.source || "none");
+  // The pair's state in its header: only when it says more than its nodes' chips (not OK, or one node only).
+  const stateLine: ClusterNote | null = p.state !== "ok" ? { text: `State: ${st.word}`, tone: st.tone } : !p.paired && known ? { text: "State: Single Node", tone: "neutral" } : null;
   return {
     kind,
     title: CLUSTER_TITLES[kind],
@@ -520,6 +551,7 @@ export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null
     holder,
     paired: p.paired,
     twoCol,
+    stateLine,
     notes: [],
     nodes: [nodeView(kind, p, "a", known, holder, twoCol, here), nodeView(kind, p, "b", known, holder, twoCol, here)],
     lines: pairLines(p, kind, known, nowMs),

@@ -2,7 +2,12 @@
 // design, every shape of the cluster and from every host: the transit is a
 // straight tube across the top above every card and one across the bottom
 // below every card, Node A drops to the top one and Node B to the bottom one
-// by a line of its own, and nothing else touches it; every crossing is two
+// by a line of its own from its card's middle, and nothing else touches it;
+// inside the tubes every node has its own lane from its port to the router's,
+// no two meeting; each pair's heartbeat is on its column's middle with its
+// ha0 link and replication the same way either side, as in every pair; every
+// card's header has room for its role badge, its health chip and the This
+// Host chip; the canvas has no hover text of its own; every crossing is two
 // lines at a right angle, drawn as a line jump on the line the rule says, with
 // room around it, and there are exactly the fewest possible (one in each gap
 // beside the core where both diagonals are drawn); the gap to EasyIMS is the
@@ -16,7 +21,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clusterView, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
-import { CW, cardId, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, layoutCluster, readDesign, ROUTE_KEYS, TUBE_W, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
+import { readFileSync } from "node:fs";
+import { CW, cardHead, cardId, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, LANE_SEP, LANE_W, layoutCluster, PAIR_DX, readDesign, ROUTE_KEYS, ROUTER_PORT, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
 
 const AT = "2026-01-01T10:00:00Z";
 const NOW = Date.parse(AT) + 3000;
@@ -221,16 +227,27 @@ test("in every design the gap to EasyIMS is the mirror image of the gap to EasyD
       }
       const [ji, jn] = [L.jumps.find((j) => j.on === "bgp:ims:ab")!, L.jumps.find((j) => j.on === "bgp:dns:ab")!];
       assert.ok(near(mx(ji.at[0]), jn.at[0]) && near(ji.at[1], jn.at[1]) && near(-ji.n[0], jn.n[0]) && near(ji.n[1], jn.n[1]), what);
+      // EasyIMS's lanes the mirror images of EasyDNS's.
+      for (const id of ["a", "b"]) {
+        const [i, n] = [L.lanes.find((l) => l.id === `lane:ims:${id}`)!, L.lanes.find((l) => l.id === `lane:dns:${id}`)!];
+        assert.equal(i.track, n.track, `${what} lane ${id}`);
+        i.pts.forEach((p, j) => assert.ok(near(mx(p[0]), n.pts[j][0]) && near(p[1], n.pts[j][1]), `${what} lane ${id} point ${j}`));
+      }
     }
 });
 
-test("the transit: a tube across the top and one across the bottom, each labelled at its far left, the router on the top one over the core, Node A dropping up and Node B down", () => {
+test("the transit: a tube across the top and one across the bottom, each labelled at its far left, the router on the top one over the core and drawn again under the bottom one, Node A dropping up and Node B down from their cards' middles", () => {
   const L = layoutCluster(clusterView(everySession(), NOW));
   const t = L.paths.filter((p) => p.kind === "transit");
   const cards = L.cards.map((c) => c.box);
   const [top, bottom] = [L.transit.top, L.transit.bottom];
-  for (const b of L.boxes.filter((x) => x.kind === "card" || x.kind === "head")) assert.ok(b.y > top, b.id);
-  for (const b of cards) assert.ok(b.y + b.h < bottom, b.id);
+  for (const b of cards) assert.ok(b.y > top && b.y + b.h < bottom, b.id);
+  // The pairs' headers across the top, each over its column, above the router (none between a tube and its cards, where the drops run).
+  for (const h of L.heads) {
+    const col = L.cards.find((c) => c.kind === h.p.kind)!.box;
+    assert.deepEqual([h.box.x, h.box.w], [col.x, CW], h.box.id);
+    assert.ok(h.box.y + h.box.h < L.router.y, h.box.id);
+  }
   const right = Math.max(...cards.map((b) => b.x + b.w));
   const left = Math.min(...cards.map((b) => b.x));
   assert.equal(t.length, 2);
@@ -248,13 +265,18 @@ test("the transit: a tube across the top and one across the bottom, each labelle
   for (const b of [lt, lb]) assert.ok(b.x > t[0].pts[0][0] && b.x < left, b.id);
   assert.equal(lt.y + lt.h, top - TUBE_W / 2 - 6);
   assert.equal(lb.y, bottom + TUBE_W / 2 + 6);
-  // The router on the top line, over the middle of the core.
+  // The router on the top line, over the middle of the core; drawn again under the bottom line, its riser up to it.
   const [r0, r1] = L.riser.pts;
   assert.deepEqual([r0, r1], [
     [L.axis, L.router.y + L.router.h],
     [L.axis, top],
   ]);
   assert.ok(Math.abs(L.router.x + L.router.w / 2 - L.axis) < 1);
+  assert.deepEqual(L.stub.pts, [
+    [L.axis, L.ghost.y],
+    [L.axis, bottom],
+  ]);
+  assert.deepEqual([L.ghost.x, L.ghost.w, L.ghost.y - bottom], [L.router.x, L.router.w, top - L.router.y - L.router.h]);
   // The columns: EasyIMS, the core, EasyDNS, the ePDG; Node A over Node B; Node A straight up to the top line, Node B straight down to the bottom one.
   const order = ["ims", "core", "dns", "epdg"].map((k) => L.cards.find((c) => c.kind === k)!.box.x);
   assert.deepEqual([...order].sort((m, n) => m - n), order);
@@ -262,7 +284,7 @@ test("the transit: a tube across the top and one across the bottom, each labelle
     assert.ok(c.onTransit && c.drop && c.tap, c.box.id);
     const [p, q] = c.drop!.pts;
     assert.equal(c.drop!.pts.length, 2);
-    assert.ok(p[0] === q[0] && p[0] > c.box.x && p[0] < c.box.x + CW, c.box.id);
+    assert.ok(p[0] === q[0] && p[0] === c.box.x + CW / 2, c.box.id);
     assert.deepEqual([p[1], q[1]], c.id === "a" ? [c.box.y, top] : [c.box.y + c.box.h, bottom], c.box.id);
     assert.deepEqual(c.tap, q);
   }
@@ -392,8 +414,129 @@ test("a pair that is not set up has no BGP lines; a single node's empty slot has
   assert.deepEqual(L.jumps, []);
 });
 
+
+test("inside each tube every node has its own lane, from its port to the router's: the nearer node by the drops, the farther by the router, the core's straight across, no two meeting", () => {
+  for (const d of IDS)
+    for (const [name, m] of shapes()) {
+      const L = layoutCluster(clusterView(m, NOW), d);
+      const what = `${d}: ${name}`;
+      const inner = TUBE_W / 2 - TUBE_WALL;
+      for (const c of L.cards) {
+        const mine = L.lanes.filter((l) => l.card === c.box.id);
+        assert.equal(mine.length, c.onTransit ? 1 : 0, `${what} ${c.box.id}`);
+        for (const l of mine) {
+          const [y, s] = c.id === "a" ? [L.transit.top, 1] : [L.transit.bottom, -1];
+          assert.equal(l.tube, c.id === "a" ? "transit" : "transit:bottom", l.id);
+          assert.deepEqual(l.pts[0], [c.box.x + CW / 2, y + s * inner], `${what} ${l.id} starts at its port`);
+          const e = l.pts[l.pts.length - 1];
+          assert.ok(e[1] === y - s * inner && Math.abs(e[0] - L.axis) <= ROUTER_PORT / 2 - LANE_W / 2, `${what} ${l.id} ends in the router's port`);
+          for (const q of l.pts) assert.ok(Math.abs(q[1] - y) <= inner, `${what} ${l.id} inside the tube`);
+        }
+      }
+    }
+  // The tracks: EasyIMS and EasyDNS (nearest the router on their sides) by the drops, the ePDG (farther) by the router, the core's straight across.
+  const L = layoutCluster(clusterView(everySession(), NOW));
+  assert.deepEqual(
+    L.lanes.map((l) => [l.id, l.track]),
+    ["ims", "core", "dns", "epdg"].flatMap((k) => ["a", "b"].map((id) => [`lane:${k}:${id}`, k === "core" ? "straight" : k === "epdg" ? "far" : "near"])).sort((p, q) => (p[0].endsWith(":a") === q[0].endsWith(":a") ? 0 : p[0].endsWith(":a") ? -1 : 1)),
+  );
+  assert.deepEqual(L.lanes.find((l) => l.id === "lane:core:a")!.pts, [
+    [L.axis, L.transit.top + TUBE_W / 2 - TUBE_WALL],
+    [L.axis, L.transit.top - TUBE_W / 2 + TUBE_WALL],
+  ]);
+  assert.deepEqual(checkLayout(L).faults, []);
+});
+
+test("each pair's heartbeat is on its column's middle, its ha0 link and replication the same way either side, as in every other pair, each labelled right of its line", () => {
+  for (const d of IDS) {
+    const L = layoutCluster(clusterView(everySession(), NOW), d);
+    for (const { kind, lines } of L.pairLines) {
+      const mid = L.cards.find((c) => c.kind === kind)!.box.x + CW / 2;
+      const at = Object.fromEntries(lines.map((l) => [l.l.key, l.path.pts[0][0] - mid]));
+      const want = { link: -PAIR_DX, heartbeat: 0, replication: PAIR_DX };
+      assert.deepEqual(at, Object.fromEntries(lines.map((l) => [l.l.key, want[l.l.key]])), `${d} ${kind}`);
+      assert.ok(lines.length >= 2 && at.heartbeat === 0, `${d} ${kind}`);
+      for (const l of lines) assert.equal(l.label.x, l.path.pts[0][0] + 8, l.path.id);
+    }
+  }
+});
+
+test("each node card's header: the health chip level with the role badge, the This Host chip clear of both, the host name cut short of them; a wide role puts the health chip under the badge", () => {
+  const L = layoutCluster(clusterView(everySession(), NOW, { kind: "core", node: "b" }));
+  for (const c of L.cards) {
+    const { role, health, host, sub } = c.head;
+    assert.ok(role && health && sub, c.box.id);
+    assert.deepEqual([health!.y, health!.h, health!.x + health!.w + 6], [role!.y, role!.h, role!.x], c.box.id);
+    assert.equal(!!host, c.kind === "core" && c.id === "b", c.box.id);
+  }
+  const here = L.cards.find((c) => c.kind === "core" && c.id === "b")!.head;
+  assert.ok(here.host!.y >= here.role!.y + here.role!.h && here.sub!.x + here.sub!.w <= here.host!.x - 8);
+  // The health chip's words: OK, Failing, Not Known, from the node's own state.
+  const v = clusterView(everySession(), NOW);
+  assert.deepEqual(
+    v.pairs.flatMap((p) => p.nodes.map((n) => n.health.word)),
+    Array(8).fill("OK"),
+  );
+  // A promoting node that reports a fault: the chip under the badge, right-aligned with it, the This Host chip left of it.
+  const n = { ...v.pairs[0].nodes[0], roleWord: "Promoting", health: { word: "Failing" as const, tone: "err" as const, why: "Fault" }, here: true };
+  const coreA = L.cards.find((c) => c.kind === "core" && c.id === "a")!;
+  const h = cardHead(n, coreA.box);
+  assert.ok(h.health!.y >= h.role!.y + h.role!.h && h.health!.x + h.health!.w === h.role!.x + h.role!.w);
+  assert.ok(h.host!.x + h.host!.w <= h.health!.x && h.sub!.x + h.sub!.w <= h.host!.x);
+  assert.deepEqual(checkLayout({ ...base(L), cards: L.cards.map((c) => (c === coreA ? { ...c, head: h } : c)) }).faults, []);
+});
+
+test("a pair's header says its state only when it is not simply OK, in its tone, under its title; it carries no state chip", () => {
+  const m = everySession();
+  m.pairs = m.pairs!.map((p) => (p.kind === "ims" ? { ...p, state: "degraded", reason: "the standby does not follow" } : p.kind === "core" ? single(p) : p));
+  const L = layoutCluster(clusterView(m, NOW));
+  const rows = (k: string) => L.heads.find((h) => h.p.kind === k)!.rows;
+  assert.deepEqual(rows("ims").slice(0, 2).map((r) => [r.text, r.tone]), [["EasyIMS", "ink"], ["State: Degraded", "warn"]]);
+  assert.deepEqual(rows("core")[1].text, "State: Single Node");
+  assert.equal(rows("dns").some((r) => r.text.startsWith("State:")), false);
+  assert.deepEqual(checkLayout(L).faults, []);
+});
+
+test("the BGP session that carries the routes flows on both sides of the core alike: the active core node's with each pair's active node", () => {
+  // As the live core reports it: Core B active, sending 3 to every node of EasyIMS and EasyDNS, Core A 0; EasyIMS A and EasyDNS B active.
+  const m = everySession();
+  m.pairs = m.pairs!.map((p) => (p.kind === "dns" ? { ...p, active: "b", nodes: (p.nodes ?? []).map((n) => ({ ...n, role: n.id === "b" ? "active" : "standby" })), floating: (p.floating ?? []).map((f) => ({ ...f, holder: "b" })) } : p));
+  m.bgp = ["b", "a"].flatMap((f) => ["ims", "dns"].flatMap((to) => ["a", "b"].map((t) => session(f, to, t, "Established", 3600, f === "b" ? 3 : 0))));
+  const live = (x: ClusterModel) => {
+    const L = layoutCluster(clusterView(x, NOW));
+    return L.bgp.filter((b) => b.s.live);
+  };
+  assert.deepEqual(
+    live(m).map((b) => b.id),
+    ["bgp:ims:ba", "bgp:dns:bb"],
+  );
+  // With EasyDNS A active instead, the two are mirror images about the core.
+  const mm = structuredClone(m);
+  mm.pairs = mm.pairs!.map((p) => (p.kind === "dns" ? { ...p, active: "a", nodes: (p.nodes ?? []).map((n) => ({ ...n, role: n.id === "a" ? "active" : "standby" })) } : p));
+  const [i, n] = live(mm);
+  assert.deepEqual([i.id, n.id], ["bgp:ims:ba", "bgp:dns:ba"]);
+  const axis = layoutCluster(clusterView(mm, NOW)).axis;
+  i.path.pts.forEach((p, j) => assert.ok(Math.abs(2 * axis - p[0] - n.path.pts[j][0]) < 0.02 && Math.abs(p[1] - n.path.pts[j][1]) < 0.02, `point ${j}`));
+});
+
+test("the canvas has no hover text of its own: the drawing's words are its label, for screen readers; its parts keep their own", () => {
+  const src = readFileSync(new URL("../components/ha/ClusterDiagram.tsx", import.meta.url), "utf8");
+  const svg = src.match(/<svg viewBox=\{`0 0 \$\{L\.W\} \$\{L\.H\}`\}[^>]*>/);
+  assert.ok(svg, "the drawing's svg");
+  assert.match(svg![0], /role="img" aria-label=\{v\.summary\}/);
+  assert.doesNotMatch(svg![0], /\btitle=/);
+  // The first thing in the drawing is not a <title> (the browser would show it over the whole canvas).
+  const after = src.slice(src.indexOf(svg![0]) + svg![0].length).trimStart();
+  assert.doesNotMatch(after, /^<title>/);
+  // The canvas's frame (Canvas) has no title either.
+  const canvas = src.slice(src.indexOf("function Canvas("), src.indexOf("function ZoomCanvas("));
+  assert.doesNotMatch(canvas.replace(/<ToolButton[^>]*>/g, ""), /\btitle=/);
+  // Its parts do: every node card, pair line and BGP session.
+  for (const part of ["function NodeCard(", "function PairLines(", "function BgpLine("]) assert.match(src.slice(src.indexOf(part), src.indexOf(part) + 4000), /<title>/, part);
+});
+
 const has = (found: { faults: string[] }, re: RegExp) => assert.equal(found.faults.some((p) => re.test(p)), true, `${re}\n${found.faults.join("\n")}`);
-const base = (L: ClusterLayout) => ({ W: L.W, H: L.H, boxes: L.boxes, paths: L.paths, cards: L.cards, jumps: L.jumps });
+const base = (L: ClusterLayout) => ({ W: L.W, H: L.H, boxes: L.boxes, paths: L.paths, cards: L.cards, jumps: L.jumps, lanes: L.lanes });
 
 test("the check finds a broken, bent or misplaced transit, a node without its drop or with its drop to the wrong line, and a line on the transit", () => {
   const L = layoutCluster(clusterView(everySession(), NOW));
@@ -506,6 +649,43 @@ test("the check finds a line through a box, a touch, lines on top of each other 
   has(checkLayout({ ...B, paths: L.paths.map((x) => (x.id === p0.id ? short : x)) }), new RegExp(`^line ${p0.id} does not start on ${p0.ends[0]}$`));
   // Off the canvas.
   has(checkLayout({ ...B, W: L.W - 40 }), /leaves the canvas/);
+});
+
+test("the check finds a drop off its card's middle, a missing riser, a lane missing, outside the tube, off its port or the router's, two lanes too close, a pair's lines off its middle or unlike the others', and a card header's parts colliding", () => {
+  const L = layoutCluster(clusterView(everySession(), NOW));
+  const B = base(L);
+  // A drop from its card's left, and no riser up to the router drawn under the bottom tube.
+  const d = L.paths.find((p) => p.id === "drop:dns:a")!;
+  const moved = { ...d, pts: d.pts.map((q) => [q[0] - 112, q[1]]) as Pt[] };
+  has(checkLayout({ ...B, paths: L.paths.map((p) => (p.id === d.id ? moved : p)) }), /^line drop:dns:a leaves card:dns:a 24 from its left, not from its middle \(136\)$/);
+  has(checkLayout({ ...B, paths: L.paths.filter((p) => p.id !== "riser:bottom") }), /^the bottom transit line has 0 risers to the router, not one$/);
+  // A lane missing, a lane off the tube, one that starts away from its port, one that ends short of the router's port.
+  const ims = L.lanes.find((l) => l.id === "lane:ims:a")!;
+  const others = L.lanes.filter((l) => l !== ims);
+  has(checkLayout({ ...B, lanes: others }), /^card:ims:a has 0 lanes in the transit, not one$/);
+  const lane = (pts: Pt[]) => checkLayout({ ...B, lanes: [...others, { ...ims, pts }] });
+  const [p0, p1, p2, p3] = ims.pts;
+  has(lane([p0, [p1[0], p1[1] + 6], [p2[0], p2[1] + 6], p3]), /^lane lane:ims:a leaves the tube at/);
+  has(lane([p0, [p1[0], p1[1] + 3], [p2[0], p2[1] + 3], p3]), /^lane lane:ims:a runs along the tube's wall at/);
+  has(lane([[p0[0] + 30, p0[1]], [p1[0] + 30, p1[1]], p2, p3]), /^lane lane:ims:a does not start at card:ims:a's port$/);
+  has(lane([p0, p1, [p2[0] - 40, p2[1]], [p3[0] - 40, p3[1]]]), /^lane lane:ims:a does not end in the router's port$/);
+  // Two lanes on one track, and two closer than LANE_SEP.
+  const dns = L.lanes.find((l) => l.id === "lane:dns:a")!;
+  const epdg = L.lanes.find((l) => l.id === "lane:epdg:a")!;
+  const onDns = { ...epdg, pts: epdg.pts.map((q, i) => (i === 1 || i === 2 ? [q[0], dns.pts[1][1]] : q)) as Pt[] };
+  has(checkLayout({ ...B, lanes: L.lanes.map((l) => (l === epdg ? onDns : l)) }), /^lanes lane:dns:a and lane:epdg:a meet at/);
+  const tight = { ...epdg, pts: epdg.pts.map((q, i) => (i === 2 || i === 3 ? [dns.pts[2][0] + LANE_SEP - 1, q[1]] : q)) as Pt[] };
+  has(checkLayout({ ...B, lanes: L.lanes.map((l) => (l === epdg ? tight : l)) }), /^lanes lane:dns:a and lane:epdg:a run 3 apart$/);
+  // A heartbeat off its column's middle, a pair's lines unlike either side, and unlike the other pairs'.
+  const shift = (id: string, dx: number) => L.paths.map((p) => (p.id === id ? { ...p, pts: p.pts.map((q) => [q[0] + dx, q[1]]) as Pt[] } : p));
+  has(checkLayout({ ...B, paths: shift("pair:dns:heartbeat", 12) }), /^the heartbeat of dns is 12 from the middle of its column, not on it$/);
+  has(checkLayout({ ...B, paths: shift("pair:core:replication", -10) }), /^the ha0 link and the replication of core are 90 and 80 either side of its heartbeat, not the same$/);
+  has(checkLayout({ ...B, paths: shift("pair:epdg:link", 10) }), /^the lines of epdg are 80 either side of its heartbeat; the other pairs' 90$/);
+  // A card header whose health chip lies over the title, and one not level with its role badge.
+  const c = L.cards.find((x) => x.box.id === "card:core:a")!;
+  const cards = (head: typeof c.head) => L.cards.map((x) => (x === c ? { ...c, head } : x));
+  has(checkLayout({ ...B, cards: cards({ ...c.head, health: { ...c.head.health!, x: c.head.title.x + 10 } }) }), /^card:core:a's title and health chip collide$/);
+  has(checkLayout({ ...B, cards: cards({ ...c.head, health: { ...c.head.health!, y: c.head.health!.y + 3 } }) }), /^card:core:a's health chip is neither level with its role badge nor right under it$/);
 });
 
 test("the check finds a line without a label at an end or with two there, an end label away from its end, a label over a line jump or a line's end", () => {
