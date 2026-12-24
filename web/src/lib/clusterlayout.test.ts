@@ -3,7 +3,9 @@
 // straight tube across the top above every card and one across the bottom
 // below every card, Node A drops to the top one and Node B to the bottom one
 // by a line of its own from its card's middle, and nothing else touches it;
-// inside the tubes every node has its own lane from its port to the router's,
+// the upstream router is centred on the top tube and again under the bottom
+// one, its riser from its middle; inside the tubes every node has its own
+// lane from its port to the router's,
 // no two meeting; each pair's lines are evenly spaced about its column's
 // middle (three or two alike), as in every pair, and its header is centred
 // over the column, in line with its drops, no two headers overlapping; every
@@ -232,16 +234,10 @@ test("in every design the gap to EasyIMS is the mirror image of the gap to EasyD
       }
       const [ji, jn] = [L.jumps.find((j) => j.on === "bgp:ims:ab")!, L.jumps.find((j) => j.on === "bgp:dns:ab")!];
       assert.ok(near(mx(ji.at[0]), jn.at[0]) && near(ji.at[1], jn.at[1]) && near(-ji.n[0], jn.n[0]) && near(ji.n[1], jn.n[1]), what);
-      // EasyIMS's lanes the mirror images of EasyDNS's.
-      for (const id of ["a", "b"]) {
-        const [i, n] = [L.lanes.find((l) => l.id === `lane:ims:${id}`)!, L.lanes.find((l) => l.id === `lane:dns:${id}`)!];
-        assert.equal(i.track, n.track, `${what} lane ${id}`);
-        i.pts.forEach((p, j) => assert.ok(near(mx(p[0]), n.pts[j][0]) && near(p[1], n.pts[j][1]), `${what} lane ${id} point ${j}`));
-      }
     }
 });
 
-test("the transit: a tube across the top and one across the bottom, each labelled at its far left, the router on the top one over the core and drawn again under the bottom one, Node A dropping up and Node B down from their cards' middles", () => {
+test("the transit: a tube across the top and one across the bottom, each labelled at its far left, the router centred on the top one and drawn again centred under the bottom one, Node A dropping up and Node B down from their cards' middles", () => {
   const L = layoutCluster(clusterView(everySession(), NOW));
   const t = L.paths.filter((p) => p.kind === "transit");
   const cards = L.cards.map((c) => c.box);
@@ -270,16 +266,18 @@ test("the transit: a tube across the top and one across the bottom, each labelle
   for (const b of [lt, lb]) assert.ok(b.x > t[0].pts[0][0] && b.x < left, b.id);
   assert.equal(lt.y + lt.h, top - TUBE_W / 2 - 6);
   assert.equal(lb.y, bottom + TUBE_W / 2 + 6);
-  // The router on the top line, over the middle of the core; drawn again under the bottom line, its riser up to it.
+  // The router centred on the top line (halfway between its ends), its riser from its middle; drawn again centred under the bottom line, its riser up to it.
+  assert.equal(L.hub, (t[0].pts[0][0] + t[0].pts[1][0]) / 2);
+  assert.equal(L.hub, (t[1].pts[0][0] + t[1].pts[1][0]) / 2);
   const [r0, r1] = L.riser.pts;
   assert.deepEqual([r0, r1], [
-    [L.axis, L.router.y + L.router.h],
-    [L.axis, top],
+    [L.hub, L.router.y + L.router.h],
+    [L.hub, top],
   ]);
-  assert.ok(Math.abs(L.router.x + L.router.w / 2 - L.axis) < 1);
+  assert.equal(L.router.x + L.router.w / 2, L.hub);
   assert.deepEqual(L.stub.pts, [
-    [L.axis, L.ghost.y],
-    [L.axis, bottom],
+    [L.hub, L.ghost.y],
+    [L.hub, bottom],
   ]);
   assert.deepEqual([L.ghost.x, L.ghost.w, L.ghost.y - bottom], [L.router.x, L.router.w, top - L.router.y - L.router.h]);
   // The columns: EasyIMS, the core, EasyDNS, the ePDG; Node A over Node B; Node A straight up to the top line, Node B straight down to the bottom one.
@@ -420,7 +418,7 @@ test("a pair that is not set up has no BGP lines; a single node's empty slot has
 });
 
 
-test("inside each tube every node has its own lane, from its port to the router's: the nearer node by the drops, the farther by the router, the core's straight across, no two meeting", () => {
+test("inside each tube every node has its own lane, from its port to the router's: the nearer node by the drops, the farther by the router, no two meeting, each side the mirror of the other", () => {
   for (const d of IDS)
     for (const [name, m] of shapes()) {
       const L = layoutCluster(clusterView(m, NOW), d);
@@ -434,22 +432,47 @@ test("inside each tube every node has its own lane, from its port to the router'
           assert.equal(l.tube, c.id === "a" ? "transit" : "transit:bottom", l.id);
           assert.deepEqual(l.pts[0], [c.box.x + CW / 2, y + s * inner], `${what} ${l.id} starts at its port`);
           const e = l.pts[l.pts.length - 1];
-          assert.ok(e[1] === y - s * inner && Math.abs(e[0] - L.axis) <= ROUTER_PORT / 2 - LANE_W / 2, `${what} ${l.id} ends in the router's port`);
+          assert.ok(e[1] === y - s * inner && Math.abs(e[0] - L.hub) <= ROUTER_PORT / 2 - LANE_W / 2, `${what} ${l.id} ends in the router's port`);
           for (const q of l.pts) assert.ok(Math.abs(q[1] - y) <= inner, `${what} ${l.id} inside the tube`);
         }
       }
     }
-  // The tracks: EasyIMS and EasyDNS (nearest the router on their sides) by the drops, the ePDG (farther) by the router, the core's straight across.
+  // The tracks: the core and EasyDNS (nearest the router on their sides) by the drops, EasyIMS and the ePDG (farther) by the router.
   const L = layoutCluster(clusterView(everySession(), NOW));
   assert.deepEqual(
     L.lanes.map((l) => [l.id, l.track]),
-    ["ims", "core", "dns", "epdg"].flatMap((k) => ["a", "b"].map((id) => [`lane:${k}:${id}`, k === "core" ? "straight" : k === "epdg" ? "far" : "near"])).sort((p, q) => (p[0].endsWith(":a") === q[0].endsWith(":a") ? 0 : p[0].endsWith(":a") ? -1 : 1)),
+    ["ims", "core", "dns", "epdg"].flatMap((k) => ["a", "b"].map((id) => [`lane:${k}:${id}`, k === "core" || k === "dns" ? "near" : "far"])).sort((p, q) => (p[0].endsWith(":a") === q[0].endsWith(":a") ? 0 : p[0].endsWith(":a") ? -1 : 1)),
   );
-  assert.deepEqual(L.lanes.find((l) => l.id === "lane:core:a")!.pts, [
-    [L.axis, L.transit.top + TUBE_W / 2 - TUBE_WALL],
-    [L.axis, L.transit.top - TUBE_W / 2 + TUBE_WALL],
-  ]);
+  // Each side the mirror of the other about the router: EasyIMS's lane the ePDG's (as far out), the core's EasyDNS's from its track on (its turn into the port).
+  const mx = (x: number) => 2 * L.hub - x;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
+  for (const id of ["a", "b"]) {
+    const lane = (k: string) => L.lanes.find((l) => l.id === `lane:${k}:${id}`)!;
+    for (const [l, r, from] of [["ims", "epdg", 0], ["core", "dns", 2]] as const) {
+      const [i, n] = [lane(l), lane(r)];
+      assert.equal(i.pts.length, n.pts.length, `${l} ${r} ${id}`);
+      i.pts.forEach((p, j) => assert.ok(near(p[1], n.pts[j][1]) && (j < from || near(mx(p[0]), n.pts[j][0])), `${l} ${r} ${id} point ${j}`));
+    }
+  }
   assert.deepEqual(checkLayout(L).faults, []);
+});
+
+test("each router is centred on its tube (the top one on the top tube, the one drawn again under the bottom tube), its riser from its middle, clear of every header and card, in every design and shape and from every host", () => {
+  for (const d of IDS)
+    for (const [name, m] of shapes())
+      for (const here of HERES) {
+        const L = layoutCluster(clusterView(m, NOW, here), d);
+        const what = `${d}: ${name} (here: ${hereName(here)})`;
+        for (const [b, riser, tube] of [[L.router, L.riser, "transit"], [L.ghost, L.stub, "transit:bottom"]] as const) {
+          const t = L.paths.find((p) => p.id === tube)!;
+          const mid = (t.pts[0][0] + t.pts[1][0]) / 2;
+          assert.ok(Math.abs(b.x + b.w / 2 - mid) <= 1, `${what} ${b.id} on ${tube}'s middle`);
+          assert.ok(riser.pts.every((q) => Math.abs(q[0] - (b.x + b.w / 2)) <= 0.5), `${what} ${riser.id} from ${b.id}'s middle`);
+          for (const o of [...L.heads.map((h) => h.box), ...L.cards.map((c) => c.box)])
+            assert.ok(b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y, `${what} ${b.id} clear of ${o.id}`);
+        }
+        assert.ok(L.router.y + L.router.h < L.transit.top && L.ghost.y > L.transit.bottom, what);
+      }
 });
 
 test("each pair's lines are evenly spaced about its column's middle, as in every other pair: three with the heartbeat on it, two one either side of it, one on it; each labelled right of its line", () => {
@@ -697,14 +720,24 @@ test("the check finds a drop off its card's middle, a missing riser, a lane miss
   const moved = { ...d, pts: d.pts.map((q) => [q[0] - 112, q[1]]) as Pt[] };
   has(checkLayout({ ...B, paths: L.paths.map((p) => (p.id === d.id ? moved : p)) }), /^line drop:dns:a leaves card:dns:a 24 from its left, not from its middle \(136\)$/);
   has(checkLayout({ ...B, paths: L.paths.filter((p) => p.id !== "riser:bottom") }), /^the bottom transit line has 0 risers to the router, not one$/);
+  // A router off its tube's middle (the top one, and the one drawn again under the bottom tube), its riser with it.
+  const offHub = (id: string, rid: string, dx: number) => ({
+    ...B,
+    boxes: L.boxes.map((b) => (b.id === id ? { ...b, x: b.x + dx } : b)),
+    paths: L.paths.map((p) => (p.id === rid ? { ...p, pts: p.pts.map((q) => [q[0] + dx, q[1]]) as Pt[] } : p)),
+  });
+  has(checkLayout(offHub("router", "riser", -196)), /^router is centred -196 from the middle of transit, not on it$/);
+  has(checkLayout(offHub("router:bottom", "riser:bottom", 40)), /^router:bottom is centred 40 from the middle of transit:bottom, not on it$/);
+  assert.ok(!checkLayout(offHub("router", "riser", 0.8)).faults.some((f) => f.startsWith("router is centred")));
   // A lane missing, a lane off the tube, one that starts away from its port, one that ends short of the router's port.
   const ims = L.lanes.find((l) => l.id === "lane:ims:a")!;
   const others = L.lanes.filter((l) => l !== ims);
   has(checkLayout({ ...B, lanes: others }), /^card:ims:a has 0 lanes in the transit, not one$/);
   const lane = (pts: Pt[]) => checkLayout({ ...B, lanes: [...others, { ...ims, pts }] });
   const [p0, p1, p2, p3] = ims.pts;
-  has(lane([p0, [p1[0], p1[1] + 6], [p2[0], p2[1] + 6], p3]), /^lane lane:ims:a leaves the tube at/);
-  has(lane([p0, [p1[0], p1[1] + 3], [p2[0], p2[1] + 3], p3]), /^lane lane:ims:a runs along the tube's wall at/);
+  const out = Math.sign(p1[1] - L.transit.top);
+  has(lane([p0, [p1[0], p1[1] + 6 * out], [p2[0], p2[1] + 6 * out], p3]), /^lane lane:ims:a leaves the tube at/);
+  has(lane([p0, [p1[0], p1[1] + 3 * out], [p2[0], p2[1] + 3 * out], p3]), /^lane lane:ims:a runs along the tube's wall at/);
   has(lane([[p0[0] + 30, p0[1]], [p1[0] + 30, p1[1]], p2, p3]), /^lane lane:ims:a does not start at card:ims:a's port$/);
   has(lane([p0, p1, [p2[0] - 40, p2[1]], [p3[0] - 40, p3[1]]]), /^lane lane:ims:a does not end in the router's port$/);
   // Two lanes on one track, and two closer than LANE_SEP.
