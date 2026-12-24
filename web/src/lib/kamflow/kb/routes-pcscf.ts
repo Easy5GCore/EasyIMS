@@ -1021,8 +1021,8 @@ export const pcscfRoutes: RouteDoc[] = [
     title: "Media flags: towards a UE over UDP/TCP",
     purpose:
       "The case EasyIMS uses for every terminating INVITE. Adds `;rm=7` to the Record-Route and stores the rtpengine flags in AVPs: " +
-      "the offer to the UE with `replace-origin replace-session-connection ICE=force RTP/AVP`, the answer towards the core with `ICE=remove`. " +
-      "`NATMANAGE` passes these flags to `rtpengine_manage()` and changes `ICE=force` to `ICE=remove` for a call from a real UE.",
+      "the offer to the UE with `replace-origin replace-session-connection ICE=remove RTP/AVP`, the answer towards the core with `ICE=remove` too: " +
+      "phones on UDP/TCP never get ICE. `NATMANAGE` passes these flags to `rtpengine_manage()`.",
     related: ["", "DEC_RTP", "NATMANAGE"],
   },
   {
@@ -1031,7 +1031,7 @@ export const pcscfRoutes: RouteDoc[] = [
     name: "DEC_RTP",
     title: "Media flags: from a UE over UDP/TCP",
     purpose:
-      "The case EasyIMS uses for every originating INVITE. Adds `;rm=8` to the Record-Route; offer flags towards the core remove ICE, answer flags towards the UE force ICE, both RTP/AVP with origin and connection addresses replaced by rtpengine's.",
+      "The case EasyIMS uses for every originating INVITE. Adds `;rm=8` to the Record-Route; offer flags towards the core and answer flags towards the UE both remove ICE (`ICE=remove`: a phone that offered no ICE must not get ICE candidates back), both RTP/AVP with origin and connection addresses replaced by rtpengine's.",
     related: ["", "ENC_RTP", "NATMANAGE"],
   },
   {

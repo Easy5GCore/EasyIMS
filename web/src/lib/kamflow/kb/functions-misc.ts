@@ -577,11 +577,11 @@ export const miscFunctions: FnDoc[] = [
       "- A 1xx/2xx with SDP to an INVITE without SDP: **offer** (late offer).\n\n" +
       "Flags come from the ENC_* / DEC_* routes in route/rtp.cfg, chosen by the UE's transport. For a UE on " +
       "UDP/TCP, DEC_RTP (MO) offers towards the core with `replace-origin replace-session-connection " +
-      "ICE=remove RTP AVP` and answers towards the UE with `ICE=force`. ENC_RTP (MT) is the mirror. " +
+      "ICE=remove RTP AVP` and answers towards the UE with `ICE=remove` too. ENC_RTP (MT) is the mirror. " +
       "`replace-origin` and `replace-session-connection` rewrite the o= and session c= addresses. " +
       "`ICE=force` makes rtpengine the only ICE candidate; `ICE=remove` strips ICE. `RTP AVP` selects plain " +
-      "RTP/AVP. For real UE-to-UE calls the script changes `ICE=force` to `ICE=remove` on both sides, so no " +
-      "ICE goes to the phones.\n\n" +
+      "RTP/AVP. Phones on UDP/TCP never get ICE: not in UE-to-UE calls, and not in calls the IMS answers " +
+      "itself (the test number, voicemail).\n\n" +
       "Calls without flags (in-dialog requests and replies, BYE, failure_route) reuse the call's existing " +
       "rtpengine session. Initial offers and answers are protected by `sht_lock` and dialog-variable flags, " +
       "so a retransmission does not create a second relay.",
