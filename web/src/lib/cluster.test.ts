@@ -1,10 +1,11 @@
 // Run: npm --prefix web test. The cluster diagram's model: four pairs, both
 // nodes of each always drawn, the floating addresses on their holder, This
-// Host, the pairs' own lines and their links to the core.
+// Host, each node's own health, the pair's state when not simply OK, the
+// pairs' own lines and their links to the core.
 // SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see cluster.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ageWords, CLUSTER_KINDS, clusterView, pairLines, pairsOf, roleView, upWords, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
+import { ageWords, CLUSTER_KINDS, clusterView, nodeHealth, pairLines, pairsOf, roleView, upWords, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
 
 const AT = "2026-01-01T10:00:00Z";
 const NOW = Date.parse(AT) + 3000;
@@ -158,6 +159,46 @@ test("roles: active green, standby blue, a node that does not answer is down", (
   const n = clusterView(m, NOW).pairs[3].nodes[1];
   assert.equal(n.roleWord, "Down");
   assert.equal(n.attach, "down");
+});
+
+test("each node's own health: OK when it answers or its pair reports its role, Failing when it does not answer or reports a fault, Not Known otherwise; the pair's state only when it is not simply OK", () => {
+  // The fixture's ePDG is not known: its nodes' health neither, its state said.
+  const v = clusterView(fixture(), NOW);
+  assert.deepEqual(
+    v.pairs.flatMap((p) => p.nodes.map((n) => n.health.word)),
+    ["OK", "OK", "OK", "OK", "Not Known", "Not Known", "OK", "OK"],
+  );
+  assert.deepEqual(
+    v.pairs.map((p) => p.stateLine),
+    [null, null, { text: "State: Unknown", tone: "neutral" }, null],
+  );
+  assert.deepEqual(nodeHealth({ id: "a", role: "standby", answering: true }, true), { word: "OK", tone: "ok", why: "Answering" });
+  assert.deepEqual(nodeHealth({ id: "a", role: "active" }, true), { word: "OK", tone: "ok", why: "Its Pair Reports Its Role" });
+  assert.deepEqual(nodeHealth({ id: "a", role: "unknown", answering: false, detail: "connection refused" }, true), { word: "Failing", tone: "err", why: "Not Answering: Connection refused" });
+  assert.deepEqual(nodeHealth({ id: "a", role: "fault", answering: true }, true), { word: "Failing", tone: "err", why: "In Fault" });
+  assert.deepEqual(nodeHealth({ id: "a", role: "active", answering: true, detail: "two units failed" }, true), { word: "Failing", tone: "err", why: "Two units failed" });
+  assert.deepEqual(nodeHealth({ id: "a", role: "unknown" }, true), { word: "Not Known", tone: "neutral", why: "Not Known" });
+  assert.deepEqual(nodeHealth({ id: "a", role: "active", answering: true }, false).word, "Not Known");
+  assert.deepEqual(nodeHealth(undefined, true).word, "Not Known");
+  // A degraded pair, a pair whose nodes are not known and a single node: the state line in their tones; a single node's empty slot has no chip.
+  const m = fixture();
+  m.pairs![1] = { ...m.pairs![1], state: "degraded", reason: "the standby does not follow" };
+  m.pairs![2] = { ...m.pairs![2], state: "unknown", nodes: [] };
+  m.pairs![0] = { ...m.pairs![0], paired: false, active: "a", nodes: [{ id: "a", hostname: "CORE-00101", role: "single", answering: true }], health: null };
+  const w = clusterView(m, NOW);
+  assert.deepEqual(
+    w.pairs.map((p) => p.stateLine),
+    [{ text: "State: Single Node", tone: "neutral" }, { text: "State: Degraded", tone: "warn" }, { text: "State: Unknown", tone: "neutral" }, null],
+  );
+  assert.deepEqual(
+    w.pairs.map((p) => p.nodes.map((n) => n.health.word)),
+    [
+      ["OK", ""],
+      ["OK", "OK"],
+      ["Not Known", "Not Known"],
+      ["OK", "OK"],
+    ],
+  );
 });
 
 test("the pair lines: ha0 link, heartbeat and replication from the active node", () => {
