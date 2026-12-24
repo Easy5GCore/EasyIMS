@@ -503,6 +503,16 @@ export const scscfIcscfNames: NameDoc[] = [
   },
   {
     type: "regex",
+    name: String.raw`^(Event|o)([ \t]*):([ \t]*)presence([ \t;]|$)`,
+    component: "scscf",
+    summary:
+      "Matches a header line `Event: presence` (or the compact form `o: presence`), with optional spaces or tabs around the colon: a SUBSCRIBE for the presence event package. `search()` tries it on every line of the message, case-insensitively.",
+    details:
+      "`presence` must end the event name: the last group accepts a space, a tab, a `;` (event parameters follow) or the end of the line (`$`), so `presence.winfo` does not match. EasyIMS has no presence server, so the S-CSCF answers these with 489 Bad Event instead of routing them to the phone.",
+    ref: "RFC 3856, RFC 6665",
+  },
+  {
+    type: "regex",
     name: String.raw`^(Event|o)([ \t]*):([ \t]*)reg`,
     component: "icscf",
     summary:
