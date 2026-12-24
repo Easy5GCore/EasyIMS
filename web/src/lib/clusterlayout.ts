@@ -8,10 +8,10 @@
  * The picture: the pairs' headers across the top, then the L3 transit drawn
  * twice, as a tube across the top and another across the bottom (one OSPF
  * segment), each labelled at its far left. The upstream router sits on the
- * top tube, over the middle of the packet core, and is drawn again, faint,
- * under the bottom one (the same router: one segment). Between the tubes the
- * pairs stand in columns, EasyIMS, the core, EasyDNS, then the ePDG: Node A
- * in the top row, dropping up from its middle to the top tube, Node B in the
+ * top tube, centred on it (halfway between its ends), and is drawn again,
+ * faint, centred under the bottom one (the same router: one segment). Between
+ * the tubes the pairs stand in columns, EasyIMS, the core, EasyDNS, then the
+ * ePDG: Node A in the top row, dropping up from its middle to the top tube, Node B in the
  * bottom row, dropping down to the bottom tube, and the pair's own lines
  * straight between them, evenly spaced about the column's middle (three: the
  * heartbeat on it, the ha0 link and the replication either side; two: one
@@ -283,8 +283,10 @@ export interface ClusterLayout {
   /** Every card's height and rows. */
   ch: number;
   rowsN: number;
-  /** The mirror line: the middle of the core's column. */
+  /** The mirror line: the middle of the core's column (the BGP sessions either side of it mirror each other). */
   axis: number;
+  /** The router's place: the middle of the tubes (halfway between their ends), where its riser meets the top tube and the bottom one's meets it again. */
+  hub: number;
   heads: LHead[];
   cards: LCard[];
   pairLines: { kind: ClusterKind; lines: LPairLine[] }[];
@@ -583,13 +585,14 @@ export function jumpsOf(paths: LPath[], axis: number): LJump[] {
 /**
  * lanesOf is every node's lane inside its tube: up (Node A) or down (Node B)
  * from its port onto its track, along it towards the router, then across
- * into the router's port (the router is over the top tube's axis, and again
- * under the bottom one's). On each side of the axis the nearer node takes the
- * near track (by the drops) and turns into the port first, the farther node
- * the far track (by the router), turning in further out: so no two lanes
- * meet. A node right under (or over) the router goes straight across.
+ * into the router's port at hub (the router stands over the top tube there,
+ * and again under the bottom one). On each side of the hub the nearer node
+ * takes the near track (by the drops) and turns into the port first, the
+ * farther node the far track (by the router), turning in further out: so no
+ * two lanes meet. A node right under (or over) the router goes straight
+ * across.
  */
-export function lanesOf(cards: LCard[], axis: number, top: number, bottom: number): LLane[] {
+export function lanesOf(cards: LCard[], hub: number, top: number, bottom: number): LLane[] {
   const inner = TUBE_W / 2 - TUBE_WALL;
   const out: LLane[] = [];
   for (const [tube, y, id] of [["transit", top, "a"], ["transit:bottom", bottom, "b"]] as const) {
@@ -599,15 +602,15 @@ export function lanesOf(cards: LCard[], axis: number, top: number, bottom: numbe
     for (const c of mine) {
       const px = c.tap![0];
       const lane = { id: `lane:${c.kind}:${c.id}`, card: c.box.id, tube };
-      if (Math.abs(px - axis) < 0.5) {
+      if (Math.abs(px - hub) < 0.5) {
         out.push({ ...lane, track: "straight", pts: [[px, y + s * inner], [px, y - s * inner]] });
         continue;
       }
-      const side = Math.sign(px - axis);
-      const rank = mine.filter((o) => Math.sign(o.tap![0] - axis) === side && Math.abs(o.tap![0] - axis) > 0.5 && Math.abs(o.tap![0] - axis) < Math.abs(px - axis)).length;
+      const side = Math.sign(px - hub);
+      const rank = mine.filter((o) => Math.sign(o.tap![0] - hub) === side && Math.abs(o.tap![0] - hub) > 0.5 && Math.abs(o.tap![0] - hub) < Math.abs(px - hub)).length;
       const far = rank > 0;
       const ty = y + s * (far ? -LANE_TRACK : LANE_TRACK);
-      const tx = axis + side * LANE_TURN[Math.min(rank, LANE_TURN.length - 1)];
+      const tx = hub + side * LANE_TURN[Math.min(rank, LANE_TURN.length - 1)];
       out.push({ ...lane, track: far ? "far" : "near", pts: [[px, y + s * inner], [px, ty], [tx, ty], [tx, y - s * inner]] });
     }
   }
@@ -636,6 +639,8 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
   const lastRight = colX[DRAW_ORDER[DRAW_ORDER.length - 1]] + CW;
   const x2 = lastRight + BUS_PAD;
   const axis = colX.core + CW / 2;
+  // The router's place: the middle of the tubes, halfway between their ends.
+  const hub = (x1 + x2) / 2;
 
   // Down: the headers, the router, the top tube, Node A's row, the pair's lines, Node B's row, the bottom tube, the router again.
   const hr = Object.fromEntries(DRAW_ORDER.map((k) => [k, headRows(by[k], CW)])) as Record<ClusterKind, ReturnType<typeof headRows>>;
@@ -670,11 +675,11 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
     }),
   );
 
-  // The router on the top tube, over the middle of the core, and again under the bottom tube; each tube's label at its far left, outside it.
-  const router: LBox = { id: "router", kind: "router", x: axis - ROUTER.w / 2, y: RY, w: ROUTER.w, h: ROUTER.h };
-  const riser: LPath = { id: "riser", kind: "riser", pts: [[axis, RY + ROUTER.h], [axis, TOP]], ends: ["router"] };
-  const ghost: LBox = { id: "router:bottom", kind: "router", x: axis - ROUTER.w / 2, y: BOT + RISER_H, w: ROUTER.w, h: GHOST_H };
-  const stub: LPath = { id: "riser:bottom", kind: "riser", pts: [[axis, ghost.y], [axis, BOT]], ends: [ghost.id] };
+  // The router centred on the top tube, and again centred under the bottom tube, each with its riser from its middle; each tube's label at its far left, outside it.
+  const router: LBox = { id: "router", kind: "router", x: hub - ROUTER.w / 2, y: RY, w: ROUTER.w, h: ROUTER.h };
+  const riser: LPath = { id: "riser", kind: "riser", pts: [[hub, RY + ROUTER.h], [hub, TOP]], ends: ["router"] };
+  const ghost: LBox = { id: "router:bottom", kind: "router", x: hub - ROUTER.w / 2, y: BOT + RISER_H, w: ROUTER.w, h: GHOST_H };
+  const stub: LPath = { id: "riser:bottom", kind: "riser", pts: [[hub, ghost.y], [hub, BOT]], ends: [ghost.id] };
   const label = (of: string, y: number, lines: [string, string], up: boolean) => {
     const w = Math.ceil(Math.max(textW(lines[0], 13, false, true), textW(lines[1], 12)));
     const h = 34;
@@ -685,7 +690,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
   const transit: LTransit = { paths: transitPaths, labels, top: TOP, bottom: BOT, legend: "Transit: One Segment, Drawn Top and Bottom: Node A Drops Up to It, Node B Down" };
 
   // Each node's lane in its tube, from its port to the router's: the nearer node on each side of the router on the near track, the farther on the far one.
-  const lanes = lanesOf(cards, axis, TOP, BOT);
+  const lanes = lanesOf(cards, hub, TOP, BOT);
 
   // Each pair's own lines, straight down from Node A to Node B about the column's middle, each labelled right of it: its title and state in the middle, each end's words by that end.
   const pairLines = DRAW_ORDER.map((kind) => {
@@ -772,7 +777,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
     ...bgp.flatMap((b) => b.ends.map((e) => e.box)),
     footer,
   ];
-  return { design, W, H, ch, rowsN, axis, heads, cards, pairLines, transit, riser, router, ghost, stub, lanes, bgp, footer, boxes, paths, jumps };
+  return { design, W, H, ch, rowsN, axis, hub, heads, cards, pairLines, transit, riser, router, ghost, stub, lanes, bgp, footer, boxes, paths, jumps };
 }
 
 // ---------------------------------------------------------------- the check
@@ -917,7 +922,8 @@ export interface LayoutCheck {
  * - a node has no drop, its drop does not leave the middle of its card or
  *   does not reach its transit line (Node A the top one, Node B the bottom
  *   one); the router has no riser to the top line from its middle, or the
- *   bottom line none to the router drawn under it; any other line touches the
+ *   bottom line none to the router drawn under it; a router (top or bottom)
+ *   is not centred on its tube (within 1); any other line touches the
  *   transit, or comes within MIN_SEP of its tube (TUBE_W wide);
  * - a node has no lane in its tube, or more than one; a lane leaves the
  *   tube's inside (or runs along its wall), does not start at its node's port
@@ -986,6 +992,14 @@ export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths"
   if (downs.length !== 1) P.push(`the bottom transit line has ${downs.length} risers to the router, not one`);
   for (const r of ups) if (!onRun(r.pts[r.pts.length - 1], top)) P.push(`line ${r.id} does not reach the top transit line`);
   for (const r of downs) if (!onRun(r.pts[r.pts.length - 1], bottom)) P.push(`line ${r.id} does not reach the bottom transit line`);
+  // Each router centred on its tube (halfway between its ends): the top one on the top tube, the one drawn again on the bottom tube.
+  for (const [rid, tid] of [["router", "transit"], ["router:bottom", "transit:bottom"]] as const) {
+    const b = byId.get(rid);
+    const t = L.paths.find((p) => p.id === tid);
+    if (!b || !t) continue;
+    const off = b.x + b.w / 2 - (t.pts[0][0] + t.pts[t.pts.length - 1][0]) / 2;
+    if (Math.abs(off) > 1) P.push(`${rid} is centred ${Math.round(off * 10) / 10} from the middle of ${tid}, not on it`);
+  }
   // Every drop and riser leaves the middle of its card or router.
   for (const p of L.paths) {
     if (p.kind !== "drop" && p.kind !== "riser") continue;

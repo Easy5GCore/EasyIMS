@@ -4,8 +4,8 @@
     "src/components/ha/ClusterDiagram.tsx": "dbc0328e31b16037a6026093a7eea70196450c70951f1e71d6a2a41f9b66ad61",
     "src/lib/cluster.test.ts": "82d1cb57941c85864c4f3bd7dffdb1e8072c07f87184ede0416ffcd707acc802",
     "src/lib/cluster.ts": "2d5c22785c2f1c281363e781834e54cc7e2b5dd97d87470cef5d7d9a1bf28297",
-    "src/lib/clusterlayout.test.ts": "aba27c6000d914994c91f1f6ac8586aa387e5619d71c080c0c5b9ade1a42a694",
-    "src/lib/clusterlayout.ts": "2bf80dd046ccc3a126c4145f7dcbea3aaf31a53f3dfceccba3b0e726142f8a01",
+    "src/lib/clusterlayout.test.ts": "8eea00c2b8644b80179f68bd7b9090ba15c42fafafc2b19073519c7575857d94",
+    "src/lib/clusterlayout.ts": "40083a2faeb57c8fddc3d50d7e74f377601fd059b829b99244b2185d09b380a1",
     "src/lib/clustershared.test.ts": "0be20be1f2a21806715139072e3faac99db6b0de971ec09ddda83be5a425e07d"
   }
 }
