@@ -1,21 +1,22 @@
 // Run: npm --prefix web test. The cluster diagram's layout is clean in every
-// shape of the cluster and from every host: the transit is a straight line
-// across the top above every card and one across the bottom below every card,
-// Node A drops to the top one and Node B to the bottom one by a line of its
-// own, and nothing else touches it; every crossing is two lines at a right
-// angle, drawn as a line jump on the line the rule says, with room around it,
-// and there are exactly the fewest possible (one in each gap beside the core
-// where both diagonals are drawn);
-// the gap to EasyIMS is the mirror image of the gap to EasyDNS; no two lines
-// touch or run on top of each other or close, no line runs through a box, no
-// label overlaps or strays from its line, nothing leaves the canvas; and
+// design, every shape of the cluster and from every host: the transit is a
+// straight tube across the top above every card and one across the bottom
+// below every card, Node A drops to the top one and Node B to the bottom one
+// by a line of its own, and nothing else touches it; every crossing is two
+// lines at a right angle, drawn as a line jump on the line the rule says, with
+// room around it, and there are exactly the fewest possible (one in each gap
+// beside the core where both diagonals are drawn); the gap to EasyIMS is the
+// mirror image of the gap to EasyDNS; no two lines touch or run on top of
+// each other or close, no line runs through a box, no label overlaps another
+// label, a card, a line or a line jump, or strays from its line; every pair
+// line and BGP line is labelled at both ends; nothing leaves the canvas; and
 // every BGP session is its own line from its own core node to its own node of
 // the other pair. The check itself is shown to catch each kind of fault.
 // SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see cluster.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clusterView, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
-import { CW, cardId, checkLayout, CORNER_R, layoutCluster, ROUTE_KEYS, type ClusterLayout, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
+import { CW, cardId, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, layoutCluster, readDesign, ROUTE_KEYS, TUBE_W, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
 
 const AT = "2026-01-01T10:00:00Z";
 const NOW = Date.parse(AT) + 3000;
@@ -122,8 +123,11 @@ const HERES = [null, { kind: "core" as const, node: "a" }, { kind: "dns" as cons
 /** The fewest crossings any drawing can have with every session drawn: one in each gap beside the core (see clusterlayout.ts). */
 const MIN_CROSSINGS = 2;
 
+const IDS: DesignId[] = DESIGNS.map((d) => d.id);
+const hereName = (here: (typeof HERES)[number]) => (here ? `${here.kind} ${here.node}` : "none");
+
 const layouts = (): [string, ClusterLayout, ClusterModel | null][] =>
-  shapes().flatMap(([name, m]) => HERES.map((here): [string, ClusterLayout, ClusterModel | null] => [`${name} (here: ${here ? `${here.kind} ${here.node}` : "none"})`, layoutCluster(clusterView(m, NOW, here)), m]));
+  IDS.flatMap((d) => shapes().flatMap(([name, m]) => HERES.map((here): [string, ClusterLayout, ClusterModel | null] => [`${d}: ${name} (here: ${hereName(here)})`, layoutCluster(clusterView(m, NOW, here), d), m])));
 
 const everySession = (): ClusterModel => {
   const m = full();
@@ -134,9 +138,28 @@ const everySession = (): ClusterModel => {
 /** gapsCrossed is how many gaps beside the core have both diagonals drawn: each must cross exactly once. */
 const gapsCrossed = (L: ClusterLayout) => ["ims", "dns"].filter((p) => L.bgp.some((b) => b.id === `bgp:${p}:ab`) && L.bgp.some((b) => b.id === `bgp:${p}:ba`)).length;
 
-test("the drawing is clean in every shape and from every host: the transit top and bottom, one crossing in each gap with both diagonals, every crossing a line jump, no overlaps, nothing off the canvas", () => {
+test("the designs: Straight, Curves and Metro, Metro by default", () => {
+  assert.deepEqual(
+    DESIGNS.map((d) => [d.id, d.name]),
+    [
+      ["straight", "Straight"],
+      ["curves", "Curves"],
+      ["metro", "Metro"],
+    ],
+  );
+  assert.equal(DEFAULT_DESIGN, "metro");
+  assert.equal(layoutCluster(clusterView(everySession(), NOW)).design, "metro");
+  for (const d of DESIGNS) assert.match(d.title, new RegExp(`^${d.name}: [A-Z]`));
+  // What the browser kept: a design by its id, or by the number it had among the former six; anything else, Metro.
+  assert.deepEqual(
+    [null, "straight", "curves", "metro", "1", "5", "6", "ports", "folded", "orthogonal", "2", ""].map(readDesign),
+    ["metro", "straight", "curves", "metro", "straight", "curves", "metro", "metro", "metro", "metro", "metro", "metro"],
+  );
+});
+
+test("the drawing is clean in every design, every shape and from every host: the transit top and bottom, one crossing in each gap with both diagonals, every crossing a line jump, both ends of every line labelled, no overlaps, nothing off the canvas", () => {
   const all = layouts();
-  assert.equal(all.length, 9 * 3);
+  assert.equal(all.length, 3 * 9 * 3);
   for (const [name, L] of all) {
     const r = checkLayout(L);
     assert.deepEqual(r.faults, [], name);
@@ -146,7 +169,7 @@ test("the drawing is clean in every shape and from every host: the transit top a
   }
 });
 
-test("with every session drawn there are exactly two crossings from every host and in every shape that has the sessions: Core A's diagonal hopping Core B's in each gap", () => {
+test("with every session drawn there are exactly two crossings in every design, from every host and in every shape that has the sessions: Core A's diagonal hopping Core B's in each gap", () => {
   const withAll = shapes().map(([name, m]): [string, ClusterModel | null] => {
     if (!m) return [name, m];
     const x = structuredClone(m);
@@ -154,48 +177,54 @@ test("with every session drawn there are exactly two crossings from every host a
     return [name, x];
   });
   let full8 = 0;
-  for (const [name, m] of withAll)
-    for (const here of HERES) {
-      const L = layoutCluster(clusterView(m, NOW, here));
-      const r = checkLayout(L);
-      assert.deepEqual(r.faults, [], name);
-      if (L.bgp.length < 8) continue;
-      full8++;
-      assert.equal(r.crossings, MIN_CROSSINGS, name);
-      assert.deepEqual(
-        L.jumps.map((j) => [j.on, j.over]).sort(),
-        [
-          ["bgp:dns:ab", "bgp:dns:ba"],
-          ["bgp:ims:ab", "bgp:ims:ba"],
-        ],
-        name,
-      );
-    }
-  assert.ok(full8 >= 4 * 3, `${full8} layouts with all eight sessions`);
+  for (const d of IDS)
+    for (const [name, m] of withAll)
+      for (const here of HERES) {
+        const what = `${d}: ${name} (here: ${hereName(here)})`;
+        const L = layoutCluster(clusterView(m, NOW, here), d);
+        const r = checkLayout(L);
+        assert.deepEqual(r.faults, [], what);
+        if (L.bgp.length < 8) continue;
+        full8++;
+        assert.equal(r.crossings, MIN_CROSSINGS, what);
+        assert.deepEqual(
+          L.jumps.map((j) => [j.on, j.over]).sort(),
+          [
+            ["bgp:dns:ab", "bgp:dns:ba"],
+            ["bgp:ims:ab", "bgp:ims:ba"],
+          ],
+          what,
+        );
+      }
+  assert.ok(full8 >= 3 * 4 * 3, `${full8} layouts with all eight sessions`);
 });
 
-test("the gap to EasyIMS is the mirror image of the gap to EasyDNS: lines, labels and line jumps", () => {
+test("in every design the gap to EasyIMS is the mirror image of the gap to EasyDNS: lines, end labels and line jumps", () => {
   const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
-  for (const here of HERES) {
-    const d = here ? `here: ${here.kind} ${here.node}` : "here: none";
-    const L = layoutCluster(clusterView(everySession(), NOW, here));
-    const core = L.cards.find((c) => c.kind === "core" && c.id === "a")!.box;
-    assert.equal(L.axis, core.x + CW / 2, d);
-    const mx = (x: number) => 2 * L.axis - x;
-    for (const k of ["aa", "ab", "ba", "bb"]) {
-      const [i, n] = [L.bgp.find((b) => b.id === `bgp:ims:${k}`)!, L.bgp.find((b) => b.id === `bgp:dns:${k}`)!];
-      assert.equal(i.path.pts.length, n.path.pts.length, `${d} ${k}`);
-      i.path.pts.forEach((p, j) => assert.ok(near(mx(p[0]), n.path.pts[j][0]) && near(p[1], n.path.pts[j][1]), `${d} ${k} point ${j}`));
-      assert.equal(i.path.round, n.path.round, `${d} ${k}`);
-      // The labels: the same place each side of the core (the same size when the two sessions read alike).
-      if (i.label.w === n.label.w) assert.ok(near(mx(i.label.x + i.label.w), n.label.x) && near(i.label.y, n.label.y), `${d} ${k} label`);
+  for (const d of IDS)
+    for (const here of HERES) {
+      const what = `${d} (here: ${hereName(here)})`;
+      const L = layoutCluster(clusterView(everySession(), NOW, here), d);
+      const core = L.cards.find((c) => c.kind === "core" && c.id === "a")!.box;
+      assert.equal(L.axis, core.x + CW / 2, what);
+      const mx = (x: number) => 2 * L.axis - x;
+      for (const k of ["aa", "ab", "ba", "bb"]) {
+        const [i, n] = [L.bgp.find((b) => b.id === `bgp:ims:${k}`)!, L.bgp.find((b) => b.id === `bgp:dns:${k}`)!];
+        assert.equal(i.path.pts.length, n.path.pts.length, `${what} ${k}`);
+        i.path.pts.forEach((p, j) => assert.ok(near(mx(p[0]), n.path.pts[j][0]) && near(p[1], n.path.pts[j][1]), `${what} ${k} point ${j}`));
+        assert.deepEqual([i.path.round, i.path.smooth], [n.path.round, n.path.smooth], `${what} ${k}`);
+        // The end labels: the same place each side of the core (the same size when the two sessions read alike).
+        i.ends.forEach((e, j) => {
+          const [a, b] = [e.box, n.ends[j].box];
+          if (a.w === b.w && a.h === b.h) assert.ok(near(mx(a.x + a.w), b.x) && near(a.y, b.y), `${what} ${k} end ${j}`);
+        });
+      }
+      const [ji, jn] = [L.jumps.find((j) => j.on === "bgp:ims:ab")!, L.jumps.find((j) => j.on === "bgp:dns:ab")!];
+      assert.ok(near(mx(ji.at[0]), jn.at[0]) && near(ji.at[1], jn.at[1]) && near(-ji.n[0], jn.n[0]) && near(ji.n[1], jn.n[1]), what);
     }
-    const [ji, jn] = [L.jumps.find((j) => j.on === "bgp:ims:ab")!, L.jumps.find((j) => j.on === "bgp:dns:ab")!];
-    assert.ok(near(mx(ji.at[0]), jn.at[0]) && near(ji.at[1], jn.at[1]) && near(-ji.n[0], jn.n[0]) && near(ji.n[1], jn.n[1]), d);
-  }
 });
 
-test("the transit: a line across the top and one across the bottom, the router on the top one over the core, Node A dropping up and Node B down", () => {
+test("the transit: a tube across the top and one across the bottom, each labelled at its far left, the router on the top one over the core, Node A dropping up and Node B down", () => {
   const L = layoutCluster(clusterView(everySession(), NOW));
   const t = L.paths.filter((p) => p.kind === "transit");
   const cards = L.cards.map((c) => c.box);
@@ -213,6 +242,12 @@ test("the transit: a line across the top and one across the bottom, the router o
     ],
   );
   for (const p of t) assert.ok(p.pts[0][0] < left && p.pts[1][0] > right, p.id);
+  // Each tube's label at its far left: above the top one, below the bottom one, clear of the tube.
+  const [lt, lb] = L.transit.labels.map((l) => l.box);
+  assert.deepEqual([lt.of, lb.of], ["transit", "transit:bottom"]);
+  for (const b of [lt, lb]) assert.ok(b.x > t[0].pts[0][0] && b.x < left, b.id);
+  assert.equal(lt.y + lt.h, top - TUBE_W / 2 - 6);
+  assert.equal(lb.y, bottom + TUBE_W / 2 + 6);
   // The router on the top line, over the middle of the core.
   const [r0, r1] = L.riser.pts;
   assert.deepEqual([r0, r1], [
@@ -231,12 +266,27 @@ test("the transit: a line across the top and one across the bottom, the router o
     assert.deepEqual([p[1], q[1]], c.id === "a" ? [c.box.y, top] : [c.box.y + c.box.h, bottom], c.box.id);
     assert.deepEqual(c.tap, q);
   }
-  // Nothing else meets the transit: every BGP and pair line keeps between the two lines.
-  for (const p of L.paths.filter((x) => x.kind === "bgp" || x.kind === "pair")) for (const q of p.pts) assert.ok(q[1] > top + 10 && q[1] < bottom - 10, p.id);
-  // The diagonals: level out of the card, 45 degrees across, level into the other card, the joins rounded.
-  for (const b of L.bgp.filter((x) => x.id.endsWith("ab") || x.id.endsWith("ba"))) {
+  // Nothing else meets the transit: every BGP and pair line keeps between the two tubes, clear of them.
+  for (const p of L.paths.filter((x) => x.kind === "bgp" || x.kind === "pair")) for (const q of p.pts) assert.ok(q[1] > top + TUBE_W / 2 + 10 && q[1] < bottom - TUBE_W / 2 - 10, p.id);
+});
+
+test("each design's diagonals: Straight from node to node at 45 degrees, Curves smooth and level at both ends, Metro level then 45 degrees with rounded joins", () => {
+  const diagonals = (d: DesignId) => layoutCluster(clusterView(everySession(), NOW), d).bgp.filter((x) => x.id.endsWith("ab") || x.id.endsWith("ba"));
+  for (const b of diagonals("straight")) {
+    const [a, e] = b.path.pts;
+    assert.equal(b.path.pts.length, 2, b.id);
+    assert.ok(Math.abs(Math.abs(e[0] - a[0]) - Math.abs(e[1] - a[1])) < 0.01, b.id);
+    assert.deepEqual([b.path.round, b.path.smooth], [undefined, undefined], b.id);
+  }
+  for (const b of diagonals("curves")) {
+    const p = b.path.pts;
+    assert.ok(p.length > 20 && b.path.smooth, b.id);
+    // Level where it leaves and where it meets a card.
+    assert.ok(Math.abs(p[1][1] - p[0][1]) < 0.5 && Math.abs(p[p.length - 2][1] - p[p.length - 1][1]) < 0.5, b.id);
+  }
+  for (const b of diagonals("metro")) {
     const [a, c1, c2, e] = b.path.pts;
-    assert.equal(b.path.pts.length, 4);
+    assert.equal(b.path.pts.length, 4, b.id);
     assert.ok(a[1] === c1[1] && c2[1] === e[1] && Math.abs(Math.abs(c2[0] - c1[0]) - Math.abs(c2[1] - c1[1])) < 0.01, b.id);
     assert.equal(b.path.round, CORNER_R);
   }
@@ -260,22 +310,67 @@ test("every BGP session is its own line, from its own core node to its own node 
       ["Core B \u2192 DNS B", "Not Configured", "neutral"],
     ],
   );
+  // Both ends labelled: the core node's end names the session and gives its state there, the far end names its node.
   assert.deepEqual(
-    L.bgp.map((b) => b.label.of),
-    L.bgp.map((b) => b.id),
+    L.bgp.map((b) => b.ends.map((e) => [e.box.of, e.box.end])),
+    L.bgp.map((b) => [
+      [b.id, 0],
+      [b.id, 1],
+    ]),
+  );
+  const dnsAb = L.bgp.find((b) => b.id === "bgp:dns:ab")!;
+  assert.deepEqual(
+    dnsAb.ends.map((e) => [e.title, ...e.lines]),
+    [
+      ["Core A \u2192 DNS B", "Down: Idle", "Announces: 3"],
+      ["DNS B: 192.0.2.151", "Down", "Announces: 1"],
+    ],
   );
   // The live one: the active core node (b) with EasyIMS's active node (a).
   assert.deepEqual(
     L.bgp.filter((b) => b.s.live).map((b) => b.id),
     ["bgp:ims:ba"],
   );
-  // EasyIMS's sessions leave the core's left side, EasyDNS's its right; each label beside the core.
+  // EasyIMS's sessions leave the core's left side, EasyDNS's its right; each end label 14 in from its card's side.
   const core = L.cards.find((c) => c.kind === "core" && c.id === "a")!.box;
   for (const b of L.bgp) {
+    const far = b.path.pts[b.path.pts.length - 1][0];
+    const [c, e] = b.ends.map((x) => x.box);
     assert.equal(b.path.pts[0][0], b.peer === "ims" ? core.x : core.x + CW, b.id);
-    assert.equal(b.peer === "ims" ? b.label.x + b.label.w : b.label.x, b.peer === "ims" ? core.x - 14 : core.x + CW + 14, b.id);
+    assert.equal(b.peer === "ims" ? c.x + c.w : c.x, b.peer === "ims" ? core.x - 14 : core.x + CW + 14, b.id);
+    assert.equal(b.peer === "ims" ? e.x : e.x + e.w, b.peer === "ims" ? far + 14 : far - 14, b.id);
   }
   assert.deepEqual(checkLayout(L).faults, []);
+});
+
+test("every pair line is labelled at both ends, just inside the gap below Node A and above Node B, each end saying what is at that end", () => {
+  for (const d of IDS) {
+    const L = layoutCluster(clusterView(everySession(), NOW), d);
+    for (const { kind, lines } of L.pairLines)
+      for (const pl of lines) {
+        const [a, b] = pl.path.pts;
+        const [ea, eb] = pl.ends.map((e) => e.box);
+        assert.deepEqual([ea.of, ea.end, eb.of, eb.end], [pl.path.id, 0, pl.path.id, 1], pl.path.id);
+        assert.ok(ea.y > a[1] && ea.y < a[1] + 10 && eb.y + eb.h < b[1] && eb.y + eb.h > b[1] - 10, `${d} ${pl.path.id}`);
+        assert.ok(ea.x > a[0] && eb.x > b[0], pl.path.id);
+        // Its middle label between the two.
+        assert.ok(pl.label.y > ea.y + ea.h && pl.label.y + pl.label.h < eb.y, `${d} ${pl.path.id}`);
+        assert.deepEqual(
+          pl.ends.map((e) => e.text),
+          pl.l.ends,
+          `${kind} ${pl.l.key}`,
+        );
+      }
+  }
+  const core = layoutCluster(clusterView(everySession(), NOW)).pairLines.find((p) => p.kind === "core")!.lines;
+  assert.deepEqual(
+    core.map((l) => l.ends.map((e) => e.text)),
+    [
+      ["192.0.2.210", "192.0.2.211"],
+      ["Heard: \u2014", "Heard: \u2014"],
+      ["Receives", "Sends"],
+    ],
+  );
 });
 
 test("a pair that is not set up has no BGP lines; a single node's empty slot has no line and no drop; without the diagonals nothing crosses", () => {
@@ -398,13 +493,40 @@ test("the check finds a line through a box, a touch, lines on top of each other 
   const sl: LPath = { id: "bgp:x:bs", kind: "bgp", pts: [[cb.x + cb.w + k - 20, cb.y + cb.h + k + 20], [cb.x + cb.w + k + 20, cb.y + cb.h + k - 20]], ends: [] };
   has(checkLayout({ ...B, paths: [...L.paths, sl] }), /^line bgp:x:bs\[0\] runs 4 from card:core:b/);
   // Two labels on top of each other, and a label far from its line.
-  const lab = L.bgp[0].label;
+  const lab = L.bgp[0].ends[0].box;
   has(checkLayout({ ...B, boxes: [...L.boxes, { ...lab, id: "label:twin" }] }), /label:twin.*overlap|overlap.*label:twin/);
   has(checkLayout({ ...B, boxes: L.boxes.map((x) => (x.id === lab.id ? { ...x, x: L.W - x.w - 1, y: L.H - x.h - 1 } : x)) }), new RegExp(`^label ${lab.id} is far from its line$`));
+  // A line along the tube, 4 clear of its edge.
+  const t = L.paths.find((p) => p.id === "transit")!;
+  const ty = t.pts[0][1] + TUBE_W / 2 + 4;
+  has(checkLayout({ ...B, paths: [...L.paths, { id: "pair:x", kind: "pair", pts: [[t.pts[0][0] + 300, ty], [t.pts[0][0] + 400, ty]], ends: [] }] }), /^lines transit\[0\] and pair:x\[0\] run 4 apart$/);
   // A BGP line that stops short of its card.
   const p0 = L.bgp[0].path;
   const short = { ...p0, pts: [[p0.pts[0][0] - 5, p0.pts[0][1]], ...p0.pts.slice(1)] as Pt[] };
   has(checkLayout({ ...B, paths: L.paths.map((x) => (x.id === p0.id ? short : x)) }), new RegExp(`^line ${p0.id} does not start on ${p0.ends[0]}$`));
   // Off the canvas.
   has(checkLayout({ ...B, W: L.W - 40 }), /leaves the canvas/);
+});
+
+test("the check finds a line without a label at an end or with two there, an end label away from its end, a label over a line jump or a line's end", () => {
+  const L = layoutCluster(clusterView(everySession(), NOW));
+  const B = base(L);
+  const b = L.bgp.find((x) => x.id === "bgp:ims:ab")!;
+  const [core, far] = b.ends.map((e) => e.box);
+  const pl = L.pairLines.find((p) => p.kind === "core")!.lines[0];
+  // A BGP line without its far end's label, a pair line without Node B's, and a line with two at its start.
+  has(checkLayout({ ...B, boxes: L.boxes.filter((x) => x.id !== far.id) }), /^line bgp:ims:ab has 0 labels at its end, not one$/);
+  has(checkLayout({ ...B, boxes: L.boxes.filter((x) => x.id !== pl.ends[1].box.id) }), new RegExp(`^line ${pl.path.id} has 0 labels at its end, not one$`));
+  const twin = { ...core, id: "label:twin", y: core.y - core.h - 20 };
+  has(checkLayout({ ...B, boxes: [...L.boxes, twin] }), /^line bgp:ims:ab has 2 labels at its start, not one$/);
+  // The core end's label moved to the far end (and the far end's to the core's).
+  const swapped = L.boxes.map((x) => (x.id === core.id ? { ...x, end: 1 as const } : x.id === far.id ? { ...x, end: 0 as const } : x));
+  has(checkLayout({ ...B, boxes: swapped }), /^label label:bgp:ims:ab:core is not next to the end of bgp:ims:ab$/);
+  // A label over a line jump, and one over the end of a line.
+  const [j] = L.jumps;
+  const over = { id: "label:over", kind: "label" as const, x: j.at[0] - 4, y: j.at[1] + JUMP_R, w: 8, h: 8 };
+  has(checkLayout({ ...B, boxes: [...L.boxes, over] }), /^label label:over covers the line jump at/);
+  const e0 = b.path.pts[0];
+  const onEnd = { id: "label:end", kind: "label" as const, x: e0[0] - 24, y: e0[1] + 2, w: 20, h: 10 };
+  has(checkLayout({ ...B, boxes: [...L.boxes, onEnd] }), /^label label:end covers the end of line bgp:ims:ab at/);
 });

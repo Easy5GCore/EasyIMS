@@ -171,6 +171,25 @@ test("the pair lines: ha0 link, heartbeat and replication from the active node",
     ],
   );
   assert.equal(core[1].pulseKey, AT);
+  // Each end says what is at that end: the node's ha0 address, when the pair last heard it, whether it sends or receives the copy.
+  assert.deepEqual(
+    core.map((l) => [l.ends, l.endsMono]),
+    [
+      [["192.0.2.200", "192.0.2.201"], true],
+      [["Heard: \u2014", "Heard: \u2014"], false],
+      [["Receives", "Sends"], false],
+    ],
+  );
+  const heard: ClusterPair = { ...fixture().pairs![1], nodes: [{ id: "a", role: "active", last_heard: AT }, { id: "b", role: "standby", last_heard: new Date(Date.parse(AT) - 60000).toISOString() }] };
+  assert.deepEqual(pairLines(heard, "ims", true, NOW)[1].ends, ["Heard: 3 s Ago", "Heard: 63 s Ago"]);
+  assert.deepEqual(
+    pairLines(heard, "ims", false, NOW).map((l) => l.ends),
+    [
+      ["\u2014", "\u2014"],
+      ["\u2014", "\u2014"],
+      ["\u2014", "\u2014"],
+    ],
+  );
   // EasyDNS reports no link and no replication: the link is not reported, there is no replication line.
   const dns = clusterView(fixture(), NOW).pairs[3].lines;
   assert.deepEqual(
@@ -189,10 +208,10 @@ test("the pair lines: ha0 link, heartbeat and replication from the active node",
       ["A -> B, 12 s Behind", "err", true],
     ],
   );
-  const single: ClusterPair = { ...fixture().pairs![1], paired: false, nodes: [{ id: "a", role: "single" }] };
+  const single: ClusterPair = { ...fixture().pairs![1], paired: false, nodes: [{ id: "a", role: "single", link: "192.0.2.9" }] };
   assert.deepEqual(
-    pairLines(single, "ims", true).map((l) => l.detail),
-    ["Single Node"],
+    pairLines(single, "ims", true).map((l) => [l.detail, l.ends]),
+    [["Single Node", ["192.0.2.9", "\u2014"]]],
   );
 });
 
@@ -256,6 +275,15 @@ test("the links to the core: a line per BGP session with every pair that takes t
       ["bb", "Core B \u2192 IMS B", "Established: Up 43 s", "Sent: 3, Received: 1", "ok", false],
     ],
   );
+  // Each end: the core node's names the session, with the state its FRR reads and what it announces; the other's names its node and address, with what that node announces.
+  assert.deepEqual(ims.sessions[1].ends, [
+    { title: "Core A \u2192 IMS B", state: "Down: Active", figure: "Announces: 0" },
+    { title: "IMS B: 192.0.2.150", state: "Down", figure: "Announces: 1" },
+  ]);
+  assert.deepEqual(
+    ims.sessions[2].ends.map((e) => e.state),
+    ["Established: Up 5 h 3 Min", "Established"],
+  );
   // The live session: the active core node (b) with EasyIMS's active node (a).
   assert.equal(ims.up, true);
   assert.equal(ims.live, true);
@@ -271,6 +299,10 @@ test("the links to the core: a line per BGP session with every pair that takes t
       ["Core B \u2192 DNS B", "Not Configured", "neutral", true],
     ],
   );
+  assert.deepEqual(by["bgp:dns"].sessions[0].ends, [
+    { title: "Core A \u2192 DNS A", state: "Not Configured", figure: "" },
+    { title: "DNS A", state: "Not Configured", figure: "" },
+  ]);
   // Under each header: its BGP with the core, its other link, or (the ePDG, by design) why it has none.
   assert.deepEqual(
     v.pairs.map((p) => p.notes.map((n) => [n.text, n.tone])),
