@@ -82,6 +82,26 @@ export const ROW = 19;
 export const ROW_Y = 68;
 /** The Transit row is the card's second row (MGMT, then Transit). */
 const TRANSIT_ROW = 1;
+/**
+ * A node card's Make Active button: under its rows (the last is Version, or
+ * a Detail), over its Floating Addresses; its size, and the room it adds to
+ * the card (every card grows by ACT_H). Beside it, in ACT_NOTE_W, the reason
+ * it is disabled.
+ */
+export const ACT = { w: 104, h: 24 };
+export const ACT_H = 32;
+export const ACT_NOTE_W = CW - 24 - ACT.w - 8;
+
+/**
+ * cardParts are a node card's parts below its header, for rowsN rows: where
+ * the rows end, the Make Active button, the rule over the floating
+ * addresses (sep) and their heading's top (floatY).
+ */
+export function cardParts(b: { x: number; y: number }, rowsN: number): { rowsEnd: number; act: LBox; sep: number; floatY: number } {
+  const rowsEnd = b.y + ROW_Y - 10 + rowsN * ROW;
+  const floatY = rowsEnd + 14 + ACT_H;
+  return { rowsEnd, act: { id: "act", kind: "act", x: b.x + 12, y: rowsEnd + 4, w: ACT.w, h: ACT.h }, sep: floatY - 8, floatY };
+}
 /** The router's size; it stands this far under the tallest pair header, and the top tube this far under it. The router drawn again under the bottom tube (as far under it), this high. */
 const ROUTER = { w: 270, h: 78 };
 const HEAD_GAP = 16;
@@ -141,10 +161,10 @@ export const DOT_CLEAR = 6;
 
 export type Pt = [number, number];
 
-/** LBox is a box of the drawing: a card, a pair's header, the router, or a label (of: the line it labels; end: the end of it, 0 its start, 1 its end). */
+/** LBox is a box of the drawing: a card, a pair's header, the router, a label (of: the line it labels; end: the end of it, 0 its start, 1 its end), or a card's Make Active button (inside its card: not one of the drawing's boxes). */
 export interface LBox {
   id: string;
-  kind: "router" | "head" | "card" | "label";
+  kind: "router" | "head" | "card" | "label" | "act";
   x: number;
   y: number;
   w: number;
@@ -207,12 +227,13 @@ export interface LCardHead {
   host?: LBox;
 }
 
-/** LCard is a node's card: its box, its header, its drop onto its transit line from its middle (Node A the top one, Node B the bottom one) and its tap (where they meet); a single node's empty slot has neither. */
+/** LCard is a node's card: its box, its header, its Make Active button (act), its drop onto its transit line from its middle (Node A the top one, Node B the bottom one) and its tap (where they meet); a single node's empty slot has none of the three. */
 export interface LCard {
   kind: ClusterKind;
   id: "a" | "b";
   box: LBox;
   head: LCardHead;
+  act?: LBox;
   onTransit: boolean;
   drop?: LPath;
   tap?: Pt;
@@ -319,7 +340,7 @@ export function cardHeight(pairs: ClusterPairView[]): { rowsN: number; ch: numbe
       pillRows = Math.max(pillRows, p.twoCol ? Math.ceil(n.pills.length / 2) : n.pills.length);
       more = more || n.pillsMore > 0;
     }
-  return { rowsN, ch: 58 + rowsN * ROW + 14 + 16 + pillRows * 28 + (more ? 16 : 0) + 6 };
+  return { rowsN, ch: 58 + rowsN * ROW + 14 + ACT_H + 16 + pillRows * 28 + (more ? 16 : 0) + 6 };
 }
 
 /** wrap splits a text into lines no wider than width (at size), at spaces; maxLines at most, the last clipped. */
@@ -668,10 +689,11 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
       const n = nodeOf(kind, id);
       const head = cardHead(n, box);
       if (n.empty) return { kind, id, box, head, onTransit: false };
+      const act = { ...cardParts(box, rowsN).act, id: `act:${kind}:${id}` };
       const dx = box.x + CW / 2;
       const pts: Pt[] = id === "a" ? [[dx, box.y], [dx, TOP]] : [[dx, box.y + ch], [dx, BOT]];
       const drop: LPath = { id: `drop:${kind}:${id}`, kind: "drop", pts, ends: [box.id] };
-      return { kind, id, box, head, onTransit: true, drop, tap: pts[1] };
+      return { kind, id, box, head, act, onTransit: true, drop, tap: pts[1] };
     }),
   );
 
@@ -936,6 +958,9 @@ export interface LayoutCheck {
  * - a node card's header has two parts that collide, a part outside the
  *   header, or a health chip neither level with its role badge nor right
  *   under it;
+ * - a node's card has no Make Active button, or one not inside the card,
+ *   not under its rows (Version last), not over its Floating Addresses, or
+ *   too narrow for its label; an empty slot has one;
  * - two lines cross where the rule allows no crossing (only a BGP line may
  *   cross another; of two BGP lines, one from Core A and one not), not at a
  *   right angle, with a third line through the same point, without a line
@@ -957,7 +982,7 @@ export interface LayoutCheck {
  *   nearer it than the other end);
  * - anything leaves the canvas; a line does not start and end on its boxes.
  */
-export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths" | "cards" | "jumps" | "lanes">): LayoutCheck {
+export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths" | "cards" | "jumps" | "lanes" | "rowsN">): LayoutCheck {
   const P: string[] = [];
   const f = (p: Pt) => `(${Math.round(p[0])},${Math.round(p[1])})`;
   const byId = new Map(L.boxes.map((b) => [b.id, b]));
@@ -1099,6 +1124,25 @@ export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths"
         if (overlaps({ ...a, x: a.x - 3, y: a.y - 2, w: a.w + 6, h: a.h + 4 }, q)) P.push(`${b.id}'s ${wa} and ${wb} collide`);
       }
     if (h.health && h.role && !(h.health.y === h.role.y && h.health.h === h.role.h) && !(Math.abs(h.health.x + h.health.w - h.role.x - h.role.w) < 0.5 && h.health.y >= h.role.y + h.role.h)) P.push(`${b.id}'s health chip is neither level with its role badge nor right under it`);
+  }
+
+  // Every node's card: its Make Active button between its rows (Version last) and its Floating Addresses, inside the card, wide enough for its label, clear of the rows' text and of the rule over the addresses.
+  for (const c of L.cards) {
+    const b = c.box;
+    const a = c.act;
+    if (!c.drop) {
+      if (a) P.push(`${b.id} is an empty slot with a Make Active button`);
+      continue;
+    }
+    if (!a) {
+      P.push(`${b.id} has no Make Active button`);
+      continue;
+    }
+    const { rowsEnd, sep } = cardParts(b, L.rowsN);
+    if (a.x < b.x + 8 - 0.5 || a.x + a.w > b.x + b.w - 8 + 0.5) P.push(`${b.id}'s Make Active button leaves its card`);
+    if (a.y < rowsEnd) P.push(`${b.id}'s Make Active button is ${Math.round(rowsEnd - a.y)} into its rows, not under them`);
+    if (a.y + a.h > sep - 6) P.push(`${b.id}'s Make Active button reaches its Floating Addresses (${Math.round(a.y + a.h - sep + 6)} too low)`);
+    if (a.w < Math.max(...["Make Active", "Active Now"].map((t) => textW(t, 12, false, true))) + 16) P.push(`${b.id}'s Make Active button is too narrow for its label`);
   }
 
   // Lines meeting: crossings (with their jumps), touches and overlaps. The transit is a tube: everything keeps clear of it by half its width more.

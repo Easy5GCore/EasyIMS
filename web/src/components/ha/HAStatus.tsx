@@ -1,13 +1,15 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { useHASettings } from "@/components/ha/shared";
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
-import type { ClusterHere, ClusterModel } from "@/lib/cluster";
+import type { ClusterActions, ClusterHAStatusLike, ClusterHere, ClusterModel, ClusterSwitchBody, ClusterSwitchResult } from "@/lib/cluster";
+import { imsSwitchCall, imsSwitchCaps } from "@/lib/clusteractions";
 import {
   ageText,
   ageTitle,
@@ -195,13 +197,45 @@ export function useCluster() {
 }
 
 /**
+ * postClusterSwitch is POST /ha/cluster/switchover through the API client
+ * (its CSRF token, and unwrap's problem message on an error). The path is
+ * not in the generated client yet: the call is typed here until it is.
+ */
+const postClusterSwitch = (path: string, body: ClusterSwitchBody): Promise<ClusterSwitchResult> =>
+  unwrap((api.POST as unknown as (p: string, init: { body: ClusterSwitchBody }) => Promise<{ data?: ClusterSwitchResult; error?: unknown; response: Response }>)(path, { body }));
+
+/**
+ * useClusterActions is EasyIMS's Make Active wiring for the diagram: every
+ * pair through this node's POST /ha/cluster/switchover (lib/clusteractions.ts
+ * says what stands against it); after a call the cluster view and the HA status are read again.
+ */
+function useClusterActions(status: ClusterHAStatusLike | null): ClusterActions {
+  const can = useCan();
+  const qc = useQueryClient();
+  const call = imsSwitchCall(postClusterSwitch);
+  return {
+    caps: imsSwitchCaps(status, can("ha.write")),
+    onMakeActive: async (kind, node) => {
+      try {
+        return await call(kind, node);
+      } finally {
+        for (const k of ["ha-cluster", "ha-status"]) void qc.invalidateQueries({ queryKey: [k] });
+      }
+    },
+  };
+}
+
+/**
  * ClusterCard is the EasyCore cluster at a glance: the same diagram on the
  * HA page of every product (the core, EasyIMS, EasyDNS), drawn live for the
- * node this page is served from (here gets the This Host pill).
+ * node this page is served from (here gets the This Host pill), with each
+ * card's Make Active button wired to switch any pair (status: this node's
+ * HA status; none on a single node).
  */
-export function ClusterCard({ here }: { here: ClusterHere }) {
+export function ClusterCard({ here, status = null }: { here: ClusterHere; status?: ClusterHAStatusLike | null }) {
   const cluster = useCluster();
   const now = useNow();
+  const actions = useClusterActions(status);
   return (
     <Card>
       <CardHeader
@@ -209,7 +243,7 @@ export function ClusterCard({ here }: { here: ClusterHere }) {
         description="Every pair of the stack: the packet core, EasyIMS, the ePDG and EasyDNS. Each node with its role and addresses, the floating addresses on the node that holds them, each pair's link, heartbeat and replication, and the pairs' links to the core, as the core reads them (this pair as it reads itself now); this node is marked This Host."
       />
       <div className="p-4">
-        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} />
+        <ClusterDiagram model={cluster.data as ClusterModel | undefined} now={now} here={here} actions={actions} />
         {cluster.error && <p className="mt-2 text-[12px] text-fg-muted">The cluster view could not be read: {String((cluster.error as Error).message ?? cluster.error)}</p>}
       </div>
     </Card>
@@ -291,7 +325,7 @@ export function HAStatusView({ body, maintenanceReason, core, files }: { body: H
           {alertHelp(a.key) && <div className="mt-1 text-[12px] text-fg-muted">{alertHelp(a.key)}</div>}
         </Callout>
       ))}
-      <ClusterCard here={{ kind: "ims", node: s.node || "a" }} />
+      <ClusterCard here={{ kind: "ims", node: s.node || "a" }} status={s} />
       {coreM && <CoreCard m={coreM} />}
       <Card>
         <CardHeader title="Nodes" description="Both nodes side by side: this node's own figures, the peer's from its last heartbeat." />

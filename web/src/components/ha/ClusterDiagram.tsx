@@ -1,8 +1,28 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { clusterView, type ClusterHere, type ClusterLineView, type ClusterModel, type ClusterNodeView, type ClusterPairView, type ClusterTone, type ClusterView } from "@/lib/cluster";
+import { Dialog as RDialog } from "radix-ui";
+import {
+  clusterView,
+  makeActiveConfirm,
+  makeActiveProgress,
+  makeActiveState,
+  SWITCH_NAMES,
+  SWITCH_WAIT_S,
+  type ClusterActions,
+  type ClusterHere,
+  type ClusterKind,
+  type ClusterLineView,
+  type ClusterMakeActive,
+  type ClusterModel,
+  type ClusterNodeView,
+  type ClusterPairView,
+  type ClusterSwitchPhase,
+  type ClusterTone,
+  type ClusterView,
+} from "@/lib/cluster";
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
-import { CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, readDesign, ROUTER_PORT, ROW, ROW_Y, SUB_Y, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LCardHead, type LHead, type LJump, type LLane, type LPairLine, type LPath, type Pt } from "@/lib/clusterlayout";
+import { Button, ErrorBox } from "@/components/ui";
+import { ACT_NOTE_W, cardParts, CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, readDesign, ROUTER_PORT, ROW, ROW_Y, SUB_Y, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LCardHead, type LHead, type LJump, type LLane, type LPairLine, type LPath, type Pt, wrap } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
@@ -18,7 +38,9 @@ import { CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, rea
  * over its column, and every BGP session of the
  * core as its own line between its two nodes, the two gaps beside the core
  * mirror images. Every pair line and BGP line is labelled at both ends; each
- * node card carries the node's own health beside its role. Where two
+ * node card carries the node's own health beside its role, and under its
+ * rows a Make Active button (any pair, from any host: the button asks
+ * first, then follows the switchover). Where two
  * lines cross, one hops over the other in a small semicircle (a line jump):
  * they cross, they are not connected. The reader picks how the BGP
  * diagonals run (the Design switch: Straight, Curves, Metro), kept in the
@@ -383,7 +405,7 @@ function Dot({ x, y, color, r = 4 }: { x: number; y: number; color: string; r?: 
  * floating addresses. It rests on the transit (Wide: its bottom edge on the
  * line; Tall: its left edge), which runs along its edge and not through it.
  */
-function NodeCard({ n, p, b, head, rowsN }: { n: ClusterNodeView; p: ClusterPairView; b: LBox; head: LCardHead; rowsN: number }) {
+function NodeCard({ n, p, b, head, rowsN, act, ma, onAct }: { n: ClusterNodeView; p: ClusterPairView; b: LBox; head: LCardHead; rowsN: number; act?: LBox; ma?: ClusterMakeActive; onAct?: () => void }) {
   const { x, y, h: ch } = b;
   const label = `${p.title} ${n.title}: ${n.empty ? "none" : `${n.roleWord}, Health: ${n.health.word}`}${n.holds ? ", holds the floating addresses" : ""}${n.here ? ", this host" : ""}`;
   if (n.empty)
@@ -406,7 +428,7 @@ function NodeCard({ n, p, b, head, rowsN }: { n: ClusterNodeView; p: ClusterPair
     );
   const color = toneColor(n.roleTone);
   const framed = n.roleTone !== "neutral";
-  const y0 = y + ROW_Y - 10 + rowsN * ROW + 14;
+  const { floatY: y0, sep } = cardParts(b, rowsN);
   const pw = (CW - 24 - 8) / 2;
   return (
     <g role="group" aria-label={label} opacity={n.greyed ? 0.6 : 1}>
@@ -432,7 +454,8 @@ function NodeCard({ n, p, b, head, rowsN }: { n: ClusterNodeView; p: ClusterPair
           </T>
         </g>
       ))}
-      <line x1={x + 12} y1={y0 - 8} x2={x + CW - 12} y2={y0 - 8} stroke={LINE} />
+      {act && ma?.show && <MakeActiveButton b={act} ma={ma} name={`${SWITCH_NAMES[p.kind]} ${n.title}`} onAct={onAct} />}
+      <line x1={x + 12} y1={sep} x2={x + CW - 12} y2={sep} stroke={LINE} />
       <T x={x + 14} y={y0 + 8} fill={MUTE} size={12} weight={600}>
         {n.holds ? `Floating Addresses: ${n.floatCount}` : "Floating Addresses"}
       </T>
@@ -448,6 +471,54 @@ function NodeCard({ n, p, b, head, rowsN }: { n: ClusterNodeView; p: ClusterPair
           {`+${n.pillsMore} More`}
         </T>
       )}
+    </g>
+  );
+}
+
+/**
+ * MakeActiveButton is a node card's Make Active button (b: its box), under
+ * its rows and over its Floating Addresses: on a standby this host can
+ * switch now, it asks first (onAct opens the question); on the active node it
+ * says Active Now; otherwise it is disabled, the reason beside it and, in
+ * its tooltip, what the reason means. A press does not pan the canvas.
+ */
+function MakeActiveButton({ b, ma, name, onAct }: { b: LBox; ma: ClusterMakeActive; name: string; onAct?: () => void }) {
+  const on = ma.enabled && !!onAct;
+  const now = ma.label === "Active Now";
+  const look = now ? tok.ok : on ? { c: BLUE, s: BFILL } : { c: MUTE, s: PG };
+  const note = ma.word ? wrap(ma.word, 10, ACT_NOTE_W, 2) : [];
+  const go = () => {
+    if (on) onAct?.();
+  };
+  return (
+    <g
+      className={on ? "ecd-act" : undefined}
+      role="button"
+      tabIndex={on ? 0 : -1}
+      aria-disabled={!on}
+      aria-label={`${now ? `${name}: Active Now` : `Make ${name} Active`}${ma.word ? `: ${ma.word}` : ""}`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        go();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        go();
+      }}
+    >
+      <title>{ma.why}</title>
+      <rect className="ecd-act-ring" x={b.x - 3} y={b.y - 3} width={b.w + 6} height={b.h + 6} rx={7} fill="none" stroke={BLUE} strokeWidth={2} opacity={0} />
+      <rect className="ecd-act-bg" x={b.x} y={b.y} width={b.w} height={b.h} rx={5} fill={look.s} stroke={look.c} strokeWidth={1.25} strokeDasharray={!on && !now ? "4 3" : undefined} />
+      <T x={b.x + b.w / 2} y={b.y + b.h / 2 + 4.5} anchor="middle" fill={look.c} size={12} weight={700}>
+        {ma.label}
+      </T>
+      {note.map((t, i) => (
+        <T key={t} x={b.x + b.w + 8} y={b.y + b.h / 2 + 3.5 + (i - (note.length - 1) / 2) * 11} fill={MUTE} size={10}>
+          {t}
+        </T>
+      ))}
     </g>
   );
 }
@@ -608,10 +679,13 @@ const PULSE_CSS = `
 .ha-lane { animation: ha-lane 0.8s linear infinite; }
 @keyframes ha-lane { to { stroke-dashoffset: -12; } }
 @media (prefers-reduced-motion: reduce) { .ha-pulse .ha-glow, .ha-flow, .ha-lane { animation: none; } }
+.ecd-act { cursor: pointer; outline: none; }
+.ecd-act:hover .ecd-act-bg { fill: var(--color-accent); fill-opacity: 0.3; }
+.ecd-act:focus-visible .ecd-act-ring { opacity: 1; }
 `;
 
-/** ClusterSvg is the drawing itself, at the layout's size. */
-function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
+/** ClusterSvg is the drawing itself, at the layout's size; actOf is each card's Make Active button, onAct what pressing an enabled one does. */
+function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; actOf: (p: ClusterPairView, n: ClusterNodeView) => ClusterMakeActive; onAct?: (p: ClusterPairView, n: ClusterNodeView) => void }) {
   const by = Object.fromEntries(v.pairs.map((p) => [p.kind, p])) as Record<string, ClusterPairView>;
   const nodeOf = (kind: string, id: "a" | "b") => by[kind].nodes[id === "a" ? 0 : 1];
   const isActive = (p: ClusterPairView, n: ClusterNodeView) => (n.role === "active" || n.role === "single") && n.attach === "up" && !p.greyed;
@@ -634,12 +708,13 @@ function ClusterSvg({ L, v }: { L: ClusterLayout; v: ClusterView }) {
   const flowing = (tube: string) => L.lanes.some((l) => l.tube === tube && laneLook(l) === "flow");
   const active = L.cards.filter((c) => c.drop && isActive(by[c.kind], nodeOf(c.kind, c.id)));
   return (
-    <svg viewBox={`0 0 ${L.W} ${L.H}`} width={L.W} height={L.H} className="ecd block h-full w-full" role="img" aria-label={v.summary}>
+    <svg viewBox={`0 0 ${L.W} ${L.H}`} width={L.W} height={L.H} className="ecd block h-full w-full" role="group" aria-label={v.summary}>
       <RouterBox b={L.router} sub={v.transit.startsWith("L3") ? "OSPF Neighbor of Every Node" : "Every Node's Gateway"} />
       <GhostRouter b={L.ghost} />
-      {L.cards.map(({ kind, id, box, head }) => (
-        <NodeCard key={box.id} n={nodeOf(kind, id)} p={by[kind]} b={box} head={head} rowsN={L.rowsN} />
-      ))}
+      {L.cards.map(({ kind, id, box, head, act }) => {
+        const [p, n] = [by[kind], nodeOf(kind, id)];
+        return <NodeCard key={box.id} n={n} p={p} b={box} head={head} rowsN={L.rowsN} act={act} ma={actOf(p, n)} onAct={onAct ? () => onAct(p, n) : undefined} />;
+      })}
       {/* the transit: a tube across the top and one across the bottom (a wall in its hue round a darker core), each labelled at its far left; the router's riser onto the top one, the bottom one's to the router drawn again under it */}
       <g role="group" aria-label={`${tr.labels[0].lines[0]}: ${tr.legend}`}>
         <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1] - half} stroke={hue("transit")} strokeWidth={3} />
@@ -868,14 +943,15 @@ function ZoomCanvas({ w, h, label, fitKey, extra, children }: { w: number; h: nu
   const [full, setFull] = useState(false);
   useEffect(() => {
     if (!full) return;
+    // Esc closes the full screen, unless it closes a Make Active question over it (read first: the question closes on the same key).
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFull(false);
+      if (e.key === "Escape" && !document.querySelector(".ecd-ask")) setFull(false);
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       document.body.style.overflow = overflow;
     };
   }, [full]);
@@ -932,14 +1008,120 @@ function DesignSwitch({ value, onChange }: { value: DesignId; onChange: (d: Desi
 }
 
 /**
+ * MakeActiveDialog asks before a Make Active (what it does to the pair's
+ * users, what the pair does), then follows it: the call is asked, refused
+ * (the pair's reason) or failed (its error); once accepted it waits until
+ * the node reports active in the cluster view, which its page keeps reading
+ * (timed out after SWITCH_WAIT_S; it still turns done if the node reports
+ * active later).
+ * Above the expanded canvas too.
+ */
+function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; ask: { kind: ClusterKind; id: "a" | "b" }; onClose: () => void; onMakeActive: ClusterActions["onMakeActive"] }) {
+  const p = v.pairs.find((x) => x.kind === ask.kind);
+  const n = p?.nodes.find((x) => x.id === ask.id);
+  const [phase, setPhase] = useState<ClusterSwitchPhase | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [since, setSince] = useState(0);
+  const [tick, setTick] = useState(0);
+  const active = n?.role === "active";
+  const following = phase === "waiting" || phase === "timeout";
+  useEffect(() => {
+    if (!following) return;
+    if (active) {
+      setPhase("done");
+      return;
+    }
+    const t = window.setInterval(() => setTick(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [following, active]);
+  const waited = since ? Math.max(0, Math.round((tick - since) / 1000)) : 0;
+  useEffect(() => {
+    if (phase === "waiting" && waited >= SWITCH_WAIT_S) setPhase("timeout");
+  }, [phase, waited]);
+  if (!p || !n) return null;
+  const q = makeActiveConfirm(p, n);
+  const go = async () => {
+    setPhase("sending");
+    setError(null);
+    setReason("");
+    try {
+      const r = await onMakeActive(ask.kind, ask.id);
+      setReason(r.reason ?? "");
+      if (!r.accepted) {
+        setPhase("refused");
+        return;
+      }
+      const t = Date.now();
+      setSince(t);
+      setTick(t);
+      setPhase("waiting");
+    } catch (e) {
+      setError(e);
+      setPhase("failed");
+    }
+  };
+  const prog = phase ? makeActiveProgress(phase, p, n, reason, waited) : null;
+  const busy = phase === "sending";
+  const started = following || phase === "done";
+  return (
+    <RDialog.Root
+      open
+      onOpenChange={(o) => {
+        if (!o && !busy) onClose();
+      }}
+    >
+      <RDialog.Portal>
+        <RDialog.Overlay className="fixed inset-0 z-[1100] bg-[rgb(2_6_23/0.6)]" />
+        <RDialog.Content className="ecd-ask fixed top-1/2 left-1/2 z-[1101] flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-line bg-surface text-fg shadow-2xl">
+          <div className="border-b border-line px-5 py-3.5">
+            <RDialog.Title className="text-base font-semibold">{q.title}</RDialog.Title>
+            <RDialog.Description className="sr-only">{q.effect}</RDialog.Description>
+          </div>
+          <div className="space-y-2 px-5 py-4 text-sm">
+            <p>{q.effect}</p>
+            <p className="text-fg-muted">{q.what}</p>
+            {prog && (
+              <p role="status" aria-live="polite" className="font-medium" style={{ color: tok[prog.tone].c }}>
+                {prog.text}
+              </p>
+            )}
+            {phase === "failed" && error ? <ErrorBox error={error} /> : null}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+            {started ? (
+              <Button onClick={onClose}>Close</Button>
+            ) : (
+              <>
+                <Button onClick={onClose} disabled={busy}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onClick={() => void go()} loading={busy}>
+                  {phase === "refused" || phase === "failed" ? "Try Again" : q.confirm}
+                </Button>
+              </>
+            )}
+          </div>
+        </RDialog.Content>
+      </RDialog.Portal>
+    </RDialog.Root>
+  );
+}
+
+/**
  * ClusterDiagram draws the whole cluster from the cluster view (GET
  * /ha/cluster of the product serving the page, polled), live: roles, the
  * floating addresses' holder, the pairs' lines, every BGP session and the
  * glow on each new heartbeat follow every poll. here is the node the page is
- * served from. The reader's design (the Design switch) is kept in the
- * browser.
+ * served from. actions is the product's Make Active wiring: what stands
+ * against each pair's switchover there (the permission, its own pair's HA
+ * status) and its call; each pair's switch path is in the model (without
+ * actions every Make Active button is disabled: Not Switchable Here). The
+ * reader's design (the Design switch) is
+ * kept in the browser.
  */
-export function ClusterDiagram({ model, now, here }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null }) {
+export function ClusterDiagram({ model, now, here, actions }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null; actions?: ClusterActions | null }) {
+  const [ask, setAsk] = useState<{ kind: ClusterKind; id: "a" | "b" } | null>(null);
   const [design, setDesign] = useState<DesignId>(() => {
     try {
       return readDesign(window.localStorage.getItem(DESIGN_KEY));
@@ -971,8 +1153,9 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
     <figure className="ecd w-full">
       <style>{`${PALETTE_CSS}\n${PULSE_CSS}`}</style>
       <ZoomCanvas w={L.W} h={L.H} label="The EasyCore cluster" fitKey={design} extra={<DesignSwitch value={design} onChange={choose} />}>
-        <ClusterSvg L={L} v={v} />
+        <ClusterSvg L={L} v={v} actOf={(p, n) => makeActiveState(p, n, actions ? actions.caps[p.kind] : null)} onAct={actions ? (p, n) => setAsk({ kind: p.kind, id: n.id }) : undefined} />
       </ZoomCanvas>
+      {ask && actions && <MakeActiveDialog key={`${ask.kind}:${ask.id}`} v={v} ask={ask} onClose={() => setAsk(null)} onMakeActive={actions.onMakeActive} />}
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-fg-muted">
         <LegendBox color="var(--color-ok)" text="Active Node" />
         <LegendBox color={BLUE} text="Standby Node" />
@@ -1049,6 +1232,14 @@ export function ClusterDiagram({ model, now, here }: { model: ClusterModel | nul
           Line Jump: The Lines Cross, Not Connected (a BGP Line Hops Over Any Other; of Two BGP Lines, the One From Core A)
         </span>
         <span>End Labels: Each End of a Line Says What Is at That End</span>
+        <span className="inline-flex items-center gap-1.5">
+          <svg width="98" height="14" aria-hidden>
+            <rect x="1" y="1" width="30" height="12" rx="3" fill={BFILL} stroke={BLUE} />
+            <rect x="34" y="1" width="30" height="12" rx="3" fill={tok.ok.s} stroke={tok.ok.c} />
+            <rect x="67" y="1" width="30" height="12" rx="3" fill="none" stroke={MUTE} strokeDasharray="4 3" />
+          </svg>
+          Make Active: Switches the Pair to That Node (It Asks First); Active Now on the Active Node; Disabled With the Reason Beside It
+        </span>
       </figcaption>
     </figure>
   );

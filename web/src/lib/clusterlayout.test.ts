@@ -10,7 +10,8 @@
 // middle (three or two alike), as in every pair, and its header is centred
 // over the column, in line with its drops, no two headers overlapping; every
 // card's header has room for its role badge, its health chip and the This
-// Host chip; the canvas has no hover text of its own; every crossing is two
+// Host chip, and its Make Active button sits between its rows (Version
+// last) and its Floating Addresses; the canvas has no hover text of its own; every crossing is two
 // lines at a right angle, drawn as a line jump on the line the rule says, with
 // room around it, and there are exactly the fewest possible (one in each gap
 // beside the core where both diagonals are drawn); the gap to EasyIMS is the
@@ -25,7 +26,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clusterView, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
 import { readFileSync } from "node:fs";
-import { CW, cardHead, cardId, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, LANE_SEP, LANE_W, layoutCluster, lineOffset, PAIR_DX, readDesign, ROUTE_KEYS, ROUTER_PORT, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
+import { ACT, ACT_NOTE_W, CW, cardHead, cardId, cardParts, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, LANE_SEP, LANE_W, layoutCluster, lineOffset, PAIR_DX, readDesign, ROUTE_KEYS, ROUTER_PORT, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
 
 const AT = "2026-01-01T10:00:00Z";
 const NOW = Date.parse(AT) + 3000;
@@ -584,7 +585,8 @@ test("the canvas has no hover text of its own: the drawing's words are its label
   const src = readFileSync(new URL("../components/ha/ClusterDiagram.tsx", import.meta.url), "utf8");
   const svg = src.match(/<svg viewBox=\{`0 0 \$\{L\.W\} \$\{L\.H\}`\}[^>]*>/);
   assert.ok(svg, "the drawing's svg");
-  assert.match(svg![0], /role="img" aria-label=\{v\.summary\}/);
+  // A group (not an image: its Make Active buttons are reachable), labelled with the whole picture in words.
+  assert.match(svg![0], /role="group" aria-label=\{v\.summary\}/);
   assert.doesNotMatch(svg![0], /\btitle=/);
   // The first thing in the drawing is not a <title> (the browser would show it over the whole canvas).
   const after = src.slice(src.indexOf(svg![0]) + svg![0].length).trimStart();
@@ -593,11 +595,36 @@ test("the canvas has no hover text of its own: the drawing's words are its label
   const canvas = src.slice(src.indexOf("function Canvas("), src.indexOf("function ZoomCanvas("));
   assert.doesNotMatch(canvas.replace(/<ToolButton[^>]*>/g, ""), /\btitle=/);
   // Its parts do: every node card, pair line and BGP session.
-  for (const part of ["function NodeCard(", "function PairLines(", "function BgpLine("]) assert.match(src.slice(src.indexOf(part), src.indexOf(part) + 4000), /<title>/, part);
+  for (const part of ["function NodeCard(", "function PairLines(", "function BgpLine(", "function MakeActiveButton("]) assert.match(src.slice(src.indexOf(part), src.indexOf(part) + 4000), /<title>/, part);
+});
+
+test("every node's card has its Make Active button between its rows (Version last) and its Floating Addresses, inside the card, wide enough for its label; an empty slot has none; the cards grow by its room alone", () => {
+  for (const d of IDS)
+    for (const [name, m] of shapes()) {
+      const L = layoutCluster(clusterView(m, NOW), d);
+      const v = clusterView(m, NOW);
+      for (const c of L.cards) {
+        const n = v.pairs.find((p) => p.kind === c.kind)!.nodes[c.id === "a" ? 0 : 1];
+        const what = `${d}: ${name} ${c.box.id}`;
+        if (n.empty) {
+          assert.equal(c.act, undefined, what);
+          continue;
+        }
+        const a = c.act!;
+        const { rowsEnd, sep, floatY } = cardParts(c.box, L.rowsN);
+        // Under the last row's text (its baseline 9 above rowsEnd), over the rule above the addresses, inside the card.
+        const lastBase = c.box.y + 68 + (n.rows.length - 1) * 19;
+        assert.ok(a.y >= lastBase + 6 && a.y >= rowsEnd, `${what} under its rows`);
+        assert.ok(a.y + a.h <= sep - 6 && sep < floatY, `${what} over its Floating Addresses`);
+        assert.ok(a.x >= c.box.x + 8 && a.x + a.w + 8 + ACT_NOTE_W <= c.box.x + c.box.w - 8 + 0.5, `${what} with its reason inside the card`);
+        assert.deepEqual([a.w, a.h], [ACT.w, ACT.h], what);
+      }
+      assert.deepEqual(checkLayout(L).faults, [], `${d}: ${name}`);
+    }
 });
 
 const has = (found: { faults: string[] }, re: RegExp) => assert.equal(found.faults.some((p) => re.test(p)), true, `${re}\n${found.faults.join("\n")}`);
-const base = (L: ClusterLayout) => ({ W: L.W, H: L.H, boxes: L.boxes, paths: L.paths, cards: L.cards, jumps: L.jumps, lanes: L.lanes });
+const base = (L: ClusterLayout) => ({ W: L.W, H: L.H, boxes: L.boxes, paths: L.paths, cards: L.cards, jumps: L.jumps, lanes: L.lanes, rowsN: L.rowsN });
 
 test("the check finds a broken, bent or misplaced transit, a node without its drop or with its drop to the wrong line, and a line on the transit", () => {
   const L = layoutCluster(clusterView(everySession(), NOW));
@@ -765,6 +792,19 @@ test("the check finds a drop off its card's middle, a missing riser, a lane miss
   const cards = (head: typeof c.head) => L.cards.map((x) => (x === c ? { ...c, head } : x));
   has(checkLayout({ ...B, cards: cards({ ...c.head, health: { ...c.head.health!, x: c.head.title.x + 10 } }) }), /^card:core:a's title and health chip collide$/);
   has(checkLayout({ ...B, cards: cards({ ...c.head, health: { ...c.head.health!, y: c.head.health!.y + 3 } }) }), /^card:core:a's health chip is neither level with its role badge nor right under it$/);
+  // A card without its Make Active button, one in its rows, one over its Floating Addresses, one out of the card, one too narrow; an empty slot with one.
+  const acts = (act: typeof c.act) => L.cards.map((x) => (x === c ? { ...c, act } : x));
+  const a = c.act!;
+  has(checkLayout({ ...B, cards: acts(undefined) }), /^card:core:a has no Make Active button$/);
+  has(checkLayout({ ...B, cards: acts({ ...a, y: a.y - 12 }) }), /^card:core:a's Make Active button is 8 into its rows, not under them$/);
+  has(checkLayout({ ...B, cards: acts({ ...a, y: a.y + 14 }) }), /^card:core:a's Make Active button reaches its Floating Addresses \(10 too low\)$/);
+  has(checkLayout({ ...B, cards: acts({ ...a, x: c.box.x + c.box.w - a.w + 4 }) }), /^card:core:a's Make Active button leaves its card$/);
+  has(checkLayout({ ...B, cards: acts({ ...a, w: 70 }) }), /^card:core:a's Make Active button is too narrow for its label$/);
+  const m = everySession();
+  m.pairs = m.pairs!.map((p) => (p.kind === "epdg" ? single(p) : p));
+  const S = layoutCluster(clusterView(m, NOW));
+  const slot = S.cards.find((x) => x.box.id === "card:epdg:b")!;
+  has(checkLayout({ ...base(S), cards: S.cards.map((x) => (x === slot ? { ...slot, act: { ...a, x: slot.box.x + 12, y: slot.box.y + 100 } } : x)) }), /^card:epdg:b is an empty slot with a Make Active button$/);
 });
 
 test("the check finds a line without a label at an end or with two there, an end label away from its end, a label over a line jump or a line's end", () => {
