@@ -72,6 +72,17 @@ active node over the pair link, as a report signed with a key derived from the p
 | Settings | Both nodes' identity (read-only once paired); the upstream router (this node's, and the peer's from its heartbeats); transit BFD (this node's switch, the routing settings' BFD and whether it runs); heartbeat paths (UDP 7843) and the pair link (WireGuard, UDP 51844); alert delivery; the controller's fixed timers with why they are fixed; the files HA writes and copies, and whose they are. Changes wait in the bottom bar: **Review & apply** shows the dry run first. |
 | Events | Role changes with their reasons and alerts raised and cleared (the controller's journal), and the HA actions of the audit log; filter by kind, text and period. |
 
+**Make Active** is on every node card of the cluster diagram (Overview), between the node's rows
+and its floating addresses, for every pair (the core, EasyIMS, the ePDG and EasyDNS) and on every
+host. On a standby it switches that pair over to the node: it asks first (what the switchover does
+to the pair's users), then follows the pair until the node reports active (it says so after 90 s
+if the node has not). The button asks this node's own API (POST `/ha/cluster/switchover` with the
+pair and the node, the admin role), which forwards it to the pair. On the active node it reads
+**Active Now**; otherwise it is disabled with the reason beside it (hover for what it means): this
+host cannot reach the pair now (the reason its API gives; **Not Known** from an older version),
+the admin role missing, the node down or not a standby, its copy behind, or, on this product's own
+pair, the standby not healthy, attached or eligible.
+
 On a single node the Overview shows the node and the linked packet core with the sessions it
 has; the Pairing tab makes the pair.
 
