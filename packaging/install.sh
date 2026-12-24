@@ -180,10 +180,13 @@ fi
 # the peer with the next heartbeat and is lifted at the end. If the
 # controller is not running there is nothing to freeze. A pair the operator
 # had already put in maintenance mode stays in it: the upgrade lifts only
-# the mode it set.
+# the mode it set. The installer leaves a marker file when it sets the mode, so
+# a rerun after an unfinished upgrade (the mode stays on, deliberately) knows
+# the mode is its own and lifts it.
 HA_NODE=/etc/easyims/node.yaml
 HA_SOCK=/run/easyims/ha/control.sock
 HA_MAINT=0
+HA_MARK=/var/lib/easyims/ha-maintenance-by-install
 ha_maintenance() {
 	curl -sf --max-time 10 --unix-socket "$HA_SOCK" -X POST -H 'Content-Type: application/json' \
 		-d "{\"on\": $1}" http://ha/maintenance >>"$LOG" 2>&1
@@ -195,18 +198,29 @@ ha_in_maintenance() {
 ha_note_on_exit() {
 	local rc=$?
 	if [ "$rc" -ne 0 ] && [ "$HA_MAINT" -eq 1 ]; then
-		echo "install: the HA pair is still in maintenance mode (no automatic failover)." >&2
-		echo "  Take it out when done: System > High availability, or" >&2
-		echo "  curl --unix-socket $HA_SOCK -X POST -d '{\"on\": false}' http://ha/maintenance" >&2
+		{
+			echo "install: the HA pair is still in maintenance mode (no automatic failover)."
+			echo "  Take it out when done: System > High availability, or just run the installer again."
+			echo "  curl --unix-socket $HA_SOCK -X POST -d '{\"on\": false}' http://ha/maintenance"
+		} | tee -a "$LOG" >&2 || true
 	fi
 }
 if [ -f "$HA_NODE" ] && [ -S "$HA_SOCK" ]; then
 	if ha_in_maintenance; then
-		step "HA pair: already in maintenance mode (it stays on after the upgrade)"
+		if [ -f "$HA_MARK" ]; then
+			step "HA pair: in maintenance mode from an earlier unfinished upgrade (lifted at the end)"
+			HA_MAINT=1
+		else
+			step "HA pair: already in maintenance mode (it stays on after the upgrade)"
+		fi
 	else
+		# Not in maintenance: a leftover marker is stale (the operator lifted it).
+		rm -f "$HA_MARK"
 		step "HA pair: maintenance mode for the upgrade (roles frozen)"
 		ha_maintenance true || die "the HA controller did not accept maintenance mode: fix it (journalctl -u easyims-ha) or stop easyims-ha.service first"
 		HA_MAINT=1
+		mkdir -p "${HA_MARK%/*}"
+		echo "$(date -Is) $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >"$HA_MARK"
 	fi
 fi
 # The controller runs the agent binary: restart it only when that or its
@@ -403,7 +417,7 @@ done
 if [ "$HA_MAINT" -eq 1 ]; then
 	step "HA pair: leaving maintenance mode"
 	for _ in $(seq 1 30); do
-		[ -S "$HA_SOCK" ] && ha_maintenance false && { HA_MAINT=0; break; }
+		[ -S "$HA_SOCK" ] && ha_maintenance false && { HA_MAINT=0; rm -f "$HA_MARK"; break; }
 		sleep 1
 	done
 	[ "$HA_MAINT" -eq 0 ] || die "could not take the HA pair out of maintenance mode"
