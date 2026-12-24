@@ -82,7 +82,30 @@ type Pair struct {
 	// Source and At say where and when the entry was read.
 	Source string     `json:"source" enum:"local,link,owner,poll,none" doc:"local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read"`
 	At     *time.Time `json:"at,omitempty" required:"false" doc:"When the entry's data was read"`
+	// Switch says whether the host serving the model can switch the pair
+	// over (every product sets its own: the path is the host's).
+	Switch Switch `json:"switch" doc:"Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"`
 }
+
+// Switch is whether the host serving the model has a working path to
+// switch a pair over (POST /ha/cluster/switchover).
+type Switch struct {
+	Available bool   `json:"available" doc:"True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked"`
+	Reason    string `json:"reason" example:"Single Node: Nothing To Switch" doc:"Why not, in Title Case words; empty when available"`
+}
+
+// CanSwitch is an available path.
+func CanSwitch() Switch { return Switch{Available: true} }
+
+// NoSwitch is no path, for the reason given.
+func NoSwitch(reason string) Switch { return Switch{Reason: reason} }
+
+// Switch reasons every product uses.
+const (
+	SwitchAbsent  = "Not Part Of This Stack"
+	SwitchSingle  = "Single Node: Nothing To Switch"
+	SwitchStandby = "Standby Node: Use The Active Node"
+)
 
 // Node is one node of a pair.
 type Node struct {

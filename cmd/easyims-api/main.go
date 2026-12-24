@@ -337,6 +337,9 @@ func run(cfgPath string) error {
 	handler := apiServer.Handler()
 	// The core's HA page draws both IMS nodes of a pair from the heartbeat.
 	coreLink.HAPair = apiServer.CorePair
+	// A switchover of this pair asked for on another product's HA diagram
+	// reaches this node through the core (corelink RunPair).
+	coreLink.Switchover = apiServer.RunCoreSwitch
 	// The linked core's NTP: this host's preferred time sources.
 	coreLink.TimeFromCore = func(ctx context.Context, servers []string) error {
 		_, err := agent.TimeCore(ctx, servers)

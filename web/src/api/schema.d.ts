@@ -1714,7 +1714,7 @@ export interface paths {
         };
         /**
          * The EasyCore cluster: every pair of the stack in one model (easycore.cluster/v1)
-         * @description Always four pairs in the order core, ims, epdg, dns, each with its nodes, floating addresses and health, in the same JSON as the packet core's own GET /ha/cluster. The core, ePDG and EasyDNS pairs come from the linked core's model (it sends it in its link manifest, read live and kept 3 s; the last one read is used when the core does not answer). The ims pair is this node's own view of now (source local), not the core's copy of it. Without a link, with a core that sends no cluster view, or when it cannot be read, the other three pairs are unknown (source none) with the reason; lists are never null. Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.
+         * @description Always four pairs in the order core, ims, epdg, dns, each with its nodes, floating addresses and health, in the same JSON as the packet core's own GET /ha/cluster. The core, ePDG and EasyDNS pairs come from the linked core's model (it sends it in its link manifest, read live and kept 3 s; the last one read is used when the core does not answer). The ims pair is this node's own view of now (source local), not the core's copy of it. Without a link, with a core that sends no cluster view, or when it cannot be read, the other three pairs are unknown (source none) with the reason; lists are never null. Per pair, switch says whether this node can switch it over now (POST /ha/cluster/switchover): the ims pair by this node's HA controller, the others through the core while it answers live (the core's own verdict). Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.
          */
         get: operations["getHACluster"];
         put?: never;
@@ -1739,6 +1739,26 @@ export interface paths {
         get: operations["getHAClusterReport"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/cluster/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a node of any pair of the cluster active
+         * @description Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active: the pair's active node checks that the node is its standby, heard, eligible and caught up, and releases; the standby promotes. This EasyIMS pair (ims) is switched by this node's HA controller; every other pair through the linked packet core, which reaches them all (POST /link/cluster-switchover on the core, with the link token). GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason "already active"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role only).
+         */
+        post: operations["switchoverHACluster"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7973,6 +7993,35 @@ export interface components {
              * @enum {string}
              */
             state: "ok" | "degraded" | "down" | "unknown" | "absent";
+            /** @description Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path */
+            switch: components["schemas"]["ClusterSwitch"];
+        };
+        ClusterSwitch: {
+            /** @description True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked */
+            available: boolean;
+            /**
+             * @description Why not, in Title Case words; empty when available
+             * @example Single Node: Nothing To Switch
+             */
+            reason: string;
+        };
+        ClusterSwitchoverInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterSwitchoverInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The node to make active: it must be the pair's standby, heard, eligible and caught up
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * @description The pair to switch over: core (the packet core), ims (this EasyIMS pair), epdg or dns (EasyDNS)
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
         };
         CollectorStatus: {
             /** @description Why the last collection failed, empty when it did not */
@@ -20977,6 +21026,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAClusterReportSigned"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    switchoverHACluster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterSwitchoverInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchoverResult"];
                 };
             };
             /** @description Error */

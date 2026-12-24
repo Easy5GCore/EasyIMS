@@ -6019,6 +6019,10 @@
               "absent"
             ],
             "type": "string"
+          },
+          "switch": {
+            "$ref": "#/components/schemas/ClusterSwitch",
+            "description": "Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"
           }
         },
         "required": [
@@ -6029,7 +6033,66 @@
           "degraded",
           "floating",
           "nodes",
-          "source"
+          "source",
+          "switch"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why not, in Title Case words; empty when available",
+            "examples": [
+              "Single Node: Nothing To Switch"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitchoverInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterSwitchoverInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node to make active: it must be the pair's standby, heard, eligible and caught up",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair to switch over: core (the packet core), ims (this EasyIMS pair), epdg or dns (EasyDNS)",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
         ],
         "type": "object"
       },
@@ -36306,7 +36369,7 @@
     },
     "/ha/cluster": {
       "get": {
-        "description": "Always four pairs in the order core, ims, epdg, dns, each with its nodes, floating addresses and health, in the same JSON as the packet core's own GET /ha/cluster. The core, ePDG and EasyDNS pairs come from the linked core's model (it sends it in its link manifest, read live and kept 3 s; the last one read is used when the core does not answer). The ims pair is this node's own view of now (source local), not the core's copy of it. Without a link, with a core that sends no cluster view, or when it cannot be read, the other three pairs are unknown (source none) with the reason; lists are never null. Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.",
+        "description": "Always four pairs in the order core, ims, epdg, dns, each with its nodes, floating addresses and health, in the same JSON as the packet core's own GET /ha/cluster. The core, ePDG and EasyDNS pairs come from the linked core's model (it sends it in its link manifest, read live and kept 3 s; the last one read is used when the core does not answer). The ims pair is this node's own view of now (source local), not the core's copy of it. Without a link, with a core that sends no cluster view, or when it cannot be read, the other three pairs are unknown (source none) with the reason; lists are never null. Per pair, switch says whether this node can switch it over now (POST /ha/cluster/switchover): the ims pair by this node's HA controller, the others through the core while it answers live (the core's own verdict). Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.",
         "operationId": "getHACluster",
         "responses": {
           "200": {
@@ -36368,6 +36431,49 @@
           "high-availability"
         ],
         "x-public": true
+      }
+    },
+    "/ha/cluster/switchover": {
+      "post": {
+        "description": "Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active: the pair's active node checks that the node is its standby, heard, eligible and caught up, and releases; the standby promotes. This EasyIMS pair (ims) is switched by this node's HA controller; every other pair through the linked packet core, which reaches them all (POST /link/cluster-switchover on the core, with the link token). GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason \"already active\"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role only).",
+        "operationId": "switchoverHACluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterSwitchoverInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a node of any pair of the cluster active",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
       }
     },
     "/ha/core": {

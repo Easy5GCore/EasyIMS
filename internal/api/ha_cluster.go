@@ -50,6 +50,7 @@ type clusterCache struct {
 	mu      sync.Mutex
 	core    *cluster.Model
 	reason  string
+	state   coreState
 	at      time.Time
 	peer    *cluster.Model
 	peerErr error
@@ -258,38 +259,39 @@ func latestSeen(st ha.Status) time.Time {
 
 // coreCluster reads the core's model: live from its manifest (kept
 // clusterTTL), else the last one kept by the link. The reason says why
-// there is none.
-func (s *Server) coreCluster(ctx context.Context) (*cluster.Model, string) {
+// there is none; the state how it was read (a switch goes through the core
+// only while it answers).
+func (s *Server) coreCluster(ctx context.Context) (*cluster.Model, string, coreState) {
 	clusters.mu.Lock()
 	if !clusters.at.IsZero() && time.Since(clusters.at) < clusterTTL {
-		m, r := clusters.core, clusters.reason
+		m, r, st := clusters.core, clusters.reason, clusters.state
 		clusters.mu.Unlock()
-		return m, r
+		return m, r, st
 	}
 	clusters.mu.Unlock()
-	m, reason := s.readCoreCluster(ctx)
+	m, reason, st := s.readCoreCluster(ctx)
 	clusters.mu.Lock()
-	clusters.core, clusters.reason, clusters.at = m, reason, time.Now()
+	clusters.core, clusters.reason, clusters.state, clusters.at = m, reason, st, time.Now()
 	clusters.mu.Unlock()
-	return m, reason
+	return m, reason, st
 }
 
-func (s *Server) readCoreCluster(ctx context.Context) (*cluster.Model, string) {
+func (s *Server) readCoreCluster(ctx context.Context) (*cluster.Model, string, coreState) {
 	if s.d.CoreLink == nil {
-		return nil, "this EasyIMS is not linked to a packet core"
+		return nil, "this EasyIMS is not linked to a packet core", coreNotLinked
 	}
-	kept := func(err error) (*cluster.Model, string) {
+	kept := func(err error) (*cluster.Model, string, coreState) {
 		if m, _ := s.d.CoreLink.Cluster(); m != nil {
-			return m, ""
+			return m, "", coreKept
 		}
-		return nil, "the core's cluster view could not be read: " + err.Error()
+		return nil, "the core's cluster view could not be read: " + err.Error(), coreKept
 	}
 	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	c, _, err := s.d.CoreLink.Client(cctx)
 	if err != nil {
 		if errors.Is(err, corelink.ErrNotLinked) {
-			return nil, "this EasyIMS is not linked to a packet core"
+			return nil, "this EasyIMS is not linked to a packet core", coreNotLinked
 		}
 		return kept(err)
 	}
@@ -299,15 +301,18 @@ func (s *Server) readCoreCluster(ctx context.Context) (*cluster.Model, string) {
 		return kept(err)
 	}
 	if info.Cluster == nil {
-		return nil, "the core does not publish the cluster view (older version)"
+		return nil, "the core does not publish the cluster view (older version)", coreOld
 	}
-	return info.Cluster, ""
+	return info.Cluster, "", coreLive
 }
 
-// clusterNow is the answer on the active (or a single) node.
+// clusterNow is the answer on the active (or a single) node, with each
+// pair's switch for this node.
 func (s *Server) clusterNow(ctx context.Context) cluster.Model {
-	core, reason := s.coreCluster(ctx)
-	return assembleCluster(core, reason, s.localIMSNow(ctx), time.Now())
+	core, reason, st := s.coreCluster(ctx)
+	m := assembleCluster(core, reason, s.localIMSNow(ctx), time.Now())
+	annotateSwitch(&m, st, s.localSwitch())
+	return m
 }
 
 // peerCluster reads the active node's cluster view on the standby (kept clusterTTL).
@@ -356,14 +361,18 @@ func (s *Server) peerCluster(ctx context.Context) (cluster.Model, error) {
 // standbyCluster serves GET /api/v1/ha/cluster on the standby: the active
 // node's view, with this node's own pair of now in place of the active
 // node's copy of it.
+// It serves no signed-in API, so no pair can be switched from it.
 func (s *Server) standbyCluster(w http.ResponseWriter, req *http.Request, writeJSON func(http.ResponseWriter, any)) {
 	own := s.localIMSNow(req.Context())
 	m, err := s.peerCluster(req.Context())
+	var out cluster.Model
 	if err != nil {
-		writeJSON(w, assembleCluster(nil, "the active node's cluster view could not be read: "+strings.TrimSpace(err.Error()), own, time.Now()))
-		return
+		out = assembleCluster(nil, "the active node's cluster view could not be read: "+strings.TrimSpace(err.Error()), own, time.Now())
+	} else {
+		out = assembleCluster(&m, "", own, time.Now())
 	}
-	writeJSON(w, assembleCluster(&m, "", own, time.Now()))
+	noSwitchHere(&out, cluster.SwitchStandby)
+	writeJSON(w, out)
 }
 
 // registerHACluster serves GET /ha/cluster and the active node's
@@ -375,7 +384,8 @@ func (s *Server) registerHACluster() {
 			"GET /ha/cluster. The core, ePDG and EasyDNS pairs come from the linked core's model (it sends it in its link manifest, read live and kept 3 s; the " +
 			"last one read is used when the core does not answer). The ims pair is this node's own view of now (source local), not the core's copy of it. " +
 			"Without a link, with a core that sends no cluster view, or when it cannot be read, the other three pairs are unknown (source none) with the reason; " +
-			"lists are never null. Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report."},
+			"lists are never null. Per pair, switch says whether this node can switch it over now (POST /ha/cluster/switchover): the ims pair by this node's HA " +
+			"controller, the others through the core while it answers live (the core's own verdict). Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body cluster.Model }, error) {
 			if _, err := require(ctx, auth.PermHARead); err != nil {
 				return nil, err
