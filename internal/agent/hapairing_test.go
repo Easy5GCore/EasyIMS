@@ -458,6 +458,40 @@ func TestHAJoinInterrupted(t *testing.T) {
 	}
 }
 
+func TestHARekeyOperation(t *testing.T) {
+	r := newPairRig(t)
+	old := haRekey
+	t.Cleanup(func() { haRekey = old })
+	var got []hapair.RekeyInput
+	var dry []bool
+	haRekey = func(_ context.Context, e *hapair.Env, in hapair.RekeyInput) error {
+		got, dry = append(got, in), append(dry, e.DryRun)
+		_, _ = io.WriteString(e.Out, "Step 1/5: "+hapair.RekeySteps[0]+"\n  - would check\n")
+		return nil
+	}
+	rr := r.call(r.s.handleHARekey, http.MethodPost, agentapi.HARekeyRequest{Scope: "peer", DryRun: true})
+	var p hajoin.Progress
+	_ = json.Unmarshal(rr.Body.Bytes(), &p)
+	if rr.Code != http.StatusOK || !p.DryRun || p.Kind != "rekey" || len(p.Steps) != len(hapair.RekeySteps) || len(got) != 1 || got[0].Scope != "peer" || !dry[0] {
+		t.Fatalf("rekey dry run: %d %+v %+v", rr.Code, p, got)
+	}
+	// A real rotation runs in the background and spools its outcome.
+	haRekey = func(context.Context, *hapair.Env, hapair.RekeyInput) error {
+		return errors.New("rolled back to the old keys")
+	}
+	if rr := r.call(r.s.handleHARekey, http.MethodPost, agentapi.HARekeyRequest{}); rr.Code != http.StatusOK {
+		t.Fatalf("rekey: %d %s", rr.Code, rr.Body)
+	}
+	var ents []audit.Entry
+	for i := 0; i < 200 && len(ents) == 0; i++ {
+		_, _ = audit.ImportSpool(context.Background(), hap.spoolPath(), func(_ context.Context, e audit.Entry) error { ents = append(ents, e); return nil })
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(ents) != 1 || ents[0].Action != "ha.rekey.finished" || ents[0].Result != audit.ResultFailure || !strings.Contains(ents[0].Error, "rolled back") {
+		t.Fatalf("outcome audit %+v", ents)
+	}
+}
+
 func TestHAOperations(t *testing.T) {
 	r := newPairRig(t)
 	var ran []bool

@@ -12299,6 +12299,35 @@
         ],
         "type": "object"
       },
+      "HARekeyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HARekeyInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "List the steps only: nothing is changed and the other node is not contacted",
+            "type": "boolean"
+          },
+          "node": {
+            "default": "both",
+            "description": "Whose WireGuard key is replaced: both nodes (default), this node only, or the other node only",
+            "enum": [
+              "both",
+              "this",
+              "peer"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "HARoleInfo": {
         "additionalProperties": false,
         "properties": {
@@ -22598,6 +22627,101 @@
           "state",
           "contacts",
           "at"
+        ],
+        "type": "object"
+      },
+      "RekeyMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RekeyMsg.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apply_in_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "rotate_peer": {
+            "type": "boolean"
+          },
+          "sender_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "id",
+          "from",
+          "nonce",
+          "at",
+          "mac"
+        ],
+        "type": "object"
+      },
+      "RekeyReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RekeyReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "new_key": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "op": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "op",
+          "nonce",
+          "ok",
+          "mac"
         ],
         "type": "object"
       },
@@ -37179,6 +37303,49 @@
         "x-public": true
       }
     },
+    "/ha/pairing/peer/rekey": {
+      "post": {
+        "description": "No sign-in: the other node of the pair sends the steps of a key rotation (prepare, commit, confirm, abort). Each message carries an HMAC made with a key derived from the pair key, a time within two minutes of this node's clock and a one-time nonce; a message without a valid proof is refused without a reason, and the reply carries a proof of its own. The messages hold public keys only. Rate limited per source address. Audited as ha.pairing.peer_rekey.",
+        "operationId": "haPeerRekey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RekeyMsg"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RekeyReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pair link key rotation, other node's message (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
     "/ha/pairing/peer/retry": {
       "post": {
         "description": "No sign-in: authenticated with the join code's key, within 24 hours of the bundle. Runs ha join again on the bundle this node holds. Also served by a standby. Rate limited. Audited as ha.pairing.peer_retry.",
@@ -37375,6 +37542,49 @@
           }
         },
         "summary": "Resume a failed pairing",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/rekey": {
+      "post": {
+        "description": "Runs easyims-agent ha rekey on this node, either role: new keys are made and staged on both nodes, the public keys are exchanged over the management network (each message carries a proof made with the pair key), then both nodes switch together and the pair link ha0 is made again. ha0 is down for about 2 to 5 seconds; the management heartbeat keeps the pair up (the controller counts the peer lost only when neither heartbeat path hears it for 3 s). The old keys stay on each node until the other confirmed the new link and are put back if it does not. Runs in the background (GET /ha/operation); dry_run lists the steps. Audited as ha.rekey (and ha.rekey.finished with the outcome). Needs ha.write.",
+        "operationId": "rekeyHAPairLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HARekeyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rotate the pair link's WireGuard keys",
         "tags": [
           "high-availability"
         ],

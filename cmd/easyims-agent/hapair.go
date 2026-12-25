@@ -56,6 +56,14 @@ const haUsage = `easyims-agent ha: high availability (run as root)
   easyims-agent ha replace --peer-wireguard-key KEY [--peer-hostname H]
                                        (active node, peer gone) prepare for the replacement of
                                        the failed peer; then ha bundle here and ha join there
+  easyims-agent ha rekey [--node both|this|peer] [--yes]
+                                       rotate the pair link's WireGuard keys on a running pair
+                                       (either node): new keys are made and staged on both,
+                                       exchanged over the management network (proved with the
+                                       pair key), then both switch together; ha0 is down for
+                                       about 2 to 5 s while the management heartbeat keeps the
+                                       pair up. The old keys are put back if the other node
+                                       does not confirm the new link. Default: both nodes
   easyims-agent ha dissolve        (active node, peer gone) turn this node back into a
                                        single node that keeps serving
   easyims-agent ha leave [--force] [--yes]
@@ -66,7 +74,7 @@ const haUsage = `easyims-agent ha: high availability (run as root)
                                        node from it). Serves nothing afterwards; offers a
                                        join code again
 
-Pairing commands, replace, dissolve, leave and transit-bfd take --dry-run: they change
+Pairing commands, replace, rekey, dissolve, leave and transit-bfd take --dry-run: they change
 nothing and print every step.
 promote and release are root's, audited in the controller's log.
 Order: ha keygen on node b; ha adopt on node a (with node b's public key);
@@ -92,7 +100,7 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 	dry := fs.Bool("dry-run", false, "change nothing; print every step")
 	cfgPath := fs.String("config", "", "configuration file")
 	var id idFlags
-	var out, bundlePath, upstream, peerKey, peerHost string
+	var out, bundlePath, upstream, peerKey, peerHost, rekeyNode string
 	var yes, replace, enable, disable, force bool
 	switch sub {
 	case "keygen", "render":
@@ -118,6 +126,9 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 	case "leave":
 		fs.BoolVar(&yes, "yes", false, "leave without asking")
 		fs.BoolVar(&force, "force", false, "leave although the peer is silent, or reports this node lost (this node is the failed one); never while the peer still hears it")
+	case "rekey":
+		fs.StringVar(&rekeyNode, "node", hapair.RekeyBoth, "whose key is replaced: both (default), this (the node this runs on) or peer (the other node)")
+		fs.BoolVar(&yes, "yes", false, "rotate without asking (ha0 is down for a few seconds; the pair stays up on the management heartbeat)")
 	case "replace":
 		fs.StringVar(&peerKey, "peer-wireguard-key", "", "the replacement node's WireGuard public key (ha keygen on it)")
 		fs.StringVar(&peerHost, "peer-hostname", "", "the replacement node's host name (default: the failed node's)")
@@ -228,6 +239,25 @@ func haPairCommand(ctx context.Context, sub string, args []string) error {
 			log.Info("audit", "action", e.Action, "result", e.Result, "actor", e.Actor.Name, "error", e.Error)
 		}
 		return err
+	case "rekey":
+		if !*dry && !yes {
+			if !confirm("Rotate the pair link keys? ha0 is down for a few seconds; the management heartbeat keeps the pair up.") {
+				return errors.New("cancelled")
+			}
+		}
+		err := env.Rekey(ctx, hapair.RekeyInput{Scope: rekeyNode})
+		if !*dry {
+			e := audit.Entry{Actor: audit.Actor{Type: "agent", Name: "root (easyims-agent ha rekey)"}, Action: "ha.rekey", TargetType: "ha",
+				Result: audit.ResultSuccess, Details: map[string]any{"node": rekeyNode, "via": "cli"}}
+			if err != nil {
+				e.Result, e.Error = audit.ResultFailure, err.Error()
+			}
+			if aerr := audit.AppendSpool(audit.SpoolPath(cfg.StateDir), time.Now(), e); aerr != nil {
+				log.Warn("audit spool", "err", aerr)
+			}
+			log.Info("audit", "action", e.Action, "result", e.Result, "actor", e.Actor.Name, "error", e.Error)
+		}
+		return err
 	case "replace":
 		return env.ReplacePeer(ctx, hapair.ReplaceInput{PeerWireGuardKey: strings.TrimSpace(peerKey), PeerHostname: peerHost})
 	case "transit-bfd":
@@ -252,6 +282,7 @@ func haPairEnv(cfg appconfig.Config, log *slog.Logger) func(out io.Writer, dry b
 func newHAEnv(cfg appconfig.Config, log *slog.Logger, out io.Writer, dry bool) *hapair.Env {
 	env := hapair.NewEnv(out, dry, func(n hanode.Node) hapair.DataSetup { return hadb.New(n, hadb.Deps{Log: log}) }, kekStore(cfg))
 	env.PeerRole = hapair.HTTPPeerRole(webPort(cfg))
+	env.Peer = hapair.HTTPRekeyPeer(webPort(cfg))
 	env.Model = func(ctx context.Context) (*network.Model, error) { return savedModel(ctx, cfg) }
 	return env
 }

@@ -135,6 +135,9 @@ type Env struct {
 	DeployWait     time.Duration // the API reports the redeployment done
 	SeedWait       time.Duration // the active node seeds a joining node
 	LinkWait       time.Duration // networkd puts the addresses up
+	RekeyWait      time.Duration // the controller hears the peer on the new pair link
+	// Peer carries the pair-link key rotation's messages to the other node.
+	Peer RekeyPeer
 }
 
 // NewEnv is the environment of the real host.
@@ -144,6 +147,7 @@ func NewEnv(out io.Writer, dryRun bool, data func(hanode.Node) DataSetup, kek KE
 		LocalAddrs: localAddrs, LinkAddrs: linkAddrs, LocalMACs: localMACs,
 		Status:   func() (ha.Status, bool, error) { return hactl.Control{}.ReadStatus() },
 		PeerRole: HTTPPeerRole(DefaultWebPort),
+		Peer:     HTTPRekeyPeer(DefaultWebPort),
 		GroupID: func(name string) (int, error) {
 			g, err := user.LookupGroup(name)
 			if err != nil {

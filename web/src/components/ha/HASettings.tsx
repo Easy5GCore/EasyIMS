@@ -8,6 +8,7 @@ import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Inpu
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { HelpLabel, Rows } from "@/components/ha/HAStatus";
 import { Code } from "@/components/ha/HAActions";
+import { RekeyCard } from "@/components/ha/RekeyCard";
 import { PRODUCT, ProgressSteps, useHASettings, type HASettings, type Progress } from "@/components/ha/shared";
 
 type Change = { key: "upstream" | "transit_bfd"; label: string; run: (dry: boolean) => Promise<Progress> };
@@ -242,6 +243,8 @@ function SettingsBody({ s }: { s: HASettings }) {
             <HelpLabel label="Inside the pair link" help="pair_link.carries" />: {s.pair_link.carries}
           </div>
         </Card>
+
+        <RekeyCard self={n.self.id} peer={n.peer.id} />
 
         <Card>
           <CardHeader title={<HelpLabel label="Alert delivery" help="alert_delivery" />} description="Where the controller's alerts can be read." />

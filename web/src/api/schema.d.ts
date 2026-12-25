@@ -2089,6 +2089,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/pairing/peer/rekey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair link key rotation, other node's message (public)
+         * @description No sign-in: the other node of the pair sends the steps of a key rotation (prepare, commit, confirm, abort). Each message carries an HMAC made with a key derived from the pair key, a time within two minutes of this node's clock and a one-time nonce; a message without a valid proof is refused without a reason, and the reply carries a proof of its own. The messages hold public keys only. Rate limited per source address. Audited as ha.pairing.peer_rekey.
+         */
+        post: operations["haPeerRekey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/pairing/peer/retry": {
         parameters: {
             query?: never;
@@ -2187,6 +2207,26 @@ export interface paths {
          * @description Goes on from the stage that failed (each step is idempotent); a failed join on the other node is run again there. Audited as ha.pairing.retry. Needs ha.write.
          */
         post: operations["retryHAPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/rekey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate the pair link's WireGuard keys
+         * @description Runs easyims-agent ha rekey on this node, either role: new keys are made and staged on both nodes, the public keys are exchanged over the management network (each message carries a proof made with the pair key), then both nodes switch together and the pair link ha0 is made again. ha0 is down for about 2 to 5 seconds; the management heartbeat keeps the pair up (the controller counts the peer lost only when neither heartbeat path hears it for 3 s). The old keys stay on each node until the other confirmed the new link and are put back if it does not. Runs in the background (GET /ha/operation); dry_run lists the steps. Audited as ha.rekey (and ha.rekey.finished with the outcome). Needs ha.write.
+         */
+        post: operations["rekeyHAPairLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10388,6 +10428,22 @@ export interface components {
             /** Format: int64 */
             mongo_term?: number;
         };
+        HARekeyInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HARekeyInput.json
+             */
+            readonly $schema?: string;
+            /** @description List the steps only: nothing is changed and the other node is not contacted */
+            dry_run?: boolean;
+            /**
+             * @description Whose WireGuard key is replaced: both nodes (default), this node only, or the other node only
+             * @default both
+             * @enum {string}
+             */
+            node: "both" | "this" | "peer";
+        };
         HARoleInfo: {
             /**
              * Format: uri
@@ -14208,6 +14264,40 @@ export interface components {
              * @enum {string}
              */
             state: "registered" | "unregistered" | "not_registered";
+        };
+        RekeyMsg: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RekeyMsg.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            apply_in_ms?: number;
+            /** Format: date-time */
+            at: string;
+            from: string;
+            id: string;
+            mac: string;
+            nonce: string;
+            op: string;
+            rotate_peer?: boolean;
+            sender_key?: string;
+        };
+        RekeyReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RekeyReply.json
+             */
+            readonly $schema?: string;
+            error?: string;
+            id: string;
+            mac: string;
+            new_key?: string;
+            nonce: string;
+            ok: boolean;
+            op: string;
         };
         RenamePasskeyInputBody: {
             /**
@@ -21611,6 +21701,39 @@ export interface operations {
             };
         };
     };
+    haPeerRekey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RekeyMsg"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RekeyReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     haPeerRetry: {
         parameters: {
             query?: never;
@@ -21776,6 +21899,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rekeyHAPairLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HARekeyInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Progress"];
                 };
             };
             /** @description Error */
