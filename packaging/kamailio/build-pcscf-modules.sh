@@ -28,10 +28,11 @@ VENDORED="ims_ipsec_pcscf ims_usrloc_pcscf ims_registrar_pcscf ims_qos"
 # releasing dlg_get()'s reference and
 # dlg_set_timeout(); ims_charging, the S-CSCF's online charging, with
 # upstream fixes after 6.0.5 and EasyIMS's failure policy, warning hook and
-# identities).
+# identities; the I-CSCF's and S-CSCF's Cx Destination-Realm for the
+# additional home domains: ims_icscf, ims_auth, ims_registrar_scscf).
 # Ubuntu does not package nghttp2: the P-CSCF's listener for the PCF's N5
 # notifications.
-MODS="$VENDORED ims_auth auth cdp nghttp2 ims_registrar_scscf ims_usrloc_scscf ims_dialog ims_charging"
+MODS="$VENDORED ims_auth auth cdp nghttp2 ims_registrar_scscf ims_usrloc_scscf ims_dialog ims_charging ims_icscf"
 BUILD_DEPS=(build-essential pkg-config dpkg-dev bison flex libmnl-dev libxml2-dev libssl-dev libnghttp2-dev libevent-dev)
 # What nghttp2.so links at run time: installed before the build and kept.
 RUNTIME_DEPS=(libnghttp2-14 libevent-2.1-7t64 libevent-openssl-2.1-7t64)

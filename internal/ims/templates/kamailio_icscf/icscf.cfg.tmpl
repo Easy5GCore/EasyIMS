@@ -10,6 +10,17 @@ listen=tcp:[[.ICSCF.IP]]:[[.ICSCF.Port]]
 #!define PROM_PORT [[.Metrics.Ports.ICSCF]][[else]]##!define WITH_PROMETHEUS[[end]]
 alias=[[.Domain]]
 alias=icscf.[[.Domain]]
+[[- if .ExtraHomeDomains]]
+// Additional home domains (IMS setup → Network identity): this I-CSCF
+// answers for them too. EXTRA_HOME_REALMS (ims_icscf cxdx_home_realms):
+// the UAR or LIR of an identity in one of them carries that domain as
+// Destination-Realm instead of NETWORKNAME.
+[[- range .ExtraHomeDomains]]
+alias=[[.Domain]]
+alias=icscf.[[.Domain]]
+[[- end]]
+#!define EXTRA_HOME_REALMS "[[.ExtraHomeRealms]]"
+[[- end]]
 #!define NETWORKNAME "[[.Domain]]"
 #!define HOSTNAME "icscf.[[.Domain]]"
 #!subst "/NETWORKNAME/[[.Domain]]/"

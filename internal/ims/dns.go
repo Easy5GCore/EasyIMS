@@ -46,6 +46,7 @@ func hostNames(s Site) []hostName {
 	if s.SMSC.Enabled {
 		n = append(n, hostName{"smsc." + d, s.SMSC.IP})
 	}
+	n = append(n, extraHomeHostNames(s)...)
 	n = append(n, mmtelHostNames(s)...)
 	n = append(n, mmsHostNames(s)...)
 	if s.PSTN.Enabled {
@@ -124,13 +125,15 @@ func inZone(fqdn, zone string) (string, bool) {
 	return "", false
 }
 
-// zones are the zones BIND serves: the IMS domain, the EPC realm and the 5GC domain.
+// zones are the zones BIND serves: the IMS domain, the EPC realm and the
+// 5GC domain, the Ut pub zone, then each additional home domain and its pub
+// zone.
 func zones(s Site) []string {
 	z := []string{s.Domain, s.EPCRealm, s.Domain5GC}
 	if p := utPubZone(s); p != "" {
 		z = append(z, p)
 	}
-	return z
+	return append(z, extraHomeZones(s)...)
 }
 
 // outOfZone are names no managed zone covers; they go to /etc/hosts.
@@ -191,7 +194,7 @@ func renderZone(s Site, zone string) string {
 	}
 	b.WriteString("\n")
 
-	if zone == s.Domain {
+	if zone == s.Domain || isExtraHomeDomain(s, zone) {
 		// RFC 3263: SIP requests for the home domain go to the I-CSCF.
 		rr("@", "NAPTR", `10 50 "s" "SIP+D2U" "" _sip._udp`)
 		rr("@", "NAPTR", `20 50 "s" "SIP+D2T" "" _sip._tcp`)
@@ -207,7 +210,7 @@ func renderZone(s Site, zone string) string {
 			rr("_sip._udp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))
 			rr("_sip._tcp."+r.name, "SRV", fmt.Sprintf("0 0 %d %s", r.port, r.name))
 		}
-		if s.MMTel.Enabled && s.MMTel.Conference.Enabled {
+		if s.MMTel.Enabled && s.MMTel.Conference.Enabled && zone == s.Domain {
 			// Conference URIs (sip:conf-…@conf.<domain>) resolve to the TAS's
 			// SIP port, which hands them to the conference focus.
 			rr("_sip._udp.conf", "SRV", fmt.Sprintf("0 0 %d conf", s.MMTel.Port))
@@ -471,14 +474,15 @@ type ZoneRecord struct {
 
 // HandedZones are the zones another DNS server hands to EasyIMS, by
 // delegation or forwarding: the IMS domain and, with Ut on, its pub zone
-// (the XCAP name). The EPC realm and 5GC zones belong to the packet core.
+// (the XCAP name), then the same for each additional home domain. The EPC
+// realm and 5GC zones belong to the packet core.
 func HandedZones(s Site) []string {
 	s.Normalize()
 	z := []string{s.Domain}
 	if p := utPubZone(s); p != "" {
 		z = append(z, p)
 	}
-	return z
+	return append(z, extraHomeZones(s)...)
 }
 
 // ZoneRecords are the records of zone as EasyIMS's DNS serves it (no SOA).

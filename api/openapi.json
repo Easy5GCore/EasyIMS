@@ -9804,6 +9804,37 @@
         ],
         "type": "object"
       },
+      "ExtraDomain": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "description": "The home domain, when the SIMs' ISIM names another one; blank: ims.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.3gppnetwork.org (TS 23.003 13.2), MNC padded to 3 digits",
+            "examples": [
+              "ims.mnc010.mcc315.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "mcc": {
+            "description": "Mobile country code of the PLMN whose SIMs use this home domain, 3 digits",
+            "examples": [
+              "315"
+            ],
+            "type": "string"
+          },
+          "mnc": {
+            "description": "Mobile network code of that PLMN, 2 or 3 digits as on the SIM (01 and 001 differ: it decides which IMSIs belong to the PLMN)",
+            "examples": [
+              "010"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mcc",
+          "mnc"
+        ],
+        "type": "object"
+      },
       "Failover": {
         "additionalProperties": false,
         "properties": {
@@ -26345,6 +26376,17 @@
           },
           "epc_realm": {
             "type": "string"
+          },
+          "extra_domains": {
+            "description": "Additional home domains: one per further PLMN whose SIMs register here (a SIM without an ISIM domain derives ims.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.3gppnetwork.org from its IMSI). The same CSCFs, HSS and services serve them; each subscriber's identities are in the home domain of its IMSI's PLMN. Empty: the primary domain only",
+            "items": {
+              "$ref": "#/components/schemas/ExtraDomain"
+            },
+            "maxItems": 3,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "hss": {
             "$ref": "#/components/schemas/HSS"

@@ -311,6 +311,34 @@ export const defines: DefineDoc[] = [
     setting: SETUP + " → Network identity → IMS domain (default ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org)",
   },
   {
+    name: "EXTRA_HOME_REALMS",
+    summary:
+      "I-CSCF and S-CSCF, only with additional home domains: those domains, separated by spaces. Given to the Cx modules as `cxdx_home_realms` (ims_icscf's UAR and LIR, ims_auth's MAR, ims_registrar_scscf's SAR; EasyIMS's patches 0044–0046): a Cx request about an identity whose host is one of them carries that domain as Destination-Realm; any other carries NETWORKNAME (`cxdx_dest_realm`). Not defined on a site with one home domain.",
+    setting: SETUP + " → Network identity → Additional home domains (site `extra_domains`: MCC, MNC and an optional domain each; none by default)",
+  },
+  {
+    name: "HOME_DOMAINS_RE",
+    summary:
+      "S-CSCF, only with additional home domains: a regular expression matching any of them, whole (`^(<domain>|<domain>)$`, dots escaped). The terminating check of the main route and route[term] / route[RO_TERM_REPLY] test `$rd =~ HOME_DOMAINS_RE`: a Request-URI in one of them is served here and keeps its domain, as one in NETWORKNAME does.",
+    setting: SETUP + " → Network identity → Additional home domains (site `extra_domains`: MCC, MNC and an optional domain each; none by default)",
+  },
+  {
+    name: "EXTRA_DOMAIN_1",
+    summary:
+      "S-CSCF, only with additional home domains: the first additional home domain. Route HOME_DOMAIN tries each `EXTRA_DOMAIN_<n>` in turn as the Request-URI's domain when the callee isn't registered under the one the request names.",
+    setting: SETUP + " → Network identity → Additional home domains (site `extra_domains`: MCC, MNC and an optional domain each; none by default)",
+  },
+  {
+    name: "EXTRA_DOMAIN_2",
+    summary: "S-CSCF: the second additional home domain, as EXTRA_DOMAIN_1 (defined only when there are two or more).",
+    setting: SETUP + " → Network identity → Additional home domains (site `extra_domains`: MCC, MNC and an optional domain each; none by default)",
+  },
+  {
+    name: "EXTRA_DOMAIN_3",
+    summary: "S-CSCF: the third additional home domain, as EXTRA_DOMAIN_1 (defined only when there are three).",
+    setting: SETUP + " → Network identity → Additional home domains (site `extra_domains`: MCC, MNC and an optional domain each; none by default)",
+  },
+  {
     name: "NETWORKNAME_ESC",
     summary: "S-CSCF: the IMS domain for use in regular expressions. Defined but not referenced by the current script.",
     setting: SETUP + " → Network identity → IMS domain",
@@ -750,8 +778,8 @@ export const defines: DefineDoc[] = [
   {
     name: "RO_IMSI_RE",
     summary:
-      "S-CSCF: a regular expression for this network's IMSIs, `^<MCC><MNC>[0-9]{n}$` (15 digits in all). In route RO_IDENTITY an identity that matches is charged as `imsi:<digits>` (END_USER_IMSI, EasyIMS's ims_charging build); other numbers as `tel:+<digits>`.",
-    setting: SETUP + " → Network identity → MCC and MNC",
+      "S-CSCF: a regular expression for this network's IMSIs, `^<MCC><MNC>[0-9]{n}$` (15 digits in all); with additional home domains, an alternation that also matches their PLMNs' IMSIs, `^(<MCC><MNC>[0-9]{n}|<MCC2><MNC2>[0-9]{m})$`. In route RO_IDENTITY an identity that matches is charged as `imsi:<digits>` (END_USER_IMSI, EasyIMS's ims_charging build); other numbers as `tel:+<digits>`.",
+    setting: SETUP + " → Network identity → MCC and MNC (and Additional home domains)",
   },
   {
     name: "RO_TAS_IP",

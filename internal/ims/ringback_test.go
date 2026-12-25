@@ -110,7 +110,7 @@ func TestRingbackScriptSwitches(t *testing.T) {
 
 func mainScript(t *testing.T) string {
 	t.Helper()
-	b, err := templates.ReadFile("templates/kamailio_scscf/kamailio_scscf.cfg")
+	b, err := templates.ReadFile("templates/kamailio_scscf/kamailio_scscf.cfg.tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}

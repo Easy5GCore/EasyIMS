@@ -558,7 +558,18 @@ export const pcscfNames: NameDoc[] = [
     component: "pcscf",
     summary: "Scratch value for a header the script rebuilds and adds again.",
     details:
-      "REGISTER_CONTINUE and route MO: the P-Visited-Network-ID value with the IMS domain put first. Route MO: a P-Asserted-Identity built from a `tel:` From URI (`<tel URI>@<domain>`, `tel:` turned into `sip:`), and Require / Proxy-Require without `sec-agree`. REGISTER_reply (401): WWW-Authenticate without the `ck`/`ik` parameters. An empty Require/Proxy-Require/WWW-Authenticate is not added back.",
+      "REGISTER_CONTINUE and route MO: the P-Visited-Network-ID value with the IMS domain put first. Route MO: a P-Asserted-Identity built from a `tel:` From URI (`<tel URI>@<domain>`, `tel:` turned into `sip:`; the domain is the IMS domain, or with additional home domains `$var(home_domain)`, the one the phone registered in), and Require / Proxy-Require without `sec-agree`. REGISTER_reply (401): WWW-Authenticate without the `ck`/`ik` parameters. An empty Require/Proxy-Require/WWW-Authenticate is not added back.",
+  },
+  {
+    type: "var",
+    name: "home_domain",
+    component: "pcscf",
+    route: "MO",
+    summary:
+      "Only with additional home domains: the home domain the phone registered in, for the `sip:` identity built from a `tel:` From URI.",
+    details:
+      "The host of `$pcscf_asserted_identity` (the phone's default registered public identity, which `pcscf_is_registered()` found at the start of route MO): one of the additional home domains for a SIM of another PLMN, else the IMS domain. When that identity is a `tel:` URI (no host) the IMS domain (NETWORKNAME) is used, as on a site with one home domain.",
+    setting: "IMS setup → Network identity → Additional home domains",
   },
   {
     type: "var",

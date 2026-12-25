@@ -69,6 +69,11 @@ a call comes in (LIR); the S-CSCF records itself with SAR.
   implicit registration set, so a call to any of the subscriber's numbers reaches the phone. The
   first, `sip:<MSISDN>@<IMS domain>`, is the default public identity.
   <!-- verify: internal/ims/templates/pyhss/default_ifc.xml.tmpl loops over msisdn_list; pyHSS patch 0008 finds a subscriber by an additional MSISDN (LIR, SAR, Sh, REST) -->
+- **With additional home domains** ([DNS and naming](/docs/ims/dns-and-naming#additional-home-domains)),
+  `<IMS domain>` above is the home domain of the subscriber's own PLMN: a subscriber whose IMSI
+  starts with 315010 gets `<IMSI>@ims.mnc010.mcc315.3gppnetwork.org` and the public identities in
+  that domain. Nothing else changes for it: add it with its IMSI, keys and MSISDN as any other.
+  <!-- verify: internal/ims/homedomains.go IFCJinjaDomains; default_ifc.xml.tmpl and default_sh_user_data.xml.tmpl use IFCDomain -->
 - **One S-CSCF.** pyHSS's S-CSCF pool holds the single S-CSCF, `sip:scscf.<IMS domain>:6060`.
 - **The default service profile's filter criteria** depend on what is turned on; with nothing on
   it has none. With MMTel on, three send REGISTERs (priority 30) and originating and terminating

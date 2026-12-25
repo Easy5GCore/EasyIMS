@@ -804,6 +804,14 @@ export const scscfIcscfNames: NameDoc[] = [
   },
   {
     type: "var",
+    name: "hd_rd",
+    component: "scscf",
+    route: "HOME_DOMAIN",
+    summary:
+      "The Request-URI's domain as the request named it, kept while route HOME_DOMAIN tries the other home domains; put back when the callee is registered in none of them.",
+  },
+  {
+    type: "var",
     name: "ro_user",
     component: "scscf",
     route: "RO_IDENTITY",

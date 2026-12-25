@@ -193,7 +193,7 @@ func (s *Server) registerSubscribers() {
 			var impus []string
 			if st, err := s.d.IMS.Load(ctx); err == nil {
 				site := st.Live()
-				impus = subscribers.IMPUs(x.IMSI, site.Domain, append([]string{x.MSISDN}, x.ExtraMSISDNs...))
+				impus = subscribers.IMPUs(x.IMSI, site.HomeDomainOf(x.IMSI), append([]string{x.MSISDN}, x.ExtraMSISDNs...))
 			}
 			var sc subscribers.SCSCF
 			if s.d.Agent != nil {
@@ -228,7 +228,7 @@ func (s *Server) registerSubscribers() {
 				return nil, huma.Error503ServiceUnavailable(err.Error())
 			}
 			site := st.Live()
-			impus := subscribers.IMPUs(x.IMSI, site.Domain, append([]string{x.MSISDN}, x.ExtraMSISDNs...))
+			impus := subscribers.IMPUs(x.IMSI, site.HomeDomainOf(x.IMSI), append([]string{x.MSISDN}, x.ExtraMSISDNs...))
 			return &struct{ Body subscribers.Registration }{Body: *subscribers.ReadRegistration(ctx, s.d.Agent, impus, time.Now())}, nil
 		})
 
