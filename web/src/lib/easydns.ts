@@ -199,9 +199,15 @@ export type PushLike = {
   published: boolean;
   error?: string;
   error_code?: string;
+  refused_zones?: string[];
   at?: string;
   hash: string;
 };
+
+/** refusedZonesText says the primary was published and which extra zones were left out. */
+export function refusedZonesText(zones: string[]): string {
+  return `The primary domain's zones were published. The core refused ${zones.length === 1 ? "this zone" : "these zones"} of an additional home domain, so EasyIMS left ${zones.length === 1 ? "it" : "them"} out: ${zones.join(", ")}. To publish ${zones.length === 1 ? "it" : "them"}, add the PLMN under Additional PLMNs with IMS on in the core, then deploy. EasyIMS offers ${zones.length === 1 ? "it" : "them"} again within 10 minutes.`;
+}
 
 /** pushView says where the publication stands, with a tone. */
 export function pushView(p: PushLike, upToDate: boolean, coreEasyDNS: boolean): { tone: Tone; label: string; text: string } {
@@ -214,6 +220,13 @@ export function pushView(p: PushLike, upToDate: boolean, coreEasyDNS: boolean): 
   }
   if (p.error) {
     return { tone: "err", label: "Failed", text: p.error };
+  }
+  if (p.stored && p.refused_zones?.length) {
+    return {
+      tone: "warn",
+      label: "Partly Published",
+      text: refusedZonesText(p.refused_zones),
+    };
   }
   if (!p.stored) {
     return { tone: "warn", label: "Not Stored", text: "The core has not stored a publication yet; EasyIMS sends one after the next heartbeat." };
@@ -230,7 +243,7 @@ export function pushView(p: PushLike, upToDate: boolean, coreEasyDNS: boolean): 
 /** ERROR_WORDS explains the codes the core answers a push or a lookup with. */
 export const ERROR_WORDS: Record<string, string> = {
   "link.dns_zone_foreign":
-    "A zone is not at or below ims.<parent> of a PLMN the core serves with IMS. EasyIMS's domain must sit under mnc<MNC>.mcc<MCC>.3gppnetwork.org (or .pub.3gppnetwork.org) of the core's PLMN, and each additional home domain is the IMS domain of one of the core's Additional PLMNs with IMS on: on the core, add the PLMN under Core setup → Identity → Additional PLMNs and turn IMS on for the PLMN. The core refuses the whole publication until then.",
+    "A zone is not at or below ims.<parent> of a PLMN the core serves with IMS. EasyIMS's domain must sit under mnc<MNC>.mcc<MCC>.3gppnetwork.org (or .pub.3gppnetwork.org) of the core's PLMN, and each additional home domain is the IMS domain of one of the core's Additional PLMNs with IMS on: on the core, add the PLMN under Core setup → Identity → Additional PLMNs and turn IMS on for the PLMN. EasyIMS then publishes again without the refused additional zones (the status lists them); a refused zone of the primary domain still fails the whole publication.",
   "easydns.not_adopted": "The core owns no EasyDNS, so there is nothing to ask or publish to.",
   "link.scope_missing": "The link was not granted the DNS scope: pair EasyIMS again with a new pairing link.",
   "link.token_revoked": "The core revoked the link: pair EasyIMS again.",

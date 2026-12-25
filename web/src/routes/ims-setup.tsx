@@ -616,7 +616,7 @@ function HomeDomainsCard({ site, set }: StepProps) {
                 </p>
               ))}
               {h.domain && refused.includes(h.domain) && (
-                <p className="mt-1 text-xs text-warn">{refusedWarning(h.domain, e.mcc, e.mnc)}</p>
+                <p className="mt-1 text-xs text-warn">{refusedWarning(h.domain, e.mcc, e.mnc, (records.data?.push.refused_zones?.length ?? 0) > 0)}</p>
               )}
             </div>
           );

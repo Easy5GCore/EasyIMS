@@ -53,6 +53,12 @@ test("the home domains the core refused in the last DNS push", () => {
   assert.deepEqual(coreRefusedDomains({ error_code: "link.scope_missing", error: refused.error }, [d2]), []);
   assert.deepEqual(coreRefusedDomains({}, [d2]), []);
   assert.deepEqual(coreRefusedDomains(undefined, [d2]), []);
+  // The push's own list wins and needs no message parsing.
+  assert.deepEqual(coreRefusedDomains({ refused_zones: [d2, "ims.mnc010.mcc315.pub.3gppnetwork.org"] }, [d2, d3]), [d2]);
+  const done = refusedWarning(d2, "315", "010", true);
+  assert.match(done, /primary domain's zones were published without it/);
+  assert.match(done, /add PLMN 315-010 under Core setup → Identity → Additional PLMNs and turn IMS on/);
+  assert.doesNotMatch(done, /whole DNS publication/);
   const w = refusedWarning(d2, "315", "010");
   assert.match(w, /add PLMN 315-010 under Core setup → Identity → Additional PLMNs and turn IMS on/);
   assert.match(w, /refuses EasyIMS's whole DNS publication/);

@@ -138,8 +138,10 @@ domain.
 On the packet core (EasyOpen5GS), each of these PLMNs must be an **Additional PLMN with IMS on**
 (Core setup → Identity → Additional PLMNs), which needs the core's EasyIMS settings on and offers
 the PLMN the ims APN (and xcap). The core takes a domain's DNS zones from EasyIMS only while IMS is
-on for its PLMN: until then it refuses EasyIMS's whole DNS publication (`link.dns_zone_foreign`),
-and the card shows which home domain it refused. The PLMN's SIMs also need the ims APN in their
+on for its PLMN: until then it refuses the publication (`link.dns_zone_foreign`). EasyIMS then publishes again
+once without the refused additional zones, so the primary domain's records keep updating; the DNS
+page shows "Partly Published" with the zones left out, and the card shows which home domain the
+core refused. A refused zone of the primary domain still fails the whole publication. The PLMN's SIMs also need the ims APN in their
 subscriber profile on the core.
 
 > [!CAUTION]

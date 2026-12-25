@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +47,10 @@ type PushState struct {
 	Error     string     `json:"error,omitempty" required:"false" doc:"Why the last attempt failed"`
 	ErrorCode string     `json:"error_code,omitempty" required:"false" doc:"The core's code for the failure, when it gave one"`
 	ErrorAt   *time.Time `json:"error_at,omitempty" required:"false" doc:"When the last attempt failed"`
+	// RefusedZones are additional-home-domain zones the core refused
+	// (link.dns_zone_foreign) and EasyIMS left out of the push that was
+	// stored: the primary domain's zones were published without them.
+	RefusedZones []string `json:"refused_zones,omitempty" required:"false" doc:"Zones of additional home domains the core refused and EasyIMS left out of the last stored push; the primary domain's zones were published without them. Add the PLMN under Additional PLMNs with IMS on in the core, then deploy"`
 }
 
 // CoreAPI is what the publisher and the checks need of a core client.
@@ -155,7 +161,20 @@ func (p *Publisher) Sync(ctx context.Context, c CoreAPI, node string, m *corelin
 	if !due {
 		return p.last, false, nil
 	}
+	var refused []string
 	res, err := c.PutIMSDNS(ctx, toPush(doc))
+	if err != nil && corelink.Code(err) == "link.dns_zone_foreign" {
+		// One refused zone must not block the whole publication: leave the
+		// refused extra zones out and push once more. A refused primary
+		// zone, or a refusal that names no extra zone, stays a failure.
+		if s, _, serr := p.Site(ctx); serr == nil {
+			if out, gone := withoutRefused(doc, s, errDetail(err)); len(gone) > 0 {
+				if res2, err2 := c.PutIMSDNS(ctx, toPush(out)); err2 == nil {
+					res, err, refused = res2, nil, gone
+				}
+			}
+		}
+	}
 	if err != nil {
 		p.last.Error, p.last.ErrorCode = err.Error(), corelink.Code(err)
 		t := now
@@ -170,7 +189,7 @@ func (p *Publisher) Sync(ctx context.Context, c CoreAPI, node string, m *corelin
 		notes = []string{}
 	}
 	p.last = PushState{Hash: hash, At: &t, Mode: doc.Mode, ETag: res.ETag, Stored: res.Stored, Published: res.Published,
-		CoreMode: res.CoreMode, Records: res.Records, Notes: notes, Node: node}
+		CoreMode: res.CoreMode, Records: res.Records, Notes: notes, Node: node, RefusedZones: refused}
 	p.save(ctx)
 	return p.last, true, nil
 }
@@ -182,4 +201,71 @@ func (p *Publisher) AfterBeat(ctx context.Context, c *corelink.Client, _ *coreli
 		return
 	}
 	_, _, _ = p.Sync(ctx, c, c.Answered, m, false)
+}
+
+func errDetail(err error) string {
+	var e *corelink.Error
+	if errors.As(err, &e) {
+		return e.Detail
+	}
+	return err.Error()
+}
+
+func zoneKey(z string) string { return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(z), ".")) }
+
+var allowedRe = regexp.MustCompile(`is not an IMS zone of this core \(([^)]*)\)`)
+
+// withoutRefused takes the zones of the additional home domains that the
+// core's refusal message (link.dns_zone_foreign) rejects out of doc. The
+// message lists, in brackets, every zone the core takes (an additional home
+// domain not among them is refused, and so is its pub zone), or on an older
+// core only quotes the refused zone. It returns the document without them
+// and the zones left out; none when a zone of the primary domain is refused
+// too, or when the message names no extra zone: the push then stays failed.
+func withoutRefused(doc ims.PubDoc, s ims.Site, msg string) (ims.PubDoc, []string) {
+	allowed := map[string]bool{}
+	listed := false
+	if m := allowedRe.FindStringSubmatch(msg); m != nil {
+		listed = true
+		for _, z := range strings.Split(m[1], ",") {
+			if z = zoneKey(z); z != "" {
+				allowed[z] = true
+			}
+		}
+	}
+	quoted := func(z string) bool { return strings.Contains(strings.ToLower(msg), `"`+zoneKey(z)+`"`) }
+	refusedZone := map[string]bool{}
+	for _, h := range s.ExtraHomeDomains() {
+		if h.Domain == "" {
+			continue
+		}
+		if (listed && !allowed[zoneKey(h.Domain)]) || quoted(h.Domain) || (h.PubZone != "" && quoted(h.PubZone)) {
+			refusedZone[zoneKey(h.Domain)] = true
+			if h.PubZone != "" {
+				refusedZone[zoneKey(h.PubZone)] = true
+			}
+		}
+	}
+	if len(refusedZone) == 0 {
+		return doc, nil
+	}
+	primary := []string{s.Domain}
+	for _, h := range s.HomeDomains()[:1] {
+		primary = append(primary, h.PubZone)
+	}
+	for _, z := range primary {
+		if z != "" && (refusedZone[zoneKey(z)] || quoted(z) || (listed && z == s.Domain && !allowed[zoneKey(z)])) {
+			return doc, nil // the primary domain is refused: fail as before
+		}
+	}
+	out := ims.PubDoc{Schema: doc.Schema, Mode: doc.Mode, Zones: []ims.PubZone{}}
+	var gone []string
+	for _, z := range doc.Zones {
+		if refusedZone[zoneKey(z.Name)] {
+			gone = append(gone, z.Name)
+			continue
+		}
+		out.Zones = append(out.Zones, z)
+	}
+	return out, gone
 }

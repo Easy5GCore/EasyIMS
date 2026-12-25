@@ -22141,6 +22141,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "refused_zones": {
+            "description": "Zones of additional home domains the core refused and EasyIMS left out of the last stored push; the primary domain's zones were published without them. Add the PLMN under Additional PLMNs with IMS on in the core, then deploy",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "stored": {
             "description": "The core stored the publication",
             "type": "boolean"

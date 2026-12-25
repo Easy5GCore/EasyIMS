@@ -14013,6 +14013,8 @@ export interface components {
              * @description Records the core accepted
              */
             records: number;
+            /** @description Zones of additional home domains the core refused and EasyIMS left out of the last stored push; the primary domain's zones were published without them. Add the PLMN under Additional PLMNs with IMS on in the core, then deploy */
+            refused_zones?: string[];
             /** @description The core stored the publication */
             stored: boolean;
         };

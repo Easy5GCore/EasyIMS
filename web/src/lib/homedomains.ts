@@ -102,6 +102,8 @@ export function homeDomainProblems(primary: PrimaryIdentity, extras: ExtraDomain
 export interface PushStateLike {
   error?: string;
   error_code?: string;
+  /** Zones the core refused and EasyIMS left out of the stored push. */
+  refused_zones?: string[];
 }
 
 /**
@@ -113,6 +115,11 @@ export interface PushStateLike {
  * older core's message without the list still names the refused zone.
  */
 export function coreRefusedDomains(push: PushStateLike | undefined, domains: string[]): string[] {
+  // The push left the refused zones out and says which: use that first.
+  if (push?.refused_zones?.length) {
+    const gone = new Set(push.refused_zones.map((z) => z.replace(/\.$/, "").toLowerCase()));
+    return domains.filter((d) => d && gone.has(d.toLowerCase()));
+  }
   if (!push?.error || push.error_code !== "link.dns_zone_foreign") return [];
   const err = push.error;
   const m = err.match(/is not an IMS zone of this core \(([^)]*)\)/);
@@ -128,8 +135,15 @@ export function coreRefusedDomains(push: PushStateLike | undefined, domains: str
   return domains.filter((d) => d && err.includes(`"${d}"`));
 }
 
-/** The card's warning for a home domain the core refused. */
-export function refusedWarning(domain: string, mcc: string, mnc: string): string {
+/**
+ * The card's warning for a home domain the core refused. published: the
+ * push stored the primary domain's zones without this one (refused_zones).
+ */
+export function refusedWarning(domain: string, mcc: string, mnc: string, published = false): string {
   const plmn = `${mcc}-${mnc}`;
-  return `The packet core refused the DNS zone of ${domain}: it takes another PLMN's IMS zone only while that PLMN is one of its Additional PLMNs with IMS on. On the core, add PLMN ${plmn} under Core setup → Identity → Additional PLMNs and turn IMS on for it (with the ims APN), then deploy. Until then the core refuses EasyIMS's whole DNS publication and keeps the last one it took; EasyIMS sends it again by itself within 10 minutes.`;
+  const fix = `On the core, add PLMN ${plmn} under Core setup → Identity → Additional PLMNs and turn IMS on for it (with the ims APN), then deploy.`;
+  if (published) {
+    return `The packet core refused the DNS zone of ${domain}: it takes another PLMN's IMS zone only while that PLMN is one of its Additional PLMNs with IMS on. The primary domain's zones were published without it, and EasyIMS offers it again by itself within 10 minutes. ${fix}`;
+  }
+  return `The packet core refused the DNS zone of ${domain}: it takes another PLMN's IMS zone only while that PLMN is one of its Additional PLMNs with IMS on. ${fix} Until then the core refuses EasyIMS's whole DNS publication and keeps the last one it took; EasyIMS sends it again by itself within 10 minutes.`;
 }

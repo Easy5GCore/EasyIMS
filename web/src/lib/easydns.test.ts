@@ -56,6 +56,11 @@ test("the publication's state reads right", () => {
   const base = { stored: true, published: true, hash: "x" };
   assert.equal(pushView(base, true, true).label, "Published");
   assert.equal(pushView({ ...base, published: false }, true, true).label, "Stored");
+  const part = pushView({ ...base, refused_zones: ["ims.mnc010.mcc315.3gppnetwork.org"] }, true, true);
+  assert.equal(part.label, "Partly Published");
+  assert.match(part.text, /primary domain's zones were published/);
+  assert.match(part.text, /ims\.mnc010\.mcc315\.3gppnetwork\.org/);
+  assert.match(part.text, /Additional PLMNs with IMS on in the core, then deploy/);
   assert.equal(pushView(base, false, true).label, "Out Of Date");
   assert.equal(pushView({ ...base, stored: false }, false, true).label, "Not Stored");
   assert.equal(pushView({ ...base, error: "boom" }, false, true).tone, "err");
