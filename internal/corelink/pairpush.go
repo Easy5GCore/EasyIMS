@@ -13,6 +13,42 @@ import (
 // answers within a second; a release then runs on its own).
 const switchTimeout = 8 * time.Second
 
+// The result is posted as soon as the HA controller has accepted the
+// switchover (the release has started), not when the peer has promoted. The
+// release can drop this node's routes while the post is in flight, so the post
+// is tried resultTries times, each bounded by resultTimeout, with resultPause
+// between: 2*4 s + 1 s = 9 s at most, inside the core's 30 s wait (10 s pickup
+// + 8 s switchTimeout + 9 s). resultPause is a variable for tests.
+const (
+	resultTries   = 2
+	resultTimeout = 4 * time.Second
+)
+
+var resultPause = time.Second
+
+// postResult posts out; a 4xx answer ends it (404: the core already has the
+// result or stopped waiting), as does success.
+func postResult(ctx context.Context, c *Client, out SwitchOutcome) error {
+	var err error
+	for i := range resultTries {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return err
+			case <-time.After(resultPause):
+			}
+		}
+		pctx, cancel := context.WithTimeout(ctx, resultTimeout)
+		err = c.PostSwitchResult(pctx, out)
+		cancel()
+		var e *Error
+		if err == nil || (errors.As(err, &e) && e.Status >= 400 && e.Status < 500) {
+			return err
+		}
+	}
+	return err
+}
+
 // ranKeep is how many command IDs are remembered.
 const ranKeep = 32
 
@@ -57,9 +93,7 @@ func (s *Service) runSwitch(ctx context.Context, c *Client, cmd SwitchCommand) {
 	if out.Code == "" {
 		out.Code = "error"
 	}
-	pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	err := c.PostSwitchResult(pctx, out)
-	cancel()
+	err := postResult(ctx, c, out)
 	s.Done(c)
 	if err != nil && s.log != nil {
 		s.log.Warn("core link: the switchover's result was not taken", "id", cmd.ID, "code", out.Code, "err", err)

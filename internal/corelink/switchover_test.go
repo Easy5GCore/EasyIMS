@@ -20,6 +20,8 @@ type fakeCore struct {
 	command  *SwitchCommand
 	older    bool
 	results  []SwitchOutcome
+	// failResults is how many result posts answer 502 before one is taken.
+	failResults int
 }
 
 func (f *fakeCore) handler(t *testing.T) http.HandlerFunc {
@@ -39,6 +41,11 @@ func (f *fakeCore) handler(t *testing.T) http.HandlerFunc {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"switchover": f.command})
 		case "/api/v1/link/switchover-result":
+			if f.failResults > 0 {
+				f.failResults--
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
 			var o SwitchOutcome
 			b, _ := io.ReadAll(r.Body)
 			if err := json.Unmarshal(b, &o); err != nil {
@@ -179,5 +186,32 @@ func TestClusterSwitchoverToTheCore(t *testing.T) {
 	e, ok := err.(*Error)
 	if !ok || e.Status != http.StatusConflict || e.Code != "ha.cluster_switchover" || !strings.Contains(e.Detail, "not eligible") {
 		t.Fatalf("refusal: %#v", err)
+	}
+}
+
+// The result is posted again when the first post fails (the release can drop
+// the node's routes mid-post), the command still runs once, and the posts are
+// bounded.
+func TestRunSwitchRetriesTheResultPost(t *testing.T) {
+	resultPause = 5 * time.Millisecond
+	defer func() { resultPause = time.Second }()
+	f := &fakeCore{failResults: 1}
+	c, _ := testServer(t, f.handler(t))
+	runs := 0
+	s := &Service{log: slog.New(slog.DiscardHandler), Switchover: func(context.Context, SwitchCommand) SwitchOutcome {
+		runs++
+		return SwitchOutcome{Accepted: true, Code: "started", Reason: "releasing; the peer promotes when it sees the release"}
+	}}
+	id := strings.Repeat("9a", 16)
+	s.runSwitch(context.Background(), c, goodCommand(id))
+	s.runSwitch(context.Background(), c, goodCommand(id)) // redelivered: not run again
+	if runs != 1 || len(f.results) != 1 || f.results[0].Code != "started" {
+		t.Fatalf("runs %d, results %+v", runs, f.results)
+	}
+	// Never taken: gives up after resultTries.
+	f.failResults = 100
+	s.runSwitch(context.Background(), c, goodCommand(strings.Repeat("9b", 16)))
+	if left := 100 - f.failResults; left != resultTries {
+		t.Fatalf("%d posts, want %d", left, resultTries)
 	}
 }
