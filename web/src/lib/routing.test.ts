@@ -78,21 +78,21 @@ test("generated keys are long and from the typeable alphabet", () => {
 
 test("prefix arithmetic", () => {
   assert.equal(masked("10.0.100.2/30"), "10.0.100.0/30");
-  assert.ok(overlaps("172.16.0.0/24", "172.16.0.128/25"));
+  assert.ok(overlaps("198.51.100.0/24", "198.51.100.128/25"));
   assert.ok(overlaps("0.0.0.0/0", "10.0.0.0/8"));
   assert.ok(!overlaps("10.0.0.0/8", "11.0.0.0/8"));
 });
 
 const model = () => ({
   interfaces: [
-    { name: "eth0", kind: "ethernet" as const, enabled: true, dhcp4: false, dhcp6: false, accept_ra: false, addresses: ["172.16.0.220/24"], gateway4: "172.16.0.1" },
+    { name: "eth0", kind: "ethernet" as const, enabled: true, dhcp4: false, dhcp6: false, accept_ra: false, addresses: ["198.51.100.220/24"], gateway4: "198.51.100.1" },
     { name: "vlan100", kind: "vlan" as const, enabled: true, dhcp4: false, dhcp6: false, accept_ra: false, addresses: ["10.0.100.2/30"], parent: "eth1", vlan_id: 100 },
     { name: "ims0", kind: "dummy" as const, enabled: true, dhcp4: false, dhcp6: false, accept_ra: false, addresses: ["10.250.0.1/32", "10.250.0.2/32", "127.0.0.53/32"] },
     { name: "vlan30", kind: "vlan" as const, enabled: true, dhcp4: false, dhcp6: false, accept_ra: false, addresses: ["10.20.30.1/24"], parent: "eth1", vlan_id: 30 },
     { name: "vlan45", kind: "vlan" as const, enabled: true, dhcp4: false, dhcp6: false, accept_ra: false, addresses: ["10.45.0.1/24"], parent: "eth1", vlan_id: 45 },
   ],
-  routes: [{ destination: "10.45.0.0/16", gateway: "172.16.0.168", interface: "eth0", purpose: "ue_pool" as const }],
-  firewall: { mgmt_sources: ["172.16.0.0/24"], ue_pools: ["10.45.0.0/16"] } as never,
+  routes: [{ destination: "10.45.0.0/16", gateway: "198.51.100.168", interface: "eth0", purpose: "ue_pool" as const }],
+  firewall: { mgmt_sources: ["198.51.100.0/24"], ue_pools: ["10.45.0.0/16"] } as never,
 });
 
 test("the advertise checklist (plan §9.3 step 3)", () => {
@@ -108,7 +108,7 @@ test("the advertise checklist (plan §9.3 step 3)", () => {
   assert.deepEqual(by["10.250.0.1/32"].usedBy, ["P-CSCF access (Gm)", "Media"]);
   assert.equal(by["10.250.0.2/32"].suggested, false, "loopback-only bindings aren't pre-ticked");
   assert.match(by["127.0.0.53/32"].disabled!, /host-local/);
-  assert.match(by["172.16.0.0/24"].disabled!, /management/);
+  assert.match(by["198.51.100.0/24"].disabled!, /management/);
   assert.match(by["10.0.100.0/30"].disabled!, /transit/);
   assert.match(by["10.45.0.0/24"].disabled!, /UE pools/);
   assert.equal(by["10.20.30.0/24"].disabled, undefined);

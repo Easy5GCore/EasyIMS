@@ -8,9 +8,9 @@ import (
 )
 
 // recursiveFixture peers with both nodes of a high-availability core
-// (loopbacks 198.51.100.47 and 198.51.100.130, multihop from this host's
+// (loopbacks 203.0.113.47 and 203.0.113.130, multihop from this host's
 // 10.250.0.1) and falls back to the core's floating UPF address
-// 198.51.100.33, which OSPF carries: a gateway on no subnet of this host.
+// 203.0.113.33, which OSPF carries: a gateway on no subnet of this host.
 func recursiveFixture() Model {
 	m := rtBase()
 	nb := func(addr string) Neighbor {
@@ -20,13 +20,13 @@ func recursiveFixture() Model {
 		n.Import = &ImportPolicy{Preset: ImportUEPools}
 		return n
 	}
-	m.Routes = []Route{{Destination: "10.45.0.0/16", Gateway: "198.51.100.33", Interface: "vlan100", Purpose: PurposeUEPool,
+	m.Routes = []Route{{Destination: "10.45.0.0/16", Gateway: "203.0.113.33", Interface: "vlan100", Purpose: PurposeUEPool,
 		Source: SourceLearnedFallback, Recursive: true, Description: "UE pool fallback via the core's UPF"}}
 	m.Routing = &Routing{
 		RouterID: "10.250.0.1",
 		Transits: []Transit{{Interface: "vlan100", OSPF: ospfLink()}},
 		OSPF:     &OSPF{},
-		BGP:      &BGP{ASN: 65010, Neighbors: []Neighbor{nb("198.51.100.47"), nb("198.51.100.130")}},
+		BGP:      &BGP{ASN: 65010, Neighbors: []Neighbor{nb("203.0.113.47"), nb("203.0.113.130")}},
 		Advertise: []Advertised{
 			{Prefix: "10.250.0.1/32", Kind: AdvServiceAddress, Interface: "ims0", Via: []string{ProtoOSPF}},
 		},
@@ -90,7 +90,7 @@ func TestRecursiveFallbackValidation(t *testing.T) {
 func TestRecursiveFallbackRender(t *testing.T) {
 	m := recursiveFixture()
 	conf := RenderFRR(m, fixtureInput()).Conf
-	if !strings.Contains(conf, "\nip route 10.45.0.0/16 198.51.100.33 250\n") {
+	if !strings.Contains(conf, "\nip route 10.45.0.0/16 203.0.113.33 250\n") {
 		t.Errorf("frr.conf lacks the recursive fallback:\n%s", conf)
 	}
 	for _, f := range Render(m) {
@@ -119,31 +119,31 @@ func TestRecursiveFallbackRender(t *testing.T) {
 func TestClassifyNewAndRemovedNeighbor(t *testing.T) {
 	d := ReloadDelta{
 		Add: []string{
-			"router bgp 65010 > neighbor 198.51.100.130 remote-as 65030",
-			"router bgp 65010 > neighbor 198.51.100.130 update-source 10.250.0.1",
-			"router bgp 65010 > neighbor 198.51.100.130 ebgp-multihop 2",
-			"router bgp 65010 > address-family ipv4 unicast > neighbor 198.51.100.130 activate",
-			"router bgp 65010 > neighbor 198.51.100.47 update-source 10.250.0.2",
+			"router bgp 65010 > neighbor 203.0.113.130 remote-as 65030",
+			"router bgp 65010 > neighbor 203.0.113.130 update-source 10.250.0.1",
+			"router bgp 65010 > neighbor 203.0.113.130 ebgp-multihop 2",
+			"router bgp 65010 > address-family ipv4 unicast > neighbor 203.0.113.130 activate",
+			"router bgp 65010 > neighbor 203.0.113.47 update-source 10.250.0.2",
 		},
 		Delete: []string{
-			"router bgp 65010 > neighbor 198.51.100.9 remote-as 65030",
-			"router bgp 65010 > neighbor 198.51.100.47 update-source 10.250.0.1",
+			"router bgp 65010 > neighbor 203.0.113.9 remote-as 65030",
+			"router bgp 65010 > neighbor 203.0.113.47 update-source 10.250.0.1",
 		},
 	}
 	imps := ClassifyDelta(d, []string{"vlan100"})
 	for line, want := range map[string]string{
-		"router bgp 65010 > neighbor 198.51.100.130 remote-as 65030":                        ImpactHitless,
-		"router bgp 65010 > neighbor 198.51.100.130 update-source 10.250.0.1":               ImpactHitless,
-		"router bgp 65010 > address-family ipv4 unicast > neighbor 198.51.100.130 activate": ImpactHitless,
-		"router bgp 65010 > neighbor 198.51.100.9 remote-as 65030":                          ImpactBGPResetMaybe,
-		"router bgp 65010 > neighbor 198.51.100.47 update-source 10.250.0.2":                ImpactBGPResetMaybe,
+		"router bgp 65010 > neighbor 203.0.113.130 remote-as 65030":                        ImpactHitless,
+		"router bgp 65010 > neighbor 203.0.113.130 update-source 10.250.0.1":               ImpactHitless,
+		"router bgp 65010 > address-family ipv4 unicast > neighbor 203.0.113.130 activate": ImpactHitless,
+		"router bgp 65010 > neighbor 203.0.113.9 remote-as 65030":                          ImpactBGPResetMaybe,
+		"router bgp 65010 > neighbor 203.0.113.47 update-source 10.250.0.2":                ImpactBGPResetMaybe,
 	} {
 		if got := impactOf(imps, line); got != want {
 			t.Errorf("%s: got %q, want %q", line, got, want)
 		}
 	}
 	for _, i := range imps {
-		if i.Target == "198.51.100.130" && !strings.Contains(i.Text, "adds the neighbor") {
+		if i.Target == "203.0.113.130" && !strings.Contains(i.Text, "adds the neighbor") {
 			t.Errorf("new neighbor text %q", i.Text)
 		}
 	}
@@ -168,7 +168,7 @@ func TestRecursiveFallbackRisks(t *testing.T) {
 	}
 	// An import policy that can't learn the gateway is always flagged.
 	m.Routing.Import = ImportPolicy{Preset: ImportUEPools}
-	if w := strings.Join(routingRisks(st, m, m, admin, nil, false), "\n"); !strings.Contains(w, "no import policy accepts a route to 198.51.100.33") {
+	if w := strings.Join(routingRisks(st, m, m, admin, nil, false), "\n"); !strings.Contains(w, "no import policy accepts a route to 203.0.113.33") {
 		t.Errorf("no warning for an unreachable gateway: %q", w)
 	}
 }
@@ -177,7 +177,7 @@ func TestRecursiveFallbackRisks(t *testing.T) {
 // through routing.
 func TestStaticUERoutesRecursive(t *testing.T) {
 	rs := StaticUERoutes(recursiveFixture())
-	if len(rs) != 1 || !rs[0].Recursive || rs[0].Source != SourceLearnedFallback || rs[0].Gateway != "198.51.100.33" {
+	if len(rs) != 1 || !rs[0].Recursive || rs[0].Source != SourceLearnedFallback || rs[0].Gateway != "203.0.113.33" {
 		t.Errorf("ue routes %+v", rs)
 	}
 }

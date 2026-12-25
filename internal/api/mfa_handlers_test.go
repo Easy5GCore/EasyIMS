@@ -21,7 +21,7 @@ func TestRPFor(t *testing.T) {
 		{"a.box1.lab.example.net:8443", true, "", ""}, // wildcard covers one label only
 		{"lab.example.net:8443", true, "", ""},
 		{"localhost:8443", true, "localhost", "https://localhost:8443"},
-		{"172.16.0.220:8443", true, "", ""},
+		{"198.51.100.220:8443", true, "", ""},
 		{"[2001:db8::1]:8443", true, "", ""},
 		{"other.example.net:8443", true, "", ""},
 		{"ims.example.net:8443", false, "", ""},
@@ -43,7 +43,7 @@ func TestRPFor(t *testing.T) {
 	if _, here := rpFor("x:1", true, nil); here.Names == nil {
 		t.Error("names must be [] not null")
 	}
-	_, here := rpFor("172.16.0.220:8443", true, names)
+	_, here := rpFor("198.51.100.220:8443", true, names)
 	if want := []string{"ims.example.net", "*.lab.example.net", "localhost"}; strings.Join(here.Names, ",") != strings.Join(want, ",") {
 		t.Errorf("usable names = %v, want %v", here.Names, want)
 	}

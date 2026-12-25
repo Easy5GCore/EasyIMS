@@ -106,7 +106,7 @@ func testService(t *testing.T) (*Service, *txAgent, *secretstore.Store) {
 func TestRoutingSecretsLifecycle(t *testing.T) {
 	s, ag, store := testService(t)
 	ctx := context.Background()
-	admin := Admin{ServerAddr: "172.16.0.220", ClientAddr: "172.16.0.50"}
+	admin := Admin{ServerAddr: "198.51.100.220", ClientAddr: "198.51.100.50"}
 	const key, pw = "Hm4c-Key-For-Ospf", "Bgp-Md5-Pw-9x"
 
 	m := routingFixtures()["ospf-and-bgp"]
@@ -246,7 +246,7 @@ func TestTurnRoutingOffInModel(t *testing.T) {
 		t.Fatalf("result: %+v", res)
 	}
 	saved, err := s.saved(ctx)
-	if err != nil || saved.Routing != nil || saved.Routes[0].Source != "" || saved.Routes[0].Gateway != "172.16.0.168" {
+	if err != nil || saved.Routing != nil || saved.Routes[0].Source != "" || saved.Routes[0].Gateway != "198.51.100.168" {
 		t.Fatalf("saved: %+v %v", saved, err)
 	}
 	if errs := saved.Validate(); len(errs) != 0 {

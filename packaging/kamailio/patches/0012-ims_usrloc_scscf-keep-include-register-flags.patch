@@ -9,7 +9,7 @@ server name, default handling and service info, but not the two include
 flags, so after a restart every restored registration lost them: the
 S-CSCF's third-party REGISTER to the AS no longer carried the UE's REGISTER
 (TS 24.229 5.4.1.7), and the MMTel TAS no longer learnt the UE's address
-(seen on VM 110). The registration keeps that profile copy when the UE
+(seen on the reference lab). The registration keeps that profile copy when the UE
 registers again, so the loss lasted until all its registrations ended.
 
 The flags ride in the default handling byte (0 or 1 in a valid profile),

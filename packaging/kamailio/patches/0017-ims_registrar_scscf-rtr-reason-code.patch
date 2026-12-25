@@ -4,7 +4,7 @@ not upstream (master is the same as 6.0.5).
 
 6.0.5 ignored the RTR's Deregistration-Reason and queued its reg-event
 NOTIFYs without the contact: they were built once the contact was gone,
-so the UE was not told which binding ended or how (seen on VM 110: the
+so the UE was not told which binding ended or how (seen on the reference lab: the
 NOTIFY after pyHSS's deregistration listed every registration as
 terminated with no contact element at all).
 

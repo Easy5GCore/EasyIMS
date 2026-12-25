@@ -5,14 +5,14 @@ import (
 	"testing"
 )
 
-const vm110Netplan = `network:
+const labNetplan = `network:
   version: 2
   ethernets:
     eth0:
       match:
-        macaddress: "bc:24:11:78:59:2c"
+        macaddress: "02:00:00:78:59:2c"
       addresses:
-      - "172.16.0.220/24"
+      - "198.51.100.220/24"
       nameservers:
         addresses:
         - 8.8.8.8
@@ -21,11 +21,11 @@ const vm110Netplan = `network:
       set-name: "eth0"
       routes:
       - to: "default"
-        via: "172.16.0.1"
+        via: "198.51.100.1"
 `
 
 func TestImportNetplan(t *testing.T) {
-	m, warn, err := ImportNetplan(vm110Netplan, nil)
+	m, warn, err := ImportNetplan(labNetplan, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestImportNetplan(t *testing.T) {
 		t.Fatalf("interfaces: %+v", m.Interfaces)
 	}
 	f := m.Interfaces[0]
-	if f.Name != "eth0" || f.MAC != "bc:24:11:78:59:2c" || f.Gateway4 != "172.16.0.1" || f.Addresses[0] != "172.16.0.220/24" || !f.AcceptRA || f.DNS[0] != "8.8.8.8" {
+	if f.Name != "eth0" || f.MAC != "02:00:00:78:59:2c" || f.Gateway4 != "198.51.100.1" || f.Addresses[0] != "198.51.100.220/24" || !f.AcceptRA || f.DNS[0] != "8.8.8.8" {
 		t.Fatalf("eth0: %+v", f)
 	}
 	if p := m.Validate(); len(p) > 0 {
@@ -51,24 +51,24 @@ func TestImportNetplan(t *testing.T) {
 		t.Fatalf("files: %v", names)
 	}
 	nw := files[1].Content
-	for _, want := range []string{"Name=eth0", "Address=172.16.0.220/24", "Gateway=172.16.0.1", "DNS=8.8.8.8", "Domains=example.net", "IPv6AcceptRA=yes", "DHCP=no"} {
+	for _, want := range []string{"Name=eth0", "Address=198.51.100.220/24", "Gateway=198.51.100.1", "DNS=8.8.8.8", "Domains=example.net", "IPv6AcceptRA=yes", "DHCP=no"} {
 		if !strings.Contains(nw, want+"\n") {
 			t.Errorf("network file lacks %q:\n%s", want, nw)
 		}
 	}
-	if !strings.Contains(files[0].Content, "PermanentMACAddress=bc:24:11:78:59:2c\n") {
+	if !strings.Contains(files[0].Content, "PermanentMACAddress=02:00:00:78:59:2c\n") {
 		t.Errorf("link file:\n%s", files[0].Content)
 	}
 }
 
 func TestVirtualAndPlan(t *testing.T) {
-	m, _, _ := ImportNetplan(vm110Netplan, nil)
+	m, _, _ := ImportNetplan(labNetplan, nil)
 	old := m
 	m.Interfaces = append(m.Interfaces,
 		Interface{Name: "ims0", Kind: KindDummy, Enabled: true, Addresses: []string{"10.250.0.1/32", "fd00:ee::1/128"}},
 		Interface{Name: "vlan20", Kind: KindVLAN, Parent: "eth0", VLANID: 20, Enabled: true, Addresses: []string{"192.168.20.2/24"}},
 	)
-	m.Routes = append(m.Routes, Route{Destination: "10.45.0.0/16", Gateway: "172.16.0.168", Interface: "eth0", Metric: 50})
+	m.Routes = append(m.Routes, Route{Destination: "10.45.0.0/16", Gateway: "198.51.100.168", Interface: "eth0", Metric: 50})
 	m.Normalize()
 	if p := m.Validate(); len(p) > 0 {
 		t.Fatalf("problems: %v", p)
@@ -80,7 +80,7 @@ func TestVirtualAndPlan(t *testing.T) {
 	if !strings.Contains(got["05-easyims-ims0.netdev"], "Kind=dummy\n") || !strings.Contains(got["05-easyims-vlan20.netdev"], "[VLAN]\nId=20\n") {
 		t.Fatalf("netdevs: %v", got)
 	}
-	if !strings.Contains(got["05-easyims-eth0.network"], "VLAN=vlan20\n") || !strings.Contains(got["05-easyims-eth0.network"], "[Route]\nDestination=10.45.0.0/16\nGateway=172.16.0.168\nMetric=50\n") {
+	if !strings.Contains(got["05-easyims-eth0.network"], "VLAN=vlan20\n") || !strings.Contains(got["05-easyims-eth0.network"], "[Route]\nDestination=10.45.0.0/16\nGateway=198.51.100.168\nMetric=50\n") {
 		t.Fatalf("eth0:\n%s", got["05-easyims-eth0.network"])
 	}
 	if !strings.Contains(got["05-easyims-ims0.network"], "RequiredForOnline=no\n") {
@@ -121,9 +121,9 @@ func TestValidateProblems(t *testing.T) {
 }
 
 func TestUEPoolRoutes(t *testing.T) {
-	eth := Interface{Name: "e0", Kind: KindEthernet, Enabled: true, Addresses: []string{"172.16.0.220/24"}}
+	eth := Interface{Name: "e0", Kind: KindEthernet, Enabled: true, Addresses: []string{"198.51.100.220/24"}}
 	ok := Model{Interfaces: []Interface{eth},
-		Routes: []Route{{Destination: "10.45.0.0/16", Gateway: "172.16.0.168", Interface: "e0", Purpose: PurposeUEPool, Description: "Open5GS"}}}
+		Routes: []Route{{Destination: "10.45.0.0/16", Gateway: "198.51.100.168", Interface: "e0", Purpose: PurposeUEPool, Description: "Open5GS"}}}
 	ok.Normalize()
 	if p := ok.Validate(); len(p) != 0 {
 		t.Fatalf("valid UE pool route refused: %v", p)
@@ -134,14 +134,14 @@ func TestUEPoolRoutes(t *testing.T) {
 			file = r.Content
 		}
 	}
-	if !strings.Contains(file, "Destination=10.45.0.0/16") || !strings.Contains(file, "Gateway=172.16.0.168") {
+	if !strings.Contains(file, "Destination=10.45.0.0/16") || !strings.Contains(file, "Gateway=198.51.100.168") {
 		t.Errorf("UE pool route not rendered:\n%s", file)
 	}
 	for name, r := range map[string]Route{
 		"no gateway": {Destination: "10.45.0.0/16", Interface: "e0", Purpose: PurposeUEPool},
-		"default":    {Destination: "0.0.0.0/0", Gateway: "172.16.0.168", Interface: "e0", Purpose: PurposeUEPool},
-		"overlap":    {Destination: "172.16.0.0/16", Gateway: "172.16.0.168", Interface: "e0", Purpose: PurposeUEPool},
-		"purpose":    {Destination: "10.45.0.0/16", Gateway: "172.16.0.168", Interface: "e0", Purpose: "nope"},
+		"default":    {Destination: "0.0.0.0/0", Gateway: "198.51.100.168", Interface: "e0", Purpose: PurposeUEPool},
+		"overlap":    {Destination: "198.51.0.0/16", Gateway: "198.51.100.168", Interface: "e0", Purpose: PurposeUEPool},
+		"purpose":    {Destination: "10.45.0.0/16", Gateway: "198.51.100.168", Interface: "e0", Purpose: "nope"},
 	} {
 		m := Model{Interfaces: []Interface{eth}, Routes: []Route{r}}
 		m.Normalize()

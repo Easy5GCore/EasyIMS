@@ -40,7 +40,7 @@ func TestRoutingValidation(t *testing.T) {
 			m.Routing.BGP = &BGP{ASN: 65010, Neighbors: []Neighbor{neighbor("10.0.100.1", 65001)}}
 		}, "OSPF is off"},
 		{"as_trans", "bgp-only", func(m *Model) { m.Routing.BGP.ASN = 23456 }, "AS_TRANS"},
-		{"neighbor off-link", "bgp-only", func(m *Model) { m.Routing.BGP.Neighbors[0].Address = "198.51.100.1" }, "set multihop and an update source"},
+		{"neighbor off-link", "bgp-only", func(m *Model) { m.Routing.BGP.Neighbors[0].Address = "203.0.113.1" }, "set multihop and an update source"},
 		{"neighbor self", "bgp-only", func(m *Model) { m.Routing.BGP.Neighbors[0].Address = "10.0.100.2" }, "this host's own address"},
 		{"multihop no source", "bgp-multihop-ibgp", func(m *Model) { m.Routing.BGP.Neighbors[0].UpdateSource = "" }, "needs an update source"},
 		{"update source foreign", "bgp-multihop-ibgp", func(m *Model) { m.Routing.BGP.Neighbors[0].UpdateSource = "10.9.9.9" }, "is not an address of this host"},
@@ -128,7 +128,7 @@ func TestRoutingValidation(t *testing.T) {
 		{"advanced zebra filter", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "no ip protocol ospf route-map EASYIMS-IN" }, "zebra's import filter"},
 		{"advanced redistribute", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router ospf\n redistribute connected\nexit" }, "announces only its Advertised networks"},
 		{"advanced bgp network", "advanced-snippet", func(m *Model) {
-			m.Routing.Advanced = "router bgp 65010\n address-family ipv4 unicast\n  network 172.16.0.0/24\n exit-address-family\nexit"
+			m.Routing.Advanced = "router bgp 65010\n address-family ipv4 unicast\n  network 198.51.100.0/24\n exit-address-family\nexit"
 		}, "announce prefixes under Advertised networks"},
 		{"advanced max-metric", "advanced-snippet", func(m *Model) { m.Routing.Advanced = "router ospf\n no max-metric router-lsa administrative\nexit" }, "max-metric keeps neighbors"},
 	}

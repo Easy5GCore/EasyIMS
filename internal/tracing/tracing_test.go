@@ -301,7 +301,7 @@ func TestLocalAddrs(t *testing.T) {
 	calls := 0
 	l := localAddrs{bind: func(a netip.Addr) bool {
 		calls++
-		return a == netip.MustParseAddr("172.16.0.220")
+		return a == netip.MustParseAddr("198.51.100.220")
 	}}
 	for _, c := range []struct {
 		addr string
@@ -309,10 +309,10 @@ func TestLocalAddrs(t *testing.T) {
 	}{
 		{"127.0.0.1", true},
 		{"127.0.1.2", true},
-		{"::ffff:172.16.0.220", true},
-		{"172.16.0.220", true},
-		{"172.16.0.221", false},
-		{"172.16.0.221", false},
+		{"::ffff:198.51.100.220", true},
+		{"198.51.100.220", true},
+		{"198.51.100.221", false},
+		{"198.51.100.221", false},
 	} {
 		if got := l.has(netip.MustParseAddr(c.addr)); got != c.want {
 			t.Errorf("has(%s) = %v, want %v", c.addr, got, c.want)

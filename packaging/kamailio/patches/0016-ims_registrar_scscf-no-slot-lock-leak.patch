@@ -8,7 +8,7 @@ process, so the SIP worker that leaked it went on, but every other process
 that touched the slot waited for ever: the usrloc timer, and the cdp
 worker that resumes REGISTERs after their MAA/SAA, so every later
 REGISTER of every user timed out (504) until the S-CSCF was restarted.
-Seen on VM 110: a de-registration of one of ue1's contacts got a 500, and
+Seen on the reference lab: a de-registration of one of ue1's contacts got a 500, and
 gdb showed the slot of ue1's implicit IMPU sip:15550009901@... held by that
 idle SIP worker, the timer and the cdp worker waiting on it. A contact can
 be gone at that point: in a de-registration, the usrloc timer may move it
