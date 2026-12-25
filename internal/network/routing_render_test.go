@@ -92,17 +92,17 @@ func TestRenderFRRSafetyRails(t *testing.T) {
 }
 
 func TestGuardEntries(t *testing.T) {
-	g := guardEntries([]netip.Prefix{netip.MustParsePrefix("172.16.0.0/24"), netip.MustParsePrefix("172.16.0.45/32"), netip.MustParsePrefix("10.250.0.1/32")})
+	g := guardEntries([]netip.Prefix{netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("198.51.100.45/32"), netip.MustParsePrefix("10.250.0.1/32")})
 	var s []string
 	for _, e := range g {
 		s = append(s, e.String())
 	}
-	for _, want := range []string{"172.16.0.0/24 le 32", "172.16.0.0/23", "128.0.0.0/1", "10.250.0.1/32 le 32", "10.250.0.0/31", "10.0.0.0/8", "0.0.0.0/1"} {
+	for _, want := range []string{"198.51.100.0/24 le 32", "198.51.100.0/23", "128.0.0.0/1", "10.250.0.1/32 le 32", "10.250.0.0/31", "10.0.0.0/8", "0.0.0.0/1"} {
 		if !slices.Contains(s, want) {
 			t.Errorf("guard lacks %q: %v", want, s)
 		}
 	}
-	for _, never := range []string{"172.16.0.45/32 le 32", "172.16.0.0/25", "0.0.0.0/0"} {
+	for _, never := range []string{"198.51.100.45/32 le 32", "198.51.100.0/25", "0.0.0.0/0"} {
 		if slices.Contains(s, never) {
 			t.Errorf("guard has redundant or forbidden %q", never)
 		}
@@ -134,12 +134,12 @@ func TestGuardCoversManagementAndConnected(t *testing.T) {
 		}
 		return false
 	}
-	for _, hijack := range []string{"172.16.0.0/25", "172.16.0.0/16", "192.0.2.77/32", "192.0.2.0/24", "10.0.100.0/30", "10.250.0.0/16", "127.0.0.1/32", "224.0.0.0/8", "10.20.30.128/25"} {
+	for _, hijack := range []string{"198.51.100.0/25", "198.51.0.0/16", "192.0.2.77/32", "192.0.2.0/24", "10.0.100.0/30", "10.250.0.0/16", "127.0.0.1/32", "224.0.0.0/8", "10.20.30.128/25"} {
 		if !matches(netip.MustParsePrefix(hijack)) {
 			t.Errorf("the guard lets %s through", hijack)
 		}
 	}
-	for _, ok := range []string{"0.0.0.0/0", "10.45.0.0/16", "198.51.100.0/24", "10.199.45.0/24"} {
+	for _, ok := range []string{"0.0.0.0/0", "10.45.0.0/16", "203.0.113.0/24", "10.199.45.0/24"} {
 		if matches(netip.MustParsePrefix(ok)) {
 			t.Errorf("the guard blocks %s", ok)
 		}
@@ -270,7 +270,7 @@ func networkdFile(t *testing.T, m Model, name string) string {
 func TestNetworkdLearnedRoutes(t *testing.T) {
 	m := rtBase()
 	eth0 := networkdFile(t, m, "eth0.network")
-	if !strings.Contains(eth0, "Gateway=172.16.0.1\n") || strings.Contains(eth0, "4194304000") {
+	if !strings.Contains(eth0, "Gateway=198.51.100.1\n") || strings.Contains(eth0, "4194304000") {
 		t.Fatalf("without routing the default is a plain Gateway:\n%s", eth0)
 	}
 
@@ -283,8 +283,8 @@ func TestNetworkdLearnedRoutes(t *testing.T) {
 	}
 	// zebra reads metric 250<<24 as distance 250 (checked on FRR 10.5.1).
 	for _, want := range []string{
-		"[Route]\nGateway=172.16.0.1\nMetric=4194304000\n",
-		"[Route]\nDestination=10.45.0.0/16\nGateway=172.16.0.168\nMetric=4194304000\n",
+		"[Route]\nGateway=198.51.100.1\nMetric=4194304000\n",
+		"[Route]\nDestination=10.45.0.0/16\nGateway=198.51.100.168\nMetric=4194304000\n",
 	} {
 		if !strings.Contains(eth0, want) {
 			t.Errorf("missing %q in:\n%s", want, eth0)
@@ -364,7 +364,7 @@ func TestNeighborOwnImport(t *testing.T) {
 		t.Error("an empty per-neighbor reject list renders a prefix-list")
 	}
 	// The status view explains a filtered route with the neighbor's lists.
-	if why := filterReason(conf, 65010, "10.0.100.1", frrBGPRoute{Network: "198.51.100.0/24"}); why != "not accepted by the import policy" {
+	if why := filterReason(conf, 65010, "10.0.100.1", frrBGPRoute{Network: "203.0.113.0/24"}); why != "not accepted by the import policy" {
 		t.Errorf("filter reason %q", why)
 	}
 	if why := filterReason(conf, 65010, "", frrBGPRoute{Network: "10.45.3.0/24"}); !strings.Contains(why, "reject list") {

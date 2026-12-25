@@ -13,7 +13,7 @@ import (
 // testdata/frrjson was captured from FRR 10.5.1: "this host" (AS 65010,
 // 10.199.98.20) peering over OSPF (area 0.0.0.51, HMAC), BGP and BFD with
 // a neighbor (AS 65001, 10.199.98.21) that sends a default, a UE pool,
-// 172.16.0.0/25 (inside a protected management range) and 198.51.100.0/24,
+// 198.51.100.0/25 (inside a protected management range) and 198.18.0.0/24,
 // plus this host's own prefix back; and a configured neighbor that doesn't
 // exist (10.199.98.29).
 func fx(t *testing.T, name string) json.RawMessage {
@@ -106,7 +106,7 @@ func TestParseRIB(t *testing.T) {
 	if r := find("10.45.0.0/16", "ospf"); !strings.Contains(r.Explanation, "a BGP route wins (distance 20 against 110)") {
 		t.Errorf("ospf behind bgp: %+v", r)
 	}
-	if r := find("172.16.0.0/25", "ospf"); r.Explanation != "filtered by the import policy (not installed)" {
+	if r := find("198.51.100.0/25", "ospf"); r.Explanation != "filtered by the import policy (not installed)" {
 		t.Errorf("guarded ospf route: %+v", r)
 	}
 	if r := find("10.199.98.0/24", "ospf"); !strings.Contains(r.Explanation, "the connected subnet wins") {
@@ -122,7 +122,7 @@ func TestParseRIB(t *testing.T) {
 			if o.Type != "external-2" || !o.Installed || o.Cost != 20 {
 				t.Errorf("E2: %+v", o)
 			}
-		case "172.16.0.0/25":
+		case "198.51.100.0/25":
 			if o.Installed || o.Note == "" {
 				t.Errorf("guarded: %+v", o)
 			}
@@ -156,15 +156,15 @@ func TestFilterReasons(t *testing.T) {
 	if r := filterReason(string(conf), 65010, "", rcv["10.250.0.1/32"]); !strings.Contains(r, "own AS (65010) is in the path") {
 		t.Errorf("loop: %s", r)
 	}
-	if r := filterReason(string(conf), 65010, "", rcv["172.16.0.0/25"]); !strings.Contains(r, "inside 172.16.0.0/24") {
+	if r := filterReason(string(conf), 65010, "", rcv["198.51.100.0/25"]); !strings.Contains(r, "inside 198.51.100.0/24") {
 		t.Errorf("guard: %s", r)
 	}
-	if r := filterReason(string(conf), 65010, "", frrBGPRoute{Network: "172.16.0.0/16", Path: "65001"}); !strings.Contains(r, "covers protected addresses") {
+	if r := filterReason(string(conf), 65010, "", frrBGPRoute{Network: "198.51.100.0/16", Path: "65001"}); !strings.Contains(r, "covers protected addresses") {
 		t.Errorf("covering: %s", r)
 	}
 	// A preset that accepts only the default.
 	only := RenderFRR(routingFixtures()["import-default-only"], fixtureInput()).Conf
-	if r := filterReason(only, 65010, "", rcv["198.51.100.0/24"]); r != "not accepted by the import policy" {
+	if r := filterReason(only, 65010, "", rcv["198.18.0.0/24"]); r != "not accepted by the import policy" {
 		t.Errorf("import: %s", r)
 	}
 }
@@ -205,18 +205,18 @@ func TestPrefixListMatch(t *testing.T) {
 // EasyIMS line it replaced, a line to add, is skipped (seen live, L14).
 func TestCaptureDelta(t *testing.T) {
 	d := ReloadDelta{
-		Add:    []string{"router bgp 65010" + DeltaSep + "neighbor 172.16.0.252 description lab-r2"},
-		Delete: []string{"router bgp 65010" + DeltaSep + "no neighbor 172.16.0.252 description drift-test", "router bgp 65010" + DeltaSep + "bgp default ipv4-unicast"},
+		Add:    []string{"router bgp 65010" + DeltaSep + "neighbor 198.51.100.252 description lab-r2"},
+		Delete: []string{"router bgp 65010" + DeltaSep + "no neighbor 198.51.100.252 description drift-test", "router bgp 65010" + DeltaSep + "bgp default ipv4-unicast"},
 	}
 	c := captureDelta(Model{}, d)
-	want := []string{"router bgp 65010" + DeltaSep + "neighbor 172.16.0.252 description drift-test", "router bgp 65010" + DeltaSep + "no bgp default ipv4-unicast"}
+	want := []string{"router bgp 65010" + DeltaSep + "neighbor 198.51.100.252 description drift-test", "router bgp 65010" + DeltaSep + "no bgp default ipv4-unicast"}
 	if !slices.Equal(c.Captured, want) {
 		t.Errorf("captured %q, want %q", c.Captured, want)
 	}
 	if len(c.Skipped) != 1 || !strings.Contains(c.Skipped[0], "description lab-r2") {
 		t.Errorf("skipped %q", c.Skipped)
 	}
-	if got := deltaToConfig(c.Captured); got != "router bgp 65010\n neighbor 172.16.0.252 description drift-test\n no bgp default ipv4-unicast\nexit" {
+	if got := deltaToConfig(c.Captured); got != "router bgp 65010\n neighbor 198.51.100.252 description drift-test\n no bgp default ipv4-unicast\nexit" {
 		t.Errorf("config %q", got)
 	}
 }

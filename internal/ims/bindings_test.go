@@ -375,16 +375,16 @@ func TestDeployRefreshesFirewall(t *testing.T) {
 // UI included; no problems, only management-interface warnings.
 func TestCheckBindingsSingleNIC(t *testing.T) {
 	s := Defaults()
-	s.PCSCF.IP, s.Rx.PeerIP = "172.16.0.220", "172.16.0.45"
-	s.N5.Enabled, s.N5.SCPIP = true, "172.16.0.45"
-	s.DNS.ServeIPs = []string{"172.16.0.220"}
-	s.PSTN.Carriers = []Carrier{{ID: "lab", Name: "Lab", Enabled: true, Auth: "ip", Transport: "udp", BindIP: "172.16.0.220", BindPort: 5080, Hosts: []string{"172.16.0.50"}}}
+	s.PCSCF.IP, s.Rx.PeerIP = "198.51.100.220", "198.51.100.45"
+	s.N5.Enabled, s.N5.SCPIP = true, "198.51.100.45"
+	s.DNS.ServeIPs = []string{"198.51.100.220"}
+	s.PSTN.Carriers = []Carrier{{ID: "lab", Name: "Lab", Enabled: true, Auth: "ip", Transport: "udp", BindIP: "198.51.100.220", BindPort: 5080, Hosts: []string{"198.51.100.50"}}}
 	s.Normalize()
 	hosts := []BindingHost{
-		{Interface: "eth0", Address: "172.16.0.220", Prefix: 24, Family: "ipv4", Up: true, Management: true},
+		{Interface: "eth0", Address: "198.51.100.220", Prefix: 24, Family: "ipv4", Up: true, Management: true},
 		{Interface: "eth0", Address: "2001:db8::220", Prefix: 64, Family: "ipv6", Up: true, Management: true},
 	}
-	slots := append(Bindings(s), BindingSlot{ID: "webui", Component: "EasyIMS", Purpose: "Web UI", Face: FaceOAM, Address: "172.16.0.220", Port: 8443, Ports: "8443", Proto: "tcp"})
+	slots := append(Bindings(s), BindingSlot{ID: "webui", Component: "EasyIMS", Purpose: "Web UI", Face: FaceOAM, Address: "198.51.100.220", Port: 8443, Ports: "8443", Proto: "tcp"})
 	var warn int
 	for _, i := range CheckBindings(slots, hosts) {
 		if i.Severity == "error" {

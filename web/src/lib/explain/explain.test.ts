@@ -144,7 +144,7 @@ const parts = [
     key: "P-CSCF",
     label: "P-CSCF",
     role: "P-CSCF",
-    addrs: ["172.16.0.220:6101", "172.16.0.220:5060"],
+    addrs: ["198.51.100.220:6101", "198.51.100.220:5060"],
   },
   { key: "S-CSCF", label: "S-CSCF", role: "S-CSCF", addrs: ["127.0.1.2:6060"] },
   {
@@ -160,12 +160,12 @@ test("roles: UE numbering, IPsec ports, site fallback", () => {
   assert.equal(r.who("10.62.0.244:34554")?.text, "UE1 (10.62.0.244)");
   assert.equal(r.who("10.62.0.243")?.text, "UE2 (10.62.0.243)");
   assert.equal(
-    r.who("172.16.0.220:6101")?.text,
+    r.who("198.51.100.220:6101")?.text,
     "P-CSCF (IPsec server port 6101)",
   );
-  assert.equal(r.who("172.16.0.220:6101")?.protectedPort, "server");
+  assert.equal(r.who("198.51.100.220:6101")?.protectedPort, "server");
   assert.equal(
-    r.who("172.16.0.220:5060")?.text,
+    r.who("198.51.100.220:5060")?.text,
     "P-CSCF (unprotected port 5060)",
   );
   assert.equal(r.who("127.0.1.1:4060")?.name, "I-CSCF");
@@ -175,20 +175,20 @@ test("roles: UE numbering, IPsec ports, site fallback", () => {
 test("roles: the PCF column at the SCP's address reads PCF (via the SCP)", () => {
   const n5parts = [
     ...parts,
-    { key: "PCF", label: "PCF", role: "PCF", addrs: ["172.16.0.45:7777"] },
+    { key: "PCF", label: "PCF", role: "PCF", addrs: ["198.51.100.45:7777"] },
   ];
   const site = {
     ...defaultSite,
-    n5: { enabled: true, scp_ip: "172.16.0.45", pcf_ip: "", scp_port: 7777 },
+    n5: { enabled: true, scp_ip: "198.51.100.45", pcf_ip: "", scp_port: 7777 },
   };
   const r = new Roles(n5parts, site);
   assert.equal(r.columnLabel(4), "PCF");
   assert.equal(r.columnSub(4), "via the SCP");
-  assert.equal(r.who("172.16.0.45:7777", "n5")?.text, "PCF (via the SCP)");
+  assert.equal(r.who("198.51.100.45:7777", "n5")?.text, "PCF (via the SCP)");
   // Another PCF address, or N5 off: plain PCF.
   const off = new Roles(n5parts, { ...site, n5: { ...site.n5, enabled: false } });
   assert.equal(off.columnSub(4), "");
-  assert.equal(off.who("172.16.0.45:7777", "n5")?.text, "PCF");
+  assert.equal(off.who("198.51.100.45:7777", "n5")?.text, "PCF");
 });
 
 test("logs: tokens, continuation inherits the level, who in templates", () => {
@@ -378,7 +378,7 @@ test("online charging (Ro): AVPs, results, SIP replies and log lines are explain
     ["CC-Session-Failover", "FAILOVER_NOT_SUPPORTED (0)"],
     ["Time-Quota-Threshold", "10"],
     ["Application-Provided-Called-Party-Address", "tel:+15551234567"],
-    // Seen in VM 110's charged calls and SMS (Phase 2).
+    // Seen in the reference lab's charged calls and SMS (Phase 2).
     ["User-Session-Id", "inv///1-96ec1210@10.62.0.3"],
     ["SIP-Request-Timestamp", "2026-12-13T04:40:42Z"],
     ["Application-Server-Information", ""],

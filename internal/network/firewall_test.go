@@ -7,7 +7,7 @@ import (
 )
 
 func fwFixture() (Model, []Binding, map[string][]string) {
-	m, _, _ := ImportNetplan(vm110Netplan, nil)
+	m, _, _ := ImportNetplan(labNetplan, nil)
 	m.Firewall = DefaultFirewall()
 	m.Firewall.MgmtSources = []string{"192.0.2.0/24", "2001:db8::/32"}
 	m.Firewall.UEPools = []string{"10.45.0.0/16"}

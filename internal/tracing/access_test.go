@@ -13,12 +13,12 @@ import (
 	"github.com/paulmataruso/easyims/internal/ims"
 )
 
-// The fixture is real SIP from the VM 110 lab (testdata/access_dialogs.json.gz):
+// The fixture is real SIP from the the reference lab lab (testdata/access_dialogs.json.gz):
 // ue1 and ue2 on NR (3GPP-NR-FDD) and on Wi-Fi through the lab's ePDGs
 // (IEEE-802.11), with secrets replaced and bodies dropped. Two dialogs
 // were rewritten to LTE (3GPP-E-UTRAN-FDD): the lab has no LTE UE.
 //
-// Dialogs, by their VM 110 id:
+// Dialogs, by their lab id:
 //
 //	48793, 51187, 57132, 57238, 57672  ue1 registers on NR (10.62.0.3)
 //	48817                              ue2 registers on Wi-Fi (10.62.0.5)
@@ -45,12 +45,12 @@ type fixtureMsg struct {
 	SIP       string    `json:"sip"`
 }
 
-// vm110Site is the lab's IMS: the P-CSCF on the host address, the other
+// labSite is the lab's IMS: the P-CSCF on the host address, the other
 // functions on their default loopback addresses.
-func vm110Site() ims.Site {
+func labSite() ims.Site {
 	s := ims.Defaults()
-	s.PCSCF.IP = "172.16.0.220"
-	s.N5.Enabled, s.N5.SCPIP = true, "172.16.0.45"
+	s.PCSCF.IP = "198.51.100.220"
+	s.N5.Enabled, s.N5.SCPIP = true, "198.51.100.45"
 	s.MMTel.Enabled = true
 	s.PSTN.IP, s.PSTN.Port = "127.0.1.4", 5060
 	s.SMSC.IP, s.SMSC.Port = "127.0.1.5", 5060
@@ -58,7 +58,7 @@ func vm110Site() ims.Site {
 }
 
 // accessFixture reads the fixture's messages, in time order, and which
-// VM 110 dialog each Call-ID is.
+// the reference lab dialog each Call-ID is.
 func accessFixture(t *testing.T) ([]*msgRow, map[string]int) {
 	t.Helper()
 	f, err := os.Open("testdata/access_dialogs.json.gz")
@@ -93,7 +93,7 @@ func accessFixture(t *testing.T) ([]*msgRow, map[string]int) {
 }
 
 // dialogsByID applies the messages as the ingest does (each dialog's state
-// and access, and what UEs say of theirs), by VM 110 dialog id.
+// and access, and what UEs say of theirs), by the reference lab dialog id.
 func dialogsByID(s *Service, rows []*msgRow, ids map[string]int, t *topology) map[int]*dialogRow {
 	byKey := map[string]*dialogRow{}
 	for _, m := range rows {
@@ -116,7 +116,7 @@ func dialogsByID(s *Service, rows []*msgRow, ids map[string]int, t *topology) ma
 func TestDialogAccessFromRealTraces(t *testing.T) {
 	rows, ids := accessFixture(t)
 	s := New(nil, nil, nil, nil, slog.New(slog.DiscardHandler))
-	got := dialogsByID(s, rows, ids, newTopology(vm110Site()))
+	got := dialogsByID(s, rows, ids, newTopology(labSite()))
 	for _, c := range []struct {
 		id     int
 		kind   string
@@ -162,7 +162,7 @@ func TestDialogAccessCoreOnly(t *testing.T) {
 		}
 	}
 	s := New(nil, nil, nil, nil, slog.New(slog.DiscardHandler))
-	got := dialogsByID(s, core, ids, newTopology(vm110Site()))
+	got := dialogsByID(s, core, ids, newTopology(labSite()))
 	if d := got[48849]; d == nil || d.AccessMO != "wifi" || d.AccessMT != "" {
 		t.Fatalf("48849 from the S-CSCF only: %+v", d)
 	}
@@ -172,10 +172,10 @@ func TestDialogAccessCoreOnly(t *testing.T) {
 // itself, over what it registered with; the tags tell the sides apart in
 // both directions (the callee's BYE, the caller's 200 to it).
 func TestDialogAccessSidesByTag(t *testing.T) {
-	topo := newTopology(vm110Site())
+	topo := newTopology(labSite())
 	ue1 := netip.MustParseAddrPort("10.62.0.3:5060")
 	ue2 := netip.MustParseAddrPort("10.62.0.9:5060")
-	p := netip.MustParseAddrPort("172.16.0.220:5060")
+	p := netip.MustParseAddrPort("198.51.100.220:5060")
 	at := time.Date(2026, 12, 12, 20, 0, 0, 0, time.UTC)
 	msg := func(src, dst netip.AddrPort, start, from, to, pani string) *msgRow {
 		b := start + "\r\nVia: SIP/2.0/UDP x;branch=z9hG4bK1\r\nFrom: <sip:15550009901@ims>;tag=" + from + "\r\nTo: <sip:15550009902@ims>" +
@@ -259,7 +259,7 @@ func TestUEAccessMemory(t *testing.T) {
 // The ladder names each UE column's access, and where it comes from.
 func TestAnnotateAccessColumns(t *testing.T) {
 	rows, ids := accessFixture(t)
-	topo := newTopology(vm110Site())
+	topo := newTopology(labSite())
 	s := New(nil, nil, nil, nil, slog.New(slog.DiscardHandler))
 	var call []*msgRow
 	for _, m := range rows {
@@ -272,7 +272,7 @@ func TestAnnotateAccessColumns(t *testing.T) {
 	d := &Dialog{Kind: "call", Method: "INVITE", From: call[0].from, To: call[0].to}
 	parts := []Participant{
 		{Key: "UE 10.62.0.5", Role: RoleUE, Addrs: []string{"10.62.0.5:43124"}},
-		{Key: RolePCSCF, Role: RolePCSCF, Addrs: []string{"172.16.0.220:6100"}},
+		{Key: RolePCSCF, Role: RolePCSCF, Addrs: []string{"198.51.100.220:6100"}},
 		{Key: "UE 10.62.0.3", Role: RoleUE, Addrs: []string{"10.62.0.3:34351"}},
 	}
 	// The stored rows have no facts yet, as from the database.

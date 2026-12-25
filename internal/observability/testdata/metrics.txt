@@ -4,7 +4,7 @@
 # section the same way when a component's version changes.
 
 ## Kamailio 6.0.5 P-CSCF (xhttp_prom, xhttp_prom_stats=all, xhttp_prom_uptime_stat=1).
-# Statistic names from `kamcmd stats.get_statistics all` on VM 110 (kamailio_pcscf),
+# Statistic names from `kamcmd stats.get_statistics all` on the reference lab (kamailio_pcscf),
 # mapped as xhttp_prom 6.0.5 prom.c does: kamailio_<group>_<name>, '-' -> '_'.
 kamailio_cdp_average_response_time
 kamailio_cdp_queuelength
@@ -232,7 +232,7 @@ kamailio_usrloc_pcscf_location_expires
 kamailio_usrloc_registered_users
 
 ## Kamailio 6.0.5 I-CSCF (xhttp_prom, xhttp_prom_stats=all, xhttp_prom_uptime_stat=1).
-# Statistic names from `kamcmd stats.get_statistics all` on VM 110 (kamailio_icscf),
+# Statistic names from `kamcmd stats.get_statistics all` on the reference lab (kamailio_icscf),
 # mapped as xhttp_prom 6.0.5 prom.c does: kamailio_<group>_<name>, '-' -> '_'.
 kamailio_cdp_average_response_time
 kamailio_cdp_queuelength
@@ -418,7 +418,7 @@ kamailio_tmx_rpl_relayed
 kamailio_tmx_rpl_sent
 
 ## Kamailio 6.0.5 S-CSCF (xhttp_prom, xhttp_prom_stats=all, xhttp_prom_uptime_stat=1).
-# Statistic names from `kamcmd stats.get_statistics all` on VM 110 (kamailio_scscf),
+# Statistic names from `kamcmd stats.get_statistics all` on the reference lab (kamailio_scscf),
 # mapped as xhttp_prom 6.0.5 prom.c does: kamailio_<group>_<name>, '-' -> '_'.
 kamailio_cdp_average_response_time
 kamailio_cdp_queuelength
@@ -2361,7 +2361,7 @@ scrape_series_added
 up
 
 ## Asterisk 22.5.2 res_prometheus (PSTN gateway).
-# Scraped from the running module on VM 110 (http.conf 127.0.0.1:9188/metrics)
+# Scraped from the running module on the reference lab (http.conf 127.0.0.1:9188/metrics)
 # with an IP-authenticated and a registering trunk configured: the
 # registration status appears only while a trunk registers.
 asterisk_bridges_count
@@ -2551,6 +2551,6 @@ easyims_vowifi_epdg_ike_ok
 easyims_vowifi_epdg_ike_rtt_seconds
 
 ## The P-CSCF's own xhttp_prom counters (modparam prom_counter in kamailio_pcscf.cfg). Names read from a
-## Kamailio 6.0.5 instance on VM 110 with the same prom_counter definitions: kamailio_<name>, no suffix.
+## Kamailio 6.0.5 instance on the reference lab with the same prom_counter definitions: kamailio_<name>, no suffix.
 kamailio_pcscf_access_changes
 kamailio_pcscf_answered_calls

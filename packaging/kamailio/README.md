@@ -9,7 +9,7 @@ rebuilds from upstream master: `ims_ipsec_pcscf`, `ims_usrloc_pcscf`,
 Ubuntu 26.04 ships Kamailio 6.0.5 (January 2026). Its `ims_ipsec_pcscf`:
 
 - re-offers the SPIs of the tunnel in use when it re-authenticates a UE, so
-  the UE cannot install the new SA set and the REGISTER fails (on VM 110:
+  the UE cannot install the new SA set and the REGISTER fails (on the reference lab:
   sipp_ipsec "File exists");
 - stores a 401 tunnel's parameters, and subscribes to the contact's expiry to
   remove it, only when the UE's REGISTER came from port 5060. Nothing requires
@@ -57,7 +57,7 @@ and passes the socket to the peer's receiver process, which sends the CER.
 when the receiver had already stored its own, the CER went to
 `getsockname()` with the timer's number ("I_Snd_CER(): Error on finding local
 host address > Socket operation on non-socket"), was not sent, and the peer
-was connected again. On VM 110 that happened on a few in 1000 CSCF starts,
+was connected again. On the reference lab that happened on a few in 1000 CSCF starts,
 towards the HSS and the PCRF. All three CSCFs load this `cdp`: their `mpath`
 lists EasyIMS's directory first.
 
@@ -87,7 +87,7 @@ build dependencies keeps them. Only a P-CSCF with N5 on loads the module.
 wrappers of `ipsec_create()` and `ipsec_forward()` read their flags
 parameter, an unsigned int, through a char pointer, so the module got the
 first byte sign-extended. The P-CSCF's `IPSEC_FORWARD_FLAGS` 897 arrived as
-0xffffff81 (seen on VM 110): the flags the module knows were right only
+0xffffff81 (seen on the reference lab): the flags the module knows were right only
 because 0x81 has its top bit set. With the patch the module gets 0x381, the
 same flags as before.
 
@@ -148,7 +148,7 @@ each application server's `IncludeRegisterRequest` and
 `IncludeRegisterResponse`. 6.0.5 (and master) drop them, so after an S-CSCF
 restart every restored registration lost them: the third-party REGISTER no
 longer carried the UE's REGISTER, and the MMTel TAS no longer learnt the
-UE's address for Ut (seen on VM 110). The flags ride in the default-handling
+UE's address for Ut (seen on the reference lab). The flags ride in the default-handling
 byte, so profiles stored before the patch still load (without the flags).
 `scscf-profile-reset` includes a profile-storage version in its state, so
 the first S-CSCF restart after the change treats the stored profiles as
@@ -164,7 +164,7 @@ connected. `regscscf.deactivate_impu` (and `dereg_impu`) run in the ctl
 process: each NOTIFY they queue bumps the subscription's version, and the
 write failed with three errors per subscription ("invalid connection
 parameter", "Unable to use table [subscriber_scscf]", "db will be out of
-sync"), leaving the stored subscription behind (seen on VM 110). With the
+sync"), leaving the stored subscription behind (seen on the reference lab). With the
 connection the write succeeds and nothing is logged.
 
 ## Also: no leaked dialogs
@@ -187,14 +187,14 @@ its BYE's reference, which the `dialog` module releases (`unref + 1`).
 `patches/0015` (EasyIMS's own) stops the S-CSCF's timer process crashing
 when a reg-event NOTIFY gets no answer (the UE went away): tm completes it
 with a local 408 and `FAKED_REPLY` as the reply, whose headers
-`uac_request_cb()` read (SIGSEGV, seen on VM 110). It now treats that as no
+`uac_request_cb()` read (SIGSEGV, seen on the reference lab). It now treats that as no
 reply and drops the subscription with the dialog read from the NOTIFY.
 
 ## Also: no IMPU slot left locked
 
 `patches/0016` (EasyIMS's own) fixes `update_contacts()`, which left an
 IMPU's usrloc hash slot locked when a contact of the REGISTER was already
-gone (a de-registration racing the usrloc timer, seen on VM 110): the
+gone (a de-registration racing the usrloc timer, seen on the reference lab): the
 usrloc timer and the cdp worker then waited on it for ever, and every later
 REGISTER timed out (504) until the S-CSCF was restarted. A contact that is
 gone is now skipped, and the implicit de-registration loop's error paths
@@ -223,7 +223,7 @@ registered until it expired. Now each other IMPU of the set is locked in
 turn, as save.c's implicit de-registration does, and its subscribers get
 the same NOTIFY.
 
-## Also: two crashes from VM 110's core dumps
+## Also: two crashes from the reference lab's core dumps
 
 `patches/0018` (EasyIMS's own): when the S-CSCF's start-up query for an
 IMPU's contacts or subscribers failed, `preload_udomain()` freed a result
@@ -482,7 +482,7 @@ A rerun with the same kamailio version and inputs keeps the installed build.
 Every CSCF's `mpath` lists that directory first; without it Ubuntu's modules
 load. The agent's prerequisites list shows which build is loaded.
 
-On VM 110 (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
+On the reference lab (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
 minutes. The real-radio baseline of 2026-12-13 (VoLTE and 4G↔5G calls on real
 phones) ran on the build with patches
 0001–0034 and 0040; patches 0035 and 0041–0046 came after it.

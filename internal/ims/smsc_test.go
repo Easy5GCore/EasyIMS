@@ -98,7 +98,7 @@ func TestSMSCRender(t *testing.T) {
 		}
 	}
 	if !strings.Contains(unit, "ExecStartPre="+SMSCBinary+" -check") || !strings.Contains(unit, "User=vectorcore-smsc") ||
-		!strings.Contains(unit, "AF_NETLINK") { // sipgo reads routes at start (found on VM 110)
+		!strings.Contains(unit, "AF_NETLINK") { // sipgo reads routes at start (found on the reference lab)
 		t.Errorf("unit:\n%s", unit)
 	}
 	if !strings.Contains(prom, "job_name: smsc") || !strings.Contains(prom, "127.0.0.1:8092") {

@@ -256,7 +256,7 @@ func TestChargingRenderOCS(t *testing.T) {
 	}
 	// The announcement extension keeps the prompt in a channel variable:
 	// LOCAL() works only inside a Gosub (Asterisk refused it and played
-	// nothing, found on VM 110).
+	// nothing, found on the reference lab).
 	var ext string
 	for _, f := range fs {
 		if f.Component == asteriskComponent && strings.HasSuffix(f.Path, "/extensions.conf") {

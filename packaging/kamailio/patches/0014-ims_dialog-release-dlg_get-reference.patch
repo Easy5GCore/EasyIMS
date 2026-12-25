@@ -3,7 +3,7 @@ its own BYEs take. EasyIMS fix, not upstream (master is the same as 6.0.5).
 
 Every call the P-CSCF ends itself (the PCF ended its session: route
 N5_END_CALL; an Rx failure: dlg_terminate()) left its dialog in memory for
-good, in state Deleted (seen on VM 110). Three references were never
+good, in state Deleted (seen on the reference lab). Three references were never
 released:
 
 - dlg_get() found the dialog with get_dlg(), which takes a reference, and
