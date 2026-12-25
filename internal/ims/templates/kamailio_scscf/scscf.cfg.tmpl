@@ -10,10 +10,6 @@ listen=tcp:[[.SCSCF.IP]]:[[.SCSCF.Port]]
 #!define PROM_PORT [[.Metrics.Ports.SCSCF]][[else]]##!define WITH_PROMETHEUS[[end]]
 // PSTN breakout: dispatcher set 1 is the PSTN gateway while it is on.
 [[if .PSTN.Enabled]]#!define WITH_PSTN_GW[[else]]##!define WITH_PSTN_GW[[end]]
-// The gateway's loopback SIP address, and the S-CSCF address a phone is given
-// in its place as the call's Contact (route[GW_CONTACT]).
-[[if .PSTN.Enabled]]#!define GW_IP "[[.PSTN.IP]]"
-#!define SCSCF_CONTACT "[[.SCSCF.IP]]:[[.SCSCF.Port]]"[[else]]##!define GW_IP "-"[[end]]
 // Ringback between our phones: the network plays the country tone set
 // (rtpengine, the P-CSCF's media relay) instead of each phone's own tone.
 [[if eq .PSTN.Ringback "network"]]#!define RINGBACK_NETWORK

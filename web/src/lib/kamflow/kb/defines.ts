@@ -88,18 +88,6 @@ export const defines: DefineDoc[] = [
     setting: "PSTN Breakout → Gateway → Run the PSTN gateway (site `pstn.enabled`, on by default)",
   },
   {
-    name: "GW_IP",
-    summary:
-      "S-CSCF: the PSTN gateway's loopback SIP address (Asterisk, default `127.0.1.4`) while the gateway is on. A Contact header with this host is the gateway's own address, which a phone must never receive: route[GW_CONTACT] replaces it. Defined as `\"-\"` (never matches) when the gateway is off.",
-    setting: "PSTN Breakout → Gateway → Gateway address (site `pstn.ip`)",
-  },
-  {
-    name: "SCSCF_CONTACT",
-    summary:
-      "S-CSCF: its own `address:port` (site `scscf.ip` and `scscf.port`), the host route[GW_CONTACT] puts in the Contact it hands a phone in place of the gateway's loopback address: `sip:gw@<address:port>`. The S-CSCF record-routes, so the phone's in-dialog requests come back to it.",
-    setting: "Network → S-CSCF address and port (site `scscf.ip`, `scscf.port`)",
-  },
-  {
     name: "RINGBACK_NETWORK",
     summary:
       "S-CSCF: the network plays the ringback on calls between our phones. On the called phone's 180, route[RINGBACK_REPLY] has rtpengine (RTPENGINE_SOCK) play RINGBACK_FILE to the caller and adds `P-Early-Media: sendonly`; route[RINGBACK_STOP] stops it at the answer or the end of the call. Not defined: each phone makes its own ringing tone, which on the test network code 001/01 is the European one.",

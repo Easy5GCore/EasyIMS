@@ -708,21 +708,6 @@ route {
 		t_relay();
 		exit;
 	}
-#!ifdef WITH_PSTN_GW
-	# The gateway's Contact was swapped for sip:gw@<this S-CSCF> when it left
-	# (route[GW_CONTACT]): the phone's in-dialog request comes back here with
-	# that as Request-URI, and goes on to the gateway's real address.
-	if ($rU == "gw" && uri == myself && $dlg_var(gw_contact) != $null) {
-		$ru = $dlg_var(gw_contact);
-		t_relay();
-		exit;
-	}
-	# The gateway's own in-dialog requests (re-INVITE, UPDATE) carry the same
-	# loopback Contact: give the phone the same stand-in.
-	if (has_totag() && !is_method("ACK|CANCEL|BYE") && $(hdr(Contact){nameaddr.uri}{uri.host}) == GW_IP) {
-		route(GW_CONTACT);
-	}
-#!endif
 
 	# EasyIMS: a CANCEL with no INVITE transaction gets 481; relayed, it went
 	# to the callee's domain (the I-CSCF), which sent it straight back here.
@@ -2237,36 +2222,8 @@ route[PSTN]
 ######################################################################
 # Replies from the PSTN gateway
 ######################################################################
-# The gateway sits on a loopback address of this host: a phone must never be
-# handed it. The Contact becomes sip:gw@<this S-CSCF>; the real one is kept on
-# the dialog. This S-CSCF record-routes, so the phone's ACK, BYE, re-INVITE and
-# UPDATE reach it first, and the self-relay recovery in the main route restores
-# the real address. Left alone when there is no dialog to keep it on.
-route[GW_CONTACT]
-{
-#!ifdef WITH_PSTN_GW
-	if (!is_present_hf("Contact") || $(hdr(Contact){nameaddr.uri}{uri.host}) != GW_IP) {
-		return;
-	}
-	$dlg_var(gw_contact) = $(hdr(Contact){nameaddr.uri});
-	if ($dlg_var(gw_contact) == $null) {
-		return;
-	}
-	remove_hf("Contact");
-	$var(gwu) = "sip:gw@" + SCSCF_CONTACT;
-	xlog("L_INFO", "Gateway Contact: $dlg_var(gw_contact) given to the phone as $var(gwu)\n");
-	$var(gwc) = "Contact: <" + $var(gwu) + ">\r\n";
-	append_hf("$var(gwc)");
-#!endif
-}
-
 onreply_route[pstn_reply]
 {
-#!ifdef WITH_PSTN_GW
-	if ($rs > 100 && t_check_status("1[0-9][0-9]|2[0-9][0-9]")) {
-		route(GW_CONTACT);
-	}
-#!endif
 	# Set here, not in route[PSTN]: an AVP set in a failure route (the
 	# HSS's 604 sends the call here) does not reach the accounting.
 	$avp(s:cdr_dir) = "gw_out";

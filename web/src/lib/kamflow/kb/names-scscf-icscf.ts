@@ -163,20 +163,6 @@ export const scscfIcscfNames: NameDoc[] = [
   },
   {
     type: "var",
-    name: "gwu",
-    component: "scscf",
-    summary: "In route GW_CONTACT: the URI given to the phone in place of the PSTN gateway's loopback Contact, `sip:gw@<S-CSCF address:port>`.",
-    phrase: "the stand-in Contact URI for the gateway",
-  },
-  {
-    type: "var",
-    name: "gwc",
-    component: "scscf",
-    summary: "In route GW_CONTACT: the whole `Contact:` header line (the stand-in URI in angle brackets) appended after the gateway's own Contact is removed.",
-    phrase: "the stand-in Contact header line",
-  },
-  {
-    type: "var",
     name: "u",
     component: "scscf",
     summary: "In route NORMALISE_RURI: the R-URI user with `-`, `.`, `(`, `)` and spaces removed, the number that the numbering-plan tests look at.",
@@ -367,16 +353,6 @@ export const scscfIcscfNames: NameDoc[] = [
     summary:
       "The normalised R-URI of an INVITE whose callee has no record on this S-CSCF, saved in route PSTN_handling. `failure_route[ONNET_failure]` puts it back into the R-URI before route PSTN, so the gateway gets the normalised number.",
     details: "Per transaction.",
-  },
-  {
-    type: "dlgvar",
-    name: "gw_contact",
-    component: "scscf",
-    summary:
-      "The PSTN gateway's real Contact URI (loopback, e.g. `sip:127.0.1.4:5060`), saved on the dialog by route[GW_CONTACT] when it replaced the Contact sent to the phone by `sip:gw@<S-CSCF>`.",
-    phrase: "the gateway's real Contact of this dialog",
-    details:
-      "Read by the main route: a phone's in-dialog request whose R-URI user is `gw` (and host is this S-CSCF) gets this as R-URI and is relayed to the gateway. Without a dialog the Contact is not replaced.",
   },
   {
     type: "dlgvar",
