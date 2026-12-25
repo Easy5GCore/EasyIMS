@@ -242,7 +242,7 @@ GET  /jobs/N                                             -> poll every 2 s until
 Applying the host network is a confirm-or-revert transaction. **The job waits only 180 s for it.** While the job runs,
 poll `GET /network/transactions` and as soon as one has `"status":"pending"`: first check you can still reach the host
 (new SSH/API call), then `POST /network/transactions/{id}/confirm` with `{}`. If it times out the network reverts and
-the job fails: fix the cause and redeploy. `test/lab/vm124/deploy-site.sh [--dry-run]` implements exactly this loop.
+the job fails: fix the cause and redeploy. `test/lab/core/deploy-site.sh [--dry-run]` implements exactly this loop.
 Check before moving on: job `status` is success; `GET /core/status` shows `deployed:true`, NFs running; `ip -br a` has
 the `dummy-*` /32s; `GET /network/routing/status` shows OSPF neighbor Full with the site router.
 
@@ -330,7 +330,7 @@ owner's backup into a mode-700 temp dir; never print): for each key id: `POST /c
 `DELETE /core/suci/keys/{id}`, then `POST /core/suci/keys/import {"id":N,"scheme":1|2,"label":"..","private_key":"<PEM or hex>"}`
 (scheme 1 = profile A curve25519, 2 = profile B secp256r1). Import refuses ids in use, and the last key the UDM loads
 cannot be retired: order is retire+delete 1, import 1, retire+delete 2, import 2. Then preview + deploy (6.2) so the UDM
-loads them. See `test/lab/vm124/suci-import.sh`. New installs without existing SIMs: `POST /core/suci/keys` generates keys.
+loads them. See `test/lab/core/suci-import.sh`. New installs without existing SIMs: `POST /core/suci/keys` generates keys.
 
 **Core subscribers** (all test SIMs, source of truth = the owner's reference core; keys only on the core and the IMS HSS):
 `POST /subscribers` (body: `imsi`, `k`, `opc` or `op`, `msisdn[]`, `slices[]` (required), sessions, `amf`, ...; get the
