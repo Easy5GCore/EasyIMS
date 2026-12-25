@@ -135,6 +135,13 @@ A PLMN can't be the primary one or another's, and two PLMNs whose IMSIs can't be
 as 001-01 and 001-010) are refused. The conference focus, voicemail and MMS names stay in the IMS
 domain.
 
+On the packet core (EasyOpen5GS), each of these PLMNs must be an **Additional PLMN with IMS on**
+(Core setup → Identity → Additional PLMNs), which needs the core's EasyIMS settings on and offers
+the PLMN the ims APN (and xcap). The core takes a domain's DNS zones from EasyIMS only while IMS is
+on for its PLMN: until then it refuses EasyIMS's whole DNS publication (`link.dns_zone_foreign`),
+and the card shows which home domain it refused. The PLMN's SIMs also need the ims APN in their
+subscriber profile on the core.
+
 > [!CAUTION]
 > Changing the MCC, MNC or IMS domain after subscribers registered changes their identities and
 > every name in the configuration. Phones must re-register, and phones without an ISIM keep

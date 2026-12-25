@@ -230,7 +230,7 @@ export function pushView(p: PushLike, upToDate: boolean, coreEasyDNS: boolean): 
 /** ERROR_WORDS explains the codes the core answers a push or a lookup with. */
 export const ERROR_WORDS: Record<string, string> = {
   "link.dns_zone_foreign":
-    "A zone is not at or below ims.<parent> of a PLMN the core serves. EasyIMS's domain must sit under mnc<MNC>.mcc<MCC>.3gppnetwork.org (or .pub.3gppnetwork.org) of the core's PLMN, and each additional home domain is the IMS domain of one of the core's Additional PLMNs: add that PLMN on the core (Core setup → Identity) first.",
+    "A zone is not at or below ims.<parent> of a PLMN the core serves with IMS. EasyIMS's domain must sit under mnc<MNC>.mcc<MCC>.3gppnetwork.org (or .pub.3gppnetwork.org) of the core's PLMN, and each additional home domain is the IMS domain of one of the core's Additional PLMNs with IMS on: on the core, add the PLMN under Core setup → Identity → Additional PLMNs and turn IMS on for the PLMN. The core refuses the whole publication until then.",
   "easydns.not_adopted": "The core owns no EasyDNS, so there is nothing to ask or publish to.",
   "link.scope_missing": "The link was not granted the DNS scope: pair EasyIMS again with a new pairing link.",
   "link.token_revoked": "The core revoked the link: pair EasyIMS again.",

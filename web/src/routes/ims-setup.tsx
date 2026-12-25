@@ -58,6 +58,8 @@ import {
   MAX_EXTRA_HOME_DOMAINS,
   homeDomain,
   homeDomainProblems,
+  coreRefusedDomains,
+  refusedWarning,
 } from "@/lib/homedomains";
 
 type ApiSite = Schemas["Site"];
@@ -481,6 +483,18 @@ function HomeDomainsCard({ site, set }: StepProps) {
     extras,
   );
   const full = extras.length >= MAX_EXTRA_HOME_DOMAINS;
+  // The core's answer to the last DNS push (a paired core that owns
+  // EasyDNS): a home domain it refused needs its PLMN, with IMS on, among
+  // the core's Additional PLMNs. A warning only: saving still works.
+  const records = useQuery({
+    queryKey: ["dns-records"],
+    queryFn: () => unwrap(api.GET("/dns/records")),
+    enabled: extras.length > 0,
+    staleTime: 30_000,
+  });
+  const refused = records.data?.core_easydns
+    ? coreRefusedDomains(records.data.push, extras.map((e) => homeDomain(e).domain))
+    : [];
   return (
     <Card>
       <CardHeader
@@ -601,6 +615,9 @@ function HomeDomainsCard({ site, set }: StepProps) {
                   {m}
                 </p>
               ))}
+              {h.domain && refused.includes(h.domain) && (
+                <p className="mt-1 text-xs text-warn">{refusedWarning(h.domain, e.mcc, e.mnc)}</p>
+              )}
             </div>
           );
         })}
@@ -610,9 +627,11 @@ function HomeDomainsCard({ site, set }: StepProps) {
             and public identities in that home domain (pyHSS's default iFC picks it
             from the IMSI); Cx requests for its identities carry that domain as
             Destination-Realm. A number reaches its subscriber from any home
-            domain. The packet core must give these SIMs the IMS APN and the
-            P-CSCF address, and EasyIMS publishes each domain's DNS zone as it
-            does the primary one.
+            domain. On the packet core, each PLMN must be an Additional PLMN with
+            IMS on (EasyOpen5GS: Core setup → Identity → Additional PLMNs), and
+            its SIMs need the IMS APN in their profile; EasyIMS publishes each
+            domain's DNS zone as it does the primary one, and the core takes it
+            only while IMS is on for that PLMN.
           </p>
         )}
       </div>

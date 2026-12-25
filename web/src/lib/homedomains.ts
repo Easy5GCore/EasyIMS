@@ -97,3 +97,39 @@ export function homeDomainProblems(primary: PrimaryIdentity, extras: ExtraDomain
   });
   return out;
 }
+
+/** What the card reads of EasyIMS's last DNS push to the core (GET /dns/records, push). */
+export interface PushStateLike {
+  error?: string;
+  error_code?: string;
+}
+
+/**
+ * coreRefusedDomains lists the additional home domains the core refused in
+ * EasyIMS's last DNS push (link.dns_zone_foreign). The core takes the IMS
+ * zone of another PLMN only while that PLMN is one of its Additional PLMNs
+ * with IMS on. Its message names the first refused zone and lists, in
+ * brackets, every zone it takes: a domain not among them is refused. An
+ * older core's message without the list still names the refused zone.
+ */
+export function coreRefusedDomains(push: PushStateLike | undefined, domains: string[]): string[] {
+  if (!push?.error || push.error_code !== "link.dns_zone_foreign") return [];
+  const err = push.error;
+  const m = err.match(/is not an IMS zone of this core \(([^)]*)\)/);
+  if (m) {
+    const allowed = new Set(
+      m[1]
+        .split(",")
+        .map((z) => z.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    return domains.filter((d) => d && !allowed.has(d.toLowerCase()));
+  }
+  return domains.filter((d) => d && err.includes(`"${d}"`));
+}
+
+/** The card's warning for a home domain the core refused. */
+export function refusedWarning(domain: string, mcc: string, mnc: string): string {
+  const plmn = `${mcc}-${mnc}`;
+  return `The packet core refused the DNS zone of ${domain}: it takes another PLMN's IMS zone only while that PLMN is one of its Additional PLMNs with IMS on. On the core, add PLMN ${plmn} under Core setup → Identity → Additional PLMNs and turn IMS on for it (with the ims APN), then deploy. Until then the core refuses EasyIMS's whole DNS publication and keeps the last one it took; EasyIMS sends it again by itself within 10 minutes.`;
+}
