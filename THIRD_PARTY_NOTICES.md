@@ -14,8 +14,8 @@ EasyIMS vendors or builds from source are recorded with that code:
   commits `fe669ac`, `870acac`, `ce17a8c` and `7da6091`). Patch 0009 builds it with
   `modernc.org/sqlite` v1.29.0 (BSD-3-Clause, Copyright The Sqlite Authors) and the `modernc.org`
   libraries it brings (BSD-3-Clause), pinned in the patched `go.mod` and `go.sum`;
-- pyHSS, fetched at install time at a pinned release from `https://github.com/pyhss/pyhss` and
-  patched with `packaging/pyhss/patches/` (`packaging/pyhss/install-pyhss.sh`);
+- pyHSS, fetched at install time at a pinned release from `https://github.com/Easy5GCore/pyhss` (an
+  untouched mirror of `https://github.com/pyhss/pyhss`) and patched with `packaging/pyhss/patches/` (`packaging/pyhss/install-pyhss.sh`);
 - the Kamailio routing scripts and other template material: `internal/ims/templates/NOTICE.md`.
 
 ## Software the installer adds

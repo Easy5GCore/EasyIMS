@@ -10,7 +10,8 @@ set -euo pipefail
 
 PYHSS_VERSION="2.0.2"
 PYHSS_COMMIT="c2ac03b66dd0d64c5fb69ddaed7c9e04c600218f"
-PYHSS_REPO="https://github.com/pyhss/pyhss.git"
+# The Easy5GCore mirror of pyhss/pyhss (untouched; the pin is tagged easycore-pin-<sha12>).
+PYHSS_REPO="https://github.com/Easy5GCore/pyhss.git"
 PREFIX="/opt/pyhss"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -45,9 +46,12 @@ fi
 
 work="$(mktemp -d /var/tmp/pyhss-install.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
-git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$PYHSS_VERSION" "$PYHSS_REPO" "$work/src"
+# Exactly the pinned commit (release $PYHSS_VERSION), fetched by its sha.
+git init --quiet "$work/src"
+git -C "$work/src" fetch --quiet --depth 1 "$PYHSS_REPO" "$PYHSS_COMMIT" || die "fetching $PYHSS_COMMIT from $PYHSS_REPO failed"
+git -C "$work/src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 got="$(git -C "$work/src" rev-parse HEAD)"
-[ "$got" = "$PYHSS_COMMIT" ] || die "tag $PYHSS_VERSION resolves to $got, expected $PYHSS_COMMIT"
+[ "$got" = "$PYHSS_COMMIT" ] || die "fetched $got, expected $PYHSS_COMMIT"
 for p in "$HERE"/patches/*.patch; do
 	git -C "$work/src" apply -p1 "$p" || die "patch $(basename "$p") does not apply"
 done
