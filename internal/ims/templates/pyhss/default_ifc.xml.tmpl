@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <IMSSubscription>
-  <PrivateID>{{ iFC_vars.imsi }}@[[.Domain]]</PrivateID>
+[[- if .ExtraHomeDomains]]
+  <!-- Additional home domains (IMS setup → Network identity): the
+       subscriber's identities are in the home domain of its IMSI's PLMN. -->
+[[.IFCJinjaDomains]]
+[[- end]]
+  <PrivateID>{{ iFC_vars.imsi }}@[[.IFCDomain]]</PrivateID>
   <ServiceProfile>
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
-      <Identity>sip:{{ iFC_vars.msisdn }}@[[.Domain]]</Identity>
+      <Identity>sip:{{ iFC_vars.msisdn }}@[[.IFCDomain]]</Identity>
     </PublicIdentity>
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
@@ -12,7 +17,7 @@
     </PublicIdentity>
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
-      <Identity>sip:{{ iFC_vars.imsi }}@[[.Domain]]</Identity>
+      <Identity>sip:{{ iFC_vars.imsi }}@[[.IFCDomain]]</Identity>
     </PublicIdentity>
     <!-- The same number in global form (TS 23.003 13.4B, RFC 3966): some
          phones register as sip:+<MSISDN>@<domain>, and the S-CSCF files a
@@ -20,7 +25,7 @@
          the others, so the default public identity stays sip:<MSISDN>. -->
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
-      <Identity>sip:+{{ iFC_vars.msisdn }}@[[.Domain]]</Identity>
+      <Identity>sip:+{{ iFC_vars.msisdn }}@[[.IFCDomain]]</Identity>
     </PublicIdentity>
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
@@ -34,7 +39,7 @@
 {%- if extra and extra != iFC_vars.msisdn %}
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
-      <Identity>sip:{{ extra }}@[[.Domain]]</Identity>
+      <Identity>sip:{{ extra }}@[[.IFCDomain]]</Identity>
     </PublicIdentity>
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
@@ -42,7 +47,7 @@
     </PublicIdentity>
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>
-      <Identity>sip:+{{ extra }}@[[.Domain]]</Identity>
+      <Identity>sip:+{{ extra }}@[[.IFCDomain]]</Identity>
     </PublicIdentity>
     <PublicIdentity>
       <BarringIndication>0</BarringIndication>

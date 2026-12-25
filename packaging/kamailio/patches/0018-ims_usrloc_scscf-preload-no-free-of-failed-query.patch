@@ -5,7 +5,7 @@ is the same as 6.0.5).
 When the query for an IMPU's contacts or subscribers failed,
 preload_udomain() freed the result pointer anyway: unset on the first
 IMPU, or the previous IMPU's result, already freed. db_mysql's
-free_result then crashed every S-CSCF child at start (seen on VM 110: a
+free_result then crashed every S-CSCF child at start (seen on the reference lab: a
 schema mismatch made the subscriber query fail with "Unknown column
 's.presentity_uri'", and three core dumps show SIGSEGV in
 db_mysql_free_result <- preload_udomain <- init_child). The pointers are

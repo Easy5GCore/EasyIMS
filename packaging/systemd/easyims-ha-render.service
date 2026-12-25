@@ -1,0 +1,46 @@
+[Unit]
+Description=EasyIMS HA: render the standby node's files from the replicated data
+Documentation=https://github.com/Easy5GCore/EasyIMS
+# Only the standby node of an HA pair: the active node's files come from its
+# deployments (the marker exists only while the node is active).
+ConditionPathExists=/etc/easyims/node.yaml
+ConditionPathExists=!/run/easyims/ha/active
+Wants=easyims-agent.service mariadb.service
+After=network-online.target easyims-agent.service mariadb.service
+
+[Service]
+Type=oneshot
+User=easyims
+Group=easyims
+# Writes nothing to the database (a read-only replica on the standby): the
+# files go through the agent; nothing in the active target is started.
+ExecStart=/usr/bin/easyims-api -ha-render-standby
+TimeoutStartSec=10min
+# A promotion stops a running rendering (and waits for it): it ends at once
+# on SIGTERM; this bounds the wait.
+TimeoutStopSec=15s
+LoadCredentialEncrypted=easyims-kek:/etc/easyims/credentials/easyims-kek.cred
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/easyims
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=

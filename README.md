@@ -71,7 +71,7 @@ the core.
 
 ## Reference architecture
 
-EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each
+EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each ([High availability](docs/guides/high-availability.md))
 for EasyIMS, the [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) core, the ePDG for Wi-Fi
 calling ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and
 [EasyDNS](https://github.com/Easy5GCore/EasyDNS) (the stack's DNS, ns1 and ns2, owned by the core).

@@ -67,6 +67,22 @@ func ClassifyDelta(d ReloadDelta, transits []string) []RoutingImpact {
 		}
 		out = append(out, RoutingImpact{Class: class, Target: target, Text: text, Lines: []string{line}})
 	}
+	// A neighbor whose remote-as line is only added is new: its session
+	// starts, no running session resets.
+	remoteAS := func(lines []string) map[string]bool {
+		out := map[string]bool{}
+		for _, l := range lines {
+			parts := strings.Split(l, DeltaSep)
+			if !strings.HasPrefix(strings.TrimPrefix(parts[0], "no "), "router bgp") || len(parts) < 2 {
+				continue
+			}
+			if mm := reNeighbor.FindStringSubmatch(strings.TrimPrefix(parts[len(parts)-1], "no ")); mm != nil && mm[2] == "remote-as" {
+				out[mm[1]] = true
+			}
+		}
+		return out
+	}
+	added, removed := remoteAS(d.Add), remoteAS(d.Delete)
 	classify := func(line string, deleted bool) {
 		parts := strings.Split(line, DeltaSep)
 		leaf := strings.TrimPrefix(parts[len(parts)-1], "no ")
@@ -79,6 +95,14 @@ func ClassifyDelta(d ReloadDelta, transits []string) []RoutingImpact {
 			}
 			if mm := reNeighbor.FindStringSubmatch(leaf); mm != nil {
 				peer, what := mm[1], mm[2]
+				switch {
+				case !deleted && added[peer] && !removed[peer]:
+					add(ImpactHitless, peer, "adds the neighbor "+peer+": its session starts, other sessions are not touched", line)
+					return
+				case deleted && removed[peer] && !added[peer]:
+					add(ImpactBGPResetMaybe, peer, "removes the neighbor "+peer+": its session ends", line)
+					return
+				}
 				switch what {
 				case "password":
 					add(ImpactBGPReset, peer, "resets the BGP session with "+peer+" (it stays down until both ends have the same password)", line)

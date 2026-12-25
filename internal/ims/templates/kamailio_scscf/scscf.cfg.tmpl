@@ -29,6 +29,24 @@ listen=tcp:[[.SCSCF.IP]]:[[.SCSCF.Port]]
 #!define URI "sip:scscf.[[.Domain]]:[[.SCSCF.Port]]"
 #!subst "/NETWORKNAME/[[.Domain]]/"
 alias=scscf.[[.Domain]]
+[[- if .ExtraHomeDomains]]
+// Additional home domains (IMS setup → Network identity), served by this
+// S-CSCF too. EXTRA_HOME_REALMS: the Cx modules' cxdx_home_realms (the MAR
+// and SAR of an identity in one of them carry that domain as
+// Destination-Realm); HOME_DOMAINS_RE matches them in a Request-URI;
+// EXTRA_DOMAIN_<n> is each one, for route[HOME_DOMAIN].
+#!define EXTRA_HOME_REALMS "[[.ExtraHomeRealms]]"
+#!define HOME_DOMAINS_RE "[[.ExtraHomeDomainsRe]]"
+[[- if .ExtraDomainN 1]]
+#!define EXTRA_DOMAIN_1 "[[.ExtraDomainN 1]]"
+[[- end]]
+[[- if .ExtraDomainN 2]]
+#!define EXTRA_DOMAIN_2 "[[.ExtraDomainN 2]]"
+[[- end]]
+[[- if .ExtraDomainN 3]]
+#!define EXTRA_DOMAIN_3 "[[.ExtraDomainN 3]]"
+[[- end]]
+[[- end]]
 #!define ENUM_SUFFIX "e164.arpa."
 #!define DB_URL "mysql://scscf:[[secret "scscf" "/etc/kamailio_scscf/scscf.cfg" "url_scscf"]]@127.0.0.1/scscf"
 #!define REG_AUTH_DEFAULT_ALG "[[.SCSCF.AuthAlgorithm]]"

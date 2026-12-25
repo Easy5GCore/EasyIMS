@@ -21,7 +21,7 @@ func TestIMPUs(t *testing.T) {
 	}
 }
 
-// showIMPU is ulscscf.showimpu's answer for a registered IMPU (VM 110).
+// showIMPU is ulscscf.showimpu's answer for a registered IMPU (the reference lab).
 const showIMPU = `{"impu":"sip:001010000009901@ims.mnc001.mcc001.3gppnetwork.org","state":"registered","barring":0,
 "ccf1":"","ccf2":"","ecf1":"","ecf2":"",
 "subscription":{"impi":"001010000009901@ims.mnc001.mcc001.3gppnetwork.org","service profiles":{"1":{"impus":{"1":"sip:001010000009901@ims.mnc001.mcc001.3gppnetwork.org"}}}},
@@ -76,7 +76,7 @@ func TestRegisteredAt(t *testing.T) {
 	if !ok || why != "" || !reflect.DeepEqual(held, []string{impus[0]}) {
 		t.Fatalf("held %v ok %v why %q", held, ok, why)
 	}
-	// The implicit registration set as the S-CSCF holds it (VM 110): the
+	// The implicit registration set as the S-CSCF holds it (the reference lab): the
 	// P-CSCF's reg-event subscription is on sip:15550009901@, a form
 	// IMPUs does not build.
 	set := `{"impu":"sip:001010000009901@ims.mnc001.mcc001.3gppnetwork.org","state":"registered",

@@ -10,18 +10,18 @@ import (
 func rtBase() Model {
 	m := Model{
 		Interfaces: []Interface{
-			{Name: "eth0", Kind: KindEthernet, Enabled: true, Addresses: []string{"172.16.0.220/24"}, Gateway4: "172.16.0.1"},
+			{Name: "eth0", Kind: KindEthernet, Enabled: true, Addresses: []string{"198.51.100.220/24"}, Gateway4: "198.51.100.1"},
 			{Name: "eth1", Kind: KindEthernet, Enabled: true},
 			{Name: "vlan100", Kind: KindVLAN, Parent: "eth1", VLANID: 100, Enabled: true, Addresses: []string{"10.0.100.2/30"}},
 			{Name: "ims0", Kind: KindDummy, Enabled: true, Addresses: []string{"10.250.0.1/32", "10.250.0.2/32"}},
 			{Name: "vlan30", Kind: KindVLAN, Parent: "eth1", VLANID: 30, Enabled: true, Addresses: []string{"10.20.30.1/24"}},
 		},
 		Routes: []Route{
-			{Destination: "10.45.0.0/16", Gateway: "172.16.0.168", Interface: "eth0", Purpose: PurposeUEPool},
+			{Destination: "10.45.0.0/16", Gateway: "198.51.100.168", Interface: "eth0", Purpose: PurposeUEPool},
 		},
 		Firewall: DefaultFirewall(),
 	}
-	m.Firewall.MgmtSources = []string{"172.16.0.0/24"}
+	m.Firewall.MgmtSources = []string{"198.51.100.0/24"}
 	m.Firewall.UEPools = []string{"10.45.0.0/16"}
 	return m
 }
@@ -153,6 +153,8 @@ func routingFixtures() map[string]Model {
 	}
 	fx["advanced-snippet"] = m
 
+	fx["ue-pool-recursive-fallback"] = recursiveFixture()
+
 	for k, v := range fx {
 		v.Normalize()
 		fx[k] = v
@@ -163,7 +165,7 @@ func routingFixtures() map[string]Model {
 // fixtureInput is the renderer input the fixtures use: the admin browses
 // from 192.0.2.77.
 func fixtureInput() FRRInput {
-	return FRRInput{Guard: []netip.Prefix{netip.MustParsePrefix("172.16.0.0/24"), netip.MustParsePrefix("192.0.2.77/32")}}
+	return FRRInput{Guard: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("192.0.2.77/32")}}
 }
 
 // fixtureSecrets are stand-in values for the canonical check.

@@ -441,6 +441,17 @@ until `dlg2.list` no longer fitted the jsonrpcs datagram and the Overview's
 call count failed. The saved AAR data now gives back a reference it still
 holds when it is freed.
 
+`patches/0044`, `0045` and `0046` (EasyIMS's own) are the Cx side of the
+additional home domains (IMS setup → Network identity): `ims_icscf`'s UAR and
+LIR, `ims_auth`'s MAR and `ims_registrar_scscf`'s SAR took their
+Destination-Realm from `cxdx_dest_realm`, one fixed realm. The new module
+parameter `cxdx_home_realms` lists the additional home domains; a request
+about a public identity whose host is one of them goes to that realm, any
+other to `cxdx_dest_realm` as before. EasyIMS sets it only on a site with
+additional home domains; unset, the modules behave as before. `ims_icscf` is
+built for this patch (the I-CSCF's `mpath` already lists EasyIMS's
+directory first).
+
 ## Build and install (on the target, at install time)
 
 EasyIMS owns these components: users never upgrade them themselves, and
@@ -456,10 +467,10 @@ nothing compiled is shipped. `install.sh` (and `scripts/dev-deploy.sh`) runs
    upstream ones in `upstream/` and applies `patches/` (master code 6.0.5's
    core does not offer yet: the Min-Requested-Bandwidth AVP codes and
    `get_body_str()`, copied from upstream; then `ims_auth`, `auth`, `cdp`,
-   `nghttp2`, `ims_registrar_scscf`, `ims_usrloc_scscf`, `ims_dialog` and
-   `ims_charging`);
+   `nghttp2`, `ims_registrar_scscf`, `ims_usrloc_scscf`, `ims_dialog`,
+   `ims_charging` and `ims_icscf`);
 4. configures the tree the way Ubuntu's `debian/rules` does and builds the
-   twelve modules, so they get the core's exact version string and compile
+   thirteen modules, so they get the core's exact version string and compile
    flags, which Kamailio checks at load time; the build stops if either
    differs from the installed core's;
 5. installs them with upstream's `ims_usrloc_pcscf-create.sql` and
@@ -474,7 +485,7 @@ load. The agent's prerequisites list shows which build is loaded.
 On the lab host (Ubuntu 26.04, kamailio 6.0.5-1ubuntu1) the build takes about two
 minutes. The real-radio baseline of 2026-12-13 (VoLTE and 4G↔5G calls on real
 phones) ran on the build with patches
-0001–0034 and 0040; patches 0035, 0041, 0042 and 0043 came after it.
+0001–0034 and 0040; patches 0035 and 0041–0046 came after it.
 
 ## Restarts
 

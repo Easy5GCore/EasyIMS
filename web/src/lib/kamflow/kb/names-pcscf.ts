@@ -123,7 +123,7 @@ export const pcscfNames: NameDoc[] = [
       "The rtpengine flags for the SDP offer of a new call, set by the ENC_*/DEC_* route chosen for the transport and used by NATMANAGE for `rtpengine_manage()` on the initial offer.",
     phrase: "the rtpengine offer flags",
     details:
-      "Set in route ENC_* (requests to the UE) or DEC_* (requests from the UE); NATMANAGE returns early for an initial message when it is unset. Flag words: `replace-origin` puts rtpengine's address in the o= line; `replace-session-connection` also replaces the session-level c= line; `ICE=force` drops the offer's ICE attributes and adds rtpengine's own candidates, `ICE=remove` strips ICE; `RTP`/`SRTP` with `AVP`/`AVPF` set the outgoing profile (`RTP AVP` = RTP/AVP, `SRTP AVP` = RTP/SAVP, `RTP AVPF` = RTP/AVPF, `SRTP AVPF` = RTP/SAVPF); `DTLS=passive` makes rtpengine the passive DTLS side. For UDP/TCP UEs (EasyIMS) the values are DEC_RTP's `... ICE=remove RTP AVP` (from the UE) and ENC_RTP's `... ICE=force RTP AVP` (to the UE). For a real-UE caller NATMANAGE rewrites `ICE=force` to `ICE=remove` (experiment for Android). Per transaction.",
+      "Set in route ENC_* (requests to the UE) or DEC_* (requests from the UE); NATMANAGE returns early for an initial message when it is unset. Flag words: `replace-origin` puts rtpengine's address in the o= line; `replace-session-connection` also replaces the session-level c= line; `ICE=force` drops the offer's ICE attributes and adds rtpengine's own candidates, `ICE=remove` strips ICE; `RTP`/`SRTP` with `AVP`/`AVPF` set the outgoing profile (`RTP AVP` = RTP/AVP, `SRTP AVP` = RTP/SAVP, `RTP AVPF` = RTP/AVPF, `SRTP AVPF` = RTP/SAVPF); `DTLS=passive` makes rtpengine the passive DTLS side. For UDP/TCP UEs (EasyIMS) both DEC_RTP (from the UE) and ENC_RTP (to the UE) use `... ICE=remove RTP AVP`: phones never get ICE. NATMANAGE's rewrite of `ICE=force` to `ICE=remove` for a real-UE caller only matters for the SRTP and WebSocket variants. Per transaction.",
   },
   {
     type: "avp",
@@ -133,7 +133,7 @@ export const pcscfNames: NameDoc[] = [
       "The rtpengine flags for the SDP answer of a new call, set by the ENC_*/DEC_* route chosen for the transport and used by NATMANAGE for `rtpengine_manage()` on the initial answer.",
     phrase: "the rtpengine answer flags",
     details:
-      "Same flag words as `rtpproxy_offer_flags` (see there), the other way round: DEC_RTP answers towards the UE with `ICE=force RTP AVP`, ENC_RTP with `ICE=remove RTP AVP`. When the caller and callee are both real UEs, NATMANAGE rewrites `ICE=force` to `ICE=remove` before the answer. Per transaction.",
+      "Same flag words as `rtpproxy_offer_flags` (see there), the other way round: DEC_RTP answers towards the UE and ENC_RTP towards the core, both with `ICE=remove RTP AVP`. When the caller and callee are both real UEs, NATMANAGE also rewrites any `ICE=force` to `ICE=remove` before the answer (a no-op for these two). Per transaction.",
   },
   {
     type: "avp",
@@ -558,7 +558,18 @@ export const pcscfNames: NameDoc[] = [
     component: "pcscf",
     summary: "Scratch value for a header the script rebuilds and adds again.",
     details:
-      "REGISTER_CONTINUE and route MO: the P-Visited-Network-ID value with the IMS domain put first. Route MO: a P-Asserted-Identity built from a `tel:` From URI (`<tel URI>@<domain>`, `tel:` turned into `sip:`), and Require / Proxy-Require without `sec-agree`. REGISTER_reply (401): WWW-Authenticate without the `ck`/`ik` parameters. An empty Require/Proxy-Require/WWW-Authenticate is not added back.",
+      "REGISTER_CONTINUE and route MO: the P-Visited-Network-ID value with the IMS domain put first. Route MO: a P-Asserted-Identity built from a `tel:` From URI (`<tel URI>@<domain>`, `tel:` turned into `sip:`; the domain is the IMS domain, or with additional home domains `$var(home_domain)`, the one the phone registered in), and Require / Proxy-Require without `sec-agree`. REGISTER_reply (401): WWW-Authenticate without the `ck`/`ik` parameters. An empty Require/Proxy-Require/WWW-Authenticate is not added back.",
+  },
+  {
+    type: "var",
+    name: "home_domain",
+    component: "pcscf",
+    route: "MO",
+    summary:
+      "Only with additional home domains: the home domain the phone registered in, for the `sip:` identity built from a `tel:` From URI.",
+    details:
+      "The host of `$pcscf_asserted_identity` (the phone's default registered public identity, which `pcscf_is_registered()` found at the start of route MO): one of the additional home domains for a SIM of another PLMN, else the IMS domain. When that identity is a `tel:` URI (no host) the IMS domain (NETWORKNAME) is used, as on a site with one home domain.",
+    setting: "IMS setup → Network identity → Additional home domains",
   },
   {
     type: "var",

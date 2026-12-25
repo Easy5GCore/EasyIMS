@@ -1060,3 +1060,33 @@ func (s *Service) runningDelta(ctx context.Context, st *agentapi.NetState) Reloa
 	}
 	return d
 }
+
+// BGPNeighborsNow reads FRR's BGP neighbors through the agent alone (no
+// database): the sessions' state, uptime and the prefixes sent and received.
+// The standby node of a pair has no database, and still answers for its own
+// sessions this way. A router without bgpd answers an error.
+func BGPNeighborsNow(ctx context.Context, q interface {
+	RoutingQuery(ctx context.Context, req agentapi.RoutingQueryRequest) (*agentapi.RoutingQueryResponse, error)
+}) ([]BGPNeighbor, error) {
+	res, err := q.RoutingQuery(ctx, agentapi.RoutingQueryRequest{Query: "bgp_neighbors"})
+	if err != nil {
+		return nil, err
+	}
+	n, err := parseBGPNeighbors(res.JSON)
+	if err != nil {
+		return nil, err
+	}
+	for i := range n {
+		if n[i].State != "Established" {
+			continue
+		}
+		pc, err := q.RoutingQuery(ctx, agentapi.RoutingQueryRequest{Query: "bgp_prefix_counts", Args: []string{n[i].Address}})
+		if err != nil {
+			continue
+		}
+		if c, err := parsePrefixCounts(pc.JSON); err == nil {
+			n[i].Received = c
+		}
+	}
+	return n, nil
+}

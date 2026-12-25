@@ -8,7 +8,8 @@ import { Badge, Card, ErrorBox, PageHeader, Spinner } from '@/components/ui'
 const groupTitle: Record<string, string> = { ims: 'IMS core', hss: 'Subscriber data', media: 'Media', pstn: 'PSTN Breakout', sms: 'SMS', mmtel: 'MMTel services', charging: 'Charging', data: 'Databases', host: 'Host', monitoring: 'Monitoring' }
 
 export function ConfigIndexPage() {
-  const { data, error, isLoading } = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')) })
+  const { data: all, error, isLoading } = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')) })
+  const data = all ?? []
   return (
     <Page>
       <PageHeader
@@ -21,7 +22,7 @@ export function ConfigIndexPage() {
         <Spinner />
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {(data ?? []).map((c) => {
+          {data.map((c) => {
             const drift = c.files.filter((f) => f.drift).length
             return (
               <Link key={c.name} to="/config/$component" params={{ component: c.name }}>

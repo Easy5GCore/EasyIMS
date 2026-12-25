@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Sh-Data>
+[[- if .ExtraHomeDomains]]
+[[.IFCJinjaDomains]]
+[[- end]]
   <PublicIdentifiers>
-    <IMSPublicIdentity>sip:{{ iFC_vars.imsi }}@[[.Domain]]</IMSPublicIdentity>
+    <IMSPublicIdentity>sip:{{ iFC_vars.imsi }}@[[.IFCDomain]]</IMSPublicIdentity>
   </PublicIdentifiers>
 </Sh-Data>

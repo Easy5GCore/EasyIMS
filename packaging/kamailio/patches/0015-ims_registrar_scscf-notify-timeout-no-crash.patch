@@ -4,7 +4,7 @@ S-CSCF. EasyIMS fix, not upstream (master is the same as 6.0.5).
 When a NOTIFY gets no answer (the UE went away), tm completes it with a
 local 408 and passes FAKED_REPLY ((struct sip_msg *)-1) as the reply.
 uac_request_cb() read that pointer's headers to look for Retry-After, and
-the S-CSCF's timer process died with SIGSEGV (seen on VM 110: backtrace
+the S-CSCF's timer process died with SIGSEGV (seen on the reference lab: backtrace
 uac_request_cb <- run_trans_callbacks <- local_reply <- retr_buf_handler).
 It now treats FAKED_REPLY as no reply, and drops the subscription with the
 dialog read from the NOTIFY itself (the reply's From and To are the

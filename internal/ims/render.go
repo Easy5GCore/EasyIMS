@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -45,7 +46,13 @@ func layout() []mapping {
 	var m []mapping
 	kam := func(role string, extra ...string) {
 		dir := "/etc/kamailio_" + role
-		m = append(m, mapping{"kamailio_" + role + "/kamailio_" + role + ".cfg", dir + "/kamailio_" + role + ".cfg", role, 0o640, "root", "kamailio"})
+		// The routing script is static, or a template where parts of it
+		// depend on the site (the additional home domains).
+		main := "kamailio_" + role + "/kamailio_" + role + ".cfg"
+		if _, err := fs.Stat(templates, path.Join("templates", main+".tmpl")); err == nil {
+			main += ".tmpl"
+		}
+		m = append(m, mapping{main, dir + "/kamailio_" + role + ".cfg", role, 0o640, "root", "kamailio"})
 		m = append(m, mapping{"kamailio_" + role + "/" + role + ".cfg.tmpl", dir + "/" + role + ".cfg", role, 0o640, "root", "kamailio"})
 		m = append(m, mapping{"kamailio_" + role + "/" + role + ".xml.tmpl", dir + "/" + role + ".xml", role, 0o640, "root", "kamailio"})
 		for _, e := range extra {
@@ -54,7 +61,7 @@ func layout() []mapping {
 		}
 		m = append(m, mapping{"systemd/kamailio-" + role + ".service", "/etc/systemd/system/kamailio-" + role + ".service", role, 0o644, "root", "root"})
 	}
-	kam("pcscf", "dispatcher.list.tmpl", "route/register.cfg", "route/rtp.cfg", "route/mo.cfg", "route/mt.cfg")
+	kam("pcscf", "dispatcher.list.tmpl", "route/register.cfg", "route/rtp.cfg", "route/mo.cfg.tmpl", "route/mt.cfg")
 	kam("icscf")
 	kam("scscf", "dispatcher.list.tmpl", "CxDataType_Rel7.xsd", "pstn.cfg.tmpl")
 	m = append(m,
@@ -201,8 +208,19 @@ const (
 func HostsBlock(s Site) string {
 	s.Normalize()
 	names := hostNames(s)
-	if s.DNS.Mode == "bind" {
+	switch s.DNS.Mode {
+	case "bind":
 		names = outOfZone(s)
+	case "easydns":
+		// EasyDNS serves the zones: only names outside them and the
+		// loopback names (which stay local to this host) are written.
+		keep := outOfZone(s)
+		for _, h := range names {
+			if isLoopbackIP(h.ip) && !slices.Contains(keep, h) {
+				keep = append(keep, h)
+			}
+		}
+		names = keep
 	}
 	var lines []string
 	for _, h := range names {

@@ -10,7 +10,7 @@
 // - diameter-result: the code as a string ("2001"); scope.experimental
 //   selects the Experimental-Result-Code table (3GPP vendor codes).
 //
-// Our stack: I-CSCF 127.0.1.1, S-CSCF 127.0.1.2 and P-CSCF 172.16.0.220
+// Our stack: I-CSCF 127.0.1.1, S-CSCF 127.0.1.2 and P-CSCF 198.51.100.220
 // (Kamailio 6.0.5 cdp), HSS = pyHSS 2.0.2 at 127.0.1.3:3868 (Cx, Sh), Rx to
 // a PCRF when enabled. Diameter identities are <node>.<IMS domain>.
 import type { Entry } from "../types.ts";

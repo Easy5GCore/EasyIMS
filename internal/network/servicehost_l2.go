@@ -21,6 +21,7 @@ type UERoute struct {
 	Gateway     string `json:"gateway,omitempty" required:"false" doc:"The core's UPF address the pool is routed through"`
 	Interface   string `json:"interface"`
 	Source      string `json:"source" doc:"static, or learned-with-fallback (this route is only a floating static)"`
+	Recursive   bool   `json:"recursive,omitempty" required:"false" doc:"The fallback's gateway is resolved through the routing table (FRR holds the route)"`
 }
 
 // L2HostPlan is what an L2 plan changes on the host.
@@ -46,7 +47,7 @@ func StaticUERoutes(m Model) []UERoute {
 		if src == "" {
 			src = "static"
 		}
-		out = append(out, UERoute{Destination: r.Destination, Gateway: r.Gateway, Interface: r.Interface, Source: src})
+		out = append(out, UERoute{Destination: r.Destination, Gateway: r.Gateway, Interface: r.Interface, Source: src, Recursive: r.Recursive})
 	}
 	return out
 }

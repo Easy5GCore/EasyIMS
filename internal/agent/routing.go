@@ -813,11 +813,19 @@ func frrErrors(ctx context.Context, since time.Time) []string {
 	if err != nil {
 		return nil
 	}
+	return frrErrorLines(out)
+}
+
+// frrErrorLines keeps the warnings worth showing. zebra tells staticd
+// (at warning level) that a static route lost to a better one: that is
+// what a floating fallback is for, not an error.
+func frrErrorLines(out string) []string {
 	var lines []string
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
-		if l = strings.TrimSpace(l); l != "" && l != "-- No entries --" {
-			lines = append(lines, "frr: "+redactFRR(l))
+		if l = strings.TrimSpace(l); l == "" || l == "-- No entries --" || strings.Contains(l, "over-ridden by better route") {
+			continue
 		}
+		lines = append(lines, "frr: "+redactFRR(l))
 	}
 	return lines
 }

@@ -113,6 +113,36 @@ type planInput struct {
 	// where it is known; content is filled from Files.
 	Old     map[string]string
 	content map[string]string
+	// OldSite is the site in force before this deployment; nil when not
+	// known (a first deployment). With it, a change of who serves the
+	// names (local zones, forwarding to EasyDNS) that leaves every name
+	// answering the same address restarts no CSCF.
+	OldSite *Site
+}
+
+// sameNameMap reports whether old and cur define the same names with the
+// same addresses, whoever serves them. False when old isn't known.
+func sameNameMap(old *Site, cur Site) bool {
+	if old == nil {
+		return false
+	}
+	m := func(s Site) map[string]string {
+		out := map[string]string{}
+		for _, n := range Names(s) {
+			out[strings.ToLower(strings.TrimSuffix(n.Name, "."))] = n.Address
+		}
+		return out
+	}
+	a, b := m(*old), m(cur)
+	if len(a) == 0 || len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
 }
 
 type unitNeed struct {
@@ -261,6 +291,12 @@ func planServices(in planInput) []ServiceAction {
 				need(u).add(true, "a file it may read changed", path)
 			}
 		}
+	}
+	if len(namesChanged) > 0 && sameNameMap(in.OldSite, s) {
+		// The files changed form (zones served here, forwarding to
+		// EasyDNS) but every name answers the address it did: the
+		// services' cached answers stay right.
+		namesChanged = nil
 	}
 	if len(namesChanged) > 0 {
 		// Kamailio resolves names at start and caches DNS answers; the
@@ -488,11 +524,13 @@ func (p *Provisioner) settleKamailio(ctx context.Context, unit string) {
 func (p *Provisioner) runPlan(sc *jobs.StepContext, plan []ServiceAction) ([]ServiceAction, error) {
 	tc := jobs.Tolerant(sc)
 	var done []ServiceAction
+	var detail []string
 	for _, a := range plan {
 		switch a.Action {
 		case actStop:
 			// Units that aren't installed are fine.
-			sc.Detail("stop " + a.Unit)
+			detail = append(detail, "stop "+a.Unit)
+			sc.Detail(strings.Join(detail, "; "))
 			p.settleKamailio(sc, a.Unit)
 			_, _ = p.agent.UnitAction(tc, a.Unit, "disable")
 			_, _ = p.agent.UnitAction(tc, a.Unit, "stop")
@@ -509,7 +547,8 @@ func (p *Provisioner) runPlan(sc *jobs.StepContext, plan []ServiceAction) ([]Ser
 		if a.Action == actNone {
 			continue
 		}
-		sc.Detail(a.Action + " " + a.Unit + " (" + a.Reason + ")")
+		detail = append(detail, a.Action+" "+a.Unit+" ("+a.Reason+")")
+		sc.Detail(strings.Join(detail, "; "))
 		if a.Action == actRestart {
 			p.settleKamailio(sc, a.Unit)
 		}

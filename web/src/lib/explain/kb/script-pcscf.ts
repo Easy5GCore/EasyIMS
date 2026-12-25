@@ -1647,7 +1647,7 @@ export const pcscfScriptEntries: Entry[] = [
     match:
       /^Term P-CSCF connection information : IP is (?<ip>\S+) and Port is (?<port>\S+)/,
     title: "Terminating request arrived on {ip}:{port}",
-    text: "$RAi:$RAp, the P-CSCF socket (its advertised address if one is set) on which this terminating request arrived from the S-CSCF, normally 172.16.0.220:5060.",
+    text: "$RAi:$RAp, the P-CSCF socket (its advertised address if one is set) on which this terminating request arrived from the S-CSCF, normally 198.51.100.220:5060.",
     severity: "muted",
     where: "P-CSCF route[MT] in route/mt.cfg",
     source: `${MT} route[MT]`,

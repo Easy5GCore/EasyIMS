@@ -10,6 +10,7 @@ package network
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -78,6 +79,10 @@ type FRRInput struct {
 	Guard []netip.Prefix
 	// ExporterPort is prometheus-frr-exporter's port on 127.0.0.1.
 	ExporterPort int
+	// HA, set on a node of an HA pair, renders the node's own identity,
+	// the role's OSPF cost on the floating interfaces and the BGP network
+	// statements for the active role only.
+	HA *HA
 }
 
 // FRRFiles are the rendered FRR files. Conf has «secret:…» placeholders.
@@ -200,6 +205,10 @@ func (e guardEntry) String() string {
 // GuardDescription explains the guard in plain words, for the wizard.
 func GuardDescription(m Model, in FRRInput) []string {
 	var out []string
+	if in.HA != nil {
+		m = in.HA.identity(m)
+		in.Guard = append(slices.Clone(in.Guard), in.HA.guardExtra()...)
+	}
 	for _, p := range GuardPrefixes(m, in.Guard) {
 		why := ""
 		switch {
@@ -356,6 +365,29 @@ func (r *Routing) anchors(v4 bool) []netip.Prefix {
 	return out
 }
 
+// FallbackDistance is the administrative distance of a UE pool's fallback:
+// above every learned route (OSPF 110, eBGP 20, iBGP 200).
+const FallbackDistance = 250
+
+// RecursiveFallbacks are the UE pool fallbacks of one address family whose
+// gateway FRR resolves through the routing table (Route.Recursive), in
+// the model's order.
+func RecursiveFallbacks(m Model, v4 bool) []Route {
+	var out []Route
+	for _, r := range m.Routes {
+		if !r.Recursive || r.Purpose != PurposeUEPool || r.Source != SourceLearnedFallback {
+			continue
+		}
+		p, err := netip.ParsePrefix(r.Destination)
+		g, gerr := netip.ParseAddr(r.Gateway)
+		if err != nil || gerr != nil || p.Addr().Is4() != v4 || g.Is4() != v4 {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 func (r *Routing) neighbors(v4 bool) []Neighbor {
 	var out []Neighbor
 	if r.BGP == nil {
@@ -374,6 +406,12 @@ func (r *Routing) neighbors(v4 bool) []Neighbor {
 
 // RenderFRR renders the FRR files for m (normalized and valid, Routing set).
 func RenderFRR(m Model, in FRRInput) FRRFiles {
+	var costs map[string]string
+	if in.HA != nil {
+		m = in.HA.routingPolicy(in.HA.identity(m))
+		costs = in.HA.costLines(m)
+		in.Guard = append(slices.Clone(in.Guard), in.HA.guardExtra()...)
+	}
 	r := m.Routing
 	if in.ExporterPort == 0 {
 		in.ExporterPort = DefaultFRRExporterPort
@@ -579,6 +617,24 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		w.bang()
 	}
 
+	// UE pool fallbacks through a gateway resolved over the routing table
+	// (a high-availability core's floating UPF address): distance 250, so
+	// a learned route to the pool wins while it exists, and zebra moves the
+	// fallback to wherever the gateway is learned from.
+	fb4, fb6 := RecursiveFallbacks(m, true), RecursiveFallbacks(m, false)
+	for _, f := range fb4 {
+		w.l("ip route %s %s %d", f.Destination, f.Gateway, FallbackDistance)
+	}
+	if len(fb4) > 0 {
+		w.bang()
+	}
+	for _, f := range fb6 {
+		w.l("ipv6 route %s %s %d", f.Destination, f.Gateway, FallbackDistance)
+	}
+	if len(fb6) > 0 {
+		w.bang()
+	}
+
 	// Interfaces: the transits, then the stub (passive) announcements.
 	type ifConf struct{ lines []string }
 	ifs := map[string]*ifConf{}
@@ -692,6 +748,13 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		area := r.stubArea()
 		for _, s := range stubs {
 			ifLine(s.iface, "ip ospf area %s %s", area, s.addr)
+		}
+		// An HA node's floating interfaces carry the role's cost, rendered
+		// so that a later deployment's delta keeps it.
+		for _, iface := range slices.Sorted(maps.Keys(costs)) {
+			if slices.ContainsFunc(stubs, func(s stub) bool { return s.iface == iface }) {
+				ifLine(iface, "%s", costs[iface])
+			}
 		}
 		for _, s := range stubs {
 			ifLine(s.iface, "ip ospf passive %s", s.addr)
@@ -816,8 +879,14 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 			}
 			w.l(" exit-address-family")
 		}
-		af("ipv4", true, rmIn, rmOut, r.advertised(ProtoBGP, true))
-		af("ipv6", false, rmIn6, rmOut6, r.advertised(ProtoBGP, false))
+		// A standby announces nothing over BGP: the network statements
+		// exist only on the active node.
+		nets4, nets6 := r.advertised(ProtoBGP, true), r.advertised(ProtoBGP, false)
+		if in.HA != nil && !in.HA.Active {
+			nets4, nets6 = nil, nil
+		}
+		af("ipv4", true, rmIn, rmOut, nets4)
+		af("ipv6", false, rmIn6, rmOut6, nets6)
 		w.l("exit")
 		w.bang()
 	}

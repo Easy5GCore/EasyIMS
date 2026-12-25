@@ -511,15 +511,21 @@ type IPsecCounts struct {
 // TimeState is the host's clock: chrony's state, EasyIMS's chrony files,
 // timezone and hostname.
 type TimeState struct {
-	Hostname       string        `json:"hostname"`
-	Timezone       string        `json:"timezone"`
-	Synchronized   bool          `json:"synchronized"`
-	ChronyActive   bool          `json:"chrony_active"`
-	UbuntuPools    bool          `json:"ubuntu_pools" doc:"Ubuntu's NTS pool file is in use"`
-	EasyIMSSources string        `json:"easyims_sources"`
-	EasyIMSConf    string        `json:"easyims_conf"`
-	Tracking       *TimeTracking `json:"tracking,omitempty"`
-	Sources        []TimeSource  `json:"sources"`
+	Hostname     string `json:"hostname"`
+	Timezone     string `json:"timezone"`
+	Synchronized bool   `json:"synchronized"`
+	ChronyActive bool   `json:"chrony_active"`
+	UbuntuPools  bool   `json:"ubuntu_pools" doc:"Ubuntu's NTS pool file is in use"`
+	// UbuntuPoolsParkedForCore: the link set Ubuntu's pool file aside
+	// while the core's NTP is in use (it puts it back when that stops).
+	UbuntuPoolsParkedForCore bool   `json:"ubuntu_pools_parked_for_core" doc:"Ubuntu's NTS pools are set aside while this host takes its time from EasyOpen5GS"`
+	EasyIMSSources           string `json:"easyims_sources"`
+	EasyIMSConf              string `json:"easyims_conf"`
+	// CoreSources is the link's chrony source file (the linked core's NTP
+	// service), as written; "" when there is none.
+	CoreSources string        `json:"core_sources"`
+	Tracking    *TimeTracking `json:"tracking,omitempty"`
+	Sources     []TimeSource  `json:"sources"`
 }
 
 // TimeTracking is chronyc tracking.
@@ -558,6 +564,12 @@ type TimeApplyRequest struct {
 	Sources     string `json:"sources"` // sources.d/easyims.sources
 	Conf        string `json:"conf"`    // conf.d/easyims.conf
 	UbuntuPools bool   `json:"ubuntu_pools"`
+}
+
+// TimeCoreRequest sets the linked core's NTP servers as this host's
+// preferred time sources (empty: none).
+type TimeCoreRequest struct {
+	Servers []string `json:"servers"`
 }
 
 // HostSettingsRequest changes the timezone and/or hostname.

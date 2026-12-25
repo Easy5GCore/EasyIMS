@@ -3,8 +3,8 @@ title: DNS and naming
 summary: The 3GPP names EasyIMS derives from your PLMN, the zones its DNS server publishes, and how to let the packet core resolve them.
 order: 7
 routes: [/ims]
-settings: ["subst:NETWORKNAME", "subst:HOSTNAME", "define:NETWORKNAME*", "define:HOSTNAME*", "define:URI", "define:ICSCF_URI", "yaml:hss.OriginHost", "yaml:hss.OriginRealm", "yaml:hss.MCC", "yaml:hss.MNC"]
-tags: [dns, bind, named, zone, naptr, srv, fqdn, home domain, realm, 3gppnetwork.org, mcc, mnc, plmn, hosts, resolved]
+settings: ["subst:NETWORKNAME", "subst:HOSTNAME", "define:NETWORKNAME*", "define:EXTRA_HOME_REALMS", "define:HOME_DOMAINS_RE", "define:EXTRA_DOMAIN_*", "modparam:ims_icscf:cxdx_home_realms", "modparam:ims_auth:cxdx_home_realms", "modparam:ims_registrar_scscf:cxdx_home_realms", "define:HOSTNAME*", "define:URI", "define:ICSCF_URI", "yaml:hss.OriginHost", "yaml:hss.OriginRealm", "yaml:hss.MCC", "yaml:hss.MNC"]
+tags: [dns, bind, named, zone, naptr, srv, fqdn, home domain, additional home domain, second plmn, realm, 3gppnetwork.org, mcc, mnc, plmn, hosts, resolved]
 ---
 
 IMS functions find each other by name: SIP URIs carry domain names, Diameter routes by realm and
@@ -106,6 +106,43 @@ These are in **IMS setup, step 1 (Network identity)**.
 | 5GC domain | derived | Names of 5G core functions (SCP, PCF). |
 
 The three must all differ. Values are stored in lower case.
+
+### Additional home domains
+
+The packet core may serve SIMs of more than one PLMN (for example 001-01 and 315-010). A SIM
+without an ISIM derives its home domain from its own IMSI, so a 315-010 SIM registers as
+`sip:<IMSI>@ims.mnc010.mcc315.3gppnetwork.org`. The **Additional Home Domains** card adds one home
+domain per further PLMN (at most three):
+
+| Option | Default | What it does |
+|---|---|---|
+| MCC | none | The PLMN's mobile country code, 3 digits. |
+| MNC | none | Its mobile network code, 2 or 3 digits as on the SIM: `01` and `010` are different PLMNs. It decides which IMSIs belong to the domain. |
+| Home Domain | derived | `ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org`; set it only when these SIMs' ISIM names another domain. |
+
+The same P-, I- and S-CSCF, HSS and services serve every home domain:
+
+- each domain gets its own zone with the same records as the IMS domain (NAPTR, SIP and
+  `_diameter._tcp` SRV, the CSCF, HSS, TAS, SMSC and PSTN gateway names), and with Ut on its pub
+  zone with `xcap.<pub zone>`; they are published to EasyDNS with the IMS zone;
+- the I-CSCF and S-CSCF send the Cx requests (UAR, LIR, MAR, SAR) about an identity in the domain
+  with that domain as Destination-Realm, and IMS AKA uses the realm the phone registers in;
+- pyHSS's default iFC gives a subscriber its identities in the home domain of its IMSI's PLMN;
+- a number reaches its subscriber from any home domain: the S-CSCF moves the Request-URI to the
+  domain the callee registered in.
+
+A PLMN can't be the primary one or another's, and two PLMNs whose IMSIs can't be told apart (such
+as 001-01 and 001-010) are refused. The conference focus, voicemail and MMS names stay in the IMS
+domain.
+
+On the packet core (EasyOpen5GS), each of these PLMNs must be an **Additional PLMN with IMS on**
+(Core setup → Identity → Additional PLMNs), which needs the core's EasyIMS settings on and offers
+the PLMN the ims APN (and xcap). The core takes a domain's DNS zones from EasyIMS only while IMS is
+on for its PLMN: until then it refuses the publication (`link.dns_zone_foreign`). EasyIMS then publishes again
+once without the refused additional zones, so the primary domain's records keep updating; the DNS
+page shows "Partly Published" with the zones left out, and the card shows which home domain the
+core refused. A refused zone of the primary domain still fails the whole publication. The PLMN's SIMs also need the ims APN in their
+subscriber profile on the core.
 
 > [!CAUTION]
 > Changing the MCC, MNC or IMS domain after subscribers registered changes their identities and

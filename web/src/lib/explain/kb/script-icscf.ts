@@ -1,5 +1,5 @@
 // Log lines printed by our I-CSCF routing script (module "<script>"):
-// internal/ims/templates/kamailio_icscf/kamailio_icscf.cfg. Each regex runs
+// internal/ims/templates/kamailio_icscf/kamailio_icscf.cfg.tmpl. Each regex runs
 // on the text after "<script>: ". The route name is the last field of the
 // "{...}" log prefix.
 //

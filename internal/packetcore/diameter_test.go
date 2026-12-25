@@ -109,8 +109,8 @@ func TestDiscoverPCF(t *testing.T) {
 
 func TestRouteCheck(t *testing.T) {
 	routes := []agentapi.NetRoute{
-		{Destination: "0.0.0.0/0", Gateway: "172.16.0.1", Interface: "eth0", Table: 254},
-		{Destination: "10.46.0.0/16", Gateway: "172.16.0.168", Interface: "eth0", Table: 254},
+		{Destination: "0.0.0.0/0", Gateway: "198.51.100.1", Interface: "eth0", Table: 254},
+		{Destination: "10.46.0.0/16", Gateway: "198.51.100.168", Interface: "eth0", Table: 254},
 	}
 	if c := routeCheck("10.46.0.0/16", routes); c.Result != "pass" {
 		t.Fatalf("%+v", c)
@@ -125,17 +125,17 @@ func TestRouteCheck(t *testing.T) {
 
 func TestCoreDNS(t *testing.T) {
 	s := ims.Defaults()
-	s.PCSCF.IP = "172.16.0.220"
-	s.Rx.Enabled, s.Rx.PeerFQDN, s.Rx.PeerIP = true, "pcrf.epc.mnc001.mcc001.3gppnetwork.org", "172.16.0.168"
+	s.PCSCF.IP = "198.51.100.220"
+	s.Rx.Enabled, s.Rx.PeerFQDN, s.Rx.PeerIP = true, "pcrf.epc.mnc001.mcc001.3gppnetwork.org", "198.51.100.168"
 	s.Normalize()
 	d := coreDNS(s)
 	if len(d.Servers) != 0 || d.Delegation != "" || len(d.Notes) == 0 {
 		t.Errorf("no serve address: servers %v delegation %q", d.Servers, d.Delegation)
 	}
-	s.DNS.ServeIPs = []string{"172.16.0.220"}
+	s.DNS.ServeIPs = []string{"198.51.100.220"}
 	d = coreDNS(s)
 	if d.Parent != "mnc001.mcc001.3gppnetwork.org" || !strings.Contains(d.Delegation, "ims          IN NS  ns.ims.mnc001.mcc001.3gppnetwork.org.") ||
-		!strings.Contains(d.Delegation, "ns.ims       IN A    172.16.0.220") {
+		!strings.Contains(d.Delegation, "ns.ims       IN A    198.51.100.220") {
 		t.Errorf("delegation:\n%s", d.Delegation)
 	}
 	if !strings.Contains(d.Delegation, "add  forwarders { };  to the statement of mnc001.mcc001.3gppnetwork.org") {
@@ -162,7 +162,7 @@ func TestCoreDNS(t *testing.T) {
 	if strings.Contains(d.RecordsZone, "_diameter._tcp.pcscf") {
 		t.Errorf("records zone still lists the unpublished Diameter SRV:\n%s", d.RecordsZone)
 	}
-	if len(d.Forward) != 3 || !strings.Contains(d.Forward[0].Text, "forwarders { 172.16.0.220; };") {
+	if len(d.Forward) != 3 || !strings.Contains(d.Forward[0].Text, "forwarders { 198.51.100.220; };") {
 		t.Errorf("forward: %+v", d.Forward)
 	}
 	for _, r := range d.Records {
@@ -170,7 +170,7 @@ func TestCoreDNS(t *testing.T) {
 			t.Errorf("internal name published: %+v", r)
 		}
 	}
-	if len(d.CoreNames) != 1 || d.CoreNames[0].Value != "172.16.0.168" {
+	if len(d.CoreNames) != 1 || d.CoreNames[0].Value != "198.51.100.168" {
 		t.Errorf("core names: %+v", d.CoreNames)
 	}
 }

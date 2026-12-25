@@ -276,7 +276,9 @@ type RegisterContact struct {
 
 // IMPUs lists the public identities a subscriber can register with, the
 // IMSI-derived one first (TS 23.003 13.4B): sip:<IMSI>@<domain>, then
-// sip:+<MSISDN>@<domain> and tel:+<MSISDN> for each number.
+// sip:+<MSISDN>@<domain> and tel:+<MSISDN> for each number. domain is the
+// subscriber's home domain (ims.Site.HomeDomainOf: with additional home
+// domains, that of its IMSI's PLMN).
 func IMPUs(imsi, domain string, msisdns []string) []string {
 	out := []string{"sip:" + imsi + "@" + domain}
 	for _, m := range msisdns {

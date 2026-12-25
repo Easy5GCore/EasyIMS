@@ -20,7 +20,7 @@ the S-CSCF's ExecStop when the default iFC changed.
 
 The reg-event workers build each NOTIFY's (full) reginfo when they send
 it, from usrloc; by then an ended contact is gone, and dereg_impu's
-NOTIFYs listed no contact at all (seen on VM 110). The RPC therefore
+NOTIFYs listed no contact at all (seen on the reference lab). The RPC therefore
 passes the contact as explicitly ended, as a UE's own de-registration
 does, and the notification remembers the event, so the contact is listed
 with "deactivated" (a UE's own de-registration keeps "expired").

@@ -554,3 +554,91 @@ func mmsInactive(st map[string]agentapi.UnitStatus) {
 		st[u] = agentapi.UnitStatus{Name: u, ActiveState: "inactive"}
 	}
 }
+
+// planHandover plans a deployment of cur that changes the hosts file and
+// the zone file, as a DNS handover does, with old the site in force.
+func planHandover(t *testing.T, old *Site, cur Site) map[string]ServiceAction {
+	t.Helper()
+	files, err := Render(cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := planInput{Site: cur, OldSite: old, Changed: map[string]bool{}, Status: map[string]agentapi.UnitStatus{}, Old: map[string]string{}}
+	for _, f := range files {
+		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Content: f.Content})
+	}
+	in.Files = append(in.Files, planFile{Path: "/etc/hosts", Component: "hosts", Content: "198.51.100.1 changed.example\n"})
+	in.Old["/etc/hosts"] = "198.51.100.1 before.example\n"
+	in.Changed["/etc/hosts"] = true
+	for _, u := range planUnits(cur) {
+		in.Status[u] = agentapi.UnitStatus{Name: u, ActiveState: "active", CanReload: u == AsteriskUnit || u == "named.service"}
+	}
+	out := map[string]ServiceAction{}
+	for _, a := range planServices(in) {
+		out[a.Unit] = a
+	}
+	return out
+}
+
+func TestPlanNamesUnchangedBySwitchOfServer(t *testing.T) {
+	old := planSite()
+	cur := old
+	cur.DNS.Mode = "easydns"
+	cur.DNS.Servers = []string{"192.0.2.53", "192.0.2.54"}
+	cur.Normalize()
+	for _, a := range planHandover(t, &old, cur) {
+		if a.Action == actNone {
+			continue
+		}
+		if strings.HasPrefix(a.Unit, "kamailio-") || a.Unit == TASUnit || a.Unit == AsteriskUnit {
+			t.Errorf("%s: %s (%s) although every name answers the same address", a.Unit, a.Action, a.Reason)
+		}
+	}
+	// And back.
+	for _, a := range planHandover(t, &cur, old) {
+		if a.Action != actNone && (strings.HasPrefix(a.Unit, "kamailio-") || a.Unit == TASUnit || a.Unit == AsteriskUnit) {
+			t.Errorf("revert: %s: %s", a.Unit, a.Action)
+		}
+	}
+}
+
+func TestPlanNamesChangedRestartsCSCFs(t *testing.T) {
+	old := planSite()
+	cur := old
+	cur.PCSCF.IP = "192.0.2.77"
+	cur.Normalize()
+	plan := planHandover(t, &old, cur)
+	for _, u := range cscfUnits {
+		if plan[u].Action != actRestart {
+			t.Errorf("%s: %q after an address change, want restart", u, plan[u].Action)
+		}
+	}
+	// Unknown previous site: the safe restart.
+	if planHandover(t, nil, old)["kamailio-icscf.service"].Action != actRestart {
+		t.Error("no previous site known: want restart")
+	}
+}
+
+func TestRunPlanDetailNamesEveryUnit(t *testing.T) {
+	old := settleWait
+	settleWait = func(context.Context, time.Duration) error { return nil }
+	defer func() { settleWait = old }()
+	f := &fakeUnitAgent{states: map[string]agentapi.UnitStatus{}}
+	p := &Provisioner{agent: f}
+	var last string
+	sc := stepCtx()
+	sc.Detail = func(s string) { last = s }
+	list := []ServiceAction{
+		{Unit: "kamailio-pcscf.service", Action: actRestart, Reason: "host names changed"},
+		{Unit: "kamailio-icscf.service", Action: actRestart, Reason: "host names changed"},
+		{Unit: AsteriskUnit, Action: actReload, Reason: "host names changed"},
+	}
+	if _, err := p.runPlan(sc, list); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"kamailio-pcscf.service", "kamailio-icscf.service", AsteriskUnit} {
+		if !strings.Contains(last, u) {
+			t.Errorf("step detail %q lacks %s", last, u)
+		}
+	}
+}

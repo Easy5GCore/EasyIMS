@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,6 +30,17 @@ const (
 	ubuntuPools     = "/etc/chrony/sources.d/ubuntu-ntp-pools.sources"
 	ubuntuPoolsOff  = "/etc/chrony/sources.d/ubuntu-ntp-pools.sources.disabled-by-easyims"
 	chronyStagePref = "/etc/chrony/.easyims-check-"
+	// chronyCore is the link's own source file: the linked core's NTP
+	// service, preferred. The pair copies it to the standby (hafiles), and
+	// the agent on each node reloads chrony's sources when it changes.
+	chronyCore = "/etc/chrony/sources.d/easyims-core.sources"
+	// ubuntuPoolsCore is Ubuntu's NTS pool file set aside while the core's
+	// NTP is in use: those pools also carry prefer, and as authenticated
+	// sources they would keep chrony on them, so the core would only be
+	// combined, never followed. The name marks the link as the one that set
+	// it aside (the operator's own "off" is ubuntuPoolsOff), so only the
+	// link puts it back.
+	ubuntuPoolsCore = "/etc/chrony/sources.d/ubuntu-ntp-pools.sources.parked-for-core"
 )
 
 var (
@@ -67,11 +79,16 @@ func (s *Server) timeState(ctx context.Context) (*agentapi.TimeState, error) {
 	}
 	_, err := os.Stat(ubuntuPools)
 	st.UbuntuPools = err == nil
+	_, err = os.Stat(ubuntuPoolsCore)
+	st.UbuntuPoolsParkedForCore = err == nil
 	if b, err := os.ReadFile(chronySources); err == nil {
 		st.EasyIMSSources = string(b)
 	}
 	if b, err := os.ReadFile(chronyConf); err == nil {
 		st.EasyIMSConf = string(b)
+	}
+	if b, err := os.ReadFile(chronyCore); err == nil {
+		st.CoreSources = string(b)
 	}
 	if out, err := run(ctx, "systemctl", "is-active", "chrony.service"); err == nil || out != "" {
 		st.ChronyActive = strings.TrimSpace(out) == "active"
@@ -320,6 +337,151 @@ func (s *Server) timeApply(ctx context.Context, req agentapi.TimeApplyRequest) (
 	}
 	s.log.Info("chrony configuration applied", "ubuntu_pools", req.UbuntuPools)
 	return s.timeState(ctx)
+}
+
+// coreSourcesText is the link's source file for servers: each preferred,
+// iburst; with none, a comment alone (the file stays, so the pair's copy
+// on the standby empties too).
+func coreSourcesText(servers []string) (string, error) {
+	var b strings.Builder
+	b.WriteString("# Written by EasyIMS from the link to EasyOpen5GS: the core's NTP service, preferred.\n")
+	b.WriteString("# trust: the core is reached over the operator's own network; while it is in use,\n")
+	b.WriteString("# Ubuntu's NTS pools are set aside (other servers stay as fallback).\n")
+	b.WriteString("# Turn it off on System > Time; edits here are replaced.\n")
+	if len(servers) > 4 {
+		return "", badReq{errors.New("at most 4 core NTP servers")}
+	}
+	for _, a := range servers {
+		ip, err := netip.ParseAddr(strings.TrimSpace(a))
+		if err != nil || ip.Zone() != "" {
+			return "", badReq{fmt.Errorf("core NTP server %q is not an IP address", a)}
+		}
+		fmt.Fprintf(&b, "server %s iburst prefer trust\n", ip.String())
+	}
+	if len(servers) == 0 {
+		b.WriteString("# None: not linked, the core serves no NTP, or turned off.\n")
+	}
+	return b.String(), nil
+}
+
+// timeCore writes the link's source file when it differs, sets Ubuntu's
+// pools aside while the core serves (back when it stops), and reloads
+// chrony's sources on any change (no restart: the other sources keep
+// their state).
+func (s *Server) timeCore(ctx context.Context, servers []string) (*agentapi.TimeState, error) {
+	text, err := coreSourcesText(servers)
+	if err != nil {
+		return nil, err
+	}
+	changed := false
+	cur, rerr := os.ReadFile(chronyCore)
+	if (rerr == nil && string(cur) != text) || (errors.Is(rerr, os.ErrNotExist) && len(servers) > 0) {
+		if err := atomicWrite(chronyCore, []byte(text), 0o644); err != nil {
+			return nil, err
+		}
+		changed = true
+		s.log.Info("core NTP sources written", "servers", servers)
+	}
+	moved, err := s.parkPoolsForCore(len(servers) > 0)
+	if err != nil {
+		return nil, err
+	}
+	if changed || moved {
+		s.reloadChronySources(ctx)
+	}
+	return s.timeState(ctx)
+}
+
+// parkPoolsForCore sets Ubuntu's pool file aside when the core serves
+// (and the pools are on), or puts it back when the core no longer does,
+// only if the link set it aside; whether it moved anything.
+func (s *Server) parkPoolsForCore(coreServes bool) (bool, error) {
+	_, onErr := os.Stat(ubuntuPools)
+	_, parkErr := os.Stat(ubuntuPoolsCore)
+	switch {
+	case coreServes && onErr == nil:
+		if err := os.Rename(ubuntuPools, ubuntuPoolsCore); err != nil {
+			return false, err
+		}
+		s.log.Info("Ubuntu's NTS pools set aside while the core's NTP is in use")
+		return true, nil
+	case !coreServes && parkErr == nil && onErr != nil:
+		if err := os.Rename(ubuntuPoolsCore, ubuntuPools); err != nil {
+			return false, err
+		}
+		s.log.Info("Ubuntu's NTS pools back: the core's NTP is no longer in use")
+		return true, nil
+	}
+	return false, nil
+}
+
+// coreFileServes reports whether the link's source file names a server.
+func coreFileServes(text string) bool {
+	for _, l := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "server ") {
+			return true
+		}
+	}
+	return false
+}
+
+// reloadChronySources asks chrony to re-read its source files.
+func (s *Server) reloadChronySources(ctx context.Context) {
+	if _, err := run(ctx, "chronyc", "reload", "sources"); err != nil {
+		s.log.Warn("chronyc reload sources failed", "err", err)
+	}
+}
+
+// WatchCoreSources follows the link's source file when it changes
+// underneath (on the standby, the pair's file sync writes it): sets
+// Ubuntu's pools aside or back to match, and reloads chrony's sources.
+// It checks once at start too.
+func (s *Server) WatchCoreSources(ctx context.Context) {
+	last := "\x00unread"
+	t := time.NewTicker(15 * time.Second)
+	defer t.Stop()
+	for {
+		b, err := os.ReadFile(chronyCore)
+		cur := string(b)
+		if err != nil {
+			cur = ""
+		}
+		if cur != last {
+			first := last == "\x00unread"
+			last = cur
+			moved, perr := s.parkPoolsForCore(coreFileServes(cur))
+			if perr != nil {
+				s.log.Warn("core NTP: Ubuntu's pools", "err", perr)
+			}
+			if !first || moved {
+				s.reloadChronySources(ctx)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Server) handleTimeCore(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.TimeCoreRequest
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", err)
+		return
+	}
+	st, err := s.timeCore(r.Context(), req.Servers)
+	if err != nil {
+		var be badReq
+		if errors.As(err, &be) {
+			writeErr(w, http.StatusUnprocessableEntity, "invalid", err)
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "failed", err)
+		return
+	}
+	writeJSON(w, st)
 }
 
 func (s *Server) handleTimeState(w http.ResponseWriter, r *http.Request) {

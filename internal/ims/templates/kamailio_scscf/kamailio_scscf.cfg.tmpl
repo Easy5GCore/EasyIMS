@@ -370,6 +370,11 @@ modparam("ims_auth", "registration_default_algorithm", REG_AUTH_DEFAULT_ALG)
 modparam("ims_auth", "cxdx_forced_peer", CXDX_FORCED_PEER)
 #!endif
 modparam("ims_auth", "cxdx_dest_realm", NETWORKNAME)
+[[- if .ExtraHomeDomains]]
+# EasyIMS (packaging/kamailio patch 0045): the MAR of an identity in one of
+# the additional home domains carries that domain as Destination-Realm.
+modparam("ims_auth", "cxdx_home_realms", EXTRA_HOME_REALMS)
+[[- end]]
 modparam("ims_auth", "av_check_only_impu", 0)
 
 modparam("ims_auth", "max_nonce_reuse", 20)
@@ -395,6 +400,11 @@ modparam("ims_registrar_scscf", "support_wildcardPSI",1)
 modparam("ims_registrar_scscf", "user_data_xsd","/etc/kamailio_scscf/CxDataType_Rel7.xsd")
 modparam("ims_registrar_scscf", "scscf_name", URI)
 modparam("ims_registrar_scscf", "cxdx_dest_realm", NETWORKNAME)
+[[- if .ExtraHomeDomains]]
+# EasyIMS (packaging/kamailio patch 0046): the SAR of an identity in one of
+# the additional home domains carries that domain as Destination-Realm.
+modparam("ims_registrar_scscf", "cxdx_home_realms", EXTRA_HOME_REALMS)
+[[- end]]
 modparam("ims_registrar_scscf", "append_branches", 1)
 modparam("ims_registrar_scscf", "user_data_always", 0)
 modparam("ims_registrar_scscf", "ue_unsubscribe_on_dereg", 1)
@@ -646,6 +656,22 @@ route {
 		break;
 	}
 
+	# EasyIMS has no presence server. A UE's PUBLISH (Event: presence, sent to
+	# its own AoR) or SUBSCRIBE for presence matched no iFC and was routed as a
+	# terminating request back to the UE's own contact, which rejected it. Any
+	# PUBLISH other than the reg event handled above, and a SUBSCRIBE for the
+	# presence package, is answered here with 489 Bad Event (RFC 6665 7.3.2,
+	# RFC 3903 11.1.3: the event package is not supported). The Contact
+	# header is needed so the P-CSCF can relay the reply over IPsec (see the
+	# MESSAGE note above); Allow-Events lists what is served. Other SUBSCRIBE
+	# events (reg, conference, message-summary) are not touched.
+	if (is_method("PUBLISH") ||
+			(is_method("SUBSCRIBE") && search("^(Event|o)([ \t]*):([ \t]*)presence([ \t;]|$)"))) {
+		append_to_reply("Contact: <sip:$Ri:$Rp>\r\nAllow-Events: reg, conference, message-summary\r\n");
+		sl_send_reply("489", "Bad Event - no presence server");
+		exit;
+	}
+
 	# Evaluate Route-Header and set $route_uri
 	loose_route();
 
@@ -813,7 +839,15 @@ route {
 		# not serve (as upstream has it); it sat on the inner if, refusing
 		# registered tel: users and skipping the unregistered-user SAR for
 		# the IMS domain, which is not "myself".
+[[- if .ExtraHomeDomains]]
+		# The additional home domains are served too; route[HOME_DOMAIN]
+		# first moves the Request-URI to the home domain the callee is
+		# registered in.
+		if (uri == myself || $rd == NETWORKNAME || $rd =~ HOME_DOMAINS_RE || uri =~ "tel:.*") {
+			route(HOME_DOMAIN);
+[[- else]]
 		if (uri == myself || $rd == NETWORKNAME || uri =~ "tel:.*") {
+[[- end]]
 			if (!term_impu_registered("location")) {
 				xlog("L_DBG", "We need to do an UNREG server SAR assignemnt");
 				assign_server_unreg("UNREG_SAR_REPLY", "location", "term");
@@ -1528,9 +1562,16 @@ route[RO_TERM_REPLY]
 	if ($var(ro_ok) == 1) {
 		# The Request-URI as route[term] left it: a change made after the
 		# transaction began isn't kept while it waits.
+[[- if .ExtraHomeDomains]]
+		if ($rd != NETWORKNAME && !($rd =~ HOME_DOMAINS_RE)) {
+			$rd = NETWORKNAME;
+		}
+		route(HOME_DOMAIN);
+[[- else]]
 		if ($rd != NETWORKNAME) {
 			$rd = NETWORKNAME;
 		}
+[[- end]]
 		route(FINAL_TERM);
 	}
 	exit;
@@ -1919,9 +1960,19 @@ route[term]
 	# "Failure getting IMPU record" for every PSTN Gateway extension call,
 	# since the target's iFC lists e.g. sip:<imsi>@ims.mnc001.mcc001.
 	# 3gppnetwork.org but the actual R-URI said sip:<imsi>@127.0.1.1).
+[[- if .ExtraHomeDomains]]
+	# With additional home domains, a Request-URI in any of them keeps its
+	# domain, and route[HOME_DOMAIN] moves it to the one the callee is
+	# registered in.
+	if ($rd != NETWORKNAME && !($rd =~ HOME_DOMAINS_RE)) {
+		$rd = NETWORKNAME;
+	}
+	route(HOME_DOMAIN);
+[[- else]]
 	if ($rd != NETWORKNAME) {
 		$rd = NETWORKNAME;
 	}
+[[- end]]
 
 	set_dlg_profile("term");
 
@@ -1954,6 +2005,47 @@ route[term]
 	route(FINAL_TERM);
 }
 
+[[if .ExtraHomeDomains -]]
+######################################################################
+# The callee's home domain (additional home domains)
+######################################################################
+# EasyIMS: a subscriber registers under the home domain of its SIM's PLMN
+# (IMS setup → Network identity → Additional home domains), but a number
+# names the subscriber in every home domain: the HSS finds it by number
+# whatever the domain, and a phone of one PLMN calls a phone of another as
+# sip:<number>@<its own home domain>. The Request-URI moves to the home
+# domain the callee is registered in, so that term_impu_registered(),
+# lookup() and the callee's terminating services find the registration.
+# Left as it is: a domain this S-CSCF doesn't serve, a callee registered
+# under the domain it names, and a callee registered nowhere (the HSS then
+# answers for it whatever the domain). Terminating side only: an originating
+# request for a callee not registered under the dialled domain goes to the
+# I-CSCF as any other, whose LIR finds the callee by number.
+route[HOME_DOMAIN]
+{
+	if ($rd != NETWORKNAME && !($rd =~ HOME_DOMAINS_RE)) {
+		return;
+	}
+	if (term_impu_registered("location")) {
+		return;
+	}
+	$var(hd_rd) = $rd;
+	$rd = NETWORKNAME;
+	if (term_impu_registered("location")) {
+		xlog("L_INFO", "Home domain: $var(hd_rd) moved to $rd, where the callee is registered ($ru)\n");
+		return;
+	}
+[[- range .ExtraHomeDomains]]
+	$rd = EXTRA_DOMAIN_[[.N]];
+	if (term_impu_registered("location")) {
+		xlog("L_INFO", "Home domain: $var(hd_rd) moved to $rd, where the callee is registered ($ru)\n");
+		return;
+	}
+[[- end]]
+	$rd = $var(hd_rd);
+}
+
+[[ end -]]
 route[FINAL_TERM] {
 	if (lookup("location")) {
 		if (uri==myself) {

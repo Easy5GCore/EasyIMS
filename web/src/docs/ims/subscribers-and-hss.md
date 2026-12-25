@@ -69,6 +69,11 @@ a call comes in (LIR); the S-CSCF records itself with SAR.
   implicit registration set, so a call to any of the subscriber's numbers reaches the phone. The
   first, `sip:<MSISDN>@<IMS domain>`, is the default public identity.
   <!-- verify: internal/ims/templates/pyhss/default_ifc.xml.tmpl loops over msisdn_list; pyHSS patch 0008 finds a subscriber by an additional MSISDN (LIR, SAR, Sh, REST) -->
+- **With additional home domains** ([DNS and naming](/docs/ims/dns-and-naming#additional-home-domains)),
+  `<IMS domain>` above is the home domain of the subscriber's own PLMN: a subscriber whose IMSI
+  starts with 315010 gets `<IMSI>@ims.mnc010.mcc315.3gppnetwork.org` and the public identities in
+  that domain. Nothing else changes for it: add it with its IMSI, keys and MSISDN as any other.
+  <!-- verify: internal/ims/homedomains.go IFCJinjaDomains; default_ifc.xml.tmpl and default_sh_user_data.xml.tmpl use IFCDomain -->
 - **One S-CSCF.** pyHSS's S-CSCF pool holds the single S-CSCF, `sip:scscf.<IMS domain>:6060`.
 - **The default service profile's filter criteria** depend on what is turned on; with nothing on
   it has none. With MMTel on, three send REGISTERs (priority 30) and originating and terminating
@@ -124,6 +129,12 @@ reads subscribers: the core's IMS settings stay editable on the core. What the l
 when the pairing link is made: if **Let EasyIMS copy SIM keys** was not ticked, the preview works
 but an import does not, and the only fix is a new pairing link, **Unlink** here and **Connect**
 again.
+
+**A high-availability core.** When the core is an active/standby pair, link it once, with a pairing
+link made on either node. Its manifest lists both nodes, each with its API address and certificate
+authority, and the link card shows them under **Core nodes**. Only the active node answers the link:
+EasyIMS tries the node that answered last, and moves to the other node when a node says it is the
+standby or can't be reached. A switchover needs no new pairing.
 
 **Import in one click.** Once linked, the Subscribers page shows "EasyOpen5GS has N subscribers
 not in EasyIMS" with **Import N**, and an **Import from core** button. Both open a preview before

@@ -1,5 +1,5 @@
 // Route blocks of the S-CSCF script
-// (internal/ims/templates/kamailio_scscf/kamailio_scscf.cfg and the generated
+// (internal/ims/templates/kamailio_scscf/kamailio_scscf.cfg.tmpl and the generated
 // pstn.cfg from pstn.cfg.tmpl). The S-CSCF is the registrar (IMS-AKA with the
 // HSS over Cx), runs the iFCs (ISC to application servers), and is also the
 // BGCF: it decides on PSTN breakout to the Asterisk gateway (ADR-0025).
@@ -27,7 +27,7 @@ export const scscfRoutes: RouteDoc[] = [
       "9. **Originating** (Route user `orig`, or `isc_from_as(\"orig\")`: back from an AS on the originating side): a `;phone-context=` is removed from the R-URI user part (`msg_apply_changes()`), then `route(orig)`.\n" +
       "10. Otherwise `isc_from_as(\"term\")`: `-2` means a terminating AS retargeted the request (call diversion), so it continues as originating (`route(orig)`); with `WITH_RO`, `$avp(ro_retarget) = 1` marks it a forwarded leg for charging.\n" +
       "11. In-dialog: `is_in_profile(\"orig\")` or a To tag with Route user `mo` goes to `route(orig_subsequent)`; with `mt`, `route(term_subsequent)`.\n" +
-      "12. **Terminating**: for our own domain (`myself`, the IMS domain or a `tel:` URI) an IMPU that has no record here gets `assign_server_unreg()` (Cx SAR for an unregistered user, resumes in `UNREG_SAR_REPLY`); otherwise `route(term)`. Any other domain: 403 \"Forbidden - Domain not served\".",
+      "12. **Terminating**: for our own domain (`myself`, the IMS domain or a `tel:` URI; with additional home domains also those, HOME_DOMAINS_RE, after `route(HOME_DOMAIN)` has moved the Request-URI to the home domain the callee is registered in) an IMPU that has no record here gets `assign_server_unreg()` (Cx SAR for an unregistered user, resumes in `UNREG_SAR_REPLY`); otherwise `route(term)`. Any other domain: 403 \"Forbidden - Domain not served\".",
     ims:
       "S-CSCF procedures in TS 24.229 §5.4: registration §5.4.1, originating requests §5.4.3.2, terminating requests §5.4.3.3. ISC per TS 23.218.",
     related: ["REQINIT", "REGISTER", "SUBSCRIBE", "PUBLISH", "orig", "term", "orig_subsequent", "term_subsequent", "UNREG_SAR_REPLY", "PSTN"],
@@ -332,14 +332,14 @@ export const scscfRoutes: RouteDoc[] = [
     purpose:
       "Terminating processing for an initial request to an identity this S-CSCF serves (it arrives from the I-CSCF after the LIR, or after `UNREG_SAR_REPLY`): domain normalisation, dialog tracking, Record-Route, terminating iFCs, then `route(FINAL_TERM)`.",
     steps:
-      "1. The R-URI domain is set to the IMS domain when it differs. The PSTN gateway dials into the core with an R-URI host such as the I-CSCF's address, and the iFC lookup needs the exact registered IMPU.\n" +
+      "1. The R-URI domain is set to the IMS domain when it differs. The PSTN gateway dials into the core with an R-URI host such as the I-CSCF's address, and the iFC lookup needs the exact registered IMPU. With additional home domains a domain matched by HOME_DOMAINS_RE is kept too, and `route(HOME_DOMAIN)` then moves the R-URI to the home domain the callee is registered in.\n" +
       "2. `set_dlg_profile(\"term\")`.\n" +
       "3. INVITE/SUBSCRIBE/REFER: `record_route()` with user `mt`, so later in-dialog requests are recognised as terminating.\n" +
       "4. `isc_match_filter(\"term\", \"location\")`: a matching terminating iFC sends the request to that AS (for example the TAS for call forwarding), `isc_term_failure` is armed; exit.\n" +
       "5. `WITH_RO_TERM` (terminating charging, off by default): an INVITE goes through `route(RO_TERM)`; when the CCR goes out the script stops and `route[RO_TERM_REPLY]` continues with `route(FINAL_TERM)`.\n" +
       "6. `route(FINAL_TERM)`.",
     ims: "TS 24.229 §5.4.3.3 (terminating requests at the S-CSCF).",
-    related: ["", "UNREG_SAR_REPLY", "FINAL_TERM", "isc_term_failure", "RO_TERM"],
+    related: ["", "UNREG_SAR_REPLY", "FINAL_TERM", "isc_term_failure", "RO_TERM", "HOME_DOMAIN"],
   },
   {
     component: "scscf",
@@ -438,7 +438,7 @@ export const scscfRoutes: RouteDoc[] = [
     name: "RO_TERM_REPLY",
     title: "Online charging: the answer for an incoming call",
     purpose:
-      "Where ims_charging resumes an incoming call's INVITE with the answer to its CCR-Initial. `route(RO_ANSWER)`; when the call may go on, the Request-URI's domain is set back to the IMS domain (a change made before the wait isn't kept in the suspended transaction) and `route(FINAL_TERM)` delivers the call. Always ends with `exit`.",
+      "Where ims_charging resumes an incoming call's INVITE with the answer to its CCR-Initial. `route(RO_ANSWER)`; when the call may go on, the Request-URI's domain is set back to the IMS domain (a change made before the wait isn't kept in the suspended transaction; with additional home domains, one of those is kept and `route(HOME_DOMAIN)` picks the callee's again) and `route(FINAL_TERM)` delivers the call. Always ends with `exit`.",
     related: ["RO_TERM", "RO_ANSWER", "FINAL_TERM"],
   },
   {
@@ -451,7 +451,7 @@ export const scscfRoutes: RouteDoc[] = [
     steps:
       "With `RO_IDENTITY_SIP` (Charging → Identity and service identifiers → Subscriber identity: SIP URI) the URI is sent as it is (END_USER_SIP_URI). Otherwise (msisdn, the default):\n\n" +
       "1. The URI's user part, unescaped, without the separators `-`, `.`, `(`, `)` and spaces, and without a leading `+`.\n" +
-      "2. It matches `RO_IMSI_RE` (an IMSI of this network): `imsi:<digits>`, sent as END_USER_IMSI.\n" +
+      "2. It matches `RO_IMSI_RE` (an IMSI of this network, or of an additional home domain's PLMN): `imsi:<digits>`, sent as END_USER_IMSI.\n" +
       "3. 3 to 20 digits (an MSISDN): `tel:+<digits>`, sent as END_USER_E164 digits with the `+` stripped (`strip_plus_from_e164`), the form the packet core's Gy uses, so one account serves data, voice and SMS.\n" +
       "4. Anything else: the URI as it is (END_USER_SIP_URI).",
     ims: "Subscription-Id (RFC 4006 §8.46) with Subscription-Id-Type 0 END_USER_E164, 1 END_USER_IMSI, 2 END_USER_SIP_URI.",
@@ -540,6 +540,21 @@ export const scscfRoutes: RouteDoc[] = [
   {
     component: "scscf",
     kind: "route",
+    name: "HOME_DOMAIN",
+    title: "The callee's home domain (additional home domains)",
+    purpose:
+      "Only on a site with additional home domains (IMS setup → Network identity). A subscriber registers under the home domain of its SIM's PLMN, but its number names it in every home domain: the HSS finds it by number whatever the domain, and a phone of one PLMN calls a phone of another as `sip:<number>@<its own home domain>`. This route moves the Request-URI to the home domain the callee is registered in, so that `term_impu_registered()`, `lookup()` and the terminating iFCs find the registration. Called by the main route's terminating check, route[term] and route[RO_TERM_REPLY]. The originating side needs no move: a callee who isn't registered under the dialled domain goes to the I-CSCF as usual, whose LIR finds it by number.",
+    steps:
+      "1. A Request-URI domain that is neither NETWORKNAME nor matched by HOME_DOMAINS_RE: left as it is (not a domain this S-CSCF serves); return.\n" +
+      "2. `term_impu_registered(\"location\")` true: the callee is registered under the domain the request names; return.\n" +
+      "3. Keep the domain in `$var(hd_rd)`; set `$rd` to NETWORKNAME, then to each `EXTRA_DOMAIN_<n>`, and return at the first where `term_impu_registered(\"location\")` is true (logged at INFO).\n" +
+      "4. Registered nowhere: `$rd` goes back to `$var(hd_rd)`. The HSS answers for the callee whatever the domain (unregistered services, or 480).",
+    ims: "TS 23.003 13.2 (home domain derived from the IMSI); TS 24.229 §5.4.3.3.",
+    related: ["", "term", "RO_TERM_REPLY"],
+  },
+  {
+    component: "scscf",
+    kind: "route",
     name: "PSTN_handling",
     title: "BGCF: emergency, number normalisation, short codes",
     purpose:
@@ -552,7 +567,7 @@ export const scscfRoutes: RouteDoc[] = [
       "3a. With `WITH_RO`: `route(RO_ORIG)`, the CCR-Initial for the caller, the forwarding subscriber or the conference's creator. When the CCR goes out the script stops here; `route[RO_ORIG_REPLY]` comes back through this route with the answer, and the second pass skips charging.\n" +
       "4. Short codes (user starting with `*`, `#` or `%23`): `route(PSTN)`; the gateway answers them (`*991`–`*999`). Exit.\n" +
       "5. `term_impu_registered(\"location\")` true (this S-CSCF has a record for the callee): return; the call goes to the I-CSCF as usual.\n" +
-      "6. Otherwise save the R-URI in `$avp(eims_ruri)` and set `$avp(eims_onnet) = 1`. The I-CSCF then asks the HSS: a subscriber who is offline gets 480, a number the HSS does not know comes back as 604 and `failure_route[ONNET_failure]` sends it to the gateway. There is no ENUM query (no ENUM zone exists).",
+      "6. Otherwise save the R-URI in `$avp(eims_ruri)` and set `$avp(eims_onnet) = 1`. The I-CSCF then asks the HSS: a subscriber who is offline gets 480, a number the HSS does not know comes back as 604 and `failure_route[ONNET_failure]` sends it to the gateway. There is no ENUM query (no ENUM zone exists). With additional home domains, a callee registered in another home domain than the dialled one also goes this way; the terminating side moves the R-URI (route HOME_DOMAIN).",
     ims: "BGCF procedures (TS 24.229 §5.6) collapsed into the S-CSCF; number handling at the originating S-CSCF per TS 24.229 §5.4.3.2.",
     related: ["FINAL_ORIG", "EMERGENCY", "NORMALISE_RURI", "RO_ORIG", "PSTN", "ONNET_failure"],
   },

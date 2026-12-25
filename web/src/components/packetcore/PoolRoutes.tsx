@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { stageNetworkModel } from "@/lib/networkstage";
-import { poolSummary, todoText } from "@/lib/poolroutes";
+import { poolSummary, peerText, resolvedPools, todoText } from "@/lib/poolroutes";
 import {
   Badge,
   Button,
@@ -43,6 +43,7 @@ export function PoolRoutesCard() {
   if (!d || !d.known) return null;
   const p = d.plan;
   const sum = poolSummary(p);
+  const resolved = resolvedPools(p.model.routes);
   const stage = () => {
     const { $schema: _ignored, ...model } = p.model as typeof p.model & {
       $schema?: string;
@@ -54,11 +55,11 @@ export function PoolRoutesCard() {
     <Card>
       <CardHeader
         title="Core UE pool routes"
-        description="The phones' addresses live on the core's UPF. When the core does not announce them over BGP, this host needs a static route for each pool, through the UPF's address. They are proposed here and applied only through the Network page's review."
+        description="The phones' addresses live on the core's UPF. When the core does not announce them over BGP, this host needs a static route for each pool, through the UPF's address; when it does, the BGP neighbors and fallbacks are proposed here. Changes are proposed here and applied only through the Network page's review."
         actions={<Badge tone={sum.tone}>{sum.label}</Badge>}
       />
       <div className="space-y-3 p-4">
-        {!p.needed ? (
+        {!p.needed && p.peers.length === 0 && p.changes.length === 0 ? (
           <p className="text-[13px] text-fg-muted">
             This core announces its UE pools over BGP, so EasyIMS learns them
             from the session and no static route is proposed. The BGP settings
@@ -66,12 +67,25 @@ export function PoolRoutesCard() {
           </p>
         ) : (
           <>
-            <p className="text-[13px] text-fg-muted">
-              The core is in {d.core.mode === "l2" ? "L2" : "L3"} mode and
-              names {p.next_hop || "no address"} (its UPF) as the next hop for
-              its {d.core.pools.length} UE pool
-              {d.core.pools.length === 1 ? "" : "s"}.
-            </p>
+            {p.needed ? (
+              <p className="text-[13px] text-fg-muted">
+                The core is in {d.core.mode === "l2" ? "L2" : "L3"} mode and
+                names {p.next_hop || "no address"} (its UPF) as the next hop
+                for its {d.core.pools.length} UE pool
+                {d.core.pools.length === 1 ? "" : "s"}.
+              </p>
+            ) : (
+              <p className="text-[13px] text-fg-muted">
+                This core announces its UE pools over BGP.
+              </p>
+            )}
+            {p.pair && (
+              <p className="text-[13px] text-fg-muted">
+                The core is a high-availability pair: only the active node
+                announces the pools, and the fallback goes through the UPF's
+                floating address, resolved through routing.
+              </p>
+            )}
             {p.notes.map((n) => (
               <p key={n} className="text-[13px] text-fg-muted">
                 {n}
@@ -79,6 +93,42 @@ export function PoolRoutesCard() {
             ))}
             {p.problems.length > 0 && (
               <Callout tone="warn">{p.problems.join(" ")}</Callout>
+            )}
+            {p.peers.length > 0 && (
+              <div className="space-y-1.5">
+                <h4 className="text-[13px] font-semibold">
+                  BGP neighbors for the core
+                </h4>
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Core node</Th>
+                      <Th>Address</Th>
+                      <Th>Role</Th>
+                      <Th>State</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {p.peers.map((n) => (
+                      <tr key={n.address}>
+                        <Td>{n.label}</Td>
+                        <Td className="mono">{n.address}</Td>
+                        <Td>{n.role && <Badge tone="neutral">{n.role}</Badge>}</Td>
+                        <Td>
+                          <Badge tone={n.action === "ok" ? "ok" : "warn"}>
+                            {peerText[n.action]}
+                          </Badge>
+                          {n.note && (
+                            <span className="ml-2 text-[12px] text-fg-muted">
+                              {n.note}
+                            </span>
+                          )}
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
             )}
             {p.changes.length > 0 && (
               <Table>
@@ -97,6 +147,11 @@ export function PoolRoutesCard() {
                         {c.action === "remove"
                           ? c.current
                           : c.gateway || c.current || "default route"}
+                        {c.action !== "remove" && resolved.has(c.pool) && (
+                          <span className="ml-2 font-sans text-[12px] text-fg-muted">
+                            resolved through routing
+                          </span>
+                        )}
                       </Td>
                       <Td>
                         <Badge tone={c.action === "ok" ? "ok" : "warn"}>
@@ -132,18 +187,21 @@ export function PoolRoutesCard() {
                 </ul>
               </div>
             )}
-            {!sum.todo.add && !sum.todo.update && !sum.todo.remove ? null : (
+            {!sum.todo.add &&
+            !sum.todo.update &&
+            !sum.todo.remove &&
+            !sum.todo.peers ? null : (
               <div className="flex items-center gap-3">
                 <Button
                   variant="primary"
                   onClick={stage}
                   disabled={!can("network.write") || p.problems.length > 0}
-                  title="Stages the routes as pending changes on the Network page; nothing is applied until you review and apply them there"
+                  title="Stages the changes as pending changes on the Network page; nothing is applied until you review and apply them there"
                 >
                   {todoText(sum.todo)}
                 </Button>
                 <span className="text-[12.5px] text-fg-muted">
-                  Opens the Network page with these routes as pending changes
+                  Opens the Network page with these changes as pending ones
                   to review and apply.
                 </span>
               </div>

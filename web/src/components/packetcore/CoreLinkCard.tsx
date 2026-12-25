@@ -121,6 +121,35 @@ export function CoreLinkCard() {
                   <span className="text-fg-muted"> · {link.core_version}</span>
                 )}
               </dd>
+              {(link.nodes ?? []).length > 0 && (
+                <>
+                  <dt
+                    className="text-fg-muted"
+                    title="The core is a high-availability pair. Only its active node serves the link; EasyIMS tries the node that answered last first and moves to the other one when a node says it is the standby or can't be reached. Each node's CA comes from the core's manifest, so no new pairing is needed after a switchover."
+                  >
+                    Core nodes
+                  </dt>
+                  <dd>
+                    <ul className="space-y-0.5">
+                      {(link.nodes ?? []).map((n) => (
+                        <li key={n.node}>
+                          <span className="font-medium">Node {n.node}</span>{" "}
+                          <span className="mono">{n.url}</span>
+                          {n.hostname && (
+                            <span className="text-fg-muted"> · {n.hostname}</span>
+                          )}
+                          {n.role && (
+                            <span className="text-fg-muted"> · {n.role}</span>
+                          )}
+                          {link.active_node === n.node && (
+                            <span className="text-ok"> · answering the link</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </dd>
+                </>
+              )}
               <dt className="text-fg-muted">Last contact</dt>
               <dd title="EasyIMS sends the core a heartbeat every minute so it does not show the link as unreachable.">
                 {link.last_contact ? fmtRelative(link.last_contact) : "not yet"}

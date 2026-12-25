@@ -503,6 +503,16 @@ export const scscfIcscfNames: NameDoc[] = [
   },
   {
     type: "regex",
+    name: String.raw`^(Event|o)([ \t]*):([ \t]*)presence([ \t;]|$)`,
+    component: "scscf",
+    summary:
+      "Matches a header line `Event: presence` (or the compact form `o: presence`), with optional spaces or tabs around the colon: a SUBSCRIBE for the presence event package. `search()` tries it on every line of the message, case-insensitively.",
+    details:
+      "`presence` must end the event name: the last group accepts a space, a tab, a `;` (event parameters follow) or the end of the line (`$`), so `presence.winfo` does not match. EasyIMS has no presence server, so the S-CSCF answers these with 489 Bad Event instead of routing them to the phone.",
+    ref: "RFC 3856, RFC 6665",
+  },
+  {
+    type: "regex",
     name: String.raw`^(Event|o)([ \t]*):([ \t]*)reg`,
     component: "icscf",
     summary:
@@ -791,6 +801,14 @@ export const scscfIcscfNames: NameDoc[] = [
     component: "scscf",
     summary:
       "The URI of the subscriber who pays, before route RO_IDENTITY turns it into the identity charged: the caller (the asserted identity, else From), the forwarding subscriber, the conference's creator, or for terminating charging the Request-URI. `\"\"` while not chosen yet.",
+  },
+  {
+    type: "var",
+    name: "hd_rd",
+    component: "scscf",
+    route: "HOME_DOMAIN",
+    summary:
+      "The Request-URI's domain as the request named it, kept while route HOME_DOMAIN tries the other home domains; put back when the callee is registered in none of them.",
   },
   {
     type: "var",

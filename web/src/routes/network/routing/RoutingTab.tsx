@@ -16,6 +16,7 @@ import {
 } from "./dialogs";
 import { AdvertisedCard, EventsCard, LearnedCard, NeighborsTable, StatusStrip, useRoutingStatus } from "./status";
 import { RoutingWizard } from "./wizard";
+import { CoreNodeBadge, useCoreNodes } from "@/components/packetcore/CoreNeighbors";
 
 type State = Schemas["NetworkState"];
 
@@ -59,6 +60,7 @@ export function RoutingTab({
   const [editing, setEditing] = useState<Editing>(null);
   const [turnOff, setTurnOff] = useState(false);
   const status = useRoutingStatus(!!saved, !!st.pending);
+  const { nodes: coreNodes } = useCoreNodes();
 
   // The Secrets page links here with ?rotate=<secret name>.
   useEffect(() => {
@@ -251,6 +253,9 @@ export function RoutingTab({
                 <tr key={n.address + i}>
                   <Td>
                     <span className="mono">{n.address}</span>
+                    {coreNodes.get(n.address) && (
+                      <CoreNodeBadge node={coreNodes.get(n.address)!.node} role={coreNodes.get(n.address)!.role} />
+                    )}
                     {n.description && <span className="ml-2 text-[12.5px] text-fg-muted">{n.description}</span>}
                     {n.shutdown && (
                       <Badge tone="warn" className="ml-2">
@@ -367,7 +372,7 @@ export function RoutingTab({
                 ? "none configured"
                 : model.routes
                     .filter((x) => x.purpose === "ue_pool")
-                    .map((x) => `${x.destination}: ${x.source === "learned" ? "learned" : x.source === "learned-with-fallback" ? "learned, static fallback" : "static"}`)
+                    .map((x) => `${x.destination}: ${x.source === "learned" ? "learned" : x.source === "learned-with-fallback" ? (x.recursive ? "learned, fallback resolved through routing" : "learned, static fallback") : "static"}`)
                     .join("; ")}
             </dd>
           </dl>
@@ -461,7 +466,10 @@ export function RoutingTab({
           onChange((m) => {
             m.routing = undefined;
             // Learned UE pools go back to their static route to the core.
-            for (const x of m.routes) if (x.source === "learned" || x.source === "learned-with-fallback") x.source = undefined;
+            for (const x of m.routes) if (x.source === "learned" || x.source === "learned-with-fallback") {
+              x.source = undefined;
+              x.recursive = undefined;
+            }
           });
           setTurnOff(false);
         }}

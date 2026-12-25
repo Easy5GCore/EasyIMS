@@ -5,7 +5,7 @@ At shutdown ims_dialog's destroy ends the dialogs still open, and
 ims_qos's dialog callback sends an STR for each Rx session. Modules are
 destroyed in reverse load order, so cdp is already gone: the P-CSCF
 crashed in cdp_get_session() <- AAAGetAuthSession() <- rx_send_str() <-
-destroy_dlg_table() on stop or restart (seen on VM 110: a P-CSCF core
+destroy_dlg_table() on stop or restart (seen on the reference lab: a P-CSCF core
 dump from a restart with Rx on and a call up). rx_send_str() now sends
 nothing in the shutdown phase. No STR could go out then anyway (the
 Diameter stack is gone): those Rx sessions are left to the PCRF, as when

@@ -14,10 +14,12 @@ import {
   FileDiff,
   Network,
   Play,
+  Plus,
   Radio,
   Save,
   Server,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -52,17 +54,30 @@ import {
 } from "@/components/config/EmergencyAck";
 import { deployGate } from "@/lib/emergency";
 import { wifiBody, type WiFiSettings } from "@/lib/wifipage";
+import {
+  MAX_EXTRA_HOME_DOMAINS,
+  homeDomain,
+  homeDomainProblems,
+  coreRefusedDomains,
+  refusedWarning,
+} from "@/lib/homedomains";
 
 type ApiSite = Schemas["Site"];
 /** Site is the wizard's working copy: optional API fields are always present. */
 type Site = Omit<
   ApiSite,
-  "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi" | "video"
+  "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi" | "video" | "extra_domains"
 > & {
   domain: string;
   epc_realm: string;
   domain_5gc: string;
-  dns: { mode: "bind" | "hosts"; serve_ips: string[]; ttl: number };
+  extra_domains: { mcc: string; mnc: string; domain: string }[];
+  dns: {
+    mode: "bind" | "hosts" | "easydns";
+    servers: string[];
+    serve_ips: string[];
+    ttl: number;
+  };
   ocs: { ip: string };
   n5: ApiSite["n5"] & { pcf_ip: string };
   rx: ApiSite["rx"] & { realm: string };
@@ -110,8 +125,14 @@ function strip(s: ApiSite): Site {
     domain: rest.domain ?? "",
     epc_realm: rest.epc_realm ?? "",
     domain_5gc: rest.domain_5gc ?? "",
+    extra_domains: (rest.extra_domains ?? []).map((e) => ({
+      mcc: e.mcc,
+      mnc: e.mnc,
+      domain: e.domain ?? "",
+    })),
     dns: {
       mode: rest.dns?.mode ?? "bind",
+      servers: rest.dns?.servers ?? [],
       serve_ips: rest.dns?.serve_ips ?? [],
       ttl: rest.dns?.ttl || 3600,
     },
@@ -272,6 +293,7 @@ label: (
           {step === 0 && (
             <div className="space-y-4">
               <IdentityStep site={site} set={set} />
+              <HomeDomainsCard site={site} set={set} />
               <DNSCard site={site} set={set} />
             </div>
           )}
@@ -449,6 +471,174 @@ function IdentityStep({ site, set }: StepProps) {
   );
 }
 
+/**
+ * HomeDomainsCard edits the additional home domains: one per further PLMN
+ * whose SIMs register with this IMS (internal/ims/homedomains.go).
+ */
+function HomeDomainsCard({ site, set }: StepProps) {
+  const d = derived(site);
+  const extras = site.extra_domains;
+  const problems = homeDomainProblems(
+    { mcc: site.mcc, mnc: site.mnc, domain: d.domain, epcRealm: d.epc, domain5GC: d.fivegc },
+    extras,
+  );
+  const full = extras.length >= MAX_EXTRA_HOME_DOMAINS;
+  // The core's answer to the last DNS push (a paired core that owns
+  // EasyDNS): a home domain it refused needs its PLMN, with IMS on, among
+  // the core's Additional PLMNs. A warning only: saving still works.
+  const records = useQuery({
+    queryKey: ["dns-records"],
+    queryFn: () => unwrap(api.GET("/dns/records")),
+    enabled: extras.length > 0,
+    staleTime: 30_000,
+  });
+  const refused = records.data?.core_easydns
+    ? coreRefusedDomains(records.data.push, extras.map((e) => homeDomain(e).domain))
+    : [];
+  return (
+    <Card>
+      <CardHeader
+        title="Additional Home Domains"
+        description="For SIMs of other PLMNs the packet core serves. A SIM without an ISIM derives its home domain from its IMSI (TS 23.003 §13.2), so a 315-010 SIM registers as sip:<IMSI>@ims.mnc010.mcc315.3gppnetwork.org. The same CSCFs, HSS and services serve every home domain."
+        actions={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={full}
+            title={
+              full
+                ? `At most ${MAX_EXTRA_HOME_DOMAINS}: the core takes 8 IMS zones, two per home domain`
+                : undefined
+            }
+            onClick={() =>
+              set((s) => void s.extra_domains.push({ mcc: "", mnc: "", domain: "" }))
+            }
+          >
+            <Plus className="size-3.5" /> Add Home Domain
+          </Button>
+        }
+      />
+      <div className="space-y-4 p-4">
+        {extras.length === 0 && (
+          <p className="text-[13px] text-fg-muted">
+            None: only{" "}
+            <span className="mono text-fg">{d.domain || "the IMS domain"}</span>{" "}
+            is served. Add one per further PLMN whose SIMs use IMS here.
+          </p>
+        )}
+        {extras.map((e, i) => {
+          const h = homeDomain(e);
+          return (
+            <div key={i} className="rounded-md border border-line p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="label-caps">Additional Home Domain {i + 1}</p>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-7 hover:text-err"
+                  aria-label={`Remove additional home domain ${i + 1}`}
+                  title="Remove"
+                  onClick={() => set((s) => void s.extra_domains.splice(i, 1))}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-[0.7fr_0.7fr_2.6fr]">
+                <Field label="MCC" hint="3 digits, as the SIMs' IMSIs start">
+                  <Input
+                    value={e.mcc}
+                    maxLength={3}
+                    inputMode="numeric"
+                    placeholder="315"
+                    onChange={(ev) =>
+                      set(
+                        (s) =>
+                          void (s.extra_domains[i].mcc = ev.target.value.replace(/\D/g, "")),
+                      )
+                    }
+                  />
+                </Field>
+                <Field label="MNC" hint="2 or 3 digits, as on the SIM">
+                  <Input
+                    value={e.mnc}
+                    maxLength={3}
+                    inputMode="numeric"
+                    placeholder="010"
+                    onChange={(ev) =>
+                      set(
+                        (s) =>
+                          void (s.extra_domains[i].mnc = ev.target.value.replace(/\D/g, "")),
+                      )
+                    }
+                  />
+                </Field>
+                <Field
+                  label="Home Domain"
+                  hint="Leave empty for the 3GPP default; set it only when these SIMs' ISIM names another domain."
+                >
+                  <Input
+                    className="mono"
+                    value={e.domain}
+                    placeholder={h.derived || "ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org"}
+                    onChange={(ev) =>
+                      set((s) => void (s.extra_domains[i].domain = ev.target.value.trim()))
+                    }
+                  />
+                </Field>
+              </div>
+              {h.domain && (
+                <dl className="mt-2 grid gap-x-4 gap-y-0.5 text-xs text-fg-muted sm:grid-cols-2">
+                  <div>
+                    <dt className="inline">IMSIs: </dt>
+                    <dd className="mono inline text-fg">{h.imsiPrefix}…</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">Register As: </dt>
+                    <dd className="mono inline text-fg">sip:&lt;IMSI&gt;@{h.domain}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">EPC Realm: </dt>
+                    <dd className="mono inline text-fg">{h.epcRealm}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">DNS Zones: </dt>
+                    <dd className="mono inline text-fg">
+                      {h.domain}
+                      {site.mmtel?.enabled && site.mmtel?.ut?.enabled ? `, ${h.pubZone}` : ""}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              {problems[i].map((m) => (
+                <p key={m} className="mt-1 text-xs text-err">
+                  {m}
+                </p>
+              ))}
+              {h.domain && refused.includes(h.domain) && (
+                <p className="mt-1 text-xs text-warn">{refusedWarning(h.domain, e.mcc, e.mnc, (records.data?.push.refused_zones?.length ?? 0) > 0)}</p>
+              )}
+            </div>
+          );
+        })}
+        {extras.length > 0 && (
+          <p className="text-xs text-fg-subtle">
+            A subscriber whose IMSI starts with one of these PLMNs gets its private
+            and public identities in that home domain (pyHSS's default iFC picks it
+            from the IMSI); Cx requests for its identities carry that domain as
+            Destination-Realm. A number reaches its subscriber from any home
+            domain. On the packet core, each PLMN must be an Additional PLMN with
+            IMS on (EasyOpen5GS: Core setup → Identity → Additional PLMNs), and
+            its SIMs need the IMS APN in their profile; EasyIMS publishes each
+            domain's DNS zone as it does the primary one, and the core takes it
+            only while IMS is on for that PLMN.
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function DNSCard({ site, set }: StepProps) {
   const d = derived(site);
   const bind = site.dns.mode === "bind";
@@ -472,15 +662,25 @@ function DNSCard({ site, set }: StepProps) {
           description="Every IMS function has a 3GPP-style DNS name (TS 23.003), and the configuration refers to functions by name. Only listen and bind addresses stay numeric."
         />
         <div className="space-y-4 p-4">
-          <Segmented
-            value={site.dns.mode}
-            onChange={(v) => set((s) => void (s.dns.mode = v))}
-            options={[
-              { value: "bind", label: "DNS server (BIND)" },
-              { value: "hosts", label: "/etc/hosts" },
-            ]}
-          />
-          {bind ? (
+          {site.dns.mode === "easydns" ? (
+            <Callout tone="info" title="DNS is handed over to EasyDNS">
+              The IMS and EPC zones are served by EasyDNS (
+              <span className="mono">{site.dns.servers.join(", ")}</span>). BIND
+              on this host keeps running as a forward-only cache for this host
+              and asks them. Change it on the DNS page,
+              Handover tab.
+            </Callout>
+          ) : (
+            <Segmented
+              value={site.dns.mode}
+              onChange={(v) => set((s) => void (s.dns.mode = v))}
+              options={[
+                { value: "bind", label: "DNS server (BIND)" },
+                { value: "hosts", label: "/etc/hosts" },
+              ]}
+            />
+          )}
+          {site.dns.mode === "easydns" ? null : bind ? (
             <>
               <p className="text-[12.5px] text-fg-muted">
                 A local BIND server is authoritative for{" "}

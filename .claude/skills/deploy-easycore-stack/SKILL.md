@@ -444,13 +444,13 @@ The ePDG host sits on the same L2 segment (addresses on its NICs, no OSPF/FRR, W
 `src` = the ePDG address). In L2 the core plan only exposes the PCRF, SCP and BIND on `ims_facing`; the **SMF GTP-C (S2b/S6b),
 UPF GTP-U (S2b-U) and HSS Diameter (SWx) are host-local**, so an off-host ePDG/AAA cannot reach them from the plan alone
 (`HANDOVER.md` backlog: "Wi-Fi access (ePDG) core side"). Do not claim VoWiFi works in L2 until the owner provides the core-side
-change; tell the owner. L3 is required for t## 14. Worked example: the reference lab
+change; tell the owner. L3 is required for the ePDG as built.
+
+## 14. Worked example: the reference lab
 
 The lab's own values (hosts, addresses, router, where its secrets live) and its automation scripts are in
 `lab.local.md` next to this file. That file stays on the dev host and is never committed. Without it, use the examples
 in section 2.
-
-he public repos).
 
 ## 15. Common failures and recovery
 

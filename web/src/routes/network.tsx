@@ -1302,7 +1302,9 @@ function RoutesTab({
                     {r.source === "learned"
                       ? "learned"
                       : r.source === "learned-with-fallback"
-                        ? "learned, static fallback"
+                        ? r.recursive
+                          ? `learned, fallback via ${r.gateway || "its gateway"} resolved through routing`
+                          : "learned, static fallback"
                         : "static"}
                   </Td>
                   <Td className="text-fg-muted">{r.description}</Td>
@@ -1542,7 +1544,9 @@ function UEPoolDialog({
   const [source, setSource] = useState<NonNullable<NRoute["source"]>>(
     initial.source || "static",
   );
-  const auto = ifaceFor(model, st, via);
+  const [recursive, setRecursive] = useState(initial.recursive ?? false);
+  const resolves = recursive && source === "learned-with-fallback";
+  const auto = resolves ? "" : ifaceFor(model, st, via);
   const [pick, setPick] = useState(initial.interface);
   const iface = auto || pick;
   const viaOK = v4(via) !== null;
@@ -1566,7 +1570,10 @@ function UEPoolDialog({
                 destination: pool,
                 gateway: via,
                 interface: iface,
-                on_link: auto ? undefined : true,
+                on_link: auto || resolves ? undefined : true,
+                recursive: resolves ? true : undefined,
+                metric: resolves ? undefined : initial.metric,
+                table: resolves ? undefined : initial.table,
                 description: desc,
                 purpose: "ue_pool",
                 source: source === "static" ? undefined : source,
@@ -1601,6 +1608,12 @@ function UEPoolDialog({
             onChange={(e) => setVia(e.target.value.trim())}
           />
         </Field>
+        {viaOK && resolves && (
+          <p className="text-[12.5px] text-fg-muted">
+            Resolved through the routing table; the interface below only says
+            where the route is listed.
+          </p>
+        )}
         {viaOK && auto && (
           <p className="text-[12.5px] text-fg-muted">
             Reached through <span className="mono text-fg">{auto}</span>.
@@ -1609,7 +1622,11 @@ function UEPoolDialog({
         {viaOK && !auto && (
           <Field
             label="Interface"
-            hint="No interface is on that host's subnet. Pick the one to send through; the route is marked on-link."
+            hint={
+              resolves
+                ? "Where the route is listed; the gateway itself is resolved through routing."
+                : "No interface is on that host's subnet. Pick the one to send through; the route is marked on-link."
+            }
           >
             <Select value={pick} onChange={(e) => setPick(e.target.value)}>
               <option value="">Choose…</option>
@@ -1633,7 +1650,11 @@ function UEPoolDialog({
         >
           <Select
             value={source}
-            onChange={(e) => setSource(e.target.value as typeof source)}
+            onChange={(e) => {
+              const v = e.target.value as typeof source;
+              setSource(v);
+              if (v !== "learned-with-fallback") setRecursive(false);
+            }}
           >
             <option value="static">Static</option>
             <option value="learned" disabled={!model.routing}>
@@ -1644,6 +1665,25 @@ function UEPoolDialog({
             </option>
           </Select>
         </Field>
+        {source === "learned-with-fallback" && (
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={recursive}
+                onCheckedChange={setRecursive}
+                label="Resolve the gateway through routing"
+              />
+              <span className="text-[13px] font-medium">
+                Resolve the gateway through routing
+              </span>
+            </div>
+            <p className="text-[12.5px] text-fg-muted">
+              {recursive
+                ? "The gateway is not on a subnet of this host but is reached through a learned route, such as a high-availability core's floating UPF address learned over OSPF. FRR holds the fallback and follows that address to whichever node announces it. No on-link, metric or table; while FRR is stopped the pool has no fallback."
+                : "Turn on when the gateway is not on a subnet of this host but is learned through routing (a high-availability core's floating UPF address)."}
+            </p>
+          </div>
+        )}
         <Field label="Description">
           <Input value={desc} onChange={(e) => setDesc(e.target.value)} />
         </Field>

@@ -56,6 +56,11 @@ const (
 	PermVoicemailContent Permission = "voicemail.content"
 	// PermSystemPower reboots the host from the web UI.
 	PermSystemPower Permission = "system.power"
+	// PermHARead views the high-availability status (viewer and up);
+	// PermHAWrite switches the pair over, sets maintenance mode and pairs
+	// nodes. Admin only.
+	PermHARead  Permission = "ha.read"
+	PermHAWrite Permission = "ha.write"
 )
 
 // AllPermissions lists every permission with a description.
@@ -95,6 +100,8 @@ var AllPermissions = []struct {
 	{PermTestPhoneManage, "Change the built-in test phone's settings, run it now, and reset its test lines"},
 	{PermVoicemailContent, "Play, download and delete voicemail messages and see who left them (every access is audited)"},
 	{PermSystemPower, "Reboot the host (ends every call and registration; every reboot is audited)"},
+	{PermHARead, "View the high-availability status of the IMS pair"},
+	{PermHAWrite, "Switch the IMS pair over, set maintenance mode, pair and unpair nodes (a switchover moves the service addresses and ends calls in progress)"},
 }
 
 // BuiltinRole describes a role created at first start.
@@ -118,7 +125,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSystemRead, PermAuditRead, PermServicesRead, PermServicesControl, PermLogsRead,
 			PermConfigRead, PermConfigWrite, PermSubscribersRead, PermSubscribersWrite, PermSubscribersDeregister,
 			PermNetworkRead, PermNetworkWrite, PermJobsRead, PermSMSRead, PermSMSManage, PermCDRRead, PermCDRExport, PermTestPhoneRead, PermTestPhoneManage,
-			PermMMSRead, PermMMSManage,
+			PermMMSRead, PermMMSManage, PermHARead,
 		},
 	},
 	{
@@ -126,7 +133,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Read-only access",
 		Permissions: []Permission{
 			PermSystemRead, PermServicesRead, PermLogsRead, PermConfigRead,
-			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead, PermCDRRead, PermTestPhoneRead, PermMMSRead,
+			PermSubscribersRead, PermNetworkRead, PermJobsRead, PermSMSRead, PermCDRRead, PermTestPhoneRead, PermMMSRead, PermHARead,
 		},
 	},
 }

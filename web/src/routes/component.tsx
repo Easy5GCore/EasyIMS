@@ -30,6 +30,7 @@ import { HistoryDialog, type HistoryTab } from '@/components/config/HistoryDialo
 import { REBASED_NOTE } from '@/lib/stalefile'
 import { FlowView, flowCapable, hasRoutes, isCscf, preferFlow } from '@/components/flow/lazy'
 import { tabbedPageOf } from '@/lib/componentNav'
+import { DNSBanner } from '@/components/dns/shared'
 import { serviceLabel, serviceTone, useServices } from './services'
 
 type Mode = 'settings' | 'advanced' | 'flow'
@@ -99,11 +100,13 @@ export function ComponentPage() {
   const navigate = useNavigate()
   const page = tabbedPageOf(component)
   const comps = useQuery({ queryKey: ['components'], queryFn: () => unwrap(api.GET('/config/components')), staleTime: 15_000 })
+  const banner = component === 'dns' ? <DNSBanner className="m-3 shrink-0" /> : null
   if (!page) return <ComponentBody component={component} />
   const present = new Set((comps.data ?? []).map((x) => x.name))
   const tabs = page.tabs.filter((t) => !comps.data || present.has(t.name))
   return (
     <div className="flex h-full flex-col">
+      {banner}
       {tabs.length > 1 && (
         <div className="flex shrink-0 justify-center border-b border-line bg-surface/50 px-5 py-2">
           <Segmented<string>

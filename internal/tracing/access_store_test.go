@@ -45,7 +45,7 @@ func TestAccessFilterStore(t *testing.T) {
 	d := testDB(t)
 	ctx := context.Background()
 	s := New(d, nil, fakeAgent{}, nil, slog.New(slog.DiscardHandler))
-	s.topo, s.topoAt = newTopology(vm110Site()), time.Now().Add(time.Hour)
+	s.topo, s.topoAt = newTopology(labSite()), time.Now().Add(time.Hour)
 	if err := s.Clear(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestAccessFilterStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vmID := map[uint64]int{} // stored id → VM 110 id
+	vmID := map[uint64]int{} // stored id → the reference lab id
 	byVM := map[int]Dialog{}
 	for _, x := range all {
 		vmID[x.ID] = fx[x.Key]

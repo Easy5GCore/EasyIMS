@@ -179,6 +179,22 @@ func routingRisks(st *agentapi.NetState, old, m Model, admin Admin, impacts []Ro
 			}
 		}
 	}
+	// UE pool fallbacks resolved through the routing table.
+	pools := m.UEPoolPrefixes()
+	for _, rt := range append(RecursiveFallbacks(m, true), RecursiveFallbacks(m, false)...) {
+		g, err := netip.ParseAddr(rt.Gateway)
+		if err != nil {
+			continue
+		}
+		if !slices.ContainsFunc(RecursiveFallbacks(old, g.Is4()), func(o Route) bool {
+			return o.Destination == rt.Destination && o.Gateway == rt.Gateway
+		}) {
+			w = append(w, fmt.Sprintf("UE pool %s falls back to %s, resolved through the routing table: the fallback goes wherever OSPF or BGP learn %s from (a high-availability core's UPF address moves to the active node) and is used only while no route to the pool itself is learned. FRR holds this fallback: while FRR is stopped or restarting, the pool has no route at all.", rt.Destination, g, g))
+		}
+		if !r.importAccepts(netip.PrefixFrom(g, g.BitLen()), pools) {
+			w = append(w, fmt.Sprintf("UE pool %s falls back to %s, but no import policy accepts a route to %s (the host's, used by OSPF, or a BGP neighbor's own): unless a static or connected route reaches it, the fallback never takes over.", rt.Destination, g, g))
+		}
+	}
 	for _, t := range r.Transits {
 		if l := t.OSPF; l != nil && r.OSPF != nil {
 			hello, dead := l.Hello, l.Dead

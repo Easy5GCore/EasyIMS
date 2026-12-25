@@ -1,5 +1,5 @@
 // Log lines printed by our S-CSCF routing script (module "<script>"):
-// internal/ims/templates/kamailio_scscf/kamailio_scscf.cfg. Each regex runs
+// internal/ims/templates/kamailio_scscf/kamailio_scscf.cfg.tmpl. Each regex runs
 // on the text after "<script>: ". The route name is the last field of the
 // "{...}" log prefix.
 //
@@ -34,7 +34,7 @@ export const scscfScriptEntries: Entry[] = [
     match:
       /^SCSCF: (?<method>[A-Z]+) (?<ruri>\S+) \((?<from>\S+) \((?<src>[^)\s]+)\)(?: to (?<to>[^,\s]+)(?:, (?<callid>[^)\s]+)\)?)?)?/,
     title: "S-CSCF received {method}",
-    text: "Per-request trace at the top of the S-CSCF main route (its WITH_DEBUG guard is commented out, so it is always on): {method} for {ruri}, From {from} To {to}, sent by {src|who}. Usual senders: the P-CSCF (172.16.0.220:5060) for a UE's originating and in-dialog requests; the I-CSCF (127.0.1.1:4060) for REGISTER after the UAR and for the terminating INVITE after the LIR; the S-CSCF itself (127.0.1.2:6060) for an in-dialog request on its second pass, because both legs of a call Record-Route through this one S-CSCF ('mo' and 'mt' entries). A loopback address with a random port is a local TCP connection from one of the CSCFs.",
+    text: "Per-request trace at the top of the S-CSCF main route (its WITH_DEBUG guard is commented out, so it is always on): {method} for {ruri}, From {from} To {to}, sent by {src|who}. Usual senders: the P-CSCF (198.51.100.220:5060) for a UE's originating and in-dialog requests; the I-CSCF (127.0.1.1:4060) for REGISTER after the UAR and for the terminating INVITE after the LIR; the S-CSCF itself (127.0.1.2:6060) for an in-dialog request on its second pass, because both legs of a call Record-Route through this one S-CSCF ('mo' and 'mt' entries). A loopback address with a random port is a local TCP connection from one of the CSCFs.",
     severity: "info",
     source: `${CFG} request_route`,
     where: "S-CSCF request_route (kamailio_scscf.cfg)",

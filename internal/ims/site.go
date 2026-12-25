@@ -24,6 +24,10 @@ type Site struct {
 	EPCRealm string `json:"epc_realm" required:"false"`
 	// Domain5GC is the 5G core's domain (TS 23.003 §28); defaults to 5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
 	Domain5GC string `json:"domain_5gc" required:"false"`
+	// ExtraDomains are additional IMS home domains (homedomains.go): the
+	// home domains of the SIMs of other PLMNs this IMS serves. Omitted, the
+	// IMS serves the primary domain only.
+	ExtraDomains []ExtraDomain `json:"extra_domains,omitempty" required:"false" nullable:"true" maxItems:"3" doc:"Additional home domains: one per further PLMN whose SIMs register here (a SIM without an ISIM domain derives ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org from its IMSI). The same CSCFs, HSS and services serve them; each subscriber's identities are in the home domain of its IMSI's PLMN. Empty: the primary domain only"`
 
 	PCSCF PCSCF   `json:"pcscf"`
 	ICSCF SIPRole `json:"icscf"`
@@ -84,8 +88,13 @@ type OCS struct {
 type DNS struct {
 	// Mode "bind" (default) serves the IMS and EPC zones from a local BIND
 	// server with A, SRV and NAPTR records, the 3GPP way; "hosts" writes the
-	// names into a managed block of /etc/hosts instead.
-	Mode string `json:"mode" enum:"bind,hosts"`
+	// names into a managed block of /etc/hosts instead; "easydns" is the
+	// handover: BIND stops, the zones are served by the EasyDNS pair the
+	// core owns (Servers), and the resolver points at it.
+	Mode string `json:"mode" enum:"bind,hosts,easydns"`
+	// Servers are the EasyDNS name servers (ns1, ns2) the resolver asks in
+	// mode "easydns"; empty in the other modes.
+	Servers []string `json:"servers" required:"false"`
 	// ServeIPs are addresses, besides 127.0.0.1, on which BIND answers for
 	// the zones (for example so the packet core can use them).
 	ServeIPs []string `json:"serve_ips" required:"false"`
@@ -267,6 +276,7 @@ func (s *Site) Normalize() {
 	s.Domain5GC = strings.ToLower(strings.TrimSpace(s.Domain5GC))
 	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
 	s.EPCRealm = strings.ToLower(strings.TrimSpace(s.EPCRealm))
+	s.normalizeExtraDomains()
 	if s.Rx.PeerFQDN == "" && s.EPCRealm != "" {
 		s.Rx.PeerFQDN = "pcrf." + s.EPCRealm
 	}
@@ -283,6 +293,9 @@ func (s *Site) Normalize() {
 	s.PCSCF.NATPing = s.PCSCF.NATPingMode != NATPingOff
 	if s.DNS.ServeIPs == nil {
 		s.DNS.ServeIPs = []string{}
+	}
+	if s.DNS.Servers == nil {
+		s.DNS.Servers = []string{}
 	}
 	if s.Database.MaxConnections == 0 {
 		s.Database.MaxConnections = DefaultMaxConnections
@@ -441,8 +454,15 @@ func (s Site) Validate() error {
 	}
 	switch s.DNS.Mode {
 	case "bind", "hosts":
+	case "easydns":
+		if len(s.DNS.Servers) == 0 {
+			bad("DNS mode easydns needs the EasyDNS name server addresses")
+		}
 	default:
 		bad("DNS mode %q is not supported", s.DNS.Mode)
+	}
+	for _, a := range s.DNS.Servers {
+		ip("DNS server", a, true)
 	}
 	for _, a := range s.DNS.ServeIPs {
 		ip("DNS", a, true)
@@ -459,6 +479,7 @@ func (s Site) Validate() error {
 	if s.Domain == s.EPCRealm || s.Domain == s.Domain5GC || s.EPCRealm == s.Domain5GC {
 		bad("the IMS domain, the EPC realm and the 5GC domain must differ")
 	}
+	errs = append(errs, s.validateExtraDomains()...)
 	ip("Charging (OCS)", s.OCS.IP, false)
 	if s.SCSCF.ASIP != "" {
 		ip("Application server", s.SCSCF.ASIP, true)

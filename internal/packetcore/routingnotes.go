@@ -3,6 +3,7 @@ package packetcore
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,9 @@ func routingNotes(r UERouting) []string {
 			how = "declared as learned (no static route)"
 		case "learned-with-fallback":
 			how = "declared as learned, with a static fallback via " + orPlaceholder(p.Static, "the core")
+			if p.Recursive {
+				how = "declared as learned, with a fallback via " + orPlaceholder(p.Static, "the core") + " resolved through the routing table (it follows that address to whichever node announces it)"
+			}
 		case "firewall":
 			how = "named in the firewall's UE pools only, with no route declared"
 		default:
@@ -41,6 +45,14 @@ func routingNotes(r UERouting) []string {
 		}
 		out = append(out, fmt.Sprintf("Configured here: %s is %s; now %s.", p.Pool, how, now))
 	}
+	if r.CorePair {
+		out = append(out, "The core is a high-availability pair: only its active node announces the UE pools, so this host needs a BGP neighbor for each node and a fallback through the UPF's floating address.")
+		for _, cp := range r.CorePeers {
+			if !slices.ContainsFunc(r.Neighbors, func(n BGPPeer) bool { return n.Address == cp.Address }) {
+				out = append(out, fmt.Sprintf("Configured here: no BGP neighbor for the core's %s (%s): while it is the active node, no pool is learned. Packet core, Core UE pool routes proposes it.", cp.Label(), cp.Address))
+			}
+		}
+	}
 	if len(r.Neighbors) == 0 {
 		if len(r.Pools) > 0 {
 			out = append(out, "Configured here: no BGP neighbor, so the pools come from the static routes above.")
@@ -58,7 +70,15 @@ func routingNotes(r UERouting) []string {
 				st += fmt.Sprintf(", %d routes received, %d accepted", n.Received, n.Accepted)
 			}
 		}
-		out = append(out, fmt.Sprintf("Configured here: BGP neighbor %s (AS %d, local AS %d) is %s.", n.Address, n.RemoteASN, r.ASN, st))
+		who := ""
+		if n.CoreNode != "" {
+			who = " (the core's node " + n.CoreNode
+			if n.CoreRole != "" {
+				who += ", " + n.CoreRole
+			}
+			who += ")"
+		}
+		out = append(out, fmt.Sprintf("Configured here: BGP neighbor %s%s (AS %d, local AS %d) is %s.", n.Address, who, n.RemoteASN, r.ASN, st))
 	}
 	return out
 }

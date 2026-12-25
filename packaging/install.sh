@@ -14,12 +14,35 @@
 #
 # Running it again upgrades EasyIMS in place: configuration, the database,
 # the encryption key and a deployed IMS are kept. Only the EasyIMS API and
-# agent restart; running IMS services are not touched.
+# agent restart; running IMS services are not touched. On a node of an HA
+# pair the pair is in maintenance mode for the upgrade (roles frozen), and the
+# HA controller restarts only when its binary or unit changed.
 #
 # OS updates: Ubuntu keeps installing security updates by itself, but the
 # installer makes needrestart list instead of restart and stops unattended-
 # upgrades from rebooting. The operator restarts services (System > Host).
 set -euo pipefail
+
+# apt_update [apt-get update args]: DPkg::Lock::Timeout covers only the dpkg
+# lock, not the apt lists lock, so another apt (the apt-daily timer) updating
+# at the same moment fails "apt-get update" at once. Wait for it (10 s steps,
+# up to 15 minutes); any other failure fails at once.
+# shellcheck disable=SC2120
+apt_update() {
+	local out rc=0 waited=0 step="${APT_LOCK_WAIT:-10}" pid
+	while :; do
+		rc=0
+		out=$(apt-get -q -o DPkg::Lock::Timeout=900 update "$@" 2>&1) || rc=$?
+		[ -z "$out" ] || printf '%s\n' "$out"
+		[ "$rc" -ne 0 ] || return 0
+		printf '%s' "$out" | grep -Eq 'Could not get lock|Unable to lock' || return "$rc"
+		[ "$waited" -lt 900 ] || return "$rc"
+		pid=$(printf '%s' "$out" | sed -n 's/.*held by process \([0-9][0-9]*\).*/\1/p' | head -n 1)
+		echo "waiting for another apt process (${pid:+pid $pid: $(ps -o args= -p "$pid" 2>/dev/null || true)})" >&2
+		sleep "$step"
+		waited=$((waited + step))
+	done
+}
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG=/var/log/easyims-install.log
@@ -150,6 +173,61 @@ if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
 fi
 
+# ------------------------------------------------------------- HA pair
+
+# A node of an HA pair (it has a node identity): freeze the pair's roles for
+# the upgrade, through the HA controller's control socket. The mode reaches
+# the peer with the next heartbeat and is lifted at the end. If the
+# controller is not running there is nothing to freeze. A pair the operator
+# had already put in maintenance mode stays in it: the upgrade lifts only
+# the mode it set. The installer leaves a marker file when it sets the mode, so
+# a rerun after an unfinished upgrade (the mode stays on, deliberately) knows
+# the mode is its own and lifts it.
+HA_NODE=/etc/easyims/node.yaml
+HA_SOCK=/run/easyims/ha/control.sock
+HA_MAINT=0
+HA_MARK=/var/lib/easyims/ha-maintenance-by-install
+ha_maintenance() {
+	curl -sf --max-time 10 --unix-socket "$HA_SOCK" -X POST -H 'Content-Type: application/json' \
+		-d "{\"on\": $1}" http://ha/maintenance >>"$LOG" 2>&1
+}
+# ha_in_maintenance: the pair is in maintenance mode already (the operator's).
+ha_in_maintenance() {
+	curl -sf --max-time 10 --unix-socket "$HA_SOCK" http://ha/status 2>>"$LOG" | grep -q '"maintenance": *true'
+}
+ha_note_on_exit() {
+	local rc=$?
+	if [ "$rc" -ne 0 ] && [ "$HA_MAINT" -eq 1 ]; then
+		{
+			echo "install: the HA pair is still in maintenance mode (no automatic failover)."
+			echo "  Take it out when done: System > High availability, or just run the installer again."
+			echo "  curl --unix-socket $HA_SOCK -X POST -d '{\"on\": false}' http://ha/maintenance"
+		} | tee -a "$LOG" >&2 || true
+	fi
+}
+if [ -f "$HA_NODE" ] && [ -S "$HA_SOCK" ]; then
+	if ha_in_maintenance; then
+		if [ -f "$HA_MARK" ]; then
+			step "HA pair: in maintenance mode from an earlier unfinished upgrade (lifted at the end)"
+			HA_MAINT=1
+		else
+			step "HA pair: already in maintenance mode (it stays on after the upgrade)"
+		fi
+	else
+		# Not in maintenance: a leftover marker is stale (the operator lifted it).
+		rm -f "$HA_MARK"
+		step "HA pair: maintenance mode for the upgrade (roles frozen)"
+		ha_maintenance true || die "the HA controller did not accept maintenance mode: fix it (journalctl -u easyims-ha) or stop easyims-ha.service first"
+		HA_MAINT=1
+		mkdir -p "${HA_MARK%/*}"
+		echo "$(date -Is) $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >"$HA_MARK"
+	fi
+fi
+# The controller runs the agent binary: restart it only when that or its
+# unit changes (a restart is harmless, but there is no reason for one).
+ha_fingerprint() { { cat /usr/bin/easyims-agent /etc/systemd/system/easyims-ha.service 2>/dev/null || true; } | sha256sum | cut -d' ' -f1; }
+HA_BEFORE=$(ha_fingerprint)
+
 # ------------------------------------------------------------- OS update policy
 
 # Ubuntu's automatic updates keep installing security fixes, but nothing may
@@ -173,7 +251,8 @@ APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef
 
 # sqlite3: full backups copy the SMSC's, Asterisk's and Grafana's SQLite
 # databases with its online backup, consistent while they run.
-HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 ca-certificates curl tcpdump sqlite3)
+# wireguard-tools: wg(8) shows the HA pair link (systemd-networkd runs it).
+HOST_PKGS=(mariadb-server redis-server chrony nftables iproute2 ca-certificates curl tcpdump sqlite3 wireguard-tools)
 IMS_PKGS=(
 	kamailio kamailio-ims-modules kamailio-mysql-modules kamailio-tls-modules
 	kamailio-xml-modules kamailio-json-modules kamailio-presence-modules
@@ -195,7 +274,7 @@ newly=()
 for p in "${IMS_PKGS[@]}"; do installed "$p" || newly+=("$p"); done
 
 step "Installing host services (MariaDB, Redis, chrony, nftables)"
-run apt-get -q -o DPkg::Lock::Timeout=900 update
+run apt_update
 run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service redis-server.service chrony.service
 
@@ -216,6 +295,7 @@ fi
 run "${APT[@]}" install "${IMS_PKGS[@]}"
 rm -f "$policy"
 trap - EXIT
+trap ha_note_on_exit EXIT
 for p in "${newly[@]}"; do
 	case "$p" in
 	kamailio) units=(kamailio.service) ;;
@@ -263,7 +343,7 @@ getent group easyims >/dev/null || run groupadd --system easyims
 getent passwd easyims >/dev/null ||
 	run useradd --system --gid easyims --home-dir /var/lib/easyims --shell /usr/sbin/nologin easyims
 run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bin/easyimsctl "$HERE"/bin/easyims-mmtel "$HERE"/bin/easyims-chfgw "$HERE"/bin/easyims-mm1 /usr/bin/
-run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
+run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.timer /etc/systemd/system/
 run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials
 # Full and subscriber backups (root only; see docs/guides/backup-and-restore.md).
@@ -283,7 +363,12 @@ if [ ! -f /etc/easyims/credentials/easyims-kek.cred ]; then
 	unset kek
 fi
 chmod 0600 /etc/easyims/credentials/easyims-kek.cred
-run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
+# Without a binlog entry: the database and its local account are created on
+# each node by its own install. On the standby of an HA pair a logged write
+# (root is not held back by read_only) is an errant GTID under this node's
+# server_id, and the next replicated event stops replication (strict GTID
+# mode): every upgrade of the standby would end in an archive and a re-seed.
+run sh -c "mariadb --init-command='SET SESSION sql_log_bin=0' < '$HERE/packaging/sql/bootstrap.sql'"
 
 # Monitoring goes in before EasyIMS (re)starts: it adds the easyims account
 # to the grafana group, which the API needs to reach Grafana's socket.
@@ -292,15 +377,34 @@ if [ "$OBSERVABILITY" -eq 1 ] && [ -f "$HERE/packaging/observability/install-obs
 	run bash "$HERE/packaging/observability/install-observability.sh"
 fi
 run systemctl daemon-reload
-run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-host-guard.service easyims-agent.service easyims-api.service
+run systemctl enable easyims-net-guard.service easyims-firewall.service easyims-host-guard.service easyims-agent.service easyims-api.service easyims-ha.service
 run systemctl restart easyims-agent.service
 run systemctl restart easyims-api.service
+# The HA controller (only on a node of a pair: the unit's condition) keeps
+# running through an upgrade unless its binary or unit changed.
+if [ -f "$HA_NODE" ]; then
+	if ! systemctl is-active --quiet easyims-ha.service; then
+		run systemctl start easyims-ha.service
+	elif [ "$(ha_fingerprint)" != "$HA_BEFORE" ]; then
+		run systemctl restart easyims-ha.service
+	else
+		note "HA controller unchanged: left running"
+	fi
+	# The standby keeps its files rendered from the replicated data (the
+	# service skips itself on the active node).
+	run systemctl enable --now easyims-ha-render.timer
+fi
 
 # ------------------------------------------------------------------- finish
 
+# A node of an HA pair may be the standby, whose API runs in standby mode and
+# answers 503 on everything but the standby page, /healthz and /api/v1/ha/*:
+# there /api/v1/ha/role (served in both modes, no sign-in) says it is up.
+ready_path=/api/v1/setup/status
+[ -f "$HA_NODE" ] && ready_path=/api/v1/ha/role
 step "Waiting for the web UI"
 for _ in $(seq 1 60); do
-	if curl -sk --max-time 2 -o /dev/null -w '%{http_code}' "https://$listen/api/v1/setup/status" 2>/dev/null | grep -q '^200$'; then
+	if curl -sk --max-time 2 -o /dev/null -w '%{http_code}' "https://$listen$ready_path" 2>/dev/null | grep -q '^200$'; then
 		ready=1
 		break
 	fi
@@ -308,11 +412,26 @@ for _ in $(seq 1 60); do
 done
 [ "${ready:-0}" -eq 1 ] || die "the web UI did not come up: journalctl -u easyims-api -u easyims-agent"
 
+# Lift the HA pair's maintenance mode (the controller may have restarted:
+# wait for its socket).
+if [ "$HA_MAINT" -eq 1 ]; then
+	step "HA pair: leaving maintenance mode"
+	for _ in $(seq 1 30); do
+		[ -S "$HA_SOCK" ] && ha_maintenance false && { HA_MAINT=0; rm -f "$HA_MARK"; break; }
+		sleep 1
+	done
+	[ "$HA_MAINT" -eq 0 ] || die "could not take the HA pair out of maintenance mode"
+fi
+
 echo
 echo "${bold}EasyIMS is installed.${reset}"
 echo "  Web UI:  $url"
 token=/var/lib/easyims/setup-token
-if [ -s "$token" ]; then
+if [ -e "$HA_NODE" ]; then
+	# A node of an HA pair: its users are the pair's (replicated from the
+	# active node), and a standby's setup token is stale. Never print it.
+	echo "  This node is part of an HA pair: sign in with the pair's users."
+elif [ -s "$token" ]; then
 	echo "  Setup token (enter it in the web UI to create the first administrator):"
 	echo "           $(cat "$token")"
 	echo "  It is also in $token and is removed once the administrator exists."

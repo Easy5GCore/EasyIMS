@@ -12,7 +12,7 @@ update_subscriber() writes through, so every call logged three errors per
 subscription ("db_use_table(): invalid connection parameter", "Unable to
 use table [subscriber_scscf]", "Failed to insert subscriber into DB ...
 db will be out of sync!") and the stored subscription kept the old
-version (seen on VM 110). With a connection the write succeeds.
+version (seen on the reference lab). With a connection the write succeeds.
 
 --- a/src/modules/ims_usrloc_scscf/ims_usrloc_scscf_mod.c
 +++ b/src/modules/ims_usrloc_scscf/ims_usrloc_scscf_mod.c

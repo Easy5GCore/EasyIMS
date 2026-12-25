@@ -97,7 +97,7 @@ func (c Component) withFollowers(paths []string) Component {
 	return c
 }
 
-// DefaultComponents follows the layout of the reference server (VM 103,
+// DefaultComponents follows the layout of the reference server (the reference server,
 // ADR-0022): one Kamailio instance per role under /etc/kamailio_<role>.
 func DefaultComponents() []Component {
 	kam := func(role, title, disruptive string) Component {

@@ -10,16 +10,16 @@ import (
 // Announcing the management subnet is allowed (plan: "advertise only if
 // you mean to") but warned about; other prefixes aren't (L12, live).
 func TestRisksAnnounceManagementSubnet(t *testing.T) {
-	admin := Admin{ServerAddr: "172.16.0.220", ClientAddr: "172.16.0.10"}
+	admin := Admin{ServerAddr: "198.51.100.220", ClientAddr: "198.51.100.10"}
 	st := &agentapi.NetState{}
 	cases := []struct {
 		name   string
 		adv    Advertised
 		expect bool
 	}{
-		{"custom mgmt subnet", Advertised{Prefix: "172.16.0.0/24", Kind: AdvCustom, Via: []string{"bgp"}}, true},
-		{"custom more-specific", Advertised{Prefix: "172.16.0.0/25", Kind: AdvCustom, Via: []string{"bgp"}}, true},
-		{"interface subnet", Advertised{Prefix: "172.16.0.0/24", Kind: AdvInterfaceSubnet, Interface: "eth0", Via: []string{"bgp"}}, true},
+		{"custom mgmt subnet", Advertised{Prefix: "198.51.100.0/24", Kind: AdvCustom, Via: []string{"bgp"}}, true},
+		{"custom more-specific", Advertised{Prefix: "198.51.100.0/25", Kind: AdvCustom, Via: []string{"bgp"}}, true},
+		{"interface subnet", Advertised{Prefix: "198.51.100.0/24", Kind: AdvInterfaceSubnet, Interface: "eth0", Via: []string{"bgp"}}, true},
 		{"other subnet", Advertised{Prefix: "10.20.30.0/24", Kind: AdvInterfaceSubnet, Interface: "vlan30", Via: []string{"bgp"}}, false},
 		{"custom elsewhere", Advertised{Prefix: "10.199.0.0/24", Kind: AdvCustom, Via: []string{"bgp"}}, false},
 	}

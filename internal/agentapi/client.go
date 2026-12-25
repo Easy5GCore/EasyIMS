@@ -175,6 +175,13 @@ func (c *Client) ProvisionDB(ctx context.Context, req DBProvisionRequest) (*DBPr
 	return &out, err
 }
 
+// DBMaxConnections raises MariaDB's connection limit to at least n and
+// changes nothing else (a standby node of a pair: its database is a
+// replica, so no account or schema is touched there).
+func (c *Client) DBMaxConnections(ctx context.Context, n int) error {
+	return c.do(ctx, "POST", "/v1/db/max-connections", map[string]int{"max_connections": n}, nil)
+}
+
 // Prerequisites reports whether the IMS software is installed.
 func (c *Client) Prerequisites(ctx context.Context) ([]Prerequisite, error) {
 	var out struct {
@@ -279,6 +286,14 @@ func (c *Client) TimeState(ctx context.Context) (*TimeState, error) {
 func (c *Client) TimeApply(ctx context.Context, req TimeApplyRequest) (*TimeState, error) {
 	var out TimeState
 	return &out, c.do(ctx, "POST", "/v1/host/time", req, &out)
+}
+
+// TimeCore writes the linked core's NTP servers as this host's preferred
+// chrony sources (empty: none) and reloads chrony's sources when they
+// changed; the state after.
+func (c *Client) TimeCore(ctx context.Context, servers []string) (*TimeState, error) {
+	var out TimeState
+	return &out, c.do(ctx, "POST", "/v1/host/time/core", TimeCoreRequest{Servers: servers}, &out)
 }
 
 // Timezones lists the timezones the host knows.

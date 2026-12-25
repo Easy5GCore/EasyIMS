@@ -299,6 +299,10 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 	// start of a unit that is already running). Unknown when it can't be read.
 	before, beforeErr := s.units.status(ctx, req.Unit)
 	result := "done"
+	// An HA-managed unit is enabled through the active target, not
+	// multi-user.target (see enableHA).
+	ha := (req.Action == "enable" || req.Action == "disable") && haManagedUnit(req.Unit)
+	haChanged := false
 	var ch chan string
 	err := s.units.with(ctx, func(c *sd.Conn) (err error) {
 		ch = make(chan string, 1)
@@ -311,19 +315,33 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 			_, err = c.RestartUnitContext(ctx, req.Unit, "replace", ch)
 		case "reload":
 			_, err = c.ReloadUnitContext(ctx, req.Unit, "replace", ch)
-		case "enable":
+		case "enable", "disable":
+			if ha {
+				if req.Action == "enable" {
+					haChanged, err = enableHA(ctx, c, req.Unit, before.FragmentPath)
+				} else {
+					haChanged, err = disableHA(ctx, c, req.Unit)
+				}
+				if err == nil && haChanged {
+					err = c.ReloadContext(ctx)
+				}
+				ch <- "done"
+				return err
+			}
+			if req.Action == "disable" {
+				var changes []sd.DisableUnitFileChange
+				changes, err = c.DisableUnitFilesContext(ctx, []string{req.Unit}, false)
+				if err == nil && len(changes) > 0 {
+					err = c.ReloadContext(ctx)
+				}
+				ch <- "done"
+				return err
+			}
 			// The manager reloads only when a symlink changed: every
 			// deployment enables each unit, and a reload per unit made a
 			// deployment that changes nothing reload systemd ~20 times.
 			var changes []sd.EnableUnitFileChange
 			_, changes, err = c.EnableUnitFilesContext(ctx, []string{req.Unit}, false, true)
-			if err == nil && len(changes) > 0 {
-				err = c.ReloadContext(ctx)
-			}
-			ch <- "done"
-		case "disable":
-			var changes []sd.DisableUnitFileChange
-			changes, err = c.DisableUnitFilesContext(ctx, []string{req.Unit}, false)
 			if err == nil && len(changes) > 0 {
 				err = c.ReloadContext(ctx)
 			}
@@ -348,6 +366,9 @@ func (s *Server) handleUnitAction(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("agent: unit status after action failed", "unit", req.Unit, "err", err)
 	}
 	noop := beforeErr == nil && err == nil && result == "done" && unitActionNoOp(req.Action, before, st)
+	if ha {
+		noop = err == nil && result == "done" && !haChanged
+	}
 	s.wd.touch(req.Unit, req.Action)
 	s.log.Info("agent: unit action", "unit", req.Unit, "action", req.Action, "result", result, "noop", noop)
 	writeJSON(w, agentapi.UnitActionResponse{Unit: req.Unit, Action: req.Action, Result: result, Status: st, NoOp: noop})

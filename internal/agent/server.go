@@ -98,6 +98,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/diag/peers", s.handleDiagPeers)
 	mux.HandleFunc("POST /v1/diag/pmtu", s.handlePMTU)
 	mux.HandleFunc("POST /v1/db/provision", s.handleDBProvision)
+	mux.HandleFunc("POST /v1/db/max-connections", s.handleDBMaxConnections)
 	mux.HandleFunc("POST /v1/ims/kamailio-rpc", s.handleKamRPC)
 	mux.HandleFunc("POST /v1/ims/rtpengine", s.handleRtpNG)
 	mux.HandleFunc("POST /v1/ims/ipsec", s.handleIPsec)
@@ -105,6 +106,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/ims/ringback", s.handleRingback)
 	mux.HandleFunc("GET /v1/host/time", s.handleTimeState)
 	mux.HandleFunc("POST /v1/host/time", s.handleTimeApply)
+	mux.HandleFunc("POST /v1/host/time/core", s.handleTimeCore)
 	mux.HandleFunc("GET /v1/host/timezones", s.handleTimezones)
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)
 	mux.HandleFunc("GET /v1/host/os-updates", s.handleOSUpdates)
@@ -123,8 +125,10 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/watchdog/config", s.handleWatchdogConfig)
 	mux.HandleFunc("GET /v1/host/guard", s.handleHostGuard)
 	mux.HandleFunc("POST /v1/host/guard/accept", s.handleHostGuardAccept)
+	s.haPairRoutes(mux)
 	s.backupRoutes(mux)
 	s.voicemailRoutes(mux)
+	go s.rekeyWatchdog(ctx)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

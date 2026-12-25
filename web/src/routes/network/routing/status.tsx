@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CoreNodeBadge, useCoreNodes } from "@/components/packetcore/CoreNeighbors";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -184,6 +185,7 @@ export function NeighborsTable({
 }) {
   const [open, setOpen] = useState<BGPNeighbor | null>(null);
   const list = rows(s);
+  const { nodes } = useCoreNodes();
   return (
     <Card>
       <CardHeader
@@ -226,6 +228,9 @@ export function NeighborsTable({
               </Td>
               <Td>
                 <span className="mono">{r.neighbor}</span>
+                {r.protocol === "BGP" && nodes.get(r.neighbor) && (
+                  <CoreNodeBadge node={nodes.get(r.neighbor)!.node} role={nodes.get(r.neighbor)!.role} />
+                )}
                 {r.detail && <span className="ml-2 text-[12.5px] text-fg-muted">{r.detail}</span>}
               </Td>
               <Td className="mono text-[12.5px]">{r.where}</Td>

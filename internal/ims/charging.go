@@ -840,11 +840,19 @@ func (s Site) ChargingExemptRe() string {
 }
 
 // ChargingIMSIRe matches an IMSI of this network (MCC+MNC, 15 digits in
-// all): the IMSI-based public identity, charged as END_USER_IMSI.
+// all): the IMSI-based public identity, charged as END_USER_IMSI. With
+// additional home domains, an IMSI of any of their PLMNs too.
 func (s Site) ChargingIMSIRe() string {
-	p := s.MCC + s.MNC
-	n := max(15-len(p), 1)
-	return fmt.Sprintf("^%s[0-9]{%d}$", p, n)
+	one := func(p string) string { return fmt.Sprintf("%s[0-9]{%d}", p, max(15-len(p), 1)) }
+	extra := s.ExtraHomeDomains()
+	if len(extra) == 0 {
+		return "^" + one(s.MCC+s.MNC) + "$"
+	}
+	alts := []string{one(s.MCC + s.MNC)}
+	for _, h := range extra {
+		alts = append(alts, one(h.IMSIPrefix))
+	}
+	return "^(" + strings.Join(alts, "|") + ")$"
 }
 
 // ChargingAnnounce says whether a call refused for lack of credit hears

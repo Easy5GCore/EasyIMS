@@ -179,6 +179,7 @@ Slice 1: SST 1, default S-NSSAI
 	r.Notes = append(r.Notes,
 		fmt.Sprintf("Static: add a route to %s via the UPF's N6/SGi address on EasyIMS (Network → Routes → UE pool routing), and a route back to %s (P-CSCF) and %s (media) on the UPF host or the router between, unless they share a subnet.", poolText, pcscf, s.Media.IP),
 		fmt.Sprintf("BGP: the core announces %s to EasyIMS over a BGP session (FRR on the core host; EasyIMS's side is Network → Dynamic routing → BGP, with the neighbor's own import policy set to the UE pools). Announce EasyIMS's service addresses back over the same session or OSPF. A UE pool route can be learned with a static fallback, so the static route takes over while the session is down.", poolText),
+		"BGP with a high-availability core (an active/standby pair): only the active node announces the pools, and each node's session comes from its own address. Add a BGP neighbor for each node, and point each pool's fallback at the UPF's floating address with 'resolve the gateway through routing' (Network → Routes), so it follows the active node; a fallback through one node's own address reaches the phones only while that node is active. With a core link, Packet core → Core UE pool routes proposes both.",
 		fmt.Sprintf("The UPF host must forward the pool and must not masquerade traffic from it to %s (P-CSCF) and %s (media).", pcscf, s.Media.IP))
 	r.Notes = append(r.Notes, routingNotes(in.Routing)...)
 	if o5 {

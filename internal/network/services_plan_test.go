@@ -40,7 +40,7 @@ func TestServiceAddressChangeAndRestore(t *testing.T) {
 		t.Error("the new ruleset doesn't follow the P-CSCF")
 	}
 
-	req := restoreRequest(m, FirewallState{Managed: true, Ruleset: old, Active: true})
+	req := restoreRequest(m, FirewallState{Managed: true, Ruleset: old, Active: true}, nil)
 	if req.Firewall == nil || *req.Firewall != old {
 		t.Fatal("the restore doesn't load the previous ruleset")
 	}

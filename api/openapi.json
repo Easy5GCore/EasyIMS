@@ -2862,6 +2862,85 @@
         },
         "type": "object"
       },
+      "BundleMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BundleMsg.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "sealed": {
+            "type": "string"
+          },
+          "server_nonce": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "server_nonce",
+          "nonce",
+          "time",
+          "sealed"
+        ],
+        "type": "object"
+      },
+      "BundleReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BundleReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "accepted",
+          "nonce"
+        ],
+        "type": "object"
+      },
       "CallAnsweredBy": {
         "additionalProperties": false,
         "properties": {
@@ -4049,6 +4128,31 @@
           "fingerprint",
           "source",
           "chain_length"
+        ],
+        "type": "object"
+      },
+      "CertSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CertSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "subject"
         ],
         "type": "object"
       },
@@ -5579,6 +5683,419 @@
         ],
         "type": "object"
       },
+      "ClusterAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "192.0.2.30"
+            ],
+            "type": "string"
+          },
+          "holder": {
+            "description": "The node that holds it now; empty when unknown",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive",
+            "examples": [
+              "dns-auth"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "ClusterBGPEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "description": "The pair's node",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair's kind",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
+        ],
+        "type": "object"
+      },
+      "ClusterBGPSession": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The neighbor address the core node peers with (the other node's loopback)",
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The core node"
+          },
+          "prefixes_received": {
+            "description": "Prefixes the other node announces to the core node",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prefixes_sent": {
+            "description": "Prefixes the core node announces (the UE pools on the active core node)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The other pair's node"
+          },
+          "up_since": {
+            "description": "When the session came up; absent when it is not Established",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ClusterHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "description": "The nodes hear each other",
+            "type": "boolean"
+          },
+          "last_pulse": {
+            "description": "When the active node last heard its peer's heartbeat",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link_up": {
+            "description": "The pair link (WireGuard) is up",
+            "type": "boolean"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "description": "The standby's data follows the active's",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ClusterModel": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterModel.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When the reporting core node built the model",
+            "format": "date-time",
+            "type": "string"
+          },
+          "bgp": {
+            "description": "Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterBGPSession"
+            },
+            "type": "array"
+          },
+          "pairs": {
+            "description": "Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterPair"
+            },
+            "type": "array"
+          },
+          "reporter": {
+            "description": "The core node that built the model: a or b; empty on a single core",
+            "examples": [
+              "a"
+            ],
+            "type": "string"
+          },
+          "schema": {
+            "description": "The model's version",
+            "examples": [
+              "easycore.cluster/v1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "at",
+          "reporter",
+          "pairs"
+        ],
+        "type": "object"
+      },
+      "ClusterNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answering": {
+            "description": "The node answered the last read; absent when it was not asked",
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "Why the node is not answering or its role is unknown",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The node: a or b (a single node is a, with role single)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "last_heard": {
+            "description": "When the pair last heard this node (its peer's heartbeat), or the core last reached it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link": {
+            "description": "Its address inside the pair link (WireGuard ha0); never announced",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address)",
+            "type": "string"
+          },
+          "management": {
+            "description": "Its management address (web UI and API)",
+            "type": "string"
+          },
+          "ns_name": {
+            "description": "EasyDNS only: the name server this node serves (ns1 on node a, ns2 on node b)",
+            "examples": [
+              "ns1.dns.example.net."
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, promoting, demoting, fault, single (a node without a pair) or unknown",
+            "type": "string"
+          },
+          "transit": {
+            "description": "Its address on the OSPF transit network (its OSPF router ID)",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ClusterPair": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The node that serves now (holds the floating addresses); empty when none is known",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "description": "When the entry's data was read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "degraded": {
+            "description": "The pair reports itself degraded (the standby does not serve the version in force, a node is lost...)",
+            "type": "boolean"
+          },
+          "floating": {
+            "description": "The floating service addresses the active node announces",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAddress"
+            },
+            "type": "array"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ClusterHealth",
+            "description": "The pair's own links as it reports them; absent when it does not"
+          },
+          "kind": {
+            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The pair's name (its first node's host name); empty when unknown",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/ClusterNode"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "description": "Two nodes form a pair; false: a single node (nodes then lists one)",
+            "type": "boolean"
+          },
+          "product": {
+            "description": "The product's name",
+            "examples": [
+              "EasyDNS"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the pair is degraded, down or unknown, in words",
+            "type": "string"
+          },
+          "source": {
+            "description": "local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read",
+            "enum": [
+              "local",
+              "link",
+              "owner",
+              "poll",
+              "none"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "ok: every node answers and the pair is healthy; degraded: it serves but a node or the pair's health is not right; down: no node answers; unknown: the core could not read it; absent: not part of this stack (not linked, owned or configured)",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown",
+              "absent"
+            ],
+            "type": "string"
+          },
+          "switch": {
+            "$ref": "#/components/schemas/ClusterSwitch",
+            "description": "Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "state",
+          "paired",
+          "degraded",
+          "floating",
+          "nodes",
+          "source",
+          "switch"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why not, in Title Case words; empty when available",
+            "examples": [
+              "Single Node: Nothing To Switch"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitchoverInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterSwitchoverInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node to make active: it must be the pair's standby, heard, eligible and caught up",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair to switch over: core (the packet core), ims (this EasyIMS pair), epdg or dns (EasyDNS)",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
+        ],
+        "type": "object"
+      },
       "CollectorStatus": {
         "additionalProperties": false,
         "properties": {
@@ -5869,6 +6386,14 @@
           "address": {
             "type": "string"
           },
+          "core_node": {
+            "description": "The linked core's node this neighbor is (a or b; empty: not a node of a pair, or not the core)",
+            "type": "string"
+          },
+          "core_role": {
+            "description": "That node's role when the core's manifest was last read",
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -5969,6 +6494,49 @@
         ],
         "type": "object"
       },
+      "CoreCorePeer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address the node's BGP session comes from: this host's neighbor address for it",
+            "maxLength": 45,
+            "type": "string"
+          },
+          "hostname": {
+            "description": "The node's host name",
+            "maxLength": 253,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node's id in the core's high-availability pair; empty on a single node",
+            "enum": [
+              "a",
+              "b",
+              ""
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "single: the core is not a pair; floating: one address that moves to the active node; otherwise the node's role in the pair when the manifest was read (only the active node announces the UE pools)",
+            "enum": [
+              "single",
+              "floating",
+              "active",
+              "standby",
+              "promoting",
+              "demoting",
+              "fault",
+              "unknown",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
       "CoreCoreRouting": {
         "additionalProperties": false,
         "properties": {
@@ -5985,6 +6553,12 @@
             "description": "The core announces its UE pools to this host over BGP; no static routes are proposed",
             "type": "boolean"
           },
+          "asn": {
+            "description": "The core's AS number",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "mode": {
             "description": "The core's networking mode",
             "enum": [
@@ -5997,6 +6571,18 @@
             "description": "The core's UPF address: the next hop for every pool",
             "maxLength": 45,
             "type": "string"
+          },
+          "next_hop_floating": {
+            "description": "The core is a high-availability pair: next_hop is a floating address that only the active node holds and announces over OSPF, so the fallback to the pools resolves it through the routing table",
+            "type": "boolean"
+          },
+          "peers": {
+            "description": "The core's BGP speakers this host peers with: both nodes of a high-availability pair, or the single node",
+            "items": {
+              "$ref": "#/components/schemas/CoreCorePeer"
+            },
+            "maxItems": 8,
+            "type": "array"
           },
           "pools": {
             "description": "The core's UE pools (CIDR)",
@@ -6385,6 +6971,36 @@
         ],
         "type": "object"
       },
+      "CoreLinkNode": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "node": {
+            "description": "a or b",
+            "type": "string"
+          },
+          "pin": {
+            "description": "The pin of the node's CA (sha256 of its certificate), learned from the core's manifest",
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role in the last manifest read",
+            "type": "string"
+          },
+          "url": {
+            "description": "The node's API address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "url",
+          "pin"
+        ],
+        "type": "object"
+      },
       "CoreLinkState": {
         "additionalProperties": false,
         "properties": {
@@ -6395,6 +7011,10 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "active_node": {
+            "description": "The node that answered the link last",
             "type": "string"
           },
           "can_copy_keys": {
@@ -6440,6 +7060,13 @@
             "description": "EasyIMS is paired with an EasyOpen5GS core",
             "type": "boolean"
           },
+          "nodes": {
+            "description": "The core's nodes when it is a high-availability pair (from its manifest): EasyIMS reaches whichever is active, each with its own CA. Empty: a single core, reached at core_url",
+            "items": {
+              "$ref": "#/components/schemas/CoreLinkNode"
+            },
+            "type": "array"
+          },
           "paired_at": {
             "format": "date-time",
             "type": "string"
@@ -6461,7 +7088,8 @@
           "can_read_subscribers",
           "can_copy_keys",
           "can_give_ims_access",
-          "import_running"
+          "import_running",
+          "nodes"
         ],
         "type": "object"
       },
@@ -6510,6 +7138,45 @@
         ],
         "type": "object"
       },
+      "CorePeerChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "add: the neighbor is proposed (its settings copied from the neighbor this host has for the core's other node); ok: configured; manual: add it by hand on the Network page (the note says why)",
+            "enum": [
+              "add",
+              "ok",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "address": {
+            "description": "The core node's session address: the neighbor address",
+            "type": "string"
+          },
+          "label": {
+            "description": "The node for people: node a (host name), or the address",
+            "type": "string"
+          },
+          "node": {
+            "description": "The node's id in the core's high-availability pair",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role when the manifest was read",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "label",
+          "action"
+        ],
+        "type": "object"
+      },
       "CorePoolRoute": {
         "additionalProperties": false,
         "properties": {
@@ -6531,6 +7198,10 @@
           },
           "pool": {
             "type": "string"
+          },
+          "recursive": {
+            "description": "The fallback's next hop is resolved through the routing table (it follows that address to whichever node announces it)",
+            "type": "boolean"
           },
           "source": {
             "description": "How the pool is declared: static route, learned from OSPF/BGP, learned with a static fallback, or only named in the firewall's UE pools",
@@ -6633,6 +7304,17 @@
             },
             "type": "array"
           },
+          "pair": {
+            "description": "The core is a high-availability pair: a BGP neighbor per node, and the fallback to the pools through the UPF's floating address, resolved through the routing table",
+            "type": "boolean"
+          },
+          "peers": {
+            "description": "For a core that announces its pools over BGP: one line per core node and this host's neighbor for it",
+            "items": {
+              "$ref": "#/components/schemas/CorePeerChange"
+            },
+            "type": "array"
+          },
           "problems": {
             "description": "What the network model's validation says about the result; a plan with problems can't be applied",
             "items": {
@@ -6660,6 +7342,8 @@
         },
         "required": [
           "needed",
+          "pair",
+          "peers",
           "changes",
           "in_sync",
           "changed",
@@ -7096,6 +7780,17 @@
             "description": "A BGP instance with at least one neighbor is configured",
             "type": "boolean"
           },
+          "core_pair": {
+            "description": "The linked core is a high-availability pair (from its manifest): only its active node announces the UE pools",
+            "type": "boolean"
+          },
+          "core_peers": {
+            "description": "The linked core's BGP speakers (from its manifest; empty without a link or from an older core)",
+            "items": {
+              "$ref": "#/components/schemas/CoreCorePeer"
+            },
+            "type": "array"
+          },
           "live_known": {
             "description": "FRR's live state could be read",
             "type": "boolean"
@@ -7118,7 +7813,9 @@
           "pools",
           "bgp_configured",
           "neighbors",
-          "live_known"
+          "live_known",
+          "core_pair",
+          "core_peers"
         ],
         "type": "object"
       },
@@ -7464,11 +8161,18 @@
           "mode": {
             "enum": [
               "bind",
-              "hosts"
+              "hosts",
+              "easydns"
             ],
             "type": "string"
           },
           "serve_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "servers": {
             "items": {
               "type": "string"
             },
@@ -7483,6 +8187,316 @@
         "required": [
           "mode",
           "ttl"
+        ],
+        "type": "object"
+      },
+      "DNSBind": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DNSBind.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "active_state": {
+            "type": "string"
+          },
+          "dns_mode": {
+            "description": "The IMS setup's DNS mode as saved",
+            "enum": [
+              "bind",
+              "hosts",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "easydns_linked": {
+            "description": "EasyDNS is linked and EasyIMS is still local: hand over to retire BIND",
+            "type": "boolean"
+          },
+          "editor": {
+            "description": "The BIND component's editor",
+            "type": "string"
+          },
+          "managed": {
+            "description": "BIND is in the managed set (modes bind and easydns); false in hosts mode",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "sub_state": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "unit_file_state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "managed",
+          "dns_mode",
+          "unit",
+          "easydns_linked",
+          "editor"
+        ],
+        "type": "object"
+      },
+      "DNSLookupAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DNSLookupAnswer.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "The address the core asked",
+            "type": "string"
+          },
+          "answer": {
+            "items": {
+              "$ref": "#/components/schemas/DNSRR"
+            },
+            "type": "array"
+          },
+          "authority": {
+            "items": {
+              "$ref": "#/components/schemas/DNSRR"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "flags": {
+            "description": "The header flags, for example qr and aa (authoritative)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rtt_ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "server": {
+            "type": "string"
+          },
+          "status": {
+            "description": "NOERROR, NXDOMAIN, SERVFAIL...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "address",
+          "status",
+          "answer",
+          "authority",
+          "flags",
+          "rtt_ms"
+        ],
+        "type": "object"
+      },
+      "DNSRR": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ttl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "ttl",
+          "data"
+        ],
+        "type": "object"
+      },
+      "DNSRecordsView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DNSRecordsView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "core_easydns": {
+            "description": "The core owns an EasyDNS, so the publication is sent",
+            "type": "boolean"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deployed": {
+            "description": "The IMS core is deployed; before that there are no zones",
+            "type": "boolean"
+          },
+          "hash": {
+            "description": "Content hash of the publication",
+            "type": "string"
+          },
+          "local": {
+            "description": "Names that stay on this host (loopback addresses): never published",
+            "items": {
+              "$ref": "#/components/schemas/LocalRecord"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "push": {
+            "$ref": "#/components/schemas/PushState"
+          },
+          "up_to_date": {
+            "description": "The core holds exactly what is shown",
+            "type": "boolean"
+          },
+          "zones": {
+            "description": "The zones and records EasyIMS publishes to the core, names absolute",
+            "items": {
+              "$ref": "#/components/schemas/PubZone"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "deployed",
+          "zones",
+          "local",
+          "hash",
+          "count",
+          "core_easydns",
+          "push",
+          "up_to_date"
+        ],
+        "type": "object"
+      },
+      "DNSServers": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DNSServers.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "auth": {
+            "description": "The floating authoritative address",
+            "type": "string"
+          },
+          "core_dns_mode": {
+            "description": "The core's own DNS mode (easydns once its BIND is handed over)",
+            "enum": [
+              "",
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "core_dns_page_url": {
+            "description": "The core's DNS page",
+            "type": "string"
+          },
+          "core_ui_url": {
+            "description": "The core's web UI",
+            "type": "string"
+          },
+          "easydns_linked": {
+            "description": "The core owns an EasyDNS pair (its manifest says so): EasyIMS can hand its DNS over",
+            "type": "boolean"
+          },
+          "ims_zones": {
+            "description": "The core publishes the zones EasyIMS pushed",
+            "type": "boolean"
+          },
+          "linked": {
+            "description": "EasyIMS is paired with a core",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "EasyIMS's DNS mode: local (its own BIND, or /etc/hosts) or easydns (handed over to EasyDNS)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "names": {
+            "description": "The name servers' names",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/ClusterPair",
+            "description": "The EasyDNS pair as the core's cluster model draws it: each node's name server, loopback, role, answering"
+          },
+          "read_at": {
+            "description": "When the core's manifest was last read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "recursive": {
+            "description": "The floating recursive address",
+            "type": "string"
+          },
+          "servers": {
+            "description": "The EasyDNS name server addresses (ns1, ns2)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "linked",
+          "easydns_linked",
+          "ims_zones",
+          "servers",
+          "names"
         ],
         "type": "object"
       },
@@ -8080,6 +9094,84 @@
           "uri",
           "reason",
           "counter"
+        ],
+        "type": "object"
+      },
+      "DnsConfirmBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DnsConfirmBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true: the handover switches this host's DNS to EasyDNS (BIND stays as a forward-only cache)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "DnsLookupBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DnsLookupBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "The name to look up, such as pcscf.ims.mnc001.mcc001.3gppnetwork.org",
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "norec": {
+            "description": "Ask without recursion: the server answers only from the zones it holds",
+            "type": "boolean"
+          },
+          "server": {
+            "description": "Which EasyDNS server to ask: a name server, or a floating address",
+            "enum": [
+              "ns1",
+              "ns2",
+              "auth",
+              "recursive"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "The record type",
+            "enum": [
+              "A",
+              "AAAA",
+              "CNAME",
+              "NS",
+              "SRV",
+              "NAPTR",
+              "TXT",
+              "SOA",
+              "PTR"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "server",
+          "norec"
         ],
         "type": "object"
       },
@@ -8709,6 +9801,37 @@
           "target_ruri",
           "diverted",
           "items"
+        ],
+        "type": "object"
+      },
+      "ExtraDomain": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "description": "The home domain, when the SIMs' ISIM names another one; blank: ims.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.3gppnetwork.org (TS 23.003 13.2), MNC padded to 3 digits",
+            "examples": [
+              "ims.mnc010.mcc315.3gppnetwork.org"
+            ],
+            "type": "string"
+          },
+          "mcc": {
+            "description": "Mobile country code of the PLMN whose SIMs use this home domain, 3 digits",
+            "examples": [
+              "315"
+            ],
+            "type": "string"
+          },
+          "mnc": {
+            "description": "Mobile network code of that PLMN, 2 or 3 digits as on the SIM (01 and 001 differ: it decides which IMSIs belong to the PLMN)",
+            "examples": [
+              "010"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mcc",
+          "mnc"
         ],
         "type": "object"
       },
@@ -9720,6 +10843,2002 @@
         ],
         "type": "object"
       },
+      "HAActionStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "deadline": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "started",
+          "deadline",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "HAAlert": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "level",
+          "text",
+          "since"
+        ],
+        "type": "object"
+      },
+      "HAAlertDelivery": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "description": "Notification channels of this product that carry HA alerts",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "where": {
+            "description": "Where the alerts can be read",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "channels",
+          "where"
+        ],
+        "type": "object"
+      },
+      "HAArchive": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "data (a re-seed replaced the data; the newest three are kept), dissolve or leave (the identity and keys taken off the node; kept)",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "unfinished": {
+            "description": "The dissolve or leave that made it stopped half-way: run it again to finish it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "path",
+          "at",
+          "reason",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "HAArchivesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAArchivesBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "archives": {
+            "items": {
+              "$ref": "#/components/schemas/HAArchive"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "archives"
+        ],
+        "type": "object"
+      },
+      "HACheck": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "warning": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "HAClusterReportSigned": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAClusterReportSigned.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
+      "HACoreBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HACoreBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "core": {
+            "description": "The core's nodes, node a first (one entry for a single core; empty when not linked)",
+            "items": {
+              "$ref": "#/components/schemas/HACoreNode"
+            },
+            "type": "array"
+          },
+          "core_asn": {
+            "description": "The core's BGP AS",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "core_pair": {
+            "description": "The core is itself a high-availability pair (two nodes)",
+            "type": "boolean"
+          },
+          "core_pair_report": {
+            "$ref": "#/components/schemas/Pair",
+            "description": "The core's own pair report from its last manifest read: its nodes, roles, links and service addresses (absent when the core sent none, an older core or a single node)"
+          },
+          "core_pair_report_at": {
+            "description": "When that report was read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "core_ui_url": {
+            "type": "string"
+          },
+          "core_url": {
+            "type": "string"
+          },
+          "last_error": {
+            "description": "Why the link's last call failed",
+            "type": "string"
+          },
+          "linked": {
+            "description": "EasyIMS is linked to a packet core",
+            "type": "boolean"
+          },
+          "nodes": {
+            "description": "The IMS nodes' sessions, node a first (this node alone on a single node)",
+            "items": {
+              "$ref": "#/components/schemas/HACoreIMSNode"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "description": "This node is one node of an IMS pair",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paired",
+          "linked",
+          "core_pair",
+          "core",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "HACoreDiagramBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HACoreDiagramBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When it was read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "Why the core's view is not available",
+            "type": "string"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/Pair",
+            "description": "This EasyIMS pair now, in the heartbeat's status.pair shape"
+          },
+          "view": {
+            "additionalProperties": {},
+            "description": "The core's GET /link/ha answer, unchanged",
+            "type": "object"
+          }
+        },
+        "required": [
+          "available",
+          "at"
+        ],
+        "type": "object"
+      },
+      "HACoreDiagramReportSigned": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HACoreDiagramReportSigned.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
+      "HACoreIMSNode": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the node read FRR",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/HAFileSync",
+            "description": "This node's file sync (meaningful on the standby)"
+          },
+          "local": {
+            "description": "The node that answered this request",
+            "type": "boolean"
+          },
+          "node": {
+            "description": "a or b; local on a single node",
+            "type": "string"
+          },
+          "reported": {
+            "description": "False when the node could not be asked or could not read FRR: sessions is then empty and detail says why",
+            "type": "boolean"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/HACoreSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "local",
+          "reported",
+          "sessions",
+          "files"
+        ],
+        "type": "object"
+      },
+      "HACoreNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answered_last": {
+            "description": "This node answered the link's last call",
+            "type": "boolean"
+          },
+          "base_url": {
+            "description": "The node's API address (link)",
+            "type": "string"
+          },
+          "bgp_address": {
+            "description": "The node's BGP loopback: the neighbor address of the IMS nodes' sessions",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "node": {
+            "description": "a or b on a core that is a pair; empty on a single core",
+            "type": "string"
+          },
+          "role": {
+            "description": "The role in the core's last manifest: active or standby",
+            "type": "string"
+          },
+          "serving": {
+            "description": "This is the core node serving (the active one; on a single core, the core)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "node",
+          "base_url",
+          "answered_last",
+          "serving"
+        ],
+        "type": "object"
+      },
+      "HACoreReportSigned": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HACoreReportSigned.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
+        ],
+        "type": "object"
+      },
+      "HACoreSession": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The neighbor's address: a core node's BGP loopback",
+            "type": "string"
+          },
+          "core_node": {
+            "description": "The core node that owns the neighbor address, when the core's manifest says so (a or b)",
+            "type": "string"
+          },
+          "received": {
+            "description": "Prefixes the neighbor announces to this IMS node",
+            "format": "int64",
+            "type": "integer"
+          },
+          "remote_as": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reset_cause": {
+            "description": "Why the session last went down, as FRR reports it",
+            "type": "string"
+          },
+          "sent": {
+            "description": "Prefixes this IMS node announces to the neighbor",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "up_seconds": {
+            "description": "Seconds the session has been up (0 when it is not Established)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "remote_as",
+          "state",
+          "up_seconds",
+          "sent",
+          "received"
+        ],
+        "type": "object"
+      },
+      "HADissolveInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HADissolveInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Without dry_run: the typed confirmation \"dissolve the pair\"",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "List the steps only",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dry_run"
+        ],
+        "type": "object"
+      },
+      "HAEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "The audit record's details"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "key": {
+            "description": "The alert's key",
+            "type": "string"
+          },
+          "kind": {
+            "description": "role: a role change of this node; alert / alert_cleared: a controller alert raised or cleared; action: an HA action from the audit log",
+            "enum": [
+              "role",
+              "alert",
+              "alert_cleared",
+              "action"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "level",
+          "title"
+        ],
+        "type": "object"
+      },
+      "HAEventsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAEventsBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/HAEvent"
+            },
+            "type": "array"
+          },
+          "journal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "events",
+          "journal"
+        ],
+        "type": "object"
+      },
+      "HAFile": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "owner": {
+            "description": "filesync: copied from the active node to the standby by the file sync; controller: only the HA controller writes it (hand edits are put back); pairing: written by adopt/join, change it with the page or the CLI; shared: hand edits win as for every file, except the lines named in note",
+            "enum": [
+              "controller",
+              "pairing",
+              "shared",
+              "filesync"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "owner",
+          "note"
+        ],
+        "type": "object"
+      },
+      "HAFileSync": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "The last pass",
+            "format": "date-time",
+            "type": "string"
+          },
+          "checked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "known": {
+            "description": "False when this node has published no pass yet (an active node does not copy files)",
+            "type": "boolean"
+          },
+          "last_ok": {
+            "description": "The last pass that succeeded",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "refused": {
+            "description": "Directory trees whose deletions the guard refused (too much would have vanished)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "trashed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "written": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "known",
+          "ok",
+          "checked",
+          "written",
+          "trashed",
+          "refused"
+        ],
+        "type": "object"
+      },
+      "HAFilesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAFilesBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/HAFileSync"
+          },
+          "paired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paired",
+          "files"
+        ],
+        "type": "object"
+      },
+      "HAForceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAForceInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "action": {
+            "description": "release: this active node gives the IMS up now, with no successor needed (a forced promotion runs on the node to promote, as root: it has no web UI while it is not active)",
+            "enum": [
+              "release"
+            ],
+            "type": "string"
+          },
+          "confirm": {
+            "description": "The typed confirmation: \"release node \u003cthis node's id\u003e\"",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "override_routing": {
+            "description": "Never for a release",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "HAHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "failing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "guard": {
+            "type": "string"
+          },
+          "invariants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "HAHeartbeatPath": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "link",
+              "management"
+            ],
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "local": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "interface",
+          "local",
+          "peer",
+          "port",
+          "note"
+        ],
+        "type": "object"
+      },
+      "HAHostLink": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "addresses"
+        ],
+        "type": "object"
+      },
+      "HAIdentity": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "description": "a or b",
+            "type": "string"
+          },
+          "link": {
+            "description": "The node's address inside the encrypted pair link (WireGuard ha0); never announced",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "The node's BGP loopback /32, announced into OSPF",
+            "type": "string"
+          },
+          "management": {
+            "description": "The node's own management address (its web UI and API; heartbeats' second path)",
+            "type": "string"
+          },
+          "transit": {
+            "description": "The node's address on the OSPF transit network; also its OSPF router ID",
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "description": "The node's WireGuard public key (not a secret)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "management",
+          "transit",
+          "loopback",
+          "link"
+        ],
+        "type": "object"
+      },
+      "HALocal": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "SHA-256 fingerprint of this node's HTTPS certificate",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/HANode"
+          },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/HAHostLink"
+            },
+            "type": "array"
+          },
+          "management": {
+            "description": "The address this page was opened at (the wizard's default for this node's management address)",
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "paired": {
+            "type": "boolean"
+          },
+          "wireguard_public_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paired",
+          "hostname",
+          "management",
+          "fingerprint",
+          "interfaces",
+          "identity"
+        ],
+        "type": "object"
+      },
+      "HAMaintenanceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAMaintenanceInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "on": {
+            "description": "True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why (kept in the audit log with the change; the High availability page shows it while maintenance is on)",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "HAModelBFD": {
+        "additionalProperties": false,
+        "properties": {
+          "effective": {
+            "description": "BFD runs on this node: the routing setting and transit_bfd are both on",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "BFD is on for OSPF on the transit interface in the routing settings",
+            "type": "boolean"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "multiplier": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ospf": {
+            "description": "OSPF runs on the transit interface",
+            "type": "boolean"
+          },
+          "rx_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tx_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "interface",
+          "ospf",
+          "enabled",
+          "rx_ms",
+          "tx_ms",
+          "multiplier",
+          "effective"
+        ],
+        "type": "object"
+      },
+      "HANode": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/HAHostLink"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "type": "boolean"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/HAIdentity"
+          },
+          "self": {
+            "$ref": "#/components/schemas/HAIdentity"
+          },
+          "transit_bfd": {
+            "type": "boolean"
+          },
+          "transit_interface": {
+            "type": "string"
+          },
+          "upstream_rid": {
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paired",
+          "self",
+          "peer",
+          "upstream_rid",
+          "transit_bfd",
+          "hostname",
+          "interfaces"
+        ],
+        "type": "object"
+      },
+      "HAOffer": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAOffer.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "code": {
+            "description": "The one-time join code: shown once, in the answer that made it",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failures": {
+            "description": "Wrong proofs so far; the code burns at 5",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "SHA-256 fingerprint of this node's HTTPS certificate: node a's operator confirms it",
+            "type": "string"
+          },
+          "hello_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hello_from": {
+            "$ref": "#/components/schemas/NodeInfo"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "management": {
+            "type": "string"
+          },
+          "state": {
+            "description": "waiting, contacted (node a proved the code), accepted (the bundle came; the join runs), expired or burnt",
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "fingerprint",
+          "wireguard_public_key",
+          "hostname",
+          "management",
+          "created",
+          "expires",
+          "failures"
+        ],
+        "type": "object"
+      },
+      "HAPairLink": {
+        "additionalProperties": false,
+        "properties": {
+          "carries": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "local": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "port": {
+            "description": "WireGuard's UDP port, on the transit network",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "interface",
+          "port",
+          "local",
+          "peer",
+          "carries"
+        ],
+        "type": "object"
+      },
+      "HAPairSession": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAPairSession.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/HACheck"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "local": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "mode": {
+            "description": "pair (make a pair from this single node) or replace (the active node pairs with the replacement of its failed peer)",
+            "type": "string"
+          },
+          "own": {
+            "$ref": "#/components/schemas/HAIdentity"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/NodeInfo"
+          },
+          "peer_address": {
+            "type": "string"
+          },
+          "peer_identity": {
+            "$ref": "#/components/schemas/HAIdentity"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "upstream_rid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "phase",
+          "peer_address",
+          "fingerprint",
+          "peer",
+          "upstream_rid",
+          "own",
+          "peer_identity",
+          "checks",
+          "plan",
+          "created",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "HAPairStartInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAPairStartInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The joining node's one-time join code",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The SHA-256 fingerprint the joining node's page shows, as confirmed by the operator",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "mode": {
+            "description": "pair: make a pair from this single node (it becomes node a); replace: this active node pairs with the replacement of its failed peer",
+            "enum": [
+              "pair",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "own": {
+            "$ref": "#/components/schemas/HAIdentity",
+            "description": "pair: this node's management, transit, loopback and link addresses"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/HAIdentity",
+            "description": "pair: the joining node's management, transit, loopback and link addresses"
+          },
+          "peer_address": {
+            "description": "The joining node's management IPv4 address as its page shows it (no port: the agent uses this product's web UI port; the certificate probe's refusals apply)",
+            "examples": [
+              "198.51.100.11"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "upstream_rid": {
+            "description": "pair: the upstream router's OSPF router ID",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "peer_address",
+          "fingerprint",
+          "code"
+        ],
+        "type": "object"
+      },
+      "HAPairingBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAPairingBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "join": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "local": {
+            "$ref": "#/components/schemas/HALocal"
+          },
+          "offer": {
+            "$ref": "#/components/schemas/HAOffer"
+          },
+          "session": {
+            "$ref": "#/components/schemas/HAPairSession"
+          }
+        },
+        "required": [
+          "local"
+        ],
+        "type": "object"
+      },
+      "HAPeerSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "known": {
+            "description": "False when the peer is not heard or runs a version that does not report them",
+            "type": "boolean"
+          },
+          "transit_bfd": {
+            "type": "boolean"
+          },
+          "upstream_rid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "known",
+          "upstream_rid",
+          "transit_bfd"
+        ],
+        "type": "object"
+      },
+      "HAPeerView": {
+        "additionalProperties": false,
+        "properties": {
+          "attached": {
+            "type": "boolean"
+          },
+          "bad_mac": {
+            "type": "boolean"
+          },
+          "caught_up": {
+            "type": "boolean"
+          },
+          "data_term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "doing": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/HAHealth"
+          },
+          "identity_ok": {
+            "type": "boolean"
+          },
+          "lost": {
+            "type": "boolean"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
+          "management": {
+            "type": "string"
+          },
+          "max_stall_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "need_reseed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "node": {
+            "type": "string"
+          },
+          "position": {
+            "$ref": "#/components/schemas/HAPosition"
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string"
+          },
+          "seen_link": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seen_mgmt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transit_bfd": {
+            "type": "boolean"
+          },
+          "unseeded": {
+            "type": "boolean"
+          },
+          "upstream": {
+            "type": "string"
+          },
+          "watchdog": {
+            "$ref": "#/components/schemas/HAWatchdogStatus"
+          }
+        },
+        "required": [
+          "node",
+          "role",
+          "term",
+          "data_term",
+          "management",
+          "seen_link",
+          "seen_mgmt",
+          "bad_mac",
+          "lost",
+          "maintenance",
+          "attached",
+          "eligible",
+          "caught_up",
+          "released",
+          "identity_ok",
+          "position",
+          "health",
+          "transit_bfd"
+        ],
+        "type": "object"
+      },
+      "HAPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "mariadb": {
+            "type": "string"
+          },
+          "mongo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mongo_inc": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mongo_term": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mariadb",
+          "mongo"
+        ],
+        "type": "object"
+      },
+      "HARekeyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HARekeyInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "List the steps only: nothing is changed and the other node is not contacted",
+            "type": "boolean"
+          },
+          "node": {
+            "default": "both",
+            "description": "Whose WireGuard key is replaced: both nodes (default), this node only, or the other node only",
+            "enum": [
+              "both",
+              "this",
+              "peer"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HARoleInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HARoleInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "This node's id in the pair: a or b.",
+            "type": "string"
+          },
+          "paired": {
+            "description": "True when this host is one node of a high-availability pair (it has a node identity). A single node answers false and the rest is empty.",
+            "type": "boolean"
+          },
+          "peer_lost": {
+            "description": "True when this node's controller hears its peer on neither heartbeat path (false when the status is stale).",
+            "type": "boolean"
+          },
+          "peer_management": {
+            "description": "The other node's management address (its web UI and API), where the active node is when this one is standby.",
+            "type": "string"
+          },
+          "peer_silent_seconds": {
+            "description": "Seconds since this node's controller last heard its peer on either path; absent when it never did since it started, or the status is stale.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer_wireguard_key": {
+            "description": "The WireGuard public key this node accepts from its peer (public; never the private key). A node that leaves the pair compares it with its own: another key means this node replaced it.",
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, promoting, demoting or fault; unknown when the controller's status is missing or older than five seconds (a node in that state is treated as not active).",
+            "type": "string"
+          },
+          "term": {
+            "description": "The pair's term: raised by every promotion.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paired",
+          "node",
+          "role",
+          "term",
+          "peer_management",
+          "peer_lost"
+        ],
+        "type": "object"
+      },
+      "HARoutingStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "attached": {
+            "type": "boolean"
+          },
+          "dr": {
+            "type": "string"
+          },
+          "exclusive": {
+            "type": "boolean"
+          },
+          "floating": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "foreign": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "local": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "own_cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer_cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer_holds": {
+            "type": "boolean"
+          },
+          "peer_routed": {
+            "type": "boolean"
+          },
+          "read_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "upstream": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "known",
+          "attached",
+          "upstream",
+          "exclusive",
+          "peer_routed",
+          "peer_holds"
+        ],
+        "type": "object"
+      },
+      "HASettingsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HASettingsBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "alert_delivery": {
+            "$ref": "#/components/schemas/HAAlertDelivery"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/HAFile"
+            },
+            "type": "array"
+          },
+          "heartbeat_paths": {
+            "items": {
+              "$ref": "#/components/schemas/HAHeartbeatPath"
+            },
+            "type": "array"
+          },
+          "node": {
+            "$ref": "#/components/schemas/HANode",
+            "description": "This node's identity file (node.yaml) and the host's interfaces"
+          },
+          "notes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Remarks per field (why a value is read-only)",
+            "type": "object"
+          },
+          "pair_link": {
+            "$ref": "#/components/schemas/HAPairLink"
+          },
+          "paired": {
+            "type": "boolean"
+          },
+          "peer_reported": {
+            "$ref": "#/components/schemas/HAPeerSettings",
+            "description": "The peer's settings as its heartbeats report them"
+          },
+          "routing_bfd": {
+            "$ref": "#/components/schemas/HAModelBFD",
+            "description": "The routing settings' BFD for the transit interface (Network \u003e Routing)"
+          },
+          "timers": {
+            "items": {
+              "$ref": "#/components/schemas/HATimer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "paired",
+          "node",
+          "peer_reported",
+          "routing_bfd",
+          "heartbeat_paths",
+          "pair_link",
+          "timers",
+          "files",
+          "alert_delivery"
+        ],
+        "type": "object"
+      },
+      "HAStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/HAActionStatus"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/HAAlert"
+            },
+            "type": "array"
+          },
+          "confirmed_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "data_term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/HAHealth"
+          },
+          "isolated": {
+            "type": "boolean"
+          },
+          "last_transition": {
+            "$ref": "#/components/schemas/HATransition"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
+          "max_stall_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "need_reseed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "node": {
+            "type": "string"
+          },
+          "not_eligible": {
+            "type": "string"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/HAPeerView"
+          },
+          "position": {
+            "$ref": "#/components/schemas/HAPosition"
+          },
+          "reseed_ask": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "routing": {
+            "$ref": "#/components/schemas/HARoutingStatus"
+          },
+          "served_term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "unseeded": {
+            "type": "boolean"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "watchdog": {
+            "$ref": "#/components/schemas/HAWatchdogStatus"
+          }
+        },
+        "required": [
+          "node",
+          "role",
+          "term",
+          "cost",
+          "data_term",
+          "served_term",
+          "maintenance",
+          "isolated",
+          "updated",
+          "routing",
+          "health",
+          "position",
+          "peer",
+          "last_transition",
+          "eligible",
+          "watchdog",
+          "max_stall_s"
+        ],
+        "type": "object"
+      },
+      "HAStatusBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAStatusBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "detail": {
+            "description": "Why the status is missing or stale.",
+            "type": "string"
+          },
+          "paired": {
+            "description": "False on a single node: there is no status.",
+            "type": "boolean"
+          },
+          "stale": {
+            "description": "True when the controller did not answer and the status is the last one it published (or none): the figures may be old.",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HAStatus",
+            "description": "This node's own view, including what it last heard from its peer."
+          }
+        },
+        "required": [
+          "paired",
+          "stale",
+          "status"
+        ],
+        "type": "object"
+      },
+      "HASwitchoverResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HASwitchoverResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "description": "True when the controller started the switchover. The standby takes over within seconds; follow it on GET /ha/status.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why a switchover was refused (peer not caught up or not eligible, not active...), or a note when accepted.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "HATimer": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The timer's name in the controller",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "meaning": {
+            "description": "What the timer does",
+            "type": "string"
+          },
+          "seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "why": {
+            "description": "Why it is fixed (the safety argument it is part of)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "seconds",
+          "meaning",
+          "why"
+        ],
+        "type": "object"
+      },
+      "HATransitBFDInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HATransitBFDInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "OSPF BFD on this node's transit interface (the routing settings' BFD must be on too)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "HATransition": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "at",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "HAUpstreamInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAUpstreamInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "upstream_rid": {
+            "description": "The upstream router's OSPF router ID (IPv4); the walk from this node must reach it",
+            "examples": [
+              "198.51.100.1"
+            ],
+            "maxLength": 15,
+            "type": "string"
+          }
+        },
+        "required": [
+          "upstream_rid"
+        ],
+        "type": "object"
+      },
+      "HAWatchdogStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "feeding": {
+            "type": "boolean"
+          },
+          "softdog": {
+            "type": "string"
+          },
+          "starved": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "feeding",
+          "softdog"
+        ],
+        "type": "object"
+      },
       "HSS": {
         "additionalProperties": false,
         "properties": {
@@ -9763,6 +12882,192 @@
           "name",
           "address",
           "up"
+        ],
+        "type": "object"
+      },
+      "HandoverChange": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "description": "What changes, with the values",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "type": "object"
+      },
+      "HandoverCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "What was found, in words",
+            "type": "string"
+          },
+          "id": {
+            "description": "Which check: see the Handover tab for what each one means",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "server": {
+            "description": "The name server the check asked (ns1, ns2), when it is per server",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ok",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "HandoverPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HandoverPreview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "busy": {
+            "description": "A handover or revert is running",
+            "type": "boolean"
+          },
+          "can_apply": {
+            "description": "Mode is local and every check holds",
+            "type": "boolean"
+          },
+          "can_revert": {
+            "description": "Mode is easydns: it can go back to the local BIND",
+            "type": "boolean"
+          },
+          "changes": {
+            "description": "What applying does, in order",
+            "items": {
+              "$ref": "#/components/schemas/HandoverChange"
+            },
+            "type": "array"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/HandoverCheck"
+            },
+            "type": "array"
+          },
+          "last": {
+            "$ref": "#/components/schemas/HandoverRecord"
+          },
+          "linked": {
+            "description": "EasyIMS is paired with a core",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "EasyIMS's DNS mode now: local (its own BIND, or /etc/hosts) or easydns (handed over)",
+            "enum": [
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "servers": {
+            "description": "The EasyDNS name servers the resolver would use (ns1, ns2)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "linked",
+          "can_apply",
+          "can_revert",
+          "busy",
+          "servers",
+          "checks",
+          "changes",
+          "last"
+        ],
+        "type": "object"
+      },
+      "HandoverRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "",
+              "handover",
+              "revert"
+            ],
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The deployment job that carried it out: its steps are the progress",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "phase": {
+            "description": "idle: none yet; running: a job is switching; done: it finished; failed: it failed; rolled_back: it failed and the previous state was put back",
+            "enum": [
+              "idle",
+              "running",
+              "done",
+              "failed",
+              "rolled_back"
+            ],
+            "type": "string"
+          },
+          "rollback": {
+            "$ref": "#/components/schemas/HandoverRollback",
+            "description": "After a failed attempt: whether the previous DNS answered again"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase"
+        ],
+        "type": "object"
+      },
+      "HandoverRollback": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "detail",
+          "checked_at"
         ],
         "type": "object"
       },
@@ -9891,6 +13196,94 @@
           "unit",
           "priority",
           "message"
+        ],
+        "type": "object"
+      },
+      "Hello": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Hello.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/NodeInfo"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "nonce",
+          "time",
+          "from"
+        ],
+        "type": "object"
+      },
+      "HelloReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HelloReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/NodeInfo"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "server_nonce": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "nonce",
+          "server_nonce",
+          "time",
+          "node"
         ],
         "type": "object"
       },
@@ -10700,6 +14093,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "core": {
+            "$ref": "#/components/schemas/HostTimeCore"
+          },
           "settings": {
             "$ref": "#/components/schemas/TimeSettings"
           },
@@ -10709,7 +14105,34 @@
         },
         "required": [
           "settings",
-          "state"
+          "state",
+          "core"
+        ],
+        "type": "object"
+      },
+      "HostTimeCore": {
+        "additionalProperties": false,
+        "properties": {
+          "linked": {
+            "description": "EasyIMS is linked to an EasyOpen5GS core",
+            "type": "boolean"
+          },
+          "on": {
+            "description": "The core's NTP servers are this host's preferred time sources (default on)",
+            "type": "boolean"
+          },
+          "servers": {
+            "description": "The core's NTP service addresses (empty: the core serves none, or an older core)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "linked",
+          "on",
+          "servers"
         ],
         "type": "object"
       },
@@ -11378,6 +14801,30 @@
         ],
         "type": "object"
       },
+      "JobOutBody1": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/JobOutBody1.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The deployment job carrying it out: its steps are the progress; a failed check rolls everything back in reverse",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
       "JobStep": {
         "additionalProperties": false,
         "properties": {
@@ -11562,6 +15009,22 @@
         },
         "required": [
           "dialogs"
+        ],
+        "type": "object"
+      },
+      "LocalRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address"
         ],
         "type": "object"
       },
@@ -15847,6 +19310,10 @@
             ],
             "type": "string"
           },
+          "recursive": {
+            "description": "UE pool fallbacks (source learned-with-fallback) only: the gateway is not on a subnet of this host but is reached through a learned route, such as a high-availability packet core's floating UPF /32 learned over OSPF. FRR holds the fallback (distance 250) and resolves the gateway through the routing table, so the fallback follows that address to whichever node announces it. systemd-networkd writes no route for it, so while FRR is stopped the pool has no fallback. The interface only says where the route is listed",
+            "type": "boolean"
+          },
           "source": {
             "description": "UE pools: static (default), learned (from OSPF/BGP) or learned-with-fallback (this route as a floating static)",
             "enum": [
@@ -16684,6 +20151,10 @@
           "interface": {
             "type": "string"
           },
+          "recursive": {
+            "description": "The fallback's gateway is resolved through the routing table (FRR holds the route)",
+            "type": "boolean"
+          },
           "source": {
             "description": "static, or learned-with-fallback (this route is only a floating static)",
             "type": "string"
@@ -16693,6 +20164,39 @@
           "destination",
           "interface",
           "source"
+        ],
+        "type": "object"
+      },
+      "NodeInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "interfaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "management": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "version",
+          "hostname",
+          "management"
         ],
         "type": "object"
       },
@@ -17762,6 +21266,56 @@
         ],
         "type": "object"
       },
+      "Pair": {
+        "additionalProperties": false,
+        "properties": {
+          "health": {
+            "$ref": "#/components/schemas/PairHealth"
+          },
+          "node": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/PairNode"
+            },
+            "type": "array"
+          },
+          "service": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "PairHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "type": "boolean"
+          },
+          "link_up": {
+            "type": "boolean"
+          },
+          "replication_from": {
+            "type": "string"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PairInBody": {
         "additionalProperties": false,
         "properties": {
@@ -17783,6 +21337,47 @@
         },
         "required": [
           "pairing_link"
+        ],
+        "type": "object"
+      },
+      "PairNode": {
+        "additionalProperties": false,
+        "properties": {
+          "bgp_address": {
+            "type": "string"
+          },
+          "holds": {
+            "type": "boolean"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "management": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "transit": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "role",
+          "management",
+          "bgp_address",
+          "version"
         ],
         "type": "object"
       },
@@ -18326,6 +21921,55 @@
         ],
         "type": "object"
       },
+      "Progress": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Progress.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "state",
+          "steps"
+        ],
+        "type": "object"
+      },
       "PrometheusStatus": {
         "additionalProperties": false,
         "properties": {
@@ -18403,6 +22047,150 @@
         ],
         "type": "object"
       },
+      "PubRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rdata": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ttl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "ttl",
+          "rdata"
+        ],
+        "type": "object"
+      },
+      "PubZone": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/PubRecord"
+            },
+            "type": "array"
+          },
+          "ttl": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "ttl",
+          "records"
+        ],
+        "type": "object"
+      },
+      "PushState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PushState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "at": {
+            "description": "When the last successful push was made",
+            "format": "date-time",
+            "type": "string"
+          },
+          "core_mode": {
+            "description": "The core's own DNS mode in the answer",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last attempt failed",
+            "type": "string"
+          },
+          "error_at": {
+            "description": "When the last attempt failed",
+            "format": "date-time",
+            "type": "string"
+          },
+          "error_code": {
+            "description": "The core's code for the failure, when it gave one",
+            "type": "string"
+          },
+          "etag": {
+            "description": "The core's entity tag of the stored publication",
+            "type": "string"
+          },
+          "hash": {
+            "description": "Content hash of what was last sent",
+            "type": "string"
+          },
+          "mode": {
+            "description": "EasyIMS's DNS mode in the last push",
+            "enum": [
+              "",
+              "local",
+              "easydns"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "description": "The core node that took the last push",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What the core noted about the publication",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "published": {
+            "description": "The core serves the zones through EasyDNS now",
+            "type": "boolean"
+          },
+          "records": {
+            "description": "Records the core accepted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "refused_zones": {
+            "description": "Zones of additional home domains the core refused and EasyIMS left out of the last stored push; the primary domain's zones were published without them. Add the PLMN under Additional PLMNs with IMS on in the core, then deploy",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stored": {
+            "description": "The core stored the publication",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hash",
+          "stored",
+          "published",
+          "records",
+          "notes"
+        ],
+        "type": "object"
+      },
       "PutDraftInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -18422,6 +22210,27 @@
         },
         "required": [
           "content"
+        ],
+        "type": "object"
+      },
+      "PutHostTimeCoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PutHostTimeCoreRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
         ],
         "type": "object"
       },
@@ -18828,6 +22637,101 @@
         ],
         "type": "object"
       },
+      "RekeyMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RekeyMsg.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apply_in_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "rotate_peer": {
+            "type": "boolean"
+          },
+          "sender_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "id",
+          "from",
+          "nonce",
+          "at",
+          "mac"
+        ],
+        "type": "object"
+      },
+      "RekeyReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RekeyReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "new_key": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "op": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "op",
+          "nonce",
+          "ok",
+          "mac"
+        ],
+        "type": "object"
+      },
       "RenamePasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -19081,6 +22985,44 @@
         "required": [
           "imsi",
           "status"
+        ],
+        "type": "object"
+      },
+      "Retry": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Retry.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "nonce",
+          "time"
         ],
         "type": "object"
       },
@@ -22566,6 +26508,17 @@
           "epc_realm": {
             "type": "string"
           },
+          "extra_domains": {
+            "description": "Additional home domains: one per further PLMN whose SIMs register here (a SIM without an ISIM domain derives ims.mnc\u003cMNC\u003e.mcc\u003cMCC\u003e.3gppnetwork.org from its IMSI). The same CSCFs, HSS and services serve them; each subscriber's identities are in the home domain of its IMSI's PLMN. Empty: the primary domain only",
+            "items": {
+              "$ref": "#/components/schemas/ExtraDomain"
+            },
+            "maxItems": 3,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hss": {
             "$ref": "#/components/schemas/HSS"
           },
@@ -22924,6 +26877,31 @@
         "required": [
           "prometheus",
           "grafana"
+        ],
+        "type": "object"
+      },
+      "Step": {
+        "additionalProperties": false,
+        "properties": {
+          "disrupts": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
         ],
         "type": "object"
       },
@@ -24807,6 +28785,9 @@
           "chrony_active": {
             "type": "boolean"
           },
+          "core_sources": {
+            "type": "string"
+          },
           "easyims_conf": {
             "type": "string"
           },
@@ -24834,6 +28815,10 @@
           "ubuntu_pools": {
             "description": "Ubuntu's NTS pool file is in use",
             "type": "boolean"
+          },
+          "ubuntu_pools_parked_for_core": {
+            "description": "Ubuntu's NTS pools are set aside while this host takes its time from EasyOpen5GS",
+            "type": "boolean"
           }
         },
         "required": [
@@ -24842,8 +28827,10 @@
           "synchronized",
           "chrony_active",
           "ubuntu_pools",
+          "ubuntu_pools_parked_for_core",
           "easyims_sources",
           "easyims_conf",
+          "core_sources",
           "sources"
         ],
         "type": "object"
@@ -32232,6 +36219,1634 @@
           "subscribers"
         ],
         "x-permission": "subscribers.read"
+      }
+    },
+    "/dns/bind": {
+      "get": {
+        "operationId": "getDNSBind",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSBind"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyIMS's own BIND (local mode): whether it is the IMS's DNS, the state of named, and whether EasyDNS is linked so it can be retired",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/dns/handover": {
+      "get": {
+        "operationId": "previewDNSHandover",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What handing EasyIMS's DNS over to EasyDNS needs and does: the checks (the core's mode and publication, lookups of EasyIMS's own names at ns1 and ns2 through the core and directly from this host on UDP 53), the changes in order, and the last handover. Asks the core and the name servers; changes nothing",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/dns/handover/apply": {
+      "post": {
+        "operationId": "applyDNSHandover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnsConfirmBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOutBody1"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Hand EasyIMS's DNS over to EasyDNS as one deployment job: checks, BIND turned into a forward-only cache for this host (no zones, forwarding to ns1 and ns2) that stays in the HA managed set, the resolver drop-in, loopback names to /etc/hosts, a check that the names resolve, then the core is told. Any failed check rolls back to the local BIND",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/dns/handover/revert": {
+      "post": {
+        "operationId": "revertDNSHandover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnsConfirmBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOutBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take EasyIMS's DNS back from EasyDNS: BIND starts again and the resolver points at it. A deployment-history rollback to a version from before the handover does the same",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/dns/lookup": {
+      "post": {
+        "operationId": "lookupDNS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnsLookupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSLookupAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask one of the core's EasyDNS servers a question through the core (the core rate-limits it: 429 with Retry-After). 409 when the core owns no EasyDNS",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/dns/publish": {
+      "post": {
+        "operationId": "publishDNSRecords",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send the IMS zone records to the core now (EasyIMS also does it by itself when they change, and at least every 10 minutes). Needs a core that owns an EasyDNS",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.write"
+      }
+    },
+    "/dns/records": {
+      "get": {
+        "operationId": "getDNSRecords",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSRecordsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The IMS zones and records EasyIMS publishes to the core (names absolute, loopback names left out) with each record's reason, and the result of the last push",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/dns/servers": {
+      "get": {
+        "operationId": "getDNSServers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSServers"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The EasyDNS pair the core owns, as the core's manifest and cluster model describe it, and EasyIMS's own DNS mode. Read from what the heartbeat last fetched: asks nothing",
+        "tags": [
+          "dns"
+        ],
+        "x-permission": "config.read"
+      }
+    },
+    "/ha/archives": {
+      "get": {
+        "description": "Each archive (/var/lib/easyims/ha/archive/\u003cUTC time\u003e/) holds a dump of each MariaDB database with the reason; the newest three are kept. Needs ha.read.",
+        "operationId": "listHAArchives",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAArchivesBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The data archives this node took before re-seeds",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/cluster": {
+      "get": {
+        "description": "Always four pairs in the order core, ims, epdg, dns, each with its nodes, floating addresses and health, in the same JSON as the packet core's own GET /ha/cluster. The core, ePDG and EasyDNS pairs come from the linked core's model (it sends it in its link manifest, read live and kept 3 s; the last one read is used when the core does not answer). The ims pair is this node's own view of now (source local), not the core's copy of it. Without a link, with a core that sends no cluster view, or when it cannot be read, the other three pairs are unknown (source none) with the reason; lists are never null. Per pair, switch says whether this node can switch it over now (POST /ha/cluster/switchover): the ims pair by this node's HA controller, the others through the core while it answers live (the core's own verdict). Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.",
+        "operationId": "getHACluster",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterModel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The EasyCore cluster: every pair of the stack in one model (easycore.cluster/v1)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/cluster-report": {
+      "get": {
+        "description": "Needs no sign-in; only the active node serves it (the standby has no link). GET /ha/cluster's answer with a MAC under a key both nodes derive from the pair key: the standby reads it so its page draws the same diagram. A single node answers 404.",
+        "operationId": "getHAClusterReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAClusterReportSigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The active node's cluster view, signed for its standby (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/cluster/switchover": {
+      "post": {
+        "description": "Switches the named pair (core, ims, epdg or dns) over so that the named node becomes active: the pair's active node checks that the node is its standby, heard, eligible and caught up, and releases; the standby promotes. This EasyIMS pair (ims) is switched by this node's HA controller; every other pair through the linked packet core, which reaches them all (POST /link/cluster-switchover on the core, with the link token). GET /ha/cluster says per pair whether this node can (switch.available). The node already active answers 200 with accepted false and the reason \"already active\"; any other refusal is a problem with the code ha.cluster_switchover that says why. Audited as ha.cluster_switchover. Needs ha.write (admin role only).",
+        "operationId": "switchoverHACluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterSwitchoverInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a node of any pair of the cluster active",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/core": {
+      "get": {
+        "description": "The core's nodes (one, or two when the core is itself a pair): which answered the link last and which one serves, and each IMS node's own FRR view of its BGP sessions with the core's speakers (state, uptime, prefixes sent and received, why a session went down), with each node's file sync state. The peer's view is read from its signed report (GET /ha/core-report). A single node answers with its own sessions only. Needs ha.read.",
+        "operationId": "getHACore",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HACoreBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The linked packet core and each IMS node's BGP sessions to it",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/core-diagram": {
+      "get": {
+        "description": "What EasyOpen5GS's HA page draws its diagram from: the core's HA status, both core nodes' identities, its view of this EasyIMS pair and its routing status, with this pair's own report of now. available=false with the reason when there is no link or the core does not answer. Kept 2.5 s. Needs ha.read; the standby serves it without a sign-in, read from the active node's signed report.",
+        "operationId": "getHACoreDiagram",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HACoreDiagramBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The linked core's HA diagram inputs (its GET /link/ha), read live",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/core-diagram-report": {
+      "get": {
+        "description": "Needs no sign-in; only the active node serves it (the standby has no link). GET /ha/core-diagram's answer with a MAC under a key both nodes derive from the pair key: the standby reads it so its page draws the same diagram. A single node answers 404.",
+        "operationId": "getHACoreDiagramReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HACoreDiagramReportSigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The active node's core diagram, signed for its standby (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/core-report": {
+      "get": {
+        "description": "Needs no sign-in; the standby serves it too. The BGP neighbors this node's FRR reports and its file sync state, with a MAC under a key both nodes derive from the pair key. The active node reads its peer's report this way for GET /ha/core. A single node answers 404.",
+        "operationId": "getHACoreReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HACoreReportSigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's own view of its BGP sessions, signed for its peer (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/dissolve": {
+      "post": {
+        "description": "Runs easyims-agent ha dissolve: only on the active node while the peer is silent and announces nothing (power it off first). The controller stops, the identity and keys move aside, the HA units and the pair link go, and the plan in force is redeployed as a single node (the web UI restarts). dry_run lists the steps; a real run needs the confirmation \"dissolve the pair\" and runs in the background (GET /ha/operation). Audited as ha.dissolve. Needs ha.write.",
+        "operationId": "dissolveHAPair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HADissolveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Dissolve the pair: this active node stays as a single node",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/events": {
+      "get": {
+        "description": "This node's role changes with their reasons and the controller's alerts raised and cleared (from its journal), and the HA actions of the audit log (ha.*), newest first. Needs ha.read.",
+        "operationId": "listHAEvents",
+        "parameters": [
+          {
+            "description": "Only one kind of event",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "default": "all",
+              "description": "Only one kind of event",
+              "enum": [
+                "all",
+                "role",
+                "alert",
+                "action"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How far back",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 14,
+              "description": "How far back",
+              "format": "int64",
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAEventsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "HA history: role changes, alerts and actions",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/files": {
+      "get": {
+        "description": "The last pass of the standby's file sync (what it copies from the active node: the SMSC, MMSC and Asterisk databases, voicemail and MMS content): when, whether it succeeded, what it checked, wrote and moved to the trash, and the trees whose deletions the guard refused. An active node publishes none (known=false). Needs ha.read.",
+        "operationId": "getHAFiles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAFilesBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's file sync state",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/force": {
+      "post": {
+        "description": "The controller gives the IMS up now, even with no standby able to take over: the service stops if none does. Needs the typed confirmation \"release node \u003cid\u003e\". A forced promotion is not offered here: the node to promote has no web UI while it is not active (run easyims-agent ha promote --force there). Audited as ha.force_release; the controller logs it with the caller. Needs ha.write (admin role only).",
+        "operationId": "forceHARelease",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HAForceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Force this active node to release the IMS now",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/leave/finish": {
+      "post": {
+        "description": "Runs easyims-agent ha leave again on a node whose leave stopped after its identity moved aside (the node then serves this API as a single node). It goes on from where it stopped and does not ask the other node again; on a node of a pair it is refused (leave from the standby page). Audited as ha.leave. Needs ha.write.",
+        "operationId": "finishHALeave",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Finish a leave that stopped half-way",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/maintenance": {
+      "post": {
+        "description": "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).",
+        "operationId": "setHAMaintenance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HAMaintenanceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAStatusBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn maintenance mode on or off",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/operation": {
+      "get": {
+        "description": "Steps, notes and the result of the last operation the agent ran for this page. Needs ha.read.",
+        "operationId": "getHAOperation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The last HA operation's progress (dissolve, upstream router, transit BFD)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/pairing": {
+      "get": {
+        "description": "This node (its certificate fingerprint, WireGuard public key, interfaces and identity), the open join code's state on a joining node (never the code), the join's progress, and the pairing session on the node the pair is made from (never the code). Needs ha.read.",
+        "operationId": "getHAPairing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAPairingBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The pairing wizard's state on this node",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/pairing/offer": {
+      "delete": {
+        "description": "The code stops working at once. Refused while the join runs. Audited as ha.pairing.offer_cancel. Needs ha.write.",
+        "operationId": "cancelHAJoinCode",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel the open join code",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      },
+      "post": {
+        "description": "Makes this node's WireGuard key and a join code valid 15 minutes, used once and burnt after five wrong attempts. The answer shows the code once, with this node's certificate fingerprint and WireGuard public key: enter the code on the node the pair is made from and confirm the fingerprint there. A new code replaces an open one. Refused on a node that is already paired. Audited as ha.pairing.offer. Needs ha.write.",
+        "operationId": "createHAJoinCode",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAOffer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a one-time join code on the node that joins (node b)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/pairing/peer-certificate": {
+      "get": {
+        "description": "The agent connects to the address on this product's web UI port (the caller cannot choose another), runs the TLS handshake only, without trusting the certificate, sends nothing after it and returns the leaf certificate's SHA-256 fingerprint and subject, for the operator to compare with the joining node's page before anything is sent. 5 s timeout. Refused (400): anything but an IPv4 address; loopback, link-local, multicast, unspecified and broadcast addresses; this node's own addresses and the IMS's service addresses. 10 probes a minute per session (429). Every probe is audited as ha.pairing.peer_certificate with its target. Needs ha.write.",
+        "operationId": "getHAPeerCertificate",
+        "parameters": [
+          {
+            "description": "The joining node's management IPv4 address (no port: the port is this product's web UI port)",
+            "explode": false,
+            "in": "query",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The joining node's management IPv4 address (no port: the port is this product's web UI port)",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the joining node's HTTPS certificate fingerprint",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/pairing/peer/bundle": {
+      "post": {
+        "description": "No sign-in: the bundle is sealed (AES-256-GCM) with a key derived from the join code and must carry a one-time nonce of a hello this node answered. Once it opens, the code is used and this node joins the pair as the standby (its API then serves the standby page). Rate limited. Audited as ha.pairing.peer_bundle.",
+        "operationId": "haPeerBundle",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BundleMsg"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pairing, joining node: receive the sealed pair bundle (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/pairing/peer/hello": {
+      "post": {
+        "description": "No sign-in: the message carries an HMAC made with a key derived from the join code and this node's certificate fingerprint. Wrong proofs count against the code (burnt at five); replays and messages more than two minutes from this node's clock are refused. Rate limited per source address. Audited as ha.pairing.peer_hello.",
+        "operationId": "haPeerHello",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Hello"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelloReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pairing, joining node: node a proves the join code (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/pairing/peer/rekey": {
+      "post": {
+        "description": "No sign-in: the other node of the pair sends the steps of a key rotation (prepare, commit, confirm, abort). Each message carries an HMAC made with a key derived from the pair key, a time within two minutes of this node's clock and a one-time nonce; a message without a valid proof is refused without a reason, and the reply carries a proof of its own. The messages hold public keys only. Rate limited per source address. Audited as ha.pairing.peer_rekey.",
+        "operationId": "haPeerRekey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RekeyMsg"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RekeyReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pair link key rotation, other node's message (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/pairing/peer/retry": {
+      "post": {
+        "description": "No sign-in: authenticated with the join code's key, within 24 hours of the bundle. Runs ha join again on the bundle this node holds. Also served by a standby. Rate limited. Audited as ha.pairing.peer_retry.",
+        "operationId": "haPeerRetry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Retry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pairing, joining node: run the join again (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/pairing/progress": {
+      "get": {
+        "description": "No sign-in: the steps of ha join with their notes (no secret: the commands never print one). Also served by a standby, so node a and the standby page follow the join through the restart into the standby page.",
+        "operationId": "haJoinProgress",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pairing, joining node: the join's progress (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/pairing/session": {
+      "delete": {
+        "description": "Removes the session and the join code it held. Refused while it runs. Audited as ha.pairing.cancel. Needs ha.write.",
+        "operationId": "cancelHAPairing",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget a pairing session that is not running",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      },
+      "post": {
+        "description": "Connects to the joining node over HTTPS pinned to the confirmed fingerprint and proves the join code (the code itself is never sent), then runs the pre-checks and ha adopt --dry-run (or, mode replace, ha replace --dry-run) and returns the step list. Nothing changes until POST /ha/pairing/session/confirm. Audited as ha.pairing.check. Needs ha.write.",
+        "operationId": "startHAPairing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HAPairStartInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAPairSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Check a pairing: greet the joining node, run the pre-checks and the dry run",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/pairing/session/confirm": {
+      "post": {
+        "description": "Runs adopt (or replace) for real, makes the bundle in memory, sends it sealed to the joining node and follows its join. This node keeps serving: registrations and calls stay up. Audited as ha.pairing.start. Needs ha.write.",
+        "operationId": "confirmHAPairing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAPairSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run the checked pairing",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/pairing/session/retry": {
+      "post": {
+        "description": "Goes on from the stage that failed (each step is idempotent); a failed join on the other node is run again there. Audited as ha.pairing.retry. Needs ha.write.",
+        "operationId": "retryHAPairing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAPairSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Resume a failed pairing",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/rekey": {
+      "post": {
+        "description": "Runs easyims-agent ha rekey on this node, either role: new keys are made and staged on both nodes, the public keys are exchanged over the management network (each message carries a proof made with the pair key), then both nodes switch together and the pair link ha0 is made again. ha0 is down for about 2 to 5 seconds; the management heartbeat keeps the pair up (the controller counts the peer lost only when neither heartbeat path hears it for 3 s). The old keys stay on each node until the other confirmed the new link and are put back if it does not. Runs in the background (GET /ha/operation); dry_run lists the steps. Audited as ha.rekey (and ha.rekey.finished with the outcome). Needs ha.write.",
+        "operationId": "rekeyHAPairLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HARekeyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rotate the pair link's WireGuard keys",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/reseed": {
+      "post": {
+        "description": "Asks the controller to rebuild the standby's databases from the active node: the standby archives its data first (newest three kept, GET /ha/archives), then the active node re-seeds it. The standby cannot take over until it is seeded again. Audited as ha.reseed. Needs ha.write.",
+        "operationId": "reseedHAStandby",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Re-seed the standby's data",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/role": {
+      "get": {
+        "description": "Needs no sign-in. A single node answers paired=false. On a pair the answer comes from the controller's published status; a missing or stale status reads as role unknown (not active). The standby's web UI and API clients that store both node addresses use it to find the active node.",
+        "operationId": "getHARole",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HARoleInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's role in its high-availability pair (public)",
+        "tags": [
+          "high-availability"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/settings": {
+      "get": {
+        "description": "The node identity (node.yaml: the four addresses of each node, the upstream router, transit BFD), the peer's upstream router and transit BFD from its heartbeats, the routing settings' BFD on the transit interface, the heartbeat paths and the pair link, the controller's fixed timers with why they are fixed, and the files HA owns. Needs ha.read.",
+        "operationId": "getHASettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASettingsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's HA settings, the peer's reported ones and the fixed timers",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/settings/transit-bfd": {
+      "put": {
+        "description": "Writes transit_bfd in node.yaml and restarts the controller, which renders frr.conf again. BFD runs only when the routing settings' BFD is on as well. Set it on both nodes. Audited as ha.settings.transit_bfd. Needs ha.write.",
+        "operationId": "setHATransitBFD",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HATransitBFDInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn OSPF BFD on the transit interface on or off for this node",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/settings/upstream": {
+      "put": {
+        "description": "Runs easyims-agent ha set-upstream on this node: refuses a router the walk from this node's router-LSA does not reach, writes node.yaml and restarts the controller (it resumes its role). Both nodes must carry the same value. dry_run lists the steps only. Audited as ha.settings.upstream. Needs ha.write.",
+        "operationId": "setHAUpstream",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HAUpstreamInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set this node's upstream router",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
+      }
+    },
+    "/ha/status": {
+      "get": {
+        "description": "Role, term and floating cost, data term, this node's OSPF reading (attached to the upstream router, DR, who holds the floating addresses, exclusive), eligibility, the action in progress, health and failing units, the watchdog, alerts, heartbeats per path, replication position, maintenance mode and the last transition with its reason. The standby serves the same answer read-only without a sign-in (it holds no secrets). Needs ha.read.",
+        "operationId": "getHAStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAStatusBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's high-availability status, with its view of the peer",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.read"
+      }
+    },
+    "/ha/switchover": {
+      "post": {
+        "description": "Asks the controller for a planned switchover: this active node releases (the IMS services stop, the service addresses move) and the standby takes over once it is eligible and exclusive. Allowed in maintenance mode. Calls in progress end; phones re-register on the new node. Audited as ha.switchover. Needs ha.write (admin role only).",
+        "operationId": "switchoverHA",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchoverResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch the pair over to the other node",
+        "tags": [
+          "high-availability"
+        ],
+        "x-permission": "ha.write"
       }
     },
     "/history/{kind}": {
@@ -40177,6 +45792,49 @@
           }
         },
         "summary": "Set the time sources; chrony checks the configuration, restarts, and the previous one comes back if it fails",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/time/core": {
+      "put": {
+        "description": "on=true (the default) makes the linked EasyOpen5GS core's NTP service addresses this host's preferred chrony sources; the other sources stay as fallback. Both nodes of a pair follow it. The link writes its own source file (/etc/chrony/sources.d/easyims-core.sources) and chrony re-reads its sources without a restart.",
+        "operationId": "putHostTimeCore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutHostTimeCoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take this host's time from the linked core's NTP service, or stop",
         "tags": [
           "system"
         ],

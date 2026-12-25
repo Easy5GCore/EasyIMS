@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/paulmataruso/easyims/internal/cluster"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/version"
 )
@@ -56,6 +58,14 @@ type Link struct {
 	// CoreMode and ManifestRevision are from the last manifest refresh.
 	CoreMode         string `json:"core_mode,omitempty"`
 	ManifestRevision int64  `json:"manifest_revision,omitempty"`
+	// Nodes are the core's nodes when it is a high-availability pair (from
+	// its manifest's api_nodes); empty: Base is the only address.
+	Nodes []LinkNode `json:"nodes,omitempty"`
+	// ActiveNode is the node that answered last: tried first.
+	ActiveNode string `json:"active_node,omitempty"`
+	// CoreNTP is the core's NTP service addresses from the last manifest
+	// (this host's preferred time sources unless turned off).
+	CoreNTP []string `json:"core_ntp,omitempty"`
 }
 
 // Has reports whether the link was granted a scope.
@@ -66,6 +76,62 @@ func (l *Link) Has(scope string) bool {
 		}
 	}
 	return false
+}
+
+// LinkNode is one node of a high-availability core.
+type LinkNode struct {
+	Node     string `json:"node"`
+	Hostname string `json:"hostname,omitempty"`
+	Base     string `json:"base_url"`
+	CAPEM    string `json:"ca_pem"`
+	Pin      string `json:"pin"`
+	// Role is the node's role in the last manifest read.
+	Role string `json:"role,omitempty"`
+}
+
+// linkNodes turns a manifest's api_nodes into link nodes; nodes that don't
+// check are left out (logged by the caller).
+func linkNodes(in []CoreAPINode) ([]LinkNode, []error) {
+	var out []LinkNode
+	var errs []error
+	seen := map[string]bool{}
+	for _, n := range in {
+		if err := CheckAPINode(n); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if seen[n.Node] {
+			errs = append(errs, fmt.Errorf("node %s is listed twice", n.Node))
+			continue
+		}
+		seen[n.Node] = true
+		pin, err := Pin([]byte(n.CAPEM))
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		out = append(out, LinkNode{Node: n.Node, Hostname: n.Hostname, Base: strings.TrimSuffix(n.URL, "/"), CAPEM: n.CAPEM, Pin: pin, Role: n.Role})
+	}
+	return out, errs
+}
+
+// mergeNodes updates the known nodes from a manifest's. A node the manifest
+// leaves out is kept (a newly active node lists its peer only once it has
+// read the peer's record); a manifest with none (a single core, or an
+// older one) clears them: the paired address alone, as before.
+func mergeNodes(old, fresh []LinkNode) []LinkNode {
+	if len(fresh) == 0 {
+		return nil
+	}
+	out := slices.Clone(fresh)
+	for _, o := range old {
+		if !slices.ContainsFunc(fresh, func(n LinkNode) bool { return n.Node == o.Node }) {
+			o.Role = ""
+			out = append(out, o)
+		}
+	}
+	slices.SortFunc(out, func(a, b LinkNode) int { return strings.Compare(a.Node, b.Node) })
+	return out
 }
 
 // Service holds the link and talks to the core.
@@ -86,9 +152,70 @@ type Service struct {
 	// Devices lists the device of each subscriber for the core (the
 	// Subscribers page's Device column); nil: none are sent.
 	Devices func(ctx context.Context) ([]DeviceReport, error)
+	// HAPair describes this EasyIMS's high-availability pair for the core
+	// (its HA page draws both IMS nodes); nil, or a nil answer: a single
+	// node, and the heartbeat carries no pair.
+	HAPair func(ctx context.Context) *Pair
+	// Switchover runs a switchover of this pair the core handed over with
+	// its answer to the pair-state post (RunPair), with the same checks as
+	// the API's own (and audits it); nil: the feature is not sent and no
+	// command is taken.
+	Switchover func(ctx context.Context, cmd SwitchCommand) SwitchOutcome
+	// TimeFromCore makes the core's NTP servers this host's preferred time
+	// sources (empty: none); nil: not wired.
+	TimeFromCore func(ctx context.Context, servers []string) error
+	// AfterBeat runs after a heartbeat the core accepted, with the manifest
+	// just read (the DNS publisher); nil: not wired.
+	AfterBeat func(ctx context.Context, c *Client, l *Link, m *CoreInfo)
 
 	mu       sync.Mutex
 	devState devicesState
+
+	// pairMu guards corePair and corePairAt: the core's own pair report
+	// from its last manifest read.
+	pairMu     sync.Mutex
+	corePair   *Pair
+	corePairAt time.Time
+
+	// clusterMu guards kept and keptAt: the core's cluster model from its
+	// last manifest read.
+	clusterMu sync.Mutex
+	kept      *cluster.Model
+	keptAt    time.Time
+
+	// dnsMu guards keptDNS and keptDNSAt: the manifest's dns object.
+	dnsMu     sync.Mutex
+	keptDNS   *CoreDNS
+	keptDNSAt time.Time
+
+	// activeMu guards active: the node that answered last, as the clients
+	// report it (persisted by Beat).
+	activeMu sync.Mutex
+	active   string
+
+	// ranMu guards ran: the IDs of the core's switchover commands taken
+	// lately (each is run once).
+	ranMu sync.Mutex
+	ran   []string
+}
+
+// noteActive records the node that answered a call.
+func (s *Service) noteActive(node string) {
+	if node == "" {
+		return
+	}
+	s.activeMu.Lock()
+	s.active = node
+	s.activeMu.Unlock()
+}
+
+func (s *Service) activeNode(l *Link) string {
+	s.activeMu.Lock()
+	defer s.activeMu.Unlock()
+	if s.active != "" {
+		return s.active
+	}
+	return l.ActiveNode
 }
 
 // New returns the service.
@@ -187,7 +314,45 @@ func (s *Service) newClient(l *Link, token string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{Base: l.Base, Token: token, HTTP: hc, Sleep: s.Sleep}, nil
+	c := &Client{Base: l.Base, Token: token, HTTP: hc, Sleep: s.Sleep}
+	if len(l.Nodes) == 0 {
+		return c, nil
+	}
+	// A pair: each node with its own CA, the node last seen active first;
+	// the address paired with comes last when it is none of the nodes'.
+	active := s.activeNode(l)
+	nodes := slices.Clone(l.Nodes)
+	slices.SortStableFunc(nodes, func(a, b LinkNode) int {
+		switch {
+		case a.Node == active && b.Node != active:
+			return -1
+		case b.Node == active && a.Node != active:
+			return 1
+		}
+		return 0
+	})
+	paired := false
+	for _, n := range nodes {
+		nh, err := mk([]byte(n.CAPEM))
+		if err != nil {
+			continue
+		}
+		c.Endpoints = append(c.Endpoints, Endpoint{Node: n.Node, Base: n.Base, HTTP: nh})
+		paired = paired || strings.EqualFold(strings.TrimSuffix(n.Base, "/"), strings.TrimSuffix(l.Base, "/"))
+	}
+	if !paired {
+		c.Endpoints = append(c.Endpoints, Endpoint{Base: l.Base, HTTP: hc})
+	}
+	c.Base, c.HTTP = c.Endpoints[0].Base, c.Endpoints[0].HTTP
+	return c, nil
+}
+
+// Done records which node answered c's calls (the next client tries it
+// first); callers that keep a client call it when they are finished.
+func (s *Service) Done(c *Client) {
+	if c != nil {
+		s.noteActive(c.Answered)
+	}
 }
 
 // Client returns a client with the link token, and the link.
@@ -303,6 +468,11 @@ type Routing struct {
 	NextHop      string
 	Pools        []string
 	Revision     int64
+	// NextHopFloating, ASN and Peers: the core's HA pair, as newer cores
+	// describe it (Peers from peering_addresses on older ones).
+	NextHopFloating bool
+	ASN             uint32
+	Peers           []CoreBGPNode
 }
 
 // Refresh reads the core manifest and hands its UE routing on (Routing).
@@ -311,16 +481,126 @@ func (s *Service) Refresh(ctx context.Context, c *Client) (*CoreInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.setCorePair(SanitisePair(m.Pair))
+	s.KeepCluster(m.Cluster)
+	s.keepDNS(m.DNS)
 	if s.Routing != nil {
 		pools := m.UERouting.Pools
 		if pools == nil {
 			pools = []string{}
 		}
-		if err := s.Routing(ctx, Routing{Mode: m.Mode, AnnouncesBGP: m.UERouting.AnnouncesBGP, NextHop: m.UERouting.NextHop, Pools: pools, Revision: m.Revision}); err != nil && s.log != nil {
+		r := Routing{Mode: m.Mode, AnnouncesBGP: m.UERouting.AnnouncesBGP, NextHop: m.UERouting.NextHop, Pools: pools, Revision: m.Revision,
+			NextHopFloating: m.UERouting.NextHopFloating, ASN: m.BGP.LocalASN, Peers: m.BGP.Speakers()}
+		if err := s.Routing(ctx, r); err != nil && s.log != nil {
 			s.log.Warn("core link: UE pool routing view not recorded", "err", err)
 		}
 	}
 	return m, nil
+}
+
+// keepDNS keeps the manifest's dns object (nil: an older core) with the
+// time it was read.
+func (s *Service) keepDNS(d *CoreDNS) {
+	s.dnsMu.Lock()
+	s.keptDNS, s.keptDNSAt = d, time.Now()
+	s.dnsMu.Unlock()
+}
+
+// DNS is the core's dns object from the last manifest read and when it was
+// read; nil when none was read or the core sends none.
+func (s *Service) DNS() (*CoreDNS, time.Time) {
+	s.dnsMu.Lock()
+	defer s.dnsMu.Unlock()
+	return s.keptDNS, s.keptDNSAt
+}
+
+// KeepCluster keeps the cluster model of a manifest just read (nil, from an
+// older core, clears it) with the time it was read.
+func (s *Service) KeepCluster(m *cluster.Model) {
+	s.clusterMu.Lock()
+	s.kept, s.keptAt = m, time.Now()
+	s.clusterMu.Unlock()
+}
+
+// Cluster is the core's cluster model from the last manifest read and when
+// it was read; nil when none was read or the core sends none.
+func (s *Service) Cluster() (*cluster.Model, time.Time) {
+	s.clusterMu.Lock()
+	defer s.clusterMu.Unlock()
+	return s.kept, s.keptAt
+}
+
+// followCore keeps the core's build on the link current: it was captured at
+// pairing and went stale on every core upgrade. The version comes from the
+// manifest of the node that answered (an HA pair may run two builds for a
+// while); an empty one (an older core) leaves what is known.
+func (l *Link) followCore(version string) {
+	if version != "" {
+		l.CoreVersion = version
+	}
+}
+
+// heartbeatStatus is the status map of every heartbeat. The version rides
+// inside it (not as a new top-level field) so a newer EasyIMS still works
+// against an older core, which keeps the value on its link row when it
+// reads one.
+func heartbeatStatus() map[string]any {
+	return map[string]any{"mode": "subscribers_only", "version": version.Version}
+}
+
+// Pair is this EasyIMS's high-availability pair as the heartbeat reports it
+// (status.pair): the node sending the heartbeat and both nodes.
+type Pair struct {
+	Node  string     `json:"node"`
+	Nodes []PairNode `json:"nodes"`
+	// Health is the pair's links as the sending node's controller sees
+	// them; a field it cannot tell is left out.
+	Health *PairHealth `json:"health,omitempty"`
+	// Service is the pair's floating service /32s, as plain addresses
+	// (sorted, at most MaxPairService).
+	Service []string `json:"service,omitempty"`
+}
+
+// PairHealth is the state of the pair's links: the pair link (WireGuard),
+// the management heartbeat and the database replication.
+type PairHealth struct {
+	LinkUp         *bool    `json:"link_up,omitempty"`
+	HeartbeatUp    *bool    `json:"heartbeat_up,omitempty"`
+	ReplicationOK  *bool    `json:"replication_ok,omitempty"`
+	ReplicationLag *float64 `json:"replication_lag_seconds,omitempty"`
+	// ReplicationFrom is the node the data flows from (the active one).
+	ReplicationFrom string `json:"replication_from,omitempty"`
+}
+
+// PairNode is one IMS node of the pair.
+type PairNode struct {
+	ID         string `json:"id"`
+	Hostname   string `json:"hostname"`
+	Role       string `json:"role"`
+	Management string `json:"management"`
+	BGPAddress string `json:"bgp_address"`
+	// Transit and Link are the node's own L3 transit address (its OSPF
+	// interface) and its pair link (ha0) address, from the node identity;
+	// empty when not set. The core's cluster view shows them.
+	Transit string `json:"transit,omitempty"`
+	Link    string `json:"link,omitempty"`
+	// Version is the node's EasyIMS version, as last heard for the peer
+	// (empty when unknown).
+	Version string `json:"version"`
+	// Holds is whether the node announces the service /32s now; nil when
+	// the sender cannot tell.
+	Holds *bool `json:"holds,omitempty"`
+}
+
+// status is heartbeatStatus with the pair when this node is in one.
+func (s *Service) status(ctx context.Context) map[string]any {
+	st := heartbeatStatus()
+	if s.HAPair != nil {
+		if p := s.HAPair(ctx); p != nil {
+			st["pair"] = p
+		}
+	}
+	return st
 }
 
 // Beat sends one heartbeat and records the contact (or the failure).
@@ -329,20 +609,38 @@ func (s *Service) Beat(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var mode string
+	var mode, version string
 	var rev int64
-	err = c.Heartbeat(ctx, map[string]any{"mode": "subscribers_only"})
+	var nodes []LinkNode
+	var ntp []string
+	gotManifest := false
+	var got *CoreInfo
+	err = c.Heartbeat(ctx, s.status(ctx))
 	if err == nil {
 		// The manifest refresh feeds the pool routes card; its failure is
 		// the heartbeat's failure too, so it shows on the link.
 		m, rerr := s.Refresh(ctx, c)
 		err = rerr
 		if m != nil {
-			mode, rev = m.Mode, m.Revision
+			got = m
+			mode, rev, gotManifest = m.Mode, m.Revision, true
+			version = m.Product.Version
+			ntp = NTPServers(m.NTP.Servers)
+			var bad []error
+			nodes, bad = linkNodes(m.APINodes)
+			for _, e := range bad {
+				if s.log != nil {
+					s.log.Warn("core link: a node in the manifest's api_nodes is left out", "err", e)
+				}
+			}
 		}
 	}
+	s.Done(c)
 	if err == nil {
 		s.sendDevices(ctx, c, l.LinkID, time.Now())
+		if s.AfterBeat != nil && got != nil {
+			s.AfterBeat(ctx, c, l, got)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -351,6 +649,17 @@ func (s *Service) Beat(ctx context.Context) error {
 			cur.LastError = err.Error()
 		} else {
 			cur.LastError, cur.LastContact, cur.CoreMode, cur.ManifestRevision = "", time.Now().UTC(), mode, rev
+		}
+		if gotManifest {
+			cur.Nodes = mergeNodes(cur.Nodes, nodes)
+			cur.followCore(version)
+			cur.CoreNTP = ntp
+		}
+		if a := s.activeNode(cur); a != "" && len(cur.Nodes) > 0 {
+			cur.ActiveNode = a
+		}
+		if len(cur.Nodes) == 0 {
+			cur.ActiveNode = ""
 		}
 		_ = s.save(ctx, cur)
 	}
@@ -367,6 +676,9 @@ func (s *Service) Run(ctx context.Context) {
 			if err := s.Beat(ctx); err != nil && s.log != nil {
 				s.log.Warn("core link: heartbeat", "err", err)
 			}
+		}
+		if err := s.SyncTime(ctx); err != nil && s.log != nil {
+			s.log.Warn("core link: time sources", "err", err)
 		}
 		select {
 		case <-ctx.Done():

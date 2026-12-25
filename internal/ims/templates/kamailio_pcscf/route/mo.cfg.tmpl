@@ -55,7 +55,19 @@ route[MO]
 	} else if (pcscf_assert_identity("pcscf_location", "$(fu{tobody.uri})")) {
 		# For broken SIP implementation in Samsung devices
 		if ($fu =~ "tel:.*") {
+[[- if .ExtraHomeDomains]]
+			# EasyIMS: completed with the home domain the phone registered
+			# in (that of its default public identity), which is one of the
+			# additional home domains (IMS setup → Network identity) or
+			# NETWORKNAME.
+			$var(home_domain) = $(pcscf_asserted_identity{uri.host});
+			if ($(var(home_domain){s.len}) == 0) {
+				$var(home_domain) = "NETWORKNAME";
+			}
+			$var(new_hdr) = $(fu{tobody.uri}) + "@" + $var(home_domain);
+[[- else]]
 			$var(new_hdr) = $(fu{tobody.uri}) + "@NETWORKNAME";
+[[- end]]
 			$var(new_hdr) = $(var(new_hdr){re.subst,/tel:/sip:/g});
 			append_hf("P-Asserted-Identity: <$var(new_hdr)>\r\n");
 			$fu = $var(new_hdr);

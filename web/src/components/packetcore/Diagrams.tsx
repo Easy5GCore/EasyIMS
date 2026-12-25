@@ -6,6 +6,7 @@
 // arrows for requests, dashed for the way back.
 import type { ReactNode } from "react";
 import { type Schemas } from "@/lib/api";
+import { CoreNeighborsList } from "./CoreNeighbors";
 
 type State = Schemas["CoreState"];
 
@@ -626,5 +627,12 @@ export function RequirementDiagram({
 }): ReactNode {
   const spec = specFor(k, d);
   if (!spec) return null;
+  if (k === "routing")
+    return (
+      <>
+        <Diagram spec={spec} />
+        <CoreNeighborsList r={d.ue_routing} />
+      </>
+    );
   return <Diagram spec={spec} />;
 }

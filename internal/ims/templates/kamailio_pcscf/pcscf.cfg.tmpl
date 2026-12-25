@@ -43,6 +43,11 @@ listen=tcp:[[sipHost .PCSCF.IP]]:[[.PCSCF.Port]]
 [[if gt .Video.MaxKbps 0]]#!define VIDEO_MAX_KBPS [[.Video.MaxKbps]][[else]]##!define VIDEO_MAX_KBPS 0[[end]]
 
 alias=pcscf.[[.Domain]]
+[[- range .ExtraHomeDomains]]
+// Additional home domain [[.N]] (IMS setup → Network identity): this P-CSCF
+// serves its UEs too.
+alias=pcscf.[[.Domain]]
+[[- end]]
 
 // The I-CSCF, where the P-CSCF sends every REGISTER (TS 24.229 5.2.2.1).
 #!define ICSCF_URI "sip:icscf.[[.Domain]]:[[.ICSCF.Port]]"

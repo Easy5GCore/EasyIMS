@@ -592,6 +592,16 @@ Ubuntu 26.04. Plain **static** UE pool routes via the core work too; the session
 withdrawal when the pools go away and a quick switch to a second core. See
 [Dynamic routing](../../web/src/docs/network/dynamic-routing.md).
 
+### High-availability core (active/standby pair)
+
+When the core is an active/standby pair, only the active node announces the UE pools, and the UPF has a floating address that moves with it.
+
+- **Peer with both nodes.** Add one BGP neighbor per node, using each node's loopback address (for example `192.0.2.11` and `192.0.2.12`). The standby's session stays up and carries no pools until it takes over.
+- **Fallback through the floating address.** For each pool, use **Learned, static fallback** with the UPF's floating address (for example `198.51.100.10`) as the gateway and turn on **Resolve the gateway through routing**. The address is not on a subnet of the EasyIMS host; FRR resolves it through the routing table (learned over OSPF), so the fallback follows it to whichever node is active.
+- **What the review warns.** FRR holds this fallback, so while FRR is stopped or restarting the pool has no fallback route.
+- **Linked EasyOpen5GS.** With a linked EasyOpen5GS core, **Packet core**, **Core UE pool routes** proposes both neighbors and the fallbacks. It stages them on the Network page, where you review and apply them.
+- **The link follows the active node.** Only the active node serves the link API; the standby answers `503 ha.standby`. Each node has its own certificate authority, and the core's manifest lists both nodes with their API address and CA. EasyIMS reads that list over the connection it already trusts and tries the node that answered last first. When a node says it is the standby, or can't be reached, EasyIMS moves to the other node. A switchover needs no new pairing. **Packet core** shows both nodes on the link card and which one answers. The firewall must let EasyIMS reach the API port on both nodes' management addresses.
+
 ## DNS
 
 - **Phones don't need EasyIMS's DNS.** They get the P-CSCF address in the PCO; the SMF hands them

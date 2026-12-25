@@ -110,7 +110,7 @@ var Components = []string{"pcscf", "icscf", "scscf", "pyhss", "rtpengine", "dns"
 // startOrder is the order services are started in (dependencies first).
 func startOrder(s Site) []string {
 	var out []string
-	if s.DNS.Mode == "bind" {
+	if s.DNS.Mode == "bind" || s.DNS.Mode == "easydns" {
 		out = append(out, "named.service")
 	}
 	if s.CHFGateway() {
@@ -172,6 +172,17 @@ func (st *State) Live() Site {
 	s := *st.Applied
 	s.Metrics.normalize()
 	return s
+}
+
+// liveSite is the site in force (the last one deployed); nil when none
+// was or it can't be read.
+func (p *Provisioner) liveSite(ctx context.Context) *Site {
+	st, err := p.Load(ctx)
+	if err != nil || !st.Deployed {
+		return nil
+	}
+	s := st.Live()
+	return &s
 }
 
 // Load returns the saved state, or defaults when nothing was saved.
@@ -726,7 +737,7 @@ func (p *Provisioner) Preview(ctx context.Context, s Site, validate bool, overwr
 		out.Files = append(out.Files, pf)
 	}
 	sort.SliceStable(out.Files, func(i, j int) bool { return out.Files[i].Component < out.Files[j].Component })
-	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s)), Old: map[string]string{}}
+	in := planInput{Site: s, Changed: map[string]bool{}, Status: p.unitStates(ctx, planUnits(s)), Old: map[string]string{}, OldSite: p.liveSite(ctx)}
 	for _, f := range files {
 		in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete, Content: f.Content})
 	}
@@ -870,6 +881,12 @@ type DeployRequest struct {
 	// Before are steps run first (a service-address change records what
 	// is in force there).
 	Before []jobs.Step
+	// After are steps run once the services are verified, before the
+	// version is recorded (the DNS handover's checks); a failed one rolls
+	// the whole deployment back.
+	After []jobs.Step
+	// Done is called once the job has finished (rolled back or not).
+	Done func(ctx context.Context, j *jobs.Job)
 	// reserved is set when the caller already reserved the components;
 	// releasing them is then the caller's job.
 	reserved bool
@@ -960,6 +977,9 @@ func (p *Provisioner) Deploy(ctx context.Context, req DeployRequest) (uint64, er
 			}
 			_ = p.audit.Write(bg, audit.Entry{Actor: actor, Action: "ims.deploy", TargetType: "ims", TargetID: s.Domain, Result: result, Error: j.Error,
 				Details: map[string]any{"job_id": jobID, "status": j.Status, "pcscf_ip": s.PCSCF.IP, "rx": s.Rx.Enabled, "n5": s.N5.Enabled, "source": req.Source}})
+			if req.Done != nil {
+				req.Done(bg, j)
+			}
 			return
 		}
 	}()
@@ -1353,6 +1373,14 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			return nil
 		}),
 		step("Reload systemd unit definitions", func(sc *jobs.StepContext) error {
+			// On a node of a high-availability pair the IMS services are
+			// tied to the HA target (their drop-ins exist before they are
+			// enabled: the agent then links them there).
+			if changed, err := p.ensureHAUnits(sc, s); err != nil {
+				return err
+			} else if changed {
+				sc.Detail("the IMS services' HA drop-ins written")
+			}
 			_, err := p.agent.UnitAction(sc, StartOrder[0], "daemon-reload")
 			return err
 		}, nil),
@@ -1362,7 +1390,7 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			// files changed restart (or reload), so a change to one part
 			// (the PSTN gateway, say) leaves the calls and registrations
 			// the others carry up.
-			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s)), Old: map[string]string{}}
+			in := planInput{Site: s, Changed: changed, DB: dbChanged, Status: p.unitStates(sc, planUnits(s)), Old: map[string]string{}, OldSite: p.liveSite(sc)}
 			for _, f := range files {
 				in.Files = append(in.Files, planFile{Path: f.Path, Component: f.Component, Delete: f.Delete, Content: f.Content})
 			}
@@ -1524,6 +1552,15 @@ func (p *Provisioner) deploySpec(req DeployRequest, s Site) jobs.Spec {
 			}
 		}
 	}
+	if len(req.After) > 0 {
+		at := len(steps)
+		for i, st := range steps {
+			if st.Name == "Record the deployed version" {
+				at = i
+			}
+		}
+		steps = append(steps[:at], append(append([]jobs.Step{}, req.After...), steps[at:]...)...)
+	}
 	steps = append(append([]jobs.Step{}, req.Before...), steps...)
 	pre := jobs.NewPrelude()
 	if len(req.Overwrite) > 0 {
@@ -1674,7 +1711,7 @@ func (p *Provisioner) prerequisitesFor(ctx context.Context, s Site) ([]agentapi.
 	}
 	out := pre[:0]
 	for _, x := range pre {
-		if x.Name == "bind" && s.DNS.Mode != "bind" {
+		if x.Name == "bind" && s.DNS.Mode != "bind" && s.DNS.Mode != "easydns" {
 			continue
 		}
 		if x.Group == agentapi.PrereqMonitoring && !s.Metrics.Enabled {

@@ -182,7 +182,7 @@ func TestN5EndCallComputesDialogEntry(t *testing.T) {
 // SUBSCRIBEs do not go through the I-CSCF (which loops on them once the
 // IMPU is de-registered).
 func TestSCSCFRouteSetForRegSubscription(t *testing.T) {
-	b, err := templates.ReadFile("templates/kamailio_scscf/kamailio_scscf.cfg")
+	b, err := templates.ReadFile("templates/kamailio_scscf/kamailio_scscf.cfg.tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}

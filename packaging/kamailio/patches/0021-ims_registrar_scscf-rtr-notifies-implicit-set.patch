@@ -6,7 +6,7 @@ The S-CSCF ended the contacts of the whole implicit set but sent the
 NOTIFY only to the subscribers of the IMPU the RTR names. pyHSS names the
 IMSI's IMPU; the P-CSCF subscribes to the default IMPU (the first
 P-Associated-URI, the MSISDN's), and so do many phones. After a GUI
-De-register they were never told (seen on VM 110: no NOTIFY at all for a
+De-register they were never told (seen on the reference lab: no NOTIFY at all for a
 phone on Wi-Fi; the P-CSCF kept the contact, its IPsec SAs and its Rx
 session until the registration expired, and Health still counted the
 phone as registered).

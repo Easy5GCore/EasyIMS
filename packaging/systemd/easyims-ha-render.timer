@@ -1,0 +1,14 @@
+[Unit]
+Description=EasyIMS HA: keep the standby node's files rendered from the replicated data
+Documentation=https://github.com/Easy5GCore/EasyIMS
+ConditionPathExists=/etc/easyims/node.yaml
+
+[Timer]
+# The active node's deployments reach the standby's files within minutes;
+# the service skips itself on the active node.
+OnBootSec=3min
+OnUnitInactiveSec=2min
+RandomizedDelaySec=15s
+
+[Install]
+WantedBy=timers.target

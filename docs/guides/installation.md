@@ -239,11 +239,11 @@ fails re-authentication. Upstream fixed it only on its master branch. So the ins
 2. installs the build dependencies it needs, and purges the ones it added when it is done;
 3. replaces the sources of four P-CSCF modules (`ims_ipsec_pcscf`, `ims_usrloc_pcscf`,
    `ims_registrar_pcscf`, `ims_qos`) with the vendored upstream master code in
-   `kamailio/upstream/`, then applies EasyIMS's patches (`packaging/kamailio/patches/`, 36 patches);
-4. configures the tree the way Ubuntu's `debian/rules` does and builds twelve modules: the four
+   `kamailio/upstream/`, then applies EasyIMS's patches (`packaging/kamailio/patches/`, 42 patches);
+4. configures the tree the way Ubuntu's `debian/rules` does and builds thirteen modules: the four
    above plus `ims_auth`, `auth`, `cdp`, `nghttp2` (the P-CSCF's listener for N5 notifications, which
-   Ubuntu doesn't package), `ims_registrar_scscf`, `ims_usrloc_scscf`, `ims_dialog` and
-   `ims_charging`;
+   Ubuntu doesn't package), `ims_registrar_scscf`, `ims_usrloc_scscf`, `ims_dialog`,
+   `ims_charging` and `ims_icscf`;
 5. checks that every module carries the installed core's exact version string and compile flags
    (Kamailio refuses a module that differs), and stops if one doesn't;
 6. installs them all together in `/usr/lib/easyims/kamailio/` with a `BUILD_INFO` file, and
