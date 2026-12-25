@@ -21,6 +21,7 @@ export const scscfRoutes: RouteDoc[] = [
       "4. REGISTER: `route(REGISTER)`. SUBSCRIBE or PUBLISH for the `reg` event: `route(SUBSCRIBE)` / `route(PUBLISH)`.\n" +
       "5. `loose_route()` consumes the S-CSCF's own Route entry; `$route_uri` keeps it for the checks below.\n" +
       "6. **Self-relay recovery**: R-URI user `mo`/`mt` (our own Record-Route entry) and a saved `$dlg_var(pstn_target)`: the R-URI is restored to the PSTN gateway's target and relayed. Some phones send ACK/BYE of a gateway call to the S-CSCF's own Record-Route URI; relayed as is, they looped to the S-CSCF itself.\n" +
+      "6a. **Gateway Contact recovery** (PSTN gateway on): R-URI user `gw` addressed to this S-CSCF with a saved `$dlg_var(gw_contact)`: the R-URI becomes the gateway's real Contact and the request is relayed. A re-INVITE/UPDATE from the gateway with the loopback Contact gets `route(GW_CONTACT)` first.\n" +
       "7. CANCEL: relayed if `t_check_trans()` finds the INVITE, else 481. ACK: relayed.\n" +
       "8. Every method except REGISTER/SUBSCRIBE: `setflag(FLT_DIALOG)` so ims_dialog tracks the dialog; with `WITH_CDR` (always defined) also `setflag(FLT_ACCT)` and `$avp(s:cdr_dst_user) = $rU`, so acc writes a CDR (and a missed-call record) with the dialled user captured before any PSTN rewriting.\n" +
       "8a. INVITE with X-EasyIMS-Charge-To (the TAS's word on who pays for a forwarded leg or a conference dial-out): with `WITH_RO`, believed only from the TAS (`$si == RO_TAS_IP`) and kept in `$avp(ro_charge_to)` and `$avp(ro_role)`; from anywhere else a warning is logged. The header is removed either way and never leaves the S-CSCF.\n" +
@@ -589,11 +590,21 @@ export const scscfRoutes: RouteDoc[] = [
   },
   {
     component: "scscf",
+    kind: "route",
+    name: "GW_CONTACT",
+    title: "Hide the gateway's loopback Contact from the phone",
+    purpose:
+      "Asterisk answers on a loopback address (`GW_IP`), and its 200 OK (or an in-dialog re-INVITE/UPDATE) carries `Contact: <sip:127.0.1.4:5060>`. A phone must not get that: some drop the call, and ICE or media can follow it. When the Contact host is `GW_IP`, the real Contact URI is saved in `$dlg_var(gw_contact)` and the header is replaced by `sip:gw@<SCSCF_CONTACT>` (this S-CSCF). It does nothing when there is no dialog to keep the original on, so the call stays as it was.\n\nThe S-CSCF record-routes, so the phone's ACK, BYE, re-INVITE and UPDATE (Route set: P-CSCF, S-CSCF) arrive here with `sip:gw@<S-CSCF>` as Request-URI; the main route restores `$dlg_var(gw_contact)` and relays to the gateway. Requests from Asterisk to the phone keep their own Route set and are untouched.",
+    ims: "Remote target: RFC 3261 12.1.2; the proxy that record-routes stays in the path (TS 24.229 5.4.3).",
+    related: ["pstn_reply", "request_route", "PSTN"],
+  },
+  {
+    component: "scscf",
     kind: "onreply_route",
     name: "pstn_reply",
     title: "Replies from the PSTN gateway",
     purpose:
-      "Runs for each reply from the gateway. A 18x with SDP and no `P-Early-Media` header gets `P-Early-Media: sendrecv`, which tells the phone to play the network's early media (ringback, carrier announcements) instead of its local ringback. Then `route(apply_privacy)`.",
+      "Runs for each reply from the gateway. A 18x with SDP and no `P-Early-Media` header gets `P-Early-Media: sendrecv`, which tells the phone to play the network's early media (ringback, carrier announcements) instead of its local ringback. A 101-299 reply first goes through `route(GW_CONTACT)`, which swaps a loopback gateway Contact for the S-CSCF. Then `route(apply_privacy)`.",
     ims: "P-Early-Media: RFC 5009; its use in IMS per TS 24.229.",
     related: ["PSTN", "PSTN_failure", "apply_privacy"],
   },
