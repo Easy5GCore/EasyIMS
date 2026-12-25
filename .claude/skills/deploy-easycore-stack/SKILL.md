@@ -199,7 +199,7 @@ PUT /core/site        body = the full site        -> saves the draft; response h
 POST /core/preview    {}                          -> files/units/network risks, "problems", "expect"
 ```
 
-Reference plan (this is `EasyOpen5GS/test/lab/vm124/site-20261217.py`; replace inputs from section 2):
+Reference plan (this is `EasyOpen5GS/test/lab/core/site-20261217.py`; replace inputs from section 2):
 
 - `core_type: "both"`; `identity`: mcc, mnc, `tacs:[1]`, network_full/short, mme_gid/code, amf_region/set/pointer, `slices`.
 - `network`: `{"mode":"l3","nat_interface":"eth0","l3":{"transit_interface":"ens19","transit_address":"<core-transit>/24",
@@ -464,7 +464,7 @@ change; tell the owner. L3 is required for the ePDG as built.
 | Core -> IMS | pcscf 10.0.50.30, Rx 10.0.50.34:3871, N5 via SCP 10.0.51.35, SMSC `sip:smsc.ims.mnc001.mcc001.3gppnetwork.org:7090;transport=tcp` |
 | Login / secrets | owner holds them; GUIs admin/admin on the lab only; tokens and VM password in gitignored `*.local.txt` |
 
-Lab automation that follows this runbook: `EasyOpen5GS/test/lab/vm124/{site-20261217.py,deploy-site.sh,suci-import.sh}`,
+Lab automation that follows this runbook: `EasyOpen5GS/test/lab/core/{site-20261217.py,deploy-site.sh,suci-import.sh}`,
 `EasyIMS/test/lab/vms/{pve-create.sh,build.sh,vm/l3.sh}`, `EasyIMS/test/lab/vowifi/epdg-vm.sh` (private lab files, not in the public repos).
 
 ## 15. Common failures and recovery
