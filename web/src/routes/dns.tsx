@@ -28,7 +28,7 @@ import {
   Spinner,
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
-import { DNSBanner, useDNSServers } from "@/components/dns/shared";
+import { DNSBanner, EasyDNSLink, useDNSServers } from "@/components/dns/shared";
 import { ServersTab } from "@/components/dns/Servers";
 import { RecordsTab } from "@/components/dns/Records";
 import { LookupTab } from "@/components/dns/Lookup";
@@ -84,6 +84,9 @@ export function DNSPage() {
         description="EasyIMS's names (pcscf, icscf, scscf, hss, tas and the SIP and Diameter records) are served by the EasyDNS pair the core owns. EasyIMS publishes its zone records to the core; the core stays EasyDNS's only owner."
         actions={<HistoryButton kind="site" />}
       />
+      <div className="mb-4">
+        <EasyDNSLink compact={tab !== "servers"} />
+      </div>
       <DNSBanner className="mb-4" />
       <ErrorBox error={servers.error ?? run.error} className="mb-4" />
       <div className="mb-4 flex justify-center">

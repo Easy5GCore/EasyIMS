@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ExternalLink, Globe } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, unwrap } from "@/lib/api";
-import { BANNER_TEXT, bannerShown, type Tone } from "@/lib/easydns";
-import { Callout } from "@/components/ui";
+import { BANNER_TEXT, bannerShown, MODE_WORDS, modeLabel, type Tone } from "@/lib/easydns";
+import { fmtRelative } from "@/lib/utils";
+import { Badge, Callout, Card, CardHeader } from "@/components/ui";
 
 /** useDNSServers reads the DNS state the sidebar, the config index and the
  * DNS page share: EasyIMS's DNS mode and what the core says of EasyDNS. */
@@ -59,5 +60,79 @@ export function DNSBanner({ className }: { className?: string }) {
         </Link>
       </span>
     </Callout>
+  );
+}
+
+/** EasyDNSLink is the card first under the page header on every tab: whether
+ * the core owns an EasyDNS pair, EasyIMS's DNS mode and the way to the core's
+ * DNS page. compact is one row, for the tabs that are not about the servers. */
+export function EasyDNSLink({ compact }: { compact?: boolean }) {
+  const { data: s } = useDNSServers();
+  if (!s) return null;
+  const open = s.core_dns_page_url ? (
+    <a
+      href={s.core_dns_page_url}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-accent hover:bg-surface-2"
+    >
+      Open The Core's DNS Page <ExternalLink className="size-3.5" />
+    </a>
+  ) : null;
+  if (compact)
+    return (
+      <Card>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[13px]">
+          <span className="flex items-center gap-2 font-semibold">
+            <Globe className="size-4" /> EasyDNS Link
+            <Badge tone={s.easydns_linked ? "ok" : "neutral"}>
+              {s.easydns_linked ? "Linked" : "Not Linked"}
+            </Badge>
+          </span>
+          <span className="text-fg-muted">
+            EasyIMS DNS Mode: <span className="text-fg">{modeLabel(s.mode)}</span>
+          </span>
+          <span className="text-fg-muted">
+            Core Linked: <span className="text-fg">{s.linked ? "Yes" : "No"}</span>
+          </span>
+          <span className="ml-auto">{open}</span>
+        </div>
+      </Card>
+    );
+  return (
+    <Card>
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Globe className="size-4" /> EasyDNS Link
+            <Badge tone={s.easydns_linked ? "ok" : "neutral"}>
+              {s.easydns_linked ? "Linked" : "Not Linked"}
+            </Badge>
+          </span>
+        }
+        description={MODE_WORDS[s.mode]?.text}
+        actions={open}
+      />
+      <dl className="grid gap-x-8 gap-y-1.5 p-4 sm:grid-cols-2">
+        <KV label="EasyIMS DNS Mode">
+          <Badge tone={s.mode === "easydns" ? "ok" : "neutral"}>{modeLabel(s.mode)}</Badge>
+        </KV>
+        <KV label="Core Linked">
+          <Badge tone={s.linked ? "ok" : "neutral"}>{s.linked ? "Yes" : "No"}</Badge>
+        </KV>
+        <KV label="Core DNS Mode">
+          {s.core_dns_mode ? modeLabel(s.core_dns_mode) : "Unknown"}
+        </KV>
+        <KV label="EasyDNS Owned By The Core">
+          <Badge tone={s.easydns_linked ? "ok" : "neutral"}>
+            {s.easydns_linked ? "Yes" : "No"}
+          </Badge>
+        </KV>
+        <KV label="Core Publishes The IMS Zones">
+          <Badge tone={s.ims_zones ? "ok" : "neutral"}>{s.ims_zones ? "Yes" : "No"}</Badge>
+        </KV>
+        {s.read_at && <KV label="Manifest Read">{fmtRelative(s.read_at)}</KV>}
+      </dl>
+    </Card>
   );
 }

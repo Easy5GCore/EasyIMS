@@ -1,9 +1,6 @@
-import { ExternalLink } from "lucide-react";
 import { type Schemas } from "@/lib/api";
 import { fmtRelative } from "@/lib/utils";
 import {
-  MODE_WORDS,
-  modeLabel,
   nodeName,
   purposeWords,
   roleTone,
@@ -60,54 +57,6 @@ export function ServersTab({ s }: { s: Servers }) {
   const pair = s.pair;
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader
-          title="EasyIMS DNS"
-          description={MODE_WORDS[s.mode]?.text}
-          actions={
-            <>
-              <Badge tone={s.mode === "easydns" ? "ok" : "neutral"}>
-                {modeLabel(s.mode)}
-              </Badge>
-              {s.core_dns_page_url && (
-                <a
-                  href={s.core_dns_page_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[12.5px] text-accent hover:underline"
-                >
-                  Open The Core's DNS Page <ExternalLink className="size-3" />
-                </a>
-              )}
-            </>
-          }
-        />
-        <dl className="grid gap-x-8 gap-y-1.5 p-4 sm:grid-cols-2">
-          <KV label="Mode">{modeLabel(s.mode)}</KV>
-          <KV label="Core Linked">
-            <Badge tone={s.linked ? "ok" : "neutral"}>
-              {s.linked ? "Yes" : "No"}
-            </Badge>
-          </KV>
-          <KV label="Core DNS Mode">
-            {s.core_dns_mode ? modeLabel(s.core_dns_mode) : "Unknown"}
-          </KV>
-          <KV label="EasyDNS Owned By The Core">
-            <Badge tone={s.easydns_linked ? "ok" : "neutral"}>
-              {s.easydns_linked ? "Yes" : "No"}
-            </Badge>
-          </KV>
-          <KV label="Core Publishes The IMS Zones">
-            <Badge tone={s.ims_zones ? "ok" : "neutral"}>
-              {s.ims_zones ? "Yes" : "No"}
-            </Badge>
-          </KV>
-          {s.read_at && (
-            <KV label="Manifest Read">{fmtRelative(s.read_at)}</KV>
-          )}
-        </dl>
-      </Card>
-
       {!s.easydns_linked ? (
         <Card>
           <Empty title="The core owns no EasyDNS">
