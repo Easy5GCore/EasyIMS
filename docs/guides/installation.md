@@ -258,8 +258,8 @@ kamailio version and the same inputs keeps the installed build. Why each patch e
 
 `packaging/pyhss/install-pyhss.sh` installs the HSS:
 
-1. clones pyHSS **2.0.2** from `github.com/pyhss/pyhss` and checks that the tag resolves to the
-   pinned commit;
+1. fetches pyHSS **2.0.2** by its pinned commit from `github.com/Easy5GCore/pyhss`, the org's
+   untouched mirror of `github.com/pyhss/pyhss`, and checks the commit;
 2. applies EasyIMS's patches (`packaging/pyhss/patches/`, 9 patches: stability fixes, no SQL
    parameters in logs, metric queues, no requests before the capabilities exchange, de-registration
    that tells the phone, AKAv2-MD5 vectors, and closing database sessions on lookups that find
