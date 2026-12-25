@@ -139,6 +139,12 @@ type HATransitBFDRequest struct {
 	DryRun  bool `json:"dry_run"`
 }
 
+// HARekeyRequest is POST /v1/ha/rekey: rotate the pair link's WireGuard keys.
+type HARekeyRequest struct {
+	Scope  string `json:"scope"`
+	DryRun bool   `json:"dry_run"`
+}
+
 // HAForceRequest is a forced release, sent to the controller as root. The
 // agent refuses a forced promotion: it stays with root on the node to
 // promote (the API's user must not be able to make a node active).
@@ -302,6 +308,19 @@ func (c *Client) HALeave(ctx context.Context, req HALeaveRequest) (*hajoin.Progr
 func (c *Client) HADissolve(ctx context.Context, req HADryRun) (*hajoin.Progress, error) {
 	var out hajoin.Progress
 	return &out, c.do(ctx, http.MethodPost, "/v1/ha/dissolve", req, &out)
+}
+
+// HARekey runs (or, dry, lists) the rotation of the pair link's keys.
+func (c *Client) HARekey(ctx context.Context, req HARekeyRequest) (*hajoin.Progress, error) {
+	var out hajoin.Progress
+	return &out, c.do(ctx, http.MethodPost, "/v1/ha/rekey", req, &out)
+}
+
+// HAPeerRekey relays the other node's rotation message (authenticated with
+// the pair key).
+func (c *Client) HAPeerRekey(ctx context.Context, m hajoin.RekeyMsg) (*hajoin.RekeyReply, error) {
+	var out hajoin.RekeyReply
+	return &out, c.do(ctx, http.MethodPost, "/v1/ha/pair/peer/rekey", m, &out)
 }
 
 // HAOperation is the last operation's progress (dissolve, upstream,

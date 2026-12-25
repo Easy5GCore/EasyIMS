@@ -203,6 +203,7 @@ Other commands:
 | `easyims-agent ha reseed` | Re-seeds the standby (on either node). |
 | `easyims-agent ha archives` | Lists the data archives and what a dissolve or leave set aside. |
 | `easyims-agent ha replace --peer-wireguard-key KEY [--peer-hostname H]` | (Active node, peer gone) prepares for the replacement of the failed peer. |
+| `easyims-agent ha rekey [--node both\|this\|peer] [--yes]` | Rotates the pair link's WireGuard keys on a running pair (either node): `ha0` is down for about 2 to 5 s, the management heartbeat keeps the pair up, the old keys are put back if the other node does not confirm the new link. |
 | `easyims-agent ha dissolve [--yes]` | (Active node, peer gone) turns this node back into a single node. |
 | `easyims-agent ha leave [--force] [--yes]` | (Node that is not active) takes this node out of its pair. |
 | `easyims-agent ha release --force` | The active node gives up its role now. |
@@ -257,6 +258,7 @@ node is off. Only root on the node can run them; the controller logs each one.
 
 ### Leave, dissolve, replace
 
+- **Rotate the pair link keys** (Settings, `POST /api/v1/ha/rekey` with `ha.write`, or `easyims-agent ha rekey`) replaces the WireGuard keys of `ha0` on both nodes (or one: `--node this` or `peer`), for example after a private key showed up in a log. The new public keys are exchanged over the management network, each message carrying a proof made with the pair key; both nodes stage their new key, switch within about a second of each other and confirm the link. Each node keeps its old keys until the other confirmed (and puts them back if it does not, or by itself after 90 s). `ha0` is down for about 2 to 5 s; the controller counts the peer lost only when neither heartbeat path hears it for 3 s, so there is no failover. Only the WireGuard keys change, not the pair key. Audited as `ha.rekey` and `ha.rekey.finished`.
 - **Dissolve** runs on the node that stays, while the peer is powered off: `easyims-agent ha dissolve`.
   It turns the node into a single node that keeps serving, sets the pair's identity and keys aside
   (under `/var/lib/easyims/ha/dissolved/<UTC time>/`, nothing is deleted), removes the HA drop-ins and

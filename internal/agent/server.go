@@ -128,6 +128,7 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	s.haPairRoutes(mux)
 	s.backupRoutes(mux)
 	s.voicemailRoutes(mux)
+	go s.rekeyWatchdog(ctx)
 
 	srv := &http.Server{
 		Handler:           s.authorize(mux),

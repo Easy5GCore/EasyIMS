@@ -66,6 +66,7 @@ var (
 	}
 	haDissolve = func(ctx context.Context, e *hapair.Env) error { return e.Dissolve(ctx) }
 	haLeave    = func(ctx context.Context, e *hapair.Env, in hapair.LeaveInput) error { return e.Leave(ctx, in) }
+	haRekey    = func(ctx context.Context, e *hapair.Env, in hapair.RekeyInput) error { return e.Rekey(ctx, in) }
 	haUpstream = func(ctx context.Context, e *hapair.Env, rid netip.Addr) error { return e.SetUpstream(ctx, rid) }
 	haBFD      = func(ctx context.Context, e *hapair.Env, on bool) error { return e.SetTransitBFD(ctx, on) }
 	haForce    = func(ctx context.Context, kind string, override bool, confirm string) (hactl.SwitchoverResult, error) {
@@ -179,6 +180,8 @@ func (s *Server) haPairRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/ha/archives", s.handleHAArchives)
 	mux.HandleFunc("POST /v1/ha/dissolve", s.handleHADissolve)
 	mux.HandleFunc("POST /v1/ha/leave", s.handleHALeave)
+	mux.HandleFunc("POST /v1/ha/rekey", s.handleHARekey)
+	mux.HandleFunc("POST /v1/ha/pair/peer/rekey", s.handleHAPeerRekey)
 	mux.HandleFunc("GET /v1/ha/operation", s.handleHAOperation)
 }
 
@@ -1265,6 +1268,85 @@ func (s *Server) handleHATransitBFD(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := hap.runOp("transit-bfd", nil, req.DryRun, func(ctx context.Context, e *hapair.Env) error { return haBFD(ctx, e, req.Enabled) }, false)
 	writeProgress(w, p, err)
+}
+
+// handleHARekey rotates the pair link's WireGuard keys (in the background:
+// it waits for the other node and for the link).
+func (s *Server) handleHARekey(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.HARekeyRequest
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", err)
+		return
+	}
+	in := hapair.RekeyInput{Scope: req.Scope}
+	p, err := hap.runOp("rekey", hapair.RekeySteps, req.DryRun, func(ctx context.Context, e *hapair.Env) error { return haRekey(ctx, e, in) }, true)
+	writeProgress(w, p, err)
+}
+
+// handleHAPeerRekey answers the other node's rotation message. Public: the
+// message carries a proof made with the pair key, and so does the reply.
+func (s *Server) handleHAPeerRekey(w http.ResponseWriter, r *http.Request) {
+	var m hajoin.RekeyMsg
+	if err := decode(r, &m); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", err)
+		return
+	}
+	env, err := haEnv(hapLogWriter{}, false)
+	if err != nil {
+		writeErr(w, http.StatusServiceUnavailable, "unavailable", err)
+		return
+	}
+	rep, after := env.RekeyRespond(r.Context(), m)
+	s.log.Info("ha rekey: message from the other node", "op", m.Op, "id", m.ID, "ok", rep.OK, "error", rep.Error)
+	if m.Op == hapair.RekeyCommit && rep.OK {
+		e := audit.Entry{Actor: audit.Actor{Type: "system", Name: "high availability"}, Action: "ha.rekey.peer", TargetType: "ha",
+			Result: audit.ResultSuccess, Details: map[string]any{"op": m.Op, "id": m.ID}}
+		_ = audit.AppendSpool(hap.spoolPath(), hap.now(), e)
+	}
+	writeJSON(w, rep)
+	if after != nil {
+		go after()
+	}
+}
+
+// hapLogWriter sends a step log to the agent's log.
+type hapLogWriter struct{}
+
+func (hapLogWriter) Write(b []byte) (int, error) {
+	hapLog(strings.TrimSpace(string(b)), nil)
+	return len(b), nil
+}
+
+// rekeyWatchdog puts the old pair link keys back when a rotation was switched
+// and never confirmed (the node that ran it went away), and drops staged
+// keys that were never used.
+func (s *Server) rekeyWatchdog(ctx context.Context) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		env, err := haEnv(hapLogWriter{}, false)
+		if err != nil {
+			continue
+		}
+		msg, err := env.RekeyExpire(ctx)
+		if msg == "" && err == nil {
+			continue
+		}
+		e := audit.Entry{Actor: audit.Actor{Type: "system", Name: "high availability"}, Action: "ha.rekey.watchdog", TargetType: "ha",
+			Result: audit.ResultSuccess, Details: map[string]any{"what": msg}}
+		if err != nil {
+			s.log.Error("ha rekey watchdog", "what", msg, "err", err)
+			e.Result, e.Error = audit.ResultFailure, err.Error()
+		} else {
+			s.log.Warn("ha rekey watchdog", "what", msg)
+		}
+		_ = audit.AppendSpool(hap.spoolPath(), hap.now(), e)
+	}
 }
 
 func (s *Server) handleHADissolve(w http.ResponseWriter, r *http.Request) {

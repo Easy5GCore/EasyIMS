@@ -63,6 +63,9 @@ const (
 	PathBundle   = "/api/v1/ha/pairing/peer/bundle"
 	PathRetry    = "/api/v1/ha/pairing/peer/retry"
 	PathProgress = "/api/v1/ha/pairing/progress"
+	// PathRekey takes the other node's pair link key rotation messages
+	// (served by both roles).
+	PathRekey = "/api/v1/ha/pairing/peer/rekey"
 )
 
 // Errors of the receiving side. Each maps to an HTTP status (Status).

@@ -527,6 +527,17 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "status.watchdog": "Whether the controller feeds systemd's watchdog and the softdog; a starved softdog reboots the host.",
   "status.maintenance": "Maintenance mode: no automatic failover and no promotion while the pair is worked on. A planned switchover still works.",
   "status.action": "The role change in progress, with its reason and deadline, or what the controller is doing.",
+  // Pair link keys (Settings tab).
+  "rekey.scope":
+    "Whose WireGuard key is replaced. Both nodes is the default and what to pick after a key was exposed (a log, a backup, a shared screen). This node only or the other node only changes one key; the public key of the new one is still sent to the other side.",
+  "rekey.downtime":
+    "The pair link ha0 is deleted and made again with the new keys on both nodes within about a second of each other: it is down for about 2 to 5 seconds. The management heartbeat keeps running, and the controller counts the peer lost only when neither path hears it for 3 seconds, so there is no failover. Database replication reconnects by itself.",
+  "rekey.rollback":
+    "Each node keeps its old keys (root only) until the other has confirmed the new link, then shreds them. If the link does not come up, this node puts its old keys back and tells the other to do the same; a node that cannot be reached puts them back by itself after 90 seconds.",
+  "rekey.proof":
+    "The new public keys travel over the management network between the two web UIs. Each message carries a proof made with the pair key (the one that signs the heartbeats), so a stranger cannot put a key of its own on the pair link. Nothing secret is sent.",
+  "rekey.not_covered":
+    "Only the pair link's WireGuard keys change. The pair key (heartbeats), the replication passwords and the certificates stay as they are.",
   "status.cost": "The OSPF cost a node announces the service addresses at: 60000 minus its term on the active node. The routers send traffic to the lowest cost; a standby announces nothing.",
   "status.max_stall": "The longest gap between two ticks of the controller's decision loop since it started. A paused VM or a stalled host shows here; a few tenths of a second is normal.",
   "status.routing.attached": "The walk from the upstream router reaches this node (OSPF adjacency and its router-LSA).",
@@ -544,6 +555,27 @@ export const HA_FIELD_HELP: Record<string, string> = {
   "core.prefixes": "Prefixes this IMS node announces to the core node (sent) and learns from it (received). The UE pools arrive from the core's active node; without them the IMS cannot route to the phones.",
   "files.sync": "The standby copies the files the database replication does not carry (SMS and MMS stores, Asterisk databases, voicemail and MMS content) from the active node every 30 s. A pass that would delete a large part of a tree is refused and raises an alert.",
 };
+
+/** The scopes of a pair link key rotation, as the API's node field takes them. */
+export type RekeyScope = "both" | "this" | "peer";
+
+/** rekeyScopeLabel names a scope for the node ids of this pair. */
+export function rekeyScopeLabel(scope: RekeyScope, self: string, peer: string): string {
+  const a = (self || "?").toUpperCase();
+  const b = (peer || "?").toUpperCase();
+  if (scope === "this") return `Node ${a} only`;
+  if (scope === "peer") return `Node ${b} only`;
+  return `Both nodes (${a} and ${b})`;
+}
+
+/** REKEY_WARNING is what the confirmation says happens. */
+export const REKEY_WARNING =
+  "ha0 drops for a few seconds; the management heartbeat keeps the pair up. The network functions keep serving and nothing fails over. The old keys are put back if the other node does not confirm the new link.";
+
+/** rekeyRunning: the operation record is a rotation that is still going. */
+export function rekeyRunning(op: { kind?: string; state?: string } | null | undefined): boolean {
+  return !!op && op.kind === "rekey" && op.state === "running";
+}
 
 /** fieldHelp is the explanation of a field key ("" when unknown). */
 export function fieldHelp(key: string): string {

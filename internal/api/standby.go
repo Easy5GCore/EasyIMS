@@ -114,4 +114,35 @@ func (s *Server) standbyPairing(r chi.Router, writeJSON func(http.ResponseWriter
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// The other node's pair link key rotation messages: the standby takes
+	// part in a rotation as much as the active node (authenticated by a
+	// proof made with the pair key, rate limited).
+	r.Post(hajoin.PathRekey, func(w http.ResponseWriter, req *http.Request) {
+		host, _, err := net.SplitHostPort(req.RemoteAddr)
+		if err != nil {
+			host = req.RemoteAddr
+		}
+		if !peerAllowed(host) {
+			writeProblem(w, problem(http.StatusTooManyRequests, "ha.rate_limited", "too many messages from this address; wait a minute"))
+			return
+		}
+		var m hajoin.RekeyMsg
+		dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 16<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&m); err != nil {
+			writeProblem(w, problem(http.StatusBadRequest, "ha.invalid", "a pair link key rotation message is required"))
+			return
+		}
+		rep, err := s.d.Agent.HAPeerRekey(req.Context(), m)
+		if err != nil {
+			var re *agentapi.RemoteError
+			if errors.As(err, &re) {
+				writeProblem(w, problem(re.Status, "ha.pairing", re.Msg))
+				return
+			}
+			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.agent", err.Error()))
+			return
+		}
+		writeJSON(w, rep)
+	})
 }
