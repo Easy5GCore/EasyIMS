@@ -78,8 +78,9 @@ calling ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and
 Every EasyCore repository shows the same two HA diagrams.
 
 **HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF, and the /32s
-float on the active node of each pair. A site only has to add the stack as an OSPF neighbor. The UE
-pools reach EasyIMS alone, over eBGP from the core's loopbacks to EasyIMS's.
+float on the active node of each pair. A site only has to add the stack as an OSPF neighbor. The core
+announces the UE pools to EasyIMS and EasyDNS alone, over eBGP from its loopbacks to theirs, and
+accepts nothing back.
 
 ![HA L3 logical: four active/standby pairs, OSPF for every service /32, eBGP for the UE pools](docs/images/architecture/ha-l3-logical.png)
 
