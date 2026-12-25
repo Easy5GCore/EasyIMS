@@ -217,7 +217,9 @@ On the **Wi-Fi Calling** page, **Core and ePDG**, the **ePDG** you choose decide
 EasyIMS writes for you. EasyIMS doesn't install the ePDG: it runs on its own hosts beside the packet core.
 In the EasyCore stack it is [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG) with VectorCore's
 AAA, deployed like the core and EasyIMS as an active/standby pair (the `easycore-ha` controller of
-[EasyCore-HA](https://github.com/Easy5GCore/EasyCore-HA)); a single ePDG works too.
+[EasyCore-HA](https://github.com/Easy5GCore/EasyCore-HA)); a single ePDG works too. Its
+[`deploy/` guide](https://github.com/Easy5GCore/EasyCore-ePDG/blob/main/deploy/README.md) builds and installs both,
+on one host or on the two nodes of the pair.
 
 | Option | What it is | Call QoS on Wi-Fi |
 |---|---|---|
@@ -269,8 +271,8 @@ Things to know:
 - **Handover address (up to commit 29ce207):** on a handover from LTE it sends the PGW an empty
   address (`0.0.0.0`) instead of the address the phone asked to keep, although TS 29.274 §7.2.1 says
   the ePDG sets it from the phone's request. The PGW then gives the phone a new address, the ePDG logs
-  `handover PAA mismatch`, and Android phones drop the tunnel within a second. The EasyIMS lab builds
-  it with a small local patch that sends the phone's address.
+  `handover PAA mismatch`, and Android phones drop the tunnel within a second. EasyCore-ePDG carries
+  the fix: it sends the phone's address.
 - **Its IPsec local address** is the source address of the host's route back to the phone. On a host
   with several addresses, give the route to the Wi-Fi networks the ePDG's address as its source
   (`ip route … src <ePDG address>`), or the phone's packets arrive and are discarded (the kernel
