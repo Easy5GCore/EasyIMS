@@ -33,7 +33,7 @@ export const imsFunctions: FnDoc[] = [
       "Sends a Cx User-Authorization-Request (UAR) to the HSS for a REGISTER and resumes in the named route when the answer (UAA) arrives.",
     details:
       "Called in the I-CSCF's `route[register]` when there is no S-CSCF list for the REGISTER's Call-ID yet. The module takes the private identity from the Authorization username, the public identity from To and the P-Visited-Network-ID; a missing one is answered 400 by the module itself. User-Authorization-Type is REGISTRATION, or DE_REGISTRATION when the REGISTER's expires is 0 (the second argument \"0\" selects this; \"1\" would ask REGISTRATION_AND_CAPABILITIES).\n\n" +
-      "It creates the transaction if needed, suspends it and sends the UAR through cdp (to pyHSS, realm from `cxdx_dest_realm`). The UAA callback builds the S-CSCF list (the Server-Name in the UAA, or the S-CSCFs in the I-CSCF database that match the Server-Capabilities), stores it under the Call-ID, sets `$avp(s:uaa_return_code)` and continues in `route[REG_UAR_REPLY]`, which calls `I_scscf_select(\"0\")` and relays.\n\n" +
+      "It creates the transaction if needed, suspends it and sends the UAR through cdp (to pyHSS, realm from `cxdx_dest_realm`; with additional home domains an identity in one of them carries that domain instead, `cxdx_home_realms`). The UAA callback builds the S-CSCF list (the Server-Name in the UAA, or the S-CSCFs in the I-CSCF database that match the Server-Capabilities), stores it under the Call-ID, sets `$avp(s:uaa_return_code)` and continues in `route[REG_UAR_REPLY]`, which calls `I_scscf_select(\"0\")` and relays.\n\n" +
       "Errors in the UAA are answered by the module: 403 for user unknown, identities that don't match, roaming not allowed or authorization rejected; 480 for a missing result code or a Diameter error; 500 for UNABLE_TO_COMPLY or an unknown experimental code.",
     params: [
       { name: "route", doc: "`REG_UAR_REPLY`: the route run when the UAA arrives (or the request times out).", as: "route" },
@@ -54,7 +54,7 @@ export const imsFunctions: FnDoc[] = [
       "Sends a Cx Location-Info-Request (LIR) to the HSS for an initial request and resumes in the named route with the answer (LIA).",
     details:
       "Called in the I-CSCF's `route[initial_request]` for every initial non-REGISTER request that reached it (calls and MESSAGEs towards an IMS subscriber, including the S-CSCF's on-net lookups of numbers it does not serve itself). The public identity is the R-URI's, or the P-Asserted-Identity when the top Route carries the `orig` parameter.\n\n" +
-      "The transaction is created if needed, suspended, and the LIR sent through cdp. The LIA callback stores the S-CSCF list under the Call-ID (the Server-Name in the LIA, or else the S-CSCFs matching its Server-Capabilities), sets `$avp(lia_return_code)` and continues in `route[LIR_REPLY]`, which selects the S-CSCF and relays.\n\n" +
+      "The transaction is created if needed, suspended, and the LIR sent through cdp (Destination-Realm `cxdx_dest_realm`, or with additional home domains the Request-URI's domain when it is one of `cxdx_home_realms`). The LIA callback stores the S-CSCF list under the Call-ID (the Server-Name in the LIA, or else the S-CSCFs matching its Server-Capabilities), sets `$avp(lia_return_code)` and continues in `route[LIR_REPLY]`, which selects the S-CSCF and relays.\n\n" +
       "LIA errors are answered by the module: 604 Does not exist anywhere for DIAMETER_ERROR_USER_UNKNOWN (EasyIMS's S-CSCF turns that 604 into a PSTN breakout in `failure_route[ONNET_failure]`), 480 for IDENTITY_NOT_REGISTERED, 500 for UNABLE_TO_COMPLY or unknown experimental codes, 403 for other result codes, 600 when no S-CSCF could be chosen.",
     params: [
       { name: "route", doc: "`LIR_REPLY`: the route run when the LIA arrives.", as: "route" },
@@ -116,11 +116,11 @@ export const imsFunctions: FnDoc[] = [
     summary:
       "Answers the REGISTER with 401 and a WWW-Authenticate challenge, fetching authentication vectors from the HSS with a Multimedia-Auth-Request (MAR) when none is cached.",
     details:
-      "If an unused vector for the IMPI/IMPU is already cached (from an earlier MAA or a resync), the module sends the 401 at once. Otherwise it suspends the transaction and sends a MAR to pyHSS asking for `av_request_at_once` vectors (1 in EasyIMS) for the given algorithm. The MAA callback stores the vectors, sends the 401 (WWW-Authenticate with nonce = RAND||AUTN, algorithm, and `ck`/`ik` for the P-CSCF), sets `$avp(s:maa_return_code)` and continues in `route[REG_MAR_REPLY]`.\n\n" +
+      "If an unused vector for the IMPI/IMPU is already cached (from an earlier MAA or a resync), the module sends the 401 at once. Otherwise it suspends the transaction and sends a MAR to pyHSS (Destination-Realm `cxdx_dest_realm`, or with additional home domains the identity's own domain when it is one of `cxdx_home_realms`) asking for `av_request_at_once` vectors (1 in EasyIMS) for the given algorithm. The MAA callback stores the vectors, sends the 401 (WWW-Authenticate with nonce = RAND||AUTN, algorithm, and `ck`/`ik` for the P-CSCF), sets `$avp(s:maa_return_code)` and continues in `route[REG_MAR_REPLY]`.\n\n" +
       "MAA errors are answered by the module (403 user unknown, identities don't match, auth scheme not supported, unable to comply, no auth data; 480 missing AVPs).",
     params: [
       { name: "route", doc: "`REG_MAR_REPLY`: run when the MAA arrives.", as: "route" },
-      { name: "realm", doc: "`$td`." },
+      { name: "realm", doc: "`$td`: the REGISTER's To domain, the home domain the phone registers in (the IMS domain, or with additional home domains the one its SIM derives from its PLMN); the IMS-AKA digest realm." },
       { name: "algorithm", doc: "`$avp(alg)` = REG_AUTH_DEFAULT_ALG: `HSS-Selected` (MAR scheme `Unknown`, the HSS picks) or `AKAv1-MD5`. A REGISTER naming another algorithm is refused with 403 before this point." },
     ],
     returns:
@@ -139,7 +139,7 @@ export const imsFunctions: FnDoc[] = [
       "Called when `ims_www_authenticate()` returned -9 (the UE's Authorization has `auts`). The module checks the nonce was one it sent, puts RAND+AUTS in the SIP-Authorization AVP, suspends the transaction and sends the MAR. The MAA's vectors are cached but no 401 is sent by the callback; it continues in `route[REG_RESYNC_REPLY]`, which calls `ims_www_challenge()` and so answers with a new challenge from the fresh vector.",
     params: [
       { name: "route", doc: "`REG_RESYNC_REPLY`.", as: "route" },
-      { name: "realm", doc: "`$td`." },
+      { name: "realm", doc: "`$td`: the REGISTER's To domain, the home domain the phone registers in (the IMS domain, or with additional home domains the one its SIM derives from its PLMN); the IMS-AKA digest realm." },
     ],
     returns: "0 when the MAR was sent or the module replied; -2 on errors before sending (e.g. AUTS of the wrong length).",
     ims: "Authentication failures, TS 33.203 6.1.2; re-synchronisation, TS 33.102 6.3.5; MAR with SIP-Authorization, TS 29.228 6.3.",
@@ -156,7 +156,7 @@ export const imsFunctions: FnDoc[] = [
       "S-CSCF: stores an authenticated REGISTER by sending a Server-Assignment-Request (SAR) to the HSS and answers the UE (200 OK or an error) when the SAA arrives.",
     details:
       "Server-Assignment-Type is REGISTRATION for an IMPU not yet registered here (user data requested), RE_REGISTRATION for one that is, and USER_DEREGISTRATION when expires is 0. A de-registration of some contacts while others stay is applied locally and answered 200 without a SAR.\n\n" +
-      "The transaction is suspended and the SAR sent. The SAA callback parses the User-Data (service profile with the iFCs), updates S-CSCF usrloc (`location`): contacts, Path, implicit set, charging addresses; then sends the reply itself: 200 OK with the Contact list, Path, Service-Route (the S-CSCF's `orig` URI) and P-Associated-URI, or an error. It sets `$avp(s:saa_return_code)` and continues in the named route.\n\n" +
+      "The transaction is suspended and the SAR sent (Destination-Realm `cxdx_dest_realm`, or with additional home domains the IMPU's own domain when it is one of `cxdx_home_realms`). The SAA callback parses the User-Data (service profile with the iFCs), updates S-CSCF usrloc (`location`): contacts, Path, implicit set, charging addresses; then sends the reply itself: 200 OK with the Contact list, Path, Service-Route (the S-CSCF's `orig` URI) and P-Associated-URI, or an error. It sets `$avp(s:saa_return_code)` and continues in the named route.\n\n" +
       "EasyIMS calls `save(\"PRE_REG_SAR_REPLY\",\"location\")` for an initial registration (that route then sends third-party REGISTERs with `isc_match_filter_reg(\"0\")`) and `save(\"REG_SAR_REPLY\",\"location\")` for re-registrations, after `isc_match_filter_reg(\"1\")`.",
     params: [
       { name: "route", doc: "Async reply route: `PRE_REG_SAR_REPLY` or `REG_SAR_REPLY`.", as: "route" },

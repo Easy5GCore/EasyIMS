@@ -9453,6 +9453,23 @@ export interface components {
             /** @description The Request-URI of the INVITE the forward target received; blank when it received none */
             target_ruri: string;
         };
+        ExtraDomain: {
+            /**
+             * @description The home domain, when the SIMs' ISIM names another one; blank: ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org (TS 23.003 13.2), MNC padded to 3 digits
+             * @example ims.mnc010.mcc315.3gppnetwork.org
+             */
+            domain?: string;
+            /**
+             * @description Mobile country code of the PLMN whose SIMs use this home domain, 3 digits
+             * @example 315
+             */
+            mcc: string;
+            /**
+             * @description Mobile network code of that PLMN, 2 or 3 digits as on the SIM (01 and 001 differ: it decides which IMSIs belong to the PLMN)
+             * @example 010
+             */
+            mnc: string;
+        };
         Failover: {
             /** @description A carrier that is at its channel limit */
             channel_limit: boolean;
@@ -15590,6 +15607,8 @@ export interface components {
             domain?: string;
             domain_5gc?: string;
             epc_realm?: string;
+            /** @description Additional home domains: one per further PLMN whose SIMs register here (a SIM without an ISIM domain derives ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org from its IMSI). The same CSCFs, HSS and services serve them; each subscriber's identities are in the home domain of its IMSI's PLMN. Empty: the primary domain only */
+            extra_domains?: components["schemas"]["ExtraDomain"][] | null;
             hss: components["schemas"]["HSS"];
             icscf: components["schemas"]["SIPRole"];
             /** @description Mobile country code (3 digits) */

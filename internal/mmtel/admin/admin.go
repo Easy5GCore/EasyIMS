@@ -44,11 +44,24 @@ type Store interface {
 // Settings are the site's MMTel rules the service applies.
 type Settings struct {
 	// Domain is the IMS domain (the Ut Digest realm).
-	Domain    string
+	Domain string
+	// UserDomain is the home domain of the subscriber with an IMSI: the
+	// domain of its private identity (Ut Digest usernames). Nil: Domain.
+	UserDomain func(imsi string) string
 	Provision simservs.Provision
 	// Forbidden are numbers no forwarding may target (emergency numbers).
 	Forbidden   []string
 	NumbersOnly bool
+}
+
+// userDomain is the home domain of the subscriber with imsi.
+func (s Settings) userDomain(imsi string) string {
+	if s.UserDomain != nil {
+		if d := s.UserDomain(imsi); d != "" {
+			return d
+		}
+	}
+	return s.Domain
 }
 
 func (s Settings) policy(own ...string) simservs.Policy {
@@ -348,7 +361,8 @@ func (s *Service) Rollback(ctx context.Context, imsi, msisdn string, version, ex
 }
 
 // UtUsernames are the Digest usernames a phone may use: its IMSI, MSISDN
-// with and without +, and the private identity.
+// with and without +, and the private identity (domain: the subscriber's
+// home domain).
 func UtUsernames(imsi, msisdn, domain string) []string {
 	out := []string{imsi, imsi + "@" + domain}
 	if m := digits(msisdn); m != "" {
@@ -378,7 +392,7 @@ func (s *Service) SetUtPassword(ctx context.Context, imsi, msisdn, password stri
 	if len(password) < 8 || len(password) > 128 {
 		return invalid(errors.New("the Ut password must be 8–128 characters"))
 	}
-	return st.SetUtPassword(ctx, imsi, store.HA1Set(set.Domain, password, UtUsernames(imsi, msisdn, set.Domain)...), set.Domain)
+	return st.SetUtPassword(ctx, imsi, store.HA1Set(set.Domain, password, UtUsernames(imsi, msisdn, set.userDomain(imsi))...), set.Domain)
 }
 
 // Provision creates the default document for each subscriber without one

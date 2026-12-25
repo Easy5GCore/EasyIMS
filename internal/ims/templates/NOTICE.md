@@ -2,9 +2,11 @@
 
 ## Kamailio routing scripts
 
-`kamailio_pcscf/kamailio_pcscf.cfg`, `kamailio_pcscf/route/*.cfg`,
-`kamailio_icscf/kamailio_icscf.cfg` and `kamailio_scscf/kamailio_scscf.cfg`
-are the "TelcoSuite" IMS scripts as distributed by docker_open5gs
+`kamailio_pcscf/kamailio_pcscf.cfg`, `kamailio_pcscf/route/*.cfg` (and
+`route/mo.cfg.tmpl`), `kamailio_icscf/kamailio_icscf.cfg.tmpl` and
+`kamailio_scscf/kamailio_scscf.cfg.tmpl` (Go templates since the additional
+home domains: their one-domain output is the script as it was) are the
+"TelcoSuite" IMS scripts as distributed by docker_open5gs
 (https://github.com/herlesupreeth/docker_open5gs), with the changes made in
 the EasyIMS reference deployment. The scripts descend from the Kamailio
 project's IMS examples (https://github.com/kamailio/kamailio,

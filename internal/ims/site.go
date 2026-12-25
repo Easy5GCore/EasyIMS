@@ -24,6 +24,10 @@ type Site struct {
 	EPCRealm string `json:"epc_realm" required:"false"`
 	// Domain5GC is the 5G core's domain (TS 23.003 §28); defaults to 5gc.mnc<MNC>.mcc<MCC>.3gppnetwork.org.
 	Domain5GC string `json:"domain_5gc" required:"false"`
+	// ExtraDomains are additional IMS home domains (homedomains.go): the
+	// home domains of the SIMs of other PLMNs this IMS serves. Omitted, the
+	// IMS serves the primary domain only.
+	ExtraDomains []ExtraDomain `json:"extra_domains,omitempty" required:"false" nullable:"true" maxItems:"3" doc:"Additional home domains: one per further PLMN whose SIMs register here (a SIM without an ISIM domain derives ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org from its IMSI). The same CSCFs, HSS and services serve them; each subscriber's identities are in the home domain of its IMSI's PLMN. Empty: the primary domain only"`
 
 	PCSCF PCSCF   `json:"pcscf"`
 	ICSCF SIPRole `json:"icscf"`
@@ -272,6 +276,7 @@ func (s *Site) Normalize() {
 	s.Domain5GC = strings.ToLower(strings.TrimSpace(s.Domain5GC))
 	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
 	s.EPCRealm = strings.ToLower(strings.TrimSpace(s.EPCRealm))
+	s.normalizeExtraDomains()
 	if s.Rx.PeerFQDN == "" && s.EPCRealm != "" {
 		s.Rx.PeerFQDN = "pcrf." + s.EPCRealm
 	}
@@ -474,6 +479,7 @@ func (s Site) Validate() error {
 	if s.Domain == s.EPCRealm || s.Domain == s.Domain5GC || s.EPCRealm == s.Domain5GC {
 		bad("the IMS domain, the EPC realm and the 5GC domain must differ")
 	}
+	errs = append(errs, s.validateExtraDomains()...)
 	ip("Charging (OCS)", s.OCS.IP, false)
 	if s.SCSCF.ASIP != "" {
 		ip("Application server", s.SCSCF.ASIP, true)

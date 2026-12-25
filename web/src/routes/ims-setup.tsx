@@ -14,10 +14,12 @@ import {
   FileDiff,
   Network,
   Play,
+  Plus,
   Radio,
   Save,
   Server,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -52,16 +54,22 @@ import {
 } from "@/components/config/EmergencyAck";
 import { deployGate } from "@/lib/emergency";
 import { wifiBody, type WiFiSettings } from "@/lib/wifipage";
+import {
+  MAX_EXTRA_HOME_DOMAINS,
+  homeDomain,
+  homeDomainProblems,
+} from "@/lib/homedomains";
 
 type ApiSite = Schemas["Site"];
 /** Site is the wizard's working copy: optional API fields are always present. */
 type Site = Omit<
   ApiSite,
-  "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi" | "video"
+  "dns" | "ocs" | "n5" | "rx" | "metrics" | "wifi" | "video" | "extra_domains"
 > & {
   domain: string;
   epc_realm: string;
   domain_5gc: string;
+  extra_domains: { mcc: string; mnc: string; domain: string }[];
   dns: {
     mode: "bind" | "hosts" | "easydns";
     servers: string[];
@@ -115,6 +123,11 @@ function strip(s: ApiSite): Site {
     domain: rest.domain ?? "",
     epc_realm: rest.epc_realm ?? "",
     domain_5gc: rest.domain_5gc ?? "",
+    extra_domains: (rest.extra_domains ?? []).map((e) => ({
+      mcc: e.mcc,
+      mnc: e.mnc,
+      domain: e.domain ?? "",
+    })),
     dns: {
       mode: rest.dns?.mode ?? "bind",
       servers: rest.dns?.servers ?? [],
@@ -278,6 +291,7 @@ label: (
           {step === 0 && (
             <div className="space-y-4">
               <IdentityStep site={site} set={set} />
+              <HomeDomainsCard site={site} set={set} />
               <DNSCard site={site} set={set} />
             </div>
           )}
@@ -450,6 +464,157 @@ function IdentityStep({ site, set }: StepProps) {
         . The configuration refers to host names such as{" "}
         <span className="mono text-fg">pcscf.{d.domain || "…"}</span>, not
         addresses.
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * HomeDomainsCard edits the additional home domains: one per further PLMN
+ * whose SIMs register with this IMS (internal/ims/homedomains.go).
+ */
+function HomeDomainsCard({ site, set }: StepProps) {
+  const d = derived(site);
+  const extras = site.extra_domains;
+  const problems = homeDomainProblems(
+    { mcc: site.mcc, mnc: site.mnc, domain: d.domain, epcRealm: d.epc, domain5GC: d.fivegc },
+    extras,
+  );
+  const full = extras.length >= MAX_EXTRA_HOME_DOMAINS;
+  return (
+    <Card>
+      <CardHeader
+        title="Additional Home Domains"
+        description="For SIMs of other PLMNs the packet core serves. A SIM without an ISIM derives its home domain from its IMSI (TS 23.003 §13.2), so a 315-010 SIM registers as sip:<IMSI>@ims.mnc010.mcc315.3gppnetwork.org. The same CSCFs, HSS and services serve every home domain."
+        actions={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={full}
+            title={
+              full
+                ? `At most ${MAX_EXTRA_HOME_DOMAINS}: the core takes 8 IMS zones, two per home domain`
+                : undefined
+            }
+            onClick={() =>
+              set((s) => void s.extra_domains.push({ mcc: "", mnc: "", domain: "" }))
+            }
+          >
+            <Plus className="size-3.5" /> Add Home Domain
+          </Button>
+        }
+      />
+      <div className="space-y-4 p-4">
+        {extras.length === 0 && (
+          <p className="text-[13px] text-fg-muted">
+            None: only{" "}
+            <span className="mono text-fg">{d.domain || "the IMS domain"}</span>{" "}
+            is served. Add one per further PLMN whose SIMs use IMS here.
+          </p>
+        )}
+        {extras.map((e, i) => {
+          const h = homeDomain(e);
+          return (
+            <div key={i} className="rounded-md border border-line p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="label-caps">Additional Home Domain {i + 1}</p>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-7 hover:text-err"
+                  aria-label={`Remove additional home domain ${i + 1}`}
+                  title="Remove"
+                  onClick={() => set((s) => void s.extra_domains.splice(i, 1))}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-[0.7fr_0.7fr_2.6fr]">
+                <Field label="MCC" hint="3 digits, as the SIMs' IMSIs start">
+                  <Input
+                    value={e.mcc}
+                    maxLength={3}
+                    inputMode="numeric"
+                    placeholder="315"
+                    onChange={(ev) =>
+                      set(
+                        (s) =>
+                          void (s.extra_domains[i].mcc = ev.target.value.replace(/\D/g, "")),
+                      )
+                    }
+                  />
+                </Field>
+                <Field label="MNC" hint="2 or 3 digits, as on the SIM">
+                  <Input
+                    value={e.mnc}
+                    maxLength={3}
+                    inputMode="numeric"
+                    placeholder="010"
+                    onChange={(ev) =>
+                      set(
+                        (s) =>
+                          void (s.extra_domains[i].mnc = ev.target.value.replace(/\D/g, "")),
+                      )
+                    }
+                  />
+                </Field>
+                <Field
+                  label="Home Domain"
+                  hint="Leave empty for the 3GPP default; set it only when these SIMs' ISIM names another domain."
+                >
+                  <Input
+                    className="mono"
+                    value={e.domain}
+                    placeholder={h.derived || "ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org"}
+                    onChange={(ev) =>
+                      set((s) => void (s.extra_domains[i].domain = ev.target.value.trim()))
+                    }
+                  />
+                </Field>
+              </div>
+              {h.domain && (
+                <dl className="mt-2 grid gap-x-4 gap-y-0.5 text-xs text-fg-muted sm:grid-cols-2">
+                  <div>
+                    <dt className="inline">IMSIs: </dt>
+                    <dd className="mono inline text-fg">{h.imsiPrefix}…</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">Register As: </dt>
+                    <dd className="mono inline text-fg">sip:&lt;IMSI&gt;@{h.domain}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">EPC Realm: </dt>
+                    <dd className="mono inline text-fg">{h.epcRealm}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">DNS Zones: </dt>
+                    <dd className="mono inline text-fg">
+                      {h.domain}
+                      {site.mmtel?.enabled && site.mmtel?.ut?.enabled ? `, ${h.pubZone}` : ""}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              {problems[i].map((m) => (
+                <p key={m} className="mt-1 text-xs text-err">
+                  {m}
+                </p>
+              ))}
+            </div>
+          );
+        })}
+        {extras.length > 0 && (
+          <p className="text-xs text-fg-subtle">
+            A subscriber whose IMSI starts with one of these PLMNs gets its private
+            and public identities in that home domain (pyHSS's default iFC picks it
+            from the IMSI); Cx requests for its identities carry that domain as
+            Destination-Realm. A number reaches its subscriber from any home
+            domain. The packet core must give these SIMs the IMS APN and the
+            P-CSCF address, and EasyIMS publishes each domain's DNS zone as it
+            does the primary one.
+          </p>
+        )}
       </div>
     </Card>
   );

@@ -11,7 +11,7 @@ import (
 // any registrar or iFC routing, and leaves the reg, conference and
 // message-summary events and MESSAGE alone.
 func TestSCSCFAnswersPresenceWith489(t *testing.T) {
-	b, err := templates.ReadFile("templates/kamailio_scscf/kamailio_scscf.cfg")
+	b, err := templates.ReadFile("templates/kamailio_scscf/kamailio_scscf.cfg.tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}

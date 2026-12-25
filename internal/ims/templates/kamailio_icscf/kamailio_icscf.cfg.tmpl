@@ -173,6 +173,11 @@ modparam("cdp","config_file","/etc/kamailio_icscf/icscf.xml")
 modparam("ims_icscf", "cxdx_forced_peer", CXDX_FORCED_PEER)
 #!endif
 modparam("ims_icscf","cxdx_dest_realm", NETWORKNAME)
+[[- if .ExtraHomeDomains]]
+# EasyIMS (packaging/kamailio patch 0044): the UAR and LIR of an identity in
+# one of the additional home domains carry that domain as Destination-Realm.
+modparam("ims_icscf", "cxdx_home_realms", EXTRA_HOME_REALMS)
+[[- end]]
 
 # DB-URL, where information about S-CSCF-Server can be found:
 #!ifdef DB_URL2

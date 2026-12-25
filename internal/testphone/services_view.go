@@ -229,7 +229,7 @@ func ProbeUt(ctx context.Context, c HTTPDoer, env ims.MMTelEnv, d *ServicesDoc) 
 	if env.UtBase == "" {
 		return UtProbe{Note: "Ut (XCAP) is off in MMTel settings: phones cannot read or change their settings."}
 	}
-	impu := "sip:+" + strings.TrimPrefix(digitsOf(d.MSISDN), "+") + "@" + env.Domain
+	impu := "sip:+" + strings.TrimPrefix(digitsOf(d.MSISDN), "+") + "@" + env.HomeDomainOf(d.IMSI)
 	if d.MSISDN == "" {
 		return UtProbe{Note: "The subscriber has no phone number, so there is no XCAP document URL."}
 	}

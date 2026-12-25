@@ -1,5 +1,5 @@
 // Route blocks of the I-CSCF script
-// (internal/ims/templates/kamailio_icscf/kamailio_icscf.cfg).
+// (internal/ims/templates/kamailio_icscf/kamailio_icscf.cfg.tmpl).
 // The I-CSCF is the entry point of the home network: it asks the HSS (pyHSS,
 // Cx over Diameter) which S-CSCF serves a user and forwards the request there.
 import type { RouteDoc } from "./types.ts";
