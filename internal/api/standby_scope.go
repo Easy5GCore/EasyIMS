@@ -68,6 +68,11 @@ var standbyScopeOps = map[string]bool{
 	"startUpgrade":    true,
 	"getUpgrade":      true,
 	"rollbackUpgrade": true,
+	// A deliberate key change: stage, acknowledge (owner token), activate.
+	"stageTLS":          true,
+	"discardStagedTLS":  true,
+	"activateTLS":       true,
+	"createOwnerPinAck": true,
 }
 
 // scopedAdapter drops the operations outside the scope when they register:

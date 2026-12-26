@@ -20,6 +20,10 @@ type PairNode struct {
 	Name        string `json:"name" doc:"The node's host name"`
 	URL         string `json:"url" doc:"The node's API URL (https://<management address>:<port>)" example:"https://192.0.2.10:8443"`
 	Fingerprint string `json:"fingerprint" doc:"SHA-256 of the node's API leaf certificate, upper-case colon-hex: EasyManager pins it" example:"AB:CD:..."`
+	// The keys are read live, not stored: the key survives renewals, the fingerprint does not.
+	SPKI            string `json:"spki,omitempty" required:"false" doc:"SHA-256 of the node's API public key: pin this one, it survives the automatic renewals"`
+	NextSPKI        string `json:"next_spki,omitempty" required:"false" doc:"The staged key (POST /system/tls/stage), not served yet: record it and acknowledge it with POST /owner/pins/ack"`
+	NextFingerprint string `json:"next_fingerprint,omitempty" required:"false" doc:"SHA-256 of the staged leaf certificate"`
 }
 
 // PairNodes is GET /owner/nodes.
@@ -113,7 +117,7 @@ func (s *Service) PutNode(ctx context.Context, n PairNode) (bool, error) {
 	var cur PairNode
 	err := s.o.DB.QueryRowContext(ctx, `SELECT letter, name, url, fingerprint FROM owner_nodes WHERE letter = ?`, n.Letter).
 		Scan(&cur.Letter, &cur.Name, &cur.URL, &cur.Fingerprint)
-	if err == nil && cur == n {
+	if err == nil && cur.Letter == n.Letter && cur.Name == n.Name && cur.URL == n.URL && cur.Fingerprint == n.Fingerprint {
 		return false, nil
 	}
 	return true, s.PutSelfNode(ctx, n)

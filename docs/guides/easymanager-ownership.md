@@ -73,3 +73,7 @@ EasyManager shows this node's pages inside its own console through a reverse pro
 | `POST /api/v1/owner/sso` | Owner token | One-time sign-in link |
 | `GET /api/v1/owner/nodes` | Owner token or SSO session | Both nodes of the pair |
 | `POST /api/v1/owner/release` | `users.manage`, local sign-in | Release |
+
+## TLS key changes
+
+The API certificate renews itself 30 days before it ends and keeps its key, so a pin on the key (the `spki` in `GET /api/v1/owner/nodes`) survives every renewal. A deliberate key change is made in two steps: `POST /api/v1/system/tls/stage` (source `issue`, or `upload` with `certificate` and `key`) makes the next key and shows `next_spki`; the owner records it and acknowledges it with `POST /api/v1/owner/pins/ack {"spki"}`; `POST /api/v1/system/tls/activate {"spki"}` serves it, and answers `409 tls.not_acknowledged` before the acknowledgement unless `"force": true`. EasyManager does all three in one call (`POST /api/v1/cluster/pins/roll`).

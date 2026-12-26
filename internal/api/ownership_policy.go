@@ -104,6 +104,10 @@ var ownershipPolicy = map[string]opOwnership{
 	"imsSiteNames":                {Exempt: "read-only plan, check or preview"},                                                        // POST /ims/site/names
 	"inspectFullBackup":           {Exempt: "read-only plan, check or preview"},                                                        // POST /backups/full/inspect
 	"issueMMSLink":                {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // POST /mms/phones/{msisdn}/token
+	"stageTLS":                    {Area: owner.AreaSystem},                                                                            // POST /system/tls/stage
+	"activateTLS":                 {Area: owner.AreaSystem},                                                                            // POST /system/tls/activate
+	"discardStagedTLS":            {Area: owner.AreaSystem},                                                                            // DELETE /system/tls/stage
+	"createOwnerPinAck":           {Exempt: "ownership itself: the owner acknowledges a staged TLS key"},                               // POST /owner/pins/ack
 	"issueTLS":                    {Area: owner.AreaSystem},                                                                            // POST /system/tls/issue
 	"login":                       {Exempt: "local users, passwords, sign-in and tokens"},                                              // POST /auth/login
 	"loginPasskey":                {Exempt: "local users, passwords, sign-in and tokens"},                                              // POST /auth/login/passkey
