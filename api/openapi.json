@@ -21296,6 +21296,68 @@
         ],
         "type": "object"
       },
+      "OwnerPairNode": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "SHA-256 of the node's API leaf certificate, upper-case colon-hex: EasyManager pins it",
+            "examples": [
+              "AB:CD:..."
+            ],
+            "type": "string"
+          },
+          "letter": {
+            "description": "The node's letter in the HA pair (a for a standalone node)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The node's host name",
+            "type": "string"
+          },
+          "url": {
+            "description": "The node's API URL (https://\u003cmanagement address\u003e:\u003cport\u003e)",
+            "examples": [
+              "https://192.0.2.10:8443"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "letter",
+          "name",
+          "url",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "OwnerPairNodes": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerPairNodes.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerPairNode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes"
+        ],
+        "type": "object"
+      },
       "OwnerRecord": {
         "additionalProperties": false,
         "properties": {
@@ -43005,6 +43067,39 @@
         "x-permission": "users.manage"
       }
     },
+    "/owner/nodes": {
+      "get": {
+        "description": "200 with {nodes:[{letter, name, url, fingerprint}]}: each node writes its own row (its letter, host name, API URL and the SHA-256 of its API leaf certificate, upper-case colon-hex) into the replicated database at startup and when its certificate changes, so either node answers for both. EasyManager reads it over its pinned connection to the claimed node, pins the other node from it and asks that node for its own /owner/sso. 409 managed_by_easymanager for any other caller.",
+        "operationId": "getOwnerNodes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerPairNodes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Both nodes of this pair, to pin them (owner token or owner single sign-on)",
+        "tags": [
+          "owner"
+        ],
+        "x-permission": "system.read"
+      }
+    },
     "/owner/release": {
       "post": {
         "description": "200 with the released owner record. The owner record, the owner's service account and its tokens and the code go; every setting stays (site, network, HA pair, link, subscribers) and EasyIMS runs standalone. Needs users.manage. A session opened by EasyManager's single sign-on may not release (it is the owner's own).",
@@ -48527,7 +48622,7 @@
     },
     "/ui/nav": {
       "get": {
-        "description": "What EasyManager draws as this product's own sidebar. Built from the same definition as the web UI's sidebar, so a new page appears here with it. Each item has the permission a person needs and a scope: pair (one answer for the HA pair) or node (about one node: Health, Services, Logs, System, SIP trace...). Any signed-in user.",
+        "description": "What EasyManager draws as this product's own sidebar. Built from the same definition as the web UI's sidebar, so a new page appears here with it. Each item has the permission a person needs and a scope: pair (one answer for the HA pair) or node (about one node: Health, Services, Logs, System, SIP trace...). Any signed-in user; it lists only the entries the caller's permissions allow. A group with no page of its own has path \"\" and children.",
         "operationId": "getUINav",
         "responses": {
           "200": {

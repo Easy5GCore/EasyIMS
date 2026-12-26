@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/version"
 	"github.com/paulmataruso/easyims/web"
 )
@@ -178,7 +179,7 @@ func (n *sharedNav) manifest(comps []compRef) NavManifest {
 	if groups := n.groupComponents(comps); len(groups) > 0 {
 		sec := NavSection{ID: "components", Title: "Components", Items: []NavItem{}}
 		for _, g := range groups {
-			item := NavItem{Path: "/config", Label: g.Title, Icon: "FileCog", Permission: "config.read", Scope: "pair"}
+			item := NavItem{Path: "", Label: g.Title, Icon: "FileCog", Permission: "config.read", Scope: "pair"}
 			for _, e := range g.Entries {
 				item.Children = append(item.Children, NavItem{Path: "/config/" + e.Name, Label: e.Title, Icon: "FileCog", Permission: "config.read", Scope: "pair"})
 			}
@@ -189,14 +190,47 @@ func (n *sharedNav) manifest(comps []compRef) NavManifest {
 	return m
 }
 
+// filter keeps the entries p may see: an entry with a permission needs it, a
+// group (no page of its own) stays while any child does, a section stays
+// while it has an entry.
+func (m NavManifest) filter(can func(string) bool) NavManifest {
+	var keep func(items []NavItem) []NavItem
+	keep = func(items []NavItem) []NavItem {
+		out := []NavItem{}
+		for _, i := range items {
+			if i.Permission != "" && !can(i.Permission) {
+				continue
+			}
+			if len(i.Children) > 0 {
+				i.Children = keep(i.Children)
+				if len(i.Children) == 0 && i.Path == "" {
+					continue
+				}
+			}
+			out = append(out, i)
+		}
+		return out
+	}
+	res := m
+	res.Sections = []NavSection{}
+	for _, sec := range m.Sections {
+		sec.Items = keep(sec.Items)
+		if len(sec.Items) > 0 {
+			res.Sections = append(res.Sections, sec)
+		}
+	}
+	return res
+}
+
 func (s *Server) registerUINav() {
 	huma.Register(s.api, huma.Operation{OperationID: "getUINav", Method: http.MethodGet, Path: "/ui/nav", Tags: []string{"ui"},
 		Summary: "The web UI's navigation: sections, pages and component groups",
 		Description: "What EasyManager draws as this product's own sidebar. Built from the same definition as the web UI's sidebar, so a new page " +
 			"appears here with it. Each item has the permission a person needs and a scope: pair (one answer for the HA pair) or node (about " +
-			"one node: Health, Services, Logs, System, SIP trace...). Any signed-in user."},
+			"one node: Health, Services, Logs, System, SIP trace...). Any signed-in user; it lists only the entries the caller's permissions allow. A group with no page of its own has path \"\" and children."},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body NavManifest }, error) {
-			if _, err := require(ctx, ""); err != nil {
+			p, err := require(ctx, "")
+			if err != nil {
 				return nil, err
 			}
 			shared, err := loadSharedNav(web.NavShared)
@@ -209,6 +243,6 @@ func (s *Server) registerUINav() {
 					comps = append(comps, compRef{Name: c.Name, Title: c.Title})
 				}
 			}
-			return &struct{ Body NavManifest }{Body: shared.manifest(comps)}, nil
+			return &struct{ Body NavManifest }{Body: shared.manifest(comps).filter(func(perm string) bool { return p.Can(auth.Permission(perm)) })}, nil
 		})
 }

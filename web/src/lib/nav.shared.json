@@ -215,6 +215,13 @@
           "icon": "ShieldCheck",
           "permission": "audit.read",
           "scope": "pair"
+        },
+        {
+          "path": "/owner",
+          "label": "Owner",
+          "icon": "Link2",
+          "permission": "users.manage",
+          "scope": "pair"
         }
       ]
     }

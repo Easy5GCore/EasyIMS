@@ -3803,6 +3803,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Both nodes of this pair, to pin them (owner token or owner single sign-on)
+         * @description 200 with {nodes:[{letter, name, url, fingerprint}]}: each node writes its own row (its letter, host name, API URL and the SHA-256 of its API leaf certificate, upper-case colon-hex) into the replicated database at startup and when its certificate changes, so either node answers for both. EasyManager reads it over its pinned connection to the claimed node, pins the other node from it and asks that node for its own /owner/sso. 409 managed_by_easymanager for any other caller.
+         */
+        get: operations["getOwnerNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/owner/release": {
         parameters: {
             query?: never;
@@ -5707,7 +5727,7 @@ export interface paths {
         };
         /**
          * The web UI's navigation: sections, pages and component groups
-         * @description What EasyManager draws as this product's own sidebar. Built from the same definition as the web UI's sidebar, so a new page appears here with it. Each item has the permission a person needs and a scope: pair (one answer for the HA pair) or node (about one node: Health, Services, Logs, System, SIP trace...). Any signed-in user.
+         * @description What EasyManager draws as this product's own sidebar. Built from the same definition as the web UI's sidebar, so a new page appears here with it. Each item has the permission a person needs and a scope: pair (one answer for the HA pair) or node (about one node: Health, Services, Logs, System, SIP trace...). Any signed-in user; it lists only the entries the caller's permissions allow. A group with no page of its own has path "" and children.
          */
         get: operations["getUINav"];
         put?: never;
@@ -13891,6 +13911,34 @@ export interface components {
             /** @description The EasyDNS instance ID (both nodes of an EasyDNS HA pair report the same one) */
             instance_id: string;
             version: string;
+        };
+        OwnerPairNode: {
+            /**
+             * @description SHA-256 of the node's API leaf certificate, upper-case colon-hex: EasyManager pins it
+             * @example AB:CD:...
+             */
+            fingerprint: string;
+            /**
+             * @description The node's letter in the HA pair (a for a standalone node)
+             * @enum {string}
+             */
+            letter: "a" | "b";
+            /** @description The node's host name */
+            name: string;
+            /**
+             * @description The node's API URL (https://<management address>:<port>)
+             * @example https://192.0.2.10:8443
+             */
+            url: string;
+        };
+        OwnerPairNodes: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerPairNodes.json
+             */
+            readonly $schema?: string;
+            nodes: components["schemas"]["OwnerPairNode"][];
         };
         OwnerRecord: {
             /**
@@ -25661,6 +25709,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getOwnerNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerPairNodes"];
+                };
             };
             /** @description Error */
             default: {

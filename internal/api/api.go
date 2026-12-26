@@ -280,7 +280,7 @@ func (s *Server) handler() http.Handler {
 		// huma's own docs page loads its renderer from a CDN, which an
 		// offline appliance can't reach; the web UI has the API reference.
 		ar.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "/docs/api", http.StatusFound)
+			redirectTo(w, r, "/docs/api", http.StatusFound)
 		})
 
 		// The path haendpoint.FetchReport reads is the signed report as well
@@ -424,18 +424,27 @@ func (s *Server) handler() http.Handler {
 
 // contentSecurityPolicy is the UI's policy; scriptExtra adds one source to
 // script-src (the hash of the inline window.__EASY__ script of index.html).
-func contentSecurityPolicy(scriptExtra string) string {
+func contentSecurityPolicy(scriptExtra string, embed bool) string {
+	ancestors := "'none'"
+	if embed {
+		ancestors = "'self'"
+	}
 	if scriptExtra != "" {
 		scriptExtra = " " + scriptExtra
 	}
-	return "default-src 'self'; script-src 'self'" + scriptExtra + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+	return "default-src 'self'; script-src 'self'" + scriptExtra + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors " + ancestors + "; base-uri 'self'; form-action 'self'"
 }
 
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "SAMEORIGIN") // EasyManager frames the pages through its own proxy (same origin)
+		embed := r.Header.Get("X-Easy-Embed") == "1" // EasyManager frames the pages through its own proxy (same origin)
+		if embed {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		} else {
+			h.Set("X-Frame-Options", "DENY")
+		}
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -445,7 +454,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 			h.Set("Content-Security-Policy", "frame-ancestors 'self'")
 		} else {
 			// Monaco needs blob: workers and inline styles.
-			h.Set("Content-Security-Policy", contentSecurityPolicy(""))
+			h.Set("Content-Security-Policy", contentSecurityPolicy("", embed))
 		}
 		if r.TLS != nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")

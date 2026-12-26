@@ -75,11 +75,20 @@ type EasyEnv struct {
 // no base path) and X-Easy-Embed: 1.
 func easyEnvOf(r *http.Request) EasyEnv {
 	var e EasyEnv
-	if p := strings.TrimRight(r.Header.Get("X-Forwarded-Prefix"), "/"); prefixRe.MatchString(p) {
+	if p := strings.TrimRight(r.Header.Get("X-Forwarded-Prefix"), "/"); prefixRe.MatchString(p) && !strings.Contains(p, "//") {
 		e.Base = p
 	}
 	e.Embed = r.Header.Get("X-Easy-Embed") == "1"
 	return e
+}
+
+// redirectTo is http.Redirect for a path of this app: behind EasyManager's
+// proxy (X-Forwarded-Prefix) the Location carries the prefix.
+func redirectTo(w http.ResponseWriter, r *http.Request, path string, code int) {
+	if strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") {
+		path = easyEnvOf(r).Base + path
+	}
+	http.Redirect(w, r, path, code)
 }
 
 var relAssetRe = regexp.MustCompile(`(src|href)="\./`)
@@ -118,7 +127,7 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request, root fs.FS) 
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
 	h.Set("Vary", "X-Forwarded-Prefix, X-Easy-Embed")
-	h.Set("Content-Security-Policy", contentSecurityPolicy(hash))
+	h.Set("Content-Security-Policy", contentSecurityPolicy(hash, r.Header.Get("X-Easy-Embed") == "1"))
 	if r.Method == http.MethodHead {
 		return
 	}

@@ -80,6 +80,13 @@ func TestNavManifest(t *testing.T) {
 				t.Errorf("%s has no icon or label", i.Path)
 			}
 			p := i.Path
+			if p == "" {
+				if len(i.Children) == 0 {
+					t.Errorf("group %s has neither a path nor children", i.Label)
+				}
+				walk(i.Children)
+				continue
+			}
 			if strings.HasPrefix(p, "/config/") {
 				p = "/config/$component"
 			}
@@ -118,6 +125,31 @@ func TestNavManifest(t *testing.T) {
 			if want != "" && i.Scope != want {
 				t.Errorf("%s scope %s, want %s", i.Path, i.Scope, want)
 			}
+		}
+	}
+}
+
+func TestNavManifestFilter(t *testing.T) {
+	shared, err := loadSharedNav(web.NavShared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := shared.manifest([]compRef{{Name: "pcscf", Title: "P-CSCF"}})
+	none := m.filter(func(string) bool { return false })
+	for _, sec := range none.Sections {
+		for _, i := range sec.Items {
+			if i.Permission != "" {
+				t.Errorf("%s shown without %s", i.Path, i.Permission)
+			}
+		}
+	}
+	all := m.filter(func(string) bool { return true })
+	if len(all.Sections) != len(m.Sections) {
+		t.Errorf("a caller with every permission lost sections: %d of %d", len(all.Sections), len(m.Sections))
+	}
+	for _, sec := range none.Sections {
+		if sec.ID == "components" {
+			t.Error("component groups shown without config.read")
 		}
 	}
 }
