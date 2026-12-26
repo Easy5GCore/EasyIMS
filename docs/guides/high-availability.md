@@ -233,11 +233,17 @@ for maintenance on the active node.
 
 Actions, **Maintenance on**, with a reason (kept in the audit log). While it is on, the
 controllers make no automatic failover decisions on either node. A planned switchover still works.
-The installer turns it on for you during an upgrade. To lift a stuck maintenance mode from a shell:
+The installer turns it on for you during an upgrade. A stuck upgrade leaves the installer's marker (`/var/lib/easyims/ha-maintenance-by-install`)
+behind. To lift a stuck maintenance mode and clear that marker, call the API (no shell):
 
 ```sh
-curl --unix-socket /run/easyims/ha/control.sock -X POST -d '{"on": false}' http://ha/maintenance
+curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"on": false, "force": true, "reason": "stuck upgrade"}' https://NODE/api/v1/ha/maintenance
 ```
+
+`force` (with `on: false`, `ha.write`) also has the root agent remove the marker, so the next install
+does not treat the mode as its own to lift. Without `force` the marker stays. From a shell the old
+way still works: `curl --unix-socket /run/easyims/ha/control.sock -X POST -d '{"on": false}' http://ha/maintenance`.
 
 ### Re-seed
 
@@ -267,7 +273,10 @@ node is off. Only root on the node can run them; the controller logs each one.
   asks the other node first: it runs if the other node dissolved the pair or replaced this one;
   `--force` is needed when the other node is silent or reports this node lost. Afterwards the node
   serves nothing and offers a join code again. Its identity and keys go to
-  `/var/lib/easyims/ha/left/<UTC time>/`.
+  `/var/lib/easyims/ha/left/<UTC time>/`. On the node's standby API the leave also takes the
+  **owner's API token** (EasyManager) as the bearer token: no password, one-time code or CSRF token
+  (`POST /api/v1/ha/leave`, body `{}`; `force` and `confirm` as above). The token is checked against
+  the replica without recording its use; on an owned node only the owner's token leaves.
 - **Replace a failed node.** Power the failed node off. Install EasyIMS on the replacement with the
   same management and transit addresses and interface names, and run `ha keygen` there. On the
   active node run `ha replace --peer-wireguard-key KEY` and `ha bundle --out FILE`, copy the
@@ -278,7 +287,7 @@ node is off. Only root on the node can run them; the controller logs each one.
 
 Upgrade the **standby first**, then switch over, then upgrade the other node. Run `install.sh` on
 each node as for any upgrade. On a pair node the installer puts the pair in maintenance mode
-(roles frozen), waits for the API through `/api/v1/ha/role` (a standby answers 503 elsewhere),
+(roles frozen), waits for the API through `/api/v1/ha/role` (a standby answers 503 elsewhere, apart from the owner token's node scope),
 restarts the HA controller only if its binary or unit changed, and lifts the maintenance mode at the
 end. Do not switch over while the two nodes run different versions. The installer's database
 setup is kept out of the binary log, so an upgrade never creates a transaction on the standby that
@@ -311,10 +320,34 @@ Dissolve the pair (or leave it), restore, then pair again.
 ## How the API behaves on the standby
 
 The standby's database is a read-only replica, so its API runs in **standby mode**: it runs no
-migrations, seeds nothing, starts no background job and writes no audit log entry. It serves the
+migrations, seeds nothing, starts no background job and writes nothing to its database. It serves the
 standby page, `GET /healthz`, `GET /api/v1/ha/role`, the read-only `GET /api/v1/ha/status` and the
-end of a pairing from the web UI. Every other path answers 503 with the code `ha.standby`. When the
-node becomes active the API restarts itself in normal mode, and the other way round.
+end of a pairing from the web UI. Every other path answers 503 with the code `ha.standby`, except
+the **standby node scope**.
+
+### The standby node scope
+
+EasyManager, the owner, manages a standby node without a switchover. The scope accepts **only the
+owner's API token** as the bearer token (no session, no password, no other token however privileged;
+the caller must come from one of the owner record's caller addresses; an unowned node answers 409
+`standby.not_owned`, a token of another account 403 `standby.not_owner`). The operations are the active
+node's own, run on this node's agent (`x-standby` marks them in the OpenAPI document):
+
+| Area | Operations |
+|---|---|
+| Status | `GET /system` |
+| Services and logs | `GET /services`, `GET /services/{unit}/logs`, `POST /services/{unit}/action` with `restart` only, and never for a unit that belongs to the active target |
+| Time, host name, reboot | `GET`/`PUT /system/time`, `GET /system/timezones`, `PUT /system/host`, `POST /system/reboot`, `GET /system/os-updates` |
+| TLS | `GET /system/tls`, `POST /system/tls/issue`, `PUT /system/tls`, `GET /system/tls/ca.pem` |
+| Leave the pair | `POST /ha/leave` (see above) |
+
+Later releases add the upgrade operations here. Nothing is written to the replica. Each change is
+audited into `/var/lib/easyims/standby-audit.jsonl` and sent to the active node over the pair
+(`POST /api/v1/ha/peer/audit`, a batch signed with a MAC under the pair's key), which writes it to
+its audit log with `details.standby` and the time it happened. While the active node cannot be
+reached the file only grows; the backlog is sent when it is back, and a node that is promoted first
+imports it into its own log. Refused attempts are audited as `standby.auth_denied`. A time-source
+change made on a standby does not add a configuration history version.
 
 ## Troubleshooting
 

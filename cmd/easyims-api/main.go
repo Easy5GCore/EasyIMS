@@ -159,6 +159,23 @@ func run(cfgPath string) error {
 		return fmt.Errorf("seed roles: %w", err)
 	}
 	auditLog := audit.New(database)
+	// Entries written where the database could not take them (a standby, the
+	// root CLI) and what this node, as a standby, could not send to the
+	// active node (its owner-token scope's audit): written to the log now
+	// and every 30 s while the API runs.
+	importSpool := func(n int, err error) {
+		if err != nil {
+			log.Warn("audit spool", "imported", n, "err", err)
+		} else {
+			log.Info("audit spool imported", "entries", n)
+		}
+	}
+	for _, path := range []string{audit.SpoolPath(cfg.StateDir), audit.QueuePath(cfg.StateDir)} {
+		if n, err := auditLog.ImportSpool(ctx, path); n > 0 || err != nil {
+			importSpool(n, err)
+		}
+		go audit.WatchSpool(ctx, path, 30*time.Second, auditLog.Write, importSpool)
+	}
 	hub := ws.NewHub(log)
 	liveMgr := live.New(hub)
 	runner := jobs.NewRunner(database, hub, log)

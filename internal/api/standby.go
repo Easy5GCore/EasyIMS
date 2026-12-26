@@ -26,6 +26,8 @@ import (
 // the end of a pairing from the web UI: the join's progress and node a's
 // retry of a failed join (see standbyPairing), and Leave the pair (see
 // standbyLeave).
+// The owner token's node scope (standby_scope.go): status, services and
+// logs, time, host name, reboot and TLS.
 // Every other /api/ path answers 503 with the code ha.standby.
 func (s *Server) StandbyHandler() http.Handler {
 	r := chi.NewRouter()
@@ -61,15 +63,22 @@ func (s *Server) StandbyHandler() http.Handler {
 	})
 	s.standbyPairing(r, writeJSON)
 	s.standbyLeave(r, writeJSON)
+	// The node scope (standby_scope.go): the owner token's operations; the
+	// rest of /api/ answers 503 ha.standby from there.
 	static := s.staticHandler()
-	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+	if s.auditKick == nil {
+		s.auditKick = make(chan struct{}, 1)
+	}
+	scope := s.standbyScopeHandler()
+	fall := func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasPrefix(req.URL.Path, "/api/") {
-			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.standby",
-				"this node is the standby of a high-availability pair: use the active node"))
+			scope.ServeHTTP(w, req)
 			return
 		}
 		static.ServeHTTP(w, req)
-	})
+	}
+	r.NotFound(fall)
+	r.MethodNotAllowed(fall)
 	return r
 }
 

@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -146,4 +148,101 @@ func WatchSpool(ctx context.Context, path string, every time.Duration, write fun
 		case <-time.After(every):
 		}
 	}
+}
+
+// QueueName is the standby audit queue in the API's state directory: the
+// entries a standby node's owner-token scope writes (the standby has no
+// writable database). They go to the active node over the pair link
+// (POST /ha/peer/audit); what could not be sent stays here, and the API of a
+// node that can write its database imports the rest (WatchSpool).
+const QueueName = "standby-audit.jsonl"
+
+// QueuePath is the standby audit queue in stateDir.
+func QueuePath(stateDir string) string { return filepath.Join(stateDir, QueueName) }
+
+// Queued is one entry of the queue, as it goes to the active node.
+type Queued struct {
+	// ID identifies the entry (a hash of its line), so a retry after a lost
+	// answer is not written twice.
+	ID    string    `json:"id"`
+	At    time.Time `json:"at"`
+	Entry Entry     `json:"entry"`
+}
+
+// PeekQueue reads up to max entries from the front of the queue at path
+// (no lock is held afterwards; DropQueue removes what was sent).
+func PeekQueue(path string, max int) ([]Queued, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return nil, err
+	}
+	var out []Queued
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for sc.Scan() && len(out) < max {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var s spooled
+		if json.Unmarshal(line, &s) != nil || s.Entry.Action == "" {
+			continue
+		}
+		sum := sha256.Sum256(line)
+		out = append(out, Queued{ID: hex.EncodeToString(sum[:12]), At: s.At, Entry: s.Entry})
+	}
+	return out, sc.Err()
+}
+
+// DropQueue removes the entries with the given ids from the queue (the ones
+// PeekQueue returned and the active node took); entries appended meanwhile
+// stay.
+func DropQueue(path string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	drop := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		drop[id] = true
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return err
+	}
+	var keep []byte
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		t := bytes.TrimSpace(line)
+		if len(t) == 0 {
+			continue
+		}
+		sum := sha256.Sum256(t)
+		if drop[hex.EncodeToString(sum[:12])] {
+			continue
+		}
+		keep = append(keep, line...)
+		keep = append(keep, '\n')
+	}
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	_, err = f.WriteAt(keep, 0)
+	return err
 }

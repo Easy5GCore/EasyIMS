@@ -91,11 +91,14 @@ func (s *Server) registerHost() {
 			src, conf := t.Render()
 			// The chrony files are a component of the configuration editor:
 			// hold it while they change and record the change as a version.
-			release, err := s.d.Config2.Reserve(chronyComponent)
-			if err != nil {
-				return nil, huma.Error409Conflict(err.Error())
+			// (A standby has no configuration history to hold or record into.)
+			if s.d.Config2 != nil {
+				release, err := s.d.Config2.Reserve(chronyComponent)
+				if err != nil {
+					return nil, huma.Error409Conflict(err.Error())
+				}
+				defer release()
 			}
-			defer release()
 			s.recordChrony(ctx, configengine.SourceExternal, audit.Actor{}, "before time settings change")
 			st, err := s.d.Agent.TimeApply(ctx, agentapi.TimeApplyRequest{Sources: src, Conf: conf, UbuntuPools: t.UbuntuPools})
 			hosts := []string{}
@@ -353,6 +356,9 @@ var chronyTimeFiles = []string{
 // removed. A failure is logged, not returned: the time settings were
 // applied either way.
 func (s *Server) recordChrony(ctx context.Context, source string, actor audit.Actor, reason string) {
+	if s.d.Config2 == nil {
+		return
+	}
 	st, err := s.d.Agent.StatFiles(ctx, chronyTimeFiles)
 	if err != nil {
 		s.d.Log.Warn("time settings: history", "err", err)

@@ -38,7 +38,7 @@ type StandbyCheck struct {
 var (
 	ErrStandbyPasskeyOnly = errors.New("this account signs in with a passkey, which the standby cannot check: run easyims-agent ha leave as root on this node, or add an authenticator app to the account")
 	ErrStandbyNeeds2FA    = errors.New("two-factor sign-in is required and this account has no second factor: set one up on the active node first")
-	ErrStandbyNotAllowed  = errors.New("this account may not do this (it needs the ha.write permission: the admin role)")
+	ErrStandbyNotAllowed  = errors.New("this account or token may not do this (it needs the ha.write permission: the admin role)")
 )
 
 // standbyUser is what the check reads about a user.
@@ -208,4 +208,22 @@ func (d dbStandbyStore) totpSecret(ctx context.Context, id uint64) (string, erro
 
 func (d dbStandbyStore) require2FA(ctx context.Context) bool {
 	return d.s.Policy(ctx).Require2FA
+}
+
+// VerifyToken checks an API token (a service account's, or a user's) used
+// from ip against the replica, without recording its use, and that it
+// carries perm: the API-driven Leave the pair and the standby node scope.
+// Rate limited per source address like a sign-in.
+func (c *StandbyCheck) VerifyToken(ctx context.Context, token, ip string, perm Permission) (*Principal, error) {
+	if !c.s.allow("ip:" + ip) {
+		return nil, ErrRateLimited
+	}
+	p, err := c.s.authenticateAPIToken(ctx, token, ip, false)
+	if err != nil {
+		return nil, err
+	}
+	if !p.Can(perm) {
+		return nil, ErrStandbyNotAllowed
+	}
+	return p, nil
 }

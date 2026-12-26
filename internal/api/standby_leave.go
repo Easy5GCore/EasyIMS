@@ -21,6 +21,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/hajoin"
 	"github.com/paulmataruso/easyims/internal/hapair"
+	"github.com/paulmataruso/easyims/internal/owner"
 )
 
 // Leave the pair on a standby node's page. The standby has no sessions (its
@@ -28,7 +29,11 @@ import (
 // administrator's credentials, checked against the replica with the
 // sign-in's rules (auth.StandbyCheck), and a CSRF token from GET
 // /api/v1/ha/leave/token (single use, ten minutes) in X-CSRF-Token, like
-// every state-changing call of the API. The leave itself is the agent's
+// every state-changing call of the API. An API client (EasyManager, the
+// owner) sends its API token as the bearer token instead: no credentials
+// and no CSRF token (a token is not an ambient credential), the token
+// checked against the replica without recording its use; an owned node
+// leaves only with the owner's token. The leave itself is the agent's
 // (easyims-agent ha leave). Both the leave and a failed credential
 // check are audited (ha.leave, ha.leave.auth_failed) to the journal and to
 // the audit spool, which the API imports into the audit log once the node
@@ -138,8 +143,9 @@ func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, 
 		if err != nil {
 			ip = req.RemoteAddr
 		}
+		bearer, viaToken := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
 		if ct, _, _ := mime.ParseMediaType(req.Header.Get("Content-Type")); ct != "application/json" || !sameOrigin(req) ||
-			!s.leaveTokens.redeem(req.Header.Get("X-CSRF-Token"), time.Now()) {
+			(!viaToken && !s.leaveTokens.redeem(req.Header.Get("X-CSRF-Token"), time.Now())) {
 			writeProblem(w, problem(http.StatusForbidden, "ha.csrf", "missing or invalid CSRF token"))
 			return
 		}
@@ -165,9 +171,18 @@ func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, 
 			writeProblem(w, problem(http.StatusServiceUnavailable, "ha.leave", "this node cannot check credentials: run easyims-agent ha leave as root"))
 			return
 		}
-		p, err := s.d.StandbyAuth.Verify(req.Context(), in.Username, in.Password, in.Code, ip, auth.PermHAWrite)
+		var p *auth.Principal
+		if viaToken {
+			p, err = s.d.StandbyAuth.VerifyToken(req.Context(), strings.TrimSpace(bearer), ip, auth.PermHAWrite)
+		} else {
+			p, err = s.d.StandbyAuth.Verify(req.Context(), in.Username, in.Password, in.Code, ip, auth.PermHAWrite)
+		}
 		if err != nil {
-			s.standbyAudit(req.Context(), audit.Entry{Actor: audit.Actor{Type: "anonymous", Name: strings.TrimSpace(in.Username), IP: ip},
+			actor := audit.Actor{Type: "anonymous", Name: strings.TrimSpace(in.Username), IP: ip}
+			if viaToken {
+				actor = audit.Actor{Type: "token", IP: ip}
+			}
+			s.standbyAudit(req.Context(), audit.Entry{Actor: actor,
 				Action: "ha.leave.auth_failed", TargetType: "ha", Result: audit.ResultDenied, Error: err.Error(),
 				Details: map[string]any{"force": in.Force, "dry_run": in.DryRun}})
 			status, code := http.StatusUnauthorized, "auth.invalid"
@@ -179,6 +194,8 @@ func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, 
 			case errors.Is(err, auth.ErrStandbyNotAllowed), errors.Is(err, auth.ErrStandbyPasskeyOnly), errors.Is(err, auth.ErrStandbyNeeds2FA):
 				status, code = http.StatusForbidden, "auth.forbidden"
 			case errors.Is(err, auth.ErrInvalidCredentials):
+			case viaToken && errors.Is(err, auth.ErrUnauthenticated):
+				code = "auth.token_invalid"
 			default:
 				s.d.Log.Warn("standby credential check", "err", err)
 				writeProblem(w, problem(http.StatusServiceUnavailable, "ha.leave", "the credentials could not be checked (this node's database did not answer): run easyims-agent ha leave as root"))
@@ -186,6 +203,27 @@ func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, 
 			}
 			writeProblem(w, problem(status, code, err.Error()))
 			return
+		}
+		// An owned node: only the owner token leaves (as haAuthorize on the
+		// active node).
+		if so, ok := s.d.StandbyAuth.(StandbyOwner); ok {
+			rec, err := so.OwnerRecord(req.Context())
+			if err != nil {
+				s.d.Log.Warn("standby owner check", "err", err)
+				writeProblem(w, problem(http.StatusServiceUnavailable, "ha.leave", "the owner record could not be read (this node's database did not answer): run easyims-agent ha leave as root"))
+				return
+			}
+			if rec != nil && !owner.IsOwnerToken(rec, p) {
+				at := "user"
+				if viaToken {
+					at = "token"
+				}
+				s.standbyAudit(req.Context(), audit.Entry{Actor: audit.Actor{Type: at, ID: p.UserID, Name: p.Username, IP: ip},
+					Action: "ha.leave", TargetType: "ha", Result: audit.ResultDenied, Error: "owner.managed",
+					Details: map[string]any{"force": in.Force, "dry_run": in.DryRun, "owner": rec.Name}})
+				writeProblem(w, managedProblem(rec, "change high availability there (in an emergency: easyims-agent ha leave as root on this node)"))
+				return
+			}
 		}
 		// A real run takes this node's identity away half-way, and the API
 		// restarts in the other mode (WaitLeaves holds that until the run
@@ -209,7 +247,11 @@ func (s *Server) standbyLeave(r chi.Router, writeJSON func(http.ResponseWriter, 
 		}
 		res := standbyLeaveResult{Progress: *pr, NeedsForce: strings.Contains(pr.Error, hapair.ErrLeaveNeedsForce.Error())}
 		if !in.DryRun {
-			e := audit.Entry{Actor: audit.Actor{Type: "user", ID: p.UserID, Name: p.Username, IP: ip}, Action: "ha.leave", TargetType: "ha",
+			at := "user"
+			if viaToken {
+				at = "token"
+			}
+			e := audit.Entry{Actor: audit.Actor{Type: at, ID: p.UserID, Name: p.Username, IP: ip}, Action: "ha.leave", TargetType: "ha",
 				Result: audit.ResultSuccess, Details: map[string]any{"force": in.Force, "state": pr.State, "via": "standby page"}}
 			if pr.State != hajoin.StateDone {
 				e.Result, e.Error = audit.ResultFailure, pr.Error

@@ -39,13 +39,19 @@ peer:
 // haFixture is a paired node with a fake controller on its control socket.
 func haFixture(t *testing.T, role ha.Role, calls *[]string) hactl.Control {
 	t.Helper()
+	return haFixtureWith(t, role, calls, haNodeYAML)
+}
+
+// haFixtureWith is haFixture for the node.yaml given.
+func haFixtureWith(t *testing.T, role ha.Role, calls *[]string, nodeYAML string) hactl.Control {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "ha")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	c := hactl.Control{NodePath: filepath.Join(dir, "node.yaml"), StatusPath: filepath.Join(dir, "status.json"), Socket: filepath.Join(dir, "c.sock")}
-	if err := os.WriteFile(c.NodePath, []byte(haNodeYAML), 0o644); err != nil {
+	if err := os.WriteFile(c.NodePath, []byte(nodeYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	st := ha.Status{Node: "a", Role: role, Term: 4, Updated: time.Now(), Peer: ha.PeerView{Node: "b", Management: "192.0.2.11"}}

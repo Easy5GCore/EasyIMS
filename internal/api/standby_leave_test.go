@@ -21,6 +21,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/hajoin"
 	"github.com/paulmataruso/easyims/internal/hapair"
+	"github.com/paulmataruso/easyims/internal/owner"
 )
 
 // fakeVerifier knows admin / pw.
@@ -32,6 +33,19 @@ func (f *fakeVerifier) Verify(_ context.Context, user, pw, _, _ string, perm aut
 		return nil, auth.ErrInvalidCredentials
 	}
 	return &auth.Principal{UserID: 1, Username: "admin"}, nil
+}
+
+// VerifyToken knows eims_good (a service account with ha.write) and eims_ro
+// (one without).
+func (f *fakeVerifier) VerifyToken(_ context.Context, tok, _ string, perm auth.Permission) (*auth.Principal, error) {
+	f.calls++
+	switch {
+	case tok == "eims_good" && perm == auth.PermHAWrite:
+		return &auth.Principal{UserID: 7, Username: "easymanager", Via: "token"}, nil
+	case tok == "eims_ro":
+		return nil, auth.ErrStandbyNotAllowed
+	}
+	return nil, auth.ErrUnauthenticated
 }
 
 // leaveAgent answers POST /v1/ha/leave with progress (and records the requests).
@@ -255,5 +269,41 @@ func TestStandbyLeaveOutlivesTheRestart(t *testing.T) {
 	s.WaitLeaves(short)
 	if short.Err() != nil {
 		t.Fatal("WaitLeaves waited with no leave in flight")
+	}
+}
+
+// An API client (EasyManager, the owner) leaves with its token: no
+// credentials, no CSRF token; a wrong token is refused; an owned node takes
+// only the owner's token.
+func TestStandbyLeaveByToken(t *testing.T) {
+	r := newLeaveRig(t, ha.RoleStandby, hajoin.Progress{State: hajoin.StateDone})
+	bearer := func(tok string) func(*http.Request) {
+		return func(q *http.Request) { q.Header.Set("Authorization", "Bearer "+tok) }
+	}
+	if w := r.post(`{}`, "", bearer("eims_nope")); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "auth.token_invalid") || len(r.agent) != 0 {
+		t.Fatalf("bad token: %d %s", w.Code, w.Body)
+	}
+	if w := r.post(`{}`, "", bearer("eims_ro")); w.Code != http.StatusForbidden || len(r.agent) != 0 {
+		t.Fatalf("read-only token: %d %s", w.Code, w.Body)
+	}
+	if w := r.post(`{}`, "", bearer("eims_good")); w.Code != 200 || len(r.agent) != 1 {
+		t.Fatalf("leave by token: %d %s", w.Code, w.Body)
+	}
+	last := r.audits[len(r.audits)-1]
+	if last.Action != "ha.leave" || last.Actor.Type != "token" || last.Actor.Name != "easymanager" {
+		t.Errorf("audit %+v", last)
+	}
+	// An owned node: the owner's token only.
+	v := &scopeVerifier{rec: &owner.Record{Name: "mgr", AccountID: 7}}
+	var agent []agentapi.HALeaveRequest
+	var calls []string
+	s := &Server{d: Deps{Log: slog.New(slog.DiscardHandler), HA: haFixture(t, ha.RoleStandby, &calls), StandbyAuth: v,
+		Agent: leaveAgent(t, hajoin.Progress{State: hajoin.StateDone}, &agent), Config: appconfig.Config{StateDir: t.TempDir()}}}
+	h := &leaveRig{h: s.StandbyHandler()}
+	if w := h.post(`{}`, "", bearer("eims_other")); w.Code != http.StatusConflict || len(agent) != 0 {
+		t.Fatalf("another account's token on an owned node: %d %s", w.Code, w.Body)
+	}
+	if w := h.post(`{}`, "", bearer("eims_owner")); w.Code != 200 || len(agent) != 1 {
+		t.Fatalf("owner token: %d %s", w.Code, w.Body)
 	}
 }

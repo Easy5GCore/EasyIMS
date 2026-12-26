@@ -31,6 +31,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/jobs"
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/ws"
@@ -68,6 +69,8 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	if err != nil {
 		return err
 	}
+	// The owner-token scope's audit entries go to the active node.
+	go apiSrv.RunStandbyAuditForwarder(ctx)
 	var changed atomic.Bool
 	go func() {
 		if ctl.Watch(ctx, false) {
@@ -118,32 +121,58 @@ type standbyAuth struct {
 	cfg   appconfig.Config
 	mu    sync.Mutex
 	check *auth.StandbyCheck
+	owner *owner.Service
+}
+
+func (a *standbyAuth) get(ctx context.Context) (*auth.StandbyCheck, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.check != nil {
+		return a.check, nil
+	}
+	kek, err := secrets.LoadKEK(a.cfg.Secrets.KEKCredential, a.cfg.Secrets.KEKFile)
+	if err != nil {
+		return nil, fmt.Errorf("load key-encryption key: %w", err)
+	}
+	box, err := secrets.New(kek)
+	clear(kek)
+	if err != nil {
+		return nil, err
+	}
+	database, err := db.Open(ctx, a.cfg.Database)
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
+	a.owner = owner.New(owner.Options{DB: database, Box: box})
+	return a.check, nil
+}
+
+// OwnerRecord reads the owner record from the replica (nil: no owner).
+func (a *standbyAuth) OwnerRecord(ctx context.Context) (*owner.Record, error) {
+	if _, err := a.get(ctx); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	o := a.owner
+	a.mu.Unlock()
+	return o.Current(ctx)
 }
 
 func (a *standbyAuth) Verify(ctx context.Context, username, password, code, ip string, perm auth.Permission) (*auth.Principal, error) {
-	a.mu.Lock()
-	if a.check == nil {
-		kek, err := secrets.LoadKEK(a.cfg.Secrets.KEKCredential, a.cfg.Secrets.KEKFile)
-		if err != nil {
-			a.mu.Unlock()
-			return nil, fmt.Errorf("load key-encryption key: %w", err)
-		}
-		box, err := secrets.New(kek)
-		clear(kek)
-		if err != nil {
-			a.mu.Unlock()
-			return nil, err
-		}
-		database, err := db.Open(ctx, a.cfg.Database)
-		if err != nil {
-			a.mu.Unlock()
-			return nil, fmt.Errorf("database: %w", err)
-		}
-		a.check = auth.NewService(database, box, a.cfg.Auth).StandbyCheck()
+	c, err := a.get(ctx)
+	if err != nil {
+		return nil, err
 	}
-	c := a.check
-	a.mu.Unlock()
 	return c.Verify(ctx, username, password, code, ip, perm)
+}
+
+func (a *standbyAuth) VerifyToken(ctx context.Context, token, ip string, perm auth.Permission) (*auth.Principal, error) {
+	c, err := a.get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.VerifyToken(ctx, token, ip, perm)
 }
 
 // runRenderStandby renders the standby HA node's files from the replicated

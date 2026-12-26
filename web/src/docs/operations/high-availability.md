@@ -29,7 +29,7 @@ shows its last pass on the standby's card.
 | Attached | The node's own OSPF database has a path from its router-LSA to the upstream router. |
 | Exclusive | Attached, and no other router announces a service address. |
 | Data term | The newest term whose data the node holds in full. |
-| Maintenance | No automatic failover while you work on the pair; a planned switchover still works. Time in maintenance never counts towards a failover: the clocks start from zero when it is turned off. |
+| Maintenance | No automatic failover while you work on the pair; a planned switchover still works. `POST /ha/maintenance` with `on: false, force: true` also clears the marker a stuck upgrade left. Time in maintenance never counts towards a failover: the clocks start from zero when it is turned off. |
 
 ## How split brain is prevented
 
@@ -121,6 +121,18 @@ node. The node then serves nothing, starts no IMS service at boot and offers a j
 identity and keys go to `/var/lib/easyims/ha/left/`, and its databases keep their contents
 until a new pairing re-seeds them. The page has no sign-in: enter an administrator's username,
 password and one-time code (checked with the sign-in's limits). Audited as `ha.leave`.
+EasyManager, the owner, leaves a standby with its API token instead (no password, code or
+CSRF token; on an owned node only the owner's token works).
+
+## The standby node scope
+
+A standby's database is a read-only replica, so its API answers 503 `ha.standby` to everything
+signed in. The one exception is the **owner's API token** (EasyManager): with it the standby serves
+status, services and their logs (restart only, never for a unit of the active target), the time
+sources, host name and time zone, reboot, the OS update report and the TLS certificate, so the
+node can be managed without a switchover. Nothing is written to the standby's database: every
+change is queued, sent to the active node over the pair and written to its audit log (it keeps the
+queue while the active node cannot be reached).
 
 ## Alerts
 

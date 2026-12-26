@@ -108,6 +108,8 @@ type coreReporter struct {
 	bgp func(ctx context.Context) ([]network.BGPNeighbor, error)
 	// files reads the file sync status.
 	files func() (hafiles.Status, bool)
+	// peerURL, when set, is where the peer's API answers (tests).
+	peerURL string
 	// fetch reads the peer's signed report (tests replace it).
 	fetch func(ctx context.Context, base string, key []byte, out any) error
 
@@ -191,6 +193,9 @@ func (r *coreReporter) peerBase() (base, node string, ok bool) {
 	mode, err := r.d.HA.Mode()
 	if err != nil || !mode.Paired || !mode.Node.Peer.Management.IsValid() {
 		return "", "", false
+	}
+	if r.peerURL != "" {
+		return r.peerURL, string(mode.Node.Peer.ID), true
 	}
 	_, port, err := net.SplitHostPort(r.d.Config.HTTP.Listen)
 	if err != nil {

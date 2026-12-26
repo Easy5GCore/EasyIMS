@@ -1956,7 +1956,7 @@ export interface paths {
         put?: never;
         /**
          * Turn maintenance mode on or off
-         * @description In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).
+         * @description In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. With on=false and force=true it also clears the marker a stuck installer left (/var/lib/easyims/ha-maintenance-by-install), which otherwise needs a unix-socket curl. Needs ha.write (admin role only).
          */
         post: operations["setHAMaintenance"];
         delete?: never;
@@ -2207,6 +2207,26 @@ export interface paths {
          * @description Goes on from the stage that failed (each step is idempotent); a failed join on the other node is run again there. Audited as ha.pairing.retry. Needs ha.write.
          */
         post: operations["retryHAPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ha/peer/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Active node: take the audit entries of the standby's owner-token scope (pair only)
+         * @description Called by the standby of the pair, not by clients: a batch of the audit entries the standby wrote while the owner (EasyManager) managed it with its token (it has no writable database), signed with a MAC under the pair's endpoint key. The active node checks the MAC, that the sender is its peer and that the batch is recent, and writes each entry to its audit log with details.at (when it happened on the standby), details.standby (the sending node) and details.forwarded. Answers the ids it took; the standby removes those from its queue and sends the rest again later. Entries it already has are answered, not written twice. No sign-in. 404 ha.not_paired on a single node, 401 ha.unauthorized for a MAC that does not check, 409 ha.stale for an old batch.
+         */
+        post: operations["postHAPeerAudit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10482,6 +10502,8 @@ export interface components {
              * @example /api/v1/schemas/HAMaintenanceInput.json
              */
             readonly $schema?: string;
+            /** @description With on=false: also clear the marker a stuck upgrade left (the installer holds the pair in maintenance mode and lifts it at its end; an install that died leaves the marker behind). Without it the marker stays and the next install lifts the mode at its end */
+            force?: boolean;
             /** @description True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal. */
             on: boolean;
             /** @description Why (kept in the audit log with the change; the High availability page shows it while maintenance is on) */
@@ -14484,6 +14506,16 @@ export interface components {
             };
             ticket: string;
         };
+        PeerAuditResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PeerAuditResult.json
+             */
+            readonly $schema?: string;
+            /** @description The ids of the entries now in the audit log; the standby drops exactly these */
+            accepted: string[];
+        };
         PermOut: {
             description: string;
             name: string;
@@ -16359,6 +16391,18 @@ export interface components {
             /** @description A passkey alone can be used to sign in here */
             passkey_signin: boolean;
             passkeys: components["schemas"]["PasskeyHere"];
+        };
+        Signed: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Signed.json
+             */
+            readonly $schema?: string;
+            /** @description HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex) */
+            mac: string;
+            /** @description The node's report (JSON) */
+            report: unknown;
         };
         Site: {
             /**
@@ -22577,6 +22621,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HAPairSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    postHAPeerAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Signed"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerAuditResult"];
                 };
             };
             /** @description Error */

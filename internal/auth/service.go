@@ -410,6 +410,12 @@ func (s *Service) CreateTokenWith(ctx context.Context, userID uint64, name strin
 // AuthenticateAPIToken resolves a bearer token used from ip. A token with
 // allowed sources works only from them (an empty ip never matches).
 func (s *Service) AuthenticateAPIToken(ctx context.Context, tok, ip string) (*Principal, error) {
+	return s.authenticateAPIToken(ctx, tok, ip, true)
+}
+
+// authenticateAPIToken is AuthenticateAPIToken; record false leaves the
+// token's last-used time alone (a standby's replica cannot be written).
+func (s *Service) authenticateAPIToken(ctx context.Context, tok, ip string, record bool) (*Principal, error) {
 	if !strings.HasPrefix(tok, tokenPrefix) {
 		return nil, ErrUnauthenticated
 	}
@@ -460,7 +466,9 @@ func (s *Service) AuthenticateAPIToken(ctx context.Context, tok, ip string) (*Pr
 			p.TokenPerms = perms
 		}
 	}
-	_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().UTC(), id)
+	if record {
+		_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().UTC(), id)
+	}
 	return p, nil
 }
 

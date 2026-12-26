@@ -192,6 +192,7 @@ var ownershipPolicy = map[string]opOwnership{
 	"sendSMSTest":                 {Exempt: "diagnostics and test sends"},                                                              // POST /sms/test
 	"serviceAction":               {Exempt: "power and service actions (operations, not configuration)"},                               // POST /services/{unit}/action
 	"setHAMaintenance":            {Exempt: "maintenance on/off"},                                                                      // POST /ha/maintenance
+	"postHAPeerAudit":             {Exempt: "the standby sends the audit of its owner-token scope; MAC-signed by the pair key"},        // POST /ha/peer/audit
 	"setHATransitBFD":             {Area: owner.AreaHA},                                                                                // PUT /ha/settings/transit-bfd
 	"setHAUpstream":               {Area: owner.AreaHA},                                                                                // PUT /ha/settings/upstream
 	"setMMSStaticIP":              {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // PUT /mms/phones/{msisdn}/static-ip

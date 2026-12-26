@@ -11889,6 +11889,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "force": {
+            "description": "With on=false: also clear the marker a stuck upgrade left (the installer holds the pair in maintenance mode and lifts it at its end; an install that died leaves the marker behind). Without it the marker stays and the next install lifts the mode at its end",
+            "type": "boolean"
+          },
           "on": {
             "description": "True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal.",
             "type": "boolean"
@@ -22722,6 +22726,31 @@
         ],
         "type": "object"
       },
+      "PeerAuditResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PeerAuditResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "description": "The ids of the entries now in the audit log; the standby drops exactly these",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "type": "object"
+      },
       "PermOut": {
         "additionalProperties": false,
         "properties": {
@@ -27692,6 +27721,32 @@
         "required": [
           "passkey_signin",
           "passkeys"
+        ],
+        "type": "object"
+      },
+      "Signed": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Signed.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 over the report's bytes with a key derived from the pair key (hex)",
+            "type": "string"
+          },
+          "report": {
+            "description": "The node's report (JSON)"
+          }
+        },
+        "required": [
+          "report",
+          "mac"
         ],
         "type": "object"
       },
@@ -38235,7 +38290,7 @@
     },
     "/ha/maintenance": {
       "post": {
-        "description": "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only).",
+        "description": "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. With on=false and force=true it also clears the marker a stuck installer left (/var/lib/easyims/ha-maintenance-by-install), which otherwise needs a unix-socket curl. Needs ha.write (admin role only).",
         "operationId": "setHAMaintenance",
         "requestBody": {
           "content": {
@@ -38775,6 +38830,54 @@
           "high-availability"
         ],
         "x-permission": "ha.write"
+      }
+    },
+    "/ha/peer/audit": {
+      "post": {
+        "description": "Called by the standby of the pair, not by clients: a batch of the audit entries the standby wrote while the owner (EasyManager) managed it with its token (it has no writable database), signed with a MAC under the pair's endpoint key. The active node checks the MAC, that the sender is its peer and that the batch is recent, and writes each entry to its audit log with details.at (when it happened on the standby), details.standby (the sending node) and details.forwarded. Answers the ids it took; the standby removes those from its queue and sends the rest again later. Entries it already has are answered, not written twice. No sign-in. 404 ha.not_paired on a single node, 401 ha.unauthorized for a MAC that does not check, 409 ha.stale for an old batch.",
+        "operationId": "postHAPeerAudit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeerAuditResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "pair-mac": []
+          }
+        ],
+        "summary": "Active node: take the audit entries of the standby's owner-token scope (pair only)",
+        "tags": [
+          "ha"
+        ],
+        "x-public": true
       }
     },
     "/ha/rekey": {
@@ -44563,7 +44666,8 @@
         "tags": [
           "services"
         ],
-        "x-permission": "services.read"
+        "x-permission": "services.read",
+        "x-standby": true
       }
     },
     "/services/{unit}/action": {
@@ -44615,7 +44719,8 @@
         "tags": [
           "services"
         ],
-        "x-permission": "services.control"
+        "x-permission": "services.control",
+        "x-standby": true
       }
     },
     "/services/{unit}/logs": {
@@ -44681,7 +44786,8 @@
         "tags": [
           "services"
         ],
-        "x-permission": "logs.read"
+        "x-permission": "logs.read",
+        "x-standby": true
       }
     },
     "/setup/admin": {
@@ -47166,7 +47272,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/host": {
@@ -47208,7 +47315,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/os-updates": {
@@ -47241,7 +47349,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/os-updates/restart": {
@@ -47327,7 +47436,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.power"
+        "x-permission": "system.power",
+        "x-standby": true
       }
     },
     "/system/time": {
@@ -47359,7 +47469,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       },
       "put": {
         "operationId": "putHostTime",
@@ -47399,7 +47510,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/time/core": {
@@ -47477,7 +47589,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/tls": {
@@ -47509,7 +47622,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       },
       "put": {
         "operationId": "uploadTLS",
@@ -47549,7 +47663,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/tls/ca.pem": {
@@ -47574,7 +47689,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.read"
+        "x-permission": "system.read",
+        "x-standby": true
       }
     },
     "/system/tls/issue": {
@@ -47616,7 +47732,8 @@
         "tags": [
           "system"
         ],
-        "x-permission": "system.write"
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/testphone": {
