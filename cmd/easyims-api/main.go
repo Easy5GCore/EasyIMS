@@ -43,6 +43,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/logs"
 	mmtel "github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/secretstore"
@@ -324,7 +325,10 @@ func run(cfgPath string) error {
 	}}
 	coreLink.AfterBeat = dnsPub.AfterBeat
 	dnsMgr := &easydns.Manager{Link: coreLink, Sites: provisioner, Deploy: provisioner, Pub: dnsPub, KV: dnsKV}
+	ownerSvc := owner.New(owner.Options{DB: database, Box: box, Accounts: authSvc, Audit: auditLog,
+		Instance: coreLink.InstanceID, Version: version.Version, Log: log})
 	deps := api.Deps{
+		Owner:   ownerSvc,
 		EasyDNS: dnsMgr, EasyDNSPub: dnsPub,
 		Devices: devs, WatchdogSync: wdSync,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,

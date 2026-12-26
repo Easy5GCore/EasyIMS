@@ -11598,6 +11598,12 @@
             },
             "type": "array"
           },
+          "missing_images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "ok": {
             "type": "boolean"
           }
@@ -17125,6 +17131,10 @@
           },
           "via": {
             "type": "string"
+          },
+          "via_owner": {
+            "description": "The session was opened by EasyManager's single sign-on; username is the person behind it",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17134,7 +17144,8 @@
           "roles",
           "permissions",
           "via",
-          "mfa_setup_required"
+          "mfa_setup_required",
+          "via_owner"
         ],
         "type": "object"
       },
@@ -20713,6 +20724,786 @@
         "required": [
           "t",
           "v"
+        ],
+        "type": "object"
+      },
+      "Owner": {
+        "additionalProperties": false,
+        "properties": {
+          "caller_addresses": {
+            "description": "Addresses or CIDRs the core calls EasyDNS from; the owner token works only from them (absent: from anywhere)",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "instance_id": {
+            "description": "The core's instance ID (the hello's)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "description": "The core's display name",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The core's nodes (one for a standalone core, two for an HA pair)",
+            "items": {
+              "$ref": "#/components/schemas/OwnerNode"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "product": {
+            "description": "easyopen5gs",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "name",
+          "product",
+          "version",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "OwnerClaim": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerClaim.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "hello_nonce": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "mac": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Owner"
+          },
+          "product": {
+            "type": "string"
+          },
+          "server_nonce": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "hello_nonce",
+          "server_nonce",
+          "nonce",
+          "time",
+          "owner"
+        ],
+        "type": "object"
+      },
+      "OwnerClaimReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerClaimReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "account": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/OwnerNodeInfo"
+          },
+          "nonce": {
+            "description": "The claim's nonce, echoed",
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "seal_nonce": {
+            "type": "string"
+          },
+          "sealed_token": {
+            "type": "string"
+          },
+          "server_nonce": {
+            "type": "string"
+          },
+          "token_prefix": {
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "accepted",
+          "nonce",
+          "server_nonce",
+          "account",
+          "token_prefix",
+          "node",
+          "seal_nonce",
+          "sealed_token"
+        ],
+        "type": "object"
+      },
+      "OwnerCodeInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerCodeInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "The management address EasyManager reaches this node on (IP, or IP:port); absent: the address and port this request came in on",
+            "examples": [
+              "192.0.2.10"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OwnerCodeInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The management address and port the code names",
+            "examples": [
+              "192.0.2.10:443"
+            ],
+            "type": "string"
+          },
+          "contacted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "contacted_by": {
+            "$ref": "#/components/schemas/OwnerCoreInfo",
+            "description": "The last core that proved the code"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failures": {
+            "description": "Wrong proofs so far (the code is burnt at 5)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "description": "The HTTPS certificate fingerprint the code names",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "description": "waiting: not used yet; contacted: a core proved it and may claim; expired; burnt (revoked, or too many wrong attempts); used (claimed)",
+            "enum": [
+              "waiting",
+              "contacted",
+              "expired",
+              "burnt",
+              "used"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "address",
+          "fingerprint",
+          "created_at",
+          "expires_at",
+          "created_by",
+          "failures"
+        ],
+        "type": "object"
+      },
+      "OwnerCoreInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "description": "The core's instance ID (an EasyOpen5GS HA pair has one)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "description": "The core's display name, shown on EasyDNS as \"Managed by EasyOpen5GS \u003cname\u003e\"",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "product": {
+            "description": "easyopen5gs",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "name",
+          "product",
+          "version"
+        ],
+        "type": "object"
+      },
+      "OwnerHello": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerHello.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "core": {
+            "$ref": "#/components/schemas/OwnerCoreInfo"
+          },
+          "mac": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "nonce",
+          "time",
+          "core"
+        ],
+        "type": "object"
+      },
+      "OwnerHelloReply": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerHelloReply.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/OwnerNodeInfo"
+          },
+          "nonce": {
+            "description": "The hello's nonce, echoed",
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "server_nonce": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "nonce",
+          "server_nonce",
+          "time",
+          "node"
+        ],
+        "type": "object"
+      },
+      "OwnerNewCode": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerNewCode.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The owner code: paste it into EasyManager (shown once; one use, valid one hour)",
+            "examples": [
+              "eims-owner1:AQTAAAIK..."
+            ],
+            "type": "string"
+          },
+          "info": {
+            "$ref": "#/components/schemas/OwnerCodeInfo"
+          }
+        },
+        "required": [
+          "code",
+          "info"
+        ],
+        "type": "object"
+      },
+      "OwnerNode": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "SHA-256 fingerprint of the node's HTTPS certificate",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "name": {
+            "description": "The node's name on the core (node a, node b), if it has one",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "url": {
+            "description": "The node's web/API base URL (https)",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "OwnerNodeInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The management address and port the code names",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The node's HTTPS certificate fingerprint the code names",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "instance_id": {
+            "description": "The EasyDNS instance ID (both nodes of an EasyDNS HA pair report the same one)",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "hostname",
+          "version",
+          "address",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "OwnerRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerRecord.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "account": {
+            "examples": [
+              "easymanager-owner"
+            ],
+            "type": "string"
+          },
+          "account_id": {
+            "description": "The owner's service account (Administration → Service accounts)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "caller_addresses": {
+            "description": "The addresses EasyManager calls from: the owner token works only from them (empty: from anywhere)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "claimed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "claimed_from": {
+            "description": "The address the claim came from",
+            "type": "string"
+          },
+          "instance_id": {
+            "description": "The owning EasyManager's instance ID",
+            "type": "string"
+          },
+          "name": {
+            "description": "The owning EasyManager's display name",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "EasyManager's nodes: API URL and certificate pin each",
+            "items": {
+              "$ref": "#/components/schemas/OwnerNode"
+            },
+            "type": "array"
+          },
+          "product": {
+            "description": "easymanager",
+            "type": "string"
+          },
+          "token_prefix": {
+            "description": "The owner token's prefix (eims_\u003cprefix\u003e_...); never the token",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "EasyManager's web URL (set by PUT /owner; the banner's Open EasyManager button opens it)",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "name",
+          "product",
+          "version",
+          "url",
+          "nodes",
+          "caller_addresses",
+          "claimed_at",
+          "claimed_from",
+          "updated_at",
+          "account_id",
+          "account",
+          "token_prefix"
+        ],
+        "type": "object"
+      },
+      "OwnerRotateInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerRotateInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "grace_minutes": {
+            "description": "How long the old token keeps working (0-60 minutes; 0 or absent: it stops at once)",
+            "format": "int64",
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OwnerRotated": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerRotated.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "old_prefix": {
+            "type": "string"
+          },
+          "old_valid_until": {
+            "description": "When the old token stops working (null: it was revoked at once)",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "description": "The new owner token (shown once): send it as Authorization: Bearer",
+            "type": "string"
+          },
+          "token_prefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "token_prefix",
+          "old_prefix",
+          "old_valid_until"
+        ],
+        "type": "object"
+      },
+      "OwnerSSORequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerSSORequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "return_to": {
+            "description": "Where the session lands: a same-origin path starting with a single / (default /)",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "role": {
+            "description": "The role the session acts with (admin at most)",
+            "enum": [
+              "admin",
+              "operator",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "description": "The person's user name in EasyManager (audited as \"\u003cuser\u003e via EasyManager\")",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "role"
+        ],
+        "type": "object"
+      },
+      "OwnerSSOTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerSSOTicket.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The one-time sign-in path (/sso?ticket=...): open it on this node; valid 60 seconds, single use",
+            "examples": [
+              "/sso?ticket=3f9a..."
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "OwnerStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "areas": {
+            "description": "The areas only the owner changes while the node is owned (see the guide)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "$ref": "#/components/schemas/OwnerCodeInfo",
+            "description": "The node's owner code, without its secret (absent: none made)"
+          },
+          "instance_id": {
+            "description": "This EasyIMS's instance ID (both nodes of an EasyIMS HA pair report the same one)",
+            "type": "string"
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerRecord",
+            "description": "The owning EasyManager (absent when standalone)"
+          }
+        },
+        "required": [
+          "owned",
+          "areas",
+          "instance_id"
+        ],
+        "type": "object"
+      },
+      "OwnerUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnerUpdate.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "caller_addresses": {
+            "description": "The owner token's allowed sources are replaced with these (empty: from anywhere)",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerNode"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array"
+          },
+          "product": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "url": {
+            "description": "EasyManager's web URL (https://manager.example.net): the Open EasyManager button and the 409's manager_url",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "nodes",
+          "caller_addresses"
         ],
         "type": "object"
       },
@@ -30642,6 +31433,10 @@
             },
             "type": "array"
           },
+          "service": {
+            "description": "A service account holds API tokens only; nobody signs in as it (EasyManager's owner account)",
+            "type": "boolean"
+          },
           "totp_enabled": {
             "type": "boolean"
           },
@@ -30657,6 +31452,7 @@
           "totp_enabled",
           "passkeys",
           "disabled",
+          "service",
           "created_at"
         ],
         "type": "object"
@@ -41868,6 +42664,355 @@
         ],
         "x-permission": "subscribers.read",
         "x-permission-conditional": "subscribers.write"
+      }
+    },
+    "/owner": {
+      "get": {
+        "description": "owned and owner: the EasyManager that owns this node (its name, URL, nodes, caller addresses, service account and token prefix); areas: what only the owner changes; code: the owner code's state, without its secret. Any signed-in user or token.",
+        "operationId": "getOwner",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Who owns this node (EasyManager) and its owner code",
+        "tags": [
+          "owner"
+        ],
+        "x-permission": ""
+      },
+      "put": {
+        "description": "Replaces EasyManager's name, version, url (its web URL), nodes and caller addresses (an EasyManager that became an HA pair, new certificates); the owner token's allowed sources follow caller_addresses. 409 managed_by_easymanager for any other caller, 404 owner.not_owned, 422 owner.invalid.",
+        "operationId": "updateOwner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyManager updates its record (owner token only)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
+      }
+    },
+    "/owner/claim": {
+      "post": {
+        "description": "The claim names EasyManager (instance ID, name, nodes with their certificate pins, the addresses it calls from), bound to the hello's nonces and MACed with a key derived from the code and both nonces. The answer carries the owner token sealed (AES-256-GCM) under a key derived the same way. Errors as for the hello, plus 422 owner.invalid (a bad owner record, or caller_addresses that don't cover the claim's own address) and 409 owner.account_exists.",
+        "operationId": "ownerClaim",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerClaim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerClaimReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Claim step 2: EasyManager becomes the owner and receives the owner token, sealed (public; the proof is the authentication)",
+        "tags": [
+          "owner"
+        ],
+        "x-public": true
+      }
+    },
+    "/owner/claim/hello": {
+      "post": {
+        "description": "EasyManager's hello, MACed with a key derived from the code; the answer proves the code back and carries a one-time server nonce for the claim. 404 owner.no_code, 410 owner.code_expired or owner.code_burnt, 409 owner.code_used, owner.already_owned or owner.replay, 403 owner.bad_proof (counts toward the 5 that burn the code), 422 owner.stale, owner.version or owner.malformed, 429 owner.rate_limited (Retry-After). See docs/guides/easymanager-ownership.md.",
+        "operationId": "ownerClaimHello",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerHello"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerHelloReply"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Claim step 1: EasyManager proves the owner code (public; the proof is the authentication)",
+        "tags": [
+          "owner"
+        ],
+        "x-public": true
+      }
+    },
+    "/owner/code": {
+      "delete": {
+        "description": "204: the code stops working at once. 404 owner.no_code when there is none.",
+        "operationId": "revokeOwnerCode",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revoke the owner code",
+        "tags": [
+          "owner"
+        ],
+        "x-permission": "users.manage"
+      },
+      "post": {
+        "description": "201 with the code (paste it into EasyManager) and its description. It names this node's management address and port and its HTTPS certificate fingerprint, and holds a one-time secret: one use, valid one hour, burnt after 5 wrong attempts; a new code replaces the open one. 409 owner.already_owned when an EasyManager owns the node, owner.no_tls without an HTTPS certificate; 422 owner.address_needed when the request came in on a loopback address (give address).",
+        "operationId": "createOwnerCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerCodeInBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNewCode"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make an owner code for EasyManager (shown once)",
+        "tags": [
+          "owner"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/owner/release": {
+      "post": {
+        "description": "200 with the released owner record. The owner record, the owner's service account and its tokens and the code go; every setting stays (site, network, HA pair, link, subscribers) and EasyIMS runs standalone. Needs users.manage. A session opened by EasyManager's single sign-on may not release (it is the owner's own).",
+        "operationId": "releaseOwner",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Release this node from its owner (local administrator; audited)",
+        "tags": [
+          "owner"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/owner/rotate": {
+      "post": {
+        "description": "201 with the new token (same account, same allowed sources). The old token stops at once, or after grace_minutes. 409 managed_by_easymanager for any other caller.",
+        "operationId": "rotateOwnerToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerRotateInBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerRotated"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyManager rotates its token (owner token only; the new one is shown once)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
+      }
+    },
+    "/owner/sso": {
+      "post": {
+        "description": "201 with a one-time path, /sso?ticket=..., valid 60 seconds and single use. Opening it on this node starts a normal web session marked via-owner: it acts with the given role (admin at most), passes the owned-write check, and is audited as \"\u003cuser\u003e via EasyManager\". return_to is where the session lands: a path on this node. 409 managed_by_easymanager for any other caller, 422 owner.invalid for a bad role or return_to.",
+        "operationId": "ownerSSO",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerSSORequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerSSOTicket"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyManager asks for a one-time sign-in link for a person (owner token only)",
+        "tags": [
+          "owner"
+        ],
+        "x-owner-token": true,
+        "x-permission": "system.read"
       }
     },
     "/packet-core": {

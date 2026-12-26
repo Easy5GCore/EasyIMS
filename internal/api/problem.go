@@ -29,6 +29,8 @@ type ProblemDetails struct {
 	Errors []*huma.ErrorDetail `json:"errors,omitempty" doc:"Field-level details: location is a JSON path into the request (body.dnns[1].subnet)"`
 	// LinkState is set on link token errors (link.token_revoked).
 	LinkState string `json:"link_state,omitempty" doc:"On link token errors: the link's state as the core sees it (unlinked, linked)" example:"unlinked"`
+	// ManagerURL is set on managed_by_easymanager: EasyManager's web URL.
+	ManagerURL string `json:"manager_url,omitempty" doc:"On managed_by_easymanager: EasyManager's web URL, where this change is made"`
 	// RetryAfter is also sent as the Retry-After header.
 	RetryAfter int `json:"retry_after,omitempty" doc:"Seconds to wait before retrying (also sent as the Retry-After header)" example:"30"`
 

@@ -15,13 +15,15 @@ import (
 
 // User is a management-plane user (never includes the password hash).
 type User struct {
-	ID          uint64     `json:"id"`
-	Username    string     `json:"username"`
-	DisplayName string     `json:"display_name"`
-	Roles       []string   `json:"roles"`
-	TOTPEnabled bool       `json:"totp_enabled"`
-	Passkeys    int        `json:"passkeys" doc:"Number of registered passkeys"`
-	Disabled    bool       `json:"disabled"`
+	ID          uint64   `json:"id"`
+	Username    string   `json:"username"`
+	DisplayName string   `json:"display_name"`
+	Roles       []string `json:"roles"`
+	TOTPEnabled bool     `json:"totp_enabled"`
+	Passkeys    int      `json:"passkeys" doc:"Number of registered passkeys"`
+	Disabled    bool     `json:"disabled"`
+	// Service: a service account (the owner's); nobody signs in as it.
+	Service     bool       `json:"service" doc:"A service account holds API tokens only; nobody signs in as it (EasyManager's owner account)"`
 	LockedUntil *time.Time `json:"locked_until,omitempty"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
@@ -70,7 +72,7 @@ func (s *Service) SeedBuiltinRoles(ctx context.Context) error {
 // UserCount returns the number of users.
 func (s *Service) UserCount(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE service = FALSE`).Scan(&n)
 	return n, err
 }
 
@@ -150,7 +152,7 @@ func (s *Service) listUsers(ctx context.Context, where string, args ...any) ([]U
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT u.id, u.username, u.display_name, u.totp_enabled,
 		        (SELECT COUNT(*) FROM passkeys pk WHERE pk.user_id = u.id),
-		        u.disabled, u.locked_until, u.last_login_at, u.created_at,
+		        u.disabled, u.service, u.locked_until, u.last_login_at, u.created_at,
 		        COALESCE(GROUP_CONCAT(r.name ORDER BY r.name SEPARATOR ','), '')
 		   FROM users u
 		   LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -165,7 +167,7 @@ func (s *Service) listUsers(ctx context.Context, where string, args ...any) ([]U
 		var u User
 		var locked, last sql.NullTime
 		var roles string
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.TOTPEnabled, &u.Passkeys, &u.Disabled, &locked, &last, &u.CreatedAt, &roles); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.TOTPEnabled, &u.Passkeys, &u.Disabled, &u.Service, &locked, &last, &u.CreatedAt, &roles); err != nil {
 			return nil, err
 		}
 		if locked.Valid && locked.Time.After(time.Now()) {
@@ -245,7 +247,7 @@ func checkAdminsTx(ctx context.Context, tx *sql.Tx) error {
 		`SELECT COUNT(DISTINCT u.id) FROM users u
 		   JOIN user_roles ur ON ur.user_id = u.id
 		   JOIN role_permissions rp ON rp.role_id = ur.role_id
-		  WHERE u.disabled = FALSE AND rp.permission = ?`, string(PermUsersManage)).Scan(&n)
+		  WHERE u.disabled = FALSE AND u.service = FALSE AND rp.permission = ?`, string(PermUsersManage)).Scan(&n)
 	if err != nil {
 		return err
 	}

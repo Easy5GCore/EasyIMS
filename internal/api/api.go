@@ -38,6 +38,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/smssend"
@@ -90,7 +91,9 @@ type Deps struct {
 	WatchdogSync *watchdogcfg.Sync
 	// TestPhone is the built-in test phone (ADR-0037).
 	TestPhone *testphone.Service
-	Log       *slog.Logger
+	// Owner keeps the EasyManager that owns this node (nil: no ownership).
+	Owner *owner.Service
+	Log   *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -173,6 +176,9 @@ func actorOf(ctx context.Context) audit.Actor {
 		}
 		a.ID = p.UserID
 		a.Name = p.Username
+		if p.ViaOwner {
+			a.Name = p.OwnerUser + " via EasyManager"
+		}
 	}
 	return a
 }
@@ -323,6 +329,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") && !strings.HasPrefix(name, "HA") {
 				return "HA" + name
 			}
+			// The owner's Record, Status, Update... (EasyManager's ownership).
+			if (strings.HasSuffix(t.PkgPath(), "/internal/owner") || strings.HasSuffix(t.PkgPath(), "/ownerclaim")) && !strings.HasPrefix(name, "Owner") {
+				return "Owner" + name
+			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
 			}
@@ -340,8 +350,13 @@ func (s *Server) handler() http.Handler {
 		s.api = humachi.New(ar, cfg)
 		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation)
 
+		// Owned writes (owner_handlers.go): while EasyManager owns the node
+		// every configuration write but its own answers 409.
+		s.api.UseMiddleware(s.ownedWrites)
+
 		s.registerSetup()
 		s.registerAuth()
+		s.registerOwner()
 		s.registerMFA()
 		s.registerUsers()
 		s.registerSystem()
@@ -390,6 +405,10 @@ func (s *Server) handler() http.Handler {
 		s.registerOverview()
 		s.registerHistory()
 	})
+
+	// Single sign-on of the owner's people (owner_handlers.go): outside the
+	// API (it sets the session cookie and redirects).
+	r.Get("/sso", s.ssoHandler)
 
 	// Grafana (ADR-0019): the EasyIMS session, no CSRF token (Grafana's
 	// frontend doesn't send one; the SameSite=Strict cookie and the proxy's
@@ -455,7 +474,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		ctx := r.Context()
 		var p *auth.Principal
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-			if pp, err := s.d.Auth.AuthenticateAPIToken(ctx, strings.TrimPrefix(h, "Bearer ")); err == nil {
+			if pp, err := s.d.Auth.AuthenticateAPIToken(ctx, strings.TrimPrefix(h, "Bearer "), clientIP(ctx)); err == nil {
 				p = pp
 			} else if !errors.Is(err, auth.ErrUnauthenticated) {
 				s.d.Log.Error("token auth failed", "err", err)

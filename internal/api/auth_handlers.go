@@ -26,11 +26,14 @@ type MeBody struct {
 	// MFASetupRequired: the sign-in policy requires two-factor sign-in and
 	// this session has none yet; only enrolment and sign-out work.
 	MFASetupRequired bool `json:"mfa_setup_required"`
+	// ViaOwner: the session was opened by EasyManager's single sign-on
+	// (Username is the person; they act with the ticket's role).
+	ViaOwner bool `json:"via_owner" doc:"The session was opened by EasyManager's single sign-on; username is the person behind it"`
 }
 
 func meOf(p *auth.Principal) MeBody {
 	return MeBody{ID: p.UserID, Username: p.Username, DisplayName: p.DisplayName, Roles: p.Roles,
-		Permissions: p.PermissionList(), Via: p.Via, CSRFToken: p.CSRFToken, MFASetupRequired: p.MFASetupRequired}
+		Permissions: p.PermissionList(), Via: p.Via, CSRFToken: p.CSRFToken, MFASetupRequired: p.MFASetupRequired, ViaOwner: p.ViaOwner}
 }
 
 type meOutput struct {

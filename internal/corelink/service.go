@@ -265,6 +265,11 @@ func (s *Service) save(ctx context.Context, l *Link) error {
 	return s.put(ctx, linkSetting, string(b))
 }
 
+// InstanceID is EasyIMS's stable instance ID (towards the core and, as the
+// ownership's, towards EasyManager). Both nodes of an HA pair report the
+// same one: the setting is in the replicated database.
+func (s *Service) InstanceID(ctx context.Context) (string, error) { return s.instanceID(ctx) }
+
 // instanceID is EasyIMS's stable identity towards the core.
 func (s *Service) instanceID(ctx context.Context) (string, error) {
 	v, ok, err := s.setting(ctx, instanceSetting)
