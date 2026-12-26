@@ -2,9 +2,9 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/url"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/haendpoint"
 	"github.com/paulmataruso/easyims/internal/owner"
+	"github.com/paulmataruso/easyims/internal/tlsutil"
 )
 
 // ownEndpoint is this node's signed API endpoint record (GET /api/v1/ha/
@@ -133,5 +134,32 @@ func (s *Server) PeerOwnerNode(ctx context.Context) (owner.PairNode, bool) {
 	if err != nil || haendpoint.Chains(rec, certs) != nil {
 		return owner.PairNode{}, false
 	}
-	return owner.PairNode{Letter: rec.Node, Name: rec.Hostname, URL: rec.URL, Fingerprint: ownerclaim.Fingerprint(certs[0].Raw)}, true
+	sp := tlsutil.SPKI(certs[0])
+	s.peerSPKI.Store(&sp)
+	return owner.PairNode{Letter: rec.Node, Name: rec.Hostname, URL: rec.URL, Fingerprint: ownerclaim.Fingerprint(certs[0].Raw), SPKI: sp}, true
+}
+
+// overlayKeys adds the keys, read live: this node's own (and a staged next
+// one), and the peer's as the last handshake showed it.
+func (s *Server) overlayKeys(n *owner.PairNodes) {
+	if s.d.TLS == nil {
+		return
+	}
+	ci, err := s.d.TLS.Info()
+	if err != nil {
+		return
+	}
+	self := ""
+	if mode, err := s.d.HA.Mode(); err == nil && mode.Paired {
+		self = string(mode.Node.ID)
+	} else {
+		self = "a"
+	}
+	for i := range n.Nodes {
+		if n.Nodes[i].Letter == self {
+			n.Nodes[i].SPKI, n.Nodes[i].NextSPKI, n.Nodes[i].NextFingerprint = ci.SPKI, ci.NextSPKI, ci.NextFingerprint
+		} else if p := s.peerSPKI.Load(); p != nil {
+			n.Nodes[i].SPKI = *p
+		}
+	}
 }

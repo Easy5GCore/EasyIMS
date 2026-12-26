@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -147,6 +148,8 @@ type Server struct {
 	leaveTokens standbyTokens
 	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
 	leaveRuns sync.WaitGroup
+	// peerSPKI is the HA peer API key as the last handshake showed it (GET /owner/nodes).
+	peerSPKI atomic.Pointer[string]
 	// haCore reads and serves the BGP sessions of the pair (GET /ha/core).
 	haCore *coreReporter
 	// ownerPeerFetch and ownerPeerDial read the peer for GET /owner/nodes (tests replace them).
