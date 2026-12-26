@@ -54,6 +54,18 @@ CREATE TABLE owner (
   CONSTRAINT fk_owner_account FOREIGN KEY (account_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Each node of the pair writes its own row at startup and whenever its
+-- certificate changes (letter, host name, API URL, SHA-256 of its API leaf
+-- certificate); the table is replicated, so either node answers
+-- GET /owner/nodes for both and EasyManager can pin the other node.
+CREATE TABLE owner_nodes (
+  letter      CHAR(1)       NOT NULL PRIMARY KEY,
+  name        VARCHAR(128)  NOT NULL,
+  url         VARCHAR(255)  NOT NULL,
+  fingerprint VARCHAR(128)  NOT NULL,
+  updated_at  DATETIME(6)   NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- One-time single sign-on tickets (60 seconds, single use); only the hash
 -- of the ticket is stored.
 CREATE TABLE owner_sso_tickets (
@@ -67,6 +79,7 @@ CREATE TABLE owner_sso_tickets (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- +goose Down
+DROP TABLE owner_nodes;
 DROP TABLE owner_sso_tickets;
 DROP TABLE owner;
 ALTER TABLE sessions DROP COLUMN owner_role;

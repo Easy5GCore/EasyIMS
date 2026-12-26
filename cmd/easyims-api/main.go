@@ -450,6 +450,19 @@ func run(cfgPath string) error {
 	bg.Add(1)
 	go func() { defer bg.Done(); api.FinishHARedeploy(ctx, provisioner, runner, log) }()
 
+	// EasyManager pins both nodes of the pair from either one: this node
+	// keeps its own row (letter, host name, API URL, certificate
+	// fingerprint) in the replicated database current.
+	if tlsStore != nil && !cfg.HTTP.Insecure {
+		ownerSvc.KeepSelfNode(ctx, network.HANodePath, cfg.HTTP.Listen, func() string {
+			ci, err := tlsStore.Info()
+			if err != nil {
+				return ""
+			}
+			return ci.Fingerprint
+		}, func(err error) { log.Warn("owner node row", "err", err) })
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           handler,
