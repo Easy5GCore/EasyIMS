@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { HeartPulse, RefreshCw } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
@@ -39,12 +38,14 @@ import {
   PoolNote,
   type WiFiHealth,
 } from "@/components/wifi/status";
+import { useLiveQuery } from "@/lib/live";
 
 export function useHealth(enabled = true) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:health",
     queryKey: ["ims-health"],
     queryFn: () => unwrap(api.GET("/ims/health")),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
     enabled,
   });
 }

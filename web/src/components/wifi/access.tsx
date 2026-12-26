@@ -37,7 +37,7 @@ export function useUEAccess(identities: string[], enabled = true) {
         }),
       ),
     enabled: enabled && identities.length > 0,
-    refetchInterval: 10_000,
+    refetchInterval: 3_000,
   });
 }
 

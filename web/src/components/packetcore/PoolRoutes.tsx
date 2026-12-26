@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -14,6 +13,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { useLiveQuery } from "@/lib/live";
 
 type Change = Schemas["CorePoolRouteChange"];
 
@@ -33,11 +33,12 @@ const actionText: Record<Change["action"], string> = {
 export function PoolRoutesCard() {
   const can = useCan();
   const navigate = useNavigate();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:pool-routes",
     queryKey: ["packet-core-pool-routes"],
     queryFn: () => unwrap(api.GET("/packet-core/pool-routes")),
     enabled: can("network.read"),
-    refetchInterval: 30_000,
+    refetchInterval: 5000,
   });
   const d = q.data;
   if (!d || !d.known) return null;

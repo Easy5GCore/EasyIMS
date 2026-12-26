@@ -168,7 +168,7 @@ export function useRegistration(imsi: string, fast: boolean) {
           params: { path: { imsi } },
         }),
       ),
-    refetchInterval: fast ? 2_000 : 15_000,
+    refetchInterval: fast ? 2_000 : 3_000,
   });
 }
 

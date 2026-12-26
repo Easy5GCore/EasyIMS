@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, LineChart, RefreshCw } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
@@ -22,6 +21,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { useLiveQuery } from "@/lib/live";
 
 type Target = Schemas["ScrapeTarget"];
 
@@ -73,10 +73,11 @@ function StatusItem({
 
 export function DashboardsPage() {
   const [theme] = useTheme();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:observability",
     queryKey: ["observability"],
     queryFn: () => unwrap(api.GET("/observability")),
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
   const d = q.data;
   const [chosen, setChosen] = useState<string>();

@@ -2,7 +2,6 @@
 // card split into cells. None of these figures is split by access (the
 // Access card has the ones that can be).
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import {
   AudioLines,
   CircleDollarSign,
@@ -23,6 +22,7 @@ import {
 } from "./ImsTraffic";
 import { useCallAccess } from "./AccessCard";
 import { Cell, N, Split, SplitCard, drill } from "./parts";
+import { useLiveQuery } from "@/lib/live";
 
 const fig = (c: Card | undefined, label: string) =>
   c?.figures.find((f) => f.label === label)?.value;
@@ -60,20 +60,22 @@ function Trend({ card, o, note }: { card: Card; o: Overview; note: string }) {
 }
 
 function useSmsStatus(enabled: boolean) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:sms",
     queryKey: ["sms-status"],
     queryFn: () => unwrap(api.GET("/sms/status")),
     enabled,
-    refetchInterval: 30_000,
+    refetchInterval: 5000,
   });
 }
 
 function useMmsStatus(enabled: boolean) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:mms",
     queryKey: ["mms-status"],
     queryFn: () => unwrap(api.GET("/mms/status")),
     enabled,
-    refetchInterval: 30_000,
+    refetchInterval: 5000,
   });
 }
 

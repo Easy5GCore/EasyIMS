@@ -6,6 +6,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { progressView, stepTone, type ProgressLike } from "@/lib/hapage";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { useLiveQuery } from "@/lib/live";
 
 export type HASettings = Schemas["HASettingsBody"];
 export type HAPairing = Schemas["HAPairingBody"];
@@ -16,7 +17,7 @@ export type Progress = Schemas["Progress"];
 export const PRODUCT = { name: "EasyIMS", agent: "easyims-agent", what: "the IMS" };
 
 export function useHAStatus(poll = 2_000) {
-  return useQuery({ queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")), refetchInterval: poll });
+  return useLiveQuery({ topic: "status:ha-status", queryKey: ["ha-status"], queryFn: () => unwrap(api.GET("/ha/status")), refetchInterval: poll });
 }
 
 /** The linked packet core: its nodes and each IMS node's BGP sessions to them (the active node asks its peer). */
@@ -43,7 +44,7 @@ export function useHASettings() {
 }
 
 export function useHAPairing(poll: number | false = 3_000) {
-  return useQuery({ queryKey: ["ha-pairing"], queryFn: () => unwrap(api.GET("/ha/pairing")), refetchInterval: poll });
+  return useLiveQuery({ topic: "status:ha-pairing", queryKey: ["ha-pairing"], queryFn: () => unwrap(api.GET("/ha/pairing")), refetchInterval: poll });
 }
 
 export function useHAEvents(kind: "all" | "role" | "alert" | "action" = "all", days = 14) {

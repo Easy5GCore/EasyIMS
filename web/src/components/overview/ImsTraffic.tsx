@@ -1,15 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
 import type { components } from "@/api/schema";
+import { useLiveQuery } from "@/lib/live";
 
 export type Overview = components["schemas"]["IMSOverview"];
 export type Card = components["schemas"]["OverviewCard"];
 
 export function useImsOverview(enabled = true) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:ims-overview",
     queryKey: ["ims-overview"],
     queryFn: () => unwrap(api.GET("/ims/overview")),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
     enabled,
   });
 }

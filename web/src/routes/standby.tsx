@@ -7,6 +7,7 @@ import { HAStatusView } from "@/components/ha/HAStatus";
 import { ProgressSteps, useHAFiles } from "@/components/ha/shared";
 import { StandbyLeave } from "@/components/ha/StandbyLeave";
 import { standbyAddress } from "@/lib/ha";
+import { useLiveQuery } from "@/lib/live";
 
 /**
  * StandbyGate asks the node's role first (public endpoint). A node of a pair
@@ -36,7 +37,8 @@ export function StandbyGate({ children }: { children: ReactNode }) {
 }
 
 function StandbyPage({ node, role, peer }: { node: string; role: string; peer: string }) {
-  const status = useQuery({
+  const status = useLiveQuery({
+    topic: "status:ha-status",
     queryKey: ["ha-standby-status"],
     queryFn: () => unwrap(api.GET("/ha/status")),
     refetchInterval: 3_000,
@@ -48,7 +50,7 @@ function StandbyPage({ node, role, peer }: { node: string; role: string; peer: s
       const r = await api.GET("/ha/pairing/progress");
       return r.response.ok ? (r.data ?? null) : null;
     },
-    refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000),
+    refetchInterval: 5_000,
     retry: false,
   });
   const files = useHAFiles();

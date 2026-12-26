@@ -47,6 +47,7 @@ import {
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
+import { useLiveQuery } from "@/lib/live";
 
 type MMTel = Schemas["MMTel"];
 type MMTelState = Schemas["MMTelState"];
@@ -419,11 +420,12 @@ function Overview({
   writable: boolean;
   goto: (s: SectionKey) => void;
 }) {
-  const status = useQuery({
+  const status = useLiveQuery({
+    topic: "status:mmtel",
     queryKey: ["mmtel-status"],
     queryFn: () => unwrap(api.GET("/mmtel/status")),
     enabled: state.mmtel.enabled && state.deployed,
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
     retry: false,
   });
   const qc = useQueryClient();

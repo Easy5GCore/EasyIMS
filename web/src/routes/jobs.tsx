@@ -1,6 +1,6 @@
+import { useLiveQuery } from '@/lib/live'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Download, ListChecks, Search } from 'lucide-react'
 import { api, unwrap } from '@/lib/api'
 import { useCan } from '@/lib/auth'
@@ -32,7 +32,7 @@ export function JobsPage() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [kind, setKind] = useState('')
-  const { data, error, isLoading } = useQuery({ queryKey: ['jobs'], queryFn: () => unwrap(api.GET('/jobs', { params: { query: { limit: 200 } } })), refetchInterval: 5000 })
+  const { data, error, isLoading } = useLiveQuery({ topic: 'status:jobs', queryKey: ['jobs'], queryFn: () => unwrap(api.GET('/jobs', { params: { query: { limit: 200 } } })), refetchInterval: 5000 })
   const running = !!data?.some((j) => !j.finished_at)
   const now = useNow(running)
   const kinds = useMemo(() => Array.from(new Set((data ?? []).map((j) => j.kind))).sort(), [data])

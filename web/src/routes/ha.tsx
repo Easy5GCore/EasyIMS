@@ -18,6 +18,7 @@ import { HASettingsTab } from "@/components/ha/HASettings";
 import { HAPairingTab } from "@/components/ha/HAPairing";
 import { HAEvents } from "@/components/ha/HAEvents";
 import { PRODUCT, ProgressSteps, useHACore, useHAEvents, useHAStatus } from "@/components/ha/shared";
+import { useLiveQuery } from "@/lib/live";
 
 /** The History button's groups: the audit log's HA actions. */
 export const haHistoryGroups: AuditGroup[] = [
@@ -45,7 +46,7 @@ function Unfinished() {
   const can = useCan();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const op = useQuery({ queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: (q) => (q.state.data?.state === "running" ? 2_000 : 30_000) });
+  const op = useLiveQuery({ topic: "status:ha-operation", queryKey: ["ha-operation"], queryFn: () => unwrap(api.GET("/ha/operation")), refetchInterval: 2_000 });
   const archives = useQuery({ queryKey: ["ha-archives"], queryFn: () => unwrap(api.GET("/ha/archives")), refetchInterval: 10_000 });
   const finish = useMutation({
     mutationFn: (kind: "dissolve" | "leave") =>

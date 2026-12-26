@@ -130,7 +130,7 @@ function Records({ canExport, admin }: { canExport: boolean; admin: boolean }) {
     queryFn: () =>
       unwrap(api.GET("/call-records", { params: { query: { ...callQuery(filter), offset, limit: PAGE_SIZE } } })),
     placeholderData: keepPreviousData,
-    refetchInterval: 20_000,
+    refetchInterval: 5_000,
   });
   const collect = useMutation({
     mutationFn: () => unwrap(api.POST("/call-records-collect")),

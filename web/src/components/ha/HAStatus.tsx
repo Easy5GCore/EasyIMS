@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtTime } from "@/lib/utils";
@@ -28,6 +28,7 @@ import {
   type Tone,
 } from "@/lib/ha";
 import { alignRows, alertHelp, capFirst, coreModel, coreName, durationText, fieldHelp, fileSyncView, nodeName, nodeRoles, takeoverView, type CoreBodyLike, type CoreModel, type FileSyncLike } from "@/lib/hapage";
+import { useLiveQuery } from "@/lib/live";
 
 export type HAStatusBody = Schemas["HAStatusBody"];
 
@@ -193,7 +194,7 @@ export function CoreCard({ m }: { m: CoreModel }) {
  * every product's HA page draws.
  */
 export function useCluster() {
-  return useQuery({ queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")), refetchInterval: 3_000, retry: false });
+  return useLiveQuery({ topic: "status:ha-cluster", queryKey: ["ha-cluster"], queryFn: () => unwrap(api.GET("/ha/cluster")), refetchInterval: 3_000, retry: false });
 }
 
 /**

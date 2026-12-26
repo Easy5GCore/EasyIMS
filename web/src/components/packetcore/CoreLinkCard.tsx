@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link2, Unlink } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -16,15 +16,17 @@ import {
   Field,
   Input,
 } from "@/components/ui";
+import { useLiveQuery } from "@/lib/live";
 
 /** useCoreLink is the link to the EasyOpen5GS core (never the token). */
 export function useCoreLink() {
   const can = useCan();
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:core-link",
     queryKey: ["core-link"],
     queryFn: () => unwrap(api.GET("/packet-core/link")),
     enabled: can("config.read"),
-    refetchInterval: 20_000,
+    refetchInterval: 5000,
   });
 }
 

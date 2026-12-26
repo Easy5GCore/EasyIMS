@@ -1,19 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ExternalLink, Globe } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, unwrap } from "@/lib/api";
 import { BANNER_TEXT, bannerShown, MODE_WORDS, modeLabel, type Tone } from "@/lib/easydns";
 import { fmtRelative } from "@/lib/utils";
 import { Badge, Callout, Card, CardHeader } from "@/components/ui";
+import { useLiveQuery } from "@/lib/live";
 
 /** useDNSServers reads the DNS state the sidebar, the config index and the
  * DNS page share: EasyIMS's DNS mode and what the core says of EasyDNS. */
 export function useDNSServers() {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:dns-servers",
     queryKey: ["dns-servers"],
     queryFn: () => unwrap(api.GET("/dns/servers")),
-    refetchInterval: 30_000,
+    refetchInterval: 5000,
     staleTime: 10_000,
   });
 }

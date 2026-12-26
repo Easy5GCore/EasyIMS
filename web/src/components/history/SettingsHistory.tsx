@@ -10,6 +10,7 @@ import { Badge, Button, Callout, Dialog, Empty, ErrorBox, Input, Segmented, Spin
 import { DiffViewer } from '@/components/monaco/editors'
 import { SideNav, SideNavLabel } from '@/components/layout/SidePanel'
 import { JobSteps, useJob } from '@/components/config/JobProgress'
+import { useLiveQuery } from '@/lib/live'
 
 type Version = Schemas['HistoryVersion']
 type Preview = Schemas['HistoryPreview']
@@ -447,7 +448,8 @@ function SettingsRollbackDialog({
 /** Follows an IMS configuration rollback: deployment, then the countdown. */
 function SitePending({ id }: { id: string }) {
   const qc = useQueryClient()
-  const tx = useQuery({
+  const tx = useLiveQuery({
+    topic: "status:bindings-tx",
     queryKey: ['bindings-tx'],
     queryFn: () => unwrap(api.GET('/ims/bindings/tx')),
     refetchInterval: 1000,
@@ -505,7 +507,7 @@ function NetworkPending({ id }: { id: string }) {
     }
   }, [id])
   const [outcome, setOutcome] = useState<'kept' | 'reverted'>()
-  const net = useQuery({ queryKey: ['network'], queryFn: () => unwrap(api.GET('/network')), refetchInterval: outcome ? false : 1000 })
+  const net = useLiveQuery({ topic: "status:network", queryKey: ['network'], queryFn: () => unwrap(api.GET('/network')), refetchInterval: 2000 })
   const pending = net.data?.pending?.id === id ? net.data.pending : undefined
   const now = useNow(!!pending)
   const done = () => void qc.invalidateQueries()

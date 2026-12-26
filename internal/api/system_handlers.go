@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/paulmataruso/easyims/internal/live"
 	"net/http"
 	"slices"
 	"strings"
@@ -333,7 +334,12 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return
 	}
-	s.d.Hub.Serve(w, r, func(topic string) bool { return topicAllowed(p, topic) })
+	s.d.Hub.Serve(w, r, func(topic string) bool {
+		if live.Handles(topic) {
+			return s.d.Live != nil && s.d.Live.Allowed(topic, func(perm string) bool { return p.Can(auth.Permission(perm)) })
+		}
+		return topicAllowed(p, topic)
+	})
 }
 
 // LogStreamStarter streams journald for "logs:<unit>" topics and, when

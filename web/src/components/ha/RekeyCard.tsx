@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, ListChecks } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
@@ -7,6 +7,7 @@ import { REKEY_WARNING, rekeyRunning, rekeyScopeLabel, type RekeyScope } from "@
 import { Callout, Button, Card, CardHeader, Confirm, ErrorBox, Segmented, Spinner } from "@/components/ui";
 import { HelpLabel } from "@/components/ha/HAStatus";
 import { ProgressSteps, type Progress } from "@/components/ha/shared";
+import { useLiveQuery } from "@/lib/live";
 
 /**
  * RekeyCard is the Settings tab's "Rotate pair link keys": new WireGuard keys
@@ -33,10 +34,11 @@ export function RekeyCard({ self, peer }: { self: string; peer: string }) {
       void qc.invalidateQueries({ queryKey: ["ha-events"] });
     },
   });
-  const op = useQuery({
+  const op = useLiveQuery({
+    topic: "status:ha-operation",
     queryKey: ["ha-operation"],
     queryFn: () => unwrap(api.GET("/ha/operation")),
-    refetchInterval: (q) => (rekeyRunning(q.state.data) || (started && q.state.data?.kind !== "rekey") ? 2_000 : false),
+    refetchInterval: 2_000,
     retry: true,
   });
   const shown = started || rekeyRunning(op.data) || op.data?.kind === "rekey" ? op.data : undefined;

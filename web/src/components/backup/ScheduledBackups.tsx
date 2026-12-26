@@ -51,6 +51,7 @@ import {
   passphraseProblem,
 } from "./common";
 import { withBase } from "@/lib/env";
+import { useLiveQuery } from "@/lib/live";
 
 type Settings = Schemas["BackupScheduleSettings"];
 type Entry = Schemas["ScheduleEntry"];
@@ -104,10 +105,11 @@ export function ScheduledBackups() {
 
 function StatusCard() {
   const qc = useQueryClient();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:backup",
     queryKey: statusKey,
     queryFn: () => unwrap(api.GET("/backup/status")),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const [jobs, setJobs] = useState<Partial<Record<Kind, number>>>({});
   const run = useMutation({

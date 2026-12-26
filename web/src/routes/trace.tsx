@@ -41,6 +41,7 @@ import { DeviceLabel } from "@/components/DeviceLabel";
 import { formatAccessParam, parseAccessParam } from "@/lib/access";
 import { patchTraceSearch, type TraceSearch } from "@/lib/tracesearch";
 import { withBase } from "@/lib/env";
+import { useLiveQuery } from "@/lib/live";
 
 export type TraceDialog = Schemas["TraceDialog"];
 type TraceStatus = Schemas["TraceStatus"];
@@ -98,10 +99,11 @@ export function useTraceLive(onUpdate: () => void) {
 }
 
 export function useTraceStatus() {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:trace",
     queryKey: ["trace", "status"],
     queryFn: () => unwrap(api.GET("/trace/status")),
-    refetchInterval: 10000,
+    refetchInterval: 5000,
   });
 }
 

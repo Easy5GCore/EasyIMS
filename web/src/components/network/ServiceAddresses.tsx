@@ -39,6 +39,7 @@ import {
 import { ReviewStep } from "@/components/config/SiteDeploy";
 import { JobSteps, useJob } from "@/components/config/JobProgress";
 import { ServiceDiagram } from "@/components/network/ServiceDiagram";
+import { useLiveQuery } from "@/lib/live";
 
 // Service addresses: which host address each IMS component listens on.
 // The host's addresses are lanes; components are chips in the lane of the
@@ -94,10 +95,11 @@ export function ServiceAddresses({ writable }: { writable: boolean }) {
   const [showInternal, setShowInternal] = useState(false);
   const [view, setView] = useState<"diagram" | "lanes">("diagram");
 
-  const base = useQuery({
+  const base = useLiveQuery({
+    topic: "status:bindings",
     queryKey: ["bindings"],
     queryFn: () => unwrap(api.GET("/ims/bindings")),
-    refetchInterval: 10000,
+    refetchInterval: 5000,
   });
   const list = Object.values(changes);
   const dirty = list.length > 0;
@@ -927,10 +929,11 @@ const seenKey = "easyims.addresses.seen-tx";
 export function AddressTxDialog({ writable }: { writable: boolean }) {
   const qc = useQueryClient();
   const [seen, setSeen] = useState(() => localStorage.getItem(seenKey) ?? "");
-  const { data } = useQuery({
+  const { data } = useLiveQuery({
+    topic: "status:bindings-tx",
     queryKey: ["bindings-tx"],
     queryFn: () => unwrap(api.GET("/ims/bindings/tx")),
-    refetchInterval: (q) => (activeTx(q.state.data?.tx) ? 1000 : 5000),
+    refetchInterval: 2000,
   });
   const tx = data?.tx;
   const me = useMe().data;

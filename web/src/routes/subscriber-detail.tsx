@@ -330,7 +330,7 @@ export function SubscriberDetailPage() {
     queryKey: ["subscriber", imsi],
     queryFn: () =>
       unwrap(api.GET("/subscribers/{imsi}", { params: { path: { imsi } } })),
-    refetchInterval: () => (Date.now() < watchUntil ? 2_000 : 10_000),
+    refetchInterval: () => (Date.now() < watchUntil ? 2_000 : 5_000),
   });
   const { data: opts } = useQuery({
     queryKey: ["subscriber-options"],

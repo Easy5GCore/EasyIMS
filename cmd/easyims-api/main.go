@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/paulmataruso/easyims/internal/live"
 	"log/slog"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -158,6 +160,7 @@ func run(cfgPath string) error {
 	}
 	auditLog := audit.New(database)
 	hub := ws.NewHub(log)
+	liveMgr := live.New(hub)
 	runner := jobs.NewRunner(database, hub, log)
 	if err := runner.RecoverInterrupted(ctx); err != nil {
 		log.Warn("recover interrupted jobs", "err", err)
@@ -222,7 +225,36 @@ func run(cfgPath string) error {
 		}
 	}
 	logSvc := logs.NewService(database, agent, store, auditLog, engine.Components, log)
-	hub.SetStreamStarter(api.LogStreamStarter(agent, func(u string) bool { return known[u] }, logSvc.StartStream))
+	logStarter := api.LogStreamStarter(agent, func(u string) bool { return known[u] }, logSvc.StartStream)
+	hub.SetStreamStarter(func(c context.Context, topic string, emit func(ws.Event)) (func(), error) {
+		if live.Handles(topic) {
+			return liveMgr.Start(c, topic, emit)
+		}
+		return logStarter(c, topic, emit)
+	})
+	hub.SetReplay(liveMgr.Current)
+	// Events that already flow (jobs, deploys, service and call state) refresh
+	// the statuses they move, at once instead of at the next poll.
+	hub.SetObserver(func(e ws.Event) {
+		switch head, _, _ := strings.Cut(e.Topic, ":"); head {
+		case "job", "jobs":
+			liveMgr.Changed("status:jobs")
+			liveMgr.Changed("status:jobs-recent")
+			liveMgr.Changed("status:alerts")
+		case "config":
+			for _, t := range []string{"status:services", "status:health", "status:ims-overview", "status:bindings", "status:bindings-tx", "status:network", "status:network-tx", "status:pstn", "status:charging", "status:mmtel", "status:sms", "status:mms"} {
+				liveMgr.Changed(t)
+			}
+		case "services":
+			liveMgr.Changed("status:services")
+			liveMgr.Changed("status:health")
+		case "testphone":
+			liveMgr.Changed("status:testphone")
+			liveMgr.Changed("status:testphone-call")
+		case "trace":
+			liveMgr.Changed("status:trace")
+		}
+	})
 
 	setup, err := newSetupToken(ctx, cfg.StateDir, authSvc, log)
 	if err != nil {
@@ -331,7 +363,7 @@ func run(cfgPath string) error {
 		Owner:   ownerSvc,
 		EasyDNS: dnsMgr, EasyDNSPub: dnsPub,
 		Devices: devs, WatchdogSync: wdSync,
-		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, IMS: provisioner, Subscribers: subs, Network: netSvc,
+		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Agent: agent, Jobs: runner, Hub: hub, Live: liveMgr, IMS: provisioner, Subscribers: subs, Network: netSvc,
 		PacketCore: packetCore, CoreLink: coreLink, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,

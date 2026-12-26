@@ -2,20 +2,21 @@
 // ("Test call OK 2 min ago"). Shown only to those who may read it, and only
 // once the test phone has been switched on at least once.
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { PhoneCall } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { Badge, Card, CardHeader } from "@/components/ui";
 import { firstFailed, headline, ms, stateLabel, stateTone } from "@/lib/testphone";
+import { useLiveQuery } from "@/lib/live";
 
 export function useTestPhone(enabled = true) {
   const can = useCan();
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:testphone",
     queryKey: ["testphone"],
     queryFn: () => unwrap(api.GET("/testphone")),
     enabled: enabled && can("testphone.read"),
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
 }
 

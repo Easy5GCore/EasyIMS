@@ -23,7 +23,7 @@ export function Kpis() {
     queryFn: () =>
       unwrap(api.GET("/subscribers", { params: { query: { limit: 1 } } })),
     enabled: can("subscribers.read"),
-    refetchInterval: 30_000,
+    refetchInterval: 5_000,
   });
   const tp = useTestPhone();
 
