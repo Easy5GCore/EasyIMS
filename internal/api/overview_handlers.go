@@ -10,6 +10,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/ims"
+	"github.com/paulmataruso/easyims/internal/sms"
 )
 
 // overviewTTL is how long the figures are reused: every open Overview page
@@ -51,6 +52,9 @@ func (s *Server) overviewCached(ctx context.Context) (*ims.IMSOverview, error) {
 		// leave a half-read result in the cache.
 		gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 		o, err := s.d.IMS.Overview(gctx, s.d.Agent)
+		if err == nil {
+			o.SMS = s.smsOverview(gctx)
+		}
 		cancel()
 		if err != nil {
 			return nil, err
@@ -58,4 +62,25 @@ func (s *Server) overviewCached(ctx context.Context) (*ims.IMSOverview, error) {
 		c.val, c.at = o, time.Now()
 	}
 	return c.val, nil
+}
+
+// smsOverview reads the built-in SMSC's counters for the Overview; nil
+// when the built-in SMSC isn't on.
+func (s *Server) smsOverview(ctx context.Context) *ims.SMSOverview {
+	c, _, err := s.smsClient(ctx)
+	if err != nil {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	st, err := c.Status(cctx)
+	return smsOverviewFrom(st, err)
+}
+
+// smsOverviewFrom turns the SMSC's status into the Overview figures.
+func smsOverviewFrom(st *sms.SMSCStatus, err error) *ims.SMSOverview {
+	if err != nil || st == nil {
+		return &ims.SMSOverview{Reason: "The SMSC isn't answering"}
+	}
+	return &ims.SMSOverview{Available: true, Registered: st.Registered, Queued: st.Waiting, Delivered: st.Delivered, Failed: st.Failed + st.Expired}
 }

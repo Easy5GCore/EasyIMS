@@ -67,6 +67,26 @@ type IMSOverview struct {
 	// Access splits the registered UEs by access, as the P-CSCF saw their
 	// last REGISTER (ADR-0028).
 	Access AccessSplit `json:"access"`
+	// SMS is the built-in SMSC's counters, read from its own API; absent
+	// while the built-in SMSC isn't on. New in this version: a client
+	// that doesn't know it ignores it.
+	SMS *SMSOverview `json:"sms,omitempty" required:"false"`
+}
+
+// SMSOverview is the SMS over IMS service at a glance.
+type SMSOverview struct {
+	// Available is false when the SMSC can't be read; Reason says why.
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty" required:"false"`
+	// Registered counts the subscribers whose SMS registration is current.
+	Registered int `json:"registered"`
+	// Queued counts the messages waiting (queued, dispatched or waiting for
+	// a retry or the recipient).
+	Queued int `json:"queued"`
+	// Delivered and Failed (failed or expired) count the messages since the
+	// SMSC started: its API keeps no per-day counts.
+	Delivered int `json:"delivered"`
+	Failed    int `json:"failed"`
 }
 
 // AccessSplit is the registered UEs by access.

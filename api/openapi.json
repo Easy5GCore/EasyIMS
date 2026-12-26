@@ -14353,6 +14353,9 @@
           "sip_errors": {
             "$ref": "#/components/schemas/OverviewCard"
           },
+          "sms": {
+            "$ref": "#/components/schemas/SMSOverview"
+          },
           "window_seconds": {
             "format": "int64",
             "type": "integer"
@@ -25673,6 +25676,41 @@
           "retries",
           "report_wanted",
           "submitted_at"
+        ],
+        "type": "object"
+      },
+      "SMSOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "delivered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "queued": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "registered": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "registered",
+          "queued",
+          "delivered",
+          "failed"
         ],
         "type": "object"
       },

@@ -11345,6 +11345,7 @@ export interface components {
             monitoring: boolean;
             registered: components["schemas"]["OverviewCard"];
             sip_errors: components["schemas"]["OverviewCard"];
+            sms?: components["schemas"]["SMSOverview"];
             /** Format: int64 */
             window_seconds: number;
         };
@@ -15602,6 +15603,18 @@ export interface components {
             text?: string;
             /** @description Recipient's number (international digits) */
             to: string;
+        };
+        SMSOverview: {
+            available: boolean;
+            /** Format: int64 */
+            delivered: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            queued: number;
+            reason?: string;
+            /** Format: int64 */
+            registered: number;
         };
         SMSRecipients: {
             /**
