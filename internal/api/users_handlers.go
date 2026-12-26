@@ -131,11 +131,11 @@ func (s *Server) registerUsers() {
 			if err != nil {
 				return nil, err
 			}
-			if p.UserID == in.ID {
-				return nil, huma.Error409Conflict("you can't delete your own account")
-			}
 			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
 				return nil, err
+			}
+			if p.UserID == in.ID {
+				return nil, huma.Error409Conflict("you can't delete your own account")
 			}
 			u, err := s.d.Auth.GetUser(ctx, in.ID)
 			if err != nil {
@@ -257,7 +257,7 @@ func (s *Server) registerUsers() {
 				return nil, huma.Error403Forbidden("API tokens can only be created from an interactive session")
 			}
 			if p.ViaOwner {
-				return nil, huma.Error403Forbidden("a session opened by EasyManager can't create API tokens")
+				return nil, ssoSessionProblem()
 			}
 			var perms []auth.Permission
 			if in.Body.Permissions != nil {

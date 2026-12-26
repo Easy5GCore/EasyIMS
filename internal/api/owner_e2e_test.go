@@ -292,7 +292,7 @@ func TestOwnerByEasyManagerEndToEnd(t *testing.T) {
 		}
 	}
 	// The service account and its tokens can't be changed locally.
-	st, out = e.call("GET", "/users", e.admin, nil)
+	_, out = e.call("GET", "/users", e.admin, nil)
 	var svcID float64
 	var users []map[string]any
 	_ = json.Unmarshal([]byte(out["_raw"].(string)), &users)
@@ -324,7 +324,7 @@ func TestOwnerByEasyManagerEndToEnd(t *testing.T) {
 		"nodes": []map[string]any{{"name": "a", "url": "https://198.51.100.5", "fingerprint": e.fp}}}); st != 422 || out["code"] != "owner.invalid" {
 		t.Fatalf("bad url: %d %v", st, out["_raw"])
 	}
-	st, out = e.call("PUT", settings, e.admin, put)
+	_, out = e.call("PUT", settings, e.admin, put)
 	if out["manager_url"] != "https://manager.example.net" {
 		t.Fatalf("manager_url after PUT /owner: %v", out["_raw"])
 	}
@@ -366,8 +366,45 @@ func TestOwnerByEasyManagerEndToEnd(t *testing.T) {
 	}
 	st, out, _ = e.req("POST", "/owner/release", "", nil, hdr)
 	wantProblem(t, "release by sso", st, out, 409, "managed_by_easymanager")
+	// A via-owner admin has the whole built-in admin role: users, a full
+	// backup, Advanced (raw) config. What it asks for is answered by the
+	// feature, never by the ownership (403 / 409).
+	st, out, _ = e.req("POST", "/users", "", map[string]any{"username": "erin", "display_name": "Erin", "password": "correct-horse-battery-3", "roles": []string{"viewer"}}, hdr)
+	if st != 201 {
+		t.Fatalf("via-owner admin creating a user: %d %v", st, out["_raw"])
+	}
+	for _, c := range []struct {
+		m, p string
+		b    any
+	}{
+		{"POST", "/backups/full", map[string]any{}},
+		{"PUT", "/config/components/pcscf/draft/file", map[string]any{"content": "x"}},
+	} {
+		if st, out, _ = e.req(c.m, c.p, "", c.b, hdr); st == 403 || st == 409 || st == 401 {
+			t.Errorf("via-owner admin %s %s refused: %d %v", c.m, c.p, st, out["_raw"])
+		}
+	}
+	// ... but never the owner account itself or a token: 403 owner.sso_session.
+	own := "/users/" + itoa(svcID)
+	for _, c := range []struct {
+		m, p string
+		b    any
+	}{
+		{"PATCH", own, map[string]any{"disabled": true}},
+		{"PATCH", own, map[string]any{"roles": []string{"viewer"}}},
+		{"POST", own + "/password", map[string]any{"password": "Aa1!aaaaaaaaaaaa"}},
+		{"DELETE", own, nil},
+		{"POST", "/tokens", map[string]any{"name": "mine"}},
+	} {
+		st, out, _ = e.req(c.m, c.p, "", c.b, hdr)
+		wantProblem(t, "via-owner "+c.m+" "+c.p, st, out, 403, "owner.sso_session")
+	}
+	// Other users stay manageable.
+	if st, out, _ = e.req("DELETE", "/users/"+itoa(findUser(t, e, "erin")), "", nil, hdr); st != 204 && st != 200 {
+		t.Errorf("via-owner admin deleting a local user: %d %v", st, out["_raw"])
+	}
 	// Single use: the same link again is gone.
-	if st, _, _ = e.req("GET", ticketURL, "", nil, nil); st != 410 {
+	if st, _, _ = e.req("GET", ticketURL, "", nil, nil); st != 401 {
 		t.Fatalf("ticket reuse: %d", st)
 	}
 	if a := e.audits("owner.sso"); len(a) < 2 || a[0]["actor_name"] != "alice via EasyManager" || a[0]["result"] != "success" || a[len(a)-1]["result"] != "denied" {
@@ -381,16 +418,16 @@ func TestOwnerByEasyManagerEndToEnd(t *testing.T) {
 	if _, err := e.db.Exec(`UPDATE owner_sso_tickets SET expires_at = ?`, time.Now().Add(-time.Second).UTC()); err != nil {
 		t.Fatal(err)
 	}
-	if st, _, _ = e.req("GET", out["url"].(string), "", nil, nil); st != 410 {
+	if st, _, _ = e.req("GET", out["url"].(string), "", nil, nil); st != 401 {
 		t.Fatalf("expired ticket: %d", st)
 	}
 	// A viewer session via SSO can't write (the role caps it).
-	st, out = e.call("POST", "/owner/sso", tok, map[string]any{"user": "bob", "role": "viewer"})
+	_, out = e.call("POST", "/owner/sso", tok, map[string]any{"user": "bob", "role": "viewer"})
 	_, _, resp = e.req("GET", out["url"].(string), "", nil, nil)
 	for _, c := range resp.Cookies() {
 		cookie = c.Name + "=" + c.Value
 	}
-	st, out, _ = e.req("GET", "/auth/me", "", nil, map[string]string{"Cookie": cookie})
+	_, out, _ = e.req("GET", "/auth/me", "", nil, map[string]string{"Cookie": cookie})
 	hdr = map[string]string{"Cookie": cookie, "X-CSRF-Token": out["csrf_token"].(string)}
 	if st, out, _ = e.req("PUT", settings, "", put, hdr); st != 403 {
 		t.Fatalf("viewer via sso wrote: %d %v", st, out["_raw"])
@@ -433,7 +470,7 @@ func TestOwnerByEasyManagerEndToEnd(t *testing.T) {
 	if st, _ = e.call("GET", "/owner", newTok, nil); st != 401 {
 		t.Fatalf("owner token after release: %d", st)
 	}
-	st, out = e.call("GET", "/owner", e.admin, nil)
+	_, out = e.call("GET", "/owner", e.admin, nil)
 	if out["owned"] != false {
 		t.Fatalf("still owned: %v", out["_raw"])
 	}
@@ -477,4 +514,75 @@ func (e *ownerEnv) loginPassword(user, pw string) (int, error) {
 		return st, nil
 	}
 	return st, http.ErrNoCookie
+}
+
+func findUser(t *testing.T, e *ownerEnv, name string) float64 {
+	t.Helper()
+	_, out := e.call("GET", "/users", e.admin, nil)
+	var users []map[string]any
+	_ = json.Unmarshal([]byte(out["_raw"].(string)), &users)
+	for _, u := range users {
+		if u["username"] == name {
+			return u["id"].(float64)
+		}
+	}
+	t.Fatalf("no user %s", name)
+	return 0
+}
+
+func TestOwnerNodesAndFrameHeaders(t *testing.T) {
+	e := newOwnerEnv(t, nil)
+	if _, err := e.db.Exec(`INSERT INTO owner_nodes (letter,name,url,fingerprint,updated_at) VALUES ('a','ims-a','https://192.0.2.10:8443',?,NOW(6)),('b','ims-b','https://192.0.2.11:8443',?,NOW(6))`, e.fp, e.fp); err != nil {
+		t.Fatal(err)
+	}
+	if st, out := e.call("GET", "/owner/nodes", e.admin, nil); st != 404 {
+		t.Fatalf("nodes while not owned: %d %v", st, out["_raw"])
+	}
+	st, out := e.call("POST", "/owner/code", e.admin, map[string]any{"address": "127.0.0.1"})
+	if st != 201 {
+		t.Fatal(out["_raw"])
+	}
+	cl, err := ownerclaim.EasyIMS.NewClient(out["code"].(string), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := cl.Claim(context.Background(),
+		ownerclaim.CoreInfo{InstanceID: "m1", Name: "mgr", Product: "easymanager", Version: "1"},
+		ownerclaim.Owner{InstanceID: "m1", Name: "mgr", Product: "easymanager", Version: "1",
+			Nodes: []ownerclaim.OwnerNode{{Name: "a", URL: "https://198.51.100.5", Fingerprint: e.fp}}, CallerAddresses: []string{"127.0.0.1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := res.Token
+	st, out = e.call("GET", "/owner/nodes", tok, nil)
+	nodes, _ := out["nodes"].([]any)
+	if st != 200 || len(nodes) != 2 {
+		t.Fatalf("nodes: %d %v", st, out["_raw"])
+	}
+	n0 := nodes[0].(map[string]any)
+	if n0["letter"] != "a" || n0["name"] != "ims-a" || n0["url"] != "https://192.0.2.10:8443" || n0["fingerprint"] != e.fp {
+		t.Errorf("node a: %v", n0)
+	}
+	st, out = e.call("GET", "/owner/nodes", e.admin, nil)
+	wantProblem(t, "nodes by a local admin", st, out, 409, "managed_by_easymanager")
+
+	// Frame headers only for the embedded console.
+	_, _, resp := e.req("GET", "/healthz", "", nil, nil)
+	if resp.Header.Get("X-Frame-Options") != "DENY" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		t.Errorf("default frame headers: %v", resp.Header)
+	}
+	_, _, resp = e.req("GET", "/healthz", "", nil, map[string]string{"X-Easy-Embed": "1"})
+	if resp.Header.Get("X-Frame-Options") != "SAMEORIGIN" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'self'") {
+		t.Errorf("embed frame headers: %v", resp.Header)
+	}
+
+	// The redirect of the sign-in link carries the proxy prefix.
+	st, out = e.call("POST", "/owner/sso", tok, map[string]any{"user": "dave", "role": "viewer", "return_to": "/health"})
+	if st != 201 {
+		t.Fatal(out["_raw"])
+	}
+	_, _, resp = e.req("GET", out["url"].(string), "", nil, map[string]string{"X-Forwarded-Prefix": "/c/ims"})
+	if resp.StatusCode != 303 || resp.Header.Get("Location") != "/c/ims/health" {
+		t.Errorf("prefixed redirect: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
 }

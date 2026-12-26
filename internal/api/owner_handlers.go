@@ -105,6 +105,13 @@ func (s *Server) ownerAccountGuard(ctx context.Context, userID uint64) error {
 	if s.d.Owner == nil {
 		return nil
 	}
+	if p := principalFrom(ctx); p != nil && p.ViaOwner {
+		if is, err := s.d.Auth.IsService(ctx, userID); err == nil && is {
+			if rec, err := s.d.Owner.Current(ctx); err == nil && rec != nil && rec.AccountID == userID {
+				return ssoSessionProblem()
+			}
+		}
+	}
 	rec, err := s.d.Owner.Current(ctx)
 	if err != nil {
 		return s.internal(err)
@@ -113,6 +120,12 @@ func (s *Server) ownerAccountGuard(ctx context.Context, userID uint64) error {
 		return nil
 	}
 	return managedProblem(rec, "the "+owner.AccountName+" service account belongs to the ownership: release the node from Administration → Owner instead of changing it")
+}
+
+// ssoSessionProblem: a session opened by EasyManager's single sign-on never
+// acts on the owner's own account (403 owner.sso_session).
+func ssoSessionProblem() *ProblemDetails {
+	return problem(http.StatusForbidden, "owner.sso_session", "a session opened by EasyManager can't change the "+owner.AccountName+" account or its tokens: they are the ownership itself")
 }
 
 // ownerTokenGuard is ownerAccountGuard for a token named by its ID.
@@ -133,6 +146,9 @@ func (s *Server) ownerTokenGuard(ctx context.Context, tokenID uint64) error {
 	}
 	if rec == nil {
 		return nil
+	}
+	if p := principalFrom(ctx); p != nil && p.ViaOwner {
+		return ssoSessionProblem()
 	}
 	return managedProblem(rec, "the owner's tokens belong to the ownership: rotate the token through EasyManager, or release the node from Administration → Owner")
 }
@@ -423,6 +439,36 @@ func (s *Server) registerOwner() {
 			return &struct{ Body *owner.SSOTicket }{Body: t}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "getOwnerNodes", Method: http.MethodGet, Path: "/owner/nodes", Tags: tags,
+		Summary: "Both nodes of this pair, to pin them (owner token or owner single sign-on)",
+		Description: "200 with {nodes:[{letter, name, url, fingerprint}]}: each node writes its own row (its letter, host name, API URL and the " +
+			"SHA-256 of its API leaf certificate, upper-case colon-hex) into the replicated database at startup and when its certificate " +
+			"changes, so either node answers for both. EasyManager reads it over its pinned connection to the claimed node, pins the other " +
+			"node from it and asks that node for its own /owner/sso. 409 managed_by_easymanager for any other caller."},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body *owner.PairNodes }, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			if err := s.ownerReady(); err != nil {
+				return nil, err
+			}
+			rec, err := s.d.Owner.Current(ctx)
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			if rec == nil {
+				return nil, problem(http.StatusNotFound, "owner.not_owned", owner.ErrNotOwned.Error())
+			}
+			if !owner.IsOwner(rec, principalFrom(ctx)) {
+				return nil, managedProblem(rec, "only EasyManager (its owner token or a single sign-on session) can list the pair's nodes")
+			}
+			n, err := s.d.Owner.Nodes(ctx)
+			if err != nil {
+				return nil, s.internal(err)
+			}
+			return &struct{ Body *owner.PairNodes }{Body: n}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "releaseOwner", Method: http.MethodPost, Path: "/owner/release", Tags: tags,
 		Summary: "Release this node from its owner (local administrator; audited)",
 		Description: "200 with the released owner record. The owner record, the owner's service account and its tokens and the code go; every setting " +
@@ -473,7 +519,7 @@ func (s *Server) ssoHandler(w http.ResponseWriter, r *http.Request) {
 	res, to, err := s.d.Owner.OpenSSO(ctx, r.URL.Query().Get("ticket"), clientIP(ctx), r.UserAgent())
 	switch {
 	case errors.Is(err, auth.ErrUnauthenticated), errors.Is(err, owner.ErrNotOwned):
-		fail(http.StatusGone, "This sign-in link has expired, was already used, or this node is no longer owned. Open it again from EasyManager.")
+		fail(http.StatusUnauthorized, "This sign-in link has expired, was already used, or this node is no longer owned. Open it again from EasyManager.")
 		return
 	case err != nil:
 		s.d.Log.Error("owner sso", "err", err)
@@ -483,5 +529,5 @@ func (s *Server) ssoHandler(w http.ResponseWriter, r *http.Request) {
 	c := s.sessionCookie(res.SessionToken, res.ExpiresAt)
 	http.SetCookie(w, &c)
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	redirectTo(w, r, to, http.StatusSeeOther)
 }

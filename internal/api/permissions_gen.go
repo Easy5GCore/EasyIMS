@@ -147,6 +147,7 @@ var operationAuth = map[string]opAuth{
 	"getObservability":             {Permissions: []string{"services.read"}},
 	"getOpen5GSConnection":         {Permissions: []string{"subscribers.read"}},
 	"getOwner":                     {},
+	"getOwnerNodes":                {Permissions: []string{"system.read"}},
 	"getPSTN":                      {Permissions: []string{"config.read"}},
 	"getPSTNStatus":                {Permissions: []string{"config.read"}},
 	"getPacketCore":                {Permissions: []string{"config.read"}},
