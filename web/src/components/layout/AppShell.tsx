@@ -39,6 +39,7 @@ import {
   UserRound,
   Waypoints,
   Wifi,
+  Link2,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
@@ -50,6 +51,7 @@ import { Badge, Dot, Tip } from "@/components/ui";
 import navShared from "@/lib/nav.shared.json" with { type: "json" };
 import { embed, withBase } from "@/lib/env";
 import { useEmbedBridge } from "@/lib/embed";
+import { ManagedBanner, ReadOnlyGate } from "@/components/owner/Managed";
 
 type NavItem = {
   to: string;
@@ -176,6 +178,7 @@ const icons: Record<string, ReactNode> = {
   Users: <Users className="size-4" />,
   KeyRound: <KeyRound className="size-4" />,
   ShieldCheck: <ShieldCheck className="size-4" />,
+  Link2: <Link2 className="size-4" />,
 };
 
 const navSections: { key: string; title?: string; items: NavItem[] }[] = navShared.sections.map((sec) => ({
@@ -559,7 +562,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ThemeToggle />
         </header>
         <main id="main" className="min-h-0 flex-1 overflow-y-auto">
-          {children}
+          <ManagedBanner />
+          <ReadOnlyGate>{children}</ReadOnlyGate>
         </main>
       </div>
     </div>

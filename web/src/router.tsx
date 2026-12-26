@@ -15,6 +15,7 @@ import { base, embed } from "@/lib/env";
 import { postToParent } from "@/lib/embed";
 import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
+import { OwnerPage } from "@/routes/owner";
 import { EmbedAuthPage } from "@/routes/embed-auth";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { OverviewPage } from "@/routes/overview";
@@ -287,6 +288,7 @@ export function makeRouter(qc: QueryClient) {
       route("/users", UsersPage),
       route("/profile", ProfilePage),
       route("/secrets", SecretsPage),
+      route("/owner", OwnerPage),
       route("/docs", () => <DocsPage />),
       route("/docs/$section/$slug", () => <DocsPage />),
       // Static "api" segment: ranks above /docs/$section/$slug.
