@@ -46,7 +46,7 @@ func (r *relRig) execs() int        { r.mu.Lock(); defer r.mu.Unlock(); return r
 
 func newRelRig(t *testing.T) *relRig {
 	t.Helper()
-	root := t.TempDir()
+	root := relTempDir(t)
 	r := &relRig{t: t, installedV: "v1.0.0"}
 	r.pub, r.priv, _ = ed25519.GenerateKey(rand.Reader)
 	r.env = relnode.Env{Product: "easytest", Ctl: "/usr/bin/easytestctl", StateDir: filepath.Join(root, "state"), KeysDir: filepath.Join(root, "keys")}

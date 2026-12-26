@@ -51,7 +51,7 @@ type bed struct {
 
 func newBed(t *testing.T) *bed {
 	t.Helper()
-	root := t.TempDir()
+	root := relTempDir(t)
 	b := &bed{t: t, installed: "v1.0.0", execErr: map[string]error{}}
 	b.pub, b.priv, _ = ed25519.GenerateKey(rand.Reader)
 	b.env = Env{Product: "easytest", Ctl: "/usr/bin/easytestctl", StateDir: filepath.Join(root, "state"), KeysDir: filepath.Join(root, "keys")}
@@ -500,7 +500,7 @@ func TestParseProgress(t *testing.T) {
 // The real exec path: a script is run in its directory with a closed stdin,
 // its output lines reach the callback, and a failing exit is an error.
 func TestExecInstaller(t *testing.T) {
-	dir := t.TempDir()
+	dir := relTempDir(t)
 	script := "#!/bin/sh\necho \"EASYJOB progress=33 step=Working\"\necho \"stdin: $(cat | wc -c)\"\necho \"offline=$EASY_OFFLINE\"\necho oops >&2\nexit ${EXIT:-0}\n"
 	if err := os.WriteFile(filepath.Join(dir, "install.sh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
