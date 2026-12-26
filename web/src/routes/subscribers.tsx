@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   useMutation,
   useQuery,
@@ -14,10 +14,21 @@ import {
   Plus,
   Search,
   UserRound,
+  X,
 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
-import { fmtRelative } from "@/lib/utils";
+import { cn, fmtRelative } from "@/lib/utils";
+import { ACCESSES, accessLabel } from "@/lib/access";
+import {
+  accessBySub,
+  filterSubs,
+  isFiltered,
+  noFilters,
+  subStats,
+  type Filters,
+} from "@/lib/subscriberlist";
+import { AccessBadge } from "@/components/AccessBadge";
 import { DeviceLabel } from "@/components/DeviceLabel";
 import { Page } from "@/components/layout/AppShell";
 import { ImportOpen5GS } from "@/components/subscribers/ImportOpen5GS";
@@ -45,6 +56,7 @@ import {
   Field,
   Input,
   PageHeader,
+  Select,
   Spinner,
   Table,
   Td,
@@ -52,6 +64,7 @@ import {
 } from "@/components/ui";
 
 const pageSize = 50;
+const fetchPage = 500;
 
 function MailboxCell({ b }: { b?: Schemas["Mailbox"] }) {
   if (!b) return <span className="text-fg-subtle">—</span>;
@@ -64,10 +77,60 @@ function MailboxCell({ b }: { b?: Schemas["Mailbox"] }) {
   );
 }
 
+/** Stat is one summary card; with onClick it filters the list. */
+function Stat({
+  label,
+  value,
+  hint,
+  tone,
+  onClick,
+  active,
+}: {
+  label: string;
+  value: number;
+  hint?: string;
+  tone?: "warn";
+  onClick?: () => void;
+  active?: boolean;
+}) {
+  const body = (
+    <>
+      <div className="label-caps">{label}</div>
+      <div
+        className={cn(
+          "mt-1 text-xl font-semibold tabular-nums",
+          tone === "warn" && value > 0 && "text-warn",
+        )}
+      >
+        {value.toLocaleString()}
+      </div>
+      {hint && (
+        <div className="mt-0.5 text-xs leading-snug text-fg-subtle">{hint}</div>
+      )}
+    </>
+  );
+  const cls = cn(
+    "panel min-w-0 px-4 py-3 text-left",
+    active && "border-accent ring-1 ring-accent/40",
+  );
+  return onClick ? (
+    <button
+      type="button"
+      className={cn(cls, "cursor-pointer hover:bg-surface-2")}
+      onClick={onClick}
+      aria-pressed={active}
+    >
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
 export function SubscribersPage() {
   const can = useCan();
   const navigate = useNavigate();
-  const [q, setQ] = useState("");
+  const [f, setF] = useState<Filters>(noFilters);
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -76,18 +139,36 @@ export function SubscribersPage() {
   const [backups, setBackups] = useState(false);
   const open = (imsi: string) =>
     navigate({ to: "/subscribers/$imsi", params: { imsi } });
+  // Every subscriber, in pages of 500: the cards, filters and access all
+  // work over the whole set, and the table pages it here.
   const { data, error, isLoading, isFetching } = useQuery({
-    queryKey: ["subscribers", q, offset],
-    queryFn: () =>
-      unwrap(
-        api.GET("/subscribers", {
-          params: { query: { q, limit: pageSize, offset } },
-        }),
-      ),
+    queryKey: ["subscribers", "all"],
+    queryFn: async () => {
+      const items: Schemas["Subscriber"][] = [];
+      let total = 0;
+      do {
+        const p = await unwrap(
+          api.GET("/subscribers", {
+            params: { query: { q: "", limit: fetchPage, offset: items.length } },
+          }),
+        );
+        total = p.total;
+        items.push(...p.items);
+        if (!p.items.length) break;
+      } while (items.length < total && items.length < 20 * fetchPage);
+      return { items, total };
+    },
     placeholderData: keepPreviousData,
     refetchInterval: 15_000,
   });
-  const total = data?.total ?? 0;
+  const canAccess = can("services.read");
+  const { data: ueAccess } = useQuery({
+    queryKey: ["ue-access", "all"],
+    queryFn: () => unwrap(api.GET("/ims/ue-access")),
+    enabled: canAccess,
+    refetchInterval: 15_000,
+    retry: false,
+  });
   // Voicemail (ADR-0033): the column shows only when mailboxes exist.
   const { data: boxes } = useQuery({
     queryKey: ["voicemail", "mailboxes"],
@@ -98,18 +179,39 @@ export function SubscribersPage() {
   const mailbox = new Map((boxes ?? []).map((b) => [b.imsi, b]));
   const vmCol = mailbox.size > 0;
 
+  const all = data?.items ?? [];
+  const accessKnown = !!ueAccess?.available;
+  const access = useMemo(
+    () => accessBySub(all, accessKnown ? (ueAccess?.ues ?? []) : []),
+    [all, ueAccess, accessKnown],
+  );
+  const stats = useMemo(() => subStats(all, access, boxes ?? []), [all, access, boxes]);
+  const rows = useMemo(() => filterSubs(all, f, access), [all, f, access]);
+  const total = rows.length;
+  const page = rows.slice(offset, offset + pageSize);
+  const filtered = isFiltered(f);
+  const set = (p: Partial<Filters>) => {
+    setF((cur) => ({ ...cur, ...p }));
+    setOffset(0);
+  };
+  const toggleReg = (r: Filters["reg"]) => set({ reg: f.reg === r ? "" : r });
+
   return (
-    <Page>
+    <Page wide>
       <PageHeader
         icon={<UserRound className="size-4.5" />}
         title="Subscribers"
         description="IMS subscribers in the HSS. Each needs the same IMSI, K and OPc in the packet core (Open5GS) and the ims APN/DNN."
         actions={
           (can("subscribers.write") || can("backup.subscribers")) && (
-            <div className="flex gap-2">
+            <>
               {can("backup.subscribers") && (
-                <Button variant="outline" onClick={() => setBackups(true)}>
-                  <ArchiveRestore className="size-4" /> Backups
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setBackups(true)}
+                >
+                  <ArchiveRestore className="size-3.5" /> Backups
                 </Button>
               )}
               {can("subscribers.write") && (
@@ -117,53 +219,150 @@ export function SubscribersPage() {
                   {coreLink?.linked && (
                     <Button
                       variant="outline"
+                      size="sm"
                       onClick={() => setImportingCore(true)}
                       title="Import every subscriber with a phone number from the linked EasyOpen5GS core: a preview first, existing subscribers are skipped."
                     >
-                      <Download className="size-4" /> Import from core
+                      <Download className="size-3.5" /> Import from core
                     </Button>
                   )}
-                  <Button variant="outline" onClick={() => setImporting(true)}>
-                    <Download className="size-4" /> Import from Open5GS
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImporting(true)}
+                  >
+                    <Download className="size-3.5" /> Import from Open5GS
                   </Button>
-                  <Button onClick={() => setAdding(true)}>
-                    <Plus className="size-4" /> Add subscriber
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setAdding(true)}
+                  >
+                    <Plus className="size-3.5" /> Add subscriber
                   </Button>
                 </>
               )}
-            </div>
+            </>
           )
         }
       />
       <CoreImportBanner onOpen={() => setImportingCore(true)} />
-      <div className="mb-3 flex items-center gap-3">
-        <div className="relative w-80">
+
+      {data && (
+        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <Stat label="Subscribers" value={stats.total} />
+          <Stat
+            label="Registered Now"
+            value={stats.registered}
+            hint={
+              accessKnown
+                ? `LTE ${stats.byAccess.lte}, 5G NR ${stats.byAccess.nr}, Wi-Fi ${stats.byAccess.wifi}`
+                : "Assigned an S-CSCF in the HSS"
+            }
+            onClick={() => toggleReg("registered")}
+            active={f.reg === "registered"}
+          />
+          <Stat
+            label="Not Registered"
+            value={stats.notRegistered}
+            hint="No S-CSCF assigned"
+            onClick={() => toggleReg("unregistered")}
+            active={f.reg === "unregistered"}
+          />
+          <Stat
+            label="Disabled"
+            value={stats.disabled}
+            tone="warn"
+            hint="Switched off in the HSS"
+            onClick={
+              stats.disabled
+                ? () => set({ status: f.status === "disabled" ? "" : "disabled" })
+                : undefined
+            }
+            active={f.status === "disabled"}
+          />
+          {stats.voicemail !== null && (
+            <Stat
+              label="With Voicemail"
+              value={stats.voicemail}
+              hint="Mailbox switched on"
+            />
+          )}
+        </div>
+      )}
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative w-72 max-w-full">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-subtle" />
           <Input
             className="pl-8"
             placeholder="Search IMSI, MSISDN or ICCID"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setOffset(0);
-            }}
+            aria-label="Search"
+            value={f.q}
+            onChange={(e) => set({ q: e.target.value })}
           />
         </div>
+        <Select
+          aria-label="Registration"
+          className="w-44"
+          value={f.reg}
+          onChange={(e) => set({ reg: e.target.value as Filters["reg"] })}
+        >
+          <option value="">Any registration</option>
+          <option value="registered">Registered</option>
+          <option value="unregistered">Not registered</option>
+        </Select>
+        <Select
+          aria-label="Access"
+          className="w-36"
+          value={f.access}
+          onChange={(e) => set({ access: e.target.value as Filters["access"] })}
+        >
+          <option value="">Any access</option>
+          {ACCESSES.map((a) => (
+            <option key={a} value={a}>
+              {accessLabel[a]}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label="Status"
+          className="w-36"
+          value={f.status}
+          onChange={(e) => set({ status: e.target.value as Filters["status"] })}
+        >
+          <option value="">Any status</option>
+          <option value="enabled">Enabled</option>
+          <option value="disabled">Disabled</option>
+        </Select>
+        {filtered && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setF(noFilters);
+              setOffset(0);
+            }}
+          >
+            <X className="size-3.5" /> Clear
+          </Button>
+        )}
         {isFetching && <Spinner />}
         <span className="ml-auto text-[12.5px] text-fg-muted">
           {total} subscriber{total === 1 ? "" : "s"}
+          {filtered ? ` of ${stats.total}` : ""}
         </span>
       </div>
       <ErrorBox error={error} className="mb-3" />
       {isLoading ? (
         <Spinner />
-      ) : !data?.items.length ? (
+      ) : !page.length ? (
         <Card>
           <Empty
             icon={<UserRound className="size-5" />}
-            title={q ? "No subscriber matches" : "No subscribers yet"}
+            title={filtered ? "No subscriber matches" : "No subscribers yet"}
           >
-            {!q &&
+            {!filtered &&
               can("subscribers.write") &&
               "Add the first one; deploy the IMS core first if you have not yet."}
           </Empty>
@@ -175,21 +374,25 @@ export function SubscribersPage() {
               <tr>
                 <Th>IMSI</Th>
                 <Th>MSISDN</Th>
-                <Th>Device</Th>
+                <Th title="The phone behind the SIM, read from the User-Agent of its REGISTER; dimmed with the time last seen when it is not registered">
+                  Device
+                </Th>
                 <Th className="hidden md:table-cell">ICCID</Th>
                 <Th>Status</Th>
-                <Th>IMS registration</Th>
+                <Th title="Whether the HSS assigned an S-CSCF, the access the phone registered over, and how long ago">
+                  Registration
+                </Th>
                 {vmCol && <Th>Voicemail</Th>}
               </tr>
             </thead>
             <tbody>
-              {data.items.map((s) => (
+              {page.map((s) => (
                 <tr
                   key={s.imsi}
                   className="cursor-pointer hover:bg-surface-2"
                   onClick={() => open(s.imsi)}
                 >
-                  <Td className="mono">
+                  <Td className="mono whitespace-nowrap">
                     <Link
                       to="/subscribers/$imsi"
                       params={{ imsi: s.imsi }}
@@ -199,25 +402,28 @@ export function SubscribersPage() {
                       {s.imsi}
                     </Link>
                   </Td>
-                  <Td className="mono">
-                    {s.msisdn}
+                  <Td
+                    className="mono max-w-40 truncate"
+                    title={[s.msisdn, ...s.extra_msisdns].join(", ")}
+                  >
+                    {s.msisdn || <span className="text-fg-subtle">—</span>}
                     {s.extra_msisdns.length > 0 && (
                       <span className="ml-1.5 text-fg-subtle">
                         +{s.extra_msisdns.length}
                       </span>
                     )}
                   </Td>
-                  <Td>
+                  <Td className="whitespace-nowrap">
                     <DeviceLabel
                       ids={[s.imsi, s.msisdn, ...s.extra_msisdns]}
                       empty="—"
                     />
                   </Td>
-                  <Td className="mono hidden text-fg-muted md:table-cell">
+                  <Td className="mono hidden text-[12.5px] text-fg-muted md:table-cell">
                     {s.iccid || "—"}
                   </Td>
-                  <Td>
-                    <div className="flex h-5 items-center">
+                  <Td className="whitespace-nowrap">
+                    <div className="flex flex-wrap items-center gap-1">
                       {s.enabled ? (
                         <Badge tone="ok">enabled</Badge>
                       ) : (
@@ -225,38 +431,38 @@ export function SubscribersPage() {
                       )}
                     </div>
                   </Td>
-                  <Td>
-                    <div className="flex h-5 items-center">
-                      {s.registered ? (
-                        <span
-                          className="flex items-center gap-2"
-                          title={[
-                            s.scscf_at &&
-                              `Registered ${fmtRelative(s.scscf_at)}`,
-                            s.scscf && `S-CSCF ${s.scscf}`,
-                            s.pcscf && `P-CSCF ${s.pcscf}`,
-                          ]
-                            .filter(Boolean)
-                            .join("\n")}
-                        >
-                          <Badge tone="ok" className="cursor-default">
-                            Registered
-                          </Badge>
-                          {s.scscf_at && (
-                            <span className="text-[12px] text-fg-subtle">
-                              {fmtRelative(s.scscf_at)}
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        <Badge
-                          className="cursor-default"
-                          title="No S-CSCF is assigned: the phone is not registered to IMS now."
-                        >
-                          Not registered
+                  <Td className="whitespace-nowrap">
+                    {s.registered ? (
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        title={[
+                          s.scscf_at && `Registered ${fmtRelative(s.scscf_at)}`,
+                          s.scscf && `S-CSCF ${s.scscf}`,
+                          s.pcscf && `P-CSCF ${s.pcscf}`,
+                        ]
+                          .filter(Boolean)
+                          .join("\n")}
+                      >
+                        <Badge tone="ok" className="cursor-default">
+                          Registered
                         </Badge>
-                      )}
-                    </div>
+                        {(access.get(s.imsi) ?? []).map((a) => (
+                          <AccessBadge key={a} access={a} linked />
+                        ))}
+                        {s.scscf_at && (
+                          <span className="text-[12px] text-fg-subtle">
+                            {fmtRelative(s.scscf_at)}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <Badge
+                        className="cursor-default"
+                        title="No S-CSCF is assigned: the phone is not registered to IMS now."
+                      >
+                        Not registered
+                      </Badge>
+                    )}
                   </Td>
                   {vmCol && (
                     <Td className="text-[12.5px]">
@@ -273,6 +479,7 @@ export function SubscribersPage() {
               <Button
                 size="icon"
                 variant="ghost"
+                aria-label="Previous page"
                 disabled={offset === 0}
                 onClick={() => setOffset(Math.max(0, offset - pageSize))}
               >
@@ -281,6 +488,7 @@ export function SubscribersPage() {
               <Button
                 size="icon"
                 variant="ghost"
+                aria-label="Next page"
                 disabled={offset + pageSize >= total}
                 onClick={() => setOffset(offset + pageSize)}
               >
