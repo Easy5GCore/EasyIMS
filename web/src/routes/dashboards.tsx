@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, LineChart, RefreshCw } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
+import { withBase } from "@/lib/env";
 import { useTheme } from "@/lib/theme";
 import { cn, fmtRelative } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
@@ -99,7 +100,7 @@ export function DashboardsPage() {
             </Button>
             {board && grafanaUp && (
               <a
-                href={board.url}
+                href={withBase(board.url)}
                 target="_blank"
                 rel="noopener"
                 className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-3.5 text-sm font-medium whitespace-nowrap text-fg shadow-xs transition-colors hover:bg-surface-3"
@@ -194,7 +195,7 @@ export function DashboardsPage() {
               <iframe
                 key={`${board.uid}-${theme}`}
                 title={board.title}
-                src={`${board.url}?orgId=1&kiosk&theme=${theme}`}
+                src={`${withBase(board.url)}?orgId=1&kiosk&theme=${theme}`}
                 className="block h-[calc(100vh-17rem)] min-h-[560px] w-full border-0 bg-bg"
               />
             </Card>

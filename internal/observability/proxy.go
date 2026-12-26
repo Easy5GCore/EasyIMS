@@ -60,7 +60,11 @@ type ProxyOptions struct {
 	DropCookies []string
 	// LoginPath is where unauthenticated browsers are sent.
 	LoginPath string
-	Log       *slog.Logger
+	// Prefix returns the path prefix the page is served under (the validated
+	// X-Forwarded-Prefix of EasyManager's /p/<seg> proxy), or "". When set,
+	// Grafana's HTML and redirects are rewritten to live under it.
+	Prefix func(*http.Request) string
+	Log    *slog.Logger
 }
 
 // NewProxy returns the /grafana/ handler. Every request is checked against
@@ -103,6 +107,13 @@ func NewProxy(o ProxyOptions) http.Handler {
 				pr.Out.Header.Set("Origin", GrafanaOrigin)
 			}
 			pr.Out.Header.Del("Referer")
+			if requestPrefix(pr.In) != "" {
+				// The HTML and JSON are rewritten, so they must arrive as
+				// identity or gzip, which rewriteResponse can undo.
+				if pr.Out.Header.Get("Accept-Encoding") != "" {
+					pr.Out.Header.Set("Accept-Encoding", "gzip")
+				}
+			}
 			u := userFrom(pr.In.Context())
 			setIdentity(pr.Out.Header, u)
 		},
@@ -110,6 +121,9 @@ func NewProxy(o ProxyOptions) http.Handler {
 			// easyims-api sets these for /grafana/ itself.
 			for _, h := range []string{"X-Frame-Options", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "Strict-Transport-Security"} {
 				res.Header.Del(h)
+			}
+			if prefix := requestPrefix(res.Request); prefix != "" {
+				return rewriteResponse(res, prefix)
 			}
 			return nil
 		},
@@ -150,6 +164,9 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.URL.RawQuery != "" {
 			target += "?" + r.URL.RawQuery
 		}
+		if prefix := p.opts.Prefix; prefix != nil {
+			target = prefix(r) + target
+		}
 		http.Redirect(w, r, target, http.StatusMovedPermanently)
 		return
 	}
@@ -157,10 +174,16 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if p.opts.Prefix != nil {
+		if prefix := p.opts.Prefix(r); prefix != "" {
+			ctx := context.WithValue(r.Context(), prefixKey{}, prefix)
+			r = r.WithContext(context.WithValue(ctx, originKey{}, externalOrigin(r)))
+		}
+	}
 	pr := p.opts.Principal(r)
 	if pr == nil {
 		if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
-			http.Redirect(w, r, p.opts.LoginPath+"?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+			http.Redirect(w, r, requestPrefix(r)+p.opts.LoginPath+"?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
 			return
 		}
 		http.Error(w, "authentication required", http.StatusUnauthorized)
