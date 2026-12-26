@@ -21331,6 +21331,66 @@
         ],
         "type": "object"
       },
+      "OwnerManagerNode": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "SHA-256 fingerprint of the node's HTTPS certificate",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "health": {
+            "description": "The node's health as EasyManager last told",
+            "enum": [
+              "ok",
+              "failing",
+              "unknown",
+              ""
+            ],
+            "type": "string"
+          },
+          "loopback": {
+            "description": "The node's loopback /32",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "management": {
+            "description": "The node's management address",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "description": "The node's name",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role in EasyManager's pair, as EasyManager last told (empty: not told)",
+            "enum": [
+              "active",
+              "standby",
+              "unknown",
+              ""
+            ],
+            "type": "string"
+          },
+          "transit": {
+            "description": "The node's address on the transit network",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "url": {
+            "description": "The node's web/API base URL (https)",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
       "OwnerNewCode": {
         "additionalProperties": false,
         "properties": {
@@ -21534,9 +21594,9 @@
             "type": "string"
           },
           "nodes": {
-            "description": "EasyManager's nodes: API URL and certificate pin each",
+            "description": "EasyManager's nodes: API URL and certificate pin each, and for a pair each node's role, addresses and health as EasyManager last told",
             "items": {
-              "$ref": "#/components/schemas/OwnerNode"
+              "$ref": "#/components/schemas/OwnerManagerNode"
             },
             "type": "array"
           },
@@ -21800,7 +21860,7 @@
           },
           "nodes": {
             "items": {
-              "$ref": "#/components/schemas/OwnerNode"
+              "$ref": "#/components/schemas/OwnerManagerNode"
             },
             "maxItems": 4,
             "minItems": 1,

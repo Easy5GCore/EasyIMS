@@ -47,22 +47,22 @@ var (
 
 // Record is the owner of this node. Nothing in it is secret.
 type Record struct {
-	InstanceID      string                 `json:"instance_id" doc:"The owning EasyManager's instance ID"`
-	Name            string                 `json:"name" doc:"The owning EasyManager's display name"`
-	Product         string                 `json:"product" doc:"easymanager"`
-	Version         string                 `json:"version"`
-	URL             string                 `json:"url" doc:"EasyManager's web URL (set by PUT /owner; the banner's Open EasyManager button opens it)"`
-	Management      string                 `json:"management,omitempty" doc:"EasyManager's management IP (set by PUT /owner)"`
-	Transit         string                 `json:"transit,omitempty" doc:"EasyManager's transit IP (set by PUT /owner)"`
-	Address         string                 `json:"address,omitempty" doc:"EasyManager's own address (set by PUT /owner)"`
-	Nodes           []ownerclaim.OwnerNode `json:"nodes" doc:"EasyManager's nodes: API URL and certificate pin each"`
-	CallerAddresses []string               `json:"caller_addresses" doc:"The addresses EasyManager calls from: the owner token works only from them (empty: from anywhere)"`
-	ClaimedAt       time.Time              `json:"claimed_at"`
-	ClaimedFrom     string                 `json:"claimed_from" doc:"The address the claim came from"`
-	UpdatedAt       time.Time              `json:"updated_at"`
-	AccountID       uint64                 `json:"account_id" doc:"The owner's service account (Administration → Service accounts)"`
-	Account         string                 `json:"account" example:"easymanager-owner"`
-	TokenPrefix     string                 `json:"token_prefix" doc:"The owner token's prefix (eims_<prefix>_...); never the token"`
+	InstanceID      string        `json:"instance_id" doc:"The owning EasyManager's instance ID"`
+	Name            string        `json:"name" doc:"The owning EasyManager's display name"`
+	Product         string        `json:"product" doc:"easymanager"`
+	Version         string        `json:"version"`
+	URL             string        `json:"url" doc:"EasyManager's web URL (set by PUT /owner; the banner's Open EasyManager button opens it)"`
+	Management      string        `json:"management,omitempty" doc:"EasyManager's management IP (set by PUT /owner)"`
+	Transit         string        `json:"transit,omitempty" doc:"EasyManager's transit IP (set by PUT /owner)"`
+	Address         string        `json:"address,omitempty" doc:"EasyManager's own address (set by PUT /owner)"`
+	Nodes           []ManagerNode `json:"nodes" doc:"EasyManager's nodes: API URL and certificate pin each, and for a pair each node's role, addresses and health as EasyManager last told"`
+	CallerAddresses []string      `json:"caller_addresses" doc:"The addresses EasyManager calls from: the owner token works only from them (empty: from anywhere)"`
+	ClaimedAt       time.Time     `json:"claimed_at"`
+	ClaimedFrom     string        `json:"claimed_from" doc:"The address the claim came from"`
+	UpdatedAt       time.Time     `json:"updated_at"`
+	AccountID       uint64        `json:"account_id" doc:"The owner's service account (Administration → Service accounts)"`
+	Account         string        `json:"account" example:"easymanager-owner"`
+	TokenPrefix     string        `json:"token_prefix" doc:"The owner token's prefix (eims_<prefix>_...); never the token"`
 }
 
 // CodeInfo describes the node's owner code without its secret.
@@ -506,6 +506,7 @@ func checkOwner(o ownerclaim.Owner, rawURL string) (*Record, error) {
 	case len(o.CallerAddresses) > 16:
 		return nil, bad("caller_addresses has at most 16 entries")
 	}
+	var nodes []ownerclaim.OwnerNode
 	for i, n := range o.Nodes {
 		u, err := url.Parse(strings.TrimSpace(n.URL))
 		if err != nil || u.Scheme != "https" || u.Host == "" {
@@ -515,28 +516,32 @@ func checkOwner(o ownerclaim.Owner, rawURL string) (*Record, error) {
 		if err != nil {
 			return nil, bad("nodes[%d].fingerprint: %v", i, err)
 		}
-		r.Nodes = append(r.Nodes, ownerclaim.OwnerNode{Name: strings.TrimSpace(n.Name), URL: strings.TrimRight(u.String(), "/"), Fingerprint: fp})
+		nodes = append(nodes, ownerclaim.OwnerNode{Name: strings.TrimSpace(n.Name), URL: strings.TrimRight(u.String(), "/"), Fingerprint: fp})
 	}
 	calls, err := auth.NormalizeSources(o.CallerAddresses)
 	if err != nil {
 		return nil, bad("caller_addresses: %v", err)
 	}
 	r.CallerAddresses = calls
+	r.Nodes = []ManagerNode{}
+	for _, n := range nodes {
+		r.Nodes = append(r.Nodes, ManagerNode{Name: n.Name, URL: n.URL, Fingerprint: n.Fingerprint})
+	}
 	return r, nil
 }
 
 // Update is what the owner changes in its record later (a standalone
 // core that became an HA pair, a renamed core, new certificates).
 type Update struct {
-	Name            string                 `json:"name" minLength:"1" maxLength:"128"`
-	Product         string                 `json:"product,omitempty" required:"false" maxLength:"64"`
-	Version         string                 `json:"version,omitempty" required:"false" maxLength:"64"`
-	URL             string                 `json:"url,omitempty" required:"false" maxLength:"255" doc:"EasyManager's web URL (https://manager.example.net): the Open EasyManager button and the 409's manager_url"`
-	Management      string                 `json:"management,omitempty" required:"false" maxLength:"64" doc:"EasyManager's management IP address (optional)" example:"192.0.2.20"`
-	Transit         string                 `json:"transit,omitempty" required:"false" maxLength:"64" doc:"EasyManager's transit IP address (optional)" example:"198.51.100.20"`
-	Address         string                 `json:"address,omitempty" required:"false" maxLength:"64" doc:"EasyManager's own IP address (optional)" example:"192.0.2.20"`
-	Nodes           []ownerclaim.OwnerNode `json:"nodes" minItems:"1" maxItems:"4"`
-	CallerAddresses []string               `json:"caller_addresses" maxItems:"16" doc:"The owner token's allowed sources are replaced with these (empty: from anywhere)"`
+	Name            string        `json:"name" minLength:"1" maxLength:"128"`
+	Product         string        `json:"product,omitempty" required:"false" maxLength:"64"`
+	Version         string        `json:"version,omitempty" required:"false" maxLength:"64"`
+	URL             string        `json:"url,omitempty" required:"false" maxLength:"255" doc:"EasyManager's web URL (https://manager.example.net): the Open EasyManager button and the 409's manager_url"`
+	Management      string        `json:"management,omitempty" required:"false" maxLength:"64" doc:"EasyManager's management IP address (optional)" example:"192.0.2.20"`
+	Transit         string        `json:"transit,omitempty" required:"false" maxLength:"64" doc:"EasyManager's transit IP address (optional)" example:"198.51.100.20"`
+	Address         string        `json:"address,omitempty" required:"false" maxLength:"64" doc:"EasyManager's own IP address (optional)" example:"192.0.2.20"`
+	Nodes           []ManagerNode `json:"nodes" minItems:"1" maxItems:"4"`
+	CallerAddresses []string      `json:"caller_addresses" maxItems:"16" doc:"The owner token's allowed sources are replaced with these (empty: from anywhere)"`
 }
 
 // UpdateRecord replaces the owner's name, nodes and caller addresses; the
@@ -551,8 +556,7 @@ func (s *Service) UpdateRecord(ctx context.Context, u Update, actor audit.Actor)
 	if rec == nil {
 		return nil, ErrNotOwned
 	}
-	n, err := checkOwner(ownerclaim.Owner{InstanceID: rec.InstanceID, Name: u.Name, Product: u.Product, Version: u.Version, Nodes: u.Nodes,
-		CallerAddresses: u.CallerAddresses}, u.URL)
+	n, err := checkUpdate(rec.InstanceID, u)
 	if err != nil {
 		return nil, err
 	}
@@ -784,3 +788,29 @@ func (s *Service) OpenSSO(ctx context.Context, ticket, ip, ua string) (*auth.Log
 		Details: map[string]any{"user": t.Username, "role": t.Role, "return_to": t.ReturnTo}})
 	return res, t.ReturnTo, nil
 }
+
+// checkUpdate validates and normalises a PUT /owner body: the plain record
+// (checkOwner), then each node's role, addresses and health.
+func checkUpdate(instanceID string, u Update) (*Record, error) {
+	plain := make([]ownerclaim.OwnerNode, 0, len(u.Nodes))
+	for _, x := range u.Nodes {
+		plain = append(plain, ownerclaim.OwnerNode{Name: x.Name, URL: x.URL, Fingerprint: x.Fingerprint})
+	}
+	n, err := checkOwner(ownerclaim.Owner{InstanceID: instanceID, Name: u.Name, Product: u.Product, Version: u.Version, Nodes: plain,
+		CallerAddresses: u.CallerAddresses}, u.URL)
+	if err != nil {
+		return nil, err
+	}
+	for i := range n.Nodes {
+		x, err := checkNodeExtras(u.Nodes[i], i)
+		if err != nil {
+			return nil, err
+		}
+		n.Nodes[i].Role, n.Nodes[i].Management, n.Nodes[i].Transit, n.Nodes[i].Loopback, n.Nodes[i].Health = x.Role, x.Management, x.Transit, x.Loopback, x.Health
+	}
+	return n, nil
+}
+
+// CheckUpdate is checkUpdate for tests in other packages (the round trip from
+// EasyManager's record to the cluster model).
+func CheckUpdate(u Update) (*Record, error) { return checkUpdate("test", u) }
