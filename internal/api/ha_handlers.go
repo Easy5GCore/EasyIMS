@@ -47,6 +47,8 @@ type HAMaintenanceInput struct {
 	On bool `json:"on" doc:"True: no automatic failover and no promotion while you work on the pair (upgrades). False: back to normal."`
 	// Reason is kept in the audit log (the History tab shows it).
 	Reason string `json:"reason,omitempty" required:"false" maxLength:"200" doc:"Why (kept in the audit log with the change; the High availability page shows it while maintenance is on)"`
+	// Force also clears the installer's marker.
+	Force bool `json:"force,omitempty" required:"false" doc:"With on=false: also clear the marker a stuck upgrade left (the installer holds the pair in maintenance mode and lifts it at its end; an install that died leaves the marker behind). Without it the marker stays and the next install lifts the mode at its end"`
 }
 
 // haStatusBody builds GET /ha/status for a node (shared with the standby API).
@@ -121,13 +123,25 @@ func (s *Server) registerHA() {
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "setHAMaintenance", Method: http.MethodPost, Path: "/ha/maintenance", Tags: tags,
 		Summary:     "Turn maintenance mode on or off",
-		Description: "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. Needs ha.write (admin role only)."},
+		Description: "In maintenance mode the controller makes no automatic failover decisions (the pair is being upgraded). Audited as ha.maintenance. With on=false and force=true it also clears the marker a stuck installer left (/var/lib/easyims/ha-maintenance-by-install), which otherwise needs a unix-socket curl. Needs ha.write (admin role only)."},
 		func(ctx context.Context, in *struct{ Body HAMaintenanceInput }) (*statusOut, error) {
 			if _, err := require(ctx, auth.PermHAWrite); err != nil {
 				return nil, err
 			}
+			if in.Body.Force && in.Body.On {
+				return nil, huma.Error422UnprocessableEntity("force clears a stuck installer marker: it goes with on=false")
+			}
 			st, err := ctl().Maintenance(ctx, in.Body.On)
-			s.auditWrite(ctx, audit.Entry{Action: "ha.maintenance", TargetType: "ha", Result: resultOf(err), Error: errText(err), Details: map[string]any{"on": in.Body.On, "reason": in.Body.Reason}})
+			d := map[string]any{"on": in.Body.On, "reason": in.Body.Reason, "force": in.Body.Force}
+			if err == nil && in.Body.Force {
+				// The installer's marker, through the root agent.
+				if s.d.Agent == nil {
+					err = errors.New("the agent is not available to clear the installer's marker")
+				} else {
+					d["marker_cleared"], err = s.d.Agent.HAMaintenanceMarkerClear(ctx)
+				}
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "ha.maintenance", TargetType: "ha", Result: resultOf(err), Error: errText(err), Details: d})
 			if err != nil {
 				return nil, haErr(err)
 			}

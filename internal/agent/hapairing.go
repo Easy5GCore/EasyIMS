@@ -163,6 +163,7 @@ func (s *Server) haPairRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/ha/node", s.handleHANode)
 	mux.HandleFunc("GET /v1/ha/endpoint-key", s.handleHAEndpointKey)
 	mux.HandleFunc("GET /v1/ha/pair", s.handleHAPairing)
+	mux.HandleFunc("DELETE /v1/ha/maintenance/marker", s.handleHAMaintenanceMarkerClear)
 	mux.HandleFunc("POST /v1/ha/pair/offer", s.handleHAOfferCreate)
 	mux.HandleFunc("DELETE /v1/ha/pair/offer", s.handleHAOfferCancel)
 	mux.HandleFunc("POST /v1/ha/pair/peer/hello", s.handleHAPeerHello)
@@ -407,6 +408,25 @@ func (s *Server) handleHAOfferCreate(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("ha pairing: join code made", "offer", f.ID, "expires", f.Expires)
 	writeJSON(w, f.view(hap.now(), true))
 }
+
+// handleHAMaintenanceMarkerClear removes the installer's maintenance marker
+// (POST /ha/maintenance with force): a stuck upgrade left it, and the next
+// install would otherwise lift the maintenance mode only at its end.
+func (s *Server) handleHAMaintenanceMarkerClear(w http.ResponseWriter, _ *http.Request) {
+	err := os.Remove(haMaintenanceMarker)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		writeErr(w, http.StatusInternalServerError, "failed", err)
+		return
+	}
+	removed := err == nil
+	if removed {
+		s.log.Info("ha maintenance: the installer's marker was cleared")
+	}
+	writeJSON(w, map[string]bool{"removed": removed})
+}
+
+// haMaintenanceMarker is the installer's marker (tests point it elsewhere).
+var haMaintenanceMarker = agentapi.HAMaintenanceMarker
 
 func (s *Server) handleHAOfferCancel(w http.ResponseWriter, r *http.Request) {
 	hap.mu.Lock()

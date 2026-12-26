@@ -188,6 +188,20 @@ func (c *Client) HAOfferCancel(ctx context.Context) error {
 	return c.do(ctx, http.MethodDelete, "/v1/ha/pair/offer", nil, nil)
 }
 
+// HAMaintenanceMarker is the file the installer leaves while it holds the
+// pair in maintenance mode for an upgrade (it lifts the mode at its end).
+const HAMaintenanceMarker = "/var/lib/easyims/ha-maintenance-by-install"
+
+// HAMaintenanceMarkerClear removes the installer's maintenance marker (a
+// stuck upgrade left it); true when there was one.
+func (c *Client) HAMaintenanceMarkerClear(ctx context.Context) (bool, error) {
+	var out struct {
+		Removed bool `json:"removed"`
+	}
+	err := c.do(ctx, http.MethodDelete, "/v1/ha/maintenance/marker", nil, &out)
+	return out.Removed, err
+}
+
 // HAPeerHello relays node a's hello to the offer.
 func (c *Client) HAPeerHello(ctx context.Context, h hajoin.Hello) (*hajoin.HelloReply, error) {
 	var out hajoin.HelloReply

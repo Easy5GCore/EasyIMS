@@ -669,3 +669,25 @@ func TestCheckTargetReadsTheFloatingSet(t *testing.T) {
 		t.Fatalf("peer: %v", err)
 	}
 }
+
+// The installer's maintenance marker is removed by the agent, once.
+func TestHAMaintenanceMarkerClear(t *testing.T) {
+	old := haMaintenanceMarker
+	haMaintenanceMarker = filepath.Join(t.TempDir(), "marker")
+	t.Cleanup(func() { haMaintenanceMarker = old })
+	s := &Server{log: slog.New(slog.DiscardHandler)}
+	do := func() string {
+		w := httptest.NewRecorder()
+		s.handleHAMaintenanceMarkerClear(w, httptest.NewRequest("DELETE", "/v1/ha/maintenance/marker", nil))
+		return strings.TrimSpace(w.Body.String())
+	}
+	if err := os.WriteFile(haMaintenanceMarker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := do(); got != `{"removed":true}` {
+		t.Errorf("first: %s", got)
+	}
+	if got := do(); got != `{"removed":false}` {
+		t.Errorf("second: %s", got)
+	}
+}
