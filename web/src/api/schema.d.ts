@@ -13954,6 +13954,8 @@ export interface components {
              * @description The owner's service account (Administration → Service accounts)
              */
             account_id: number;
+            /** @description EasyManager's own address (set by PUT /owner) */
+            address?: string;
             /** @description The addresses EasyManager calls from: the owner token works only from them (empty: from anywhere) */
             caller_addresses: string[];
             /** Format: date-time */
@@ -13962,6 +13964,8 @@ export interface components {
             claimed_from: string;
             /** @description The owning EasyManager's instance ID */
             instance_id: string;
+            /** @description EasyManager's management IP (set by PUT /owner) */
+            management?: string;
             /** @description The owning EasyManager's display name */
             name: string;
             /** @description EasyManager's nodes: API URL and certificate pin each */
@@ -13970,6 +13974,8 @@ export interface components {
             product: string;
             /** @description The owner token's prefix (eims_<prefix>_...); never the token */
             token_prefix: string;
+            /** @description EasyManager's transit IP (set by PUT /owner) */
+            transit?: string;
             /** Format: date-time */
             updated_at: string;
             /** @description EasyManager's web URL (set by PUT /owner; the banner's Open EasyManager button opens it) */
@@ -14063,11 +14069,26 @@ export interface components {
              * @example /api/v1/schemas/OwnerUpdate.json
              */
             readonly $schema?: string;
+            /**
+             * @description EasyManager's own IP address (optional)
+             * @example 192.0.2.20
+             */
+            address?: string;
             /** @description The owner token's allowed sources are replaced with these (empty: from anywhere) */
             caller_addresses: string[];
+            /**
+             * @description EasyManager's management IP address (optional)
+             * @example 192.0.2.20
+             */
+            management?: string;
             name: string;
             nodes: components["schemas"]["OwnerNode"][];
             product?: string;
+            /**
+             * @description EasyManager's transit IP address (optional)
+             * @example 198.51.100.20
+             */
+            transit?: string;
             /** @description EasyManager's web URL (https://manager.example.net): the Open EasyManager button and the 409's manager_url */
             url?: string;
             version?: string;

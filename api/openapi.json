@@ -21382,6 +21382,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "address": {
+            "description": "EasyManager's own address (set by PUT /owner)",
+            "type": "string"
+          },
           "caller_addresses": {
             "description": "The addresses EasyManager calls from: the owner token works only from them (empty: from anywhere)",
             "items": {
@@ -21401,6 +21405,10 @@
             "description": "The owning EasyManager's instance ID",
             "type": "string"
           },
+          "management": {
+            "description": "EasyManager's management IP (set by PUT /owner)",
+            "type": "string"
+          },
           "name": {
             "description": "The owning EasyManager's display name",
             "type": "string"
@@ -21418,6 +21426,10 @@
           },
           "token_prefix": {
             "description": "The owner token's prefix (eims_\u003cprefix\u003e_...); never the token",
+            "type": "string"
+          },
+          "transit": {
+            "description": "EasyManager's transit IP (set by PUT /owner)",
             "type": "string"
           },
           "updated_at": {
@@ -21637,6 +21649,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "address": {
+            "description": "EasyManager's own IP address (optional)",
+            "examples": [
+              "192.0.2.20"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
           "caller_addresses": {
             "description": "The owner token's allowed sources are replaced with these (empty: from anywhere)",
             "items": {
@@ -21644,6 +21664,14 @@
             },
             "maxItems": 16,
             "type": "array"
+          },
+          "management": {
+            "description": "EasyManager's management IP address (optional)",
+            "examples": [
+              "192.0.2.20"
+            ],
+            "maxLength": 64,
+            "type": "string"
           },
           "name": {
             "maxLength": 128,
@@ -21659,6 +21687,14 @@
             "type": "array"
           },
           "product": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "transit": {
+            "description": "EasyManager's transit IP address (optional)",
+            "examples": [
+              "198.51.100.20"
+            ],
             "maxLength": 64,
             "type": "string"
           },

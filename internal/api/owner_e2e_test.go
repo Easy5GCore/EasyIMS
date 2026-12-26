@@ -313,6 +313,25 @@ func TestOwnerByEasyManagerEndToEnd(t *testing.T) {
 		t.Error("the service account signed in")
 	}
 
+	// PUT /owner with the optional addresses: stored and read back; without them it still works.
+	node := []map[string]any{{"name": "a", "url": "https://198.51.100.5", "fingerprint": e.fp}}
+	st, out = e.call("PUT", "/owner", tok, map[string]any{"name": "manager-west", "management": "192.0.2.20", "transit": "198.51.100.20", "address": "2001:db8::20",
+		"caller_addresses": []string{"127.0.0.1"}, "nodes": node})
+	if st != 200 || out["management"] != "192.0.2.20" || out["transit"] != "198.51.100.20" || out["address"] != "2001:db8::20" {
+		t.Fatalf("PUT /owner with addresses: %d %v", st, out["_raw"])
+	}
+	_, out = e.call("GET", "/owner", e.admin, nil)
+	if o, _ := out["owner"].(map[string]any); o["management"] != "192.0.2.20" || o["transit"] != "198.51.100.20" || o["address"] != "2001:db8::20" {
+		t.Fatalf("addresses read back: %v", out["_raw"])
+	}
+	if st, out = e.call("PUT", "/owner", tok, map[string]any{"name": "manager-west", "management": "not-an-ip", "caller_addresses": []string{"127.0.0.1"}, "nodes": node}); st != 422 || out["code"] != "owner.invalid" {
+		t.Fatalf("bad management: %d %v", st, out["_raw"])
+	}
+	st, out = e.call("PUT", "/owner", tok, map[string]any{"name": "manager-west", "caller_addresses": []string{"127.0.0.1"}, "nodes": node})
+	if _, has := out["management"]; st != 200 || has {
+		t.Fatalf("PUT /owner without addresses: %d %v", st, out["_raw"])
+	}
+
 	// PUT /owner (owner token): url, nodes, caller addresses.
 	st, out = e.call("PUT", "/owner", tok, map[string]any{"name": "manager-west", "product": "easymanager", "version": "1.0.1",
 		"url": "https://manager.example.net", "caller_addresses": []string{"127.0.0.1", "192.0.2.0/24"},

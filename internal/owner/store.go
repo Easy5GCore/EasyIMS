@@ -83,10 +83,10 @@ func (s *Service) loadRecord(ctx context.Context, q queryer) (*Record, error) {
 		r            Record
 		nodes, calls string
 	)
-	err := q.QueryRowContext(ctx, `SELECT o.instance_id, o.name, o.product, o.version, o.url, o.nodes, o.caller_addresses, o.account_id, u.username,
+	err := q.QueryRowContext(ctx, `SELECT o.instance_id, o.name, o.product, o.version, o.url, o.management, o.transit, o.address, o.nodes, o.caller_addresses, o.account_id, u.username,
 		       o.token_prefix, o.claimed_at, o.claimed_from, o.updated_at
 		  FROM owner o JOIN users u ON u.id = o.account_id WHERE o.id = 1`).
-		Scan(&r.InstanceID, &r.Name, &r.Product, &r.Version, &r.URL, &nodes, &calls, &r.AccountID, &r.Account, &r.TokenPrefix, &r.ClaimedAt, &r.ClaimedFrom, &r.UpdatedAt)
+		Scan(&r.InstanceID, &r.Name, &r.Product, &r.Version, &r.URL, &r.Management, &r.Transit, &r.Address, &nodes, &calls, &r.AccountID, &r.Account, &r.TokenPrefix, &r.ClaimedAt, &r.ClaimedFrom, &r.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -120,8 +120,8 @@ func (s *Service) insertRecord(ctx context.Context, r *Record) error {
 func (s *Service) updateRecord(ctx context.Context, r *Record) error {
 	nodes, _ := json.Marshal(r.Nodes)
 	calls, _ := json.Marshal(r.CallerAddresses)
-	_, err := s.o.DB.ExecContext(ctx, `UPDATE owner SET name = ?, product = ?, version = ?, url = ?, nodes = ?, caller_addresses = ?, token_prefix = ?,
-		updated_at = ? WHERE id = 1`, r.Name, r.Product, r.Version, r.URL, string(nodes), string(calls), r.TokenPrefix, r.UpdatedAt)
+	_, err := s.o.DB.ExecContext(ctx, `UPDATE owner SET name = ?, product = ?, version = ?, url = ?, management = ?, transit = ?, address = ?, nodes = ?, caller_addresses = ?, token_prefix = ?,
+		updated_at = ? WHERE id = 1`, r.Name, r.Product, r.Version, r.URL, r.Management, r.Transit, r.Address, string(nodes), string(calls), r.TokenPrefix, r.UpdatedAt)
 	return err
 }
 

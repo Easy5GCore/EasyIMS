@@ -52,6 +52,9 @@ type Record struct {
 	Product         string                 `json:"product" doc:"easymanager"`
 	Version         string                 `json:"version"`
 	URL             string                 `json:"url" doc:"EasyManager's web URL (set by PUT /owner; the banner's Open EasyManager button opens it)"`
+	Management      string                 `json:"management,omitempty" doc:"EasyManager's management IP (set by PUT /owner)"`
+	Transit         string                 `json:"transit,omitempty" doc:"EasyManager's transit IP (set by PUT /owner)"`
+	Address         string                 `json:"address,omitempty" doc:"EasyManager's own address (set by PUT /owner)"`
 	Nodes           []ownerclaim.OwnerNode `json:"nodes" doc:"EasyManager's nodes: API URL and certificate pin each"`
 	CallerAddresses []string               `json:"caller_addresses" doc:"The addresses EasyManager calls from: the owner token works only from them (empty: from anywhere)"`
 	ClaimedAt       time.Time              `json:"claimed_at"`
@@ -529,6 +532,9 @@ type Update struct {
 	Product         string                 `json:"product,omitempty" required:"false" maxLength:"64"`
 	Version         string                 `json:"version,omitempty" required:"false" maxLength:"64"`
 	URL             string                 `json:"url,omitempty" required:"false" maxLength:"255" doc:"EasyManager's web URL (https://manager.example.net): the Open EasyManager button and the 409's manager_url"`
+	Management      string                 `json:"management,omitempty" required:"false" maxLength:"64" doc:"EasyManager's management IP address (optional)" example:"192.0.2.20"`
+	Transit         string                 `json:"transit,omitempty" required:"false" maxLength:"64" doc:"EasyManager's transit IP address (optional)" example:"198.51.100.20"`
+	Address         string                 `json:"address,omitempty" required:"false" maxLength:"64" doc:"EasyManager's own IP address (optional)" example:"192.0.2.20"`
 	Nodes           []ownerclaim.OwnerNode `json:"nodes" minItems:"1" maxItems:"4"`
 	CallerAddresses []string               `json:"caller_addresses" maxItems:"16" doc:"The owner token's allowed sources are replaced with these (empty: from anywhere)"`
 }
@@ -550,6 +556,17 @@ func (s *Service) UpdateRecord(ctx context.Context, u Update, actor audit.Actor)
 	if err != nil {
 		return nil, err
 	}
+	var ips [3]string
+	for i, v := range []struct{ name, val string }{{"management", u.Management}, {"transit", u.Transit}, {"address", u.Address}} {
+		if v.val = strings.TrimSpace(v.val); v.val != "" {
+			a, err := netip.ParseAddr(v.val)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %s is an IP address", ErrInvalid, v.name)
+			}
+			v.val = a.String()
+		}
+		ips[i] = v.val
+	}
 	toks, err := s.activeTokens(ctx, rec)
 	if err != nil {
 		return nil, err
@@ -560,12 +577,13 @@ func (s *Service) UpdateRecord(ctx context.Context, u Update, actor audit.Actor)
 		}
 	}
 	rec.Name, rec.Product, rec.Version, rec.URL, rec.Nodes, rec.CallerAddresses, rec.UpdatedAt = n.Name, n.Product, n.Version, n.URL, n.Nodes, n.CallerAddresses, s.now()
+	rec.Management, rec.Transit, rec.Address = ips[0], ips[1], ips[2]
 	if err := s.updateRecord(ctx, rec); err != nil {
 		return nil, err
 	}
 	_ = s.o.Accounts.SetServiceAccountDescription(ctx, rec.AccountID, describe(rec))
 	s.audit(ctx, audit.Entry{Actor: actor, Action: "owner.update", TargetType: "owner", TargetID: rec.InstanceID,
-		Details: map[string]any{"name": rec.Name, "url": rec.URL, "nodes": rec.Nodes, "caller_addresses": rec.CallerAddresses}})
+		Details: map[string]any{"name": rec.Name, "url": rec.URL, "management": rec.Management, "transit": rec.Transit, "address": rec.Address, "nodes": rec.Nodes, "caller_addresses": rec.CallerAddresses}})
 	return rec, nil
 }
 

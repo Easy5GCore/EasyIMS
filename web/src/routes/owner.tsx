@@ -202,6 +202,9 @@ function OwnedCard() {
           ["Name", o.name],
           ["Version", o.version || "—"],
           ["URL", url ? <a key="u" href={url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{url}</a> : "Not set yet (EasyManager sets it)"],
+          ...((o.management || o.transit || o.address
+            ? [["Addresses", <span key="ip" className="mono">{[o.address && `address ${o.address}`, o.management && `management ${o.management}`, o.transit && `transit ${o.transit}`].filter(Boolean).join(", ")}</span>]]
+            : []) as [string, React.ReactNode][]),
           ["Instance", <span key="i" className="mono text-[12px]">{o.instance_id}</span>],
           ["Nodes", <ul key="n" className="space-y-0.5">{(o.nodes ?? []).map((n) => <li key={n.url}><span className="mono">{n.url}</span> <span className="text-fg-muted">{n.name}</span></li>)}</ul>],
           ["Caller Addresses", (o.caller_addresses ?? []).length ? <span key="c" className="mono">{o.caller_addresses.join(", ")}</span> : "Anywhere"],
