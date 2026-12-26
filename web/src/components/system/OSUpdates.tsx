@@ -36,6 +36,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { withBase } from "@/lib/env";
 
 /** useOSUpdates reads GET /system/os-updates (needs system.read). */
 export function useOSUpdates() {
@@ -342,7 +343,7 @@ function RebootOverlay() {
     const id = window.setInterval(() => {
       const ctl = new AbortController();
       const t = window.setTimeout(() => ctl.abort(), REBOOT_POLL_MS - 500);
-      fetch("/healthz", { cache: "no-store", signal: ctl.signal })
+      fetch(withBase("/healthz"), { cache: "no-store", signal: ctl.signal })
         .then((r) => r.ok)
         .catch(() => false)
         .then((ok) => setPoll((p) => nextRebootPoll(p, ok)))

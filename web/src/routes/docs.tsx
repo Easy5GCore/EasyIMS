@@ -31,6 +31,7 @@ import { site } from "@/components/docs/content";
 import { DocMarkdown, scrollToId } from "@/components/docs/Markdown";
 import { DocsSearch } from "@/components/docs/Search";
 import { SectionIcon } from "@/components/docs/icons";
+import { withBase } from "@/lib/env";
 import "@/components/docs/docs.css";
 
 /* ---------- Links ---------- */
@@ -53,13 +54,13 @@ export function AppLink({
   const router = useRouter();
   return (
     <a
-      href={href}
+      href={withBase(href)}
       className={className}
       onClick={(e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         onClick?.();
-        router.navigate({ href });
+        router.navigate({ href: withBase(href) });
       }}
       {...rest}
     >

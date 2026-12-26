@@ -48,6 +48,7 @@ import {
   FunctionPicker,
   type FilterChip,
 } from "@/components/logs/Filters";
+import { withBase } from "@/lib/env";
 
 type LogLine = Schemas["LogLine"];
 
@@ -541,7 +542,7 @@ function LiveLog({
   ];
   const canOlder = older.more || trimmed.current;
   const exportHref = (format: "jsonl" | "syslog") =>
-    `/api/v1/logs/export?${queryString(params, true)}${queryString(params, true) ? "&" : ""}format=${format}`;
+    withBase(`/api/v1/logs/export?${queryString(params, true)}${queryString(params, true) ? "&" : ""}format=${format}`);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">

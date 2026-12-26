@@ -7,6 +7,8 @@ import { TooltipProvider } from "@/components/ui";
 import { makeRouter } from "@/router";
 import { StandbyGate } from "@/routes/standby";
 import { ApiError } from "@/lib/api";
+import { embed, withBase } from "@/lib/env";
+import { postToParent } from "@/lib/embed";
 import { applyTheme, getStoredTheme, useTheme } from "@/lib/theme";
 import "./index.css";
 
@@ -25,8 +27,13 @@ const router = makeRouter(qc);
 
 window.addEventListener("easyims:unauthorized", () => {
   qc.setQueryData(["me"], null);
+  if (embed) {
+    // Embedded in EasyManager: it signs the person in again.
+    postToParent({ type: "auth" });
+    return;
+  }
   router.navigate({
-    href: `/login?next=${encodeURIComponent(location.pathname)}`,
+    href: withBase(`/login?next=${encodeURIComponent(location.pathname)}`),
   });
 });
 

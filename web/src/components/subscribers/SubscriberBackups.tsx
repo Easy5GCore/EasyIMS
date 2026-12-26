@@ -36,6 +36,7 @@ import {
   UploadProgress,
 } from "@/components/backup/common";
 import { fmtCounts } from "@/components/backup/FullBackups";
+import { withBase } from "@/lib/env";
 
 type Opened = Schemas["SubscriberBackupOpened"];
 type Row = Schemas["SubscriberBackupRow"];
@@ -209,7 +210,7 @@ function BackupPane({ onRestore }: { onRestore?: (name: string) => void }) {
                   </Td>
                   <Td className="text-right whitespace-nowrap">
                     <a
-                      href={`/api/v1/backups/subscribers/${encodeURIComponent(b.name)}/download`}
+                      href={withBase(`/api/v1/backups/subscribers/${encodeURIComponent(b.name)}/download`)}
                       download={b.name}
                       className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium hover:bg-surface-3"
                     >

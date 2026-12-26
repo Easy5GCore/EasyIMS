@@ -81,6 +81,7 @@ import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
 import { ListEditor, SwitchRow } from "@/components/pstn/common";
 import { RecordsTab } from "@/components/charging/Records";
+import { withBase } from "@/lib/env";
 
 type Site = Schemas["Site"];
 type ClientState = Schemas["ChargingClientState"];
@@ -1790,7 +1791,7 @@ function GrafanaLink() {
   });
   if (!q.data?.enabled || !q.data.status?.grafana.up) return null;
   const board = q.data.dashboards.find((b) => b.uid === CHARGING_DASHBOARD) ?? {
-    url: `/grafana/d/${CHARGING_DASHBOARD}`,
+    url: withBase(`/grafana/d/${CHARGING_DASHBOARD}`),
     title: "EasyIMS – Charging",
     description: "Charged calls, CCRs, refusals and the charging peers over time",
   };

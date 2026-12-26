@@ -13,6 +13,7 @@ import { getPasskey, passkeyError, passkeysSupported } from "@/lib/webauthn";
 import { Button, Callout, ErrorBox, Field, Input } from "@/components/ui";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { readRestoreTicket } from "@/components/backup/common";
+import { base, withBase } from "@/lib/env";
 
 export function AuthFrame({
   title,
@@ -48,13 +49,15 @@ type Challenge = Schemas["MFAChallenge"];
  * this origin (so a crafted link can't send you to another site). */
 function nextPath() {
   const next = new URLSearchParams(location.search).get("next");
-  if (!next) return "/";
+  if (!next) return withBase("/");
   try {
     const u = new URL(next, location.origin);
-    if (u.origin !== location.origin) return "/";
-    return u.pathname + u.search + u.hash;
+    if (u.origin !== location.origin) return withBase("/");
+    // The router's href already carries the base path; a plain path may not.
+    const p = u.pathname + u.search + u.hash;
+    return base && !(u.pathname === base || u.pathname.startsWith(base + "/")) ? withBase(p) : p;
   } catch {
-    return "/";
+    return withBase("/");
   }
 }
 
@@ -294,7 +297,7 @@ export function LoginPage() {
     >
       {readRestoreTicket() && (
         <Callout tone="info" className="mb-4" title="A restore was started here">
-          <a href="/restore" className="text-accent hover:underline">
+          <a href={withBase("/restore")} className="text-accent hover:underline">
             Follow its progress
           </a>
         </Callout>

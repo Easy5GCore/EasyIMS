@@ -17576,6 +17576,116 @@
         ],
         "type": "object"
       },
+      "NavItem": {
+        "additionalProperties": false,
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/NavItem"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "description": "A lucide icon name",
+            "examples": [
+              "HeartPulse"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Health"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "The app route: open it at \u003cthis node\u003e/\u003cpath\u003e",
+            "examples": [
+              "/health"
+            ],
+            "type": "string"
+          },
+          "permission": {
+            "description": "The permission a person needs to see the page",
+            "examples": [
+              "services.read"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "pair: the same on both nodes of an HA pair (open it on the active node); node: about this one node (Node A and B differ)",
+            "enum": [
+              "pair",
+              "node"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "label",
+          "icon",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "NavManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NavManifest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "product": {
+            "examples": [
+              "easyims"
+            ],
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/NavSection"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "version",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "NavSection": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NavItem"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "items"
+        ],
+        "type": "object"
+      },
       "NetAddr": {
         "additionalProperties": false,
         "properties": {
@@ -48413,6 +48523,39 @@
           "trace"
         ],
         "x-permission": "services.control"
+      }
+    },
+    "/ui/nav": {
+      "get": {
+        "description": "What EasyManager draws as this product's own sidebar. Built from the same definition as the web UI's sidebar, so a new page appears here with it. Each item has the permission a person needs and a scope: pair (one answer for the HA pair) or node (about one node: Health, Services, Logs, System, SIP trace...). Any signed-in user.",
+        "operationId": "getUINav",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavManifest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The web UI's navigation: sections, pages and component groups",
+        "tags": [
+          "ui"
+        ],
+        "x-permission": ""
       }
     },
     "/users": {

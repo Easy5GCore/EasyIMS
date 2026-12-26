@@ -403,6 +403,7 @@ func (s *Server) handler() http.Handler {
 		s.registerTrace()
 		s.registerObservability()
 		s.registerOverview()
+		s.registerUINav()
 		s.registerHistory()
 	})
 
@@ -421,11 +422,20 @@ func (s *Server) handler() http.Handler {
 	return r
 }
 
+// contentSecurityPolicy is the UI's policy; scriptExtra adds one source to
+// script-src (the hash of the inline window.__EASY__ script of index.html).
+func contentSecurityPolicy(scriptExtra string) string {
+	if scriptExtra != "" {
+		scriptExtra = " " + scriptExtra
+	}
+	return "default-src 'self'; script-src 'self'" + scriptExtra + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+}
+
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Frame-Options", "SAMEORIGIN") // EasyManager frames the pages through its own proxy (same origin)
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -435,7 +445,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 			h.Set("Content-Security-Policy", "frame-ancestors 'self'")
 		} else {
 			// Monaco needs blob: workers and inline styles.
-			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+			h.Set("Content-Security-Policy", contentSecurityPolicy(""))
 		}
 		if r.TLS != nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")

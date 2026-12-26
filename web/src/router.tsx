@@ -11,8 +11,11 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Spinner } from "@/components/ui";
 import { fetchMe, meKey } from "@/lib/auth";
 import { api } from "@/lib/api";
+import { base, embed } from "@/lib/env";
+import { postToParent } from "@/lib/embed";
 import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
+import { EmbedAuthPage } from "@/routes/embed-auth";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { OverviewPage } from "@/routes/overview";
 import { ServicesPage } from "@/routes/services";
@@ -98,6 +101,12 @@ export function makeRouter(qc: QueryClient) {
     path: "/restore",
     component: RestorePage,
   });
+  // Embedded and not signed in: EasyManager is told and signs the person in.
+  const embedAuth = createRoute({
+    getParentRoute: () => root,
+    path: "/embed-auth",
+    component: EmbedAuthPage,
+  });
   const securitySetup = createRoute({
     getParentRoute: () => root,
     path: "/security-setup",
@@ -122,6 +131,11 @@ export function makeRouter(qc: QueryClient) {
         queryFn: fetchMe,
         staleTime: 60_000,
       });
+      if (!me && embed) {
+        // Embedded: EasyManager signs the person in (single sign-on).
+        postToParent({ type: "auth" });
+        throw redirect({ to: "/embed-auth" });
+      }
       if (!me) {
         const { data } = await api.GET("/setup/status");
         if (data?.needs_setup) throw redirect({ to: "/setup" });
@@ -154,6 +168,7 @@ export function makeRouter(qc: QueryClient) {
     login,
     setup,
     restore,
+    embedAuth,
     securitySetup,
     app.addChildren([
       route("/", OverviewPage),
@@ -282,6 +297,7 @@ export function makeRouter(qc: QueryClient) {
 
   return createRouter({
     routeTree: tree,
+    basepath: base || undefined,
     defaultPreload: "intent",
     context: {},
   });

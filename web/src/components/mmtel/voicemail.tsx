@@ -34,6 +34,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { withBase } from "@/lib/env";
 
 type MailboxState = Schemas["MailboxState"];
 type Message = Schemas["VoicemailMessage"];
@@ -63,7 +64,7 @@ const greetingLabel: Record<string, string> = {
 
 function audioURL(imsi: string, m: Message, download = false) {
   return (
-    `/api/v1/subscribers/${imsi}/voicemail/messages/${m.folder}/${m.id}/audio` +
+    withBase(`/api/v1/subscribers/${imsi}/voicemail/messages/${m.folder}/${m.id}/audio`) +
     (download ? "?download=true" : "")
   );
 }

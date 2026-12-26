@@ -40,6 +40,7 @@ import { AccessFilter, DialogAccess } from "@/components/trace/Access";
 import { DeviceLabel } from "@/components/DeviceLabel";
 import { formatAccessParam, parseAccessParam } from "@/lib/access";
 import { patchTraceSearch, type TraceSearch } from "@/lib/tracesearch";
+import { withBase } from "@/lib/env";
 
 export type TraceDialog = Schemas["TraceDialog"];
 type TraceStatus = Schemas["TraceStatus"];
@@ -552,7 +553,7 @@ function Captures({ st }: { st: TraceStatus }) {
               </Td>
               <Td className="text-right">
                 <a
-                  href={`/api/v1/trace/captures/${c.id}/pcap`}
+                  href={withBase(`/api/v1/trace/captures/${c.id}/pcap`)}
                   className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
                 >
                   <Download className="size-3.5" /> pcap

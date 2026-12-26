@@ -9,6 +9,8 @@ import { docsMeta } from './docs-meta-plugin'
 const target = process.env.EASYIMS_API ?? 'https://127.0.0.1:8443'
 
 export default defineConfig({
+  // Relative asset URLs: the server rewrites them to the proxy's base path (EasyManager's console).
+  base: './',
   plugins: [react(), tailwindcss(), docsMeta()],
   resolve: {
     alias: [

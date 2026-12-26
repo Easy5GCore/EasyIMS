@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, setCsrf, unwrap, type Me } from './api'
+import { withBase } from './env'
 
 export const meKey = ['me'] as const
 
@@ -34,6 +35,6 @@ export function useLogout() {
     setCsrf('')
     qc.setQueryData(meKey, null)
     qc.clear()
-    window.location.assign('/login')
+    window.location.assign(withBase('/login'))
   }
 }

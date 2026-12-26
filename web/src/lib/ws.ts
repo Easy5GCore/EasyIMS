@@ -1,3 +1,4 @@
+import { withBase } from './env'
 // A single shared WebSocket to /api/v1/ws with topic subscriptions and
 // automatic reconnect. Topics: "jobs", "job:<id>", "config:<component>",
 // "logs:<unit>", "logs:?<filter query>" (central log), "services".
@@ -23,7 +24,7 @@ class Socket {
 
   private url() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${proto}//${location.host}/api/v1/ws`
+    return `${proto}//${location.host}${withBase('/api/v1/ws')}`
   }
 
   private connect() {

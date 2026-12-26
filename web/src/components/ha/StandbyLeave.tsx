@@ -3,6 +3,7 @@ import { LogOut } from "lucide-react";
 import { Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Input } from "@/components/ui";
 import { ProgressSteps, PRODUCT } from "@/components/ha/shared";
 import { LEAVE_PHRASE, leaveOutcome, typedOK, type LeaveResult } from "@/lib/hapage";
+import { withBase } from "@/lib/env";
 
 /**
  * leaveRequest runs the standby's Leave the pair (POST /api/v1/ha/leave):
@@ -10,12 +11,12 @@ import { LEAVE_PHRASE, leaveOutcome, typedOK, type LeaveResult } from "@/lib/hap
  * credentials and a single-use CSRF token fetched just before.
  */
 async function leaveRequest(body: { username: string; password: string; code: string; force: boolean; confirm: string; dry_run: boolean }): Promise<LeaveResult> {
-  const t = await fetch("/api/v1/ha/leave/token", { credentials: "same-origin", cache: "no-store" });
+  const t = await fetch(withBase("/api/v1/ha/leave/token"), { credentials: "same-origin", cache: "no-store" });
   if (!t.ok) throw new Error(`This node did not issue a token (HTTP ${t.status}): it may be an older version.`);
   const { csrf_token } = (await t.json()) as { csrf_token: string };
   let r: Response;
   try {
-    r = await fetch("/api/v1/ha/leave", {
+    r = await fetch(withBase("/api/v1/ha/leave"), {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf_token },

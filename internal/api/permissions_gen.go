@@ -189,6 +189,7 @@ var operationAuth = map[string]opAuth{
 	"getTraceSettings":             {Permissions: []string{"logs.read"}},
 	"getTraceStatus":               {Permissions: []string{"logs.read"}},
 	"getUEAccess":                  {Permissions: []string{"services.read"}},
+	"getUINav":                     {},
 	"getUser":                      {Permissions: []string{"users.manage"}},
 	"getWiFi":                      {Permissions: []string{"config.read"}},
 	"haJoinProgress":               {Public: true},

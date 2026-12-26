@@ -1,10 +1,15 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/paulmataruso/easyims/web"
@@ -41,12 +46,81 @@ func (s *Server) staticHandler() http.Handler {
 				_, _ = w.Write([]byte("The EasyIMS web UI was not included in this build. The API is described at /api/v1/openapi.json.\n"))
 				return
 			}
-			r = r.Clone(r.Context())
-			r.URL.Path = "/"
-			w.Header().Set("Cache-Control", "no-cache")
+			s.serveIndex(w, r, root)
+			return
 		} else if strings.HasPrefix(p, "assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
+		if p == "index.html" {
+			s.serveIndex(w, r, root)
+			return
+		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+// prefixRe is what X-Forwarded-Prefix may hold: EasyManager's reverse proxy
+// serves this app under /p/<name> (docs/guides/easymanager-ownership.md).
+var prefixRe = regexp.MustCompile(`^/[A-Za-z0-9/_-]{1,64}$`)
+
+// EasyEnv is what index.html tells the page about how it is served
+// (window.__EASY__): the base path of the proxy and whether the page is
+// embedded in EasyManager's console (no sidebar, top bar or sign-in page).
+type EasyEnv struct {
+	Base  string `json:"base"`
+	Embed bool   `json:"embed"`
+}
+
+// easyEnvOf reads the proxy's headers: X-Forwarded-Prefix (validated, else
+// no base path) and X-Easy-Embed: 1.
+func easyEnvOf(r *http.Request) EasyEnv {
+	var e EasyEnv
+	if p := strings.TrimRight(r.Header.Get("X-Forwarded-Prefix"), "/"); prefixRe.MatchString(p) {
+		e.Base = p
+	}
+	e.Embed = r.Header.Get("X-Easy-Embed") == "1"
+	return e
+}
+
+var relAssetRe = regexp.MustCompile(`(src|href)="\./`)
+
+// renderIndex makes the page for env: the built index.html has relative
+// asset URLs (Vite base ./); they become absolute under the base path, and
+// window.__EASY__ is injected before the first script. It returns the page
+// and the CSP source of the injected inline script.
+func renderIndex(index []byte, env EasyEnv) ([]byte, string) {
+	b, _ := json.Marshal(env)
+	inline := "window.__EASY__=" + string(b) + ";"
+	sum := sha256.Sum256([]byte(inline))
+	src := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	out := relAssetRe.ReplaceAll(index, []byte(`$1="`+env.Base+`/`))
+	tag := []byte("<script>" + inline + "</script>")
+	if i := bytes.Index(out, []byte("<head>")); i >= 0 {
+		i += len("<head>")
+		out = append(out[:i:i], append(tag, out[i:]...)...)
+	} else {
+		out = append(tag, out...)
+	}
+	return out, src
+}
+
+// serveIndex answers a client-side route (and /) with the page.
+func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request, root fs.FS) {
+	index, err := fs.ReadFile(root, "index.html")
+	if err != nil {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("The EasyIMS web UI was not included in this build. The API is described at /api/v1/openapi.json.\n"))
+		return
+	}
+	page, hash := renderIndex(index, easyEnvOf(r))
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("Vary", "X-Forwarded-Prefix, X-Easy-Embed")
+	h.Set("Content-Security-Policy", contentSecurityPolicy(hash))
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(page)
 }

@@ -5,6 +5,7 @@
 import type { Schemas } from "./api";
 import type { operations } from "../api/schema";
 import type { Tone } from "./charging";
+import { withBase } from "./env.ts";
 
 export type CallRecord = Schemas["CallRecord"];
 export type CallRecordSettings = Schemas["CallRecordSettings"];
@@ -163,7 +164,7 @@ export function callQuery(f: CallFilter): CallQuery {
 /** exportHref is the CSV export of the filtered records (all pages, newest first). */
 export function exportHref(f: CallFilter): string {
   const q = new URLSearchParams(callQuery(f) as Record<string, string>).toString();
-  return "/api/v1/call-records-export" + (q ? "?" + q : "");
+  return withBase("/api/v1/call-records-export") + (q ? "?" + q : "");
 }
 
 /** durationLabel is a talk time as m:ss (h:mm:ss past an hour), "—" without one. */

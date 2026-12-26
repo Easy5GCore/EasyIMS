@@ -1,0 +1,313 @@
+{
+  "_comment": "The sidebar and GET /api/v1/ui/nav are both built from this file (web/src/components/layout/AppShell.tsx, internal/api/ui_nav.go); TestNavManifest and nav.test.ts fail on drift. The component groups are organised by componentNav.ts / ui_nav.go from the live component list.",
+  "sections": [
+    {
+      "id": "home",
+      "items": [
+        {
+          "path": "/",
+          "label": "Overview",
+          "icon": "Gauge",
+          "scope": "pair",
+          "exact": true
+        }
+      ]
+    },
+    {
+      "id": "monitoring",
+      "title": "Monitoring",
+      "items": [
+        {
+          "path": "/health",
+          "label": "Health",
+          "icon": "HeartPulse",
+          "permission": "services.read",
+          "scope": "node"
+        },
+        {
+          "path": "/alerts",
+          "label": "Alerts",
+          "icon": "BellRing",
+          "permission": "system.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/dashboards",
+          "label": "Dashboards",
+          "icon": "LineChart",
+          "permission": "services.read",
+          "scope": "node"
+        },
+        {
+          "path": "/logs",
+          "label": "Logs",
+          "icon": "ScrollText",
+          "permission": "logs.read",
+          "scope": "node"
+        },
+        {
+          "path": "/trace",
+          "label": "SIP trace",
+          "icon": "Waypoints",
+          "permission": "logs.read",
+          "scope": "node"
+        },
+        {
+          "path": "/calls",
+          "label": "Call records",
+          "icon": "PhoneCall",
+          "permission": "cdr.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/testphone",
+          "label": "Test phone",
+          "icon": "PhoneCall",
+          "permission": "testphone.read",
+          "scope": "pair"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "title": "IMS core",
+      "items": [
+        {
+          "path": "/ims",
+          "label": "IMS setup",
+          "icon": "Radio",
+          "permission": "config.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/subscribers",
+          "label": "Subscribers",
+          "icon": "UserRound",
+          "permission": "subscribers.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/packet-core",
+          "label": "Packet core",
+          "icon": "RadioTower",
+          "permission": "config.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/charging",
+          "label": "Charging",
+          "icon": "CircleDollarSign",
+          "permission": "config.read",
+          "scope": "pair"
+        }
+      ]
+    },
+    {
+      "id": "services",
+      "title": "Voice & messaging",
+      "items": [
+        {
+          "path": "/mmtel",
+          "label": "MMTel services",
+          "icon": "PhoneForwarded",
+          "permission": "config.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/pstn",
+          "label": "PSTN Breakout",
+          "icon": "PhoneOutgoing",
+          "permission": "config.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/wifi",
+          "label": "Wi-Fi Calling",
+          "icon": "Wifi",
+          "permission": "config.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/sms",
+          "label": "SMS",
+          "icon": "MessageSquareText",
+          "permission": "sms.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/mms",
+          "label": "MMS",
+          "icon": "Images",
+          "permission": "mms.read",
+          "scope": "pair"
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "System",
+      "items": [
+        {
+          "path": "/network",
+          "label": "Network",
+          "icon": "Network",
+          "permission": "network.read",
+          "scope": "node"
+        },
+        {
+          "path": "/dns",
+          "label": "DNS",
+          "icon": "Globe",
+          "permission": "config.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/services",
+          "label": "Services",
+          "icon": "Server",
+          "permission": "services.read",
+          "scope": "node"
+        },
+        {
+          "path": "/jobs",
+          "label": "Jobs",
+          "icon": "ListChecks",
+          "permission": "jobs.read",
+          "scope": "node"
+        },
+        {
+          "path": "/system",
+          "label": "System",
+          "icon": "Settings2",
+          "permission": "system.read",
+          "scope": "node"
+        },
+        {
+          "path": "/ha",
+          "label": "High availability",
+          "icon": "ServerCog",
+          "permission": "ha.read",
+          "scope": "pair"
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "Administration",
+      "items": [
+        {
+          "path": "/users",
+          "label": "Users & access",
+          "icon": "Users",
+          "permission": "users.manage",
+          "scope": "pair"
+        },
+        {
+          "path": "/secrets",
+          "label": "Secrets",
+          "icon": "KeyRound",
+          "permission": "config.read",
+          "scope": "pair"
+        },
+        {
+          "path": "/audit",
+          "label": "Audit log",
+          "icon": "ShieldCheck",
+          "permission": "audit.read",
+          "scope": "pair"
+        }
+      ]
+    }
+  ],
+  "hiddenComponents": [
+    "dns"
+  ],
+  "componentSubgroups": [
+    {
+      "key": "sip",
+      "title": "SIP core",
+      "members": [
+        "pcscf",
+        "icscf",
+        "scscf",
+        "tas",
+        "mmtel"
+      ]
+    },
+    {
+      "key": "subscriber",
+      "title": "Subscriber data & Diameter",
+      "members": [
+        "pyhss",
+        "chfgw"
+      ]
+    },
+    {
+      "key": "media",
+      "title": "Media & voice",
+      "members": [
+        "rtpengine",
+        "asterisk",
+        "voicemail",
+        "conference"
+      ]
+    },
+    {
+      "key": "messaging",
+      "title": "Messaging",
+      "members": [
+        "smsc",
+        "mms",
+        "mm1"
+      ]
+    },
+    {
+      "key": "datastores",
+      "title": "Data stores",
+      "members": [
+        "redis",
+        "mariadb"
+      ]
+    },
+    {
+      "key": "platform",
+      "title": "Platform",
+      "members": [
+        "hosts",
+        "chrony",
+        "monitoring",
+        "grafana"
+      ]
+    }
+  ],
+  "tabbedPages": [
+    {
+      "key": "dns",
+      "title": "DNS (BIND)",
+      "tabs": [
+        {
+          "name": "dns",
+          "label": "DNS (BIND)"
+        },
+        {
+          "name": "hosts",
+          "label": "Hosts file"
+        }
+      ]
+    },
+    {
+      "key": "datastores",
+      "title": "Redis & MariaDB",
+      "tabs": [
+        {
+          "name": "redis",
+          "label": "Redis"
+        },
+        {
+          "name": "mariadb",
+          "label": "MariaDB"
+        }
+      ]
+    }
+  ]
+}

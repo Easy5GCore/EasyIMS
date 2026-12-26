@@ -13,6 +13,7 @@ import { missingPermissions, normalize, parameters, requestBody, responseList } 
 import type { OpInfo, Parameter, Spec } from "@/lib/apidocs/types";
 import { addHistory, apiBase, clearHistory, CodeBlock, Tabs, useApiToken, useHistory, type HistoryEntry } from "./common";
 import { JsonEditor } from "./JsonEditor";
+import { withBase } from "@/lib/env";
 
 interface Result {
   status: number;
@@ -84,7 +85,7 @@ export function TryIt({ spec, info, ops, ex }: { spec: Spec; info: OpInfo; ops: 
     .map((p): [string, string] => [p.name, (queryVals[p.name] ?? "").trim()])
     .filter(([, v]) => v !== "");
   const filledPath = fillPath(info.path, pathVals);
-  const serverPath = (spec.servers?.[0]?.url ?? "/api/v1").replace(/\/+$/, "");
+  const serverPath = withBase(spec.servers?.[0]?.url ?? "/api/v1").replace(/\/+$/, "");
   const url = serverPath + filledPath + queryString(query);
 
   let parsed: unknown;

@@ -10,6 +10,7 @@ import {
   Spinner,
 } from "@/components/ui";
 import { AuthFrame } from "./login";
+import { withBase } from "@/lib/env";
 
 export function SetupPage() {
   const status = useQuery({
@@ -32,7 +33,7 @@ export function SetupPage() {
     );
   }
   if (status.data && !status.data.needs_setup) {
-    window.location.replace("/login");
+    window.location.replace(withBase("/login"));
     return null;
   }
 
@@ -56,7 +57,7 @@ export function SetupPage() {
         }),
       );
       setCsrf(res.me?.csrf_token);
-      window.location.assign("/");
+      window.location.assign(withBase("/"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

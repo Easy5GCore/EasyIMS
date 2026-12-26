@@ -24,6 +24,7 @@ import { Inspector } from "./Inspector";
 import { DefinesPanel } from "./DefinesPanel";
 import { Legend } from "./Legend";
 import { SidePanel } from "@/components/layout/SidePanel";
+import { withBase } from "@/lib/env";
 
 const nodeTypes = { flow: FlowNode };
 const DIR_KEY = "easyims.flow.dir";
@@ -483,7 +484,7 @@ function Flow({
             <ListTree className="size-3.5" /> Defines
           </Button>
           <a
-            href="/docs/operations/routing-flow"
+            href={withBase("/docs/operations/routing-flow")}
             target="_blank"
             rel="noreferrer"
             title="How to read the routing flow (opens the documentation)"

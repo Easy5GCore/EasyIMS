@@ -4,6 +4,7 @@ import { fetchMe, meKey, useLogout, useMe } from "@/lib/auth";
 import { Logo, ThemeToggle } from "@/components/layout/AppShell";
 import { AuthenticatorAppCard, PasskeysCard } from "@/components/security";
 import { Button } from "@/components/ui";
+import { withBase } from "@/lib/env";
 
 /**
  * Shown when the sign-in policy requires two-factor sign-in and the user
@@ -21,7 +22,7 @@ export function SecuritySetupPage() {
       queryFn: fetchMe,
       staleTime: 0,
     });
-    if (fresh && !fresh.mfa_setup_required) window.location.assign("/");
+    if (fresh && !fresh.mfa_setup_required) window.location.assign(withBase("/"));
   };
 
   return (

@@ -50,6 +50,7 @@ import {
   NewPassphraseFields,
   passphraseProblem,
 } from "./common";
+import { withBase } from "@/lib/env";
 
 type Settings = Schemas["BackupScheduleSettings"];
 type Entry = Schemas["ScheduleEntry"];
@@ -1006,7 +1007,7 @@ function FilesDialog({ t, onClose }: { t: Target; onClose: () => void }) {
                 <Td className="whitespace-nowrap">{fmtTime(o.mod_time)}</Td>
                 <Td className="text-right whitespace-nowrap">
                   <a
-                    href={`/api/v1/backup/targets/${encodeURIComponent(t.id)}/files/${encodeURIComponent(o.name)}/download`}
+                    href={withBase(`/api/v1/backup/targets/${encodeURIComponent(t.id)}/files/${encodeURIComponent(o.name)}/download`)}
                     download={o.name}
                     className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-surface-3"
                   >

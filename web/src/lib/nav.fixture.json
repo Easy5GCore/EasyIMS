@@ -1,0 +1,277 @@
+{
+  "components": [
+    {
+      "name": "pcscf",
+      "title": "Title of pcscf"
+    },
+    {
+      "name": "icscf",
+      "title": "Title of icscf"
+    },
+    {
+      "name": "scscf",
+      "title": "Title of scscf"
+    },
+    {
+      "name": "pyhss",
+      "title": "Title of pyhss"
+    },
+    {
+      "name": "rtpengine",
+      "title": "Title of rtpengine"
+    },
+    {
+      "name": "mariadb",
+      "title": "Title of mariadb"
+    },
+    {
+      "name": "redis",
+      "title": "Title of redis"
+    },
+    {
+      "name": "dns",
+      "title": "Title of dns"
+    },
+    {
+      "name": "hosts",
+      "title": "Title of hosts"
+    },
+    {
+      "name": "chrony",
+      "title": "Title of chrony"
+    },
+    {
+      "name": "monitoring",
+      "title": "Title of monitoring"
+    },
+    {
+      "name": "asterisk",
+      "title": "Title of asterisk"
+    },
+    {
+      "name": "smsc",
+      "title": "Title of smsc"
+    },
+    {
+      "name": "tas",
+      "title": "Title of tas"
+    },
+    {
+      "name": "mmtel",
+      "title": "Title of mmtel"
+    },
+    {
+      "name": "chfgw",
+      "title": "Title of chfgw"
+    },
+    {
+      "name": "mms",
+      "title": "Title of mms"
+    },
+    {
+      "name": "mm1",
+      "title": "Title of mm1"
+    },
+    {
+      "name": "conference",
+      "title": "Title of conference"
+    },
+    {
+      "name": "voicemail",
+      "title": "Title of voicemail"
+    },
+    {
+      "name": "grafana",
+      "title": "Title of grafana"
+    },
+    {
+      "name": "newthing",
+      "title": "Title of newthing"
+    }
+  ],
+  "groups": [
+    {
+      "key": "sip",
+      "title": "SIP core",
+      "entries": [
+        {
+          "name": "pcscf",
+          "title": "Title of pcscf",
+          "names": [
+            "pcscf"
+          ]
+        },
+        {
+          "name": "icscf",
+          "title": "Title of icscf",
+          "names": [
+            "icscf"
+          ]
+        },
+        {
+          "name": "scscf",
+          "title": "Title of scscf",
+          "names": [
+            "scscf"
+          ]
+        },
+        {
+          "name": "tas",
+          "title": "Title of tas",
+          "names": [
+            "tas"
+          ]
+        },
+        {
+          "name": "mmtel",
+          "title": "Title of mmtel",
+          "names": [
+            "mmtel"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "subscriber",
+      "title": "Subscriber data & Diameter",
+      "entries": [
+        {
+          "name": "pyhss",
+          "title": "Title of pyhss",
+          "names": [
+            "pyhss"
+          ]
+        },
+        {
+          "name": "chfgw",
+          "title": "Title of chfgw",
+          "names": [
+            "chfgw"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "media",
+      "title": "Media & voice",
+      "entries": [
+        {
+          "name": "rtpengine",
+          "title": "Title of rtpengine",
+          "names": [
+            "rtpengine"
+          ]
+        },
+        {
+          "name": "asterisk",
+          "title": "Title of asterisk",
+          "names": [
+            "asterisk"
+          ]
+        },
+        {
+          "name": "voicemail",
+          "title": "Title of voicemail",
+          "names": [
+            "voicemail"
+          ]
+        },
+        {
+          "name": "conference",
+          "title": "Title of conference",
+          "names": [
+            "conference"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "messaging",
+      "title": "Messaging",
+      "entries": [
+        {
+          "name": "smsc",
+          "title": "Title of smsc",
+          "names": [
+            "smsc"
+          ]
+        },
+        {
+          "name": "mms",
+          "title": "Title of mms",
+          "names": [
+            "mms"
+          ]
+        },
+        {
+          "name": "mm1",
+          "title": "Title of mm1",
+          "names": [
+            "mm1"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "datastores",
+      "title": "Data stores",
+      "entries": [
+        {
+          "name": "redis",
+          "title": "Redis & MariaDB",
+          "names": [
+            "redis",
+            "mariadb"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "platform",
+      "title": "Platform",
+      "entries": [
+        {
+          "name": "hosts",
+          "title": "Title of hosts",
+          "names": [
+            "hosts"
+          ]
+        },
+        {
+          "name": "chrony",
+          "title": "Title of chrony",
+          "names": [
+            "chrony"
+          ]
+        },
+        {
+          "name": "monitoring",
+          "title": "Title of monitoring",
+          "names": [
+            "monitoring"
+          ]
+        },
+        {
+          "name": "grafana",
+          "title": "Title of grafana",
+          "names": [
+            "grafana"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "other",
+      "title": "Other",
+      "entries": [
+        {
+          "name": "newthing",
+          "title": "Title of newthing",
+          "names": [
+            "newthing"
+          ]
+        }
+      ]
+    }
+  ]
+}
