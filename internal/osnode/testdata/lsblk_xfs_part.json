@@ -1,0 +1,1 @@
+{"blockdevices":[{"name":"nvme0n1","path":"/dev/nvme0n1","type":"disk","size":214748364800,"fstype":null,"mountpoint":null,"pkname":null,"partn":null,"children":[{"name":"nvme0n1p1","path":"/dev/nvme0n1p1","type":"part","size":214747316224,"fstype":"xfs","mountpoint":"/","pkname":"nvme0n1","partn":1}]}]}

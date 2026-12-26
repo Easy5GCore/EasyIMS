@@ -1,0 +1,1 @@
+{"blockdevices":[{"name":"sda","path":"/dev/sda","type":"disk","size":107374182400,"fstype":"linux_raid_member","mountpoint":null,"pkname":null,"partn":null,"children":[{"name":"md0","path":"/dev/md0","type":"raid1","size":107374182400,"fstype":"ext4","mountpoint":"/","pkname":"sda","partn":null}]}]}

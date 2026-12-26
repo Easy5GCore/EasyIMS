@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -119,6 +120,58 @@ func (s *Server) registerHost() {
 			s.recordChrony(ctx, configengine.SourceEasyIMS, actorOf(ctx), "Time settings")
 			s.auditWrite(ctx, audit.Entry{Action: "host.time", TargetType: "host", Result: audit.ResultSuccess, Details: details})
 			return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st, Core: s.hostTimeCore(ctx)}}, nil
+		})
+
+	timeOut := func(ctx context.Context, st *agentapi.TimeState) *struct{ Body HostTime } {
+		return &struct{ Body HostTime }{Body: HostTime{Settings: hostcfg.ParseTime(st.EasyIMSSources, st.EasyIMSConf, st.UbuntuPools), State: *st, Core: s.hostTimeCore(ctx)}}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "syncHostTime", Method: http.MethodPost, Path: "/system/time/sync",
+		Summary: "Synchronise the clock now: chrony measures every source at once and steps the clock to them (takes about 10 seconds)", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body HostTime }, error) {
+			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
+				return nil, err
+			}
+			st, err := s.d.Agent.TimeSync(ctx)
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "host.time.sync", TargetType: "host", Result: audit.ResultFailure, Error: err.Error()})
+				if agentapi.IsCode(err, "invalid") {
+					return nil, huma.Error422UnprocessableEntity(err.Error())
+				}
+				return nil, err
+			}
+			details := map[string]any{"synchronized": st.Synchronized}
+			if st.Tracking != nil {
+				details["offset_s"] = st.Tracking.Offset
+				details["reference"] = st.Tracking.Reference
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "host.time.sync", TargetType: "host", Result: audit.ResultSuccess, Details: details})
+			return timeOut(ctx, st), nil
+		})
+
+	type timeSetIn struct {
+		Body struct {
+			Time time.Time `json:"time" doc:"The new time (RFC 3339, any offset); refused while the clock is synchronised to a time server"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "setHostTime", Method: http.MethodPost, Path: "/system/time/set",
+		Summary: "Set the clock by hand, for a host without a usable time server", Tags: tags},
+		func(ctx context.Context, in *timeSetIn) (*struct{ Body HostTime }, error) {
+			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
+				return nil, err
+			}
+			before := time.Now().UTC()
+			to := in.Body.Time.UTC()
+			details := map[string]any{"from": before.Format(time.RFC3339), "to": to.Format(time.RFC3339)}
+			st, err := s.d.Agent.TimeSet(ctx, agentapi.TimeSetRequest{Unix: to.Unix()})
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "host.time.set", TargetType: "host", Result: audit.ResultFailure, Error: err.Error(), Details: details})
+				if agentapi.IsCode(err, "invalid") {
+					return nil, huma.Error422UnprocessableEntity(err.Error())
+				}
+				return nil, err
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "host.time.set", TargetType: "host", Result: audit.ResultSuccess, Details: details})
+			return timeOut(ctx, st), nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "putHostTimeCore", Method: http.MethodPut, Path: "/system/time/core",

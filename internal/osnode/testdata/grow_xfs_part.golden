@@ -1,0 +1,2 @@
+growpart /dev/nvme0n1 1
+xfs_growfs /

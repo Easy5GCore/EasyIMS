@@ -1,0 +1,1 @@
+systemd-run --unit=easycore-shutdown --description=Operator poweroff --on-active=5s /usr/bin/systemctl poweroff

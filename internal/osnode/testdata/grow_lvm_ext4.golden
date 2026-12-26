@@ -1,0 +1,4 @@
+growpart /dev/sda 3
+pvresize /dev/sda3
+lvextend -l +100%FREE /dev/mapper/ubuntu--vg-ubuntu--lv  soft
+resize2fs /dev/mapper/ubuntu--vg-ubuntu--lv

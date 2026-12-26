@@ -9,7 +9,9 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/user"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/appconfig"
+	"github.com/paulmataruso/easyims/internal/osnode"
 	"github.com/paulmataruso/easyims/internal/relnode"
 
 	_ "github.com/paulmataruso/easyims/internal/haprod" // the HA module's EasyIMS names
@@ -144,7 +147,38 @@ func Executor(cfg appconfig.Config) *hostjob.Executor {
 			uids = append(uids, n)
 		}
 	}
-	return env.Executor(env.NewRegistry(), uids)
+	reg := env.NewRegistry()
+	if err := OSNode(cfg).Register(reg); err != nil {
+		panic(err) // a programming error: the kinds are static
+	}
+	return env.Executor(reg, uids)
+}
+
+// SysctlFile is the operator's kernel parameter file; it loads after the
+// product's own settings.
+const SysctlFile = "/etc/sysctl.d/95-easyims-operator.conf"
+
+// Held are the packages the product pins: an unplanned update of them would
+// break the IMS (the SIP proxies, the media relay, the PSTN gateway, the
+// database) or the routing daemon.
+var Held = []string{"kamailio*", "rtpengine*", "asterisk*", "mariadb-server", "frr", "frr-pythontools", "bind9"}
+
+// OSNode returns the Env of the OS settings (swap, sysctl, SSH access,
+// storage, the update run, shutdown).
+func OSNode(cfg appconfig.Config) osnode.Env {
+	state := cfg.StateDir
+	if state == "" {
+		state = "/var/lib/easyims"
+	}
+	return osnode.Env{Product: Product, StateDir: state, Held: Held, SysctlFile: SysctlFile,
+		MgmtAddr: func() netip.Addr {
+			host, _, err := net.SplitHostPort(cfg.HTTP.Listen)
+			if err != nil {
+				return netip.Addr{}
+			}
+			a, _ := netip.ParseAddr(host)
+			return a
+		}}
 }
 
 // PrepareDirs creates the hostjob directory (0770 root:<gid>) and the releases

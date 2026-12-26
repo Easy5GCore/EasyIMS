@@ -24,6 +24,18 @@ var ownershipPolicy = map[string]opOwnership{
 	"revokeOwnerCode":             {Exempt: "ownership itself: the owner code, the claim, the owner's own operations and the release"}, // DELETE /owner/code
 	"rotateOwnerToken":            {Exempt: "ownership itself: the owner code, the claim, the owner's own operations and the release"}, // POST /owner/rotate
 	"updateOwner":                 {Exempt: "ownership itself: the owner code, the claim, the owner's own operations and the release"}, // PUT /owner
+	"putSwap":                     {Area: owner.AreaSystem},                                                                            // PUT /system/swap
+	"putSysctl":                   {Area: owner.AreaSystem},                                                                            // PUT /system/sysctl
+	"putAccess":                   {Area: owner.AreaSystem},                                                                            // PUT /system/access
+	"putOSUpdatePolicy":           {Area: owner.AreaSystem},                                                                            // PUT /system/os-updates/policy
+	"applyOSUpdates":              {Area: owner.AreaSystem},                                                                            // POST /system/os-updates/apply
+	"growStorage":                 {Area: owner.AreaSystem},                                                                            // POST /system/storage/grow
+	"setHostTime":                 {Area: owner.AreaSystem},                                                                            // POST /system/time/set
+	"syncHostTime":                {Area: owner.AreaSystem},                                                                            // POST /system/time/sync
+	"shutdownHost":                {Exempt: "power and service actions (operations, not configuration)"},                               // POST /system/shutdown
+	"confirmOSJob":                {Exempt: "power and service actions (operations, not configuration)"},                               // POST /system/os-jobs/{id}/confirm
+	"revertOSJob":                 {Exempt: "power and service actions (operations, not configuration)"},                               // POST /system/os-jobs/{id}/revert
+	"cancelOSJob":                 {Exempt: "power and service actions (operations, not configuration)"},                               // POST /system/os-jobs/{id}/cancel
 	"acceptBackupTargetHostKey":   {Area: owner.AreaBackup},                                                                            // POST /backup/targets/{id}/host-key/accept
 	"acceptHostChanges":           {Area: owner.AreaSite},                                                                              // POST /ims/host-guard/accept
 	"acknowledgeCrashes":          {Exempt: "alert acknowledgement"},                                                                   // POST /ims/health/crash-ack

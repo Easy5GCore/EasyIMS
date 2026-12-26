@@ -13,6 +13,10 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { ComponentHistoryButton } from "@/components/config/HistoryDialog";
 import { OSUpdatesCard } from "@/components/system/OSUpdates";
+import { OSSettingsTab } from "@/components/system/OSSettings";
+import { PageDrafts } from "@/components/layout/PageDrafts";
+import { AuditHistoryButton } from "@/components/history/AuditHistory";
+import { describeSystemChange, systemHistoryGroups } from "@/lib/systemhistory";
 import { BackupTab } from "@/components/backup/FullBackups";
 import { fmtRelative, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
@@ -38,8 +42,8 @@ import {
 import { withBase } from "@/lib/env";
 import { useLiveQuery } from "@/lib/live";
 
-type Tab = "time" | "host" | "tls" | "backup";
-const tabs: Tab[] = ["time", "host", "tls", "backup"];
+type Tab = "time" | "host" | "os" | "tls" | "backup";
+const tabs: Tab[] = ["time", "host", "os", "tls", "backup"];
 
 /** validateSystemSearch keeps a known tab (/system?tab=backup), so docs and other pages can link to it. */
 export function validateSystemSearch(s: Record<string, unknown>): {
@@ -721,24 +725,39 @@ export function SystemPage() {
       <PageHeader
         icon={<Clock className="size-4.5" />}
         title="System"
-        description="Host settings EasyIMS owns besides the network: time, hostname and timezone, the GUI's certificate, and backups."
+        description="Host settings EasyIMS owns besides the network: time, hostname and timezone, storage, swap, kernel parameters and SSH access, the GUI's certificate, and backups."
         actions={
+          <>
+          <AuditHistoryButton
+            title="System history"
+            description="Every change made on this page, newest first, from the audit log: the hostname, the operating system settings (swap, kernel parameters, SSH access, storage, updates, shutdown), the GUI's certificate and backups. These settings keep no earlier versions, so there is nothing to roll back to here; change them again on their tab."
+            groups={systemHistoryGroups}
+            initial={tab}
+            describe={describeSystemChange}
+          />
           <Segmented
             value={tab}
             onChange={setTab}
             options={[
               { value: "time", label: "Time" },
               { value: "host", label: "Host" },
+              { value: "os", label: "Operating system" },
               { value: "tls", label: "Certificate" },
               ...(backups
                 ? [{ value: "backup" as const, label: "Backup & restore" }]
                 : []),
             ]}
           />
+          </>
         }
       />
       {tab === "time" && <TimeTab write={write} />}
       {tab === "host" && <HostTab write={write} />}
+      {tab === "os" && (
+        <PageDrafts writable={write}>
+          <OSSettingsTab write={write} />
+        </PageDrafts>
+      )}
       {tab === "tls" && <TLSTab write={write} />}
       {tab === "backup" && <BackupTab />}
     </Page>

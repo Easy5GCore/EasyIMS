@@ -1,0 +1,11 @@
+=== /etc/systemd/system/easycore.swapfile.swap 0644
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+[Unit]
+Description=Swap file managed by the node API
+
+[Swap]
+What=/easycore.swapfile
+Priority=10
+
+[Install]
+WantedBy=swap.target

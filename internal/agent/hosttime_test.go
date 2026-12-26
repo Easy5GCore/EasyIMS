@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/configengine"
@@ -150,6 +151,35 @@ func TestValidateChronyRequestRefusals(t *testing.T) {
 		}
 		if want == "conf.d/easyims.conf" && !strings.Contains(resp.Output, "time settings page") {
 			t.Errorf("the refusal doesn't say why: %s", resp.Output)
+		}
+	}
+}
+
+func TestCheckTimeSet(t *testing.T) {
+	ok := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC).Unix()
+	cases := []struct {
+		name   string
+		unix   int64
+		synced bool
+		bad    bool
+	}{
+		{"in range, not synced", ok, false, false},
+		{"synced clock is not set by hand", ok, true, true},
+		{"before the range", time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC).Unix(), false, true},
+		{"zero", 0, false, true},
+		{"negative", -1, false, true},
+		{"at the upper bound", manualTimeMax.Unix(), false, true},
+		{"just below the upper bound", manualTimeMax.Unix() - 1, false, false},
+		{"far future", 1 << 40, false, true},
+	}
+	for _, c := range cases {
+		err := checkTimeSet(agentapi.TimeSetRequest{Unix: c.unix}, c.synced)
+		if (err != nil) != c.bad {
+			t.Errorf("%s: err = %v, want bad = %v", c.name, err, c.bad)
+		}
+		var be badReq
+		if err != nil && !errors.As(err, &be) {
+			t.Errorf("%s: %v is not a badReq (would be a 500)", c.name, err)
 		}
 	}
 }

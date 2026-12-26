@@ -25,6 +25,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/backup"
+	"github.com/paulmataruso/easyims/internal/osnode"
 )
 
 // Server is the agent.
@@ -38,6 +39,8 @@ type Server struct {
 	guard       *hostGuard
 	// hostjobs is the root executor of the typed host jobs (hostjob.go).
 	hostjobs *hostjob.Executor
+	// osnode is the OS settings' side (the expiry of SSH keys).
+	osnode *osnode.Env
 }
 
 // New returns an agent server.
@@ -110,6 +113,8 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/ims/ringback", s.handleRingback)
 	mux.HandleFunc("GET /v1/host/time", s.handleTimeState)
 	mux.HandleFunc("POST /v1/host/time", s.handleTimeApply)
+	mux.HandleFunc("POST /v1/host/time/sync", s.handleTimeSync)
+	mux.HandleFunc("POST /v1/host/time/set", s.handleTimeSet)
 	mux.HandleFunc("POST /v1/host/time/core", s.handleTimeCore)
 	mux.HandleFunc("GET /v1/host/timezones", s.handleTimezones)
 	mux.HandleFunc("POST /v1/host/settings", s.handleHostSettings)

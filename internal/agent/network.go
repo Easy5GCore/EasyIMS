@@ -93,6 +93,10 @@ type txSnapshot struct {
 	// FRR: whether this change touches it, and its state before.
 	FRRTouched bool        `json:"frr_touched"`
 	FRR        frrSnapshot `json:"frr"`
+	// Listen: the API's listen address moved with this change; ListenConf is
+	// the configuration file as it was.
+	Listen     *agentapi.ListenFollow `json:"listen,omitempty"`
+	ListenConf string                 `json:"listen_conf,omitempty"`
 }
 
 func readTx(id string) (*agentapi.NetTx, error) {
@@ -452,6 +456,18 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 		snap.FwExisted, snap.FwContent = true, string(b)
 	}
 	snap.FwTouched = req.Firewall != nil
+	if lf := req.ListenFollow; lf != nil {
+		if err := checkListenFollow(lf); err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, badReq{err}
+		}
+		b, err := os.ReadFile(listenConfPath)
+		if err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, err
+		}
+		snap.Listen, snap.ListenConf = lf, string(b)
+	}
 	if req.Routing != nil {
 		snap.FRRTouched = true
 		if snap.FRR, err = snapshotFRR(ctx, id); err != nil {
@@ -463,7 +479,7 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 		return nil, err
 	}
 	t := &agentapi.NetTx{ID: id, Status: "pending", Summary: req.Summary, Takeover: req.Takeover, Created: now,
-		Deadline: now.Add(time.Duration(req.TimeoutSec) * time.Second), Meta: req.Meta}
+		Deadline: now.Add(time.Duration(req.TimeoutSec) * time.Second), Meta: req.Meta, ListenFollow: req.ListenFollow}
 	if err := writeTx(t); err != nil {
 		return nil, err
 	}
@@ -488,6 +504,10 @@ func (s *Server) netApply(ctx context.Context, req agentapi.NetApplyRequest) (*a
 	stale, err := applyFiles(ctx, req, snap)
 	if len(stale) > 0 {
 		s.log.Info("network change: removed routes networkd left behind", "tx", id, "routes", stale)
+	}
+	if err == nil && req.ListenFollow != nil {
+		// The API listens on the old and the new address until the confirm.
+		err = followListen(id, req.ListenFollow)
 	}
 	if err == nil && req.Routing != nil {
 		t.Routing, t.RoutingResidual, err = applyRouting(ctx, req.Routing)
@@ -792,6 +812,12 @@ func commit(ctx context.Context, id string) (*agentapi.NetTx, error) {
 		}
 	}
 	_ = os.Remove(pendingPath())
+	if t.ListenFollow != nil {
+		// Kept: the API listens on the new address only.
+		if err := commitListen(id, t.ListenFollow); err != nil {
+			t.Reason = "kept, but the listener state could not be written: " + err.Error()
+		}
+	}
 	// The snapshot's frr.conf carries secrets: gone once the change is kept.
 	_ = os.RemoveAll(frrBeforeDir(id))
 	t.Status, t.Finished = "committed", time.Now()
@@ -893,6 +919,11 @@ func rollbackLocked(ctx context.Context, id, reason string) error {
 			rerr = err
 		}
 		_ = os.RemoveAll(frrBeforeDir(id))
+	}
+	if snap.Listen != nil {
+		if err := restoreListen(id, snap); err != nil && rerr == nil {
+			rerr = err
+		}
 	}
 	_, _ = run(ctx, "systemctl", "stop", timerUnit(id)+".timer")
 	_ = os.Remove(pendingPath())

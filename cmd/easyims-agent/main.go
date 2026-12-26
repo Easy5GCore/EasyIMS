@@ -90,6 +90,7 @@ func run(cfgPath, serviceUser string) error {
 		log.Warn("host jobs unavailable", "err", err)
 	} else {
 		srv.SetHostjobs(relenv.Executor(cfg))
+		srv.SetOSNode(relenv.OSNode(cfg))
 	}
 	eng := backup.NewEngine(cfg, version.Version, log)
 	if err := eng.Init(); err != nil {

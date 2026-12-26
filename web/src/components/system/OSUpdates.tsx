@@ -37,6 +37,8 @@ import {
   Th,
 } from "@/components/ui";
 import { withBase } from "@/lib/env";
+import { ShutdownButton, SwitchFirst, UpdateRun, usePowerRole } from "@/components/system/OSPower";
+import { powerBody } from "@/lib/ossettings";
 
 /** useOSUpdates reads GET /system/os-updates (needs system.read). */
 export function useOSUpdates() {
@@ -226,6 +228,13 @@ export function OSUpdatesCard() {
                 <span className="text-fg-muted">No reboot is pending; you can still reboot the host.</span>
               </div>
             )}
+            {can("system.write") || can("system.read") ? <UpdateRun /> : null}
+            {canPower && (
+              <div className="flex flex-wrap items-center gap-3">
+                <ShutdownButton />
+                <span className="text-fg-muted">The host stays off until the hypervisor starts it again.</span>
+              </div>
+            )}
             <p className="text-xs text-fg-muted">
               The policy lives in /etc/needrestart/conf.d/50-easyims.conf and
               /etc/apt/apt.conf.d/52easyims-os-updates; install.sh restores them. Services EasyIMS does not
@@ -285,8 +294,10 @@ function RebootDialog({
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
   const ov = useImsOverview(open);
+  const role = usePowerRole();
+  const [first, setFirst] = useState(true);
   const reboot = useMutation({
-    mutationFn: () => unwrap(api.POST("/system/reboot", { body: { acknowledge: true, reason: reason.trim() || undefined } })),
+    mutationFn: () => unwrap(api.POST("/system/reboot", { body: powerBody(role.data, first, reason) })),
     onSuccess: () => {
       setTyped("");
       setReason("");
@@ -317,6 +328,7 @@ function RebootDialog({
         Every active call ends and every phone must register again. The web UI is unavailable until the host is
         back, usually one to two minutes.
       </p>
+      <SwitchFirst role={role.data} value={first} onChange={setFirst} />
       <div className="mt-3 space-y-3">
         <Field label="Reason (optional)">
           <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Recorded in the audit log" />

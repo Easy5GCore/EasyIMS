@@ -288,6 +288,19 @@ func (c *Client) TimeApply(ctx context.Context, req TimeApplyRequest) (*TimeStat
 	return &out, c.do(ctx, "POST", "/v1/host/time", req, &out)
 }
 
+// TimeSync makes chrony measure its sources at once and step the clock to
+// them.
+func (c *Client) TimeSync(ctx context.Context) (*TimeState, error) {
+	var out TimeState
+	return &out, c.do(ctx, "POST", "/v1/host/time/sync", struct{}{}, &out)
+}
+
+// TimeSet sets the host's clock by hand; refused while it follows NTP.
+func (c *Client) TimeSet(ctx context.Context, req TimeSetRequest) (*TimeState, error) {
+	var out TimeState
+	return &out, c.do(ctx, "POST", "/v1/host/time/set", req, &out)
+}
+
 // TimeCore writes the linked core's NTP servers as this host's preferred
 // chrony sources (empty: none) and reloads chrony's sources when they
 // changed; the state after.

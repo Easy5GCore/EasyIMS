@@ -1,0 +1,1 @@
+systemd-run --unit=easycore-reboot --description=Operator reboot --on-active=5s /usr/bin/systemctl reboot
