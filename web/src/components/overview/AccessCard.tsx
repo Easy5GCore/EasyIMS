@@ -14,13 +14,15 @@ import { Dot, ErrorBox, Tip } from "@/components/ui";
 import { useHealth } from "@/routes/health";
 import { type Overview, useImsOverview } from "./ImsTraffic";
 import { Cell, N, Split, drill, type Tone } from "./parts";
+import { useLiveQuery } from "@/lib/live";
 
 export function useCallAccess(enabled: boolean) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:call-access-usage",
     queryKey: ["call-access-usage"],
     queryFn: () => unwrap(api.GET("/call-records-access-usage")),
     enabled,
-    refetchInterval: 30_000,
+    refetchInterval: 5000,
   });
 }
 

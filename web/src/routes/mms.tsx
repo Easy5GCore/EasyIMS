@@ -58,6 +58,7 @@ import {
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
+import { useLiveQuery } from "@/lib/live";
 
 type MMS = Schemas["MMS"];
 type MMSState = Schemas["MMSState"];
@@ -141,10 +142,11 @@ export function MMSPage() {
   const search = useSearch({ strict: false }) as { section?: string };
   const linked = sections.find((s) => s.key === search.section && s.key !== "review" && s.key !== "deploy")?.key;
   const st = useQuery({ queryKey: ["mms"], queryFn: () => unwrap(api.GET("/mms")) });
-  const status = useQuery({
+  const status = useLiveQuery({
+    topic: "status:mms",
     queryKey: ["mms-status"],
     queryFn: () => unwrap(api.GET("/mms/status")),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
   });
   const [work, setWork] = useState<MMS>();
   const [base, setBase] = useState<string>();
@@ -642,7 +644,7 @@ function MessagesSection() {
           params: { query: { limit: 200, ...(deferred ? { number: deferred } : {}), ...(stateFilter ? { state: stateFilter } : {}) } },
         }),
       ),
-    refetchInterval: 10_000,
+    refetchInterval: 5_000,
   });
   const rows = q.data ?? [];
   return (

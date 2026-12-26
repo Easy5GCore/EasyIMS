@@ -78,6 +78,7 @@ import {
 } from "@/components/ui";
 import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
+import { useLiveQuery } from "@/lib/live";
 import { useJob } from "@/components/config/JobProgress";
 import { ListEditor, SwitchRow } from "@/components/pstn/common";
 import { RecordsTab } from "@/components/charging/Records";
@@ -1809,10 +1810,11 @@ function GrafanaLink() {
 }
 
 function StatusTab({ state }: { state: ChargingState }) {
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:charging",
     queryKey: ["charging-status"],
     queryFn: () => unwrap(api.GET("/charging/status")),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
   });
   const s = q.data;
   return (

@@ -1,4 +1,5 @@
-import { withBase } from './env'
+import { base } from './env'
+import { wsUrl } from './livelogic'
 // A single shared WebSocket to /api/v1/ws with topic subscriptions and
 // automatic reconnect. Topics: "jobs", "job:<id>", "config:<component>",
 // "logs:<unit>", "logs:?<filter query>" (central log), "services".
@@ -23,8 +24,7 @@ class Socket {
   state: SocketState = 'idle'
 
   private url() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${proto}//${location.host}${withBase('/api/v1/ws')}`
+    return wsUrl(location.protocol, location.host, base)
   }
 
   private connect() {

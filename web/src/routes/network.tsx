@@ -60,6 +60,7 @@ import { RoutingTab } from "@/routes/network/routing/RoutingTab";
 import { useRoutingStatus } from "@/routes/network/routing/status";
 import { fmtUptime, stateTone as routingTone, summary as routingSummary, transitBadge } from "@/lib/routing";
 import { listText, parseList } from "@/lib/listfield";
+import { useLiveQuery } from "@/lib/live";
 
 const DiffViewer = lazy(() =>
   import("@/components/monaco/editors").then((m) => ({
@@ -142,7 +143,8 @@ export function NetworkPage() {
     data: st,
     error,
     isLoading,
-  } = useQuery({
+  } = useLiveQuery({
+    topic: "status:network",
     queryKey: ["network"],
     queryFn: () => unwrap(api.GET("/network")),
     refetchInterval: 3000,
@@ -1869,10 +1871,11 @@ const txLabel = {
 } as const;
 
 function HistoryTab() {
-  const { data, error, isLoading } = useQuery({
+  const { data, error, isLoading } = useLiveQuery({
+    topic: "status:network-tx",
     queryKey: ["network-tx"],
     queryFn: () => unwrap(api.GET("/network/transactions")),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
   });
   if (isLoading) return <Spinner />;
   if (error) return <ErrorBox error={error} />;

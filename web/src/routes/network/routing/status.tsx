@@ -21,6 +21,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { useLiveQuery } from "@/lib/live";
 
 type Status = Schemas["NetworkRoutingStatus"];
 type BGPNeighbor = Schemas["NetworkBGPNeighbor"];
@@ -28,7 +29,8 @@ type Routing = Schemas["NetworkRouting"];
 
 /** The neighbor states, every few seconds (2 s while a change is pending). */
 export function useRoutingStatus(on: boolean, pending: boolean) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:routing",
     queryKey: ["routing-status"],
     queryFn: () => unwrap(api.GET("/network/routing/status")),
     enabled: on,
@@ -577,13 +579,14 @@ export function LearnedCard() {
     queryKey: ["routing-rib", proto],
     queryFn: () => unwrap(api.GET("/network/routing/rib", { params: { query: { protocol: proto } } })),
     enabled: view === "rib",
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
-  const ospf = useQuery({
+  const ospf = useLiveQuery({
+    topic: "status:routing-ospf-routes",
     queryKey: ["routing-ospf-routes"],
     queryFn: () => unwrap(api.GET("/network/routing/ospf/routes")),
     enabled: view === "ospf",
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   return (
     <Card>
@@ -712,10 +715,11 @@ export function LearnedCard() {
 
 /** EventsCard is the last neighbor transitions, linking to the logs. */
 export function EventsCard() {
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:routing-events",
     queryKey: ["routing-events"],
     queryFn: () => unwrap(api.GET("/network/routing/events", { params: { query: { limit: 50 } } })),
-    refetchInterval: 10000,
+    refetchInterval: 3000,
   });
   return (
     <Card>

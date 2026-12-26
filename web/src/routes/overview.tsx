@@ -21,21 +21,24 @@ import { CoreCard } from "@/components/overview/CoreCard";
 import { Functions } from "@/components/overview/Functions";
 import { Kpis } from "@/components/overview/Kpis";
 import { Cell, Meter, N, Split, SplitCard } from "@/components/overview/parts";
+import { useLiveQuery } from "@/lib/live";
 
 export function OverviewPage() {
   const can = useCan();
-  const sys = useQuery({
+  const sys = useLiveQuery({
+    topic: "status:system",
     queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
     enabled: can("system.read"),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
   });
-  const jobs = useQuery({
+  const jobs = useLiveQuery({
+    topic: "status:jobs-recent",
     queryKey: ["jobs", "recent"],
     queryFn: () =>
       unwrap(api.GET("/jobs", { params: { query: { limit: 8 } } })),
     enabled: can("jobs.read"),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
   });
   const changes = useQuery({
     queryKey: ["changes", "recent"],
@@ -44,11 +47,12 @@ export function OverviewPage() {
     enabled: can("config.read"),
   });
 
-  const backup = useQuery({
+  const backup = useLiveQuery({
+    topic: "status:backup",
     queryKey: ["backup-status"],
     queryFn: () => unwrap(api.GET("/backup/status")),
     enabled: can("backup.full"),
-    refetchInterval: 60_000,
+    refetchInterval: 5000,
   });
   const bs = backup.data;
   const h = sys.data?.host;

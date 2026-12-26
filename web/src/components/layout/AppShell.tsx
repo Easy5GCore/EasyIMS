@@ -52,6 +52,7 @@ import navShared from "@/lib/nav.shared.json" with { type: "json" };
 import { embed, withBase } from "@/lib/env";
 import { useEmbedBridge } from "@/lib/embed";
 import { ManagedBanner, ReadOnlyGate } from "@/components/owner/Managed";
+import { useLiveQuery } from "@/lib/live";
 
 type NavItem = {
   to: string;
@@ -406,11 +407,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, toggleSection] = useCollapsedSections();
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => setMobileOpen(false), [path]);
-  const { data: sys } = useQuery({
+  const { data: sys } = useLiveQuery({
+    topic: "status:system",
     queryKey: ["system"],
     queryFn: () => unwrap(api.GET("/system")),
     enabled: can("system.read"),
-    refetchInterval: 30_000,
+    refetchInterval: 5000,
   });
 
   useEmbedBridge();

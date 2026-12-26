@@ -22,7 +22,7 @@ export function useDevices(provided?: readonly DeviceInfo[]) {
     queryKey: ["devices"],
     queryFn: () => unwrap(api.GET("/devices")),
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: 5_000,
     retry: false,
   });
   return deviceIndex(provided ?? ((q.data?.devices ?? []) as DeviceInfo[]));

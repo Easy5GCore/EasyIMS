@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/paulmataruso/easyims/internal/live"
 	"log/slog"
 	"net"
 	"net/http"
@@ -65,6 +66,7 @@ type Deps struct {
 	Agent   *agentapi.Client
 	Jobs    *jobs.Runner
 	Hub     *ws.Hub
+	Live    *live.Manager
 	Config2 *configengine.Engine
 	Secrets *secretstore.Store
 	IMS     *ims.Provisioner
@@ -118,6 +120,7 @@ type Server struct {
 	smsSend *smssend.Service
 	d       Deps
 	api     huma.API
+	inner   http.Handler // the whole router, for the live status producers
 	// overview caches the Overview page's figures.
 	overview overviewCache
 	// Opened subscriber backups and uploaded Open5GS dumps: they hold SIM
@@ -253,6 +256,8 @@ func NewServer(d Deps) *Server {
 // Handler builds the HTTP handler.
 func (s *Server) Handler() http.Handler {
 	h := s.handler()
+	s.inner = h
+	s.registerLive()
 	go func() {
 		for range time.Tick(time.Minute) {
 			s.subOpen.sweep()
@@ -279,6 +284,7 @@ func (s *Server) handler() http.Handler {
 	r.Route("/api/v1", func(ar chi.Router) {
 		ar.Use(s.authenticate)
 		ar.Use(s.csrf)
+		ar.Use(s.liveAfterWrite)
 		ar.Use(compressConfig)
 		ar.Get("/ws", s.serveWS)
 		// huma's own docs page loads its renderer from a CDN, which an
@@ -485,7 +491,7 @@ func (s *Server) requestLog(next http.Handler) http.Handler {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
-		if r.URL.Path == "/healthz" || !strings.HasPrefix(r.URL.Path, "/api/") {
+		if r.URL.Path == "/healthz" || !strings.HasPrefix(r.URL.Path, "/api/") || r.Header.Get(liveHeader) != "" {
 			return
 		}
 		s.d.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
@@ -627,5 +633,17 @@ func compressConfig(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// liveAfterWrite refreshes the live status once a write (a deploy, a service
+// action, a pairing step...) has been answered, so the page shows the result
+// in about a second instead of at the next poll.
+func (s *Server) liveAfterWrite(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if s.d.Live != nil && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+			s.d.Live.ChangedAll()
+		}
 	})
 }

@@ -43,6 +43,8 @@ type Hub struct {
 	clients map[*client]struct{}
 	streams map[string]*stream // topic -> running on-demand stream
 	starter StreamStarter
+	replay  func(topic string) (Event, bool)
+	observe func(Event)
 }
 
 type stream struct {
@@ -65,11 +67,22 @@ func NewHub(log *slog.Logger) *Hub {
 // SetStreamStarter installs the on-demand stream factory.
 func (h *Hub) SetStreamStarter(s StreamStarter) { h.starter = s }
 
+// SetReplay installs the lookup of a topic's current value: a client that
+// subscribes gets it at once (the status topics).
+func (h *Hub) SetReplay(f func(topic string) (Event, bool)) { h.replay = f }
+
+// SetObserver installs a function that sees every published event, so event
+// sources that already publish (jobs, config, services) can refresh status.
+func (h *Hub) SetObserver(f func(Event)) { h.observe = f }
+
 // Publish sends an event to every client subscribed to its topic, or to a
 // parent topic (subscribers of "jobs" receive "job:42").
 func (h *Hub) Publish(e Event) {
 	if e.TS.IsZero() {
 		e.TS = time.Now().UTC()
+	}
+	if h.observe != nil {
+		go h.observe(e)
 	}
 	parent := ""
 	if i := strings.IndexByte(e.Topic, ':'); i > 0 {
@@ -128,11 +141,20 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, authz Authorizer) {
 			switch m.Op {
 			case "subscribe":
 				if !c.authz(t) {
-					c.trySend(Event{Topic: t, Type: "error", Data: "forbidden"})
+					typ := "error"
+					if strings.HasPrefix(t, "status:") {
+						typ = "denied"
+					}
+					c.trySend(Event{Topic: t, Type: typ, Data: "forbidden"})
 					continue
 				}
 				h.subscribe(c, t)
 				c.trySend(Event{Topic: t, Type: "subscribed"})
+				if h.replay != nil {
+					if ev, ok := h.replay(t); ok {
+						c.trySend(ev)
+					}
+				}
 			case "unsubscribe":
 				h.unsubscribe(c, t)
 			}

@@ -78,6 +78,7 @@ import {
 } from "@/components/pstn/sections";
 import { SetupWizard } from "@/components/pstn/wizard";
 import { PBXSection, RulesSection } from "@/components/pstn/rules";
+import { useLiveQuery } from "@/lib/live";
 
 type PSTNStatus = Schemas["PSTNStatus"];
 type CarrierStatus = Schemas["CarrierStatus"];
@@ -134,10 +135,11 @@ export function PSTNPage() {
     queryKey: ["pstn"],
     queryFn: () => unwrap(api.GET("/pstn")),
   });
-  const status = useQuery({
+  const status = useLiveQuery({
+    topic: "status:pstn",
     queryKey: ["pstn-status"],
     queryFn: () => unwrap(api.GET("/pstn/status")),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
   });
   const [work, setWork] = useState<PSTN>();
   const [base, setBase] = useState<string>();

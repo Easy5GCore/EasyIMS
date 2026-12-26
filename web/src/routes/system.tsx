@@ -36,6 +36,7 @@ import {
   Th,
 } from "@/components/ui";
 import { withBase } from "@/lib/env";
+import { useLiveQuery } from "@/lib/live";
 
 type Tab = "time" | "host" | "tls" | "backup";
 const tabs: Tab[] = ["time", "host", "tls", "backup"];
@@ -119,10 +120,11 @@ function CoreTimeCard({ data, write }: { data: Schemas["HostTime"] | undefined; 
 
 function TimeTab({ write }: { write: boolean }) {
   const qc = useQueryClient();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:host-time",
     queryKey: ["host-time"],
     queryFn: () => unwrap(api.GET("/system/time")),
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
   const [draft, setDraft] = useState<TimeSettings>();
   const [allowText, setAllowText] = useState("");

@@ -59,6 +59,7 @@ import { HistoryButton } from "@/components/history/SettingsHistory";
 import { DeployStep, ReviewStep } from "@/components/config/SiteDeploy";
 import { useJob } from "@/components/config/JobProgress";
 import { ListsSection, SendHistorySection, SendLimitsSection, SendSection } from "@/routes/sms-send";
+import { useLiveQuery } from "@/lib/live";
 
 type SMSC = Schemas["SMSC"];
 type SMSState = Schemas["SMSState"];
@@ -141,10 +142,11 @@ export function SMSPage() {
   const search = useSearch({ strict: false }) as { section?: string };
   const linked = sections.find((s) => s.key === search.section && s.key !== "review" && s.key !== "deploy")?.key;
   const st = useQuery({ queryKey: ["sms"], queryFn: () => unwrap(api.GET("/sms")) });
-  const status = useQuery({
+  const status = useLiveQuery({
+    topic: "status:sms",
     queryKey: ["sms-status"],
     queryFn: () => unwrap(api.GET("/sms/status")),
-    refetchInterval: 10_000,
+    refetchInterval: 5000,
   });
   const [work, setWork] = useState<SMSC>();
   const [base, setBase] = useState<string>();
@@ -558,7 +560,7 @@ function MessagesSection() {
           params: { query: { limit: 200, ...(deferred ? { number: deferred } : {}), ...(statusFilter ? { status: statusFilter } : {}) } },
         }),
       ),
-    refetchInterval: 10_000,
+    refetchInterval: 5_000,
   });
   return (
     <Card>
@@ -759,7 +761,8 @@ function QueueSection() {
   const qc = useQueryClient();
   const [open, setOpen] = useState<Message>();
   const [cancel, setCancel] = useState<Message>();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:sms-queue",
     queryKey: ["sms-queue"],
     queryFn: () => unwrap(api.GET("/sms/queue", { params: { query: { limit: 500 } } })),
     refetchInterval: 5_000,
@@ -856,10 +859,11 @@ function QueueSection() {
 /* ---------- Registrations ---------- */
 
 function RegistrationsSection() {
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:sms-registrations",
     queryKey: ["sms-registrations"],
     queryFn: () => unwrap(api.GET("/sms/registrations")),
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
   const rows = (q.data ?? []).filter((r: Registration) => r.current);
   return (

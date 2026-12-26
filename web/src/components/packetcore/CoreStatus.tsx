@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, CheckCircle2, Info, Plus, Trash2 } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { fmtRelative } from "@/lib/utils";
@@ -14,6 +13,7 @@ import {
   Select,
 } from "@/components/ui";
 import { Cell, N, Split } from "@/components/overview/parts";
+import { useLiveQuery } from "@/lib/live";
 
 // The packet core's read-only status, from the core functions' own
 // Prometheus metrics (GET /packet-core/status). Shown on the Packet core
@@ -31,11 +31,12 @@ export const nfNames: Record<MetricsTarget["nf"], string> = {
 };
 
 export function useCoreStatus(enabled: boolean) {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:core-status",
     queryKey: ["packet-core-status"],
     queryFn: () => unwrap(api.GET("/packet-core/status")),
     enabled,
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
 }
 

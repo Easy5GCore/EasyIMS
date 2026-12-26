@@ -31,6 +31,8 @@ type Service struct {
 	Opts    SendOptions
 	Log     *slog.Logger
 	Gather  GatherFunc
+	// Changed, when set, is called after a tick moved the alert state.
+	Changed func()
 	// Now is the clock (tests set it).
 	Now func() time.Time
 
@@ -127,6 +129,9 @@ func (s *Service) Tick(ctx context.Context) {
 	}
 	for _, n := range notices {
 		s.Dispatch(ctx, n)
+	}
+	if (changed || len(notices) > 0) && s.Changed != nil {
+		s.Changed()
 	}
 }
 

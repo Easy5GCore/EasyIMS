@@ -30,6 +30,9 @@ func (s *Server) initAlerts() {
 		return
 	}
 	s.alerts.svc = &alerts.Service{Store: alerts.NewStore(s.d.DB), Log: s.d.Log, Gather: s.alertGather}
+	if s.d.Live != nil {
+		s.alerts.svc.Changed = func() { s.d.Live.Changed("status:alerts") }
+	}
 	if s.d.Secrets != nil {
 		s.alerts.svc.Secrets = s.d.Secrets
 	}

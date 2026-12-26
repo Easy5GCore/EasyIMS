@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { type Schemas } from "@/lib/api";
 import { api, unwrap } from "@/lib/api";
@@ -16,14 +15,16 @@ import {
 import { Badge, Callout, Card, CardHeader, Spinner } from "@/components/ui";
 import { JobSteps, useJob } from "@/components/config/JobProgress";
 import { KV } from "./shared";
+import { useLiveQuery } from "@/lib/live";
 
 type Preview = Schemas["HandoverPreview"];
 
 export function useHandover() {
-  return useQuery({
+  return useLiveQuery({
+    topic: "status:dns-handover",
     queryKey: ["dns-handover"],
     queryFn: () => unwrap(api.GET("/dns/handover")),
-    refetchInterval: (q) => (q.state.data?.busy ? 2000 : 20_000),
+    refetchInterval: 3000,
   });
 }
 

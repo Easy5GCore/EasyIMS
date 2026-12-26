@@ -9,6 +9,7 @@ import { DISSOLVE_PHRASE, forceReleasePhrase, peerSilentNow, typedOK } from "@/l
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, ErrorBox, Field, Input, Spinner, Table, Td, Th, Tip } from "@/components/ui";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { PRODUCT, ProgressSteps, type Progress } from "@/components/ha/shared";
+import { useLiveQuery } from "@/lib/live";
 
 /** Code shows a command to run as root. */
 export function Code({ children }: { children: string }) {
@@ -76,10 +77,11 @@ export function HAActions({ status, maintenanceReason, onReplace }: { status: HA
       setDRunning(true);
     },
   });
-  const op = useQuery({
+  const op = useLiveQuery({
+    topic: "status:ha-operation",
     queryKey: ["ha-operation"],
     queryFn: () => unwrap(api.GET("/ha/operation")),
-    refetchInterval: dRunning ? 2_000 : false,
+    refetchInterval: 2_000,
     enabled: dRunning,
     retry: true,
   });

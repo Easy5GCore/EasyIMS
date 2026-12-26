@@ -319,7 +319,7 @@ export function SendProgress({ id, onClose }: { id: number; onClose?: () => void
   const q = useQuery({
     queryKey: ["sms-send", id],
     queryFn: () => unwrap(api.GET("/sms/sends/{id}", { params: { path: { id } } })),
-    refetchInterval: (r) => (r.state.data && active(r.state.data) ? 1500 : r.state.data?.counts.submitted ? 8000 : false),
+    refetchInterval: (r) => (r.state.data && active(r.state.data) ? 1500 : r.state.data?.counts.submitted ? 5000 : false),
   });
   const s = q.data;
   const recs = useQuery({

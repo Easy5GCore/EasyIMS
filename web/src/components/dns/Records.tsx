@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
 import { api, unwrap } from "@/lib/api";
@@ -19,14 +19,16 @@ import {
   Tip,
 } from "@/components/ui";
 import { KV } from "./shared";
+import { useLiveQuery } from "@/lib/live";
 
 export function RecordsTab() {
   const can = useCan();
   const qc = useQueryClient();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:dns-records",
     queryKey: ["dns-records"],
     queryFn: () => unwrap(api.GET("/dns/records")),
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
   const publish = useMutation({
     mutationFn: () => unwrap(api.POST("/dns/publish")),

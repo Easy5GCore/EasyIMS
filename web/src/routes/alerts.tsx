@@ -54,6 +54,7 @@ import {
   type AlertRule,
   type ChannelKind,
 } from "@/lib/alerts";
+import { useLiveQuery } from "@/lib/live";
 
 type TabKey = "channels" | "rules" | "history";
 
@@ -632,10 +633,11 @@ function HistoryTab() {
   const [state, setState] = useState("");
   const [failed, setFailed] = useState(false);
   const [offset, setOffset] = useState(0);
-  const active = useQuery({
+  const active = useLiveQuery({
+    topic: "status:alerts",
     queryKey: ["alerts", "active"],
     queryFn: () => unwrap(api.GET("/alerts/active")),
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
   const hist = useQuery({
     queryKey: ["alerts", "history", state, failed, offset],

@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileCog } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { modeLabel } from "@/lib/easydns";
 import { Badge, Button, Card, CardHeader, ErrorBox, Spinner } from "@/components/ui";
 import { KV } from "./shared";
+import { useLiveQuery } from "@/lib/live";
 
 const DNS_MODE_WORDS: Record<string, string> = {
   bind: "BIND is the IMS's DNS: it serves the IMS, EPC and 5GC zones on this host.",
@@ -13,10 +13,11 @@ const DNS_MODE_WORDS: Record<string, string> = {
 };
 
 export function BindTab() {
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:dns-bind",
     queryKey: ["dns-bind"],
     queryFn: () => unwrap(api.GET("/dns/bind")),
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
   });
   if (q.isLoading) return <Spinner />;
   if (!q.data) return <ErrorBox error={q.error} />;

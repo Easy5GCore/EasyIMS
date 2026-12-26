@@ -62,6 +62,7 @@ import {
   Td,
   Th,
 } from "@/components/ui";
+import { useLiveQuery } from "@/lib/live";
 
 const pageSize = 50;
 const fetchPage = 500;
@@ -159,21 +160,22 @@ export function SubscribersPage() {
       return { items, total };
     },
     placeholderData: keepPreviousData,
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
   const canAccess = can("services.read");
-  const { data: ueAccess } = useQuery({
+  const { data: ueAccess } = useLiveQuery({
+    topic: "status:ue-access",
     queryKey: ["ue-access", "all"],
     queryFn: () => unwrap(api.GET("/ims/ue-access")),
     enabled: canAccess,
-    refetchInterval: 15_000,
+    refetchInterval: 5000,
     retry: false,
   });
   // Voicemail (ADR-0033): the column shows only when mailboxes exist.
   const { data: boxes } = useQuery({
     queryKey: ["voicemail", "mailboxes"],
     queryFn: () => unwrap(api.GET("/voicemail/mailboxes")),
-    refetchInterval: 30_000,
+    refetchInterval: 5_000,
     retry: false,
   });
   const mailbox = new Map((boxes ?? []).map((b) => [b.imsi, b]));

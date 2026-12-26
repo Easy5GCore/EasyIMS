@@ -74,6 +74,7 @@ import {
   type TestPhoneRun,
   type TestPhoneSettings,
 } from "@/lib/testphone";
+import { useLiveQuery } from "@/lib/live";
 
 const tabs = [
   { key: "status", title: "Status", icon: Activity },
@@ -323,13 +324,14 @@ function StatusCard({ manage }: { manage: boolean }) {
 function useCurrentCall() {
   const can = useCan();
   const qc = useQueryClient();
-  const q = useQuery({
+  const q = useLiveQuery({
+    topic: "status:testphone-call",
     queryKey: ["testphone-call"],
     queryFn: () => unwrap(api.GET("/testphone/calls/current")),
     enabled: can("testphone.read"),
     // The websocket says when to refetch; while a call is up the counters
     // also move every second, so poll then.
-    refetchInterval: (query) => (query.state.data?.call?.active ? 1000 : false),
+    refetchInterval: 1000,
   });
   const active = !!q.data?.call?.active;
   const [was, setWas] = useState(false);

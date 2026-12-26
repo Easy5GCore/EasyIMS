@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { MoreHorizontal, Play, RefreshCw, RotateCw, ScrollText, Server, Square } from 'lucide-react'
 import { api, errorMessage, unwrap, type ServiceInfo } from '@/lib/api'
@@ -8,6 +8,7 @@ import { useCan } from '@/lib/auth'
 import { fmtBytes, fmtRelative } from '@/lib/utils'
 import { Page } from '@/components/layout/AppShell'
 import { Badge, Button, Card, Confirm, Dot, Empty, ErrorBox, Menu, MenuItem, MenuSeparator, PageHeader, Spinner, Table, Td, Th } from '@/components/ui'
+import { useLiveQuery } from '@/lib/live'
 
 export function serviceTone(s: { active_state: string; load_state: string }) {
   if (s.load_state === 'not-found') return 'neutral' as const
@@ -42,7 +43,7 @@ export function serviceLabel(s: { name: string; active_state: string; sub_state:
 type Action = 'start' | 'stop' | 'restart' | 'reload' | 'enable' | 'disable'
 
 export function useServices() {
-  return useQuery({ queryKey: ['services'], queryFn: () => unwrap(api.GET('/services')), refetchInterval: 5000 })
+  return useLiveQuery({ topic: "status:services", queryKey: ['services'], queryFn: () => unwrap(api.GET('/services')), refetchInterval: 5000 })
 }
 
 export function ServicesPage() {
