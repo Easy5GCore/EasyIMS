@@ -63,6 +63,16 @@ func (s *Server) grafanaProxy() http.Handler {
 		Principal:   func(r *http.Request) *auth.Principal { return principalFrom(r.Context()) },
 		DropCookies: []string{SessionCookie},
 		LoginPath:   "/login",
-		Log:         s.d.Log,
+		// Behind EasyManager's /p/<seg> proxy Grafana's pages and redirects are
+		// rewritten to live under the prefix.
+		Prefix: grafanaPrefix,
+		Log:    s.d.Log,
 	})
+}
+
+// grafanaPrefix is the proxy prefix Grafana's pages are rewritten to
+// (EasyManager's /p/<seg>), by the same validation the UI's base path uses;
+// "" for no header or an invalid one.
+func grafanaPrefix(r *http.Request) string {
+	return easyEnvOf(r).Base
 }
