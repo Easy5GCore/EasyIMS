@@ -13934,6 +13934,30 @@ export interface components {
             /** Format: int64 */
             v: number;
         };
+        OwnerManagerNode: {
+            /** @description SHA-256 fingerprint of the node's HTTPS certificate */
+            fingerprint: string;
+            /**
+             * @description The node's health as EasyManager last told
+             * @enum {string}
+             */
+            health?: "ok" | "failing" | "unknown" | "";
+            /** @description The node's loopback /32 */
+            loopback?: string;
+            /** @description The node's management address */
+            management?: string;
+            /** @description The node's name */
+            name?: string;
+            /**
+             * @description The node's role in EasyManager's pair, as EasyManager last told (empty: not told)
+             * @enum {string}
+             */
+            role?: "active" | "standby" | "unknown" | "";
+            /** @description The node's address on the transit network */
+            transit?: string;
+            /** @description The node's web/API base URL (https) */
+            url: string;
+        };
         OwnerNewCode: {
             /**
              * Format: uri
@@ -14022,8 +14046,8 @@ export interface components {
             management?: string;
             /** @description The owning EasyManager's display name */
             name: string;
-            /** @description EasyManager's nodes: API URL and certificate pin each */
-            nodes: components["schemas"]["OwnerNode"][];
+            /** @description EasyManager's nodes: API URL and certificate pin each, and for a pair each node's role, addresses and health as EasyManager last told */
+            nodes: components["schemas"]["OwnerManagerNode"][];
             /** @description easymanager */
             product: string;
             /** @description The owner token's prefix (eims_<prefix>_...); never the token */
@@ -14136,7 +14160,7 @@ export interface components {
              */
             management?: string;
             name: string;
-            nodes: components["schemas"]["OwnerNode"][];
+            nodes: components["schemas"]["OwnerManagerNode"][];
             product?: string;
             /**
              * @description EasyManager's transit IP address (optional)
