@@ -897,6 +897,9 @@ func RenderFRR(m Model, in FRRInput) FRRFiles {
 		w.l(" ospf router-id %s", rid)
 		w.l(" log-adjacency-changes")
 		w.l(" max-metric router-lsa administrative")
+		// Originate a changed router-LSA within 100 ms, not FRR's 5 s
+		// default: an HA release's withdrawal reaches the peer at once.
+		w.l(" timers throttle lsa all 100")
 		if len(ospfExp4) > 0 {
 			w.l(" redistribute static route-map %s", rmOSPFExp)
 		}
