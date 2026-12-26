@@ -11,11 +11,23 @@
 #
 # Run it from the extracted release directory:
 #   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes] [--answers FILE]
+#                     [--upgrade] [--offline] [--job ID]
 #
 # Unattended (cloud-init): --answers FILE reads a JSON answer file (the address,
 # the host name, a preseeded setup token hash, the owner preseed for claim at
 # birth; see packaging/answers.sh and docs/guides/unattended-install.md), so the
 # node comes up with no shell and EasyManager finishes the setup by API.
+#
+# Upgrade from a pushed release (EasyManager, POST /system/upgrade; the node's
+# root agent runs exactly this):
+#   sudo ./install.sh --yes --upgrade --offline --job ID
+# --upgrade refuses a host with no EasyIMS on it and never prompts;
+# --offline uses only what is in the release directory (the prebuilt Kamailio
+# modules, the pyHSS source and wheels, no GitHub, no PyPI, no third-party
+# package repositories; Ubuntu's own archive may still be asked for a package
+# that is missing); --job ID prints "EASYJOB progress=N step=..." lines the
+# agent turns into the job's progress. Over SSH this is still the break-glass
+# way: extract the tarball and run it by hand.
 #
 # Running it again upgrades EasyIMS in place: configuration, the database,
 # the encryption key and a deployed IMS are kept. Only the EasyIMS API and
@@ -59,6 +71,9 @@ OBSERVABILITY=1
 PORT_SET=0
 ANSWERS=""
 KEEP_ANSWERS=0
+UPGRADE=0
+OFFLINE="${EASY_OFFLINE:-0}"
+JOB=""
 
 usage() {
 	cat <<'EOF'
@@ -75,6 +90,11 @@ Usage: sudo ./install.sh [options]
                        Flags win over the file. A file with an owner preseed is
                        shredded once its contents are in place (--keep-answers: not).
   --keep-answers       Do not shred the answer file.
+  --upgrade            Only upgrade an installed EasyIMS (refuse a first install); implies --yes.
+  --offline            Use only this release directory: the prebuilt Kamailio modules in
+                       kamailio/prebuilt, the pyHSS bundle in packaging/pyhss/offline, no GitHub,
+                       no PyPI and no third-party package repositories.
+  --job ID             Print "EASYJOB progress=N step=TEXT" lines for the node agent (job ID).
 EOF
 }
 
@@ -87,6 +107,9 @@ while [ $# -gt 0 ]; do
 	--no-observability) OBSERVABILITY=0; shift ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
+	--upgrade) UPGRADE=1; ASSUME_YES=1; shift ;;
+	--offline) OFFLINE=1; shift ;;
+	--job) JOB="${2:?--job needs an id}"; shift 2 ;;
 	-h | --help) usage; exit 0 ;;
 	*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
 	esac
@@ -94,7 +117,19 @@ done
 
 bold=$(tput bold 2>/dev/null || true)
 reset=$(tput sgr0 2>/dev/null || true)
-step() { printf '%s==>%s %s\n' "$bold" "$reset" "$*"; echo "==> $*" >>"$LOG"; }
+# step prints a heading; with --job it also prints the progress line the node
+# agent parses (10 to 95 over the 16 steps of an install, never past 95: the
+# agent adds the health gate and the final 100).
+STEPS_DONE=0
+step() {
+	local pct
+	printf '%s==>%s %s\n' "$bold" "$reset" "$*"
+	echo "==> $*" >>"$LOG"
+	STEPS_DONE=$((STEPS_DONE + 1))
+	pct=$((10 + STEPS_DONE * 85 / 16))
+	[ "$pct" -le 95 ] || pct=95
+	[ -z "$JOB" ] || printf 'EASYJOB progress=%d step=%s\n' "$pct" "$*"
+}
 note() { printf '    %s\n' "$*"; echo "    $*" >>"$LOG"; }
 die() {
 	printf 'install: %s\n' "$*" >&2
@@ -115,6 +150,13 @@ run() {
 # ---------------------------------------------------------------- pre-flight
 
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo ./install.sh)"
+case "$JOB" in *[!A-Za-z0-9]*) die "--job: the id must be letters and digits" ;; esac
+if [ "$UPGRADE" -eq 1 ]; then
+	[ -x /usr/bin/easyims-api ] && [ -f /etc/easyims/easyims.yaml ] ||
+		die "--upgrade: EasyIMS is not installed on this host (run ./install.sh without --upgrade for a first install)"
+	exec </dev/null
+fi
+if [ "$OFFLINE" -eq 1 ]; then export EASY_OFFLINE=1; fi
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
@@ -305,12 +347,20 @@ IMS_PKGS=(
 )
 
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q '^install ok installed$'; }
+# have_pkgs PKG...: every one is installed (offline, nothing then needs the archive).
+have_pkgs() { local p; for p in "$@"; do installed "$p" || return 1; done; }
 newly=()
 for p in "${IMS_PKGS[@]}"; do installed "$p" || newly+=("$p"); done
 
 step "Installing host services (MariaDB, Redis, chrony, nftables)"
-run apt_update
-run "${APT[@]}" install "${HOST_PKGS[@]}"
+host_pkgs_present=0
+if [ "$OFFLINE" -eq 1 ] && have_pkgs "${HOST_PKGS[@]}"; then
+	host_pkgs_present=1
+	note "offline: the host packages are installed"
+else
+	run apt_update
+fi
+[ "$host_pkgs_present" -eq 1 ] || run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service redis-server.service chrony.service
 
 # Crashes: systemd-coredump records each one in the journal (the Health page
@@ -327,7 +377,13 @@ if [ ! -e "$policy" ]; then
 	printf '#!/bin/sh\nexit 101\n' >"$policy" && chmod 0755 "$policy"
 	trap 'rm -f "$policy"' EXIT
 fi
-run "${APT[@]}" install "${IMS_PKGS[@]}"
+if [ "$OFFLINE" -eq 1 ] && [ "${#newly[@]}" -eq 0 ]; then
+	note "offline: the IMS packages are installed"
+else
+	# Offline, a package that is missing comes from Ubuntu's own archive only.
+	[ "$host_pkgs_present" -eq 0 ] || run apt_update
+	run "${APT[@]}" install "${IMS_PKGS[@]}"
+fi
 rm -f "$policy"
 trap - EXIT
 trap ha_note_on_exit EXIT
@@ -351,7 +407,9 @@ fi
 # The P-CSCF's IMS modules, compiled here from upstream master: Ubuntu's 6.0.5
 # leaks IPsec SAs and SPIs. Also Ubuntu's ims_auth, auth and cdp with fixes
 # (packaging/kamailio/README.md).
-run bash "$HERE/kamailio/build-pcscf-modules.sh"
+# A release pushed to a node carries them prebuilt (kamailio/prebuilt): used when
+# they were compiled against the kamailio package installed here.
+run env EASY_PREBUILT_DIR="$HERE/kamailio/prebuilt" bash "$HERE/kamailio/build-pcscf-modules.sh"
 
 # Dynamic routing (OSPF/BGP, ADR-0023): FRR and its exporter, stopped until
 # routing is turned on in Network, Dynamic routing.
@@ -359,7 +417,7 @@ step "Installing FRR (dynamic routing, off until set up)"
 run bash "$HERE/packaging/frr/install-frr.sh"
 
 step "Installing pyHSS"
-run bash "$HERE/packaging/pyhss/install-pyhss.sh"
+run env EASY_PREBUILT_DIR="$HERE/packaging/pyhss/offline" bash "$HERE/packaging/pyhss/install-pyhss.sh"
 
 # The SMSC, built with EasyIMS (VectorCore SMSC with EasyIMS's patches,
 # ADR-0027); EasyIMS configures and starts it when SMS is deployed.
@@ -381,6 +439,8 @@ run install -m 0755 "$HERE"/bin/easyims-api "$HERE"/bin/easyims-agent "$HERE"/bi
 run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.timer /etc/systemd/system/
 run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials
+# The release keys a pushed release is verified against (docs/guides/upgrade.md): empty until one is put there.
+run install -d -m 0755 -o root -g easyims /etc/easyims/release-keys.d
 # Full and subscriber backups (root only; see docs/guides/backup-and-restore.md).
 run install -d -m 0700 /var/lib/easyims-backups
 if [ -n "$ANSWERS" ]; then

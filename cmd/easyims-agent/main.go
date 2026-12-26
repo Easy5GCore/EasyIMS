@@ -18,6 +18,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/appconfig"
 	"github.com/paulmataruso/easyims/internal/backup"
 	"github.com/paulmataruso/easyims/internal/logging"
+	"github.com/paulmataruso/easyims/internal/relenv"
 	"github.com/paulmataruso/easyims/internal/version"
 )
 
@@ -84,6 +85,12 @@ func run(cfgPath, serviceUser string) error {
 	srv := agent.New(log, uids)
 	agent.HAPairEnv = haPairEnv(cfg, log)
 	agent.HAGUIPort = guiPort(cfg.HTTP.Listen)
+	// Typed host jobs: the release-push upgrade (release.stage, release.install ...).
+	if err := relenv.PrepareDirs(relenv.New(cfg), gid); err != nil {
+		log.Warn("host jobs unavailable", "err", err)
+	} else {
+		srv.SetHostjobs(relenv.Executor(cfg))
+	}
 	eng := backup.NewEngine(cfg, version.Version, log)
 	if err := eng.Init(); err != nil {
 		log.Warn("backups unavailable", "dir", eng.Dir, "err", err)

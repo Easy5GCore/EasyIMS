@@ -21,6 +21,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
+
 	"github.com/paulmataruso/easyims/internal/agentapi"
 	"github.com/paulmataruso/easyims/internal/backup"
 )
@@ -34,6 +36,8 @@ type Server struct {
 	backup      *backup.Engine
 	wd          *watchdog
 	guard       *hostGuard
+	// hostjobs is the root executor of the typed host jobs (hostjob.go).
+	hostjobs *hostjob.Executor
 }
 
 // New returns an agent server.
@@ -127,6 +131,8 @@ func (s *Server) Serve(ctx context.Context, socketPath string, socketGID int) er
 	mux.HandleFunc("POST /v1/host/guard/accept", s.handleHostGuardAccept)
 	s.haPairRoutes(mux)
 	s.backupRoutes(mux)
+	s.hostjobRoutes(mux)
+	go s.hostjobLoop(ctx)
 	s.voicemailRoutes(mux)
 	go s.rekeyWatchdog(ctx)
 
@@ -233,6 +239,7 @@ func statusFor(err error) (int, string) {
 }
 
 var (
+	errHostjobs = errors.New("host jobs are not configured")
 	errConflict = errors.New("conflict")
 	errInvalid  = errors.New("invalid request")
 )

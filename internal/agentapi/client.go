@@ -313,3 +313,9 @@ func (c *Client) Ringback(ctx context.Context, zone string) (*RingbackResponse, 
 	var out RingbackResponse
 	return &out, c.do(ctx, "POST", "/v1/ims/ringback", RingbackRequest{Zone: zone}, &out)
 }
+
+// DispatchHostjob asks the agent to start a queued host job now (it also
+// sweeps by itself every few seconds).
+func (c *Client) DispatchHostjob(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPost, "/v1/hostjobs/dispatch", map[string]string{"id": id}, nil)
+}

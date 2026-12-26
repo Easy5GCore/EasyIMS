@@ -141,94 +141,98 @@ var ownershipPolicy = map[string]opOwnership{
 	"putPacketCoreRouting":        {Area: owner.AreaLink},                                                                              // PUT /packet-core/core-routing
 	"putTestPhone":                {Exempt: "diagnostics: call trace and the test phone"},                                              // PUT /testphone
 	"putTraceSettings":            {Exempt: "diagnostics: call trace and the test phone"},                                              // PUT /trace/settings
-	"rebootHost":                  {Exempt: "power and service actions (operations, not configuration)"},                               // POST /system/reboot
-	"refreshBGPNeighbor":          {Area: owner.AreaNetwork},                                                                           // POST /network/routing/bgp/neighbors/{address}/refresh
-	"rekeyHAPairLink":             {Area: owner.AreaHA},                                                                                // POST /ha/rekey
-	"removeTestPhoneLines":        {Exempt: "diagnostics: call trace and the test phone"},                                              // DELETE /testphone/lines
-	"renamePasskey":               {Exempt: "local users, passwords, sign-in and tokens"},                                              // PATCH /auth/passkeys/{id}
-	"requeueMMSMessage":           {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // POST /mms/messages/{id}/requeue
-	"reseedHAStandby":             {Area: owner.AreaHA},                                                                                // POST /ha/reseed
-	"resendMailboxMWI":            {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /subscribers/{imsi}/voicemail/mwi
-	"resetTestPhoneLines":         {Exempt: "diagnostics: call trace and the test phone"},                                              // POST /testphone/reset-lines
-	"resetUserMFA":                {Exempt: "local users, passwords, sign-in and tokens"},                                              // POST /users/{id}/mfa/reset
-	"restartOSUpdateServices":     {Area: owner.AreaUpgrades},                                                                          // POST /system/os-updates/restart
-	"restoreFullBackup":           {Area: owner.AreaBackup},                                                                            // POST /backups/full/restore
-	"restoreRevision":             {Area: owner.AreaServices},                                                                          // POST /config/revisions/{id}/restore
-	"restoreSubscriberBackup":     {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /backups/subscribers/restore
-	"restoreTestPhoneServices":    {Exempt: "diagnostics: call trace and the test phone"},                                              // POST /testphone/services-test/restore
-	"retryHAPairing":              {Area: owner.AreaHA},                                                                                // POST /ha/pairing/session/retry
-	"retrySMSMessage":             {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // POST /sms/queue/{id}/retry
-	"revealMMSMessage":            {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // POST /mms/messages/{id}/reveal
-	"revealSMSMessage":            {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // POST /sms/messages/{id}/reveal
-	"revealSMSSend":               {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // POST /sms/sends/{id}/reveal
-	"revertBindingsTx":            {Area: owner.AreaSite},                                                                              // POST /ims/bindings/tx/{id}/revert
-	"revertDNSHandover":           {Area: owner.AreaDNS},                                                                               // POST /dns/handover/revert
-	"revertNetwork":               {Area: owner.AreaNetwork},                                                                           // POST /network/transactions/{id}/revert
-	"reviewBindings":              {Exempt: "read-only plan, check or preview"},                                                        // POST /ims/bindings/review
-	"reviewDraft":                 {Exempt: "read-only plan, check or preview"},                                                        // POST /config/components/{component}/review
-	"revokeMMSLink":               {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // DELETE /mms/phones/{msisdn}/token
-	"revokeToken":                 {Exempt: "local users, passwords, sign-in and tokens"},                                              // DELETE /tokens/{id}
-	"rollback":                    {Area: owner.AreaServices},                                                                          // POST /config/components/{component}/rollback
-	"rollbackHistory":             {Area: owner.AreaServices},                                                                          // POST /history/{kind}/versions/{id}/rollback
-	"rollbackSubscriberServices":  {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /subscribers/{imsi}/services/rollback
-	"rotateBackupTargetKey":       {Area: owner.AreaBackup},                                                                            // POST /backup/targets/{id}/rotate-key
-	"rotateSecret":                {Area: owner.AreaSecrets},                                                                           // POST /secrets/{name}/rotate
-	"runBackupNow":                {Area: owner.AreaBackup},                                                                            // POST /backup/schedule/run
-	"runHistoryScrub":             {Area: owner.AreaSecrets},                                                                           // POST /secrets/history-scrub
-	"runTestPhone":                {Exempt: "diagnostics: call trace and the test phone"},                                              // POST /testphone/run
-	"saveBindings":                {Area: owner.AreaSite},                                                                              // PUT /ims/bindings
-	"saveCharging":                {Area: owner.AreaCharging},                                                                          // PUT /charging
-	"saveIMSSite":                 {Area: owner.AreaSite},                                                                              // PUT /ims/site
-	"saveMMS":                     {Area: owner.AreaServices},                                                                          // PUT /mms
-	"saveMMTel":                   {Area: owner.AreaServices},                                                                          // PUT /mmtel
-	"savePSTN":                    {Area: owner.AreaPSTN},                                                                              // PUT /pstn
-	"saveSMS":                     {Area: owner.AreaServices},                                                                          // PUT /sms
-	"saveSMSSendSettings":         {Area: owner.AreaServices},                                                                          // PUT /sms/send/settings
-	"saveWiFi":                    {Area: owner.AreaServices},                                                                          // PUT /wifi
-	"scanOpen5GS":                 {Exempt: "read-only plan, check or preview"},                                                        // POST /open5gs/scan
-	"scanOpen5GSDump":             {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /open5gs/dumps/{id}/scan
-	"sendMMSTest":                 {Exempt: "diagnostics and test sends"},                                                              // POST /mms/test
-	"sendSMS":                     {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // POST /sms/send
-	"sendSMSTest":                 {Exempt: "diagnostics and test sends"},                                                              // POST /sms/test
-	"serviceAction":               {Exempt: "power and service actions (operations, not configuration)"},                               // POST /services/{unit}/action
-	"setHAMaintenance":            {Exempt: "maintenance on/off"},                                                                      // POST /ha/maintenance
-	"postHAPeerAudit":             {Exempt: "the standby sends the audit of its owner-token scope; MAC-signed by the pair key"},        // POST /ha/peer/audit
-	"setHATransitBFD":             {Area: owner.AreaHA},                                                                                // PUT /ha/settings/transit-bfd
-	"setHAUpstream":               {Area: owner.AreaHA},                                                                                // PUT /ha/settings/upstream
-	"setMMSStaticIP":              {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // PUT /mms/phones/{msisdn}/static-ip
-	"setMailboxPIN":               {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /subscribers/{imsi}/voicemail/pin
-	"setSecret":                   {Area: owner.AreaSecrets},                                                                           // PUT /secrets/{name}
-	"setSignInPolicy":             {Exempt: "local users, passwords, sign-in and tokens"},                                              // PUT /auth/policy
-	"setSubscriberDND":            {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // PUT /subscribers/{imsi}/services/dnd
-	"setSubscriberKeys":           {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // PUT /subscribers/{imsi}/keys
-	"setSubscriberSIMSecrets":     {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // PUT /subscribers/{imsi}/sim-secrets
-	"setSubscriberServices":       {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // PUT /subscribers/{imsi}/services
-	"setSubscriberServicesXML":    {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // PUT /subscribers/{imsi}/services/xml
-	"setSubscriberUtPassword":     {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // PUT /subscribers/{imsi}/services/ut-password
-	"setUserPassword":             {Exempt: "local users, passwords, sign-in and tokens"},                                              // POST /users/{id}/password
-	"setWatchdog":                 {Area: owner.AreaSite},                                                                              // PUT /ims/watchdog
-	"startCoreImport":             {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /packet-core/link/subscribers/import
-	"startHAPairing":              {Area: owner.AreaHA},                                                                                // POST /ha/pairing/session
-	"startTestPhoneServicesTest":  {Exempt: "diagnostics: call trace and the test phone"},                                              // POST /testphone/services-test
-	"startTrace":                  {Exempt: "diagnostics: call trace and the test phone"},                                              // POST /trace/start
-	"stopTrace":                   {Exempt: "diagnostics: call trace and the test phone"},                                              // POST /trace/stop
-	"switchoverHA":                {Area: owner.AreaHA},                                                                                // POST /ha/switchover
-	"switchoverHACluster":         {Area: owner.AreaHA},                                                                                // POST /ha/cluster/switchover
-	"testAlertChannel":            {Exempt: "diagnostics and test sends"},                                                              // POST /alerts/channels/{id}/test
-	"testBackupTarget":            {Exempt: "read-only plan, check or preview"},                                                        // POST /backup/targets/{id}/test
-	"testLogDestination":          {Exempt: "diagnostics and test sends"},                                                              // POST /logs/destinations/{id}/test
-	"testOSPFMTU":                 {Exempt: "diagnostics and test sends"},                                                              // POST /network/routing/ospf/mtu-test
-	"testPSTNNumber":              {Exempt: "read-only plan, check or preview"},                                                        // POST /pstn/test
-	"unlinkCoreLink":              {Area: owner.AreaLink},                                                                              // DELETE /packet-core/link
-	"updateAlertChannel":          {Area: owner.AreaSystem},                                                                            // PUT /alerts/channels/{id}
-	"updateBackupTarget":          {Area: owner.AreaBackup},                                                                            // PUT /backup/targets/{id}
-	"updateLogDestination":        {Area: owner.AreaSystem},                                                                            // PUT /logs/destinations/{id}
-	"updateRole":                  {Exempt: "local users, passwords, sign-in and tokens"},                                              // PUT /roles/{id}
-	"updateSMSList":               {Exempt: "messages, queues and recipient lists (operations, not settings)"},                         // PUT /sms/lists/{id}
-	"updateSubscriber":            {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // PATCH /subscribers/{imsi}
-	"updateUser":                  {Exempt: "local users, passwords, sign-in and tokens"},                                              // PATCH /users/{id}
-	"uploadFullBackup":            {Area: owner.AreaBackup},                                                                            // POST /backups/full/upload
-	"uploadOpen5GSDump":           {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /open5gs/dumps
-	"uploadSubscriberBackup":      {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                            // POST /backups/subscribers/upload
-	"uploadTLS":                   {Area: owner.AreaSystem},                                                                            // PUT /system/tls
+	"uploadRelease":               {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
+	"deleteRelease":               {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
+	"startUpgrade":                {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
+	"rollbackUpgrade":             {Exempt: "an operational action, not a configuration change: release upload, install and rollback"},
+	"rebootHost":                  {Exempt: "power and service actions (operations, not configuration)"},                        // POST /system/reboot
+	"refreshBGPNeighbor":          {Area: owner.AreaNetwork},                                                                    // POST /network/routing/bgp/neighbors/{address}/refresh
+	"rekeyHAPairLink":             {Area: owner.AreaHA},                                                                         // POST /ha/rekey
+	"removeTestPhoneLines":        {Exempt: "diagnostics: call trace and the test phone"},                                       // DELETE /testphone/lines
+	"renamePasskey":               {Exempt: "local users, passwords, sign-in and tokens"},                                       // PATCH /auth/passkeys/{id}
+	"requeueMMSMessage":           {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // POST /mms/messages/{id}/requeue
+	"reseedHAStandby":             {Area: owner.AreaHA},                                                                         // POST /ha/reseed
+	"resendMailboxMWI":            {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /subscribers/{imsi}/voicemail/mwi
+	"resetTestPhoneLines":         {Exempt: "diagnostics: call trace and the test phone"},                                       // POST /testphone/reset-lines
+	"resetUserMFA":                {Exempt: "local users, passwords, sign-in and tokens"},                                       // POST /users/{id}/mfa/reset
+	"restartOSUpdateServices":     {Area: owner.AreaUpgrades},                                                                   // POST /system/os-updates/restart
+	"restoreFullBackup":           {Area: owner.AreaBackup},                                                                     // POST /backups/full/restore
+	"restoreRevision":             {Area: owner.AreaServices},                                                                   // POST /config/revisions/{id}/restore
+	"restoreSubscriberBackup":     {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /backups/subscribers/restore
+	"restoreTestPhoneServices":    {Exempt: "diagnostics: call trace and the test phone"},                                       // POST /testphone/services-test/restore
+	"retryHAPairing":              {Area: owner.AreaHA},                                                                         // POST /ha/pairing/session/retry
+	"retrySMSMessage":             {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // POST /sms/queue/{id}/retry
+	"revealMMSMessage":            {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // POST /mms/messages/{id}/reveal
+	"revealSMSMessage":            {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // POST /sms/messages/{id}/reveal
+	"revealSMSSend":               {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // POST /sms/sends/{id}/reveal
+	"revertBindingsTx":            {Area: owner.AreaSite},                                                                       // POST /ims/bindings/tx/{id}/revert
+	"revertDNSHandover":           {Area: owner.AreaDNS},                                                                        // POST /dns/handover/revert
+	"revertNetwork":               {Area: owner.AreaNetwork},                                                                    // POST /network/transactions/{id}/revert
+	"reviewBindings":              {Exempt: "read-only plan, check or preview"},                                                 // POST /ims/bindings/review
+	"reviewDraft":                 {Exempt: "read-only plan, check or preview"},                                                 // POST /config/components/{component}/review
+	"revokeMMSLink":               {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // DELETE /mms/phones/{msisdn}/token
+	"revokeToken":                 {Exempt: "local users, passwords, sign-in and tokens"},                                       // DELETE /tokens/{id}
+	"rollback":                    {Area: owner.AreaServices},                                                                   // POST /config/components/{component}/rollback
+	"rollbackHistory":             {Area: owner.AreaServices},                                                                   // POST /history/{kind}/versions/{id}/rollback
+	"rollbackSubscriberServices":  {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /subscribers/{imsi}/services/rollback
+	"rotateBackupTargetKey":       {Area: owner.AreaBackup},                                                                     // POST /backup/targets/{id}/rotate-key
+	"rotateSecret":                {Area: owner.AreaSecrets},                                                                    // POST /secrets/{name}/rotate
+	"runBackupNow":                {Area: owner.AreaBackup},                                                                     // POST /backup/schedule/run
+	"runHistoryScrub":             {Area: owner.AreaSecrets},                                                                    // POST /secrets/history-scrub
+	"runTestPhone":                {Exempt: "diagnostics: call trace and the test phone"},                                       // POST /testphone/run
+	"saveBindings":                {Area: owner.AreaSite},                                                                       // PUT /ims/bindings
+	"saveCharging":                {Area: owner.AreaCharging},                                                                   // PUT /charging
+	"saveIMSSite":                 {Area: owner.AreaSite},                                                                       // PUT /ims/site
+	"saveMMS":                     {Area: owner.AreaServices},                                                                   // PUT /mms
+	"saveMMTel":                   {Area: owner.AreaServices},                                                                   // PUT /mmtel
+	"savePSTN":                    {Area: owner.AreaPSTN},                                                                       // PUT /pstn
+	"saveSMS":                     {Area: owner.AreaServices},                                                                   // PUT /sms
+	"saveSMSSendSettings":         {Area: owner.AreaServices},                                                                   // PUT /sms/send/settings
+	"saveWiFi":                    {Area: owner.AreaServices},                                                                   // PUT /wifi
+	"scanOpen5GS":                 {Exempt: "read-only plan, check or preview"},                                                 // POST /open5gs/scan
+	"scanOpen5GSDump":             {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /open5gs/dumps/{id}/scan
+	"sendMMSTest":                 {Exempt: "diagnostics and test sends"},                                                       // POST /mms/test
+	"sendSMS":                     {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // POST /sms/send
+	"sendSMSTest":                 {Exempt: "diagnostics and test sends"},                                                       // POST /sms/test
+	"serviceAction":               {Exempt: "power and service actions (operations, not configuration)"},                        // POST /services/{unit}/action
+	"setHAMaintenance":            {Exempt: "maintenance on/off"},                                                               // POST /ha/maintenance
+	"postHAPeerAudit":             {Exempt: "the standby sends the audit of its owner-token scope; MAC-signed by the pair key"}, // POST /ha/peer/audit
+	"setHATransitBFD":             {Area: owner.AreaHA},                                                                         // PUT /ha/settings/transit-bfd
+	"setHAUpstream":               {Area: owner.AreaHA},                                                                         // PUT /ha/settings/upstream
+	"setMMSStaticIP":              {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // PUT /mms/phones/{msisdn}/static-ip
+	"setMailboxPIN":               {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /subscribers/{imsi}/voicemail/pin
+	"setSecret":                   {Area: owner.AreaSecrets},                                                                    // PUT /secrets/{name}
+	"setSignInPolicy":             {Exempt: "local users, passwords, sign-in and tokens"},                                       // PUT /auth/policy
+	"setSubscriberDND":            {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // PUT /subscribers/{imsi}/services/dnd
+	"setSubscriberKeys":           {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // PUT /subscribers/{imsi}/keys
+	"setSubscriberSIMSecrets":     {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // PUT /subscribers/{imsi}/sim-secrets
+	"setSubscriberServices":       {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // PUT /subscribers/{imsi}/services
+	"setSubscriberServicesXML":    {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // PUT /subscribers/{imsi}/services/xml
+	"setSubscriberUtPassword":     {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // PUT /subscribers/{imsi}/services/ut-password
+	"setUserPassword":             {Exempt: "local users, passwords, sign-in and tokens"},                                       // POST /users/{id}/password
+	"setWatchdog":                 {Area: owner.AreaSite},                                                                       // PUT /ims/watchdog
+	"startCoreImport":             {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /packet-core/link/subscribers/import
+	"startHAPairing":              {Area: owner.AreaHA},                                                                         // POST /ha/pairing/session
+	"startTestPhoneServicesTest":  {Exempt: "diagnostics: call trace and the test phone"},                                       // POST /testphone/services-test
+	"startTrace":                  {Exempt: "diagnostics: call trace and the test phone"},                                       // POST /trace/start
+	"stopTrace":                   {Exempt: "diagnostics: call trace and the test phone"},                                       // POST /trace/stop
+	"switchoverHA":                {Area: owner.AreaHA},                                                                         // POST /ha/switchover
+	"switchoverHACluster":         {Area: owner.AreaHA},                                                                         // POST /ha/cluster/switchover
+	"testAlertChannel":            {Exempt: "diagnostics and test sends"},                                                       // POST /alerts/channels/{id}/test
+	"testBackupTarget":            {Exempt: "read-only plan, check or preview"},                                                 // POST /backup/targets/{id}/test
+	"testLogDestination":          {Exempt: "diagnostics and test sends"},                                                       // POST /logs/destinations/{id}/test
+	"testOSPFMTU":                 {Exempt: "diagnostics and test sends"},                                                       // POST /network/routing/ospf/mtu-test
+	"testPSTNNumber":              {Exempt: "read-only plan, check or preview"},                                                 // POST /pstn/test
+	"unlinkCoreLink":              {Area: owner.AreaLink},                                                                       // DELETE /packet-core/link
+	"updateAlertChannel":          {Area: owner.AreaSystem},                                                                     // PUT /alerts/channels/{id}
+	"updateBackupTarget":          {Area: owner.AreaBackup},                                                                     // PUT /backup/targets/{id}
+	"updateLogDestination":        {Area: owner.AreaSystem},                                                                     // PUT /logs/destinations/{id}
+	"updateRole":                  {Exempt: "local users, passwords, sign-in and tokens"},                                       // PUT /roles/{id}
+	"updateSMSList":               {Exempt: "messages, queues and recipient lists (operations, not settings)"},                  // PUT /sms/lists/{id}
+	"updateSubscriber":            {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // PATCH /subscribers/{imsi}
+	"updateUser":                  {Exempt: "local users, passwords, sign-in and tokens"},                                       // PATCH /users/{id}
+	"uploadFullBackup":            {Area: owner.AreaBackup},                                                                     // POST /backups/full/upload
+	"uploadOpen5GSDump":           {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /open5gs/dumps
+	"uploadSubscriberBackup":      {Exempt: "subscribers: HSS edits, import/export and subscriber backups"},                     // POST /backups/subscribers/upload
+	"uploadTLS":                   {Area: owner.AreaSystem},                                                                     // PUT /system/tls
 }
