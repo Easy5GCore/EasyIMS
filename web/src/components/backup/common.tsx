@@ -4,6 +4,7 @@ import { ApiError, appHeaders } from "@/lib/api";
 import { CopyButton } from "@/components/apidocs/common";
 import { Button, Field, Input, Segmented } from "@/components/ui";
 import { fmtBytes } from "@/lib/utils";
+import { withBase } from "@/lib/env";
 
 /** Backup passphrases are at least this long (internal/backupfmt). */
 export const MIN_PASSPHRASE = 12;
@@ -253,7 +254,7 @@ export function uploadFile<T>(
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/v1" + path);
+    xhr.open("POST", withBase("/api/v1") + path);
     const h = new Headers();
     appHeaders("POST", h);
     h.forEach((v, k) => xhr.setRequestHeader(k, v));

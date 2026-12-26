@@ -38,6 +38,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/smssend"
@@ -90,7 +91,9 @@ type Deps struct {
 	WatchdogSync *watchdogcfg.Sync
 	// TestPhone is the built-in test phone (ADR-0037).
 	TestPhone *testphone.Service
-	Log       *slog.Logger
+	// Owner keeps the EasyManager that owns this node (nil: no ownership).
+	Owner *owner.Service
+	Log   *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -173,6 +176,9 @@ func actorOf(ctx context.Context) audit.Actor {
 		}
 		a.ID = p.UserID
 		a.Name = p.Username
+		if p.ViaOwner {
+			a.Name = p.OwnerUser + " via EasyManager"
+		}
 	}
 	return a
 }
@@ -274,7 +280,7 @@ func (s *Server) handler() http.Handler {
 		// huma's own docs page loads its renderer from a CDN, which an
 		// offline appliance can't reach; the web UI has the API reference.
 		ar.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "/docs/api", http.StatusFound)
+			redirectTo(w, r, "/docs/api", http.StatusFound)
 		})
 
 		// The path haendpoint.FetchReport reads is the signed report as well
@@ -323,6 +329,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/ha") && !strings.HasPrefix(name, "HA") {
 				return "HA" + name
 			}
+			// The owner's Record, Status, Update... (EasyManager's ownership).
+			if (strings.HasSuffix(t.PkgPath(), "/internal/owner") || strings.HasSuffix(t.PkgPath(), "/ownerclaim")) && !strings.HasPrefix(name, "Owner") {
+				return "Owner" + name
+			}
 			if strings.HasSuffix(t.PkgPath(), "/internal/sshkeys") {
 				return "Ssh" + name
 			}
@@ -340,8 +350,13 @@ func (s *Server) handler() http.Handler {
 		s.api = humachi.New(ar, cfg)
 		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation)
 
+		// Owned writes (owner_handlers.go): while EasyManager owns the node
+		// every configuration write but its own answers 409.
+		s.api.UseMiddleware(s.ownedWrites)
+
 		s.registerSetup()
 		s.registerAuth()
+		s.registerOwner()
 		s.registerMFA()
 		s.registerUsers()
 		s.registerSystem()
@@ -388,8 +403,13 @@ func (s *Server) handler() http.Handler {
 		s.registerTrace()
 		s.registerObservability()
 		s.registerOverview()
+		s.registerUINav()
 		s.registerHistory()
 	})
+
+	// Single sign-on of the owner's people (owner_handlers.go): outside the
+	// API (it sets the session cookie and redirects).
+	r.Get("/sso", s.ssoHandler)
 
 	// Grafana (ADR-0019): the EasyIMS session, no CSRF token (Grafana's
 	// frontend doesn't send one; the SameSite=Strict cookie and the proxy's
@@ -402,11 +422,29 @@ func (s *Server) handler() http.Handler {
 	return r
 }
 
+// contentSecurityPolicy is the UI's policy; scriptExtra adds one source to
+// script-src (the hash of the inline window.__EASY__ script of index.html).
+func contentSecurityPolicy(scriptExtra string, embed bool) string {
+	ancestors := "'none'"
+	if embed {
+		ancestors = "'self'"
+	}
+	if scriptExtra != "" {
+		scriptExtra = " " + scriptExtra
+	}
+	return "default-src 'self'; script-src 'self'" + scriptExtra + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors " + ancestors + "; base-uri 'self'; form-action 'self'"
+}
+
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
+		embed := r.Header.Get("X-Easy-Embed") == "1" // EasyManager frames the pages through its own proxy (same origin)
+		if embed {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		} else {
+			h.Set("X-Frame-Options", "DENY")
+		}
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -416,7 +454,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 			h.Set("Content-Security-Policy", "frame-ancestors 'self'")
 		} else {
 			// Monaco needs blob: workers and inline styles.
-			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+			h.Set("Content-Security-Policy", contentSecurityPolicy("", embed))
 		}
 		if r.TLS != nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
@@ -455,7 +493,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		ctx := r.Context()
 		var p *auth.Principal
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-			if pp, err := s.d.Auth.AuthenticateAPIToken(ctx, strings.TrimPrefix(h, "Bearer ")); err == nil {
+			if pp, err := s.d.Auth.AuthenticateAPIToken(ctx, strings.TrimPrefix(h, "Bearer "), clientIP(ctx)); err == nil {
 				p = pp
 			} else if !errors.Is(err, auth.ErrUnauthenticated) {
 				s.d.Log.Error("token auth failed", "err", err)

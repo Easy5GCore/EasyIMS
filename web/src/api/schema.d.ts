@@ -3715,6 +3715,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who owns this node (EasyManager) and its owner code
+         * @description owned and owner: the EasyManager that owns this node (its name, URL, nodes, caller addresses, service account and token prefix); areas: what only the owner changes; code: the owner code's state, without its secret. Any signed-in user or token.
+         */
+        get: operations["getOwner"];
+        /**
+         * EasyManager updates its record (owner token only)
+         * @description Replaces EasyManager's name, version, url (its web URL), nodes and caller addresses (an EasyManager that became an HA pair, new certificates); the owner token's allowed sources follow caller_addresses. 409 managed_by_easymanager for any other caller, 404 owner.not_owned, 422 owner.invalid.
+         */
+        put: operations["updateOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim step 2: EasyManager becomes the owner and receives the owner token, sealed (public; the proof is the authentication)
+         * @description The claim names EasyManager (instance ID, name, nodes with their certificate pins, the addresses it calls from), bound to the hello's nonces and MACed with a key derived from the code and both nonces. The answer carries the owner token sealed (AES-256-GCM) under a key derived the same way. Errors as for the hello, plus 422 owner.invalid (a bad owner record, or caller_addresses that don't cover the claim's own address) and 409 owner.account_exists.
+         */
+        post: operations["ownerClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/claim/hello": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim step 1: EasyManager proves the owner code (public; the proof is the authentication)
+         * @description EasyManager's hello, MACed with a key derived from the code; the answer proves the code back and carries a one-time server nonce for the claim. 404 owner.no_code, 410 owner.code_expired or owner.code_burnt, 409 owner.code_used, owner.already_owned or owner.replay, 403 owner.bad_proof (counts toward the 5 that burn the code), 422 owner.stale, owner.version or owner.malformed, 429 owner.rate_limited (Retry-After). See docs/guides/easymanager-ownership.md.
+         */
+        post: operations["ownerClaimHello"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an owner code for EasyManager (shown once)
+         * @description 201 with the code (paste it into EasyManager) and its description. It names this node's management address and port and its HTTPS certificate fingerprint, and holds a one-time secret: one use, valid one hour, burnt after 5 wrong attempts; a new code replaces the open one. 409 owner.already_owned when an EasyManager owns the node, owner.no_tls without an HTTPS certificate; 422 owner.address_needed when the request came in on a loopback address (give address).
+         */
+        post: operations["createOwnerCode"];
+        /**
+         * Revoke the owner code
+         * @description 204: the code stops working at once. 404 owner.no_code when there is none.
+         */
+        delete: operations["revokeOwnerCode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Both nodes of this pair, to pin them (owner token or owner single sign-on)
+         * @description 200 with {nodes:[{letter, name, url, fingerprint}]}: each node writes its own row (its letter, host name, API URL and the SHA-256 of its API leaf certificate, upper-case colon-hex) into the replicated database at startup and when its certificate changes, so either node answers for both. EasyManager reads it over its pinned connection to the claimed node, pins the other node from it and asks that node for its own /owner/sso. 409 managed_by_easymanager for any other caller.
+         */
+        get: operations["getOwnerNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release this node from its owner (local administrator; audited)
+         * @description 200 with the released owner record. The owner record, the owner's service account and its tokens and the code go; every setting stays (site, network, HA pair, link, subscribers) and EasyIMS runs standalone. Needs users.manage. A session opened by EasyManager's single sign-on may not release (it is the owner's own).
+         */
+        post: operations["releaseOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * EasyManager rotates its token (owner token only; the new one is shown once)
+         * @description 201 with the new token (same account, same allowed sources). The old token stops at once, or after grace_minutes. 409 managed_by_easymanager for any other caller.
+         */
+        post: operations["rotateOwnerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/owner/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * EasyManager asks for a one-time sign-in link for a person (owner token only)
+         * @description 201 with a one-time path, /sso?ticket=..., valid 60 seconds and single use. Opening it on this node starts a normal web session marked via-owner: it acts with the given role (admin at most), passes the owned-write check, and is audited as "<user> via EasyManager". return_to is where the session lands: a path on this node. 409 managed_by_easymanager for any other caller, 422 owner.invalid for a bad role or return_to.
+         */
+        post: operations["ownerSSO"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/packet-core": {
         parameters: {
             query?: never;
@@ -5544,6 +5712,26 @@ export interface paths {
         put?: never;
         /** Stop tracing (collected messages are kept) */
         post: operations["stopTrace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/nav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The web UI's navigation: sections, pages and component groups
+         * @description What EasyManager draws as this product's own sidebar. Built from the same definition as the web UI's sidebar, so a new page appears here with it. Each item has the permission a person needs and a scope: pair (one answer for the HA pair) or node (about one node: Health, Services, Logs, System, SIP trace...). Any signed-in user; it lists only the entries the caller's permissions allow. A group with no page of its own has path "" and children.
+         */
+        get: operations["getUINav"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10188,6 +10376,7 @@ export interface components {
             failing?: string[];
             guard?: string;
             invariants?: string[];
+            missing_images?: string[];
             ok: boolean;
         };
         HAHeartbeatPath: {
@@ -12230,6 +12419,8 @@ export interface components {
             roles: string[];
             username: string;
             via: string;
+            /** @description The session was opened by EasyManager's single sign-on; username is the person behind it */
+            via_owner: boolean;
         };
         Media: {
             /** @description Public address advertised in SDP when the media address is behind NAT; blank advertises the media address */
@@ -12415,6 +12606,48 @@ export interface components {
             address: string;
             name: string;
             zone: string;
+        };
+        NavItem: {
+            children?: components["schemas"]["NavItem"][];
+            /**
+             * @description A lucide icon name
+             * @example HeartPulse
+             */
+            icon: string;
+            /** @example Health */
+            label: string;
+            /**
+             * @description The app route: open it at <this node>/<path>
+             * @example /health
+             */
+            path: string;
+            /**
+             * @description The permission a person needs to see the page
+             * @example services.read
+             */
+            permission?: string;
+            /**
+             * @description pair: the same on both nodes of an HA pair (open it on the active node); node: about this one node (Node A and B differ)
+             * @enum {string}
+             */
+            scope: "pair" | "node";
+        };
+        NavManifest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NavManifest.json
+             */
+            readonly $schema?: string;
+            /** @example easyims */
+            product: string;
+            sections: components["schemas"]["NavSection"][];
+            version: string;
+        };
+        NavSection: {
+            id: string;
+            items: components["schemas"]["NavItem"][];
+            title?: string;
         };
         NetAddr: {
             cidr: string;
@@ -13509,6 +13742,356 @@ export interface components {
             t: number;
             /** Format: double */
             v: number;
+        };
+        Owner: {
+            /** @description Addresses or CIDRs the core calls EasyDNS from; the owner token works only from them (absent: from anywhere) */
+            caller_addresses?: string[];
+            /** @description The core's instance ID (the hello's) */
+            instance_id: string;
+            /** @description The core's display name */
+            name: string;
+            /** @description The core's nodes (one for a standalone core, two for an HA pair) */
+            nodes: components["schemas"]["OwnerNode"][];
+            /** @description easyopen5gs */
+            product: string;
+            version: string;
+        };
+        OwnerClaim: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerClaim.json
+             */
+            readonly $schema?: string;
+            hello_nonce: string;
+            mac?: string;
+            nonce: string;
+            owner: components["schemas"]["Owner"];
+            product: string;
+            server_nonce: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
+        };
+        OwnerClaimReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerClaimReply.json
+             */
+            readonly $schema?: string;
+            accepted: boolean;
+            account: string;
+            mac?: string;
+            node: components["schemas"]["OwnerNodeInfo"];
+            /** @description The claim's nonce, echoed */
+            nonce: string;
+            product: string;
+            seal_nonce: string;
+            sealed_token: string;
+            server_nonce: string;
+            token_prefix: string;
+            /** Format: int64 */
+            v: number;
+        };
+        OwnerCodeInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerCodeInBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The management address EasyManager reaches this node on (IP, or IP:port); absent: the address and port this request came in on
+             * @example 192.0.2.10
+             */
+            address?: string;
+        };
+        OwnerCodeInfo: {
+            /**
+             * @description The management address and port the code names
+             * @example 192.0.2.10:443
+             */
+            address: string;
+            /** Format: date-time */
+            contacted_at?: string;
+            /** @description The last core that proved the code */
+            contacted_by?: components["schemas"]["OwnerCoreInfo"];
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** Format: date-time */
+            expires_at: string;
+            /**
+             * Format: int64
+             * @description Wrong proofs so far (the code is burnt at 5)
+             */
+            failures: number;
+            /** @description The HTTPS certificate fingerprint the code names */
+            fingerprint: string;
+            id: string;
+            /**
+             * @description waiting: not used yet; contacted: a core proved it and may claim; expired; burnt (revoked, or too many wrong attempts); used (claimed)
+             * @enum {string}
+             */
+            state: "waiting" | "contacted" | "expired" | "burnt" | "used";
+        };
+        OwnerCoreInfo: {
+            /** @description The core's instance ID (an EasyOpen5GS HA pair has one) */
+            instance_id: string;
+            /** @description The core's display name, shown on EasyDNS as "Managed by EasyOpen5GS <name>" */
+            name: string;
+            /** @description easyopen5gs */
+            product: string;
+            version: string;
+        };
+        OwnerHello: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerHello.json
+             */
+            readonly $schema?: string;
+            core: components["schemas"]["OwnerCoreInfo"];
+            mac?: string;
+            nonce: string;
+            product: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
+        };
+        OwnerHelloReply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerHelloReply.json
+             */
+            readonly $schema?: string;
+            mac?: string;
+            node: components["schemas"]["OwnerNodeInfo"];
+            /** @description The hello's nonce, echoed */
+            nonce: string;
+            product: string;
+            server_nonce: string;
+            /** Format: date-time */
+            time: string;
+            /** Format: int64 */
+            v: number;
+        };
+        OwnerNewCode: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerNewCode.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The owner code: paste it into EasyManager (shown once; one use, valid one hour)
+             * @example eims-owner1:AQTAAAIK...
+             */
+            code: string;
+            info: components["schemas"]["OwnerCodeInfo"];
+        };
+        OwnerNode: {
+            /** @description SHA-256 fingerprint of the node's HTTPS certificate */
+            fingerprint: string;
+            /** @description The node's name on the core (node a, node b), if it has one */
+            name?: string;
+            /** @description The node's web/API base URL (https) */
+            url: string;
+        };
+        OwnerNodeInfo: {
+            /** @description The management address and port the code names */
+            address: string;
+            /** @description The node's HTTPS certificate fingerprint the code names */
+            fingerprint: string;
+            hostname: string;
+            /** @description The EasyDNS instance ID (both nodes of an EasyDNS HA pair report the same one) */
+            instance_id: string;
+            version: string;
+        };
+        OwnerPairNode: {
+            /**
+             * @description SHA-256 of the node's API leaf certificate, upper-case colon-hex: EasyManager pins it
+             * @example AB:CD:...
+             */
+            fingerprint: string;
+            /**
+             * @description The node's letter in the HA pair (a for a standalone node)
+             * @enum {string}
+             */
+            letter: "a" | "b";
+            /** @description The node's host name */
+            name: string;
+            /**
+             * @description The node's API URL (https://<management address>:<port>)
+             * @example https://192.0.2.10:8443
+             */
+            url: string;
+        };
+        OwnerPairNodes: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerPairNodes.json
+             */
+            readonly $schema?: string;
+            nodes: components["schemas"]["OwnerPairNode"][];
+        };
+        OwnerRecord: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerRecord.json
+             */
+            readonly $schema?: string;
+            /** @example easymanager-owner */
+            account: string;
+            /**
+             * Format: int64
+             * @description The owner's service account (Administration → Service accounts)
+             */
+            account_id: number;
+            /** @description EasyManager's own address (set by PUT /owner) */
+            address?: string;
+            /** @description The addresses EasyManager calls from: the owner token works only from them (empty: from anywhere) */
+            caller_addresses: string[];
+            /** Format: date-time */
+            claimed_at: string;
+            /** @description The address the claim came from */
+            claimed_from: string;
+            /** @description The owning EasyManager's instance ID */
+            instance_id: string;
+            /** @description EasyManager's management IP (set by PUT /owner) */
+            management?: string;
+            /** @description The owning EasyManager's display name */
+            name: string;
+            /** @description EasyManager's nodes: API URL and certificate pin each */
+            nodes: components["schemas"]["OwnerNode"][];
+            /** @description easymanager */
+            product: string;
+            /** @description The owner token's prefix (eims_<prefix>_...); never the token */
+            token_prefix: string;
+            /** @description EasyManager's transit IP (set by PUT /owner) */
+            transit?: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description EasyManager's web URL (set by PUT /owner; the banner's Open EasyManager button opens it) */
+            url: string;
+            version: string;
+        };
+        OwnerRotateInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerRotateInBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description How long the old token keeps working (0-60 minutes; 0 or absent: it stops at once)
+             */
+            grace_minutes?: number;
+        };
+        OwnerRotated: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerRotated.json
+             */
+            readonly $schema?: string;
+            old_prefix: string;
+            /**
+             * Format: date-time
+             * @description When the old token stops working (null: it was revoked at once)
+             */
+            old_valid_until: string | null;
+            /** @description The new owner token (shown once): send it as Authorization: Bearer */
+            token: string;
+            token_prefix: string;
+        };
+        OwnerSSORequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerSSORequest.json
+             */
+            readonly $schema?: string;
+            display_name?: string;
+            /** @description Where the session lands: a same-origin path starting with a single / (default /) */
+            return_to?: string;
+            /**
+             * @description The role the session acts with (admin at most)
+             * @enum {string}
+             */
+            role: "admin" | "operator" | "viewer";
+            /** @description The person's user name in EasyManager (audited as "<user> via EasyManager") */
+            user: string;
+        };
+        OwnerSSOTicket: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerSSOTicket.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            expires_at: string;
+            /**
+             * @description The one-time sign-in path (/sso?ticket=...): open it on this node; valid 60 seconds, single use
+             * @example /sso?ticket=3f9a...
+             */
+            url: string;
+        };
+        OwnerStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerStatus.json
+             */
+            readonly $schema?: string;
+            /** @description The areas only the owner changes while the node is owned (see the guide) */
+            areas: string[];
+            /** @description The node's owner code, without its secret (absent: none made) */
+            code?: components["schemas"]["OwnerCodeInfo"];
+            /** @description This EasyIMS's instance ID (both nodes of an EasyIMS HA pair report the same one) */
+            instance_id: string;
+            owned: boolean;
+            /** @description The owning EasyManager (absent when standalone) */
+            owner?: components["schemas"]["OwnerRecord"];
+        };
+        OwnerUpdate: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OwnerUpdate.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description EasyManager's own IP address (optional)
+             * @example 192.0.2.20
+             */
+            address?: string;
+            /** @description The owner token's allowed sources are replaced with these (empty: from anywhere) */
+            caller_addresses: string[];
+            /**
+             * @description EasyManager's management IP address (optional)
+             * @example 192.0.2.20
+             */
+            management?: string;
+            name: string;
+            nodes: components["schemas"]["OwnerNode"][];
+            product?: string;
+            /**
+             * @description EasyManager's transit IP address (optional)
+             * @example 198.51.100.20
+             */
+            transit?: string;
+            /** @description EasyManager's web URL (https://manager.example.net): the Open EasyManager button and the 409's manager_url */
+            url?: string;
+            version?: string;
         };
         PCSCF: {
             /** @description Address the P-CSCF uses towards the packet core for Rx (Diameter to the PCRF) and N5 (requests to the SCP, the PCF's notifications); blank uses the P-CSCF address */
@@ -17196,6 +17779,8 @@ export interface components {
              */
             passkeys: number;
             roles: string[];
+            /** @description A service account holds API tokens only; nobody signs in as it (EasyManager's owner account) */
+            service: boolean;
             totp_enabled: boolean;
             username: string;
         };
@@ -24969,6 +25554,318 @@ export interface operations {
             };
         };
     };
+    getOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerRecord"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    ownerClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerClaim"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerClaimReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    ownerClaimHello: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerHello"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerHelloReply"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createOwnerCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OwnerCodeInBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerNewCode"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revokeOwnerCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getOwnerNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerPairNodes"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    releaseOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerRecord"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rotateOwnerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OwnerRotateInBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerRotated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    ownerSSO: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerSSORequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSSOTicket"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getPacketCore: {
         parameters: {
             query?: never;
@@ -28947,6 +29844,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TraceStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getUINav: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavManifest"];
                 };
             };
             /** @description Error */

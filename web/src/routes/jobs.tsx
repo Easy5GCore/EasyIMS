@@ -9,6 +9,7 @@ import { Page } from '@/components/layout/AppShell'
 import { Badge, Button, Card, CardHeader, Empty, ErrorBox, Input, PageHeader, Select, Spinner, Table, Td, Th } from '@/components/ui'
 import { jobStatusLabel, jobTone, useJob } from '@/components/config/JobProgress'
 import { JobFiles, JobTimeline, fmtMs, jobDuration, plural, useJobEvents, useJobFiles } from '@/components/jobs/JobLog'
+import { withBase } from '@/lib/env'
 
 const kindLabel: Record<string, string> = {
   'ims.deploy': 'IMS deployment',
@@ -166,7 +167,7 @@ export function JobPage() {
           j && (
             <>
               <Badge tone={jobTone(j.status)}>{jobStatusLabel[j.status] ?? j.status}</Badge>
-              <Button size="sm" onClick={() => download(`/api/v1/jobs/${j.id}/log`)}>
+              <Button size="sm" onClick={() => download(withBase(`/api/v1/jobs/${j.id}/log`))}>
                 <Download className="size-3.5" /> Download log
               </Button>
             </>

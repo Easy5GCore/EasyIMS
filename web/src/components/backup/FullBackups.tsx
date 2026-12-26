@@ -42,6 +42,7 @@ import {
 } from "./common";
 import { RestorePhases } from "./RestoreProgress";
 import { ScheduledBackups } from "./ScheduledBackups";
+import { withBase } from "@/lib/env";
 
 type BackupInfo = Schemas["BackupInfo"];
 type Inspection = Schemas["BackupInspection"];
@@ -328,7 +329,7 @@ function BackupRow({
       </Td>
       <Td className="text-right whitespace-nowrap">
         <a
-          href={`/api/v1/backups/full/${encodeURIComponent(b.name)}/download`}
+          href={withBase(`/api/v1/backups/full/${encodeURIComponent(b.name)}/download`)}
           download={b.name}
           className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-surface-3"
         >
@@ -522,7 +523,7 @@ function RestoreDialog({
       };
       sessionStorage.setItem(RESTORE_KEY, JSON.stringify(t));
       // The restore ends every session: follow it on its own page.
-      window.location.assign("/restore");
+      window.location.assign(withBase("/restore"));
     },
   });
   const m = ins?.manifest;

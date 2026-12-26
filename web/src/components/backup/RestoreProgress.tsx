@@ -5,6 +5,7 @@ import { fmtTime } from "@/lib/utils";
 import { AuthFrame } from "@/routes/login";
 import { Button, Callout, Spinner } from "@/components/ui";
 import { readRestoreTicket, RESTORE_KEY } from "./common";
+import { withBase } from "@/lib/env";
 
 type Status = Schemas["RestoreStatus"];
 
@@ -121,7 +122,7 @@ export function RestorePage() {
 
   const signIn = () => {
     sessionStorage.removeItem(RESTORE_KEY);
-    window.location.assign("/login");
+    window.location.assign(withBase("/login"));
   };
 
   if (!ticket) {

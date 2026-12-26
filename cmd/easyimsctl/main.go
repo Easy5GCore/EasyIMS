@@ -23,6 +23,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/auth"
 	"github.com/paulmataruso/easyims/internal/db"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/settingsver"
 	"github.com/paulmataruso/easyims/internal/version"
@@ -42,6 +43,8 @@ Commands:
   user reset-password USER        set a new password (ends the user's sessions)
   user unlock USER                clear a lockout and re-enable the account
   user disable-mfa USER           remove two-factor sign-in (authenticator app and passkeys)
+  owner status                    show whether EasyManager owns this node
+  owner release                   end the ownership (the emergency way out; settings stay)
   audit verify                    verify the audit log hash chain
   routing disable                 stop dynamic routing (FRR) now and turn it off in the
                                   saved network settings: the recovery when a routing
@@ -141,6 +144,8 @@ func run(cfgPath string, args []string) error {
 		return fmt.Errorf("audit chain broken at record %d: %s", res.BrokenAt, res.Reason)
 	case "user":
 		return userCmd(ctx, cfg, d, args[1:])
+	case "owner":
+		return ownerCmd(ctx, cfg, d, args[1:])
 	case "routing":
 		if len(args) < 2 || args[1] != "disable" {
 			return errors.New("usage: easyimsctl routing disable")
@@ -332,4 +337,37 @@ func routingDisable(ctx context.Context, cfg appconfig.Config, d *sql.DB) error 
 	}
 	return audit.New(d).Write(ctx, audit.Entry{Actor: actor, Action: "network.routing.disable", TargetType: "network", TargetID: "routing",
 		Details: map[string]any{"model_changed": changed, "pools_now_static": res.Pools}})
+}
+
+// ownerCmd is the local way to see and end the ownership by EasyManager.
+func ownerCmd(ctx context.Context, cfg appconfig.Config, d *sql.DB, args []string) error {
+	if len(args) == 0 || (args[0] != "status" && args[0] != "release") {
+		return errors.New("usage: easyimsctl owner <status|release>")
+	}
+	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
+	if err != nil {
+		return fmt.Errorf("load key-encryption key: %w", err)
+	}
+	box, err := secrets.New(kek)
+	if err != nil {
+		return err
+	}
+	svc := owner.New(owner.Options{DB: d, Box: box, Accounts: auth.NewService(d, box, cfg.Auth), Audit: audit.New(d), Version: version.Version})
+	rec, err := svc.Current(ctx)
+	if err != nil {
+		return err
+	}
+	if rec == nil {
+		fmt.Println("this node has no owner")
+		return nil
+	}
+	if args[0] == "status" {
+		fmt.Printf("owned by EasyManager %q (%s), claimed %s from %s\n", rec.Name, rec.ManagerURL(), rec.ClaimedAt.Local().Format(time.DateTime), rec.ClaimedFrom)
+		return nil
+	}
+	if _, err := svc.Release(ctx, "cli", audit.Actor{Type: "system", Name: "easyimsctl"}); err != nil {
+		return err
+	}
+	fmt.Printf("released from EasyManager %q: this node runs standalone, every setting stays\n", rec.Name)
+	return nil
 }

@@ -30,6 +30,7 @@ import { DiagnosisView } from "@/components/trace/Diagnosis";
 import { useRoles } from "@/components/trace/hooks";
 import { AccessSummary } from "@/components/trace/Access";
 import { fmtDuration, fmtTime, stateTone, useTraceLive } from "./trace";
+import { withBase } from "@/lib/env";
 
 export function TraceDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -100,7 +101,7 @@ export function TraceDetailPage() {
                   <ArrowLeft className="size-3.5" /> All traces
                 </Button>
               </Link>
-              <a href={`/api/v1/trace/dialogs/${did}/pcap`}>
+              <a href={withBase(`/api/v1/trace/dialogs/${did}/pcap`)}>
                 <Button>
                   <Download className="size-3.5" /> pcap
                 </Button>

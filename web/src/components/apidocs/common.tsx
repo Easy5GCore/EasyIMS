@@ -4,13 +4,14 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Spec } from "@/lib/apidocs/types";
+import { withBase } from "@/lib/env";
 
 /** useApiSpec loads the OpenAPI document from the running server. */
 export function useApiSpec() {
   return useQuery({
     queryKey: ["openapi-spec"],
     queryFn: async (): Promise<Spec> => {
-      const r = await fetch("/api/v1/openapi.json", { credentials: "same-origin", cache: "no-store" });
+      const r = await fetch(withBase("/api/v1/openapi.json"), { credentials: "same-origin", cache: "no-store" });
       if (!r.ok) throw new Error(`Couldn't load the API description (HTTP ${r.status})`);
       return (await r.json()) as Spec;
     },
@@ -20,7 +21,7 @@ export function useApiSpec() {
 
 /** apiBase is the absolute base URL of this appliance's API. */
 export function apiBase(spec?: Spec): string {
-  const path = spec?.servers?.[0]?.url ?? "/api/v1";
+  const path = withBase(spec?.servers?.[0]?.url ?? "/api/v1");
   return /^https?:/.test(path) ? path : `${window.location.origin}${path}`;
 }
 

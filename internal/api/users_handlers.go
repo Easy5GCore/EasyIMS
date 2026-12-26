@@ -91,6 +91,9 @@ func (s *Server) registerUsers() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			u, err := s.d.Auth.UpdateUser(ctx, in.ID, auth.UserUpdate{DisplayName: in.Body.DisplayName, Roles: in.Body.Roles, Disabled: in.Body.Disabled, Unlock: in.Body.Unlock})
 			if err != nil {
 				return nil, s.authErr(err)
@@ -112,6 +115,9 @@ func (s *Server) registerUsers() {
 			if _, err := require(ctx, auth.PermUsersManage); err != nil {
 				return nil, err
 			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			if err := s.d.Auth.SetPassword(ctx, in.ID, in.Body.Password, nil); err != nil {
 				return nil, s.authErr(err)
 			}
@@ -123,6 +129,9 @@ func (s *Server) registerUsers() {
 		func(ctx context.Context, in *idPath) (*struct{}, error) {
 			p, err := require(ctx, auth.PermUsersManage)
 			if err != nil {
+				return nil, err
+			}
+			if err := s.ownerAccountGuard(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			if p.UserID == in.ID {
@@ -247,6 +256,9 @@ func (s *Server) registerUsers() {
 			if p.Via != "session" {
 				return nil, huma.Error403Forbidden("API tokens can only be created from an interactive session")
 			}
+			if p.ViaOwner {
+				return nil, ssoSessionProblem()
+			}
 			var perms []auth.Permission
 			if in.Body.Permissions != nil {
 				for _, x := range in.Body.Permissions {
@@ -267,6 +279,9 @@ func (s *Server) registerUsers() {
 		func(ctx context.Context, in *idPath) (*struct{}, error) {
 			p, err := require(ctx, "")
 			if err != nil {
+				return nil, err
+			}
+			if err := s.ownerTokenGuard(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			uid := p.UserID

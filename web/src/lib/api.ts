@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { components, paths } from '@/api/schema'
+import { appPath, withBase } from './env'
 
 export type Schemas = components['schemas']
 export type Me = Schemas['MeBody']
@@ -57,7 +58,7 @@ const csrf: Middleware = {
   },
 }
 
-export const api = createClient<paths>({ baseUrl: '/api/v1', credentials: 'same-origin' })
+export const api = createClient<paths>({ baseUrl: withBase('/api/v1'), credentials: 'same-origin' })
 api.use(csrf)
 
 type Result<T> = { data?: T; error?: unknown; response: Response }
@@ -71,7 +72,8 @@ export async function unwrap<T>(p: Promise<Result<T>>): Promise<T> {
     if (e?.errors?.length) {
       msg += ': ' + e.errors.map((x) => [x.location, x.message].filter(Boolean).join(' ')).join('; ')
     }
-    if (response.status === 401 && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
+    const here = appPath(location.pathname)
+    if (response.status === 401 && !here.startsWith('/login') && !here.startsWith('/setup')) {
       window.dispatchEvent(new CustomEvent('easyims:unauthorized'))
     }
     throw new ApiError(response.status, msg)

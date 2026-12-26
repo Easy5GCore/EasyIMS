@@ -6,6 +6,7 @@
 import type { Schemas } from "./api";
 import type { operations } from "../api/schema";
 import type { Tone } from "./charging";
+import { withBase } from "./env.ts";
 
 export type ChargingRecord = Schemas["ChargingRecord"];
 export type ChargingRecordPage = Schemas["ChargingRecordPage"];
@@ -188,7 +189,7 @@ export function recordQuery(f: RecordFilter): RecordQuery {
 /** exportHref is the CSV export of the filtered records (all pages, newest first). */
 export function exportHref(f: RecordFilter): string {
   const q = new URLSearchParams(recordQuery(f) as Record<string, string>).toString();
-  return "/api/v1/charging/records/export" + (q ? "?" + q : "");
+  return withBase("/api/v1/charging/records/export") + (q ? "?" + q : "");
 }
 
 /** rcLabel shows a Result-Code: none sent, no answer, or the code. */

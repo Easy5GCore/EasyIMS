@@ -55,6 +55,12 @@ type Principal struct {
 	// MFASetupRequired: the policy requires two-factor sign-in and this
 	// session didn't use one. Only enrolment and sign-out are allowed.
 	MFASetupRequired bool
+	// ViaOwner: a session opened by the owner's single sign-on ticket
+	// (EasyManager). It belongs to the owner's service account but acts as
+	// OwnerUser with the ticket's role; it passes the owned-write check.
+	ViaOwner bool
+	// OwnerUser is the person behind a via-owner session.
+	OwnerUser string
 }
 
 // Can reports whether the principal holds permission p.
@@ -167,17 +173,23 @@ func (s *Service) Login(ctx context.Context, username, password, code string, rp
 		disabled    bool
 		failed      int
 		lockedUntil sql.NullTime
+		service     bool
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, password_hash, totp_secret_enc, totp_enabled, disabled, failed_logins, locked_until
+		`SELECT id, password_hash, totp_secret_enc, totp_enabled, disabled, failed_logins, locked_until, service
 		   FROM users WHERE username = ?`, username).
-		Scan(&id, &hash, &totpEnc, &totpEnabled, &disabled, &failed, &lockedUntil)
+		Scan(&id, &hash, &totpEnc, &totpEnabled, &disabled, &failed, &lockedUntil, &service)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, _ = VerifyPassword(password, dummyHash)
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
+	}
+	if service {
+		// A service account holds API tokens only; nobody signs in as it.
+		_, _ = VerifyPassword(password, dummyHash)
+		return nil, ErrInvalidCredentials
 	}
 	if lockedUntil.Valid && lockedUntil.Time.After(time.Now()) {
 		return nil, ErrLocked
@@ -231,11 +243,15 @@ func (s *Service) Authenticate(ctx context.Context, sessionToken string) (*Princ
 		mfaOK    bool
 		lastSeen time.Time
 		expires  time.Time
+		viaOwner bool
+		ownUser  string
+		ownDisp  string
+		ownRole  string
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT s.user_id, s.csrf_token, s.mfa_ok, s.last_seen_at, s.expires_at
+		`SELECT s.user_id, s.csrf_token, s.mfa_ok, s.last_seen_at, s.expires_at, s.via_owner, s.owner_user, s.owner_display, s.owner_role
 		   FROM sessions s JOIN users u ON u.id = s.user_id
-		  WHERE s.id_hash = ? AND u.disabled = FALSE`, h).Scan(&userID, &csrf, &mfaOK, &lastSeen, &expires)
+		  WHERE s.id_hash = ? AND u.disabled = FALSE`, h).Scan(&userID, &csrf, &mfaOK, &lastSeen, &expires, &viaOwner, &ownUser, &ownDisp, &ownRole)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthenticated
 	}
@@ -254,10 +270,13 @@ func (s *Service) Authenticate(ctx context.Context, sessionToken string) (*Princ
 	if err != nil {
 		return nil, err
 	}
+	if viaOwner {
+		s.applyOwnerSession(ctx, p, ownUser, ownDisp, ownRole)
+	}
 	p.Via = "session"
 	p.SessionHash = h
 	p.CSRFToken = csrf
-	p.MFASetupRequired = !mfaOK && s.Policy(ctx).Require2FA
+	p.MFASetupRequired = !viaOwner && !mfaOK && s.Policy(ctx).Require2FA
 	return p, nil
 }
 
@@ -333,6 +352,31 @@ type CreatedToken struct {
 // CreateAPIToken issues a token for userID. perms nil means "all of the
 // user's permissions".
 func (s *Service) CreateAPIToken(ctx context.Context, userID uint64, name string, perms []Permission, expires *time.Time) (*CreatedToken, error) {
+	return s.CreateTokenWith(ctx, userID, name, TokenOptions{Permissions: perms, Expires: expires})
+}
+
+// TokenOptions are the optional limits of a new token.
+type TokenOptions struct {
+	// Permissions restricts the token (nil: all of the user's).
+	Permissions []Permission
+	Expires     *time.Time
+	// AllowedSources limits where the token works from: addresses or CIDRs
+	// (nil: from anywhere).
+	AllowedSources []string
+}
+
+// CreateTokenWith issues a token with options.
+func (s *Service) CreateTokenWith(ctx context.Context, userID uint64, name string, o TokenOptions) (*CreatedToken, error) {
+	perms, expires := o.Permissions, o.Expires
+	var sources any
+	if len(o.AllowedSources) > 0 {
+		n, err := NormalizeSources(o.AllowedSources)
+		if err != nil {
+			return nil, err
+		}
+		b, _ := json.Marshal(n)
+		sources = string(b)
+	}
 	for _, p := range perms {
 		if !ValidPermission(p) {
 			return nil, fmt.Errorf("unknown permission %q", p)
@@ -354,8 +398,8 @@ func (s *Service) CreateAPIToken(ctx context.Context, userID uint64, name string
 		permJSON = string(b)
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO api_tokens (user_id, name, prefix, token_hash, permissions, expires_at) VALUES (?,?,?,?,?,?)`,
-		userID, name, prefix, hashToken(full), permJSON, expires)
+		`INSERT INTO api_tokens (user_id, name, prefix, token_hash, permissions, expires_at, allowed_sources) VALUES (?,?,?,?,?,?,?)`,
+		userID, name, prefix, hashToken(full), permJSON, expires, sources)
 	if err != nil {
 		return nil, err
 	}
@@ -363,8 +407,9 @@ func (s *Service) CreateAPIToken(ctx context.Context, userID uint64, name string
 	return &CreatedToken{ID: uint64(id), Token: full, Prefix: prefix}, nil
 }
 
-// AuthenticateAPIToken resolves a bearer token.
-func (s *Service) AuthenticateAPIToken(ctx context.Context, tok string) (*Principal, error) {
+// AuthenticateAPIToken resolves a bearer token used from ip. A token with
+// allowed sources works only from them (an empty ip never matches).
+func (s *Service) AuthenticateAPIToken(ctx context.Context, tok, ip string) (*Principal, error) {
 	if !strings.HasPrefix(tok, tokenPrefix) {
 		return nil, ErrUnauthenticated
 	}
@@ -381,12 +426,13 @@ func (s *Service) AuthenticateAPIToken(ctx context.Context, tok string) (*Princi
 		permJSON sql.NullString
 		expires  sql.NullTime
 		revoked  bool
+		sources  sql.NullString
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT t.id, t.user_id, t.token_hash, t.permissions, t.expires_at, t.revoked
+		`SELECT t.id, t.user_id, t.token_hash, t.permissions, t.expires_at, t.revoked, t.allowed_sources
 		   FROM api_tokens t JOIN users u ON u.id = t.user_id
 		  WHERE t.prefix = ? AND u.disabled = FALSE`, prefix).
-		Scan(&id, &userID, &hash, &permJSON, &expires, &revoked)
+		Scan(&id, &userID, &hash, &permJSON, &expires, &revoked, &sources)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthenticated
 	}
@@ -396,6 +442,12 @@ func (s *Service) AuthenticateAPIToken(ctx context.Context, tok string) (*Princi
 	if revoked || subtle.ConstantTimeCompare(hash, hashToken(tok)) != 1 ||
 		(expires.Valid && time.Now().After(expires.Time)) {
 		return nil, ErrUnauthenticated
+	}
+	if sources.Valid && sources.String != "" {
+		var cidrs []string
+		if json.Unmarshal([]byte(sources.String), &cidrs) != nil || !SourceAllowed(cidrs, ip) {
+			return nil, ErrUnauthenticated
+		}
 	}
 	p, err := s.loadPrincipal(ctx, userID)
 	if err != nil {

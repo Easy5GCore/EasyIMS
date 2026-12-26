@@ -39,6 +39,7 @@ import {
   UserRound,
   Waypoints,
   Wifi,
+  Link2,
 } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan, useLogout, useMe } from "@/lib/auth";
@@ -47,6 +48,10 @@ import { socket, type SocketState } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { groupComponents, type NavEntry } from "@/lib/componentNav";
 import { Badge, Dot, Tip } from "@/components/ui";
+import navShared from "@/lib/nav.shared.json" with { type: "json" };
+import { embed, withBase } from "@/lib/env";
+import { useEmbedBridge } from "@/lib/embed";
+import { ManagedBanner, ReadOnlyGate } from "@/components/owner/Managed";
 
 type NavItem = {
   to: string;
@@ -87,18 +92,18 @@ export function Logo({
   const word = cn("w-auto", large ? "h-10" : "h-7");
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      <img src="/logo.svg" alt="" className={cn("shrink-0", mark)} />
+      <img src={withBase("/logo.svg")} alt="" className={cn("shrink-0", mark)} />
       {onDark ? (
-        <img src="/wordmark.svg" alt="EasyIMS" className={word} />
+        <img src={withBase("/wordmark.svg")} alt="EasyIMS" className={word} />
       ) : (
         <>
           <img
-            src="/wordmark.svg"
+            src={withBase("/wordmark.svg")}
             alt="EasyIMS"
             className={cn("hidden dark:block", word)}
           />
           <img
-            src="/wordmark-light.svg"
+            src={withBase("/wordmark-light.svg")}
             alt="EasyIMS"
             className={cn("dark:hidden", word)}
           />
@@ -145,44 +150,48 @@ const isActive = (item: NavItem, path: string) =>
     ? path === item.to
     : path === item.to || path.startsWith(item.to + "/");
 
-/** The sidebar's sections, in order; items are listed by path. An item no
- * section lists still shows, in a section of its own at the end. */
-const navSections: { key: string; title?: string; items: string[] }[] = [
-  { key: "home", items: ["/"] },
-  {
-    key: "monitoring",
-    title: "Monitoring",
-    items: [
-      "/health",
-      "/alerts",
-      "/dashboards",
-      "/logs",
-      "/trace",
-      "/calls",
-      "/testphone",
-    ],
-  },
-  {
-    key: "core",
-    title: "IMS core",
-    items: ["/ims", "/subscribers", "/packet-core", "/charging"],
-  },
-  {
-    key: "services",
-    title: "Voice & messaging",
-    items: ["/mmtel", "/pstn", "/wifi", "/sms", "/mms"],
-  },
-  {
-    key: "system",
-    title: "System",
-    items: ["/network", "/dns", "/services", "/jobs", "/system", "/ha"],
-  },
-  {
-    key: "admin",
-    title: "Administration",
-    items: ["/users", "/secrets", "/audit"],
-  },
-];
+/** The sidebar's sections and items come from nav.shared.json, the same file GET /api/v1/ui/nav is built from
+ * (internal/api/ui_nav.go), so the sidebar and the manifest EasyManager reads cannot drift. */
+const icons: Record<string, ReactNode> = {
+  Gauge: <Gauge className="size-4" />,
+  HeartPulse: <HeartPulse className="size-4" />,
+  BellRing: <BellRing className="size-4" />,
+  LineChart: <LineChart className="size-4" />,
+  ScrollText: <ScrollText className="size-4" />,
+  Waypoints: <Waypoints className="size-4" />,
+  PhoneCall: <PhoneCall className="size-4" />,
+  Radio: <Radio className="size-4" />,
+  UserRound: <UserRound className="size-4" />,
+  RadioTower: <RadioTower className="size-4" />,
+  CircleDollarSign: <CircleDollarSign className="size-4" />,
+  PhoneForwarded: <PhoneForwarded className="size-4" />,
+  PhoneOutgoing: <PhoneOutgoing className="size-4" />,
+  Wifi: <Wifi className="size-4" />,
+  MessageSquareText: <MessageSquareText className="size-4" />,
+  Images: <Images className="size-4" />,
+  Network: <Network className="size-4" />,
+  Globe: <Globe className="size-4" />,
+  Server: <Server className="size-4" />,
+  ListChecks: <ListChecks className="size-4" />,
+  Settings2: <Settings2 className="size-4" />,
+  ServerCog: <ServerCog className="size-4" />,
+  Users: <Users className="size-4" />,
+  KeyRound: <KeyRound className="size-4" />,
+  ShieldCheck: <ShieldCheck className="size-4" />,
+  Link2: <Link2 className="size-4" />,
+};
+
+const navSections: { key: string; title?: string; items: NavItem[] }[] = navShared.sections.map((sec) => ({
+  key: sec.id,
+  title: "title" in sec ? (sec.title as string) : undefined,
+  items: sec.items.map((i) => ({
+    to: i.path,
+    label: i.label,
+    icon: icons[i.icon] ?? <FileCog className="size-4" />,
+    perm: "permission" in i ? (i.permission as string) : undefined,
+    exact: "exact" in i ? Boolean(i.exact) : undefined,
+  })),
+}));
 
 const collapsedKey = "easyims.nav.collapsed";
 
@@ -404,180 +413,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     refetchInterval: 30_000,
   });
 
-  const nav: NavItem[] = [
-    {
-      to: "/",
-      label: "Overview",
-      icon: <Gauge className="size-4" />,
-      exact: true,
-    },
-    {
-      to: "/health",
-      label: "Health",
-      icon: <HeartPulse className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/alerts",
-      label: "Alerts",
-      icon: <BellRing className="size-4" />,
-      perm: "system.read",
-    },
-    {
-      to: "/dashboards",
-      label: "Dashboards",
-      icon: <LineChart className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/services",
-      label: "Services",
-      icon: <Server className="size-4" />,
-      perm: "services.read",
-    },
-    {
-      to: "/logs",
-      label: "Logs",
-      icon: <ScrollText className="size-4" />,
-      perm: "logs.read",
-    },
-    {
-      to: "/trace",
-      label: "SIP trace",
-      icon: <Waypoints className="size-4" />,
-      perm: "logs.read",
-    },
-    {
-      to: "/testphone",
-      label: "Test phone",
-      icon: <PhoneCall className="size-4" />,
-      perm: "testphone.read",
-    },
-    {
-      to: "/dns",
-      label: "DNS",
-      icon: <Globe className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/network",
-      label: "Network",
-      icon: <Network className="size-4" />,
-      perm: "network.read",
-    },
-    {
-      to: "/ims",
-      label: "IMS setup",
-      icon: <Radio className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/pstn",
-      label: "PSTN Breakout",
-      icon: <PhoneOutgoing className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/sms",
-      label: "SMS",
-      icon: <MessageSquareText className="size-4" />,
-      perm: "sms.read",
-    },
-    {
-      to: "/mms",
-      label: "MMS",
-      icon: <Images className="size-4" />,
-      perm: "mms.read",
-    },
-    {
-      to: "/mmtel",
-      label: "MMTel services",
-      icon: <PhoneForwarded className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/wifi",
-      label: "Wi-Fi Calling",
-      icon: <Wifi className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/calls",
-      label: "Call records",
-      icon: <PhoneCall className="size-4" />,
-      perm: "cdr.read",
-    },
-    {
-      to: "/charging",
-      label: "Charging",
-      icon: <CircleDollarSign className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/packet-core",
-      label: "Packet core",
-      icon: <RadioTower className="size-4" />,
-      perm: "config.read",
-    },
-    {
-      to: "/subscribers",
-      label: "Subscribers",
-      icon: <UserRound className="size-4" />,
-      perm: "subscribers.read",
-    },
-    {
-      to: "/jobs",
-      label: "Jobs",
-      icon: <ListChecks className="size-4" />,
-      perm: "jobs.read",
-    },
-    {
-      to: "/audit",
-      label: "Audit log",
-      icon: <ShieldCheck className="size-4" />,
-      perm: "audit.read",
-    },
-    {
-      to: "/users",
-      label: "Users & access",
-      icon: <Users className="size-4" />,
-      perm: "users.manage",
-    },
-    {
-      to: "/system",
-      label: "System",
-      icon: <Settings2 className="size-4" />,
-      perm: "system.read",
-    },
-    {
-      to: "/ha",
-      label: "High availability",
-      icon: <ServerCog className="size-4" />,
-      perm: "ha.read",
-    },
-    {
-      to: "/secrets",
-      label: "Secrets",
-      icon: <KeyRound className="size-4" />,
-      perm: "config.read",
-    },
-  ];
-
-  const visible = nav.filter((n) => !n.perm || can(n.perm));
-  const listed = new Set(navSections.flatMap((s) => s.items));
-  const sections = [
-    ...navSections.map((s) => ({
-      ...s,
-      items: s.items.flatMap((to) => visible.filter((n) => n.to === to)),
-    })),
-    {
-      key: "other",
-      title: "Other",
-      items: visible.filter((n) => !listed.has(n.to)),
-    },
-  ].filter((s) => s.items.length > 0);
+  useEmbedBridge();
+  const sections = navSections
+    .map((sec) => ({ ...sec, items: sec.items.filter((n) => !n.perm || can(n.perm)) }))
+    .filter((sec) => sec.items.length > 0);
 
   const name = me?.display_name || me?.username;
+  // Embedded in EasyManager's console: only the page. EasyManager has the
+  // navigation, the host name and the sign-in.
+  if (embed) {
+    return (
+      <main id="main" className="h-full min-h-0 overflow-y-auto">
+        {children}
+      </main>
+    );
+  }
   const sidebar = (
     <nav
       aria-label="Main"
@@ -712,7 +562,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ThemeToggle />
         </header>
         <main id="main" className="min-h-0 flex-1 overflow-y-auto">
-          {children}
+          <ManagedBanner />
+          <ReadOnlyGate>{children}</ReadOnlyGate>
         </main>
       </div>
     </div>

@@ -33,18 +33,17 @@ const props = (schema: string) =>
 /* ---------- nav entry and route ---------- */
 
 test("nav: Wi-Fi Calling sits with the PSTN, SMS, MMS and MMTel pages, for config.read", () => {
-  const shell = read("components/layout/AppShell.tsx");
-  const nav = [...shell.matchAll(/to: "(\/[^"]*)",\s*label: "([^"]+)",[\s\S]*?(?:perm: "([^"]+)")?,?\s*}/g)].map(
-    (m) => ({ to: m[1], label: m[2], perm: m[3] }),
-  );
-  const at = (to: string) => nav.findIndex((n) => n.to === to);
-  const wifi = nav[at("/wifi")];
-  assert.ok(wifi, "no /wifi entry in the main navigation");
+  const shared = JSON.parse(read("lib/nav.shared.json")) as {
+    sections: { id: string; items: { path: string; label: string; permission?: string }[] }[];
+  };
+  const sec = shared.sections.find((s) => s.items.some((i) => i.path === "/wifi"));
+  assert.ok(sec, "no /wifi entry in the main navigation");
+  const wifi = sec.items.find((i) => i.path === "/wifi")!;
   assert.equal(wifi.label, "Wi-Fi Calling");
-  assert.equal(wifi.perm, "config.read");
+  assert.equal(wifi.permission, "config.read");
   assert.deepEqual(
-    nav.slice(at("/pstn"), at("/wifi") + 1).map((n) => n.to),
-    ["/pstn", "/sms", "/mms", "/mmtel", "/wifi"],
+    sec.items.map((i) => i.path).sort(),
+    ["/mms", "/mmtel", "/pstn", "/sms", "/wifi"],
   );
 });
 

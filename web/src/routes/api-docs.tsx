@@ -13,6 +13,7 @@ import type { OpInfo, Spec } from "@/lib/apidocs/types";
 import { apiBase, CodeBlock, DocsSwitch, MethodBadge, useApiSpec } from "@/components/apidocs/common";
 import { OperationNav } from "@/components/apidocs/Nav";
 import { OperationView } from "@/components/apidocs/Operation";
+import { withBase } from "@/lib/env";
 
 function Shell({ active, children }: { active?: string; children: (spec: Spec, ops: OpInfo[]) => ReactNode }) {
   const q = useApiSpec();
@@ -146,10 +147,10 @@ function Overview({ spec, ops }: { spec: Spec; ops: OpInfo[] }) {
             signed in to, so it always matches the running version ({ops.length} operations).
           </P>
           <div className="flex flex-wrap gap-2 pt-1">
-            <a href="/api/v1/openapi.json" download className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg shadow-xs hover:bg-surface-3">
+            <a href={withBase("/api/v1/openapi.json")} download className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg shadow-xs hover:bg-surface-3">
               <Download className="size-3.5" aria-hidden /> openapi.json
             </a>
-            <a href="/api/v1/openapi.yaml" download className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg shadow-xs hover:bg-surface-3">
+            <a href={withBase("/api/v1/openapi.yaml")} download className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg shadow-xs hover:bg-surface-3">
               <Download className="size-3.5" aria-hidden /> openapi.yaml
             </a>
           </div>

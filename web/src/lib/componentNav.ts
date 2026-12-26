@@ -4,18 +4,14 @@
  * from the server (the catalog of managed components); this only groups it.
  */
 
+import navShared from './nav.shared.json' with { type: 'json' }
+
 export type NavSub = { key: string; title: string; members: string[] }
 
 /** Sidebar subgroups, in order, with their components in order. A component no
- * subgroup lists shows in "Other" at the end. */
-export const componentSubgroups: NavSub[] = [
-  { key: 'sip', title: 'SIP core', members: ['pcscf', 'icscf', 'scscf', 'tas', 'mmtel'] },
-  { key: 'subscriber', title: 'Subscriber data & Diameter', members: ['pyhss', 'chfgw'] },
-  { key: 'media', title: 'Media & voice', members: ['rtpengine', 'asterisk', 'voicemail', 'conference'] },
-  { key: 'messaging', title: 'Messaging', members: ['smsc', 'mms', 'mm1'] },
-  { key: 'datastores', title: 'Data stores', members: ['redis', 'mariadb'] },
-  { key: 'platform', title: 'Platform', members: ['hosts', 'chrony', 'monitoring', 'grafana'] },
-]
+ * subgroup lists shows in "Other" at the end. (nav.shared.json: GET /api/v1/ui/nav
+ * groups the live component list the same way, internal/api/ui_nav.go.) */
+export const componentSubgroups: NavSub[] = navShared.componentSubgroups
 
 export type TabbedPage = {
   key: string
@@ -27,24 +23,7 @@ export type TabbedPage = {
 
 /** Component pages that hold several components as tabs. Every tab keeps its
  * own URL, /config/<component>, so old links and deep links still work. */
-export const tabbedPages: TabbedPage[] = [
-  {
-    key: 'dns',
-    title: 'DNS (BIND)',
-    tabs: [
-      { name: 'dns', label: 'DNS (BIND)' },
-      { name: 'hosts', label: 'Hosts file' },
-    ],
-  },
-  {
-    key: 'datastores',
-    title: 'Redis & MariaDB',
-    tabs: [
-      { name: 'redis', label: 'Redis' },
-      { name: 'mariadb', label: 'MariaDB' },
-    ],
-  },
-]
+export const tabbedPages: TabbedPage[] = navShared.tabbedPages
 
 /** The tabbed page a component belongs to, if any. */
 export function tabbedPageOf(component: string): TabbedPage | undefined {
@@ -65,7 +44,8 @@ export type NavGroupModel = { key: string; title: string; entries: NavEntry[] }
  * entry, empty subgroups are left out. */
 export function groupComponents(allComps: { name: string; title: string }[]): NavGroupModel[] {
   // BIND lives on the DNS page now, not in the Components list.
-  const comps = allComps.filter((c) => c.name !== 'dns')
+  const hidden = new Set(navShared.hiddenComponents)
+  const comps = allComps.filter((c) => !hidden.has(c.name))
   const byName = new Map(comps.map((c) => [c.name, c]))
   const placed = new Set<string>()
   const out: NavGroupModel[] = []

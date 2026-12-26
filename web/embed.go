@@ -7,3 +7,9 @@ import "embed"
 //
 //go:embed all:dist
 var Dist embed.FS
+
+// NavShared is the sidebar's definition (src/lib/nav.shared.json): the web
+// UI imports it, and GET /api/v1/ui/nav is built from it.
+//
+//go:embed src/lib/nav.shared.json
+var NavShared []byte

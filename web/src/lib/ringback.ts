@@ -1,3 +1,4 @@
+import { withBase } from './env.ts'
 // Ringback between phones: which tone zones the network can play. The list
 // is the "ring" definitions of Asterisk's stock indications.conf, the same
 // as internal/tones in the server (a test keeps the two in step).
@@ -65,7 +66,7 @@ export function ringbackSampleId(tone: string | undefined, zone: string) {
 
 /** ringbackSampleURL is the endpoint that renders a few seconds of a tone. */
 export function ringbackSampleURL(id: string): string {
-  return `/api/v1/pstn/ringback-tones/${encodeURIComponent(id)}/sample`;
+  return withBase(`/api/v1/pstn/ringback-tones/${encodeURIComponent(id)}/sample`);
 }
 
 /** ringbackToneError is the problem with a tone zone when the network plays it. */
