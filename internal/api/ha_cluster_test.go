@@ -11,6 +11,7 @@ import (
 
 	"github.com/paulmataruso/easyims/internal/cluster"
 	"github.com/paulmataruso/easyims/internal/corelink"
+	"github.com/paulmataruso/easyims/internal/network"
 )
 
 func tp(b bool) *bool { return &b }
@@ -119,5 +120,36 @@ func TestAssembleClusterWithoutCore(t *testing.T) {
 	b, _ := json.Marshal(m)
 	if strings.Contains(string(b), "null") {
 		t.Fatalf("null in %s", b)
+	}
+}
+
+// A single node draws with the addresses its network model gives: the
+// management address (the interface with the gateway), the OSPF transit
+// address, the BGP update source as loopback and the advertised service /32s.
+func TestSingleIdentOfAndLocalIMS(t *testing.T) {
+	m := network.Model{
+		Interfaces: []network.Interface{
+			{Name: "ens18", Enabled: true, Addresses: []string{"192.0.2.20/24"}, Gateway4: "192.0.2.1"},
+			{Name: "ens19", Enabled: true, Addresses: []string{"198.51.100.20/24"}},
+			{Name: "dummy-bgp", Kind: "dummy", Enabled: true, Addresses: []string{"203.0.113.20/32"}},
+			{Name: "dummy-ims", Kind: "dummy", Enabled: true, Addresses: []string{"203.0.113.50/32"}},
+		},
+		Routing: &network.Routing{
+			Transits: []network.Transit{{Interface: "ens19", OSPF: &network.OSPFLink{}}},
+			BGP:      &network.BGP{Neighbors: []network.Neighbor{{Address: "203.0.113.10", UpdateSource: "203.0.113.20"}}},
+			Advertise: []network.Advertised{
+				{Prefix: "203.0.113.20/32", Kind: network.AdvServiceAddress}, {Prefix: "203.0.113.50/32", Kind: network.AdvServiceAddress},
+				{Prefix: "198.51.100.0/24", Kind: network.AdvInterfaceSubnet}},
+		},
+	}
+	id := singleIdentOf(m)
+	if id.Management != "192.0.2.20" || id.Transit != "198.51.100.20" || id.Loopback != "203.0.113.20" || len(id.Service) != 1 || id.Service[0] != "203.0.113.50" {
+		t.Fatalf("ident %+v", id)
+	}
+	p := buildLocalIMS(localIMS{Hostname: "ims-a", Single: id, Now: time.Now()})
+	n := p.Nodes[0]
+	if p.Paired || len(p.Nodes) != 1 || n.Management != "192.0.2.20" || n.Transit != "198.51.100.20" || n.Loopback != "203.0.113.20" ||
+		len(p.Floating) != 1 || p.Floating[0].Address != "203.0.113.50" || p.Floating[0].Holder != "a" {
+		t.Fatalf("single pair: %+v", p)
 	}
 }

@@ -156,6 +156,9 @@ type Service struct {
 	// (its HA page draws both IMS nodes); nil, or a nil answer: a single
 	// node, and the heartbeat carries no pair.
 	HAPair func(ctx context.Context) *Pair
+	// HASingle describes this EasyIMS for the core when it is in no pair
+	// (nil: it is in one, or has nothing to say).
+	HASingle func(ctx context.Context) *Single
 	// Switchover runs a switchover of this pair the core handed over with
 	// its answer to the pair-state post (RunPair), with the same checks as
 	// the API's own (and audits it); nil: the feature is not sent and no
@@ -597,12 +600,31 @@ type PairNode struct {
 	Holds *bool `json:"holds,omitempty"`
 }
 
-// status is heartbeatStatus with the pair when this node is in one.
+// Single is a single EasyIMS node's identity as the heartbeat reports it
+// (status.single): the addresses the cluster diagram draws it with. It is
+// sent only by a node that is in no pair.
+type Single struct {
+	Hostname   string `json:"hostname,omitempty"`
+	Management string `json:"management,omitempty"`
+	BGPAddress string `json:"bgp_address,omitempty"`
+	Transit    string `json:"transit,omitempty"`
+	// Service is the node's service /32s, as plain addresses.
+	Service []string `json:"service,omitempty"`
+}
+
+// status is heartbeatStatus with the pair when this node is in one, else
+// with the single node's identity.
 func (s *Service) status(ctx context.Context) map[string]any {
 	st := heartbeatStatus()
 	if s.HAPair != nil {
 		if p := s.HAPair(ctx); p != nil {
 			st["pair"] = p
+			return st
+		}
+	}
+	if s.HASingle != nil {
+		if one := s.HASingle(ctx); one != nil {
+			st["single"] = one
 		}
 	}
 	return st

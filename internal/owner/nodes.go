@@ -73,6 +73,14 @@ func SelfNode(haNodePath, listen, fingerprint string) (PairNode, bool) {
 		}
 	} else {
 		addr = firstGlobal()
+		// A standalone node that listens on one address is reached there (a
+		// host with a management and a transit address must not pick the wrong
+		// one for EasyManager).
+		if h, _, err := net.SplitHostPort(listen); err == nil {
+			if a, err := netip.ParseAddr(h); err == nil && !a.IsUnspecified() && !a.IsLoopback() {
+				addr = a.Unmap()
+			}
+		}
 	}
 	_, p, err := net.SplitHostPort(listen)
 	if err != nil {

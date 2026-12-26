@@ -373,6 +373,7 @@ func run(cfgPath string) error {
 	handler := apiServer.Handler()
 	// The core's HA page draws both IMS nodes of a pair from the heartbeat.
 	coreLink.HAPair = apiServer.CorePair
+	coreLink.HASingle = apiServer.CoreSingle
 	// A switchover of this pair asked for on another product's HA diagram
 	// reaches this node through the core (corelink RunPair).
 	coreLink.Switchover = apiServer.RunCoreSwitch

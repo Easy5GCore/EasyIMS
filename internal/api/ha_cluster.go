@@ -74,6 +74,8 @@ type localIMS struct {
 	Node hanode.Node
 	// Hostname is this host's name (a single node's).
 	Hostname string
+	// Single is a single node's addresses (from its network model).
+	Single singleIdent
 	// PeerSeen is when the peer was last heard (zero: never or unknown).
 	PeerSeen time.Time
 	Now      time.Time
@@ -90,8 +92,11 @@ func buildLocalIMS(in localIMS) cluster.Pair {
 	if !in.Paired {
 		p.Name = in.Hostname
 		p.Active = "a"
-		p.Nodes = []cluster.Node{{ID: "a", Hostname: in.Hostname, Role: "single", Version: version.Version,
-			Answering: cluster.Bool(true), LastHeard: &now}}
+		p.Nodes = []cluster.Node{{ID: "a", Hostname: in.Hostname, Management: in.Single.Management, Transit: in.Single.Transit,
+			Loopback: in.Single.Loopback, Role: "single", Version: version.Version, Answering: cluster.Bool(true), LastHeard: &now}}
+		for _, a := range in.Single.Service {
+			p.Floating = append(p.Floating, cluster.Address{Address: a, Purpose: "ims", Holder: "a"})
+		}
 		p.State = "ok"
 		p.Normalize()
 		return p
@@ -246,6 +251,7 @@ func (s *Server) localIMSNow(ctx context.Context) cluster.Pair {
 	}
 	if !in.Paired {
 		in.Hostname, _ = os.Hostname()
+		in.Single = s.singleIdentNow(ctx)
 	}
 	return buildLocalIMS(in)
 }
