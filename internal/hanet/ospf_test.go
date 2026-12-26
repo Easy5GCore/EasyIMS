@@ -26,15 +26,6 @@ func sample(t *testing.T, name string) string {
 	return string(b)
 }
 
-func floatingSample() map[netip.Addr]bool {
-	out := map[netip.Addr]bool{}
-	for _, a := range []string{"192.0.2.30", "192.0.2.31", "192.0.2.32", "192.0.2.33", "192.0.2.34", "192.0.2.35", "192.0.2.36", "192.0.2.37",
-		"192.0.2.38", "192.0.2.39", "192.0.2.40", "192.0.2.41", "192.0.2.42", "192.0.2.43", "192.0.2.44", "192.0.2.45", "192.0.2.46"} {
-		out[netip.MustParseAddr(a)] = true
-	}
-	return out
-}
-
 func TestRoutingFromVtysh(t *testing.T) {
 	h, n := newHost(t)
 	n.node.Transit = netip.MustParseAddr("198.51.100.229")

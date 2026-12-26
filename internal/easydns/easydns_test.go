@@ -134,7 +134,6 @@ func testSite() ims.Site {
 type fakeDeployer struct {
 	sites *fakeSites
 	fail  string // step name to fail
-	mode  string
 	done  chan struct{}
 }
 

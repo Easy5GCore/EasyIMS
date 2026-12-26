@@ -2,13 +2,10 @@ package hanet
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/Easy5GCore/EasyCore-HA/ospfview"
 	"net/netip"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Easy5GCore/EasyCore-HA/ha"
@@ -118,17 +115,4 @@ func (n *Net) Routing(ctx context.Context) (ha.Routing, error) {
 		}
 	}
 	return out, nil
-}
-
-// decodeVtysh decodes vtysh's JSON; an empty answer (ospfd without any
-// neighbor or LSA prints "{}" or nothing) is an empty document.
-func decodeVtysh(s string, v any) error {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return nil
-	}
-	if err := json.Unmarshal([]byte(s), v); err != nil {
-		return errors.New("vtysh: unreadable JSON: " + err.Error())
-	}
-	return nil
 }
