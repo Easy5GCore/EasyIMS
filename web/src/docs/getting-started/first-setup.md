@@ -55,8 +55,9 @@ The installer:
 - starts the EasyIMS API and agent and waits until the web interface answers.
 
 It ends by printing the web address, the **setup token** and the path of its log
-(`/var/log/easyims-install.log`). Running the installer again upgrades in place and keeps the
-configuration, the database, the encryption key and a deployed IMS.
+(`/var/log/easyims-install.log`). Later releases are installed by API (see [Upgrades](/docs/operations/upgrades)); running the
+installer again from a release is the break-glass way. Either way EasyIMS is upgraded in place and
+keeps the configuration, the database, the encryption key and a deployed IMS.
 
 > [!NOTE]
 > The IMS services are installed but not running yet. They start when you deploy from the IMS

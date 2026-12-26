@@ -42,6 +42,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/packetcore"
+	"github.com/paulmataruso/easyims/internal/relnode"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/smssend"
 	"github.com/paulmataruso/easyims/internal/subbackup"
@@ -103,7 +104,9 @@ type Deps struct {
 	SetupDone func()
 	// HA reaches this node's high-availability controller (the zero value
 	// uses the default paths; a single node has none and answers paired=false).
-	HA hactl.Control
+	// Releases is the release-push upgrade (nil: /system/releases and /system/upgrade answer 503).
+	Releases *relnode.Manager
+	HA       hactl.Control
 	// StandbyAuth checks an administrator's credentials on a standby node
 	// (its Leave the pair dialog; nil: the standby cannot check any).
 	StandbyAuth StandbyVerifier
@@ -343,6 +346,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSystem()
 		s.registerOSUpdates()
 		s.registerReboot()
+		s.registerReleases()
 		s.registerSecrets()
 		s.registerServices()
 		s.registerJobs()

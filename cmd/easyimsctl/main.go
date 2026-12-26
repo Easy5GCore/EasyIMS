@@ -53,6 +53,9 @@ Commands:
   routing disable                 stop dynamic routing (FRR) now and turn it off in the
                                   saved network settings: the recovery when a routing
                                   change went wrong and the web UI can't be reached
+  hostjob run|revert|confirm ID | process | guard | reconcile
+                                  root job runner (the release-push upgrade's detached units and the
+                                  agent's helpers run it; not for typing by hand)
   kek generate                    print a new random key-encryption key (hex)
   backup create [--include-history] [--passphrase-file FILE | --recipient AGE1KEY]
                                   make a full backup (stored in /var/lib/easyims-backups)
@@ -97,6 +100,8 @@ func run(cfgPath string, args []string) error {
 		return nil
 	case "backup":
 		return backupCmd(cfgPath, args[1:])
+	case "hostjob":
+		return hostjobCmd(cfgPath, args[1:])
 	}
 
 	cfg, err := appconfig.Load(cfgPath)

@@ -23943,6 +23943,237 @@
         ],
         "type": "object"
       },
+      "ReleaseActor": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "description": "user, manager or system",
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ReleaseEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "additionalProperties": {},
+            "description": "release.json.",
+            "type": "object"
+          },
+          "pinned": {
+            "description": "Accepted on its pinned sha256 alone (unsigned; owner token only).",
+            "type": "boolean"
+          },
+          "sha256": {
+            "description": "The tarball's sha256.",
+            "type": "string"
+          },
+          "signed_by": {
+            "description": "The release key that verified it; empty on the sha256-pinned path.",
+            "type": "string"
+          },
+          "staged_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "staged",
+              "installed",
+              "previous"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ReleaseJob": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ReleaseActor"
+          },
+          "args": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "error": {
+            "description": "Starts with a stable code (release.health_failed, release.install_failed...), then the text. After an automatic rollback it ends with 'rolled back to \u003cversion\u003e'.",
+            "type": "string"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "release.install",
+              "release.rollback"
+            ],
+            "type": "string"
+          },
+          "log_tail": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "progress": {
+            "description": "0 to 100.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReleaseResult"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "reverted",
+              "canceled"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "state",
+          "progress",
+          "actor"
+        ],
+        "type": "object"
+      },
+      "ReleaseList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ReleaseList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "releases": {
+            "description": "Staged, installed and previous releases, newest version first.",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseEntry"
+            },
+            "type": "array"
+          },
+          "running_version": {
+            "description": "The version of the running API.",
+            "type": "string"
+          },
+          "trusted_keys": {
+            "description": "Names of the release public keys this node trusts (the *.pub files in /etc/easyims/release-keys.d).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "releases",
+          "running_version",
+          "trusted_keys"
+        ],
+        "type": "object"
+      },
+      "ReleaseResult": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "The version before.",
+            "type": "string"
+          },
+          "rolled_back": {
+            "type": "boolean"
+          },
+          "safety_backup": {
+            "description": "The name of the full backup taken first (its passphrase is root-only, in /var/lib/easyims/release-safety/).",
+            "type": "string"
+          },
+          "to": {
+            "description": "The version now.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "type": "object"
+      },
+      "ReleaseStaged": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ReleaseStaged.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "manifest": {
+            "additionalProperties": {},
+            "description": "release.json.",
+            "type": "object"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "signed_by": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "sha256",
+          "manifest"
+        ],
+        "type": "object"
+      },
       "RenamePasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -24808,6 +25039,34 @@
           "action",
           "external"
         ],
+        "type": "object"
+      },
+      "RollbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RollbackRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "force": {
+            "description": "Roll back the ACTIVE node of a pair.",
+            "type": "boolean"
+          },
+          "restore_backup": {
+            "description": "Not done by this call: a database restore is its own operation. true is refused (422); restore the safety backup named in the upgrade result with POST /backups/full/restore.",
+            "type": "boolean"
+          },
+          "to_version": {
+            "description": "Must be the previous release, if given.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RollbackTarget": {
@@ -31794,6 +32053,105 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "UpgradeAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UpgradeAccepted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "Follow it on GET /system/upgrade.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "release.install or release.rollback.",
+            "type": "string"
+          },
+          "status": {
+            "description": "queued.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "status"
+        ],
+        "type": "object"
+      },
+      "UpgradeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UpgradeRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allow_downgrade": {
+            "description": "Allow a version older than the installed one.",
+            "type": "boolean"
+          },
+          "expect_current": {
+            "description": "Refuse unless this is the installed version (EasyManager sends what it saw).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "force": {
+            "description": "Upgrade the ACTIVE node of a pair. Without it that is refused (409 upgrade.active_node): upgrade the standby, make it active, then upgrade the other one.",
+            "type": "boolean"
+          },
+          "safety_backup": {
+            "description": "Make a local full backup first (default true). Its name is in the result; its passphrase is in /var/lib/easyims/release-safety/ (root only).",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "A staged release (GET /system/releases).",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "UpgradeStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UpgradeStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/ReleaseJob",
+            "description": "The newest install or rollback job; absent when there has been none."
+          },
+          "running_version": {
+            "description": "The version of the running API (after the install it is the new one).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "running_version"
+        ],
         "type": "object"
       },
       "UploadInBody": {
@@ -47440,6 +47798,147 @@
         "x-standby": true
       }
     },
+    "/system/releases": {
+      "get": {
+        "description": "The releases on this node (release-push upgrade): each with its sha256, who signed it (or pinned), when it was staged and its manifest (version, schema range, pair order, what it requires). Works on a standby with the owner token. Needs system.read.",
+        "operationId": "listReleases",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the staged, installed and previous releases",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      },
+      "post": {
+        "description": "The body is the product's `make dist` tarball (application/gzip), streamed to disk under a size cap (2 GiB; 413 beyond it). Trust: the signature (release.sig in the tarball, or X-Release-Signature) must verify against a key in /etc/easyims/release-keys.d; or, for an unsigned build, the owner token (EasyManager) pins its sha256 in X-Release-SHA256. X-Release-SHA256 is also checked when given with a signature. The root agent then unpacks it into /var/lib/easyims/releases/\u003cversion\u003e/ only after every path and every file's sha256 matched the manifest. Nothing is installed. Answers 201 with the version, sha256, signer and manifest. Errors: release.sha256_mismatch, release.bad_signature, release.unsigned, release.bad_archive (422), release.too_large (413), release.exists (409). Audited as release.upload. Needs system.power (admin role only); works on a standby with the owner token.",
+        "operationId": "uploadRelease",
+        "parameters": [
+          {
+            "description": "The sha256 (hex) the tarball must have. With no signature this is the whole trust, and only the owner token may rely on it.",
+            "in": "header",
+            "name": "X-Release-SHA256",
+            "schema": {
+              "description": "The sha256 (hex) the tarball must have. With no signature this is the whole trust, and only the owner token may rely on it.",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A detached ed25519 signature over release.json (base64 or hex), used instead of the release.sig inside the tarball.",
+            "in": "header",
+            "name": "X-Release-Signature",
+            "schema": {
+              "description": "A detached ed25519 signature over release.json (base64 or hex), used instead of the release.sig inside the tarball.",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/gzip": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The release tarball (make dist)",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseStaged"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload a release tarball: verify it and stage it",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power",
+        "x-standby": true
+      }
+    },
+    "/system/releases/{version}": {
+      "delete": {
+        "description": "Removes a staged release from disk. The installed release and the previous one (the rollback target) are refused: 409 release.in_use. Audited as release.delete. Needs system.power (admin role only); works on a standby with the owner token.",
+        "operationId": "deleteRelease",
+        "parameters": [
+          {
+            "description": "A staged version",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "A staged version",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a staged release",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power",
+        "x-standby": true
+      }
+    },
     "/system/time": {
       "get": {
         "operationId": "getHostTime",
@@ -47733,6 +48232,150 @@
           "system"
         ],
         "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/upgrade": {
+      "get": {
+        "description": "The newest release.install or release.rollback job: state (queued, running, succeeded, failed, reverted), step, progress 0 to 100, the log tail, the result (from, to, safety_backup name) or the error (it starts with a code such as release.health_failed). It is read from the job file, so it is the same before, during and after the restart of the API. Needs system.read; works on a standby with the owner token.",
+        "operationId": "getUpgrade",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradeStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Status of the current or last upgrade",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      },
+      "post": {
+        "description": "Checks the release against this node (product, min_upgrade_from, not older unless allow_downgrade, expect_current), takes a local safety backup, then runs the staged release's `install.sh --yes --upgrade --offline --job ID` as the detached root job release.install. The API and agent restart during it; the job continues in its own unit and GET /system/upgrade keeps answering (from the job file). If the install fails or the node does not come back healthy, the previous release is installed again and the job ends failed. Refused with 409 upgrade.active_node on the ACTIVE node of a pair unless force is true (a single node and a standby need none). 409 release.busy while another release job runs. Audited as upgrade.start. Needs system.power (admin role only); works on a standby with the owner token.",
+        "operationId": "startUpgrade",
+        "parameters": [
+          {
+            "description": "A retried call with the same key returns the first job.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "A retried call with the same key returns the first job.",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpgradeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradeAccepted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Install a staged release (a detached job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power",
+        "x-standby": true
+      }
+    },
+    "/system/upgrade/rollback": {
+      "post": {
+        "description": "Reinstalls the release that was installed before the current one (404 release.no_previous when there is none: the first push has nothing to go back to; the safety backup is the way back then). Runs release.rollback, detached like an install. It does not restore a database: restore_backup:true is refused; restore the safety backup with POST /backups/full/restore when the release ran migrations. The same role rule as POST /system/upgrade applies (force for the active node). Audited as upgrade.rollback. Needs system.power (admin role only); works on a standby with the owner token.",
+        "operationId": "rollbackUpgrade",
+        "parameters": [
+          {
+            "description": "A retried call with the same key returns the first job.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "A retried call with the same key returns the first job.",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradeAccepted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Reinstall the previous release (a detached job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power",
         "x-standby": true
       }
     },

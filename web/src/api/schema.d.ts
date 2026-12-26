@@ -5185,6 +5185,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the staged, installed and previous releases
+         * @description The releases on this node (release-push upgrade): each with its sha256, who signed it (or pinned), when it was staged and its manifest (version, schema range, pair order, what it requires). Works on a standby with the owner token. Needs system.read.
+         */
+        get: operations["listReleases"];
+        put?: never;
+        /**
+         * Upload a release tarball: verify it and stage it
+         * @description The body is the product's `make dist` tarball (application/gzip), streamed to disk under a size cap (2 GiB; 413 beyond it). Trust: the signature (release.sig in the tarball, or X-Release-Signature) must verify against a key in /etc/easyims/release-keys.d; or, for an unsigned build, the owner token (EasyManager) pins its sha256 in X-Release-SHA256. X-Release-SHA256 is also checked when given with a signature. The root agent then unpacks it into /var/lib/easyims/releases/<version>/ only after every path and every file's sha256 matched the manifest. Nothing is installed. Answers 201 with the version, sha256, signer and manifest. Errors: release.sha256_mismatch, release.bad_signature, release.unsigned, release.bad_archive (422), release.too_large (413), release.exists (409). Audited as release.upload. Needs system.power (admin role only); works on a standby with the owner token.
+         */
+        post: operations["uploadRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/releases/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a staged release
+         * @description Removes a staged release from disk. The installed release and the previous one (the rollback target) are refused: 409 release.in_use. Audited as release.delete. Needs system.power (admin role only); works on a standby with the owner token.
+         */
+        delete: operations["deleteRelease"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/time": {
         parameters: {
             query?: never;
@@ -5286,6 +5330,50 @@ export interface paths {
         put?: never;
         /** Replace the UI certificate with one from the appliance CA (served immediately, no restart) */
         post: operations["issueTLS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status of the current or last upgrade
+         * @description The newest release.install or release.rollback job: state (queued, running, succeeded, failed, reverted), step, progress 0 to 100, the log tail, the result (from, to, safety_backup name) or the error (it starts with a code such as release.health_failed). It is read from the job file, so it is the same before, during and after the restart of the API. Needs system.read; works on a standby with the owner token.
+         */
+        get: operations["getUpgrade"];
+        put?: never;
+        /**
+         * Install a staged release (a detached job)
+         * @description Checks the release against this node (product, min_upgrade_from, not older unless allow_downgrade, expect_current), takes a local safety backup, then runs the staged release's `install.sh --yes --upgrade --offline --job ID` as the detached root job release.install. The API and agent restart during it; the job continues in its own unit and GET /system/upgrade keeps answering (from the job file). If the install fails or the node does not come back healthy, the previous release is installed again and the job ends failed. Refused with 409 upgrade.active_node on the ACTIVE node of a pair unless force is true (a single node and a standby need none). 409 release.busy while another release job runs. Audited as upgrade.start. Needs system.power (admin role only); works on a standby with the owner token.
+         */
+        post: operations["startUpgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/upgrade/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reinstall the previous release (a detached job)
+         * @description Reinstalls the release that was installed before the current one (404 release.no_previous when there is none: the first push has nothing to go back to; the safety backup is the way back then). Runs release.rollback, detached like an install. It does not restore a database: restore_backup:true is refused; restore the safety backup with POST /backups/full/restore when the release ran migrations. The same role rule as POST /system/upgrade applies (force for the active node). Audited as upgrade.rollback. Needs system.power (admin role only); works on a standby with the owner token.
+         */
+        post: operations["rollbackUpgrade"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14995,6 +15083,93 @@ export interface components {
             ok: boolean;
             op: string;
         };
+        ReleaseActor: {
+            id: string;
+            /** @description user, manager or system */
+            type: string;
+            via?: string;
+        };
+        ReleaseEntry: {
+            /** @description release.json. */
+            manifest?: {
+                [key: string]: unknown;
+            };
+            /** @description Accepted on its pinned sha256 alone (unsigned; owner token only). */
+            pinned?: boolean;
+            /** @description The tarball's sha256. */
+            sha256?: string;
+            /** @description The release key that verified it; empty on the sha256-pinned path. */
+            signed_by?: string;
+            /** Format: date-time */
+            staged_at?: string;
+            /** @enum {string} */
+            status: "staged" | "installed" | "previous";
+            version: string;
+        };
+        ReleaseJob: {
+            actor: components["schemas"]["ReleaseActor"];
+            args?: {
+                [key: string]: unknown;
+            };
+            /** @description Starts with a stable code (release.health_failed, release.install_failed...), then the text. After an automatic rollback it ends with 'rolled back to <version>'. */
+            error?: string;
+            /** Format: date-time */
+            finished?: string;
+            job_id: string;
+            /** @enum {string} */
+            kind: "release.install" | "release.rollback";
+            log_tail?: string[];
+            /**
+             * Format: int64
+             * @description 0 to 100.
+             */
+            progress: number;
+            result?: components["schemas"]["ReleaseResult"];
+            /** Format: date-time */
+            started?: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "succeeded" | "failed" | "reverted" | "canceled";
+            step?: string;
+        };
+        ReleaseList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ReleaseList.json
+             */
+            readonly $schema?: string;
+            /** @description Staged, installed and previous releases, newest version first. */
+            releases: components["schemas"]["ReleaseEntry"][];
+            /** @description The version of the running API. */
+            running_version: string;
+            /** @description Names of the release public keys this node trusts (the *.pub files in /etc/easyims/release-keys.d). */
+            trusted_keys: string[];
+        };
+        ReleaseResult: {
+            /** @description The version before. */
+            from?: string;
+            rolled_back?: boolean;
+            /** @description The name of the full backup taken first (its passphrase is root-only, in /var/lib/easyims/release-safety/). */
+            safety_backup?: string;
+            /** @description The version now. */
+            to: string;
+        };
+        ReleaseStaged: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ReleaseStaged.json
+             */
+            readonly $schema?: string;
+            /** @description release.json. */
+            manifest: {
+                [key: string]: unknown;
+            };
+            pinned?: boolean;
+            sha256: string;
+            signed_by?: string;
+            version: string;
+        };
         RenamePasskeyInputBody: {
             /**
              * Format: uri
@@ -15273,6 +15448,20 @@ export interface components {
             units: string[];
             untracked?: string[];
             validation?: components["schemas"]["ValidateResponse"];
+        };
+        RollbackRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RollbackRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Roll back the ACTIVE node of a pair. */
+            force?: boolean;
+            /** @description Not done by this call: a database restore is its own operation. true is refused (422); restore the safety backup named in the upgrade result with POST /backups/full/restore. */
+            restore_backup?: boolean;
+            /** @description Must be the previous release, if given. */
+            to_version?: string;
         };
         RollbackTarget: {
             /**
@@ -17864,6 +18053,50 @@ export interface components {
             display_name?: string;
             roles?: string[];
             unlock?: boolean;
+        };
+        UpgradeAccepted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UpgradeAccepted.json
+             */
+            readonly $schema?: string;
+            /** @description Follow it on GET /system/upgrade. */
+            job_id: string;
+            /** @description release.install or release.rollback. */
+            kind: string;
+            /** @description queued. */
+            status: string;
+        };
+        UpgradeRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UpgradeRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Allow a version older than the installed one. */
+            allow_downgrade?: boolean;
+            /** @description Refuse unless this is the installed version (EasyManager sends what it saw). */
+            expect_current?: string;
+            /** @description Upgrade the ACTIVE node of a pair. Without it that is refused (409 upgrade.active_node): upgrade the standby, make it active, then upgrade the other one. */
+            force?: boolean;
+            /** @description Make a local full backup first (default true). Its name is in the result; its passphrase is in /var/lib/easyims/release-safety/ (root only). */
+            safety_backup?: boolean;
+            /** @description A staged release (GET /system/releases). */
+            version: string;
+        };
+        UpgradeStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UpgradeStatus.json
+             */
+            readonly $schema?: string;
+            /** @description The newest install or rollback job; absent when there has been none. */
+            last?: components["schemas"]["ReleaseJob"];
+            /** @description The version of the running API (after the install it is the new one). */
+            running_version: string;
         };
         UploadInBody: {
             /**
@@ -28851,6 +29084,104 @@ export interface operations {
             };
         };
     };
+    listReleases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    uploadRelease: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The sha256 (hex) the tarball must have. With no signature this is the whole trust, and only the owner token may rely on it. */
+                "X-Release-SHA256"?: string;
+                /** @description A detached ed25519 signature over release.json (base64 or hex), used instead of the release.sig inside the tarball. */
+                "X-Release-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The release tarball (make dist) */
+        requestBody: {
+            content: {
+                "application/gzip": string;
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseStaged"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A staged version */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getHostTime: {
         parameters: {
             query?: never;
@@ -29084,6 +29415,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TLSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    startUpgrade: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A retried call with the same key returns the first job. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeAccepted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    rollbackUpgrade: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A retried call with the same key returns the first job. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeAccepted"];
                 };
             };
             /** @description Error */

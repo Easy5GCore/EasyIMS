@@ -5,6 +5,25 @@ table of what a rerun keeps and changes is in the [installation guide](installat
 
 ## Upgrade
 
+The way to upgrade is **by API**: push the release to the node and start the install
+([Upgrade by API](upgrade.md)). EasyManager does it for you, standby first, and the node needs no
+shell:
+
+```sh
+curl -sk -H "Authorization: Bearer $TOKEN" -H "X-Release-SHA256: $(sha256sum easyims-<version>-linux-amd64.tar.gz | cut -d' ' -f1)" \
+  -H "Content-Type: application/gzip" --data-binary @easyims-<version>-linux-amd64.tar.gz https://NODE:8443/api/v1/system/releases
+curl -sk -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"version": "<version>"}' https://NODE:8443/api/v1/system/upgrade        # 202 {job_id}
+curl -sk -H "Authorization: Bearer $TOKEN" https://NODE:8443/api/v1/system/upgrade   # progress
+```
+
+The release is checked (signature, sha256, every file) before anything is unpacked, a local safety
+backup is taken, and a release that does not come up healthy is rolled back by the node itself.
+
+## Break-glass: install over SSH
+
+Use this only when the node's API cannot be reached (it is down, or nothing can sign in):
+
 1. Back up first: `sudo easyimsctl backup create` (see [Backup and restore](backup-and-restore.md)).
    Keep the file and its passphrase off the host.
 2. Download the new `easyims-<version>-linux-amd64.tar.gz` and `SHA256SUMS` from
@@ -19,8 +38,11 @@ table of what a rerun keeps and changes is in the [installation guide](installat
    ```sh
    tar -xzf easyims-<version>-linux-amd64.tar.gz
    cd easyims-<version>-linux-amd64
-   sudo ./install.sh
+   sudo ./install.sh --yes --upgrade
    ```
+
+   `--upgrade` refuses a host with no EasyIMS on it. Add `--offline` to use only what the release
+   carries (an `OFFLINE=1` release).
 
 4. Open **IMS setup → Review**. If the new version renders different configuration, the differences
    show here; deploy to apply them. The installer does not redeploy by itself.
@@ -40,7 +62,8 @@ period. Database migrations run when the API starts.
 
 ## Roll back
 
-Database migrations only go forward, so rolling back to an older release means going back to the data
+By API: `POST /system/upgrade/rollback` reinstalls the previous release ([Upgrade by API](upgrade.md#rollback)).
+By hand (break-glass): database migrations only go forward, so rolling back to an older release means going back to the data
 from before the upgrade too:
 
 1. Install the old release's tarball (checked against its `SHA256SUMS`) with `sudo ./install.sh`.

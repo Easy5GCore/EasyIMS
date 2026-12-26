@@ -477,9 +477,12 @@ by its MSISDN.
 
 ## Upgrading
 
-Upgrading is the same as installing: download the new release (see
-[Get the release tarball](#get-the-release-tarball)), check it against `SHA256SUMS`, extract it and
-run the installer again. See [Upgrade and roll back](upgrading.md) for the short version.
+The way to upgrade is by API: push the release to the node and start the install
+([Upgrade by API](upgrade.md); EasyManager does it standby first). Running the installer again from
+the extracted release is the break-glass way, for a node whose API is down: download the new release
+(see [Get the release tarball](#get-the-release-tarball)), check it against `SHA256SUMS`, extract it
+and run the installer again (`sudo ./install.sh --yes --upgrade`). See
+[Upgrade and roll back](upgrading.md) for the short version.
 
 ```sh
 tar -xzf easyims-<new-version>-linux-amd64.tar.gz

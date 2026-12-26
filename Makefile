@@ -6,7 +6,18 @@ LDFLAGS := -s -w -X github.com/paulmataruso/easyims/internal/version.Version=$(V
 GOFLAGS := -trimpath
 BINS    := easyims-api easyims-agent easyimsctl easyims-mmtel easyims-chfgw easyims-mm1
 
-.PHONY: all build web go smsc smsc-test mmsc mmsc-test vet lint clean dist
+# Release trust (make dist). RELEASE_SIGNING_KEY_FILE (a file) or RELEASE_SIGNING_KEY
+# (the key's text, for CI) signs release.json into release.sig; neither is ever
+# committed. Without one the release is unsigned: a node takes it only on the
+# owner's pinned sha256. OFFLINE=1 adds the prebuilt Kamailio modules and the
+# pyHSS bundle (KAMAILIO_PREBUILT, PYHSS_OFFLINE), so installing the release
+# needs no internet.
+OFFLINE ?= 0
+KAMAILIO_PREBUILT ?= dist/kamailio-prebuilt
+PYHSS_OFFLINE ?= dist/pyhss-offline
+MIN_UPGRADE_FROM ?=
+
+.PHONY: all build web go smsc smsc-test mmsc mmsc-test vet lint clean dist release-keygen kamailio-prebuilt pyhss-offline openapi
 
 all: build
 
@@ -58,9 +69,50 @@ dist: build
 	cp packaging/vectorcore-mmsc/install-mmsc.sh $(DIST)/packaging/vectorcore-mmsc/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
+	@if [ "$(OFFLINE)" = 1 ]; then \
+		kid=$$(packaging/kamailio/build-pcscf-modules.sh --print-id) || exit 1; \
+		pid=$$(packaging/pyhss/install-pyhss.sh --print-id) || exit 1; \
+		[ -f "$(KAMAILIO_PREBUILT)/$$kid.tar.gz" ] || { echo "OFFLINE=1: no prebuilt Kamailio modules for build $$kid in $(KAMAILIO_PREBUILT): run 'make kamailio-prebuilt' on an Ubuntu 26.04 builder host first"; exit 1; }; \
+		[ -f "$(PYHSS_OFFLINE)/$$pid.tar.gz" ] || { echo "OFFLINE=1: no pyHSS bundle $$pid in $(PYHSS_OFFLINE): run 'make pyhss-offline' on an Ubuntu 26.04 builder host first"; exit 1; }; \
+		mkdir -p $(DIST)/kamailio/prebuilt $(DIST)/packaging/pyhss/offline; \
+		cp $(KAMAILIO_PREBUILT)/$$kid.tar.gz $(KAMAILIO_PREBUILT)/$$kid.tar.gz.sha256 $(KAMAILIO_PREBUILT)/$$kid.pkgs $(KAMAILIO_PREBUILT)/$$kid.kamailio $(DIST)/kamailio/prebuilt/; \
+		cp $(PYHSS_OFFLINE)/$$pid.tar.gz $(PYHSS_OFFLINE)/$$pid.tar.gz.sha256 $(PYHSS_OFFLINE)/$$pid.python $(PYHSS_OFFLINE)/$$pid.pkgs $(DIST)/packaging/pyhss/offline/; \
+		echo "offline: the prebuilt Kamailio modules $$kid and the pyHSS bundle $$pid are in the release"; \
+	fi
+	( kam=; if [ "$(OFFLINE)" = 1 ]; then kam=$$(cat $(DIST)/kamailio/prebuilt/*.kamailio); fi; \
+	  go run ./cmd/releasetool manifest -dir $(DIST) -product easyims -version $(VERSION) -commit $(COMMIT) \
+	    $(if $(filter 1,$(OFFLINE)),-offline) -migrations migrations $(if $(MIN_UPGRADE_FROM),-min-upgrade-from $(MIN_UPGRADE_FROM)) \
+	    -requires ubuntu=26.04 $${kam:+-requires kamailio=$$kam} )
+	@if [ -n "$$RELEASE_SIGNING_KEY_FILE$$RELEASE_SIGNING_KEY" ]; then \
+		go run ./cmd/releasetool sign -in $(DIST)/release.json -out $(DIST)/release.sig; \
+	else echo "no RELEASE_SIGNING_KEY_FILE or RELEASE_SIGNING_KEY: the release is unsigned (a node takes it only on the owner's pinned sha256)"; fi
 	tar -C dist -czf $(DIST).tar.gz $(notdir $(DIST))
 	rm -rf $(DIST)
-	@echo $(DIST).tar.gz
+	@echo $(DIST).tar.gz "($$(du -h $(DIST).tar.gz | cut -f1))"
+
+# openapi regenerates the API description and the web client's types from the handlers.
+openapi:
+	go run ./cmd/easyims-api -openapi > api/openapi.json
+	cd web && npm run gen:api
+
+# kamailio-prebuilt compiles the P-CSCF/S-CSCF modules on THIS host, which must
+# be an Ubuntu 26.04 builder with the same kamailio package as the nodes (the
+# bundle records it and a node refuses a mismatch). Needs root, the build
+# dependencies and internet; it installs nothing here.
+kamailio-prebuilt:
+	sudo packaging/kamailio/build-pcscf-modules.sh --export $(abspath $(KAMAILIO_PREBUILT))
+
+# pyhss-offline fetches the pinned pyHSS source and builds its Python
+# dependencies as wheels on THIS host (an Ubuntu 26.04 builder: the wheels are
+# for its Python). Needs root, the build tools and internet; it installs nothing.
+pyhss-offline:
+	sudo packaging/pyhss/install-pyhss.sh --export $(abspath $(PYHSS_OFFLINE))
+
+# release-keygen makes the release key pair: the private key stays with the
+# release engineer (a CI secret), the public key goes to every node's
+# /etc/easyims/release-keys.d/ (docs/guides/upgrade.md).
+release-keygen:
+	go run ./cmd/releasetool keygen -private release-key.pem -public release-key.pub
 
 clean:
 	rm -rf bin dist

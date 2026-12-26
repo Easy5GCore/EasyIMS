@@ -10,6 +10,7 @@ these guides mention is also documented inside the GUI.
 |---|---|
 | [Installation](installation.md) | Requirements, building the release, `install.sh` and its options, what gets installed and built, first login, the setup wizard, upgrades, ports, file locations, backups and install troubleshooting. |
 | [Unattended install](unattended-install.md) | `install.sh --answers FILE` from cloud-init: the answer file, the preseeded setup token, claim at birth by EasyManager and `easyimsctl owner code --json`. |
+| [Upgrade by API](upgrade.md) | Release push: build and sign a release, push it to a node (`/system/releases`, `/system/upgrade`), the pair order (standby first), the error codes and job kinds EasyManager's orchestrator relies on, offline releases (prebuilt Kamailio modules and pyHSS). |
 | [Upgrade and roll back](upgrading.md) | Updating to a new release: backup first, verify the download, what restarts, and how to roll back. |
 | [Open5GS integration](open5gs-integration.md) | Connecting EasyIMS to Open5GS for VoLTE and VoNR: the `ims` APN and its QoS, the P-CSCF in the SMF, UE pool routing (static, or learned over BGP from the core), Rx to the PCRF, N5 to the PCF through the SCP, subscriber import, end-to-end verification and troubleshooting. |
 | [PSTN integration](pstn-integration.md) | SIP trunk carriers, numbering and routes, DIDs mapped to subscribers, caller ID, test short codes, how emergency numbers are refused, toll-fraud protection. |

@@ -1,0 +1,77 @@
+package agent
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
+)
+
+// SetHostjobs gives the agent the hostjob executor (release.stage and the
+// other kinds in internal/relnode). Without it the endpoints answer 503.
+func (s *Server) SetHostjobs(ex *hostjob.Executor) { s.hostjobs = ex }
+
+// hostJobSweepEvery is how often the agent starts queued jobs by itself: the
+// backstop when the API's dispatch call did not arrive.
+const hostJobSweepEvery = 5 * time.Second
+
+type hostJobDispatch struct {
+	ID string `json:"id"`
+}
+
+func (s *Server) hostjobRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/hostjobs/dispatch", s.handleHostjobDispatch)
+}
+
+// handleHostjobDispatch starts a queued job now. It answers 202 at once: a
+// stage takes minutes, an install outlives this process (its own unit).
+func (s *Server) handleHostjobDispatch(w http.ResponseWriter, r *http.Request) {
+	if s.hostjobs == nil {
+		writeErr(w, http.StatusServiceUnavailable, "unavailable", errHostjobs)
+		return
+	}
+	var req hostJobDispatch
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", err)
+		return
+	}
+	if !hostjob.ValidID(req.ID) {
+		writeErr(w, http.StatusBadRequest, "invalid", errInvalid)
+		return
+	}
+	go func() {
+		if err := s.hostjobs.Dispatch(context.Background(), req.ID); err != nil {
+			s.log.Warn("agent: hostjob dispatch", "id", req.ID, "err", err)
+		}
+	}()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// hostjobLoop settles the jobs a crash left behind, then sweeps (actions,
+// queued jobs) until ctx is done.
+func (s *Server) hostjobLoop(ctx context.Context) {
+	ex := s.hostjobs
+	if ex == nil {
+		return
+	}
+	if oc, err := ex.Reconcile(ctx); err != nil {
+		s.log.Warn("agent: hostjob reconcile", "err", err)
+	} else {
+		for _, o := range oc {
+			s.log.Info("agent: hostjob reconciled", "id", o.ID, "kind", o.Kind, "action", o.Action)
+		}
+	}
+	t := time.NewTicker(hostJobSweepEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := ex.Sweep(ctx); err != nil {
+				s.log.Debug("agent: hostjob sweep", "err", err)
+			}
+		}
+	}
+}

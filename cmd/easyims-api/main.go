@@ -47,6 +47,8 @@ import (
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/packetcore"
+	"github.com/paulmataruso/easyims/internal/relenv"
+	"github.com/paulmataruso/easyims/internal/relnode"
 	"github.com/paulmataruso/easyims/internal/secrets"
 	"github.com/paulmataruso/easyims/internal/secretstore"
 	"github.com/paulmataruso/easyims/internal/subscribers"
@@ -386,7 +388,7 @@ func run(cfgPath string) error {
 		PacketCore: packetCore, CoreLink: coreLink, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
-		HA: ctl,
+		HA: ctl, Releases: newReleases(cfg, agent),
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
@@ -689,4 +691,10 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 		}()
 	}
 	return tlsStore, nil
+}
+
+// newReleases is the release-push upgrade's API side; the agent starts the
+// jobs it queues.
+func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
+	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
 }
