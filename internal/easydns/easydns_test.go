@@ -183,6 +183,21 @@ type rig struct {
 	dep   *fakeDeployer
 }
 
+// settle waits for the fake deploy to finish and then for the run to record
+// its outcome: the run writes its last phase just after the deploy returns,
+// so reading it straight after the deploy's signal races under load.
+func (r *rig) settle(t *testing.T) {
+	t.Helper()
+	<-r.dep.done
+	deadline := time.Now().Add(5 * time.Second)
+	for r.m.Last(context.Background()).Phase == PhaseRunning {
+		if time.Now().After(deadline) {
+			t.Fatal("the run never recorded its outcome")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	core := &fakeCore{mode: "easydns", servers: []string{"192.0.2.53", "192.0.2.54"}, pcscf: "192.0.2.70"}
@@ -325,7 +340,7 @@ func TestApplySucceedsAndRevertGoesBack(t *testing.T) {
 	if _, err := r.m.Apply(ctx, HandoverActor{Name: "admin"}); err != nil {
 		t.Fatal(err)
 	}
-	<-r.dep.done
+	r.settle(t)
 	rec := r.m.Last(ctx)
 	if rec.Phase != PhaseDone || rec.Action != ActionHandover || rec.JobID != 7 {
 		t.Fatalf("%+v", rec)
@@ -345,7 +360,7 @@ func TestApplySucceedsAndRevertGoesBack(t *testing.T) {
 	if _, err := r.m.Revert(ctx, HandoverActor{}); err != nil {
 		t.Fatal(err)
 	}
-	<-r.dep.done
+	r.settle(t)
 	if rec := r.m.Last(ctx); rec.Phase != PhaseDone || rec.Action != ActionRevert {
 		t.Fatalf("%+v", rec)
 	}
@@ -371,7 +386,7 @@ func TestApplyRollsBackWhenNamesDoNotResolve(t *testing.T) {
 	if _, err := r.m.Apply(ctx, HandoverActor{}); err != nil {
 		t.Fatal(err)
 	}
-	<-r.dep.done
+	r.settle(t)
 	rec := r.m.Last(ctx)
 	if rec.Phase != PhaseRolledBack || !strings.Contains(rec.Error, "do not resolve") {
 		t.Fatalf("%+v", rec)
@@ -394,7 +409,7 @@ func TestApplyRefusedWhenAChecksFails(t *testing.T) {
 	if _, err := r.m.Apply(context.Background(), HandoverActor{}); err != nil {
 		t.Fatal(err)
 	}
-	<-r.dep.done
+	r.settle(t)
 	rec := r.m.Last(context.Background())
 	if rec.Phase != PhaseRolledBack || !strings.Contains(rec.Error, "checks do not all hold") {
 		t.Fatalf("%+v", rec)
