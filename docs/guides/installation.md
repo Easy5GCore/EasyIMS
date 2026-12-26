@@ -10,8 +10,10 @@ is yours and runs on another host. Connecting it is covered in the
 
 > [!NOTE]
 > **Status (December 2026):** EasyIMS is under active development. There is no package repository:
-> you download a release tarball from [GitHub Releases](https://github.com/Easy5GCore/EasyIMS/releases)
-> (or build it from this repository) and install it with `install.sh`. See [what has been verified](open5gs-integration.md#status).
+> you build the tarball from `main` of this repository (the only release, `v0.1.0`, predates the HA pairs,
+> EasyDNS and EasyManager) and install it with `install.sh`. In a whole cluster EasyIMS comes after
+> EasyManager, the core and EasyDNS: see EasyManager's
+> [deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md). See [what has been verified](open5gs-integration.md#status).
 
 ## Contents
 
@@ -98,7 +100,7 @@ dummy interfaces from **Network → Interfaces**. See
 
 ## Get the release tarball
 
-### Download a release (recommended)
+### Download a release (once a current release exists)
 
 Each release on [GitHub Releases](https://github.com/Easy5GCore/EasyIMS/releases) has the tarball
 `easyims-<version>-linux-amd64.tar.gz` and a `SHA256SUMS` file. Download both onto the target host,
@@ -114,7 +116,7 @@ sudo ./install.sh
 `sha256sum` must print `OK` for the tarball. If it does not, download it again and do not install it.
 Then go on with [Run the installer](#run-the-installer).
 
-### Build it from source (alternative)
+### Build it from source (today)
 
 ```sh
 git clone https://github.com/Easy5GCore/EasyIMS.git

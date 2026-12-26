@@ -71,11 +71,15 @@ the core.
 
 ## Reference architecture
 
-EasyCore deploys as one HA cluster of eight hosts on one routed network: an active/standby pair each ([High availability](docs/guides/high-availability.md))
+EasyCore deploys as one HA cluster on one routed network: an active/standby pair each ([High availability](docs/guides/high-availability.md))
 for EasyIMS, the [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS) core, the ePDG for Wi-Fi
 calling ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and
-[EasyDNS](https://github.com/Easy5GCore/EasyDNS) (the stack's DNS, ns1 and ns2, owned by the core).
-Every EasyCore repository shows the same two HA diagrams.
+[EasyDNS](https://github.com/Easy5GCore/EasyDNS) (the stack's DNS, ns1 and ns2, fed by the core), and
+[EasyManager](https://github.com/Easy5GCore/EasyManager), which owns every pair by API: nine hosts, ten with an
+EasyManager pair. EasyIMS is owned with its owner code ([Ownership by EasyManager](docs/guides/easymanager-ownership.md));
+without EasyManager the core is the cluster's hub. Every EasyCore repository shows the same two HA diagrams, and
+EasyManager's [deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md)
+give the order to deploy them.
 
 **HA, L3 logical.** Every service is a /32 on a dummy interface, announced over OSPF, and the /32s
 float on the active node of each pair. A site only has to add the stack as an OSPF neighbor. The core
@@ -86,7 +90,7 @@ accepts nothing back.
 
 **HA, L3 physical.** Every host has a management NIC and a transit NIC.
 
-![HA L3 physical: eight hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
+![HA L3 physical: nine hosts, each with a management NIC and a transit NIC](docs/images/architecture/ha-l3-physical.png)
 
 **Standalone.** A single EasyIMS host, in L3 (OSPF and BGP) or L2 (a shared subnet with the router as
 gateway). The rest of the stack is drawn as external boxes. Select an image to see it at full size.
@@ -196,8 +200,10 @@ It then prints the web GUI's address and a one-time setup token. Everything else
 browser: network, IMS identity, subscribers and the packet-core connection. Running the installer
 again upgrades EasyIMS in place and keeps the configuration, the database and the deployed IMS.
 
-Download a tarball from [Releases](https://github.com/Easy5GCore/EasyIMS/releases), check it against
-`SHA256SUMS`, and run `install.sh`. Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
+Build from `main` (`make dist`) until the next release: the `v0.1.0` tarball on
+[Releases](https://github.com/Easy5GCore/EasyIMS/releases) predates the HA pairs, EasyDNS and EasyManager. Full
+walkthrough: **[Installation guide](docs/guides/installation.md)**. A whole cluster, EasyManager first:
+**[Deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md)**.
 
 ## Guides
 

@@ -1,7 +1,9 @@
 # EasyIMS guides
 
-Step-by-step guides for installing EasyIMS and connecting it to the networks around it. Start with
-the installation guide, then the Open5GS guide; the others are optional features. Every setting
+Step-by-step guides for installing EasyIMS and connecting it to the networks around it. For a whole
+cluster, start with EasyManager's
+[deployment workflows](https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/deployment-workflows.md);
+for this product, the installation guide, then the Open5GS guide; the others are optional features. Every setting
 these guides mention is also documented inside the GUI.
 
 | Guide | What it covers |
