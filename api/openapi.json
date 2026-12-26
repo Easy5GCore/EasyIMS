@@ -279,6 +279,34 @@
         ],
         "type": "object"
       },
+      "Access": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Access.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "break_glass_keys": {
+            "description": "Public keys of local users, for emergencies. Each may expire; an expired key is removed by the node itself.",
+            "items": {
+              "$ref": "#/components/schemas/BreakGlassKey"
+            },
+            "type": "array"
+          },
+          "ssh": {
+            "$ref": "#/components/schemas/SSHAccess"
+          }
+        },
+        "required": [
+          "ssh"
+        ],
+        "type": "object"
+      },
       "AccessCalls": {
         "additionalProperties": false,
         "properties": {
@@ -300,6 +328,47 @@
           "calls",
           "answered",
           "failed"
+        ],
+        "type": "object"
+      },
+      "AccessInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AccessInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "break_glass_keys": {
+            "description": "Public keys of local users, for emergencies. Each may expire; an expired key is removed by the node itself.",
+            "items": {
+              "$ref": "#/components/schemas/BreakGlassKey"
+            },
+            "type": "array"
+          },
+          "mgmt_address": {
+            "description": "The address listen=mgmt resolves to.",
+            "type": "string"
+          },
+          "next_expiry": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/OSJob",
+            "description": "A change waiting for its confirm."
+          },
+          "ssh": {
+            "$ref": "#/components/schemas/SSHAccess"
+          }
+        },
+        "required": [
+          "ssh",
+          "break_glass_keys"
         ],
         "type": "object"
       },
@@ -1519,6 +1588,42 @@
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
               "/api/v1/schemas/ApplyInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge": {
+            "description": "Must be true: updated libraries need the services restarted, and a new kernel needs a reboot, both of which drop the phones.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Recorded in the audit log.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "scope": {
+            "description": "security: the Ubuntu security pocket only (unattended-upgrade); all: every package update (dist-upgrade).",
+            "enum": [
+              "security",
+              "all"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "acknowledge"
+        ],
+        "type": "object"
+      },
+      "ApplyInBody1": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ApplyInBody1.json"
             ],
             "format": "uri",
             "readOnly": true,
@@ -2937,6 +3042,77 @@
             "$ref": "#/components/schemas/AddressTx"
           }
         },
+        "type": "object"
+      },
+      "Block": {
+        "additionalProperties": false,
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array"
+          },
+          "fstype": {
+            "type": "string"
+          },
+          "mountpoint": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "partn": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pkname": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "type",
+          "size",
+          "fstype",
+          "mountpoint",
+          "pkname",
+          "partn"
+        ],
+        "type": "object"
+      },
+      "BreakGlassKey": {
+        "additionalProperties": false,
+        "properties": {
+          "expires": {
+            "description": "After this time (UTC) the key is removed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "key": {
+            "description": "The public key line: type, base64 key and an optional comment.",
+            "type": "string"
+          },
+          "user": {
+            "description": "An existing local user other than root.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "key"
+        ],
         "type": "object"
       },
       "BundleMsg": {
@@ -11050,6 +11226,28 @@
         },
         "required": [
           "up"
+        ],
+        "type": "object"
+      },
+      "GrowInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/GrowInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge": {
+            "description": "Must be true: the partition table of the root disk is changed.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "acknowledge"
         ],
         "type": "object"
       },
@@ -20617,6 +20815,84 @@
         ],
         "type": "object"
       },
+      "OSJob": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OSJob.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/ReleaseActor"
+          },
+          "confirm_deadline": {
+            "description": "awaiting_confirm: confirm before this time or the change is reverted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "os.swap, os.sysctl, os.access, os.updates.apply, os.updates.policy, os.shutdown or storage.grow.",
+            "type": "string"
+          },
+          "log_tail": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "progress": {
+            "description": "0 to 100.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "result": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "awaiting_confirm",
+              "succeeded",
+              "failed",
+              "reverted",
+              "canceled"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "state",
+          "progress",
+          "actor"
+        ],
+        "type": "object"
+      },
       "OSUpdateUnit": {
         "additionalProperties": false,
         "properties": {
@@ -23030,6 +23306,41 @@
         ],
         "type": "object"
       },
+      "PowerBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PowerBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge": {
+            "description": "Must be true: confirms you know every active call ends, every phone must register again, and the web UI is unavailable until the node is back.",
+            "type": "boolean"
+          },
+          "force": {
+            "description": "On the ACTIVE node of a pair, act without switching over first: the service is down until the standby takes over. Ignored with switch_first.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Recorded in the audit log.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "switch_first": {
+            "description": "On the ACTIVE node of a pair: switch over first, wait until the peer is active, then act. A single node has no peer to hand over to (422).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "acknowledge"
+        ],
+        "type": "object"
+      },
       "Prerequisite": {
         "additionalProperties": false,
         "properties": {
@@ -23640,10 +23951,18 @@
             "description": "Must be true: confirms you know the reboot ends every active call and registration, and the web UI is unavailable until the host is back.",
             "type": "boolean"
           },
+          "force": {
+            "description": "On the ACTIVE node of a pair, reboot without switching over first: the service is down until the standby takes over. Ignored with switch_first.",
+            "type": "boolean"
+          },
           "reason": {
             "description": "Recorded in the audit log.",
             "maxLength": 200,
             "type": "string"
+          },
+          "switch_first": {
+            "description": "On the ACTIVE node of a pair: switch over first, wait until the peer is active, then reboot. A single node has no peer to hand over to (409 power.no_peer).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -23672,10 +23991,15 @@
             "description": "When the reboot was scheduled.",
             "format": "date-time",
             "type": "string"
+          },
+          "switched_first": {
+            "description": "The pair was switched over before the reboot.",
+            "type": "boolean"
           }
         },
         "required": [
           "scheduled_at",
+          "switched_first",
           "reboot_in_seconds"
         ],
         "type": "object"
@@ -26416,6 +26740,35 @@
         ],
         "type": "object"
       },
+      "SSHAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_from": {
+            "description": "Source networks (CIDR) that may log in; empty: every source.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "false stops and disables the SSH daemon: the hypervisor console is then the only shell.",
+            "type": "boolean"
+          },
+          "listen": {
+            "default": "mgmt",
+            "description": "mgmt (the management address only), all, or one address of this node.",
+            "type": "string"
+          },
+          "password_auth": {
+            "description": "Allow password logins (default off: keys only).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
       "Scan": {
         "additionalProperties": false,
         "properties": {
@@ -28061,6 +28414,42 @@
         ],
         "type": "object"
       },
+      "ShutdownOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ShutdownOutBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/OSJob"
+          },
+          "power_on_with": {
+            "description": "Only the hypervisor can start the node again.",
+            "type": "string"
+          },
+          "shutdown_in_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "switched_first": {
+            "description": "The pair was switched over before the shutdown.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "switched_first",
+          "shutdown_in_seconds",
+          "power_on_with"
+        ],
+        "type": "object"
+      },
       "SigScaleAPI": {
         "additionalProperties": false,
         "properties": {
@@ -28324,6 +28713,43 @@
           "proto",
           "addr",
           "port"
+        ],
+        "type": "object"
+      },
+      "SoftwareVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "installed": {
+            "description": "The package is installed",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "Stable identifier (open5gs, frr, mongodb …)",
+            "type": "string"
+          },
+          "package": {
+            "description": "The Debian package the version is read from; \"built from source\" for a core built from source (the version comes from its build stamp)",
+            "type": "string"
+          },
+          "role": {
+            "description": "What it does here",
+            "type": "string"
+          },
+          "title": {
+            "description": "Display name",
+            "type": "string"
+          },
+          "version": {
+            "description": "Its version, as dpkg has it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "role",
+          "package",
+          "installed"
         ],
         "type": "object"
       },
@@ -28665,6 +29091,81 @@
         "required": [
           "name",
           "state"
+        ],
+        "type": "object"
+      },
+      "StorageFS": {
+        "additionalProperties": false,
+        "properties": {
+          "free_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mount": {
+            "type": "string"
+          },
+          "total_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mount",
+          "total_bytes",
+          "free_bytes"
+        ],
+        "type": "object"
+      },
+      "StorageInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/StorageInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "disks": {
+            "description": "lsblk's tree: disks, partitions, LVM volumes.",
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array"
+          },
+          "filesystems": {
+            "items": {
+              "$ref": "#/components/schemas/StorageFS"
+            },
+            "type": "array"
+          },
+          "grow_error": {
+            "type": "string"
+          },
+          "grow_plan": {
+            "description": "The commands POST /system/storage/grow would run, in order; empty with grow_error when the layout is not supported.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_grow": {
+            "$ref": "#/components/schemas/OSJob"
+          },
+          "note": {
+            "description": "Resize the virtual disk first (EasyManager does that through the hypervisor), then grow.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filesystems",
+          "disks",
+          "grow_plan",
+          "note"
         ],
         "type": "object"
       },
@@ -29480,6 +29981,140 @@
         ],
         "type": "object"
       },
+      "Swap": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Swap.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "size_mb": {
+            "description": "Size of the swap file in MiB; 0 removes it. Off by default: swapping hurts the database and the user plane.",
+            "format": "int64",
+            "maximum": 131072,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size_mb"
+        ],
+        "type": "object"
+      },
+      "SwapInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SwapInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "active": {
+            "description": "The kernel is using the node's swap file.",
+            "type": "boolean"
+          },
+          "size_mb": {
+            "description": "The configured size; 0: no swap.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_mb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "used_mb": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size_mb",
+          "active",
+          "used_mb",
+          "total_mb"
+        ],
+        "type": "object"
+      },
+      "Sysctl": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Sysctl.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Kernel parameters to set, for example {\"net.core.rmem_max\":\"26214400\"}. Only networking, memory and file limit keys are accepted; the kernel command line and isolcpus are not settable here.",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "SysctlInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SysctlInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allowed_prefixes": {
+            "description": "Keys an operator may set.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "denied": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Keys the network plan owns, with the reason.",
+            "type": "object"
+          },
+          "effective": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The kernel's value of each override right now.",
+            "type": "object"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The operator's overrides.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values",
+          "effective",
+          "allowed_prefixes",
+          "denied"
+        ],
+        "type": "object"
+      },
       "SystemInfo": {
         "additionalProperties": false,
         "properties": {
@@ -29508,6 +30143,39 @@
         "required": [
           "version",
           "db_ok"
+        ],
+        "type": "object"
+      },
+      "SystemVersions": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SystemVersions.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "easyims": {
+            "description": "This API's version (and commit)",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the package versions couldn't be read",
+            "type": "string"
+          },
+          "software": {
+            "items": {
+              "$ref": "#/components/schemas/SoftwareVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "easyims",
+          "software"
         ],
         "type": "object"
       },
@@ -30444,6 +31112,29 @@
           "pool",
           "nts",
           "prefer"
+        ],
+        "type": "object"
+      },
+      "TimeSetInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TimeSetInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "time": {
+            "description": "The new time (RFC 3339, any offset); refused while the clock is synchronised to a time server",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time"
         ],
         "type": "object"
       },
@@ -32258,6 +32949,28 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdatePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UpdatePolicy.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "security_auto": {
+            "description": "Install Ubuntu security updates by themselves (default on). A reboot is never automatic, and the product's own packages stay held.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "security_auto"
+        ],
         "type": "object"
       },
       "UpdateUserInputBody": {
@@ -40228,7 +40941,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApplyInBody"
+                "$ref": "#/components/schemas/ApplyInBody1"
               }
             }
           },
@@ -42838,6 +43551,7 @@
     },
     "/network/apply": {
       "post": {
+        "description": "When the change moves the management address the web UI and API listen on, the API follows it: it opens the new address (while keeping the old one until the confirm), and the confirm must arrive on the NEW address (409 network.confirm_wrong_address otherwise). A revert drops the new listener. After the change has settled the API restarts itself (exit 75) to read the new address.",
         "operationId": "applyNetwork",
         "requestBody": {
           "content": {
@@ -43410,6 +44124,7 @@
     },
     "/network/transactions/{id}/confirm": {
       "post": {
+        "description": "Keeps the change. If it moved the management address the API listens on, this call must arrive on the new address: confirming on the old one is refused with 409 network.confirm_wrong_address (the change then reverts at the deadline unless confirmed on the new address).",
         "operationId": "confirmNetwork",
         "parameters": [
           {
@@ -47918,6 +48633,82 @@
         "x-standby": true
       }
     },
+    "/system/access": {
+      "get": {
+        "description": "The SSH daemon's settings (enabled, listen mgmt/all/address, password login, allowed source networks) and the break-glass keys of local users. A node nobody has set reports the defaults (on, management address, keys only); a change is made by PUT. pending is a change waiting for its confirm. Works on a standby with the owner token. Needs system.read.",
+        "operationId": "getAccess",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "SSH access: whether it is on, where it listens, who may log in",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      },
+      "put": {
+        "description": "The root job os.access writes the sshd drop-in (root never logs in; password login off unless allowed; listen address; allowed sources), the ssh.socket drop-in and the break-glass key files, then restarts or stops the daemon. A change can cut the way into the shell, so it waits for POST /system/os-jobs/{id}/confirm for 2m0s (the state is awaiting_confirm, with confirm_deadline) and reverts by itself if the confirm does not come, or if the node reboots first. Keys of a user the node does not have are refused; a key with `expires` is removed by the node when its time passes. Audited as os.access. Needs system.write; works on a standby with the owner token.",
+        "operationId": "putAccess",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Access"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the SSH access (a job with a confirm window)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
     "/system/host": {
       "put": {
         "operationId": "putHostSettings",
@@ -47961,6 +48752,231 @@
         "x-standby": true
       }
     },
+    "/system/os-jobs": {
+      "get": {
+        "description": "The root jobs of this node's OS settings (swap, sysctl, access, updates, storage, shutdown), read from the job files: it works on a standby and across a restart. Needs system.read.",
+        "operationId": "listOSJobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OSJob"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Recent OS jobs, newest first",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      }
+    },
+    "/system/os-jobs/{id}": {
+      "get": {
+        "description": "state is queued, running, awaiting_confirm (confirm_deadline says until when), succeeded, failed, reverted or canceled. Needs system.read.",
+        "operationId": "getOSJob",
+        "parameters": [
+          {
+            "description": "A job id from a 202 answer.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "A job id from a 202 answer.",
+              "maxLength": 26,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One OS job: state, step, log tail, result",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      }
+    },
+    "/system/os-jobs/{id}/cancel": {
+      "post": {
+        "description": "Cancels a job that has not started; one that is waiting for its confirm is reverted instead. The root agent applies it on its next sweep (within seconds); this call waits a few seconds for the outcome. Audited as os.job.cancel. Needs system.write; works on a standby with the owner token.",
+        "operationId": "cancelOSJob",
+        "parameters": [
+          {
+            "description": "A job id from a 202 answer.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "A job id from a 202 answer.",
+              "maxLength": 26,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel a queued job",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/os-jobs/{id}/confirm": {
+      "post": {
+        "description": "Keeps the change of a job in the awaiting_confirm state (the SSH access): the revert timer is stopped and the job succeeds. The root agent applies it on its next sweep (within seconds); this call waits a few seconds for the outcome. Audited as os.job.confirm. Needs system.write; works on a standby with the owner token.",
+        "operationId": "confirmOSJob",
+        "parameters": [
+          {
+            "description": "A job id from a 202 answer.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "A job id from a 202 answer.",
+              "maxLength": 26,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Keep a change that is waiting for its confirm",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/os-jobs/{id}/revert": {
+      "post": {
+        "description": "Puts the old settings back at once instead of waiting for the window to end. The root agent applies it on its next sweep (within seconds); this call waits a few seconds for the outcome. Audited as os.job.revert. Needs system.write; works on a standby with the owner token.",
+        "operationId": "revertOSJob",
+        "parameters": [
+          {
+            "description": "A job id from a 202 answer.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "A job id from a 202 answer.",
+              "maxLength": 26,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revert a change that is waiting for its confirm now",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
     "/system/os-updates": {
       "get": {
         "description": "Ubuntu installs security updates by itself, but EasyIMS stops it from restarting services or rebooting: a needrestart drop-in lists instead of restarting, and unattended-upgrades never reboots. This reports what is waiting: the root agent runs `needrestart -b -r l` (list only) and reads /var/run/reboot-required. Needs system.read.",
@@ -47992,6 +49008,126 @@
           "system"
         ],
         "x-permission": "system.read",
+        "x-standby": true
+      }
+    },
+    "/system/os-updates/apply": {
+      "post": {
+        "description": "Runs the root job os.updates.apply in its own unit: `apt-get update`, then unattended-upgrade (scope security) or `apt-get dist-upgrade` (scope all), non-interactively and keeping the node's own config files (--force-confold). The packages the product pins (the database, FRR, Kamailio, BIND, depending on the node) are held first, so an update cannot break them. Nothing is restarted and the node is never rebooted: GET /system/os-updates lists the services on old libraries and whether a reboot is due, and EasyManager reboots the pair one node after the other. Audited as os.updates.apply. Needs system.write; works on a standby with the owner token.",
+        "operationId": "applyOSUpdates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Install OS updates now (a detached job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/os-updates/policy": {
+      "get": {
+        "description": "Whether Ubuntu security updates install by themselves. A reboot is never automatic and needrestart only lists the services on old libraries. Works on a standby with the owner token. Needs system.read.",
+        "operationId": "getOSUpdatePolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatePolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The automatic update policy",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      },
+      "put": {
+        "description": "Writes the unattended-upgrades and needrestart files (root job os.updates.policy). Audited as os.updates.policy. Needs system.write; works on a standby with the owner token.",
+        "operationId": "putOSUpdatePolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the automatic update policy (a job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
         "x-standby": true
       }
     },
@@ -48040,7 +49176,7 @@
     },
     "/system/reboot": {
       "post": {
-        "description": "Asks the root agent to schedule `systemctl reboot` through a transient systemd unit (easyims-reboot) five seconds from now, so this answer and the audit entry are written before the host goes down. Every call ends, every phone must register again, and the web UI is unavailable until the host is back, usually one to two minutes. If a reboot is already pending, none is scheduled twice and the call still succeeds. acknowledge must be true. Audited as os.reboot with the reason and whether a reboot was pending. Needs system.power.",
+        "description": "Asks the root agent to schedule `systemctl reboot` through a transient systemd unit (easyims-reboot) five seconds from now, so this answer and the audit entry are written before the host goes down. Every call ends, every phone must register again, and the web UI is unavailable until the host is back, usually one to two minutes. If a reboot is already pending, none is scheduled twice and the call still succeeds. acknowledge must be true. On the ACTIVE node of a pair the call is refused (409 power.active_node) unless switch_first (switch over, wait until the peer is active, then reboot) or force is set. Audited as os.reboot with the reason and whether a reboot was pending. Needs system.power; works on a standby with the owner token.",
         "operationId": "rebootHost",
         "requestBody": {
           "content": {
@@ -48223,6 +49359,280 @@
         "x-standby": true
       }
     },
+    "/system/shutdown": {
+      "post": {
+        "description": "Like reboot, but the node stays off: only the hypervisor (EasyManager's provider) can start it again. On the ACTIVE node of a pair the call is refused (409 power.active_node) unless switch_first (switch over, wait until the peer is active, then shut down) or force is set; switch_first on a single node is refused (422-style 409 power.no_peer). acknowledge must be true. Audited as os.shutdown. Needs system.power (admin role only); works on a standby with the owner token.",
+        "operationId": "shutdownHost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShutdownOutBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Power the host off (scheduled five seconds out)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power",
+        "x-standby": true
+      }
+    },
+    "/system/storage": {
+      "get": {
+        "description": "The file systems that hold the node's data (/, /var/lib, /var/log), lsblk's tree, and the commands POST /system/storage/grow would run (growpart, then pvresize and lvextend on LVM, then the file system's own resize). Works on a standby with the owner token. Needs system.read.",
+        "operationId": "getOSStorage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Disks, file systems and what growing the root file system would do",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      }
+    },
+    "/system/storage/grow": {
+      "post": {
+        "description": "Runs the root job storage.grow: growpart on the partition that holds /, then pvresize and lvextend on LVM, then resize2fs, xfs_growfs or btrfs resize. Resize the virtual disk first. Nothing happens when the partition already fills the disk. A layout that is not plain partition, LVM, ext4/xfs/btrfs (RAID, encryption) is refused. Audited as os.storage.grow. Needs system.write; works on a standby with the owner token.",
+        "operationId": "growStorage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrowInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Grow the root file system into the disk's free space (a job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/swap": {
+      "get": {
+        "description": "The configured size and whether the kernel uses the node's swap file (/easycore.swapfile, a systemd swap unit). Off by default. Works on a standby with the owner token. Needs system.read.",
+        "operationId": "getSwap",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwapInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The swap file",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      },
+      "put": {
+        "description": "size_mb 0 removes the swap; otherwise 128 to 131072 MiB. The root job os.swap switches the old file off, makes the new one (fallocate, mkswap) and starts a swap unit; it refuses a size that would leave less than 1 GiB free. Audited as os.swap. Needs system.write; works on a standby with the owner token.",
+        "operationId": "putSwap",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Swap"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the swap file size (a job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/sysctl": {
+      "get": {
+        "description": "The overrides in the operator's sysctl file (it loads after the plan's own), the kernel's value of each now, the key prefixes that may be set and the keys the network plan owns. The kernel command line and isolcpus are not settable here. Works on a standby with the owner token. Needs system.read.",
+        "operationId": "getSysctl",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SysctlInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The operator's kernel parameter overrides",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
+        "x-standby": true
+      },
+      "put": {
+        "description": "The whole list of overrides: what is not in it is no longer overridden (the kernel keeps the value it has until the next boot). Keys are checked against an allow-list (net.*, vm.*, fs.file-max, fs.nr_open, fs.inotify.*, kernel.pid_max, kernel.threads-max) and the keys the network plan owns (forwarding, rp_filter) are refused. The root job os.sysctl writes the operator's file and runs `sysctl --system`. Audited as os.sysctl. Needs system.write; works on a standby with the owner token.",
+        "operationId": "putSysctl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sysctl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OSJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace the kernel parameter overrides (a job)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
     "/system/time": {
       "get": {
         "operationId": "getHostTime",
@@ -48338,6 +49748,82 @@
           "system"
         ],
         "x-permission": "system.write"
+      }
+    },
+    "/system/time/set": {
+      "post": {
+        "operationId": "setHostTime",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeSetInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the clock by hand, for a host without a usable time server",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
+      }
+    },
+    "/system/time/sync": {
+      "post": {
+        "operationId": "syncHostTime",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Synchronise the clock now: chrony measures every source at once and steps the clock to them (takes about 10 seconds)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write",
+        "x-standby": true
       }
     },
     "/system/timezones": {
@@ -48779,6 +50265,39 @@
           "system"
         ],
         "x-permission": "system.power",
+        "x-standby": true
+      }
+    },
+    "/system/versions": {
+      "get": {
+        "operationId": "getSystemVersions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemVersions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Versions of EasyIMS and the software it runs (Kamailio, rtpengine, Asterisk, MariaDB, FRR, BIND, chrony …)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read",
         "x-standby": true
       }
     },

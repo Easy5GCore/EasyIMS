@@ -41,6 +41,7 @@ import (
 	"github.com/paulmataruso/easyims/internal/logs"
 	"github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/osnode"
 	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/relnode"
@@ -107,7 +108,11 @@ type Deps struct {
 	// uses the default paths; a single node has none and answers paired=false).
 	// Releases is the release-push upgrade (nil: /system/releases and /system/upgrade answer 503).
 	Releases *relnode.Manager
-	HA       hactl.Control
+	// OSNode is the node's OS settings beyond the host and time pages: swap,
+	// sysctl, SSH access, storage, the OS update run, shutdown (nil: those
+	// answer 503).
+	OSNode *osnode.Manager
+	HA     hactl.Control
 	// StandbyAuth checks an administrator's credentials on a standby node
 	// (its Leave the pair dialog; nil: the standby cannot check any).
 	StandbyAuth StandbyVerifier
@@ -149,6 +154,13 @@ type Server struct {
 	alerts alertRuntime
 	// leaveTokens are the standby's CSRF tokens for Leave the pair.
 	leaveTokens standbyTokens
+	// power replaces the HA controller for reboot and shutdown (tests);
+	// switchWait and switchPoll bound and pace the wait for the peer to be
+	// active, osWaitFor how long an OS job request waits for its job.
+	power      powerHA
+	switchWait time.Duration
+	switchPoll time.Duration
+	osWaitFor  time.Duration
 	// leaveRuns counts the Leave the pair runs in flight (WaitLeaves).
 	leaveRuns sync.WaitGroup
 	// peerSPKI is the HA peer API key as the last handshake showed it (GET /owner/nodes).
@@ -350,6 +362,7 @@ func (s *Server) handler() http.Handler {
 		s.registerOSUpdates()
 		s.registerReboot()
 		s.registerReleases()
+		s.registerOSNode()
 		s.registerSecrets()
 		s.registerServices()
 		s.registerJobs()

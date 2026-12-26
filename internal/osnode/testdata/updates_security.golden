@@ -1,0 +1,3 @@
+apt-mark hold kamailio kamailio-tls-modules
+apt-get update -q  env=DEBIAN_FRONTEND=noninteractive,NEEDRESTART_MODE=l,NEEDRESTART_SUSPEND=1
+unattended-upgrade -v  env=DEBIAN_FRONTEND=noninteractive,NEEDRESTART_MODE=l,NEEDRESTART_SUSPEND=1

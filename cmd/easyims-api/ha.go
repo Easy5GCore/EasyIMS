@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -29,6 +28,7 @@ import (
 	_ "github.com/paulmataruso/easyims/internal/haprod" // the HA module's EasyIMS names
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/listenfollow"
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/network"
 	"github.com/paulmataruso/easyims/internal/owner"
@@ -57,7 +57,7 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		return err
 	}
 	agent := agentapi.NewClient(cfg.Agent.Socket)
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore, Releases: newReleases(cfg, agent)})
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, HA: ctl, Agent: agent, StandbyAuth: &standbyAuth{cfg: cfg}, TLS: tlsStore, Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent)})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),
@@ -65,13 +65,10 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
-	if err != nil {
-		return err
-	}
 	// The owner-token scope's audit entries go to the active node.
 	go apiSrv.RunStandbyAuditForwarder(ctx)
 	var changed atomic.Bool
+	watchListen(ctx, log, cfg, func() { changed.Store(true); stop() })
 	go func() {
 		if ctl.Watch(ctx, false) {
 			log.Info("this node is now active or no longer in a pair: restarting in normal mode")
@@ -81,16 +78,13 @@ func runStandby(ctx context.Context, cfg appconfig.Config, log *slog.Logger, ctl
 	}()
 	errCh := make(chan error, 1)
 	go func() {
-		if cfg.HTTP.Insecure {
-			errCh <- srv.Serve(ln)
+		serve, err := serveFunc(srv, cfg, tlsStore, log)
+		if err != nil {
+			errCh <- err
 			return
 		}
-		if tlsStore == nil {
-			errCh <- errors.New("tls: no certificate store")
-			return
-		}
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
-		errCh <- srv.ServeTLS(ln, "", "")
+		// The listener follows a change of the management address (listen.json).
+		errCh <- listenfollow.Run(ctx, log, stateDirOf(cfg), cfg.HTTP.Listen, serve, 0)
 	}()
 	select {
 	case <-ctx.Done():

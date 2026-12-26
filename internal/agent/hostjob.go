@@ -6,11 +6,20 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
+
+	"github.com/paulmataruso/easyims/internal/osnode"
 )
 
 // SetHostjobs gives the agent the hostjob executor (release.stage and the
 // other kinds in internal/relnode). Without it the endpoints answer 503.
 func (s *Server) SetHostjobs(ex *hostjob.Executor) { s.hostjobs = ex }
+
+// SetOSNode gives the agent the OS settings' side, to remove the break-glass
+// SSH keys whose time has passed.
+func (s *Server) SetOSNode(env osnode.Env) { s.osnode = &env }
+
+// keyPruneEvery is how often expired break-glass keys are looked for.
+const keyPruneEvery = 30 * time.Second
 
 // hostJobSweepEvery is how often the agent starts queued jobs by itself: the
 // backstop when the API's dispatch call did not arrive.
@@ -64,11 +73,20 @@ func (s *Server) hostjobLoop(ctx context.Context) {
 	}
 	t := time.NewTicker(hostJobSweepEvery)
 	defer t.Stop()
+	var lastPrune time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if s.osnode != nil && time.Since(lastPrune) >= keyPruneEvery {
+				lastPrune = time.Now()
+				if ch, err := s.osnode.PruneExpiredKeys(ctx); err != nil {
+					s.log.Warn("agent: expired SSH keys", "err", err)
+				} else if ch {
+					s.log.Info("agent: expired break-glass SSH keys removed")
+				}
+			}
 			if err := ex.Sweep(ctx); err != nil {
 				s.log.Debug("agent: hostjob sweep", "err", err)
 			}

@@ -36,6 +36,7 @@ type SystemInfo struct {
 }
 
 func (s *Server) registerSystem() {
+	s.registerSystemVersions()
 	huma.Register(s.api, huma.Operation{OperationID: "getSystem", Method: http.MethodGet, Path: "/system", Summary: "Version, host and health summary", Tags: []string{"system"}},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body SystemInfo }, error) {
 			if _, err := require(ctx, auth.PermSystemRead); err != nil {

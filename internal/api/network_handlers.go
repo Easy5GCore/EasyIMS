@@ -28,6 +28,9 @@ func netErr(err error) error {
 		}
 		return huma.Error502BadGateway(re.Msg)
 	}
+	if errors.Is(err, network.ErrConfirmAddress) {
+		return problem(http.StatusConflict, "network.confirm_wrong_address", err.Error())
+	}
 	return huma.Error503ServiceUnavailable(err.Error())
 }
 
@@ -85,7 +88,8 @@ func (s *Server) registerNetwork() {
 		}
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "applyNetwork", Method: http.MethodPost, Path: "/network/apply",
-		Summary: "Apply a network model; it is reverted unless confirmed before the deadline", Tags: tags},
+		Summary: "Apply a network model; it is reverted unless confirmed before the deadline", Tags: tags,
+		Description: "When the change moves the management address the web UI and API listen on, the API follows it: it opens the new address (while keeping the old one until the confirm), and the confirm must arrive on the NEW address (409 network.confirm_wrong_address otherwise). A revert drops the new listener. After the change has settled the API restarts itself (exit 75) to read the new address."},
 		func(ctx context.Context, in *applyBody) (*struct{ Body network.Tx }, error) {
 			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
 				return nil, err
@@ -124,7 +128,8 @@ func (s *Server) registerNetwork() {
 			return nil, nil
 		})
 
-	huma.Register(s.api, huma.Operation{OperationID: "confirmNetwork", Method: http.MethodPost, Path: "/network/transactions/{id}/confirm", Summary: "Keep a pending network change", Tags: tags},
+	huma.Register(s.api, huma.Operation{OperationID: "confirmNetwork", Method: http.MethodPost, Path: "/network/transactions/{id}/confirm", Summary: "Keep a pending network change", Tags: tags,
+		Description: "Keeps the change. If it moved the management address the API listens on, this call must arrive on the new address: confirming on the old one is refused with 409 network.confirm_wrong_address (the change then reverts at the deadline unless confirmed on the new address)."},
 		func(ctx context.Context, in *txPath) (*struct{ Body network.Tx }, error) {
 			if _, err := require(ctx, auth.PermNetworkWrite); err != nil {
 				return nil, err

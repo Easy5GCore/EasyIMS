@@ -41,10 +41,12 @@ import (
 	"github.com/paulmataruso/easyims/internal/easydns"
 	"github.com/paulmataruso/easyims/internal/ims"
 	"github.com/paulmataruso/easyims/internal/jobs"
+	"github.com/paulmataruso/easyims/internal/listenfollow"
 	"github.com/paulmataruso/easyims/internal/logging"
 	"github.com/paulmataruso/easyims/internal/logs"
 	mmtel "github.com/paulmataruso/easyims/internal/mmtel/admin"
 	"github.com/paulmataruso/easyims/internal/network"
+	"github.com/paulmataruso/easyims/internal/osnode"
 	"github.com/paulmataruso/easyims/internal/owner"
 	"github.com/paulmataruso/easyims/internal/packetcore"
 	"github.com/paulmataruso/easyims/internal/relenv"
@@ -203,7 +205,8 @@ func run(cfgPath string) error {
 	})
 	netSvc := network.NewService(database, agent, auditLog, func(ctx context.Context) network.Services {
 		out := network.Services{}
-		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+		if host, port, err := net.SplitHostPort(currentListen(cfg)); err == nil {
+			out.UIListen = net.JoinHostPort(host, port)
 			out.Bindings = append(out.Bindings, network.Binding{Address: host, UsedBy: "The EasyIMS web UI", Proto: "tcp", Ports: port, From: network.FromMgmt})
 		}
 		st, err := provisioner.Load(ctx)
@@ -388,7 +391,7 @@ func run(cfgPath string) error {
 		PacketCore: packetCore, CoreLink: coreLink, TLS: tlsStore,
 		Config2: engine, Secrets: store, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		Logs: logSvc, Trace: traceSvc, MMTel: mmtelSvc, ChargingRecords: chargeRecs, CallRecords: callRecs, TestPhone: testPhone,
-		HA: ctl, Releases: newReleases(cfg, agent),
+		HA: ctl, Releases: newReleases(cfg, agent), OSNode: newOSNode(cfg, agent),
 	}
 	apiServer := api.NewServer(deps)
 	handler := apiServer.Handler()
@@ -524,23 +527,16 @@ func run(cfgPath string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
-	if err != nil {
-		return err
-	}
+	watchListen(ctx, log, cfg, func() { modeChanged.Store(true); stop() })
 	errCh := make(chan error, 1)
 	go func() {
-		if cfg.HTTP.Insecure {
-			log.Warn("serving plain HTTP (http.insecure is set); use only for development")
-			errCh <- srv.Serve(ln)
+		serve, err := serveFunc(srv, cfg, tlsStore, log)
+		if err != nil {
+			errCh <- err
 			return
 		}
-		if tlsStore == nil {
-			errCh <- errors.New("tls: no certificate store")
-			return
-		}
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
-		errCh <- srv.ServeTLS(ln, "", "")
+		// The listener follows a change of the management address (listen.json).
+		errCh <- listenfollow.Run(ctx, log, stateDirOf(cfg), cfg.HTTP.Listen, serve, 0)
 	}()
 
 	select {
@@ -697,4 +693,31 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 // jobs it queues.
 func newReleases(cfg appconfig.Config, agent *agentapi.Client) *relnode.Manager {
 	return &relnode.Manager{Env: relenv.New(cfg), Kick: agent.DispatchHostjob}
+}
+
+// newOSNode is the OS settings' API side; the agent starts the jobs it queues.
+func newOSNode(cfg appconfig.Config, agent *agentapi.Client) *osnode.Manager {
+	return &osnode.Manager{Env: relenv.OSNode(cfg), Kick: agent.DispatchHostjob}
+}
+
+// stateDirOf is the state directory of a configuration.
+func stateDirOf(cfg appconfig.Config) string {
+	if cfg.StateDir != "" {
+		return cfg.StateDir
+	}
+	return "/var/lib/easyims"
+}
+
+// serveFunc is how one listener is served: plain HTTP in development, else TLS
+// with the node's certificate store.
+func serveFunc(srv *http.Server, cfg appconfig.Config, tlsStore *tlsutil.Store, log *slog.Logger) (func(net.Listener) error, error) {
+	if cfg.HTTP.Insecure {
+		log.Warn("serving plain HTTP (http.insecure is set); use only for development")
+		return srv.Serve, nil
+	}
+	if tlsStore == nil {
+		return nil, errors.New("tls: no certificate store")
+	}
+	srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+	return func(ln net.Listener) error { return srv.ServeTLS(ln, "", "") }, nil
 }

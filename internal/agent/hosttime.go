@@ -512,6 +512,116 @@ func (s *Server) handleTimeApply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, st)
 }
 
+// syncWait is how long "sync now" lets chrony's burst of measurements run
+// before it steps the clock (a burst of 4 polls 2 seconds apart).
+var syncWait = 8 * time.Second
+
+// timeSync measures every source at once (chronyc burst) and then steps
+// the clock to them (chronyc makestep), instead of slewing it slowly.
+func (s *Server) timeSync(ctx context.Context) (*agentapi.TimeState, error) {
+	st, err := s.timeState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !st.ChronyActive {
+		return nil, badReq{errors.New("chrony isn't running: start chrony.service (Services) first")}
+	}
+	if len(st.Sources) == 0 {
+		return nil, badReq{errors.New("chrony has no time sources: add a server first, or set the clock by hand")}
+	}
+	if _, err := run(ctx, "chronyc", "burst", "4/4"); err != nil {
+		return nil, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(syncWait):
+	}
+	if _, err := run(ctx, "chronyc", "makestep"); err != nil {
+		return nil, err
+	}
+	s.log.Info("clock synchronised on request")
+	return s.timeState(ctx)
+}
+
+// Bounds of a hand-set clock: certificates, logs and SIM authentication
+// all break with a clock far off, so a typo is refused.
+var (
+	manualTimeMin = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	manualTimeMax = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+)
+
+// checkTimeSet validates a hand-set time against the bounds and the
+// clock's state: a clock chrony keeps in sync isn't set by hand (chrony
+// would only pull it back).
+func checkTimeSet(req agentapi.TimeSetRequest, synchronized bool) error {
+	t := time.Unix(req.Unix, 0).UTC()
+	if t.Before(manualTimeMin) || !t.Before(manualTimeMax) {
+		return badReq{fmt.Errorf("%s is out of range: give a time between %s and %s", t.Format(time.RFC3339),
+			manualTimeMin.Format("2006-01-02"), manualTimeMax.Format("2006-01-02"))}
+	}
+	if synchronized {
+		return badReq{errors.New("the clock is synchronised to a time server: chrony keeps it right, and would undo a time set by hand; remove the time servers first")}
+	}
+	return nil
+}
+
+// timeSet steps the system clock to req.Unix and, when the host has a
+// hardware clock, writes it there too.
+func (s *Server) timeSet(ctx context.Context, req agentapi.TimeSetRequest) (*agentapi.TimeState, error) {
+	st, err := s.timeState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkTimeSet(req, st.Synchronized); err != nil {
+		return nil, err
+	}
+	before := time.Now().UTC()
+	if _, err := run(ctx, "date", "-u", "-s", "@"+strconv.FormatInt(req.Unix, 10)); err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat("/dev/rtc0"); err == nil {
+		if _, err := run(ctx, "hwclock", "--systohc", "--utc"); err != nil {
+			s.log.Warn("clock set but the hardware clock wasn't updated", "err", err)
+		}
+	}
+	s.log.Info("clock set by hand", "from", before.Format(time.RFC3339), "to", time.Unix(req.Unix, 0).UTC().Format(time.RFC3339))
+	return s.timeState(ctx)
+}
+
+func (s *Server) handleTimeSync(w http.ResponseWriter, r *http.Request) {
+	st, err := s.timeSync(r.Context())
+	if err != nil {
+		var be badReq
+		if errors.As(err, &be) {
+			writeErr(w, http.StatusUnprocessableEntity, "invalid", err)
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "failed", err)
+		return
+	}
+	writeJSON(w, st)
+}
+
+func (s *Server) handleTimeSet(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.TimeSetRequest
+	if err := decode(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", err)
+		return
+	}
+	st, err := s.timeSet(r.Context(), req)
+	if err != nil {
+		var be badReq
+		if errors.As(err, &be) {
+			writeErr(w, http.StatusUnprocessableEntity, "invalid", err)
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "failed", err)
+		return
+	}
+	writeJSON(w, st)
+}
+
 func (s *Server) handleTimezones(w http.ResponseWriter, r *http.Request) {
 	out, err := run(r.Context(), "timedatectl", "list-timezones", "--no-pager")
 	if err != nil {

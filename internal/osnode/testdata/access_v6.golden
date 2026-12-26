@@ -1,0 +1,13 @@
+=== /etc/ssh/sshd_config.d/10-easycore-access.conf 0644
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/easycore-authorized/%u
+ListenAddress 2001:db8::10
+=== /etc/systemd/system/ssh.socket.d/10-easycore.conf 0644
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+[Socket]
+ListenStream=
+ListenStream=[2001:db8::10]:22

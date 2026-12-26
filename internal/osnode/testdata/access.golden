@@ -1,0 +1,22 @@
+=== /etc/ssh/sshd_config.d/10-easycore-access.conf 0644
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/easycore-authorized/%u
+ListenAddress 192.0.2.10
+Match Address *,!192.0.2.0/24,!2001:db8::/32
+    DenyUsers *
+=== /etc/systemd/system/ssh.socket.d/10-easycore.conf 0644
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+[Socket]
+ListenStream=
+ListenStream=192.0.2.10:22
+=== /etc/ssh/easycore-authorized/lab 0644
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg= lab@example
+=== /etc/ssh/easycore-authorized/ops 0644
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl ops@example easycore-expires=20261228T100000Z
+ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg= lab@example
