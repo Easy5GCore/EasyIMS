@@ -6,7 +6,7 @@ require (
 	filippo.io/age v1.4.0
 	github.com/Easy5GCore/EasyCore-HA v0.4.0
 	github.com/aymanbagabas/go-udiff v0.4.2
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/go-chi/chi/v5 v5.5.0
@@ -18,8 +18,8 @@ require (
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/vishvananda/netlink v1.3.1
-	go.mongodb.org/mongo-driver/v2 v2.10.2
-	golang.org/x/crypto v0.61.0
+	go.mongodb.org/mongo-driver/v2 v2.11.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/time v0.16.0
@@ -56,7 +56,7 @@ require (
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
