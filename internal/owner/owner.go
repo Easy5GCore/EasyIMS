@@ -324,6 +324,9 @@ func (s *Service) Hello(ctx context.Context, ip string, h ownerclaim.Hello) (*ow
 	if o == nil {
 		return nil, ownerclaim.EasyIMS.Err(ownerclaim.ErrNoCode)
 	}
+	if err := s.callerOK(ctx, ip, "hello", o); err != nil {
+		return nil, err
+	}
 	r, perr := o.AcceptHello(h, s.self(ctx, o), s.now())
 	if err := s.saveOfferState(ctx, s.o.DB, o); err != nil {
 		return nil, err
@@ -365,6 +368,9 @@ func (s *Service) Claim(ctx context.Context, ip string, c ownerclaim.Claim) (*ow
 	}
 	if o == nil {
 		return nil, ownerclaim.EasyIMS.Err(ownerclaim.ErrNoCode)
+	}
+	if err := s.callerOK(ctx, ip, "claim", o); err != nil {
+		return nil, err
 	}
 	now := s.now()
 	acc, perr := o.AcceptClaim(c, now)

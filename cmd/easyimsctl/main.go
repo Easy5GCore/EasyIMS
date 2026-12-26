@@ -44,6 +44,10 @@ Commands:
   user unlock USER                clear a lockout and re-enable the account
   user disable-mfa USER           remove two-factor sign-in (authenticator app and passkeys)
   owner status                    show whether EasyManager owns this node
+  owner code [--json] [--address IP[:PORT]]
+                                  make an owner code for EasyManager (the break-glass way to
+                                  claim this node; --json for a guest agent: code, address,
+                                  fingerprint, expires)
   owner release                   end the ownership (the emergency way out; settings stay)
   audit verify                    verify the audit log hash chain
   routing disable                 stop dynamic routing (FRR) now and turn it off in the
@@ -341,8 +345,11 @@ func routingDisable(ctx context.Context, cfg appconfig.Config, d *sql.DB) error 
 
 // ownerCmd is the local way to see and end the ownership by EasyManager.
 func ownerCmd(ctx context.Context, cfg appconfig.Config, d *sql.DB, args []string) error {
+	if len(args) > 0 && args[0] == "code" {
+		return ownerCodeCmd(ctx, cfg, d, args, os.Stdout)
+	}
 	if len(args) == 0 || (args[0] != "status" && args[0] != "release") {
-		return errors.New("usage: easyimsctl owner <status|release>")
+		return errors.New("usage: easyimsctl owner <status|code|release>")
 	}
 	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
 	if err != nil {

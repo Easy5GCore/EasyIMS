@@ -2,6 +2,13 @@
 
 An **EasyManager** can own this EasyIMS: it then changes the configuration for the whole stack from one console, and this node's own configuration pages are read-only. Ownership is a handshake with a one-time code, not a setting: nothing changes on the node until EasyManager claims it, and **Release** hands it back with every setting intact.
 
+## Claim at birth and the break-glass code
+
+A node EasyManager creates is claimed without a code: see [Unattended install](unattended-install.md) (the answer file's
+`owner_preseed`, EasyCore-HA v0.5.0's preseed mode). The same endpoints serve it; a caller outside the preseed's
+`caller_addresses` gets `403 owner.caller_not_allowed`. A root user (or a hypervisor guest agent) makes a code locally
+with `easyimsctl owner code --json`.
+
 ## Adopting: the owner code
 
 1. Sign in as a local administrator (permission `users.manage`) and open **Administration**, **Owner**.

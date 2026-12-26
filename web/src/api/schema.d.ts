@@ -16350,7 +16350,7 @@ export interface components {
             readonly $schema?: string;
             display_name?: string;
             password: string;
-            /** @description The one-time token written to /var/lib/easyims/setup-token at install time */
+            /** @description The one-time token written to /var/lib/easyims/setup-token at install time, or the one whose SHA-256 the installer's answer file preseeded (setup_token_sha256) */
             setup_token: string;
             username: string;
         };

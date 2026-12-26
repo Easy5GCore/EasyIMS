@@ -134,7 +134,7 @@ type dirSource struct {
 var dirSources = []dirSource{
 	{Path: "/etc/easyims", Skip: []string{"credentials"}, KeepHost: []string{"easyims.yaml", "firewall.nft"},
 		Description: "EasyIMS configuration (the sealed key in credentials/ is replaced by the plain key below)"},
-	{Path: "/var/lib/easyims", Skip: []string{"build", "setup-token"}, KeepHost: []string{"net"},
+	{Path: "/var/lib/easyims", Skip: []string{"build", "setup-token", "setup-token.sha256", "owner-preseed.json"}, KeepHost: []string{"net"},
 		Description: "EasyIMS state: the web UI's certificate and the appliance CA, network change records"},
 	{Path: "/var/lib/easyims-mmtel", Description: "MMTel TAS state (the Ut server's certificate)"},
 	{Path: "/var/lib/easyims-chfgw", Description: "Charging gateway state and its record spool"},

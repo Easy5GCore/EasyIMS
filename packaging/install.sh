@@ -10,7 +10,12 @@
 # else (network, IMS identity, subscribers) is done in the web UI.
 #
 # Run it from the extracted release directory:
-#   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes]
+#   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes] [--answers FILE]
+#
+# Unattended (cloud-init): --answers FILE reads a JSON answer file (the address,
+# the host name, a preseeded setup token hash, the owner preseed for claim at
+# birth; see packaging/answers.sh and docs/guides/unattended-install.md), so the
+# node comes up with no shell and EasyManager finishes the setup by API.
 #
 # Running it again upgrades EasyIMS in place: configuration, the database,
 # the encryption key and a deployed IMS are kept. Only the EasyIMS API and
@@ -51,6 +56,9 @@ LISTEN=""
 ASSUME_YES=0
 FORCE_OS=0
 OBSERVABILITY=1
+PORT_SET=0
+ANSWERS=""
+KEEP_ANSWERS=0
 
 usage() {
 	cat <<'EOF'
@@ -63,13 +71,19 @@ Usage: sudo ./install.sh [options]
   --no-observability   Don't install Prometheus and Grafana.
   --yes                Don't ask for confirmation.
   --force-os           Install on a release other than Ubuntu 26.04 (unsupported).
+  --answers FILE       Unattended: read the answers (JSON) from FILE (implies --yes).
+                       Flags win over the file. A file with an owner preseed is
+                       shredded once its contents are in place (--keep-answers: not).
+  --keep-answers       Do not shred the answer file.
 EOF
 }
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--listen) LISTEN="${2:?--listen needs an address}"; shift 2 ;;
-	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
+	--port) PORT="${2:?--port needs a number}"; PORT_SET=1; shift 2 ;;
+	--answers) ANSWERS="${2:?--answers needs a file}"; ASSUME_YES=1; shift 2 ;;
+	--keep-answers) KEEP_ANSWERS=1; shift ;;
 	--no-observability) OBSERVABILITY=0; shift ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
@@ -104,9 +118,25 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easyims install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel bin/easyims-chfgw bin/easyims-mm1 packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh packaging/coredump/setup-coredump.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
+for f in bin/easyims-api bin/easyims-agent bin/easyimsctl bin/easyims-mmtel bin/easyims-chfgw bin/easyims-mm1 packaging/answers.sh packaging/sql/bootstrap.sql packaging/etc/easyims.yaml packaging/pyhss/install-pyhss.sh packaging/coredump/setup-coredump.sh kamailio/build-pcscf-modules.sh kamailio/pcscf-location-reset kamailio/scscf-profile-reset kamailio/upstream/UPSTREAM; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
+
+# The answer file (unattended install): read and checked first, so a mistake in
+# it stops the install before anything changes. Flags win over the file.
+ANS_PRODUCT=easyims
+ANS_SUPPORTED="listen port hostname timezone setup_token_sha256 owner_preseed release observability"
+ANS_KEEP="$KEEP_ANSWERS"
+# shellcheck source=packaging/answers.sh
+. "$HERE/packaging/answers.sh"
+if [ -n "$ANSWERS" ]; then
+	step "Reading the answer file $ANSWERS"
+	answers_load "$ANSWERS" || die "the answer file is not usable (nothing was changed)"
+	[ -n "$LISTEN" ] || LISTEN="$A_LISTEN"
+	if [ "$PORT_SET" -eq 0 ] && [ -n "$A_PORT" ]; then PORT="$A_PORT"; fi
+	[ "$A_OBSERVABILITY" != 0 ] || OBSERVABILITY=0
+	note "answers: listen=${A_LISTEN:--} port=${A_PORT:--} hostname=${A_HOSTNAME:--} timezone=${A_TIMEZONE:--} setup token hash=$([ -n "$A_TOKEN_SHA" ] && echo yes || echo no) owner preseed=$([ "$A_HAS_PRESEED" = 1 ] && echo yes || echo no)"
+fi
 
 step "Checking the host"
 [ -d /run/systemd/system ] || die "systemd is not running"
@@ -171,6 +201,11 @@ if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	echo "and EasyIMS, which then manages this host's network, firewall and services."
 	read -r -p "Continue? [y/N] " ok
 	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
+fi
+
+if [ -n "$ANSWERS" ]; then
+	step "Applying the answers (host name, time zone)"
+	answers_apply_host || die "setting the host name or the time zone failed (see the messages above)"
 fi
 
 # ------------------------------------------------------------- HA pair
@@ -348,6 +383,14 @@ run install -d -m 0750 -o root -g easyims /etc/easyims
 run install -d -m 0700 /etc/easyims/credentials
 # Full and subscriber backups (root only; see docs/guides/backup-and-restore.md).
 run install -d -m 0700 /var/lib/easyims-backups
+if [ -n "$ANSWERS" ]; then
+	# The setup token hash and the owner preseed go where the (unprivileged) API
+	# reads them; the answer file and cloud-init's copies are shredded.
+	step "Leaving the preseeded setup token hash and owner preseed for the API"
+	run install -d -m 0750 -o easyims -g easyims /var/lib/easyims
+	answers_install_secrets "$ANSWERS" /var/lib/easyims easyims:easyims || die "could not leave the preseeded secrets for the API"
+	if [ "$KEEP_ANSWERS" -eq 1 ] && [ "$A_HAS_PRESEED" = 1 ]; then note "--keep-answers: the answer file (with the verifier) is kept: delete it yourself"; fi
+fi
 if [ ! -f "$CONF" ]; then
 	sed "s|^\([[:space:]]*listen:\).*|\1 $listen|" "$HERE/packaging/etc/easyims.yaml" >"$CONF.new"
 	chown root:easyims "$CONF.new" && chmod 0640 "$CONF.new" && mv "$CONF.new" "$CONF"
@@ -431,6 +474,8 @@ if [ -e "$HA_NODE" ]; then
 	# A node of an HA pair: its users are the pair's (replicated from the
 	# active node), and a standby's setup token is stale. Never print it.
 	echo "  This node is part of an HA pair: sign in with the pair's users."
+elif [ -s /var/lib/easyims/setup-token.sha256 ]; then
+	echo "  Setup token: preseeded by the answer file (only its hash is on this node)."
 elif [ -s "$token" ]; then
 	echo "  Setup token (enter it in the web UI to create the first administrator):"
 	echo "           $(cat "$token")"

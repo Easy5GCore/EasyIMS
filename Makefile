@@ -53,6 +53,7 @@ dist: build
 	mkdir -p $(DIST)/packaging/vectorcore-smsc $(DIST)/packaging/vectorcore-mmsc $(DIST)/packaging/frr $(DIST)/packaging/coredump
 	install -m 0755 packaging/frr/install-frr.sh $(DIST)/packaging/frr/
 	install -m 0755 packaging/coredump/setup-coredump.sh $(DIST)/packaging/coredump/
+	install -m 0755 packaging/answers.sh $(DIST)/packaging/answers.sh
 	cp packaging/vectorcore-smsc/install-smsc.sh $(DIST)/packaging/vectorcore-smsc/
 	cp packaging/vectorcore-mmsc/install-mmsc.sh $(DIST)/packaging/vectorcore-mmsc/
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
