@@ -99,31 +99,47 @@ func firstGlobal() netip.Addr {
 	return netip.Addr{}
 }
 
-// KeepSelfNode writes this node's row now and again whenever the
-// certificate's fingerprint changes, until ctx ends (it checks every
-// minute).
-func (s *Service) KeepSelfNode(ctx context.Context, haNodePath, listen string, fingerprint func() string, onErr func(error)) {
-	last := ""
+// PutNode is PutSelfNode that writes only when the row differs; it reports
+// whether it wrote.
+func (s *Service) PutNode(ctx context.Context, n PairNode) (bool, error) {
+	var cur PairNode
+	err := s.o.DB.QueryRowContext(ctx, `SELECT letter, name, url, fingerprint FROM owner_nodes WHERE letter = ?`, n.Letter).
+		Scan(&cur.Letter, &cur.Name, &cur.URL, &cur.Fingerprint)
+	if err == nil && cur == n {
+		return false, nil
+	}
+	return true, s.PutSelfNode(ctx, n)
+}
+
+// KeepNodes writes this node's own row now and whenever its certificate or
+// address changes, and, when peer says so (the active node of a pair), the
+// other node's row too: a standby's database is a read-only replica and
+// cannot write its own, so after a switchover the new active node would
+// have no pin. It checks every 30 seconds until ctx ends. peer may be nil.
+func (s *Service) KeepNodes(ctx context.Context, haNodePath, listen string, fingerprint func() string, peer func(context.Context) (PairNode, bool), onErr func(error)) {
 	put := func() {
+		if peer != nil {
+			if p, ok := peer(ctx); ok {
+				if _, err := s.PutNode(ctx, p); err != nil && onErr != nil {
+					onErr(err)
+				}
+			}
+		}
 		fp := fingerprint()
-		if fp == "" || fp == last {
+		if fp == "" {
 			return
 		}
 		n, ok := SelfNode(haNodePath, listen, fp)
 		if !ok {
 			return
 		}
-		if err := s.PutSelfNode(ctx, n); err != nil {
-			if onErr != nil {
-				onErr(err)
-			}
-			return
+		if _, err := s.PutNode(ctx, n); err != nil && onErr != nil {
+			onErr(err)
 		}
-		last = fp
 	}
 	put()
 	go func() {
-		t := time.NewTicker(time.Minute)
+		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
 		for {
 			select {

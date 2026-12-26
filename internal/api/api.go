@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -137,6 +138,9 @@ type Server struct {
 	leaveRuns sync.WaitGroup
 	// haCore reads and serves the BGP sessions of the pair (GET /ha/core).
 	haCore *coreReporter
+	// ownerPeerFetch and ownerPeerDial read the peer for GET /owner/nodes (tests replace them).
+	ownerPeerFetch func(ctx context.Context, base, node string, key []byte) (haendpoint.Record, error)
+	ownerPeerDial  func(ctx context.Context, hostport string) ([]*x509.Certificate, error)
 	// onAudit sees every audit entry before it is written (tests).
 	onAudit func(audit.Entry)
 	// coreSwitch replaces the link's POST /link/cluster-switchover (tests).
@@ -285,6 +289,7 @@ func (s *Server) handler() http.Handler {
 
 		// The path haendpoint.FetchReport reads is the signed report as well
 		// (GET /ha/core-report is the documented name).
+		ar.Get(strings.TrimPrefix(haendpoint.Path, "/api/v1"), s.serveEndpoint)
 		ar.Get(strings.TrimPrefix(haendpoint.ReportPath, "/api/v1"), func(w http.ResponseWriter, req *http.Request) {
 			s.standbyCoreReport(w, req, func(w http.ResponseWriter, v any) {
 				w.Header().Set("Content-Type", "application/json")

@@ -52,6 +52,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		writeProblem(w, problem(http.StatusServiceUnavailable, switchoverCode,
 			"this EasyIMS node is the standby of its pair: sign in on the active node to switch a pair over"))
 	})
+	r.Get(haendpoint.Path, s.serveEndpoint)
 	// haendpoint.FetchReport reads this path.
 	r.Get(haendpoint.ReportPath, func(w http.ResponseWriter, req *http.Request) { s.standbyCoreReport(w, req, writeJSON) })
 	r.Get("/api/v1/ha/files", func(w http.ResponseWriter, _ *http.Request) {

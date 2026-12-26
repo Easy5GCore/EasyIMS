@@ -44,6 +44,7 @@ type ownerEnv struct {
 	admin string // the administrator's API token
 	fp    string // the node's certificate fingerprint
 	http  *http.Client
+	own   *owner.Service
 }
 
 // ownerTestDB opens a fresh, migrated database on the MariaDB named by
@@ -123,8 +124,9 @@ func newOwnerEnv(t *testing.T, tune func(*owner.Options)) *ownerEnv {
 		tune(&o)
 	}
 	cr := callrecords.New(d, nil, log)
-	h := New(Deps{DB: d, Auth: as, Audit: al, TLS: store, Owner: owner.New(o), CallRecords: cr, Log: log})
-	e := &ownerEnv{t: t, db: d, admin: tok.Token, fp: ci.Fingerprint}
+	osvc := owner.New(o)
+	h := New(Deps{DB: d, Auth: as, Audit: al, TLS: store, Owner: osvc, CallRecords: cr, Log: log})
+	e := &ownerEnv{t: t, db: d, own: osvc, admin: tok.Token, fp: ci.Fingerprint}
 	e.ts = httptest.NewUnstartedServer(h)
 	kp, err := tls.LoadX509KeyPair(cert, key)
 	if err != nil {
@@ -603,5 +605,29 @@ func TestOwnerNodesAndFrameHeaders(t *testing.T) {
 	_, _, resp = e.req("GET", out["url"].(string), "", nil, map[string]string{"X-Forwarded-Prefix": "/c/ims"})
 	if resp.StatusCode != 303 || resp.Header.Get("Location") != "/c/ims/health" {
 		t.Errorf("prefixed redirect: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+// The active node writes the peer's row next to its own (a standby's
+// database is a read-only replica), and GET /owner/nodes lists both.
+func TestOwnerNodesWrittenByActive(t *testing.T) {
+	e := newOwnerEnv(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	peer := func(context.Context) (owner.PairNode, bool) {
+		return owner.PairNode{Letter: "b", Name: "ims-b", URL: "https://192.0.2.11:8443", Fingerprint: e.fp}, true
+	}
+	haNode := filepath.Join(t.TempDir(), "node.yaml") // absent: a standalone own row (letter a)
+	e.own.KeepNodes(ctx, haNode, "192.0.2.10:8443", func() string { return e.fp }, peer, func(err error) { t.Error(err) })
+	ns, err := e.own.Nodes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ns.Nodes) != 2 || ns.Nodes[1].Letter != "b" || ns.Nodes[1].Name != "ims-b" || ns.Nodes[1].Fingerprint != e.fp {
+		t.Fatalf("rows: %+v", ns.Nodes)
+	}
+	// Idempotent: a second pass writes nothing.
+	if ch, err := e.own.PutNode(ctx, ns.Nodes[1]); err != nil || ch {
+		t.Errorf("rewrite: %v %v", ch, err)
 	}
 }
