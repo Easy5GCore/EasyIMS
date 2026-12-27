@@ -36,7 +36,7 @@ const net = (o: Partial<NetIn> = {}): NetIn => ({
 
 test("cidrContains", () => {
   assert.ok(cidrContains("10.100.0.0/24", "10.100.0.9"));
-  assert.ok(!cidrContains("10.100.0.0/24", "10.0.51.9"));
+  assert.ok(!cidrContains("10.100.0.0/24", "10.10.51.9"));
   assert.ok(cidrContains("10.100.0.9/32", "10.100.0.9"));
   assert.ok(!cidrContains("nope", "10.100.0.9"));
 });

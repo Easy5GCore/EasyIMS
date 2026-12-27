@@ -369,13 +369,13 @@ func TestFree5GCMapping(t *testing.T) {
 
 // free5GC's NRF registers the CHF with its whole apiRoot as apiPrefix.
 func TestAbsoluteAPIPrefix(t *testing.T) {
-	p := nfProfile{IPv4Addresses: []string{"10.0.50.63"}}
-	s := nfService{Scheme: "http", APIPrefix: "http://10.0.50.63:8000", IPEndPoints: []ipEndPoint{{IPv4Address: "10.0.50.63", Port: 8000}}}
-	if got := serviceRoot(p, s); got != "http://10.0.50.63:8000" {
+	p := nfProfile{IPv4Addresses: []string{"10.10.50.63"}}
+	s := nfService{Scheme: "http", APIPrefix: "http://10.10.50.63:8000", IPEndPoints: []ipEndPoint{{IPv4Address: "10.10.50.63", Port: 8000}}}
+	if got := serviceRoot(p, s); got != "http://10.10.50.63:8000" {
 		t.Fatalf("root %q", got)
 	}
 	s.APIPrefix = "/prefix"
-	if got := serviceRoot(p, s); got != "http://10.0.50.63:8000/prefix" {
+	if got := serviceRoot(p, s); got != "http://10.10.50.63:8000/prefix" {
 		t.Fatalf("root %q", got)
 	}
 }

@@ -54,7 +54,7 @@ func TestMerge(t *testing.T) {
 		Result: ResultCharged}
 	gw := Line{V: 1, Src: SourceCHFGW, Kind: KindCall, Session: "s1", CallID: "c1", Dir: "orig", Sub: "tel:+15551234567",
 		Setup: 1_700_000_000_010, End: 1_700_000_064_420, Requested: 90, Granted: 90, Used: 62, Peer: gwHost,
-		CHF: "http://10.0.50.62:8080", Resource: "ref7", RCInitial: 2001, RCUpdate: 2001, RCFinal: 2001, CCRs: 4,
+		CHF: "http://10.10.50.62:8080", Resource: "ref7", RCInitial: 2001, RCUpdate: 2001, RCFinal: 2001, CCRs: 4,
 		Result: ResultCharged}
 	r := Merge(map[string]Line{SourceSCSCF: scscf, SourceCHFGW: gw}, ModeOCS, gwHost)
 	if r.Mode != ModeCHF || r.CHF != gw.CHF || r.Resource != "ref7" || r.OtherParty != scscf.Other ||
@@ -166,7 +166,7 @@ func TestStoreAndList(t *testing.T) {
 		{&scscf, Line{Src: SourceSCSCF, Kind: KindCall, Session: "s1", CallID: "c1", Dir: "orig", Sub: "tel:+15551234567", Other: "tel:+15557654321",
 			Setup: ms - 70_000, Answer: ms - 68_000, End: ms - 6_000, Requested: 90, Granted: 90, Used: 62, Peer: gwHost, RCInitial: 2001, RCFinal: 2001, CCRs: 3, Result: ResultCharged}},
 		{&gw, Line{Src: SourceCHFGW, Kind: KindCall, Session: "s1", CallID: "c1", Dir: "orig", Setup: ms - 70_000, End: ms - 6_000,
-			CHF: "http://10.0.50.63:8000", Resource: "ref1", RCInitial: 2001, RCFinal: 2001, CCRs: 3, Result: ResultCharged}},
+			CHF: "http://10.10.50.63:8000", Resource: "ref1", RCInitial: 2001, RCFinal: 2001, CCRs: 3, Result: ResultCharged}},
 		{&scscf, Line{Src: SourceSCSCF, Kind: KindCall, Session: "s2", CallID: "c2", Dir: "term", Sub: "tel:+15557654321", Other: "tel:+15551234567",
 			Setup: ms - 50_000, End: ms - 50_000, Peer: "ocs.example", RCInitial: 4012, CCRs: 1, Result: ResultRefused, Reason: "credit limit reached"}},
 		{&smsc, Line{Src: SourceSMSC, Kind: KindSMS, Session: "smsc;9", CallID: "m9", Dir: "mo", Sub: "tel:+15551234567", Other: "+15557654321",

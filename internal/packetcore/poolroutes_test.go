@@ -9,7 +9,7 @@ import (
 
 func poolModel() network.Model {
 	m := network.Model{
-		Interfaces: []network.Interface{{Name: "ens18", Kind: "ethernet", Enabled: true, Addresses: []string{"10.0.51.10/24"}, Gateway4: "10.0.51.1"}},
+		Interfaces: []network.Interface{{Name: "ens18", Kind: "ethernet", Enabled: true, Addresses: []string{"10.10.51.10/24"}, Gateway4: "10.10.51.1"}},
 		Routes:     []network.Route{},
 	}
 	m.Normalize()
@@ -17,7 +17,7 @@ func poolModel() network.Model {
 }
 
 func l2Core() CoreRouting {
-	return CoreRouting{Mode: "l2", NextHop: "10.0.51.33", Pools: []string{"10.45.0.0/24", "10.46.0.0/24", "10.47.0.0/24"}}
+	return CoreRouting{Mode: "l2", NextHop: "10.10.51.33", Pools: []string{"10.45.0.0/24", "10.46.0.0/24", "10.47.0.0/24"}}
 }
 
 func actions(p PoolRoutePlan) map[string]string {
@@ -37,7 +37,7 @@ func TestPlanL2OnLink(t *testing.T) {
 		t.Fatalf("routes %v needs %v", p.Model.Routes, p.RouterNeeds)
 	}
 	for _, r := range p.Model.Routes {
-		if r.Gateway != "10.0.51.33" || r.Interface != "ens18" || r.Purpose != network.PurposeUEPool || (r.Source != "static" && r.Source != "") {
+		if r.Gateway != "10.10.51.33" || r.Interface != "ens18" || r.Purpose != network.PurposeUEPool || (r.Source != "static" && r.Source != "") {
 			t.Errorf("route %+v", r)
 		}
 	}
@@ -50,7 +50,7 @@ func TestPlanL2OnLink(t *testing.T) {
 func TestPlanL3WithoutBGPViaGateway(t *testing.T) {
 	c := CoreRouting{Mode: "l3", NextHop: "203.0.113.101", Pools: []string{"198.51.100.128/26"}}
 	p := PlanPoolRoutes(poolModel(), c)
-	if p.Reach != ReachGateway || len(p.Model.Routes) != 1 || p.Model.Routes[0].Gateway != "10.0.51.1" {
+	if p.Reach != ReachGateway || len(p.Model.Routes) != 1 || p.Model.Routes[0].Gateway != "10.10.51.1" {
 		t.Fatalf("plan %+v", p)
 	}
 	if len(p.RouterNeeds) != 1 || p.RouterNeeds[0].NextHop != "203.0.113.101" || p.RouterNeeds[0].Pool != "198.51.100.128/26" {
@@ -103,7 +103,7 @@ func TestPlanPoolAddedAndRemoved(t *testing.T) {
 func TestPlanUPFAddressChangedUpdates(t *testing.T) {
 	first := PlanPoolRoutes(poolModel(), l2Core())
 	c := l2Core()
-	c.NextHop = "10.0.51.34"
+	c.NextHop = "10.10.51.34"
 	p := PlanPoolRoutes(first.Model, c)
 	for pool, a := range actions(p) {
 		if a != ActionUpdate {
@@ -111,7 +111,7 @@ func TestPlanUPFAddressChangedUpdates(t *testing.T) {
 		}
 	}
 	for _, r := range p.Model.Routes {
-		if r.Gateway != "10.0.51.34" {
+		if r.Gateway != "10.10.51.34" {
 			t.Errorf("route %+v", r)
 		}
 	}
@@ -123,23 +123,23 @@ func TestPlanUPFAddressChangedUpdates(t *testing.T) {
 func TestPlanNoDuplicateOfManualRoute(t *testing.T) {
 	m := poolModel()
 	m.Routes = []network.Route{
-		{Destination: "10.45.0.0/24", Gateway: "10.0.51.33", Interface: "ens18", Purpose: network.PurposeUEPool, Source: "static", Description: "by hand"},
-		{Destination: "10.46.0.0/24", Gateway: "10.0.51.33", Interface: "ens18"},                                 // plain static route
-		{Destination: "10.47.0.0/24", Gateway: "10.0.51.99", Interface: "ens18", Purpose: network.PurposeUEPool}, // hand-made, other hop
+		{Destination: "10.45.0.0/24", Gateway: "10.10.51.33", Interface: "ens18", Purpose: network.PurposeUEPool, Source: "static", Description: "by hand"},
+		{Destination: "10.46.0.0/24", Gateway: "10.10.51.33", Interface: "ens18"},                                 // plain static route
+		{Destination: "10.47.0.0/24", Gateway: "10.10.51.99", Interface: "ens18", Purpose: network.PurposeUEPool}, // hand-made, other hop
 	}
 	m.Normalize()
 	p := PlanPoolRoutes(m, l2Core())
 	if len(p.Model.Routes) != 3 || p.Changed || !p.InSync {
 		t.Fatalf("routes %v plan %+v", p.Model.Routes, p)
 	}
-	if p.Model.Routes[2].Gateway != "10.0.51.99" {
+	if p.Model.Routes[2].Gateway != "10.10.51.99" {
 		t.Error("a hand-made route was rewritten")
 	}
 }
 
 func TestPlanLeavesHandMadeRoutesWhenPoolGone(t *testing.T) {
 	m := poolModel()
-	m.Routes = []network.Route{{Destination: "10.99.0.0/24", Gateway: "10.0.51.33", Interface: "ens18", Purpose: network.PurposeUEPool, Source: "static", Description: "by hand"}}
+	m.Routes = []network.Route{{Destination: "10.99.0.0/24", Gateway: "10.10.51.33", Interface: "ens18", Purpose: network.PurposeUEPool, Source: "static", Description: "by hand"}}
 	m.Normalize()
 	p := PlanPoolRoutes(m, l2Core())
 	if a := actions(p)["10.99.0.0/24"]; a != "" {
