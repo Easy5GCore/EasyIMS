@@ -156,6 +156,9 @@ func (s *Server) ownerTokenGuard(ctx context.Context, tokenID uint64) error {
 }
 
 func (s *Server) ownerReady() error {
+	if _, ok := s.d.StandbyAuth.(StandbyOwner); ok && s.standby {
+		return nil // a standby reads the owner record from the replica
+	}
 	if s.d.Owner == nil {
 		return problem(http.StatusServiceUnavailable, "owner.unavailable", "ownership is not available on this node")
 	}
@@ -189,7 +192,13 @@ func (s *Server) ownerErr(err error) error {
 // ownerOnly returns the owner record when the caller is the owner's token;
 // 404 owner.not_owned or 409 managed_by_easymanager otherwise.
 func (s *Server) ownerOnly(ctx context.Context, what string) (*owner.Record, error) {
-	rec, err := s.d.Owner.Current(ctx)
+	var rec *owner.Record
+	var err error
+	if so, ok := s.d.StandbyAuth.(StandbyOwner); ok && s.standby {
+		rec, err = so.OwnerRecord(ctx)
+	} else {
+		rec, err = s.d.Owner.Current(ctx)
+	}
 	if err != nil {
 		return nil, s.internal(err)
 	}

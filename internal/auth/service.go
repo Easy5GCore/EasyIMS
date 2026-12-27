@@ -111,6 +111,17 @@ func NewService(db *sql.DB, box *secrets.Box, cfg appconfig.Auth) *Service {
 }
 
 func (s *Service) allow(key string) bool {
+	return s.limiter(key, true)
+}
+
+// limitLeft reports whether key has a token left without spending one.
+func (s *Service) limitLeft(key string) bool {
+	return s.limiter(key, false)
+}
+
+// limiter finds (or creates) key's limiter and either spends a token
+// (spend) or only tells whether one is left.
+func (s *Service) limiter(key string, spend bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -131,7 +142,10 @@ func (s *Service) allow(key string) bool {
 			}
 		}
 	}
-	return e.l.Allow()
+	if spend {
+		return e.l.Allow()
+	}
+	return e.l.TokensAt(now) >= 1
 }
 
 func randomToken(n int) (string, error) {

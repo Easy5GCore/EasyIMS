@@ -27,6 +27,8 @@ type StandbyCheck struct {
 	now   func() time.Time
 	// totpMatch is matchTOTPStep (tests pin the clock).
 	totpMatch func(secret, code string, after int64) (int64, bool)
+	// tokenAuth resolves an API token (tests replace it).
+	tokenAuth func(ctx context.Context, tok, ip string) (*Principal, error)
 
 	mu       sync.Mutex
 	failed   map[uint64]int
@@ -68,6 +70,9 @@ func (s *Service) StandbyCheck() *StandbyCheck {
 
 func newStandbyCheck(s *Service, st standbyStore) *StandbyCheck {
 	return &StandbyCheck{s: s, store: st, now: time.Now, totpMatch: matchTOTPStep,
+		tokenAuth: func(ctx context.Context, tok, ip string) (*Principal, error) {
+			return s.authenticateAPIToken(ctx, tok, ip, false)
+		},
 		failed: map[uint64]int{}, locked: map[uint64]time.Time{}, lastStep: map[uint64]int64{}}
 }
 
@@ -213,13 +218,20 @@ func (d dbStandbyStore) require2FA(ctx context.Context) bool {
 // VerifyToken checks an API token (a service account's, or a user's) used
 // from ip against the replica, without recording its use, and that it
 // carries perm: the API-driven Leave the pair and the standby node scope.
-// Rate limited per source address like a sign-in.
+// Rate limited per source address, but only FAILED checks spend from the
+// sign-in limiter: an address with no token left is refused before the token
+// is looked at, a bad token spends one, and a good token never does, so the
+// owner's steady polling is never throttled by its own successful calls.
 func (c *StandbyCheck) VerifyToken(ctx context.Context, token, ip string, perm Permission) (*Principal, error) {
-	if !c.s.allow("ip:" + ip) {
+	key := "ip:" + ip
+	if !c.s.limitLeft(key) {
 		return nil, ErrRateLimited
 	}
-	p, err := c.s.authenticateAPIToken(ctx, token, ip, false)
+	p, err := c.tokenAuth(ctx, token, ip)
 	if err != nil {
+		if errors.Is(err, ErrUnauthenticated) {
+			c.s.allow(key)
+		}
 		return nil, err
 	}
 	if !p.Can(perm) {

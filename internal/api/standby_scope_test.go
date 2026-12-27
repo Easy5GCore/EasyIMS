@@ -326,3 +326,36 @@ func TestStandbyScopeHasRenderedFiles(t *testing.T) {
 		}
 	}
 }
+
+// Every operation in standbyScopeOps has a route on the standby's router: an
+// operation listed but not registered would answer the generic 503
+// ha.standby although the scope promises it.
+func TestStandbyScopeServesEveryListedOperation(t *testing.T) {
+	r := newScopeRig(t)
+	_, served := r.s.standbyScope()
+	for op := range standbyScopeOps {
+		if !served[op] {
+			t.Errorf("%s is in standbyScopeOps but the standby router has no handler for it", op)
+		}
+	}
+	for op := range served {
+		if !standbyScopeOps[op] {
+			t.Errorf("%s is served but not in the scope", op)
+		}
+	}
+}
+
+// The rendered and override views route to their handlers on the standby
+// (here without a provisioner: the views answer for themselves, not 503 ha.standby).
+func TestStandbyScopeRoutesConfigViews(t *testing.T) {
+	r := newScopeRig(t)
+	for _, path := range []string{"/api/v1/config/rendered?hashes_only=true", "/api/v1/config/overrides", "/api/v1/diag"} {
+		w := r.do("GET", path, "", "edns_owner")
+		if strings.Contains(w.Body.String(), "ha.standby") {
+			t.Errorf("GET %s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	if w := r.do("POST", "/api/v1/owner/pins/ack", `{"spki":"x"}`, "edns_owner"); strings.Contains(w.Body.String(), "ha.standby") {
+		t.Errorf("POST /owner/pins/ack: %d %s", w.Code, w.Body)
+	}
+}

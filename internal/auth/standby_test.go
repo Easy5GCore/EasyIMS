@@ -181,3 +181,45 @@ func TestStandbyCheckRateLimit(t *testing.T) {
 		t.Fatalf("third try for one user: %v", err)
 	}
 }
+
+// Only failed token checks spend from the sign-in limiter: the owner's
+// steady polling is never throttled by its own successful calls, and bad
+// tokens are still limited.
+func TestStandbyVerifyTokenSpendsOnFailureOnly(t *testing.T) {
+	c, _ := standbyRig(t, appconfig.Auth{LoginRatePerMin: 10})
+	good := &Principal{UserID: 7, Username: "easymanager", Via: "token", Permissions: map[Permission]bool{PermSystemRead: true}}
+	c.tokenAuth = func(_ context.Context, tok, _ string) (*Principal, error) {
+		if tok == "good" {
+			return good, nil
+		}
+		return nil, ErrUnauthenticated
+	}
+	ctx := context.Background()
+	for i := 0; i < 100; i++ {
+		if _, err := c.VerifyToken(ctx, "good", "192.0.2.50", PermSystemRead); err != nil {
+			t.Fatalf("valid call %d: %v", i, err)
+		}
+	}
+	// A valid token without the permission is no brute-force try either.
+	for i := 0; i < 20; i++ {
+		if _, err := c.VerifyToken(ctx, "good", "192.0.2.50", PermHAWrite); !errors.Is(err, ErrStandbyNotAllowed) {
+			t.Fatalf("missing permission %d: %v", i, err)
+		}
+	}
+	for i := 0; i < 10; i++ {
+		if _, err := c.VerifyToken(ctx, "bad", "192.0.2.50", PermSystemRead); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("bad token %d: %v", i, err)
+		}
+	}
+	if _, err := c.VerifyToken(ctx, "bad", "192.0.2.50", PermSystemRead); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("11th bad token: %v", err)
+	}
+	// The address is limited, a valid token included, until the window passes.
+	if _, err := c.VerifyToken(ctx, "good", "192.0.2.50", PermSystemRead); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("valid token from a limited address: %v", err)
+	}
+	// Another address is untouched.
+	if _, err := c.VerifyToken(ctx, "good", "192.0.2.51", PermSystemRead); err != nil {
+		t.Fatalf("another address: %v", err)
+	}
+}

@@ -74,6 +74,9 @@ type Deps struct {
 	Config2 *configengine.Engine
 	Secrets *secretstore.Store
 	IMS     *ims.Provisioner
+	// StandbyIMS builds, on first use, the provisioner of a standby node over
+	// the read-only replica (it only renders and reads; nothing writes).
+	StandbyIMS func(context.Context) (*ims.Provisioner, error)
 	// Subscribers manages HSS subscribers.
 	Subscribers *subscribers.Service
 	Network     *network.Service

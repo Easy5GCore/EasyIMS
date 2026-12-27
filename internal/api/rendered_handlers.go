@@ -45,9 +45,26 @@ func (s *Server) hostNetworkFiles(ctx context.Context) ([]network.FileChange, *n
 	return p.Files, &m
 }
 
+// renderedIMS is the provisioner that renders the plan in force: the node's
+// own, or on a standby the read-only one over the replica (Deps.StandbyIMS).
+// Nil when there is none.
+func (s *Server) renderedIMS(ctx context.Context) *ims.Provisioner {
+	if s.d.IMS != nil {
+		return s.d.IMS
+	}
+	if s.standby && s.d.StandbyIMS != nil {
+		p, err := s.d.StandbyIMS(ctx)
+		if err != nil {
+			s.d.Log.Warn("standby provisioner", "err", err)
+			return nil
+		}
+		return p
+	}
+	return nil
+}
+
 func (s *Server) registerRendered() {
 	tags := []string{"config"}
-	prov := s.d.IMS
 
 	type listIn struct {
 		HashesOnly bool `query:"hashes_only" doc:"Leave out the rendered and live texts: hashes and states only"`
@@ -62,6 +79,7 @@ func (s *Server) registerRendered() {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
+			prov := s.renderedIMS(ctx)
 			if prov == nil {
 				return nil, huma.Error503ServiceUnavailable("the IMS provisioner is not running")
 			}
@@ -83,6 +101,7 @@ func (s *Server) registerRendered() {
 			if _, err := require(ctx, auth.PermConfigRead); err != nil {
 				return nil, err
 			}
+			prov := s.renderedIMS(ctx)
 			if prov == nil {
 				return nil, huma.Error503ServiceUnavailable("the IMS provisioner is not running")
 			}
@@ -124,7 +143,7 @@ func (s *Server) registerRendered() {
 					out = append(out, o)
 				}
 			}
-			if prov != nil {
+			if prov := s.renderedIMS(ctx); prov != nil {
 				if v, err := prov.Rendered(ctx, nil, false); err == nil {
 					for _, f := range v.Files {
 						if f.State == ims.RenderedHandEdited || f.State == ims.RenderedConflict {

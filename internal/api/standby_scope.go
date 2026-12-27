@@ -112,10 +112,16 @@ var standbyScopeOps = map[string]bool{
 // the standby's router then has no route for them, and they answer 503.
 type scopedAdapter struct {
 	huma.Adapter
+	// served collects the operation ids that got a route (the test that
+	// every operation of the scope is served reads it).
+	served map[string]bool
 }
 
 func (a scopedAdapter) Handle(op *huma.Operation, h func(huma.Context)) {
 	if standbyScopeOps[op.OperationID] {
+		if a.served != nil {
+			a.served[op.OperationID] = true
+		}
 		a.Adapter.Handle(op, h)
 	}
 }
@@ -136,6 +142,13 @@ type principalHolder struct{ p *auth.Principal }
 // operations in standbyScopeOps (served by a copy of the server that knows
 // it is a standby). A request outside the scope falls through (503).
 func (s *Server) standbyScopeHandler() http.Handler {
+	h, _ := s.standbyScope()
+	return h
+}
+
+// standbyScope is standbyScopeHandler and the operation ids it registered.
+func (s *Server) standbyScope() (http.Handler, map[string]bool) {
+	served := map[string]bool{}
 	ns := &Server{d: s.d, onAudit: s.onAudit, standby: true, auditKick: s.auditKick, osWaitFor: s.osWaitFor}
 	gate := &standbyauth.Gate{
 		Verifier: standbyauth.VerifierFunc(ns.standbyVerify),
@@ -167,8 +180,9 @@ func (s *Server) standbyScopeHandler() http.Handler {
 		cfg := humaConfig()
 		cfg.OpenAPIPath, cfg.DocsPath, cfg.SchemasPath = "", "", ""
 		api := humachi.New(gr, cfg)
-		ns.api = scopedAPI{API: api, ad: scopedAdapter{api.Adapter()}}
+		ns.api = scopedAPI{API: api, ad: scopedAdapter{Adapter: api.Adapter(), served: served}}
 		ns.registerSystem()
+		ns.registerRendered()
 		ns.registerOSUpdates()
 		ns.registerReboot()
 		ns.registerOSNode()
@@ -176,8 +190,9 @@ func (s *Server) standbyScopeHandler() http.Handler {
 		ns.registerReleases()
 		ns.registerServices()
 		ns.registerHost()
+		ns.registerOwner()
 	})
-	return r
+	return r, served
 }
 
 func standbyRefused(w http.ResponseWriter, _ *http.Request) {
